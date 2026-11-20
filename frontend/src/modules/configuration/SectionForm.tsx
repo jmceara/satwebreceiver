@@ -373,6 +373,7 @@ export function SectionForm({
       case 'station':
       case 'antennaUnit':
       case 'pointing':
+      case 'orbitalData':
         // Structured kinds are handled by their editors above; none is ever edited as text.
         return null;
       case 'boolean':

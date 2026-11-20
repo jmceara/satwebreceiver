@@ -174,6 +174,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0014_reception_setting_changes.sql"),
         )],
     },
+    Migration {
+        number: 15,
+        name: "orbital_elements",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0015_orbital_elements.sql"),
+        )],
+    },
 ];
 
 /// Newest schema version this application knows.
@@ -342,7 +350,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 14);
+        assert_eq!(latest(), 15);
     }
 
     /// A registered second backend without its script fails the check.

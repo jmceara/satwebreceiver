@@ -186,7 +186,8 @@ export type ConfigFieldKind =
         | 'qualityHistory'
         | 'station'
         | 'antennaUnit'
-        | 'pointing';
+        | 'pointing'
+        | 'orbitalData';
     }
   | { type: 'enumeration'; values: string[] };
 
@@ -1988,4 +1989,151 @@ export interface QualitySeriesQuery {
   from: string;
   to: string;
   maxPoints: number;
+}
+
+// ---- the orbital data of the antenna alignment (task 110) -------------------------------------
+
+/** Formats of orbital elements a source or an upload carries. */
+export type OrbitalFormat = 'tle' | 'omm-json';
+
+/** What storing a set of elements did. */
+export type OrbitalOutcome = 'inserted' | 'replaced' | 'refreshed' | 'keptNewer' | 'full';
+
+/** The age of a set of elements against `warnAfterDays`. */
+export type OrbitalAgeState = 'fresh' | 'warning';
+
+/** A configured source of orbital elements. */
+export interface OrbitalSource {
+  id: string;
+  name: string;
+  /** May hold `{noradId}`, replaced by the catalog number of each satellite. */
+  url: string;
+  format: OrbitalFormat;
+}
+
+/** A set of elements the station stored, with its age. */
+export interface OrbitalElements {
+  noradId: number;
+  name: string | null;
+  /** `false` when the stored text no longer passes the checks: `problem` says why, the values are absent. */
+  valid: boolean;
+  problem: string | null;
+  /** RFC 3339, UTC. */
+  epoch: string | null;
+  ageSeconds: number | null;
+  ageState: OrbitalAgeState | null;
+  warnAfterDays: number;
+  format: OrbitalFormat;
+  /** A configured source id, or `upload`. */
+  source: string;
+  fetchedAt: string;
+  fetchedAgeSeconds: number;
+  geosynchronous: boolean | null;
+  inclinationDeg: number | null;
+  eccentricity: number | null;
+  meanMotionRevPerDay: number | null;
+  /** The text as stored. */
+  raw: string;
+}
+
+export interface OrbitalStoredItem {
+  noradId: number;
+  source: string;
+  outcome: OrbitalOutcome;
+}
+
+export interface OrbitalRejectedItem {
+  position: number;
+  label: string | null;
+  code: string;
+  detail: string;
+}
+
+export interface OrbitalRefreshError {
+  source: string;
+  noradId: number | null;
+  code: string;
+  detail: string;
+}
+
+/** The report of one refresh from the network. */
+export interface OrbitalRefreshReport {
+  trigger: 'manual' | 'scheduled';
+  startedAt: string;
+  finishedAt: string;
+  requests: number;
+  stored: OrbitalStoredItem[];
+  ignored: number;
+  errors: OrbitalRefreshError[];
+  rejected: OrbitalRejectedItem[];
+}
+
+export interface OrbitalSatellite {
+  id: string;
+  name: string;
+  kind: 'builtin' | 'operator';
+  orbit: 'geostationary' | 'other';
+  noradId: number | null;
+  elements: OrbitalElements | null;
+}
+
+export interface OrbitalFetch {
+  /** The `antenna.orbitalData.enabled` option. */
+  enabled: boolean;
+  /** Whether this build has an HTTP client. */
+  available: boolean;
+  refreshHours: number;
+  warnAfterDays: number;
+  sources: OrbitalSource[];
+  running: boolean;
+  lastRefresh: OrbitalRefreshReport | null;
+}
+
+/** `GET /api/v1/antenna/orbital`. */
+export interface OrbitalOverview {
+  fetch: OrbitalFetch;
+  satellites: OrbitalSatellite[];
+  /** Stored sets of satellites that are no longer tracked. */
+  other: OrbitalElements[];
+}
+
+/** Body of `POST /api/v1/antenna/orbital/upload`. */
+export interface OrbitalUploadRequest {
+  format: OrbitalFormat;
+  text: string;
+}
+
+/** Answer of the upload. */
+export interface OrbitalUploadResult {
+  stored: OrbitalStoredItem[];
+  ignored: number;
+  rejected: OrbitalRejectedItem[];
+}
+
+export interface OrbitalVector {
+  xKm: number;
+  yKm: number;
+  zKm: number;
+}
+
+/** `GET /api/v1/antenna/orbital/{noradId}/position`: calculated from the elements (SGP4), approximate. */
+export interface OrbitalPosition {
+  noradId: number;
+  name: string | null;
+  /** The instant the position is for. */
+  time: string;
+  /** The epoch of the elements used. */
+  epoch: string;
+  /** Seconds from the epoch to `time`; negative before it. */
+  offsetSeconds: number;
+  ageState: OrbitalAgeState;
+  warnAfterDays: number;
+  source: string;
+  fetchedAt: string;
+  eci: OrbitalVector;
+  eciVelocityKmS: OrbitalVector;
+  ecef: OrbitalVector;
+  latitudeDeg: number;
+  longitudeDeg: number;
+  altitudeKm: number;
 }

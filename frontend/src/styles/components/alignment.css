@@ -82,3 +82,23 @@
 .satellite-list dt { color: var(--text-muted); }
 .satellite-list dd { margin: 0; }
 @media (max-width: 480px) { .satellite-list dl { grid-template-columns: minmax(0, 1fr); } }
+
+/* Orbital data (task 110): the cards stack, the lists and the original text wrap or scroll inside the card at 360 px. */
+.orbit-page { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.orbit-block { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3); min-width: 0; }
+.orbit-subheading { margin: var(--space-4) 0 var(--space-2); font-size: 14px; font-weight: 600; }
+.orbit-block > .orbit-subheading { margin: 0; }
+.orbit-items { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
+.orbit-facts { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.orbit-facts dt { color: var(--text-muted); }
+.orbit-facts dd { margin: 0; }
+.orbit-url { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; word-break: break-all; }
+.orbit-time { margin-bottom: var(--space-4); max-width: 28rem; }
+.orbit-file { max-width: 100%; }
+.orbit-actions { justify-content: flex-start; margin-top: var(--space-3); }
+.orbit-elements { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.orbit-raw summary { cursor: pointer; font-weight: 600; min-height: var(--touch-target, 44px); display: flex; align-items: center; }
+.orbit-raw pre { margin: 0; max-width: 100%; overflow: auto; padding: var(--space-3); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 12.5px; }
+.orbit-position { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
+.satellite-list h4 { margin: 0 0 var(--space-2); font-size: 15px; }
+@media (max-width: 480px) { .orbit-facts { grid-template-columns: minmax(0, 1fr); } }

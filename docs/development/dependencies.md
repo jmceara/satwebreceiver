@@ -54,6 +54,8 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `image-webp` | 0.2.4 | MIT OR Apache-2.0 | Lossless WebP of the storage compaction in `swr-image` (task 223): encoding of an image original again and the decoding that verifies it, and the reading of a compacted original by the renditions | None (the crate has no features besides a benchmark one). Adds `byteorder-lite` 0.1.0 (Unlicense OR MIT) and `quick-error` 2.0.1 (MIT/Apache-2.0) |
 | `gif` | 0.14.2 | MIT OR Apache-2.0 | Animated GIF of the animation export in `swr-image-proc` (task 222): the encoder only (the global palette, the frames, the loop extension); the decoder is used by the tests | `std` only (default features off: `color_quant`, the NeuQuant quantizer, is not used: the palettes are the project's own, `animation/palette.rs`). Adds `weezl` 0.1.12 (MIT OR Apache-2.0), the LZW coder |
 | `zune-jpeg` | 0.5.15 | MIT OR Apache-2.0 OR Zlib | JPEG decoding of the previews that the animation export reads back, in `swr-image` (task 222): the decoder paired with the `jpeg-encoder` that writes them | `std` only (default features off: the `x86` and `neon` features, the only ones with platform intrinsics, are not used, so only scalar code is built). Adds `zune-core` 0.5.3 (same license) |
+| `sgp4` | 2.4.0 | MIT | TLE and OMM (JSON) parsing and SGP4/SDP4 propagation in `swr-satellite::orbit` (task 110): a port of the reference implementation, used in its AFSPC compatibility mode and checked against the official verification vectors | `std` and `serde` (default features off, `alloc` implied). Adds `chrono` 0.4.45 (MIT OR Apache-2.0) and `num-traits` 0.2.19 (already in the graph) |
+| `ureq` | 3.5.2 | MIT OR Apache-2.0 | The HTTPS client of the orbital data refresh, in `app` only (task 110, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)): one blocking `GET` per call on a low-priority thread, with a deadline, a body limit and at most three redirects | `rustls` (default features off, so no gzip): rustls 0.23.46 with the `ring` 0.17.14 provider (Apache-2.0 AND ISC) and the compiled-in Mozilla roots `webpki-roots` 1.0.12 (CDLA-Permissive-2.0). Adds `ureq-proto` 0.7.1, `rustls-pki-types` 1.16.0, `rustls-webpki` 0.103.17 (ISC), `untrusted` 0.9.0 (ISC), `subtle` 2.6.1 (BSD-3-Clause), `zeroize` 1.9.2, `base64` 0.23.1, `getrandom` 0.2.17, `utf8-zero` 0.8.1 and the `windows-sys` 0.52.0 target crates (all MIT or Apache-2.0) |
 
 ### Evaluation
 
@@ -211,6 +213,24 @@ Task 027 notes: `swr-config` adds `serde` (already pinned, `derive`) to serializ
 Task 025 notes: the WebSocket server is the one of Axum (ADR-004), so no separate WebSocket crate is a production dependency; its size limits (`max_message_size`, `max_frame_size`) are enforced by the transport before a payload is buffered. The test client is `tokio-tungstenite` used through `client_async` over a `TcpStream` the test opens, plus raw TCP clients for the cases a conforming client cannot produce (a client that never reads or answers). No property-test or mocking crate was added: the parser is also exercised by a deterministic generator in the normal test run (seed printed) and by the libFuzzer target. `libfuzzer-sys` carries C++ code (libFuzzer) but is built only for fuzzing. `cargo deny check` accepts the added graph (checked 2026-11-11).
 
 Task 024 notes: `axum` is used without its `json`, `query`, `form` and `tracing` features (bodies are read as bytes and parsed with `serde_json`, so no parser error text can reach a response). `rust-embed` replaces `include_dir`/hand-written embedding: it gives content types and a name lookup that cannot escape the embedded set. `sysinfo` is called only at startup and through `System::name`, `System::os_version` and `Product::name`; on Linux the hardware model is read from the device tree and the DMI table directly, because the board model of a Raspberry Pi is only in the device tree. `cargo deny check` accepts the added graph (all permissive licenses; checked 2026-11-11).
+
+Task 110 notes (orbital data, evaluation of `standards.md#dependencies`, read on crates.io and in the crate source
+2026-11-19): **`sgp4` 2.4.0.** 1. License MIT, in the accepted list. 2. Maintained by the International Centre for
+Neuromorphic Systems (`neuromorphicsystems/sgp4`), a port of the Vallado reference implementation with the official
+verification vectors in its own test suite; the vectors this project uses (`SGP4-VER.TLE`, `tcppver.out`: near earth,
+geostationary, Molniya) pass to 1e-6 km and 1e-9 km/s through the crate's AFSPC compatibility mode. 3. Pure Rust, no
+`unsafe` needed by this task, no platform code: the three targets build the same code. 4. It reads TLE (with checksum
+validation) and OMM JSON, so no parser was written. 5. Its default mode (WGS84, modern sidereal expression) differs from the
+constants the element sets are fitted with, so the AFSPC mode is the one used. Alternatives: a hand port of the reference
+code (a second implementation to verify) and the `satellite` crate (older, no OMM). **`ureq` 3.5.2 with rustls.** 1.
+Licenses MIT OR Apache-2.0, `ring` Apache-2.0 AND ISC, `rustls-webpki` ISC, `webpki-roots` CDLA-Permissive-2.0 (added to
+`deny.toml`: a permissive data license without copyleft, its text kept with the notices). 2. Maintained (`algesten/ureq`,
+`rustls/rustls`); `ring` is the provider ADR-024 already evaluated. 3. One blocking client without an asynchronous stack,
+fitting one `GET` on a low-priority thread. 4. `cargo deny` and `cargo audit` are not installed on the development host: the
+license, advisory and duplicate-version checks run in CI first (`windows-sys` 0.52 beside 0.61 is a duplicate-version warning).
+5. `ring` compiles C and assembly with the `cc` crate: built on Windows x86_64 (MSVC) here; **not built** for Linux x86_64,
+Linux ARM64 or a Raspberry Pi. 6. The size of the release binary was not measured. Rejected: `reqwest` (an asynchronous
+stack and `hyper`), `native-tls` (a library and a root store per platform), a hand-written client over `rustls`.
 
 ## Frontend (Phase 2)
 

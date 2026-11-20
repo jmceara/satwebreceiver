@@ -268,6 +268,17 @@ of the bucket** (`NULL` when that minute had no value) and the sums of `samples`
 This is **operational history, not received products**: it is not in the backup set ([app.md](app.md#quality-history)); the logical export covers every table. Measured size: [storage.md](../operations/storage.md#reception-quality-history).
 Who writes it: the recorder of the composition root ([app.md](app.md#quality-history)); who reads it: [swr-api.md](swr-api.md#reception-quality-history).
 
+## Orbital elements
+
+Migration 15, `0015_orbital_elements.sql` (task 110, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). `src/orbital.rs`, table
+`orbital_elements(norad_id, name, epoch, format, data, source, fetched_at)`: the **latest** set of elements of each satellite the station knows, as the text it was received in (`data`: the TLE lines, or the
+OMM object), with the identifier of the source or `upload`, the epoch and when the station got it (microseconds since the epoch, UTC). The store keeps text and numbers; parsing, validation and
+propagation are `swr_satellite::orbit`. `store` (asynchronous, in one transaction): a new satellite is `Inserted`; a **newer** epoch `Replaced` the stored set; the **same** epoch only updates `source` and
+`fetched_at` (`Refreshed`); an **older** epoch never replaces anything (`KeptNewer`, so a source that lags cannot make the data older); the table holds at most `MAX_OBJECTS` = 64 satellites and a new one is
+refused with `Full` when it is full (a stored satellite can still be updated). `InvalidRequest` for a number outside 1 to 999 999 999, an empty or over-long text (8 192 bytes), a format other than `tle` or
+`omm-json`, or an empty or over-long source. `get`, `list` (by catalog number) and `delete`. Part of every backup and of the logical export. Tests: `tests/orbital.rs` and the fixture
+`tests/data/db/sqlite/v0015.sqlite` of the migration tests.
+
 ## Alignment log
 
 Migration 12, `0012_alignment_log.sql` (task 114). `src/alignment.rs`, table `alignment_log(id, recorded_at, device, satellite, azimuth_deg, elevation_deg, skew_deg, notes,
@@ -446,7 +457,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260; `v0014` the receiver setting changes of a reception, task 262). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column.
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260; `v0014` the receiver setting changes of a reception, task 262; `v0015` the orbital elements, task 110). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column.
 
 ### Opening
 

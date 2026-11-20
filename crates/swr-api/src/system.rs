@@ -152,6 +152,7 @@ struct Inner {
     receptions: Option<crate::receptions::ReceptionServices>,
     quality: Option<crate::quality::QualityServices>,
     alignment: Option<crate::alignment::AlignmentServices>,
+    orbital: Option<crate::orbital::OrbitalServices>,
     retention: Option<swr_storage::retention::Retention>,
     products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
@@ -204,6 +205,7 @@ impl ApiContext {
                 receptions: None,
                 quality: None,
                 alignment: None,
+                orbital: None,
                 retention: None,
                 products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
@@ -416,6 +418,25 @@ impl ApiContext {
 
     pub(crate) fn alignment(&self) -> Option<&crate::alignment::AlignmentServices> {
         self.inner.alignment.as_ref()
+    }
+
+    /// The same context with the orbital data resources (task 110): the store of the elements and,
+    /// when this build can fetch from the network, the HTTP client the refresh uses. Without a
+    /// client the refresh says so (`orbital.fetch_unavailable`) and the upload still works;
+    /// without the store the resources answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_orbital(
+        self,
+        database: swr_storage::db::Database,
+        fetcher: Option<std::sync::Arc<dyn swr_satellite::Fetcher>>,
+    ) -> Self {
+        self.rebuild(|inner| {
+            inner.orbital = Some(crate::orbital::OrbitalServices::new(database, fetcher));
+        })
+    }
+
+    pub(crate) fn orbital(&self) -> Option<&crate::orbital::OrbitalServices> {
+        self.inner.orbital.as_ref()
     }
 
     /// The same with the retention (task 171): the retention resources. Without it they answer

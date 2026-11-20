@@ -541,6 +541,15 @@ all optional and nothing is invented (the default is `{}`): `type` (`dish`, `gri
 characters) and `notes` (up to 500 characters). Every problem is reported at its own path (`antenna.antenna.diameterM`, `antenna.antenna.frontEnd.0.kind`, …). Read from the file only; `restart_required: false`.
 The record holds no location, so it is not personal data; it sits in the same `antenna` section as the station, and the Antenna page saves the whole section with the station kept as stored.
 
+## Orbital data record (task 110)
+
+`antenna.orbitalData` (`schema/orbital.rs`, `validation/orbital.rs`, descriptor kind `OrbitalData`, loader origin `antenna.orbitalData`, default `{}`). An object with the optional keys `enabled` (boolean, **default false**:
+the station makes no outbound request), `sources` (up to 8 objects with a unique `id`, a `name` of up to 64 characters, a `url` and a `format` of `tle` or `omm-json`; **absent means the documented default**, CelesTrak
+one request per satellite, `DEFAULT_SOURCE_URL`, and an explicit empty list means no source), `refreshHours` (1 to 168, default 24) and `warnAfterDays` (1 to 365, default 7). A URL is at most 512 bytes, ASCII,
+`http` or `https`, has a host, **no credentials** (`@` in the authority) and no braces other than the `{noradId}` placeholder (`source_url_problem` gives the reason); whether the host answers is decided when it is
+fetched. Typed accessors: `OrbitalData::fetch_enabled`, `effective_sources`, `refresh_interval_hours`, `warn_days`. A change applies at once. It is edited as a whole by the Orbit page of Antenna Alignment; the Configuration
+page keeps it as it is. Tests: `schema/orbital.rs` and `validation/orbital.rs`.
+
 ## Pointing record (task 109)
 
 `antenna.pointing` (`Pointing`, `src/schema/pointing.rs`; rules in `src/validation/pointing.rs`; `FieldKind::Pointing`, a map kind edited as a whole by the Satellite page): an object whose keys are optional

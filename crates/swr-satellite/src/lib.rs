@@ -13,6 +13,7 @@
 mod catalog;
 mod error;
 mod manager;
+mod orbit;
 mod overrides;
 mod profile;
 mod selection;
@@ -20,6 +21,12 @@ mod selection;
 pub use catalog::{BUILTIN_PROFILES, Catalog, SkippedProfile};
 pub use error::{ERROR_CODES, SatelliteError};
 pub use manager::{Overview, ProfileView, SatelliteManager, Selected};
+pub use orbit::{
+    AgeState, ElementsFormat, FetchError, FetchLimits, Fetcher, Geodetic, InputError,
+    MAX_ELEMENTS_PER_INPUT, MAX_INPUT_BYTES, OrbitalElements, ParseReport, ParsedEntry,
+    PropagationError, Propagator, RejectReason, Rejected, SourceRequest, State, age_state,
+    epoch_age, gmst_radians, parse as parse_elements, source_requests,
+};
 pub use overrides::{
     EffectiveTransmission, IgnoredOverride, IgnoredReason, effective_transmissions,
     ignored_overrides,

@@ -2,7 +2,7 @@
 
 **Antenna Alignment** (menu *Reception*) collects the tools that help point a dish. It is in the menu in
 both the Simple and the Advanced mode, with every page. Today the **Station**,
-**Antenna**, **Satellite** and **Signal** pages exist. The tabs *Pointing* and *Assistant* say **Not Implemented**: they are shown so
+**Antenna**, **Satellite**, **Orbit** and **Signal** pages exist. The tabs *Pointing* and *Assistant* say **Not Implemented**: they are shown so
 you can see what is coming, and nothing on them is simulated.
 
 ## Registering the station
@@ -50,6 +50,32 @@ Press **Save antenna**. For a dish with a diameter the page shows the **beamwidt
 1694.1 MHz, GOES-R HRIT). It is an **estimate**, 70 × wavelength ÷ diameter in degrees: the real beamwidth depends on the feed,
 the blockage and the dish surface, so confirm it on the Signal page. A bigger dish or a higher frequency means a narrower beam
 and a finer alignment.
+
+## Orbit page
+
+The **Orbit** tab keeps the **orbital elements** (TLE or OMM) of the satellites the station knows: the built-in ones and the ones you
+defined with a NORAD number in the *Satellite* tab. Elements describe where a satellite is; a geostationary satellite drifts a little from its
+nominal longitude, and any other satellite can only be located from them. The later pointing pages read what this page keeps.
+
+**Fetching from the network is off.** The station makes no outbound request until you turn on *Allow fetching orbital data from the network*.
+The default source is CelesTrak (one request per satellite, `https://celestrak.org/NORAD/elements/gp.php?CATNR=<number>&FORMAT=json`); other
+sources, the interval between refreshes (24 hours) and the age that raises a warning (7 days) are options of the configuration file
+(`antenna.orbitalData`, [configuration.md](../operations/configuration.md#options)). When it is on, the station refreshes by itself and
+*Refresh now* does it at once; the report shows each request, what was stored, what was ignored (a satellite the station does not track) and
+what failed. A source that answers for an unknown number is an error of that request, not stored data. Nothing about your station, not even
+its location, is sent. If this build has no HTTP client the page says *Unsupported*.
+
+**Upload a file** works without the network: choose a TLE file (two lines per satellite, with or without a name line) or an OMM JSON file
+(up to 60 KiB). Every entry is checked (line checksums, ranges, a date that makes sense); one bad entry does not hide the good ones, which
+are stored, and the bad ones are listed with the reason. Elements of satellites the station does not track are read and ignored.
+
+**Age.** Each satellite shows the **epoch** of its elements and their **age** counted from that epoch (not from the download), a *Fresh*
+badge or a *Warning* when the age passes the threshold, where they came from (a source or *upload*) and the original text. A newer set
+replaces the stored one, the same one only refreshes when it was fetched, and an older one never replaces a newer one.
+
+**Position now** calculates the position with SGP4 (the sub-satellite latitude, longitude and height, and the Earth-fixed coordinates), always
+with the epoch, the offset from it and the age flag. It is an **approximation**: it is as good as the elements are recent. Dating it more than
+400 days from the epoch is refused.
 
 ## Choosing the satellite
 

@@ -28,6 +28,7 @@ swr-storage.workspace = true
 swr-image.workspace = true
 tokio.workspace = true
 tracing.workspace = true
+ureq.workspace = true
 
 # SDR drivers, forwarded unchanged to swr-sdr-hal (docs/modules/swr-sdr-hal.md#build-features).
 # A build with none of them is valid: every driver is then reported as `Unsupported`.

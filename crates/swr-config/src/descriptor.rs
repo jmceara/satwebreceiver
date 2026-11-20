@@ -97,6 +97,11 @@ pub enum FieldKind {
     /// `name`, `orbit`, `longitudeDegrees`, `noradId`, `notes`). Edited by the Antenna Alignment
     /// module.
     Pointing,
+    /// The orbital data record (task 110): an object with the optional keys `enabled` (whether the
+    /// station may fetch elements from the network, off by default), `sources` (a list of objects
+    /// with `id`, `name`, `url` and `format`), `refreshHours` and `warnAfterDays`. Edited by the
+    /// Antenna Alignment module.
+    OrbitalData,
 }
 
 impl FieldKind {
@@ -123,6 +128,7 @@ impl FieldKind {
                 | Self::Station
                 | Self::AntennaUnit
                 | Self::Pointing
+                | Self::OrbitalData
         )
     }
 }
@@ -891,6 +897,19 @@ const SPECS: &[Spec] = &[
         max_length: Some(crate::schema::MAX_POINTING_NOTES_CHARS),
         items: Some(map(text(16), ENTRY)),
         ..Spec::new("antenna.pointing", FieldKind::Pointing, "config.antenna.pointing")
+    },
+    Spec {
+        // Sources and refresh of the orbital elements: a change applies at once. The object is
+        // edited as a whole, by the Antenna Alignment module.
+        restart_required: false,
+        max_items: Some(4),
+        max_length: Some(crate::schema::MAX_ORBITAL_URL_BYTES),
+        items: Some(map(text(16), ENTRY)),
+        ..Spec::new(
+            "antenna.orbitalData",
+            FieldKind::OrbitalData,
+            "config.antenna.orbitalData",
+        )
     },
     // The database options (task 154, ADR-024) are read once, when the store opens at startup: a
     // change applies at the next start and never moves data.

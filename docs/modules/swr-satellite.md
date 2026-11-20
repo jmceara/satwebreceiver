@@ -18,7 +18,7 @@ with an empty list the interface says so.
 Layer 3. May depend on `swr-core` and `swr-config` (it reads the `Satellites` section type and the
 identifier and frequency limits). It has no dependency on the API, the plugins or the pipelines.
 Enforced by the manifest and `crates/app/tests/dependency_direction.rs`. Third-party crates: `serde`,
-`serde_json`, `thiserror`, all already pinned for the workspace.
+`serde_json`, `thiserror`, all already pinned for the workspace, and `sgp4` 2.4.0 (task 110, the orbital data below).
 
 ## Exclusive resource
 
@@ -178,7 +178,27 @@ shape (`manager.rs`); error codes. API contract tests: `crates/swr-api/tests/sat
 (samples `tests/data/api/satellites-list.json`, `satellite-detail.json`, `satellite-selected.json`).
 Configuration options: `crates/swr-config/tests/validation.rs` and `tests/loader.rs`.
 
+## Orbital data
+
+Task 110, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md). `src/orbit/` is **pure**: no file, no
+database and no network. The store is [swr-storage.md](swr-storage.md#orbital-elements), the resources are
+[swr-api.md](swr-api.md#orbital-data), the HTTP client and the scheduled refresh are in `app`
+([app.md](app.md#orbital-data-refresh)), the options are [swr-config.md](swr-config.md#orbital-data-record-task-110).
+Operator guide: [antenna-alignment.md](../user-guide/antenna-alignment.md#orbit-page).
+
+| Piece | What it does |
+|---|---|
+| `elements.rs` | `parse(format, text, now)` reads TLE (two lines, or three with a name, `0 ` prefix accepted) or OMM JSON (one object or a list) and validates **every entry**: the line checksums, the NORAD number (1 to 999 999 999), an epoch not before 1957-10-04 and not more than a day after `now`, finite values, inclination 0 to 180, eccentricity below 1, mean motion above 0 and at most 20 revolutions a day, and that the propagator initializes and gives a position at the epoch. One bad entry never hides the good ones: the `ParseReport` has the `accepted` entries (with the **original text**) and the `rejected` ones (position, label, reason with a stable code `orbital.bad_checksum`, `orbital.malformed`, `orbital.epoch_in_future`, `orbital.epoch_implausible`, `orbital.norad_out_of_range`, `orbital.invalid_elements`); a whole input that cannot be read is an `InputError` (`orbital.input_too_large` over 1 MiB, `orbital.input_too_many` over 1 000 entries, `orbital.not_json`, `orbital.no_elements` for a text with nothing recognizable, which is how a source answers for an unknown catalog number). OMM in XML is not read |
+| `age.rs` | `epoch_age(epoch, now)` and `age_state(age, warn_after_days)`: `fresh` or `warning` (the age is **greater than** the threshold). The age is counted from the **epoch**, not from the fetch |
+| `propagate.rs` | `Propagator::new(&OrbitalElements)`, `teme_at_minutes(minutes)` and `at(time)`: SGP4/SDP4 in the `sgp4` crate's **AFSPC compatibility mode** (WGS72 and the sidereal expression the element sets are fitted with). `State` has the TEME position and velocity (km, km/s), the **ECEF** position (a rotation by the Greenwich mean sidereal time, UTC taken as UT1, no polar motion: meters to tens of meters) and the sub-satellite point on the WGS84 ellipsoid |
+| `fetch.rs` | The `Fetcher` contract (`get(url, limits) -> text`, limits: 2 MiB, 20 s), `FetchError` (`orbital.fetch_status`, `fetch_too_large`, `fetch_timeout`, `fetch_network`, `fetch_not_text`) and `source_requests(source, norad_ids)`: one request per satellite for a URL with `{noradId}`, otherwise one request |
+
+**Tests.** Parsing and validation (valid with and without a name, a damaged checksum next to good entries, malformed, a missing second line, no elements, the bounds, OMM out of range, the epoch against the clock);
+the propagation against the **official verification vectors** of "Revisiting Spacetrack Report #3" (near earth 00005 at 0, 360, 720, 1080 and 1440 minutes; the geosynchronous 24208 and 26900; the Molniya 08195,
+which uses the deep space resonance code) to 1e-6 km in position and 1e-9 km/s in velocity, the sidereal time of Vallado's example 3-5, the sub-satellite point of a geostationary satellite and the geodetic
+conversion; the age threshold; the URL expansion and the error codes. `cargo test -p swr-satellite`.
+
 ## Not delivered
 
-Pipelines that consume the selection (Phase 7); orbital data and pointing
-(Phase 11); the protocol parameters, which belong to the plugins.
+Pipelines that consume the selection (Phase 7); the pointing calculations (azimuth and elevation, tasks 111 and 112) and
+the pass prediction (task 208), which read the orbital data above; the protocol parameters, which belong to the plugins.

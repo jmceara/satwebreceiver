@@ -14,6 +14,15 @@ The web interface (`frontend/`) bundles the following. Other npm packages are bu
 that are not distributed; the full list for binaries is produced by the packaging task
 ([docs/compliance/third-party.md](docs/compliance/third-party.md#open-items-for-the-project-owner)).
 
+### Orbital data (task 110)
+
+The station ships no orbital elements. The SGP4 propagation of `swr-satellite` is the `sgp4` crate (MIT,
+International Centre for Neuromorphic Systems), checked against the numerical results published with "Revisiting
+Spacetrack Report #3" (Vallado, Crawford, Hujsak, Kelso). The HTTPS client (`ureq`, MIT OR Apache-2.0) links rustls
+and `ring` (Apache-2.0 AND ISC, ISC) and the Mozilla root certificates of `webpki-roots` (CDLA-Permissive-2.0,
+<https://github.com/rustls/webpki-roots>); the full license texts are produced with the binaries by the packaging task.
+Details: [docs/compliance/third-party.md](docs/compliance/third-party.md#orbital-data-task-110).
+
 ### Colour tables of the image enhancement (task 103)
 
 The built-in gradients, colour maps and lookup tables of the image enhancement

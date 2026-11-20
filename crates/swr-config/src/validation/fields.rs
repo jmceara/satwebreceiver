@@ -102,6 +102,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::Station => super::antenna::check_station(field, value, report),
         FieldKind::AntennaUnit => super::antenna_unit::check_antenna_unit(field, value, report),
         FieldKind::Pointing => super::pointing::check_pointing(field, value, report),
+        FieldKind::OrbitalData => super::orbital::check_orbital_data(field, value, report),
     }
 }
 
@@ -540,6 +541,9 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     }
     if let Some(value) = lookup(document, "antenna.pointing") {
         antenna.pointing = crate::schema::pointing_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "antenna.orbitalData") {
+        antenna.orbital_data = crate::schema::orbital_data_from_value(value)?;
     }
     let mut interface = Interface::default();
     if let Some(value) = text("interface.language") {

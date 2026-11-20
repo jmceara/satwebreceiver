@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  OrbitalAgeState,
+  OrbitalElements,
+  OrbitalFetch,
+  OrbitalFormat,
+  OrbitalOutcome,
+  OrbitalOverview,
+  OrbitalPosition,
+  OrbitalRefreshError,
+  OrbitalRefreshReport,
+  OrbitalRejectedItem,
+  OrbitalSatellite,
+  OrbitalSource,
+  OrbitalStoredItem,
+  OrbitalUploadResult,
+  OrbitalVector,
   AnimationCapabilities,
   AnimationExportCancelled,
   AnimationExportJob,
@@ -332,6 +347,7 @@ const CONFIG_KIND_TYPES = [
   'station',
   'antennaUnit',
   'pointing',
+  'orbitalData',
 ];
 
 function isNumberOrNull(value: unknown): value is number | null {
@@ -2025,4 +2041,185 @@ export function isAlignmentLog(value: unknown): value is AlignmentLog {
 /** Whether a parsed body is the answer of a delete of an alignment entry. */
 export function isAlignmentDeleted(value: unknown): value is { deleted: number } {
   return isObject(value) && isCount(value['deleted']);
+}
+
+// ---- the orbital data of the antenna alignment (task 110) -------------------------------------
+
+function isOrbitalFormat(value: unknown): value is OrbitalFormat {
+  return value === 'tle' || value === 'omm-json';
+}
+
+function isOrbitalOutcome(value: unknown): value is OrbitalOutcome {
+  return (
+    value === 'inserted' || value === 'replaced' || value === 'refreshed' || value === 'keptNewer' || value === 'full'
+  );
+}
+
+function isOrbitalAgeStateOrNull(value: unknown): value is OrbitalAgeState | null {
+  return value === null || value === 'fresh' || value === 'warning';
+}
+
+function isBooleanOrNull(value: unknown): value is boolean | null {
+  return value === null || typeof value === 'boolean';
+}
+
+function isOrbitalSource(value: unknown): value is OrbitalSource {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['name']) &&
+    isText(value['url']) &&
+    isOrbitalFormat(value['format'])
+  );
+}
+
+/** Whether a parsed value is a set of stored orbital elements. */
+export function isOrbitalElements(value: unknown): value is OrbitalElements {
+  return (
+    isObject(value) &&
+    isCount(value['noradId']) &&
+    isTextOrNull(value['name']) &&
+    typeof value['valid'] === 'boolean' &&
+    isTextOrNull(value['problem']) &&
+    isTextOrNull(value['epoch']) &&
+    isCountOrNull(value['ageSeconds']) &&
+    isOrbitalAgeStateOrNull(value['ageState']) &&
+    isCount(value['warnAfterDays']) &&
+    isOrbitalFormat(value['format']) &&
+    isText(value['source']) &&
+    isText(value['fetchedAt']) &&
+    isCount(value['fetchedAgeSeconds']) &&
+    isBooleanOrNull(value['geosynchronous']) &&
+    isNumberOrNull(value['inclinationDeg']) &&
+    isNumberOrNull(value['eccentricity']) &&
+    isNumberOrNull(value['meanMotionRevPerDay']) &&
+    isText(value['raw'])
+  );
+}
+
+function isOrbitalStoredItem(value: unknown): value is OrbitalStoredItem {
+  return (
+    isObject(value) && isCount(value['noradId']) && isText(value['source']) && isOrbitalOutcome(value['outcome'])
+  );
+}
+
+function isOrbitalRejectedItem(value: unknown): value is OrbitalRejectedItem {
+  return (
+    isObject(value) &&
+    isCount(value['position']) &&
+    isTextOrNull(value['label']) &&
+    isText(value['code']) &&
+    isText(value['detail'])
+  );
+}
+
+function isOrbitalRefreshError(value: unknown): value is OrbitalRefreshError {
+  return (
+    isObject(value) &&
+    isText(value['source']) &&
+    isCountOrNull(value['noradId']) &&
+    isText(value['code']) &&
+    isText(value['detail'])
+  );
+}
+
+/** Whether a parsed value is the report of a refresh. */
+export function isOrbitalRefreshReport(value: unknown): value is OrbitalRefreshReport {
+  return (
+    isObject(value) &&
+    (value['trigger'] === 'manual' || value['trigger'] === 'scheduled') &&
+    isText(value['startedAt']) &&
+    isText(value['finishedAt']) &&
+    isCount(value['requests']) &&
+    Array.isArray(value['stored']) &&
+    value['stored'].every(isOrbitalStoredItem) &&
+    isCount(value['ignored']) &&
+    Array.isArray(value['errors']) &&
+    value['errors'].every(isOrbitalRefreshError) &&
+    Array.isArray(value['rejected']) &&
+    value['rejected'].every(isOrbitalRejectedItem)
+  );
+}
+
+function isOrbitalSatellite(value: unknown): value is OrbitalSatellite {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['name']) &&
+    (value['kind'] === 'builtin' || value['kind'] === 'operator') &&
+    (value['orbit'] === 'geostationary' || value['orbit'] === 'other') &&
+    isCountOrNull(value['noradId']) &&
+    (value['elements'] === null || isOrbitalElements(value['elements']))
+  );
+}
+
+function isOrbitalFetch(value: unknown): value is OrbitalFetch {
+  return (
+    isObject(value) &&
+    typeof value['enabled'] === 'boolean' &&
+    typeof value['available'] === 'boolean' &&
+    isCount(value['refreshHours']) &&
+    isCount(value['warnAfterDays']) &&
+    Array.isArray(value['sources']) &&
+    value['sources'].every(isOrbitalSource) &&
+    typeof value['running'] === 'boolean' &&
+    (value['lastRefresh'] === null || isOrbitalRefreshReport(value['lastRefresh']))
+  );
+}
+
+/** Whether a parsed body is `GET /api/v1/antenna/orbital`. */
+export function isOrbitalOverview(value: unknown): value is OrbitalOverview {
+  return (
+    isObject(value) &&
+    isOrbitalFetch(value['fetch']) &&
+    Array.isArray(value['satellites']) &&
+    value['satellites'].every(isOrbitalSatellite) &&
+    Array.isArray(value['other']) &&
+    value['other'].every(isOrbitalElements)
+  );
+}
+
+/** Whether a parsed body is the answer of an upload of orbital elements. */
+export function isOrbitalUploadResult(value: unknown): value is OrbitalUploadResult {
+  return (
+    isObject(value) &&
+    Array.isArray(value['stored']) &&
+    value['stored'].every(isOrbitalStoredItem) &&
+    isCount(value['ignored']) &&
+    Array.isArray(value['rejected']) &&
+    value['rejected'].every(isOrbitalRejectedItem)
+  );
+}
+
+/** Whether a parsed body is the answer of a delete of stored elements. */
+export function isOrbitalDeleted(value: unknown): value is { noradId: number } {
+  return isObject(value) && isCount(value['noradId']);
+}
+
+function isOrbitalVector(value: unknown): value is OrbitalVector {
+  return (
+    isObject(value) && isFiniteNumber(value['xKm']) && isFiniteNumber(value['yKm']) && isFiniteNumber(value['zKm'])
+  );
+}
+
+/** Whether a parsed body is a position calculated from orbital elements. */
+export function isOrbitalPosition(value: unknown): value is OrbitalPosition {
+  return (
+    isObject(value) &&
+    isCount(value['noradId']) &&
+    isTextOrNull(value['name']) &&
+    isText(value['time']) &&
+    isText(value['epoch']) &&
+    isFiniteNumber(value['offsetSeconds']) &&
+    (value['ageState'] === 'fresh' || value['ageState'] === 'warning') &&
+    isCount(value['warnAfterDays']) &&
+    isText(value['source']) &&
+    isText(value['fetchedAt']) &&
+    isOrbitalVector(value['eci']) &&
+    isOrbitalVector(value['eciVelocityKmS']) &&
+    isOrbitalVector(value['ecef']) &&
+    isFiniteNumber(value['latitudeDeg']) &&
+    isFiniteNumber(value['longitudeDeg']) &&
+    isFiniteNumber(value['altitudeKm'])
+  );
 }

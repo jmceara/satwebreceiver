@@ -21,6 +21,9 @@ allow = [
     "BSL-1.0",
     "Unicode-3.0",
     "OFL-1.1",
+    # The compiled-in Mozilla root certificates (`webpki-roots`, task 110, ADR-030): a permissive data
+    # license, no copyleft; its text is kept with the notices that ship with the binary.
+    "CDLA-Permissive-2.0",
     "GPL-3.0-or-later",
 ]
 confidence-threshold = 0.9

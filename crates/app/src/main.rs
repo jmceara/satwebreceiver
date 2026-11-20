@@ -12,6 +12,7 @@ mod images;
 mod instances;
 mod lifecycle;
 mod modules;
+mod orbital;
 mod panic_hook;
 mod pipeline_metrics;
 mod pipelines;

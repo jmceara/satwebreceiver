@@ -2,6 +2,12 @@
 
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
 import {
+  isOrbitalDeleted,
+  isOrbitalElements,
+  isOrbitalOverview,
+  isOrbitalPosition,
+  isOrbitalRefreshReport,
+  isOrbitalUploadResult,
   isAnimationCapabilities,
   isAnimationExportCancelled,
   isAnimationExportJob,
@@ -55,6 +61,12 @@ import {
   isSystemInfo,
 } from './guards';
 import type {
+  OrbitalElements,
+  OrbitalOverview,
+  OrbitalPosition,
+  OrbitalRefreshReport,
+  OrbitalUploadRequest,
+  OrbitalUploadResult,
   AnimationCapabilities,
   AnimationCompositionRequest,
   AnimationExportCancelled,
@@ -424,6 +436,25 @@ export interface ApiClient {
   ) => Promise<AlignmentEntry>;
   /** `DELETE /api/v1/antenna/alignment/log/{id}`: removes an entry. */
   deleteAlignmentEntry: (id: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ deleted: number }>;
+  /** `GET /api/v1/antenna/orbital`: the fetch settings and state, and the orbital elements of each tracked satellite (task 110). */
+  getOrbital: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<OrbitalOverview>;
+  /** `POST /api/v1/antenna/orbital/refresh`: fetches the elements from the configured sources now. */
+  refreshOrbital: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<OrbitalRefreshReport>;
+  /** `POST /api/v1/antenna/orbital/upload`: stores the elements of a file, with no network. */
+  uploadOrbital: (
+    upload: OrbitalUploadRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<OrbitalUploadResult>;
+  /** `GET /api/v1/antenna/orbital/{noradId}`: the stored elements of one satellite. */
+  getOrbitalElements: (noradId: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<OrbitalElements>;
+  /** `DELETE /api/v1/antenna/orbital/{noradId}`: removes the stored elements. */
+  deleteOrbital: (noradId: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ noradId: number }>;
+  /** `GET /api/v1/antenna/orbital/{noradId}/position`: the position now, or at `at` (UTC, `YYYY-MM-DDTHH:MM:SSZ`). */
+  getOrbitalPosition: (
+    noradId: number,
+    at?: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<OrbitalPosition>;
   /** `GET /api/v1/sdr/devices/{id}/signal-quality`: the selected band, the thresholds and the latest measurement. */
   getSignalQuality: (
     id: string,
@@ -721,6 +752,26 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request('/api/v1/antenna/alignment/log', isAlignmentEntryBody, { ...requestOptions, method: 'POST', body: entry }),
     deleteAlignmentEntry: (id, requestOptions) =>
       request(`/api/v1/antenna/alignment/log/${String(id)}`, isAlignmentDeleted, { ...requestOptions, method: 'DELETE' }),
+    getOrbital: (requestOptions) => request('/api/v1/antenna/orbital', isOrbitalOverview, requestOptions),
+    // A refresh asks several servers one after the other: it may take longer than the default limit.
+    refreshOrbital: (requestOptions) =>
+      request('/api/v1/antenna/orbital/refresh', isOrbitalRefreshReport, {
+        timeoutMs: 120_000,
+        ...requestOptions,
+        method: 'POST',
+      }),
+    uploadOrbital: (upload, requestOptions) =>
+      request('/api/v1/antenna/orbital/upload', isOrbitalUploadResult, { ...requestOptions, method: 'POST', body: upload }),
+    getOrbitalElements: (noradId, requestOptions) =>
+      request(`/api/v1/antenna/orbital/${String(noradId)}`, isOrbitalElements, requestOptions),
+    deleteOrbital: (noradId, requestOptions) =>
+      request(`/api/v1/antenna/orbital/${String(noradId)}`, isOrbitalDeleted, { ...requestOptions, method: 'DELETE' }),
+    getOrbitalPosition: (noradId, at, requestOptions) =>
+      request(
+        `/api/v1/antenna/orbital/${String(noradId)}/position${at === undefined ? '' : `?at=${encodeURIComponent(at)}`}`,
+        isOrbitalPosition,
+        requestOptions,
+      ),
     getSignalQuality: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/signal-quality`, isSignalQualityInfo, requestOptions),
     setQualityBand: (id, band, requestOptions) =>

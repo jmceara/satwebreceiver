@@ -662,6 +662,28 @@ never invented). `source.playback` is true for an IQ file played back. `statisti
 imagesReceived, sampleLoss, bufferOverruns, quality}` with `quality` `{indicator, samples, min, avg, max}` or `null` (today the indicator is `mer_db`, in dB,
 of the GOES HRIT demodulator). Read-only, computed by the database at each request.
 
+### Orbital data
+
+Task 110 (`crates/swr-api/src/orbital.rs`, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). The orbital elements (TLE or OMM) kept for the satellites the station knows, their age, the refresh from the configured
+sources, the upload of a file and the position of a satellite at a time. Contract version: `/api/v1`, additive. **Tracked satellites:** the built-in profiles with a NORAD number and the operator satellites of
+`antenna.pointing`; elements of any other object are never stored (counted as `ignored`).
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/antenna/orbital` | `fetch` (`enabled`, `available` = this build has an HTTP client, `refreshHours`, `warnAfterDays`, `sources`, `running`, `lastRefresh`), `satellites` (each tracked satellite with `id`, `name`, `kind` `builtin` or `operator`, `orbit`, `noradId` or `null` and its `elements` or `null`) and `other` (stored sets of satellites no longer tracked) |
+| `GET /api/v1/antenna/orbital/{noradId}` | The elements: `valid` (and `problem` when the stored text no longer passes the checks), `epoch`, `ageSeconds` (from the epoch), `ageState` (`fresh` or `warning` against `warnAfterDays`), `format`, `source` (a source identifier or `upload`), `fetchedAt`, `fetchedAgeSeconds`, `geosynchronous`, `inclinationDeg`, `eccentricity`, `meanMotionRevPerDay`, `raw` (the text as received). `404 orbital.not_found` |
+| `DELETE /api/v1/antenna/orbital/{noradId}` | `{noradId}`; `404 orbital.not_found` |
+| `GET /api/v1/antenna/orbital/{noradId}/position?at=<UTC time>` | `time`, `epoch`, `offsetSeconds` (from the epoch, negative before it), `ageState`, `warnAfterDays`, `source`, `fetchedAt`, `eci` and `eciVelocityKmS` (TEME), `ecef` (km), `latitudeDeg`, `longitudeDeg`, `altitudeKm`. `at` is `YYYY-MM-DDTHH:MM:SSZ` (now when absent): `400 orbital.invalid_time`; more than 400 days from the epoch `400 orbital.time_out_of_range`; `409 orbital.elements_unreadable` or `orbital.propagation_failed` |
+| `POST /api/v1/antenna/orbital/upload` | Body `{format: "tle" \| "omm-json", text}` (the 64 KiB body limit applies): reads and validates every entry and stores the tracked ones with the source `upload`. `stored` (each `{noradId, source, outcome}`, outcome `inserted`, `replaced`, `refreshed`, `keptNewer` or `full`), `ignored` (read but not tracked) and `rejected` (up to 20: `position`, `label`, `code`, `detail`). `400 orbital.unknown_format`, `orbital.no_elements`, `orbital.not_json`, `orbital.input_too_large`, `orbital.input_too_many`. Needs no network |
+| `POST /api/v1/antenna/orbital/refresh` | Fetches the tracked satellites from the configured sources now; the report (`trigger`, `startedAt`, `finishedAt`, `requests`, `stored`, `ignored`, `errors` with `source`, `noradId`, `code`, `detail`, `rejected`). `403 orbital.fetch_disabled` while `antenna.orbitalData.enabled` is false (**no request is made**), `422 orbital.fetch_unavailable` when this build has no HTTP client, `409 orbital.refresh_running` |
+
+**Network.** Only the sources written in `antenna.orbitalData.sources`; the URL of every request is built from a source and the catalog numbers (no request carries a URL), at most 40 requests per refresh with a pause of 0.5 s
+between them, through the `Fetcher` the composition root injected (`ApiContext::with_orbital(database, fetcher)`). A failed request is an entry of `errors` and does not stop the others; one that gave no usable elements
+(`orbital.no_elements`, for instance a source's answer to an unknown catalog number) is an error of that request, never stored. `501 api.not_implemented` without the store. **Schedule:**
+`ApiContext::orbital_refresh_due()` (the option is on, an HTTP client exists, none is running and the interval has passed since the last attempt, or since the newest fetch in the store after a restart; after an attempt that stored nothing and failed the wait is
+at most an hour) and `refresh_orbital_data("scheduled")` are what the composition root's thread calls. Tests: `crates/swr-api/tests/orbital.rs` (the fetch off by default with no request, no client, the requests made to the configured source only, a
+plain URL keeping the tracked satellites, a failing source, an upload with a damaged line, unreadable uploads, an old set flagged, a position with its epoch and age, deletion, OMM, the missing store).
+
 ### Antenna alignment
 
 Task 114 (`crates/swr-api/src/alignment.rs`). The signal an operator watches while moving an antenna, and the log of the positions and readings recorded while doing it. Contract version: `/api/v1`, additive.

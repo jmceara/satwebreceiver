@@ -153,6 +153,8 @@ pub struct Antenna {
     pub unit: super::antenna_unit::AntennaUnit,
     /// The satellite to point at and the operator's own satellites (task 109).
     pub pointing: super::pointing::Pointing,
+    /// The orbital elements sources and their refresh (task 110).
+    pub orbital_data: super::orbital::OrbitalData,
 }
 
 impl Antenna {
@@ -202,7 +204,7 @@ mod tests {
     fn the_default_is_an_empty_object_and_no_location() {
         assert_eq!(
             serde_json::to_value(Antenna::default()).unwrap(),
-            serde_json::json!({ "station": {}, "antenna": {}, "pointing": {} })
+            serde_json::json!({ "station": {}, "antenna": {}, "pointing": {}, "orbitalData": {} })
         );
         assert!(Antenna::default().station_location().is_none());
     }

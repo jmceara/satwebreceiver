@@ -70,6 +70,15 @@ official CDN (`https://naciscdn.org/naturalearth/50m/cultural/`, with the permis
 
 The data is 309 KB in the binary and about 3.7 MB decoded on first use, a size that fits every hardware profile; no new dependency was added (the decoder and the drawing are written for the project, [standards.md](../development/standards.md#dependencies)). The source files were not kept in the repository.
 
+## Orbital data (task 110)
+
+| Item | Source | License or terms found | Status |
+|---|---|---|---|
+| Orbital elements (TLE and OMM) | **Not shipped.** The station fetches them at run time, only when the operator turns `antenna.orbitalData.enabled` on, from the URLs of the configured sources; the documented default is CelesTrak (<https://celestrak.org/NORAD/documentation/gp-data-formats.php>) | The terms of the source apply to the operator's use; this project redistributes no orbital data and keeps nothing but the elements the operator's own station fetched or uploaded. The CelesTrak terms were **not read** by this task | Used at run time by the operator's choice; the owner is asked to read the terms of the default source before the release |
+| SGP4 verification vectors (five states of satellite 00005, four of 24208, three of 26900, three of 08195) in `crates/swr-satellite/src/orbit/propagate.rs` | "Revisiting Spacetrack Report #3" (D. Vallado, P. Crawford, R. Hujsak, T.S. Kelso, AIAA 2006-6753), files `SGP4-VER.TLE` and `tcppver.out`, as repeated in the test suite of the `sgp4` crate 2.4.0 (MIT) read on 2026-11-19 | Published numerical results (facts, not creative expression), cited in the test | Used in tests only |
+| Mozilla root certificates (`webpki-roots` 1.0.12, compiled into the binary by `ureq`'s `rustls` feature) | <https://github.com/rustls/webpki-roots> | CDLA-Permissive-2.0 (a permissive data license: use, modify and share the data, keep the license text when sharing it) | Linked; the license text goes with the binary notices (task 139) |
+| `ring` 0.17.14, `rustls` 0.23.46, `rustls-webpki` 0.103.17 | The TLS stack of `ureq` | Apache-2.0 AND ISC, Apache-2.0 OR ISC OR MIT, ISC | Linked; notices by task 139 |
+
 ## Image enhancement tables (task 103)
 
 The built-in lookup tables, colour maps and gradients of `swr-image-proc` ([../modules/swr-image-proc.md](../modules/swr-image-proc.md#tables-task-103)).
@@ -157,6 +166,9 @@ libcorrect and libaec must be traced to the upstream file and notice before use.
 No public sample was used, so no third-party license applies to the data.
 
 ## Open items for the project owner
+
+0. **Orbital data source terms (task 110).** The default source (CelesTrak) is only a documented default the operator may
+   enable; read its terms of use before a release that offers it.
 
 1. **Theme copyright holder (resolved 2026-11-11).** The project owner stated being the author of
    `fearp/laravel-fearp-theme`; the holder is recorded in the table above. Whether an employer or

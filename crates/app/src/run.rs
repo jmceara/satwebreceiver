@@ -612,6 +612,7 @@ fn services(
     let spectrum_threads = threads.clone();
     let pipeline_threads = threads.clone();
     let product_threads = threads.clone();
+    let orbital_threads = threads.clone();
     let thread_log = ThreadLog::new(
         threads.events(THREAD_EVENT_QUEUE),
         monitor.level_changes(THREAD_EVENT_QUEUE),
@@ -807,13 +808,15 @@ fn services(
         Box::new(recording_service),
         Box::new(SpectrumService::new(spectrum.clone())),
         Box::new(AutostartService::new(instances.clone(), configuration)),
-        api_server(
+    ]);
+    services.extend(api_server(
             plan,
             platform,
             status,
             now,
             monitor,
             configuration,
+            orbital_threads,
             ApiResources {
                 recordings,
                 spectrum,
@@ -830,8 +833,7 @@ fn services(
                 quality: database.clone(),
                 receptions: (database, reception_events),
             },
-        ),
-    ]);
+        ));
     services
 }
 
@@ -1097,8 +1099,9 @@ fn api_server(
     started_at: SystemTime,
     monitor: Monitor,
     configuration: &Arc<ConfigManager>,
+    threads: ThreadManager,
     resources: ApiResources,
-) -> Box<dyn Service> {
+) -> Vec<Box<dyn Service>> {
     let assets = EmbeddedAssets;
     if assets.is_empty() {
         swr_logging::system!(
@@ -1148,6 +1151,12 @@ fn api_server(
     let context = context
         .with_receptions(reception_database, reception_events)
         .with_alignment(resources.quality.clone())
+        // The only outbound HTTP of the application (task 110): used only while
+        // `antenna.orbitalData.enabled` is on, which it is not by default.
+        .with_orbital(
+            resources.quality.clone(),
+            Some(Arc::new(crate::orbital::HttpFetcher)),
+        )
         .with_quality(resources.quality);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),
@@ -1161,7 +1170,15 @@ fn api_server(
         Some(retention) => context.with_retention(retention),
         None => context,
     };
-    Box::new(ApiServer::new(plan, context))
+    // The scheduled refresh stops after the API (it uses the same context) and before the
+    // database; the list is in start order, and the API is last.
+    vec![
+        Box::new(crate::orbital::OrbitalRefreshService::new(
+            context.clone(),
+            threads,
+        )),
+        Box::new(ApiServer::new(plan, context)),
+    ]
 }
 
 /// The Satellite Manager over the built-in profiles. A profile that fails validation is reported

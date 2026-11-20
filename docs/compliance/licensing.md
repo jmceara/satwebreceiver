@@ -59,7 +59,7 @@ Licenses of references, native libraries and assets, verified in primary sources
 | Goestools | BSD-2-Clause | Main GOES HRIT reference; candidate for porting |
 | SatDump | GPL-3.0 | Reference for algorithms and pipelines; derived code fits the project license |
 | SDR libraries | libairspy BSD-3-Clause, librtlsdr GPL-2.0-or-later, libiio LGPL-2.1-or-later, SoapySDR BSL-1.0 | Linked in Phase 4 |
-| Rust crates (160 in the verification build, plus `jpeg-encoder` since task 219 and `image-webp` with `byteorder-lite` and `quick-error` since task 223, `gif` with `weezl` and `zune-jpeg` with `zune-core` since task 222) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0, IJG | All compatible |
+| Rust crates (160 in the verification build, plus `sgp4` with `chrono`, and `ureq` with rustls, `ring`, `webpki-roots` and 10 small crates, since task 110, `jpeg-encoder` since task 219 and `image-webp` with `byteorder-lite` and `quick-error` since task 223, `gif` with `weezl` and `zune-jpeg` with `zune-core` since task 222) | MIT, Apache-2.0, Unlicense, Zlib, BSD-2-Clause, BSD-3-Clause, BSL-1.0, Unicode-3.0, IJG; since task 110 also ISC (`rustls-webpki`, `untrusted`, `ring` with Apache-2.0) and CDLA-Permissive-2.0 (the Mozilla roots of `webpki-roots`, a data license without copyleft) | All compatible |
 | SQLite (bundled by `rusqlite`) | Public domain | Compiled into the binary |
 | Frontend runtime packages | MIT, ISC | Bundled into the embedded frontend |
 | Bitmap font of the annotation band (task 248) | GPL-3.0-or-later | Drawn for the project (5 x 7 pixel glyphs written in `crates/swr-image-proc/src/font.rs`); no third-party font, no rasterizer, no new dependency |

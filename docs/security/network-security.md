@@ -24,6 +24,19 @@ On a non-loopback address the operator chooses one of:
 4. **Plain HTTP on the LAN**, only with the explicit setting `network.allowInsecureHttp`; the
    interface shows a permanent warning. Never recommended for access from the internet.
 
+## Outbound requests (task 110)
+
+Until task 110 the application made no outbound connection. It now has **one** kind: the refresh of the orbital elements ([ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)).
+
+- **Off by default.** `antenna.orbitalData.enabled` is `false`; while it is, no request is made and the resource says `403 orbital.fetch_disabled`. Uploading a file needs no network.
+- **Only configured addresses.** The URL of every request is built by the API from a source in `antenna.orbitalData.sources` (an `http` or `https` URL with no credentials, at most 512 bytes) and the NORAD numbers of the satellites the
+  station knows. No request body, query parameter or header of the API carries a URL, so the refresh cannot be turned into a request to an address the operator did not write in the configuration. Redirects (at most three) go where the server says.
+- **Bounded.** At most 40 requests per refresh, 0.5 s between them, a 20 s deadline, a 2 MiB body, one refresh at a time (`409 orbital.refresh_running`), a scheduled refresh no more often than the interval (at least one hour).
+- **Nothing about the station leaves.** The request is a plain `GET` with the fixed `User-Agent` `SatWebReceiver`; no cookie, no credential, no location, no name; no proxy is read from the environment.
+- **TLS** is `rustls` with the `ring` provider and the Mozilla roots compiled in; plain `http` is accepted for a mirror on the LAN and nothing marks it as unsafe in the answer, so an operator who uses one is trusting the network.
+- **What is stored** is validated (checksums, ranges, epoch) and bounded: 64 satellites, 8 192 bytes each; text that does not pass is rejected and listed, never stored. The reading of an answer is bounded (1 MiB, 1 000 entries).
+- A failed request is reported without the address (a status, a timeout, "the connection failed").
+
 ## Host and Origin checks
 
 - **Host allow-list:** `localhost`, `127.0.0.1`, `[::1]`, plus the names in `network.allowedHosts`

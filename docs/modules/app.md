@@ -159,6 +159,16 @@ receptions have all stopped and the next one starts. Products already written ar
 
 ## Quality history
 
+## Orbital data refresh
+
+Task 110 (`crates/app/src/orbital.rs`, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). The **only outbound HTTP of the application**. `HttpFetcher` is the `swr_satellite::Fetcher` the API uses: `ureq` 3.5.2 with
+rustls, one blocking `GET` per call with a global deadline (20 s), a limit on the body (2 MiB), at most three redirects, no cookies, no credentials, no proxy read from the environment, the fixed
+`User-Agent` `SatWebReceiver`, and the certificates checked against the compiled-in Mozilla roots. Its errors carry no address. `OrbitalRefreshService` (name `orbital-refresh`, started before the API server) is one
+low-priority thread that every minute asks `ApiContext::orbital_refresh_due()` and, when it is due, calls `refresh_orbital_data("scheduled")` on the runtime; it never touches reception and a refresh that fails is logged
+(category `Network`). The API is given the client with `with_orbital`; the client is used only while `antenna.orbitalData.enabled` is on (default off). Tests (`orbital::tests`): the client against local plain-HTTP servers (a success, the
+request line, a 404 and a 503, a body over the limit, a body that is not text, a server that never answers, a redirect followed and a redirect loop, a closed port). **Not tested:** a real HTTPS exchange and the certificate check (they need a
+public server; the check is the library's).
+
 Task 226 (owner decision of 2026-11-14, [dashboard.md](../requirements/dashboard.md#reception-quality-history)).
 The monitor keeps only a short in-memory ring per measurement ([swr-monitor.md](swr-monitor.md#history));
 the quality history keeps **per-minute aggregates** of the numeric reception and pipeline measurements for

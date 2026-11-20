@@ -35,6 +35,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-027](ADR-027-automatic-derived-products.md) | Automatic derived products: rules in the configuration run on index events and back-fills below reception and storage, a bounded queue that drops and counts, outputs listed with their rule as product lines of their own | Accepted |
 | [ADR-028](ADR-028-milestone-exception-antenna-signal-page.md) | Milestone exception: tasks 107, 160, 114 and 260 start before their milestones close, so the signal and gain page comes first; the compass page (259, needs 124) is unchanged; amended for task 262 | Accepted |
 | [ADR-029](ADR-029-live-gain-of-a-pipeline-owned-device.md) | Live gain, AGC and Bias-T of a device a running pipeline reads: a station rule in the SDR control path, recorded with the reception, switches on the antenna alignment screen; frequency, rate and bandwidth stay refused | Accepted (revision 2, 2026-11-19) |
+| [ADR-030](ADR-030-orbital-data-sources-and-outbound-requests.md) | Orbital data: configured sources, the network fetch off by default and the only outbound HTTP of the application (`ureq` with rustls), the latest elements per satellite in SQLite, SGP4 in the AFSPC mode checked against the official vectors | Accepted within task 110, TLS dependency pending the owner's review |
 
 ## How to create an ADR
 

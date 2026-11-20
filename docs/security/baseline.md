@@ -25,6 +25,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 | NET-5 | Security headers on every response ([network-security](network-security.md#security-headers)) | M1 |
 | NET-6 | HTTPS: native TLS with an operator-provided certificate, or a reverse proxy; forwarded headers trusted only from configured proxies; HSTS only over HTTPS | M4 |
 | NET-7 | No administrative interface or endpoint is exposed without authentication | M4 |
+| NET-9 | Outbound requests only to addresses the operator wrote in the configuration, off by default, bounded in number, size and time, carrying nothing about the station ([network-security](network-security.md#outbound-requests-task-110), [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)) | M7 (task 110) |
 
 ## REST API
 
