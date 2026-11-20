@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  Pointing,
+  PointingElements,
   OrbitalAgeState,
   OrbitalElements,
   OrbitalFetch,
@@ -2221,5 +2223,97 @@ export function isOrbitalPosition(value: unknown): value is OrbitalPosition {
     isFiniteNumber(value['latitudeDeg']) &&
     isFiniteNumber(value['longitudeDeg']) &&
     isFiniteNumber(value['altitudeKm'])
+  );
+}
+
+function isPointingElements(value: unknown): value is PointingElements {
+  return (
+    isObject(value) &&
+    isCount(value['noradId']) &&
+    isText(value['epoch']) &&
+    isFiniteNumber(value['ageSeconds']) &&
+    (value['ageState'] === 'fresh' || value['ageState'] === 'warning') &&
+    isCount(value['warnAfterDays']) &&
+    isText(value['source']) &&
+    isText(value['fetchedAt'])
+  );
+}
+
+const POINTING_POLARIZATIONS: readonly unknown[] = ['vertical', 'horizontal', 'rightHandCircular', 'leftHandCircular'];
+
+function isPointingSatellite(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['name']) &&
+    (value['kind'] === 'builtin' || value['kind'] === 'operator') &&
+    (value['orbit'] === 'geostationary' || value['orbit'] === 'other') &&
+    isCountOrNull(value['noradId'])
+  );
+}
+
+function isPointingPosition(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    (value['source'] === 'nominal' || value['source'] === 'orbital') &&
+    isNumberOrNull(value['nominalLongitudeDeg']) &&
+    (value['elements'] === null || isPointingElements(value['elements']))
+  );
+}
+
+function isPointingElevation(value: unknown): boolean {
+  if (!isObject(value)) return false;
+  const refraction = value['refraction'];
+  return (
+    isFiniteNumber(value['geometricDeg']) &&
+    isNumberOrNull(value['apparentDeg']) &&
+    isFiniteNumber(value['usedDeg']) &&
+    isObject(refraction) &&
+    typeof refraction['enabled'] === 'boolean' &&
+    isText(refraction['model']) &&
+    isFiniteNumber(refraction['deg'])
+  );
+}
+
+function isPointingVisibility(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    (value['state'] === 'visible' || value['state'] === 'belowMask' || value['state'] === 'belowHorizon') &&
+    isFiniteNumber(value['maskDeg']) &&
+    typeof value['lowElevationWarning'] === 'boolean' &&
+    isFiniteNumber(value['lowElevationThresholdDeg'])
+  );
+}
+
+function isPointingSkew(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    (value['state'] === 'available' || value['state'] === 'notApplicable' || value['state'] === 'unavailable') &&
+    isTextOrNull(value['reason']) &&
+    isNumberOrNull(value['deg']) &&
+    (value['polarization'] === null || POINTING_POLARIZATIONS.includes(value['polarization']))
+  );
+}
+
+/** Whether a parsed body is `GET /api/v1/antenna/pointing`. */
+export function isPointing(value: unknown): value is Pointing {
+  if (!isObject(value)) return false;
+  const azimuth = value['azimuth'];
+  const declination = value['magneticDeclination'];
+  return (
+    isPointingSatellite(value['satellite']) &&
+    isText(value['time']) &&
+    isPointingPosition(value['position']) &&
+    isObject(azimuth) &&
+    typeof azimuth['defined'] === 'boolean' &&
+    isNumberOrNull(azimuth['trueDeg']) &&
+    isNumberOrNull(azimuth['magneticDeg']) &&
+    (declination === null ||
+      (isObject(declination) && isFiniteNumber(declination['deg']) && isText(declination['source']))) &&
+    isFiniteNumber(value['rangeKm']) &&
+    isPointingElevation(value['elevation']) &&
+    isPointingVisibility(value['visibility']) &&
+    isPointingSkew(value['skew']) &&
+    isTextList(value['warnings'])
   );
 }

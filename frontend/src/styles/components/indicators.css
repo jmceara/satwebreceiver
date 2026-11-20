@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Pointing indicators (task 113): the compass, the elevation gauge and the skew drawing. Tokens only, so the
+   light and dark themes both work. Colour never carries a meaning alone: needles differ by shape and dash, the
+   band and the lines are named in a text legend and in the label of the image. The drawings scale with the
+   width of their box (viewBox), so a 360 px screen needs no horizontal scroll. */
+.indicator { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); min-width: 0; width: 100%; }
+.indicator-svg { display: block; width: 100%; max-width: 280px; height: auto; }
+.indicator-svg-small { max-width: 160px; }
+.indicator-dial { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.5; }
+.indicator-tick { stroke: var(--text-faint); stroke-width: 1; }
+.indicator-tick-major { stroke: var(--text-muted); stroke-width: 2; }
+.indicator-horizon { stroke: var(--text-muted); stroke-width: 2; }
+.indicator-text { fill: var(--text); font-family: var(--font-body); font-size: 12px; }
+.indicator-text-small { font-size: 11px; }
+.indicator-text-muted { fill: var(--text-muted); }
+.indicator-mark { font-size: 16px; font-weight: 700; }
+.needle-true { fill: var(--acc-info-fg); stroke: var(--surface); stroke-width: 1; stroke-linejoin: round; }
+.needle-below { fill: var(--surface); stroke: var(--acc-error-fg); stroke-width: 2; stroke-dasharray: 4 3; }
+.needle-magnetic { fill: none; stroke: var(--acc-identity-fg); stroke-width: 3; stroke-dasharray: 7 5; }
+.needle-magnetic-head { fill: none; stroke: var(--acc-identity-fg); stroke-width: 2.5; stroke-linejoin: round; }
+.indicator-band { fill: color-mix(in srgb, var(--acc-attention) 28%, transparent); stroke: var(--acc-attention-fg); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.indicator-mask { stroke: var(--acc-error-fg); stroke-width: 2; stroke-dasharray: 6 4; }
+.indicator-threshold { stroke: var(--acc-attention-fg); stroke-width: 3; }
+.indicator-below { fill: var(--acc-error-fg); }
+.indicator-hub { fill: var(--text); }
+.indicator-reference { stroke: var(--text-faint); stroke-width: 1.5; stroke-dasharray: 2 3; }
+.indicator-arc { fill: none; stroke: var(--acc-info-fg); stroke-width: 2; }
+.indicator-feed { stroke: var(--acc-info-fg); stroke-width: 6; stroke-linecap: round; }
+.indicator-feed-end { fill: var(--surface); stroke: var(--acc-info-fg); stroke-width: 2.5; }
+.legend-swatch { width: 28px; height: 12px; flex: none; }
+.indicator-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; width: 100%; }
+.indicator-legend li { display: flex; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }
+.indicator-note { margin: 0; color: var(--text-muted); font-size: 13px; text-align: center; overflow-wrap: anywhere; }
+.indicator-value { margin: 0; font-family: var(--font-mono); font-size: 20px; font-weight: 700; }
+.indicator-skew-state { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); overflow-wrap: anywhere; }

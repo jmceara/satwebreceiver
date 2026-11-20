@@ -2,7 +2,7 @@
 
 **Antenna Alignment** (menu *Reception*) collects the tools that help point a dish. It is in the menu in
 both the Simple and the Advanced mode, with every page. Today the **Station**,
-**Antenna**, **Satellite**, **Orbit** and **Signal** pages exist. The tabs *Pointing* and *Assistant* say **Not Implemented**: they are shown so
+**Antenna**, **Satellite**, **Orbit**, **Pointing** and **Signal** pages exist. The tab *Assistant* says **Not Implemented**: they are shown so
 you can see what is coming, and nothing on them is simulated.
 
 ## Registering the station
@@ -77,10 +77,17 @@ replaces the stored one, the same one only refreshes when it was fetched, and an
 with the epoch, the offset from it and the age flag. It is an **approximation**: it is as good as the elements are recent. Dating it more than
 400 days from the epoch is refused.
 
-## Pointing angles (values only, for now)
+## Pointing page
 
-The station can already calculate the angles to a satellite: `GET /api/v1/antenna/pointing` (the *Pointing* tab that shows them comes with a later task).
-For the registered station and a satellite it gives the **true azimuth** (from true north, clockwise), the **magnetic azimuth** (what a compass reads, when you
+The **Pointing** tab shows the angles from your registered station to the satellite you selected on the *Satellite* tab (a menu lets you look at another one without
+changing the selection). It needs the station (*Station* tab); without it the page says so and takes you there. It shows a **compass** (the true azimuth as a solid needle, the
+magnetic azimuth as a dashed one, a legend naming each), an **elevation gauge** (0 at the horizon, 90 at the zenith, with your mask and the 10 degree low mark), a **skew indicator**,
+large numbers with their units, where the position comes from and the **age** of the orbital elements, and the warnings: not visible, below your mask, low elevation, old orbital data.
+If you registered a dish diameter on the *Antenna* tab, a **band** on the compass and the gauge shows the beamwidth estimate (half-power, an estimate, from the first frequency
+of the satellite's profile): inside it the satellite is within the beam. *Refresh* reads the values again; *Update every 10 seconds* is off by default.
+*Summary* opens a card with everything and the sources and ages, to **print** or **copy as text** (nothing leaves your computer); your location is never in it.
+
+The same values are served by `GET /api/v1/antenna/pointing`. For the registered station and a satellite it gives the **true azimuth** (from true north, clockwise), the **magnetic azimuth** (what a compass reads, when you
 entered the declination), the **elevation**, the **distance**, whether the satellite is **visible** (above the horizon and above your elevation mask, with a warning below
 10 degrees) and, for a geostationary satellite with a linear polarization, the **skew** of the feed. Every value says where the position comes from: the nominal longitude of a geostationary
 satellite, or the orbital elements stored on the *Orbit* page, with their age.

@@ -689,6 +689,21 @@ current value through `MeasurementValue`, an `Alert` when the history is disable
 - Viterbi is published only as a rate, packets lost only as a total and the lock state, the Reed-Solomon uncorrectable frames and the SNR not at all; the cards say so and no value
   is invented.
 
+## Pointing indicators (task 113)
+
+Reusable by the alignment assistant (task 115) and the rotator integration (task 184); each takes plain numbers, draws an SVG with a `viewBox` and no fixed size (it scales to the card, down to 360 px),
+has `role="img"` with an `aria-label` that says the values in words, and uses only the project's tokens (`styles/components/indicators.css`). **Colour never carries the meaning alone**: the marks differ by shape and dash and
+`IndicatorLegend` names each one with a swatch.
+
+| Component | What it draws |
+|---|---|
+| `Compass` | A dial with N, E, S and W; the **true** azimuth as a solid needle and the **magnetic** one as a dashed needle with an open head (only when given); a **tolerance wedge** of plus or minus half the beamwidth estimate (only when given) |
+| `ElevationGauge` | A quarter dial from 0 degrees (horizon) to 90 (zenith): the needle at the elevation used, the elevation mask and the 10 degree low-elevation mark, the tolerance band, and a clamped needle with the words "below the horizon" for a negative elevation |
+| `SkewIndicator` | A feed rotated by the skew, with the number and the sign convention in words (positive is counter-clockwise seen from behind the dish, looking at the satellite); *not applicable* and *unavailable* are texts with the reason, never a number |
+| `IndicatorLegend` | The key with a swatch per mark |
+
+`indicatorGeometry.ts` holds the angle arithmetic (wrapping, clamping, arc paths). Tests: `components/indicators.test.tsx` (the labels, the needle rotations, the band, the clamping).
+
 ## Antenna alignment field mode (task 260)
 
 `FieldSignal` (`src/modules/antenna-alignment/`) is a phone-first view with very large values: the quality percentage (`clamp(72px, 26vw, 128px)`, monospace) and its word, a 48 px bar with the

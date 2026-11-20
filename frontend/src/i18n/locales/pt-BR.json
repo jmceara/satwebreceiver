@@ -206,6 +206,14 @@
       "fetch_status": "A fonte respondeu com um erro.",
       "fetch_too_large": "A resposta da fonte é maior que o limite.",
       "fetch_not_text": "A resposta da fonte não é texto."
+    },
+    "pointing": {
+      "station_not_registered": "A estação ainda não está registrada, e os ângulos dependem de onde ela está. Registre-a na aba Estação.",
+      "no_target": "Nenhum satélite foi escolhido. Escolha um na lista acima ou na aba Satélite.",
+      "no_position": "Este satélite não tem posição nominal e nenhum elemento orbital está armazenado. Carregue elementos orbitais na aba Órbita.",
+      "unknown_satellite": "Esse satélite não é conhecido. Escolha outro.",
+      "no_orbital_elements": "Nenhum elemento orbital está armazenado para este satélite. Carregue-os na aba Órbita.",
+      "invalid_query": "A solicitação não é válida. Confira o horário: ele deve estar em UTC, como 2026-11-19T12:00:00Z."
     }
   },
   "pages": {
@@ -761,6 +769,63 @@
   "meter": {
     "warning": "nível de aviso atingido",
     "error": "nível de erro atingido"
+  },
+  "indicators": {
+    "legend": "Legenda do desenho",
+    "tolerance": {
+      "aria": "Tolerância de mais ou menos {value} graus, uma estimativa.",
+      "legend": "Tolerância ± {value}° (uma estimativa, arco sombreado)"
+    },
+    "compass": {
+      "north": "N",
+      "east": "L",
+      "south": "S",
+      "west": "O",
+      "ariaUndefined": "Bússola. O azimute é indefinido: o satélite está no zênite.",
+      "ariaTrue": "Bússola. Azimute verdadeiro {value} graus.",
+      "ariaMagnetic": "Azimute magnético {value} graus.",
+      "legendTrue": "Azimute verdadeiro (ponteiro cheio)",
+      "legendMagnetic": "Azimute magnético (ponteiro tracejado)"
+    },
+    "elevation": {
+      "aria": "Medidor de elevação. Elevação {value} graus.",
+      "ariaBelow": "Abaixo do horizonte.",
+      "ariaMask": "Máscara de elevação {value} graus.",
+      "ariaThreshold": "Limite de elevação baixa {value} graus.",
+      "legendNeedle": "Elevação usada (ponteiro)",
+      "legendMask": "Máscara de elevação {value}° (linha tracejada)",
+      "legendThreshold": "Limite de elevação baixa {value}° (marca grossa)",
+      "maskMark": "máscara {value}°",
+      "thresholdMark": "baixa {value}°",
+      "tickMark": "{value}°",
+      "belowMark": "abaixo",
+      "below": "Abaixo do horizonte: o ponteiro fica parado na linha do horizonte."
+    },
+    "skew": {
+      "unavailable": "Indisponível",
+      "notApplicable": "Não se aplica",
+      "reasons": {
+        "notGeostationary": "O skew só é calculado para um satélite geoestacionário.",
+        "circularPolarization": "O skew não se aplica a uma polarização circular.",
+        "atZenith": "O skew não pode ser calculado enquanto o satélite está no zênite."
+      },
+      "aria": "Skew de {value} graus, {direction}.",
+      "directions": {
+        "zero": "sem rotação",
+        "ccw": "sentido anti-horário (positivo)",
+        "cw": "sentido horário (negativo)"
+      },
+      "value": "Skew {value}°",
+      "convention": "Positivo = sentido anti-horário, visto por trás da antena, olhando para o satélite.",
+      "polarization": "Polarização: {value}",
+      "polarizationNone": "A polarização não é informada para este satélite.",
+      "polarizations": {
+        "vertical": "vertical",
+        "horizontal": "horizontal",
+        "rightHandCircular": "circular à direita",
+        "leftHandCircular": "circular à esquerda"
+      }
+    }
   },
   "configuration": {
     "sections": "Seções da configuração",
@@ -3845,6 +3910,129 @@
         "title": "Apagar os elementos orbitais?",
         "text": "Os elementos guardados de {name} (número de catálogo {norad}) são apagados da estação. Nenhuma posição poderá ser calculada para ele até que elementos sejam carregados de novo.",
         "failedTitle": "Os elementos não foram apagados"
+      }
+    },
+    "pointing": {
+      "title": "Para onde apontar",
+      "intro": "Os ângulos para apontar a antena registrada para o satélite escolhido, calculados a partir da estação e da antena que você registrou. Tudo nesta página é calculado, não medido, e a localização da estação nunca aparece aqui.",
+      "refresh": "Atualizar",
+      "refreshing": "Atualizando…",
+      "satelliteLabel": "Satélite",
+      "satelliteHelp": "Olhar outro satélite aqui é só para visualizar: não muda o alvo salvo na aba Satélite.",
+      "satelliteNone": "Escolha um satélite",
+      "viewingOnly": "Só visualização. O alvo salvo na aba Satélite é {target}; nada foi salvo.",
+      "viewingOnlyNoTarget": "Só visualização. Nenhum alvo está salvo na aba Satélite; nada foi salvo.",
+      "timeLabel": "Horário (UTC, opcional)",
+      "timeHelp": "Vazio significa agora. Formato 2026-11-19T12:00:00Z. Enquanto um horário é digitado, as leituras ficam no último válido.",
+      "timeInvalid": "Use o formato UTC AAAA-MM-DDTHH:MM:SSZ.",
+      "autoLabel": "Atualizar a cada 10 segundos",
+      "autoHelp": "Desligado por padrão. Para ao sair desta aba e espera enquanto a página está oculta.",
+      "failedTitle": "Não foi possível calcular os ângulos",
+      "openTab": {
+        "station": "Abrir a aba Estação",
+        "satellite": "Abrir a aba Satélite",
+        "orbit": "Abrir a aba Órbita"
+      },
+      "indicators": "Indicadores",
+      "calculatedNote": "Valores calculados. Nada é medido nem simulado.",
+      "azimuthTitle": "Azimute",
+      "elevationTitle": "Elevação",
+      "skewTitle": "Skew",
+      "readouts": "Leituras",
+      "positionTitle": "Posição do satélite e idade dos dados",
+      "units": {
+        "degrees": "{value}°",
+        "km": "{value} km"
+      },
+      "age": {
+        "fresh": "recente",
+        "freshBadge": "Recente",
+        "old": "mais de {days} dias"
+      },
+      "kinds": {
+        "builtin": "integrado",
+        "operator": "definido por você"
+      },
+      "rows": {
+        "satellite": "Satélite",
+        "satelliteValue": "{name} ({kind})",
+        "time": "Calculado para (UTC)",
+        "azimuthTrue": "Azimute verdadeiro",
+        "azimuthMagnetic": "Azimute magnético",
+        "declination": "Declinação magnética",
+        "elevationGeometric": "Elevação, geométrica",
+        "refraction": "Correção de refração",
+        "elevationApparent": "Elevação, aparente (com refração)",
+        "elevationUsed": "Elevação usada",
+        "range": "Distância em linha reta",
+        "skew": "Skew",
+        "visibility": "Visibilidade",
+        "tolerance": "Tolerância da largura de feixe (estimativa)",
+        "positionSource": "Origem da posição",
+        "nominalLongitude": "Longitude nominal",
+        "none": "Nenhuma",
+        "elementsNorad": "Número de catálogo NORAD",
+        "elementsEpoch": "Época dos elementos (UTC)",
+        "elementsAge": "Idade dos elementos",
+        "elementsSource": "Origem dos elementos",
+        "elementsFetched": "Elementos obtidos em (UTC)"
+      },
+      "azimuth": {
+        "undefined": "Indefinido: o satélite está no zênite.",
+        "magneticNone": "Indisponível: nenhuma declinação magnética foi informada.",
+        "magneticRule": "O azimute magnético é a leitura de uma bússola magnética: o azimute verdadeiro menos a declinação (leste positivo)."
+      },
+      "declination": {
+        "operatorInput": "informada pelo operador",
+        "none": "Não informada",
+        "value": "{value} (leste positivo; origem: {source})",
+        "help": "O azimute magnético precisa da declinação magnética da estação. O programa não tem modelo magnético, então você a informa no arquivo de configuração, antenna.pointing.magneticDeclinationDeg."
+      },
+      "refraction": {
+        "on": "Ligada ({model}): soma {value}° nesta elevação",
+        "off": "Desligada: a elevação é a geométrica (ligada, {model} somaria {value}° nesta elevação)"
+      },
+      "visibility": {
+        "visible": "Visível, acima da máscara de elevação de {mask}°",
+        "belowMask": "Abaixo da máscara de elevação de {mask}°",
+        "belowHorizon": "Não visível desta estação: abaixo do horizonte"
+      },
+      "tolerance": {
+        "value": "± {half}° (metade da largura de feixe de meia potência estimada, {beamwidth}° em {frequency} MHz)",
+        "noDish": "Sem estimativa de largura de feixe: registre o diâmetro do prato na aba Antena.",
+        "noFrequency": "Sem estimativa de largura de feixe: nenhuma frequência de transmissão é conhecida para este satélite.",
+        "note": "Os arcos sombreados são uma estimativa: metade da largura de feixe de meia potência do prato registrado (cerca de 70 × comprimento de onda ÷ diâmetro), de cada lado da direção. Ela ignora o alimentador e a superfície do prato."
+      },
+      "position": {
+        "nominal": "Posição nominal de um satélite geoestacionário. Não inclui a deriva do satélite real.",
+        "orbital": "Calculada a partir de elementos orbitais (SGP4)",
+        "longitudeValue": "{value} (leste positivo)"
+      },
+      "notes": {
+        "calculated": "Tudo acima é calculado a partir da estação e da antena registradas e dos dados citados aqui. Nada é medido.",
+        "nominal": "A posição é a nominal: o satélite real deriva em torno dela, e essa deriva não está incluída.",
+        "orbital": "A posição vem de elementos orbitais: é tão boa quanto a idade deles permite."
+      },
+      "warnings": {
+        "label": "Avisos",
+        "belowHorizon": "Não visível desta estação: o satélite está abaixo do horizonte.",
+        "belowMask": "Abaixo da máscara de elevação de {mask}°: o satélite está acima do horizonte, mas mais baixo do que você aceita.",
+        "lowElevation": "Elevação baixa, abaixo de {threshold}°: o sinal atravessa mais atmosfera e obstáculos no chão o bloqueiam com mais facilidade.",
+        "elementsOld": "Os elementos orbitais têm mais de {days} dias: os ângulos calculados a partir deles podem estar longe dos reais. Obtenha elementos mais novos na aba Órbita."
+      },
+      "summary": {
+        "open": "Resumo",
+        "title": "Resumo do apontamento",
+        "intro": "Os valores para apontar a antena, com suas origens e idades. Calculados, não medidos. A localização da estação não está incluída.",
+        "satellite": "Satélite e horário",
+        "angles": "Ângulos",
+        "tolerance": "Tolerância",
+        "position": "Posição e dados",
+        "warnings": "Avisos",
+        "print": "Imprimir",
+        "copy": "Copiar como texto",
+        "copied": "O resumo foi copiado para a área de transferência.",
+        "copyUnavailable": "A área de transferência não está disponível neste navegador ou nesta página. Selecione o resumo na tela e copie você mesmo."
       }
     },
     "signal": {

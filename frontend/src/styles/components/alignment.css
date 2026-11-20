@@ -102,3 +102,33 @@
 .orbit-position { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); min-width: 0; }
 .satellite-list h4 { margin: 0 0 var(--space-2); font-size: 15px; }
 @media (max-width: 480px) { .orbit-facts { grid-template-columns: minmax(0, 1fr); } }
+
+/* Pointing (task 113): the controls and the three indicators wrap into one column at 360 px; the readouts stack name over value. */
+.pointing-page { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.pointing-result { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.pointing-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-4); margin: var(--space-3) 0; }
+.pointing-indicators { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-5); }
+.pointing-indicator { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); min-width: 0; }
+.pointing-subheading { margin: 0; align-self: flex-start; font-size: 14px; font-weight: 600; }
+.pointing-warnings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.pointing-facts { display: flex; flex-direction: column; margin: 0 0 var(--space-3); }
+.pointing-fact { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: var(--space-1) var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
+.pointing-fact dt { color: var(--text-muted); }
+.pointing-fact dd { margin: 0; }
+.pointing-summary { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.pointing-summary-block { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.pointing-summary-heading { margin: 0; font-size: 14px; font-weight: 600; }
+.pointing-summary-intro { margin: 0; }
+@media (max-width: 480px) { .pointing-fact { grid-template-columns: minmax(0, 1fr); } }
+
+/* Printing the summary: only the card of the open summary dialog is printed, on white paper, without its buttons. */
+@media print {
+  body:has(.pointing-summary) > *:not(.modal-backdrop) { display: none !important; }
+  body:has(.pointing-summary) .modal-backdrop { position: static; display: block; padding: 0; background: none; }
+  body:has(.pointing-summary) .modal { max-width: none; max-height: none; border: 0; box-shadow: none; background: white; color: black; }
+  body:has(.pointing-summary) .modal-header { padding: 0 0 var(--space-3); }
+  body:has(.pointing-summary) .modal-close, body:has(.pointing-summary) .modal-footer, body:has(.pointing-summary) .modal-body > .alert { display: none !important; }
+  body:has(.pointing-summary) .modal-body { overflow: visible; padding: 0; }
+  body:has(.pointing-summary) .pointing-summary, body:has(.pointing-summary) .pointing-fact dt, body:has(.pointing-summary) .field-note { color: black; }
+  body:has(.pointing-summary) .pointing-fact { break-inside: avoid; }
+}

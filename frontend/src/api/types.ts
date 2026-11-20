@@ -2137,3 +2137,116 @@ export interface OrbitalPosition {
   longitudeDeg: number;
   altitudeKm: number;
 }
+
+// ---- the pointing indicators of the antenna alignment (task 113) ------------------------------
+
+/** Where the position of the satellite comes from. */
+export type PointingPositionSource = 'nominal' | 'orbital';
+
+/** How the position is chosen: `auto` takes the nominal position of a geostationary satellite, else the orbital elements. */
+export type PointingSourceChoice = 'auto' | 'nominal' | 'orbital';
+
+/** Visibility of the satellite from the station against the horizon and the elevation mask. */
+export type PointingVisibilityState = 'visible' | 'belowMask' | 'belowHorizon';
+
+/** The state of the skew calculation. */
+export type PointingSkewState = 'available' | 'notApplicable' | 'unavailable';
+
+/** The polarization a satellite is stated to transmit with. */
+export type PointingPolarization = 'vertical' | 'horizontal' | 'rightHandCircular' | 'leftHandCircular';
+
+/** The orbital elements a pointing was calculated from. */
+export interface PointingElements {
+  noradId: number;
+  /** RFC 3339, UTC. */
+  epoch: string;
+  ageSeconds: number;
+  ageState: OrbitalAgeState;
+  warnAfterDays: number;
+  /** A configured source id, or `upload`. */
+  source: string;
+  fetchedAt: string;
+}
+
+export interface PointingSatellite {
+  id: string;
+  name: string;
+  kind: 'builtin' | 'operator';
+  orbit: 'geostationary' | 'other';
+  noradId: number | null;
+}
+
+export interface PointingPosition {
+  source: PointingPositionSource;
+  /** The nominal longitude, east positive; only for a nominal position. */
+  nominalLongitudeDeg: number | null;
+  /** The elements used; only for an orbital position. */
+  elements: PointingElements | null;
+}
+
+export interface PointingAzimuth {
+  /** `false` when the satellite is at the zenith. */
+  defined: boolean;
+  trueDeg: number | null;
+  /** Absent when no magnetic declination was entered. */
+  magneticDeg: number | null;
+}
+
+export interface PointingDeclination {
+  deg: number;
+  source: string;
+}
+
+export interface PointingRefraction {
+  enabled: boolean;
+  model: string;
+  deg: number;
+}
+
+export interface PointingElevation {
+  geometricDeg: number;
+  /** Only when the refraction correction is on. */
+  apparentDeg: number | null;
+  usedDeg: number;
+  refraction: PointingRefraction;
+}
+
+export interface PointingVisibility {
+  state: PointingVisibilityState;
+  maskDeg: number;
+  lowElevationWarning: boolean;
+  lowElevationThresholdDeg: number;
+}
+
+export interface PointingSkew {
+  state: PointingSkewState;
+  /** Why the skew is not applicable or not available. */
+  reason: string | null;
+  /** In (-90, 90], positive counter-clockwise seen from behind the dish, looking at the satellite. */
+  deg: number | null;
+  polarization: PointingPolarization | null;
+}
+
+/** `GET /api/v1/antenna/pointing`: the angles to point the registered antenna at a satellite, calculated. */
+export interface Pointing {
+  satellite: PointingSatellite;
+  /** RFC 3339, UTC: the instant the angles are for. */
+  time: string;
+  position: PointingPosition;
+  azimuth: PointingAzimuth;
+  magneticDeclination: PointingDeclination | null;
+  rangeKm: number;
+  elevation: PointingElevation;
+  visibility: PointingVisibility;
+  skew: PointingSkew;
+  warnings: string[];
+}
+
+/** The query of the pointing request. */
+export interface PointingQuery {
+  /** A tracked satellite; the target saved on the Satellite page when absent. */
+  satellite?: string;
+  /** UTC, `YYYY-MM-DDTHH:MM:SSZ`; now when absent. */
+  at?: string;
+  source?: PointingSourceChoice;
+}

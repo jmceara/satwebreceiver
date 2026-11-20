@@ -32,6 +32,7 @@
 @import './components/charts.css';
 @import './components/sdr.css';
 @import './components/sdr-manager.css';
+@import './components/indicators.css';
 @import './components/alignment.css';
 @import './components/spectrum.css';
 @import './components/tabs.css';

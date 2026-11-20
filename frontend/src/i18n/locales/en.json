@@ -206,6 +206,14 @@
       "fetch_status": "The source answered with an error.",
       "fetch_too_large": "The answer of the source is larger than the limit.",
       "fetch_not_text": "The answer of the source is not text."
+    },
+    "pointing": {
+      "station_not_registered": "The station is not registered yet, and the angles depend on where it is. Register it on the Station tab.",
+      "no_target": "No satellite is chosen. Choose one in the list above or on the Satellite tab.",
+      "no_position": "This satellite has no nominal position and no orbital elements are stored. Load orbital elements on the Orbit tab.",
+      "unknown_satellite": "That satellite is not known. Choose another one.",
+      "no_orbital_elements": "No orbital elements are stored for this satellite. Load them on the Orbit tab.",
+      "invalid_query": "The request is not valid. Check the time: it must be in UTC, like 2026-11-19T12:00:00Z."
     }
   },
   "pages": {
@@ -761,6 +769,63 @@
   "meter": {
     "warning": "warning level reached",
     "error": "error level reached"
+  },
+  "indicators": {
+    "legend": "Key to the drawing",
+    "tolerance": {
+      "aria": "Tolerance plus or minus {value} degrees, an estimate.",
+      "legend": "Tolerance ± {value}° (an estimate, shaded arc)"
+    },
+    "compass": {
+      "north": "N",
+      "east": "E",
+      "south": "S",
+      "west": "W",
+      "ariaUndefined": "Compass. The azimuth is undefined: the satellite is at the zenith.",
+      "ariaTrue": "Compass. True azimuth {value} degrees.",
+      "ariaMagnetic": "Magnetic azimuth {value} degrees.",
+      "legendTrue": "True azimuth (solid needle)",
+      "legendMagnetic": "Magnetic azimuth (dashed needle)"
+    },
+    "elevation": {
+      "aria": "Elevation gauge. Elevation {value} degrees.",
+      "ariaBelow": "Below the horizon.",
+      "ariaMask": "Elevation mask {value} degrees.",
+      "ariaThreshold": "Low elevation threshold {value} degrees.",
+      "legendNeedle": "Elevation used (needle)",
+      "legendMask": "Elevation mask {value}° (dashed line)",
+      "legendThreshold": "Low elevation threshold {value}° (thick tick)",
+      "maskMark": "mask {value}°",
+      "thresholdMark": "low {value}°",
+      "tickMark": "{value}°",
+      "belowMark": "below",
+      "below": "Below the horizon: the needle is held on the horizon line."
+    },
+    "skew": {
+      "unavailable": "Unavailable",
+      "notApplicable": "Not applicable",
+      "reasons": {
+        "notGeostationary": "The skew is calculated only for a geostationary satellite.",
+        "circularPolarization": "The skew does not apply to a circular polarization.",
+        "atZenith": "The skew cannot be calculated while the satellite is at the zenith."
+      },
+      "aria": "Skew {value} degrees, {direction}.",
+      "directions": {
+        "zero": "no rotation",
+        "ccw": "counter-clockwise (positive)",
+        "cw": "clockwise (negative)"
+      },
+      "value": "Skew {value}°",
+      "convention": "Positive = counter-clockwise, seen from behind the dish, looking at the satellite.",
+      "polarization": "Polarization: {value}",
+      "polarizationNone": "The polarization is not stated for this satellite.",
+      "polarizations": {
+        "vertical": "vertical",
+        "horizontal": "horizontal",
+        "rightHandCircular": "right-hand circular",
+        "leftHandCircular": "left-hand circular"
+      }
+    }
   },
   "configuration": {
     "sections": "Configuration sections",
@@ -3845,6 +3910,129 @@
         "title": "Delete the orbital elements?",
         "text": "The stored elements of {name} (catalog number {norad}) are deleted from the station. No position can be calculated for it until elements are loaded again.",
         "failedTitle": "The elements were not deleted"
+      }
+    },
+    "pointing": {
+      "title": "Where to point",
+      "intro": "The angles to point the registered antenna at the chosen satellite, calculated from the station and the antenna you registered. Everything on this page is calculated, not measured, and the station location is never shown here.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "satelliteLabel": "Satellite",
+      "satelliteHelp": "Looking at another satellite here is for viewing only: it does not change the target saved on the Satellite tab.",
+      "satelliteNone": "Choose a satellite",
+      "viewingOnly": "Viewing only. The target saved on the Satellite tab is {target}; nothing was saved.",
+      "viewingOnlyNoTarget": "Viewing only. No target is saved on the Satellite tab; nothing was saved.",
+      "timeLabel": "Time (UTC, optional)",
+      "timeHelp": "Empty means now. Format 2026-11-19T12:00:00Z. While a time is typed, the readings stay on the last valid one.",
+      "timeInvalid": "Use the UTC format YYYY-MM-DDTHH:MM:SSZ.",
+      "autoLabel": "Update every 10 seconds",
+      "autoHelp": "Off by default. It stops when you leave this tab and waits while the page is hidden.",
+      "failedTitle": "The angles cannot be calculated",
+      "openTab": {
+        "station": "Open the Station tab",
+        "satellite": "Open the Satellite tab",
+        "orbit": "Open the Orbit tab"
+      },
+      "indicators": "Indicators",
+      "calculatedNote": "Calculated values. Nothing is measured or simulated.",
+      "azimuthTitle": "Azimuth",
+      "elevationTitle": "Elevation",
+      "skewTitle": "Skew",
+      "readouts": "Readings",
+      "positionTitle": "Position of the satellite and age of the data",
+      "units": {
+        "degrees": "{value}°",
+        "km": "{value} km"
+      },
+      "age": {
+        "fresh": "fresh",
+        "freshBadge": "Fresh",
+        "old": "older than {days} days"
+      },
+      "kinds": {
+        "builtin": "built-in",
+        "operator": "defined by you"
+      },
+      "rows": {
+        "satellite": "Satellite",
+        "satelliteValue": "{name} ({kind})",
+        "time": "Calculated for (UTC)",
+        "azimuthTrue": "True azimuth",
+        "azimuthMagnetic": "Magnetic azimuth",
+        "declination": "Magnetic declination",
+        "elevationGeometric": "Elevation, geometric",
+        "refraction": "Refraction correction",
+        "elevationApparent": "Elevation, apparent (with refraction)",
+        "elevationUsed": "Elevation used",
+        "range": "Slant range",
+        "skew": "Skew",
+        "visibility": "Visibility",
+        "tolerance": "Beamwidth tolerance (estimate)",
+        "positionSource": "Position source",
+        "nominalLongitude": "Nominal longitude",
+        "none": "None",
+        "elementsNorad": "NORAD catalog number",
+        "elementsEpoch": "Epoch of the elements (UTC)",
+        "elementsAge": "Age of the elements",
+        "elementsSource": "Source of the elements",
+        "elementsFetched": "Elements fetched (UTC)"
+      },
+      "azimuth": {
+        "undefined": "Undefined: the satellite is at the zenith.",
+        "magneticNone": "Not available: no magnetic declination was entered.",
+        "magneticRule": "The magnetic azimuth is the reading of a magnetic compass: the true azimuth minus the declination (east positive)."
+      },
+      "declination": {
+        "operatorInput": "operator input",
+        "none": "Not entered",
+        "value": "{value} (east positive; source: {source})",
+        "help": "The magnetic azimuth needs the magnetic declination of the station. The program has no magnetic model, so you enter it yourself in the configuration file, antenna.pointing.magneticDeclinationDeg."
+      },
+      "refraction": {
+        "on": "On ({model}): adds {value}° at this elevation",
+        "off": "Off: the elevation is the geometric one (with it on, {model} would add {value}° at this elevation)"
+      },
+      "visibility": {
+        "visible": "Visible, above the {mask}° elevation mask",
+        "belowMask": "Below the {mask}° elevation mask",
+        "belowHorizon": "Not visible from this station: below the horizon"
+      },
+      "tolerance": {
+        "value": "± {half}° (half of the estimated half-power beamwidth, {beamwidth}° at {frequency} MHz)",
+        "noDish": "No beamwidth estimate: register a dish diameter on the Antenna tab.",
+        "noFrequency": "No beamwidth estimate: no transmission frequency is known for this satellite.",
+        "note": "The shaded arcs are an estimate: half of the half-power beamwidth of the registered dish (about 70 × wavelength ÷ diameter), on each side of the pointing. It ignores the feed and the surface of the dish."
+      },
+      "position": {
+        "nominal": "Nominal position of a geostationary satellite. It does not include the drift of the real satellite.",
+        "orbital": "Calculated from orbital elements (SGP4)",
+        "longitudeValue": "{value} (east positive)"
+      },
+      "notes": {
+        "calculated": "Everything above is calculated from the registered station and antenna and the data named here. Nothing is measured.",
+        "nominal": "The position is the nominal one: the real satellite drifts around it, and that drift is not included.",
+        "orbital": "The position comes from orbital elements: it is as good as their age allows."
+      },
+      "warnings": {
+        "label": "Warnings",
+        "belowHorizon": "Not visible from this station: the satellite is below the horizon.",
+        "belowMask": "Below the elevation mask of {mask}°: the satellite is above the horizon but lower than you accept.",
+        "lowElevation": "Low elevation, under {threshold}°: the signal crosses more atmosphere and obstacles on the ground block it more easily.",
+        "elementsOld": "The orbital elements are older than {days} days: the angles calculated from them may be far from the real ones. Fetch newer elements on the Orbit tab."
+      },
+      "summary": {
+        "open": "Summary",
+        "title": "Pointing summary",
+        "intro": "The values to point the antenna, with their sources and ages. Calculated, not measured. The station location is not included.",
+        "satellite": "Satellite and time",
+        "angles": "Angles",
+        "tolerance": "Tolerance",
+        "position": "Position and data",
+        "warnings": "Warnings",
+        "print": "Print",
+        "copy": "Copy as text",
+        "copied": "The summary was copied to the clipboard.",
+        "copyUnavailable": "The clipboard is not available in this browser or page. Select the summary on screen and copy it yourself."
       }
     },
     "signal": {

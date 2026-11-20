@@ -8,6 +8,7 @@ import {
   isOrbitalPosition,
   isOrbitalRefreshReport,
   isOrbitalUploadResult,
+  isPointing,
   isAnimationCapabilities,
   isAnimationExportCancelled,
   isAnimationExportJob,
@@ -67,6 +68,8 @@ import type {
   OrbitalRefreshReport,
   OrbitalUploadRequest,
   OrbitalUploadResult,
+  Pointing,
+  PointingQuery,
   AnimationCapabilities,
   AnimationCompositionRequest,
   AnimationExportCancelled,
@@ -455,6 +458,8 @@ export interface ApiClient {
     at?: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<OrbitalPosition>;
+  /** `GET /api/v1/antenna/pointing`: the azimuth, elevation, range and skew to point the registered antenna at a satellite (task 113). */
+  getPointing: (query?: PointingQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<Pointing>;
   /** `GET /api/v1/sdr/devices/{id}/signal-quality`: the selected band, the thresholds and the latest measurement. */
   getSignalQuality: (
     id: string,
@@ -772,6 +777,17 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         isOrbitalPosition,
         requestOptions,
       ),
+    getPointing: (query, requestOptions) => {
+      const parts: string[] = [];
+      if (query?.satellite !== undefined) parts.push(`satellite=${encodeURIComponent(query.satellite)}`);
+      if (query?.at !== undefined) parts.push(`at=${encodeURIComponent(query.at)}`);
+      if (query?.source !== undefined) parts.push(`source=${query.source}`);
+      return request(
+        `/api/v1/antenna/pointing${parts.length === 0 ? '' : `?${parts.join('&')}`}`,
+        isPointing,
+        requestOptions,
+      );
+    },
     getSignalQuality: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/signal-quality`, isSignalQualityInfo, requestOptions),
     setQualityBand: (id, band, requestOptions) =>
