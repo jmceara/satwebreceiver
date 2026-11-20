@@ -59,7 +59,7 @@ fn context_for(plan: &crate::ListenPlan) -> ApiContext {
 }
 
 fn default_context() -> ApiContext {
-    context_for(&plan(&network()).unwrap())
+    context_for(&plan(&network(), false))
 }
 
 #[derive(serde::Deserialize)]
@@ -306,7 +306,7 @@ fn started(
     network: &swr_config::Network,
     extra: bool,
 ) -> (ApiServer, std::net::SocketAddr, ShutdownSignal) {
-    let plan = plan(network).unwrap();
+    let plan = plan(network, false);
     let context = context_for(&plan);
     let mut server = ApiServer::new(plan, context);
     if extra {
@@ -397,7 +397,7 @@ async fn a_port_in_use_fails_the_start_with_a_clear_message() {
     let (first, addr, _) = started(&network(), false);
     let mut busy = network();
     busy.port = addr.port();
-    let plan = plan(&busy).unwrap();
+    let plan = plan(&busy, false);
     let context = context_for(&plan);
     let mut second = ApiServer::new(plan, context);
     let error = second.start(ShutdownSignal::new()).unwrap_err();
@@ -408,11 +408,13 @@ async fn a_port_in_use_fails_the_start_with_a_clear_message() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn with_the_opt_in_only_allowed_client_networks_are_served() {
-    // Allowed: loopback is in the list.
-    let mut allowed = network();
-    allowed.allow_unauthenticated_remote = true;
-    let (server, addr, _) = started(&allowed, false);
+async fn a_non_loopback_address_is_served_on_loopback_until_authentication_is_active() {
+    // `0.0.0.0` is configured, authentication is not active: the server binds loopback only and
+    // reports why (task 116, end of ADR-016).
+    let mut remote = network();
+    remote.listen_address = "0.0.0.0".parse().unwrap();
+    let (server, addr, _) = started(&remote, false);
+    assert!(addr.ip().is_loopback(), "{addr}");
     let reply = http(addr, &get_text("/api/v1/system/info", &addr.to_string()))
         .await
         .unwrap();
@@ -421,29 +423,14 @@ async fn with_the_opt_in_only_allowed_client_networks_are_served() {
     assert_eq!(info["state"]["state"], "Warning");
     assert_eq!(
         info["state"]["reason"]["code"],
-        "network.unauthenticated_remote"
+        "network.remote_requires_authentication"
     );
-    stop(server).await;
-
-    // Not allowed: the loopback client is outside the list; the connection is closed unanswered.
-    let mut denied = network();
-    denied.allow_unauthenticated_remote = true;
-    denied.allowed_client_networks = vec!["10.0.0.0/8".parse().unwrap()];
-    let (server, addr, _) = started(&denied, false);
-    let outcome = http(addr, &get_text("/api/v1/system/info", &addr.to_string())).await;
-    match outcome {
-        Err(_) => {}
-        Ok(reply) => panic!(
-            "a client outside the allowed networks was served: {}",
-            reply.status
-        ),
-    }
     stop(server).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn starting_twice_and_stopping_without_starting_are_harmless() {
-    let plan = plan(&network()).unwrap();
+    let plan = plan(&network(), false);
     let context = context_for(&plan);
     let mut server = ApiServer::new(plan, context);
     server.stop();
@@ -455,7 +442,7 @@ async fn starting_twice_and_stopping_without_starting_are_harmless() {
 
 #[test]
 fn start_outside_the_runtime_fails_instead_of_panicking() {
-    let plan = plan(&network()).unwrap();
+    let plan = plan(&network(), false);
     let context = context_for(&plan);
     let mut server = ApiServer::new(plan, context);
     let error = server.start(ShutdownSignal::new()).unwrap_err();
@@ -464,14 +451,15 @@ fn start_outside_the_runtime_fails_instead_of_panicking() {
 
 #[test]
 fn the_initial_state_comes_from_the_plan() {
-    let closed = plan(&network()).unwrap();
+    let closed = plan(&network(), false);
     assert_eq!(closed.initial_state(), StandardState::Running);
     let mut open = network();
-    open.allow_unauthenticated_remote = true;
-    assert_eq!(plan(&open).unwrap().initial_state().name(), "Warning");
+    open.listen_address = "0.0.0.0".parse().unwrap();
+    assert_eq!(plan(&open, false).initial_state().name(), "Warning");
+    assert_eq!(plan(&open, true).initial_state(), StandardState::Running);
     assert_eq!(
-        access::UNAUTHENTICATED_REMOTE_REASON,
-        "network.unauthenticated_remote"
+        access::REMOTE_REQUIRES_AUTHENTICATION_REASON,
+        "network.remote_requires_authentication"
     );
 }
 

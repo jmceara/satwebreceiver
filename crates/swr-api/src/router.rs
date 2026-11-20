@@ -12,6 +12,7 @@ use axum::routing::{delete, get, post, put};
 
 use crate::animations;
 use crate::assets;
+use crate::auth;
 use crate::catalog;
 use crate::compositions;
 use crate::config;
@@ -61,6 +62,10 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
     let max_body = context.limits().max_body_bytes;
     Router::new()
         .route(SYSTEM_INFO_PATH, get(system::system_info))
+        .route(auth::AUTH_SESSION_PATH, get(auth::session))
+        .route(auth::AUTH_SIGN_IN_PATH, post(auth::sign_in))
+        .route(auth::AUTH_SIGN_OUT_PATH, post(auth::sign_out))
+        .route(auth::AUTH_PASSWORD_PATH, put(auth::change_password))
         .route(SYSTEM_PLATFORM_PATH, get(platform::system_platform))
         .route(monitor::MONITOR_SNAPSHOT_PATH, get(monitor::snapshot))
         .route(monitor::MONITOR_HISTORY_PATH, get(monitor::history))
@@ -292,6 +297,7 @@ pub(crate) fn build(context: ApiContext, extra: Router<ApiContext>) -> Router {
         .merge(extra)
         .fallback(fallback)
         .layer(DefaultBodyLimit::max(max_body))
+        .layer(from_fn_with_state(context.clone(), auth::check_session))
         .layer(from_fn_with_state(context.clone(), guard))
         .layer(from_fn_with_state(context.clone(), envelope))
         .with_state(context)

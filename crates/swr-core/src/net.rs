@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Network ranges (CIDR) used by the access rules of the Web API and by the configuration.
+//! Network ranges (CIDR) for the access rules of the Web API and the configuration.
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -113,28 +113,6 @@ impl fmt::Display for Cidr {
     }
 }
 
-/// Networks accepted when `network.allowedClientNetworks` is not set: loopback, private and
-/// link-local ranges of IPv4 and IPv6.
-pub const DEFAULT_CLIENT_NETWORKS: [&str; 8] = [
-    "127.0.0.0/8",
-    "::1/128",
-    "10.0.0.0/8",
-    "172.16.0.0/12",
-    "192.168.0.0/16",
-    "169.254.0.0/16",
-    "fc00::/7",
-    "fe80::/10",
-];
-
-/// [`DEFAULT_CLIENT_NETWORKS`] as networks.
-#[must_use]
-pub fn default_client_networks() -> Vec<Cidr> {
-    DEFAULT_CLIENT_NETWORKS
-        .iter()
-        .filter_map(|text| text.parse().ok())
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,27 +172,5 @@ mod tests {
         assert!(!cidr("::/0").contains(ip("192.168.1.1")));
         assert!(cidr("192.168.0.0/16").contains(ip("::ffff:192.168.1.5")));
         assert!(!cidr("192.168.0.0/16").contains(ip("::ffff:8.8.8.8")));
-    }
-
-    #[test]
-    fn defaults_cover_loopback_and_private_ranges_only() {
-        let defaults = default_client_networks();
-        assert_eq!(defaults.len(), DEFAULT_CLIENT_NETWORKS.len());
-        for inside in [
-            "127.0.0.1",
-            "::1",
-            "10.2.3.4",
-            "172.31.0.1",
-            "192.168.0.10",
-            "fd00::1",
-        ] {
-            assert!(defaults.iter().any(|n| n.contains(ip(inside))), "{inside}");
-        }
-        for outside in ["8.8.8.8", "172.32.0.1", "2001:db8::1", "100.64.0.1"] {
-            assert!(
-                !defaults.iter().any(|n| n.contains(ip(outside))),
-                "{outside}"
-            );
-        }
     }
 }

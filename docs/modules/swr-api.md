@@ -31,15 +31,16 @@ hardening (119), rate limiting (121), HTTPS and proxy use (124), every other end
 `ApiServer` implements `swr_core::Service` and is started by the composition root after the other
 services, so it stops first.
 
-- **Listening.** `plan(&Network)` decides the address and the access rules from the configuration
-  ([configuration.md](../operations/configuration.md)). The default is `127.0.0.1:8790`. A listen
-  address that is not a loopback address is refused unless `network.allowUnauthenticatedRemote` is
-  `true` (NET-2, [ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)):
-  the composition root writes a `Security` log entry and exits with the configuration code (3). With
-  the opt-in on (NET-8) only clients inside `network.allowedClientNetworks` are served (the other
-  connections are closed at accept, before any byte is read, and recorded in the `Security` category at
-  most once every 10 s), the system state is `Warning` with reason `network.unauthenticated_remote`,
-  and `Host` headers with an IP literal are accepted. The `Warning` is also logged at startup.
+- **Listening.** `plan(&Network, authentication_active)` decides the address and the access rules
+  from the configuration ([configuration.md](../operations/configuration.md)) and the
+  authentication-active predicate of `swr-auth`. The default is `127.0.0.1:8790`. A listen address
+  that is not a loopback address is used only while authentication is active (NET-2, task 116);
+  otherwise the server listens on `127.0.0.1` (or `::1`) on the same port, the system state is
+  `Warning` with reason `network.remote_requires_authentication`, and the composition root writes a
+  `Security` entry naming the configured address. While a non-loopback address is used, `Host`
+  headers with an IP literal are accepted. The exception of ADR-016 (opt-in, client network list,
+  NET-8) was removed by task 116. The server passes the client address to the handlers
+  (`ConnectInfo`) for the security log.
 - **Start failures.** A port already in use, an address not available on the computer or a port the
   user may not use fail the start with a message naming the port; the process exits with the startup
   code (4).
@@ -62,7 +63,7 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
 2. **Duration limit.** 30 s; longer requests answer `408 api.request_timeout`.
 3. **Header size.** Request target plus headers over 16 KiB answer `431 api.headers_too_large`.
 4. **`Host` check** (NET-3): allowed are `localhost`, loopback addresses, the listen address, the names
-   in `network.allowedHosts` and, with the opt-in, any IP literal; otherwise (also when absent or
+   in `network.allowedHosts` and, while a non-loopback address is used, any IP literal; otherwise (also when absent or
    repeated) `421 api.host_not_allowed`, before routing.
 5. **`Origin` check** (NET-4): `POST`, `PUT`, `PATCH` and `DELETE` need an `Origin` with the `http`
    scheme and an allowed host; otherwise `403 api.origin_not_allowed`. No `Access-Control-*` header is
@@ -71,10 +72,13 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
    being read; one without a declared length is cut at the limit by the body extractor. A request with
    a body must be `application/json` (optionally `charset=utf-8`), else `415
    api.unsupported_media_type` (API-6).
-7. **Routing.** `/api/v1/...` goes to the endpoints. Any other path under `/api` answers `404
+7. **Session check** (task 116, [Authentication](#authentication)): while authentication is active,
+   an `/api/` request outside the public list without a valid session cookie answers `401
+   auth.not_authenticated`, the WebSocket handshake included.
+8. **Routing.** `/api/v1/...` goes to the endpoints. Any other path under `/api` answers `404
    api.not_found` and never falls through to the interface. A known path with another method answers
    `405 api.method_not_allowed` with `Allow`. Paths outside `/api` belong to the interface.
-8. **Completion.** Errors get the JSON error body; every response gets the security headers
+9. **Completion.** Errors get the JSON error body; every response gets the security headers
    (`Cache-Control: no-store` on `/api/` responses, except the thumbnails and the renditions, which set their own validated private caching) and `X-Request-Id`; the request is logged.
 
 Limits are defined in one place, `ApiLimits` (`src/limits.rs`), and apply to every endpoint.
@@ -105,6 +109,37 @@ values. Level: `debug` for successful requests, `information` for refused ones (
 
 All paths are under `/api/v1`. Every endpoint is **public** at this stage (no authentication exists,
 [authentication.md](../security/authentication.md)); the list of public endpoints is the list below.
+
+### Authentication
+
+Task 116 (`src/auth.rs`), over the `Authenticator` of `swr-auth` given with `ApiContext::with_auth`
+([swr-auth.md](swr-auth.md)); without it the session state says `authenticationActive: false` and the other
+resources answer `501 api.not_implemented`. Decisions: [authentication.md](../security/authentication.md).
+
+| Method and path | Access | Request | Answer |
+|---|---|---|---|
+| `GET /api/v1/auth/session` | public | — | `200 {"authenticationActive": bool, "user": {"name", "role"} \| null}`; a cookie that names no session is cleared |
+| `POST /api/v1/auth/sign-in` | public | `{"userName", "password"}`, unknown fields refused | `200 {"user": {"name", "role"}}` and the session cookie; `401 auth.sign_in_failed` for an unknown user, a wrong password or a disabled user alike; `400 auth.invalid_request` for an empty field, a user name over 64 characters or a password over 128 characters (checked before any hashing); `503 auth.busy` when the hashing queue is full |
+| `POST /api/v1/auth/sign-out` | public | no body needed | `204`; the session is removed on the server and the cookie cleared (`Max-Age=0`), with or without a session |
+| `PUT /api/v1/auth/password` | session | `{"currentPassword", "newPassword"}` | `204`; `400 auth.current_password_incorrect` (field `currentPassword`); `400 auth.password_policy` (field `newPassword`); `401 auth.not_authenticated`. The other sessions of the user end |
+
+- **Cookie.** `swr_session=<64 hexadecimal digits>; Path=/; HttpOnly; SameSite=Strict`, host-only, no
+  `Max-Age` (expiry is task 118). `Secure` is set only for a request that arrived over HTTPS; this
+  version serves plain HTTP and trusts no proxy yet (task 124), so it is not set and
+  `http://localhost` keeps working. The token never appears in a body, a URL or the log.
+- **Session check.** While authentication is active (an enabled administrator exists), every `/api/`
+  request needs a valid session except the public ones: `GET /api/v1/auth/session`, `POST
+  /api/v1/auth/sign-in`, `POST /api/v1/auth/sign-out` and `GET /api/v1/system/info`. The
+  interface files (paths outside `/api`) stay public. Any valid session passes until task 117 adds
+  permissions. While authentication is not active nothing is checked, and the server listens on
+  loopback only. The `Host` and `Origin` checks run first, so sign-in and sign-out also need an
+  allowed `Origin`.
+- **Security log** (`Security` category, with the client address): `sign-in succeeded` (user, and
+  whether the hash was renewed), `sign-in failed` (the user name only when the user exists; `sign-in
+  failed for an unknown user name` otherwise), `signed out`, `password changed`, `password change
+  refused`. Never a password, a token or a hash.
+- **Bodies.** Passwords are read into a type whose debug output is redacted and handed to `swr-auth`;
+  the request body is never logged.
 
 ### `GET /api/v1/system/info`
 
@@ -1017,7 +1052,6 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.field_required` | `invalid_input` | 400 | A request without a field the operation needs (`fields` names them) |
 | `image.*` | various | various | The product resources: [swr-image.md](swr-image.md#errors) |
 | `api.internal_error` | `internal` | 500 | Unexpected failure while serving a request |
-| `api.listen_address_refused` | `invalid_input` | — | Startup: non-loopback address without the opt-in (exit code 3) |
 | `api.ws_handshake_invalid` | `invalid_input` | 400 | The request to `/api/v1/ws` is not a valid WebSocket upgrade |
 | `api.ws_connection_limit` | `temporarily_unavailable` | 503 | Connection limit reached, or the application is stopping |
 | `api.ws_malformed_message` | `invalid_input` | — | WebSocket message not a valid request; `fields` lists the problems |
@@ -1051,8 +1085,16 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
 - **Unit and socket tests** (`src/tests.rs` and per-module tests): every error class to its status and
   body; an injected internal error returns the generic message with no detail; JSON body reading,
   malformed and oversized bodies; request duration limit; listen rules; one test over a real loopback
-  socket on a free port; graceful stop with a request in flight; busy port; a client outside the
-  allowed networks has its connection closed.
+  socket on a free port; graceful stop with a request in flight; busy port; a non-loopback address
+  without authentication is served on loopback with the `Warning` state.
+- **Authentication** (`tests/auth.rs`, task 116): the cookie and its attributes; identical status, code
+  and message for an unknown user, a wrong password and a disabled user; empty and over-long fields
+  refused by validation and unknown body fields refused; sign-out ends the session on the server (the
+  old cookie no longer passes) and clears the cookie; the password change needs the current password
+  and the old one stops working; the session check only while authentication is active, with the
+  public list; no default credential; `Origin` required. `tests/auth_log.rs`: the real log writer
+  records sign-in success and failure, password change and sign-out in the `Security` category, with no
+  password, token or hash and without the name of an unknown user.
 - **WebSocket** (`tests/websocket.rs`, real loopback connections with a WebSocket client and raw TCP
   clients): subscribe, receive the snapshot and the periodic and on-change `system.status`, unsubscribe;
   only the subscribed channels arrive; unknown channel, malformed and binary messages get the error and

@@ -28,8 +28,29 @@ pub struct Step {
     pub apply: fn(Object) -> Result<Object, String>,
 }
 
-/// Steps of this version, oldest first. Version 1 is the first schema, so no step exists yet.
-pub const STEPS: &[Step] = &[];
+/// Steps of this version, oldest first.
+pub const STEPS: &[Step] = &[Step {
+    from: 1,
+    apply: drop_unauthenticated_remote,
+}];
+
+/// Options of version 1 that version 2 removed from the `network` section: the remote access
+/// without authentication of ADR-016, ended when authentication arrived. The server now listens
+/// on an address that is not a loopback address only while authentication is active.
+pub const REMOVED_IN_2: [&str; 2] = ["allowUnauthenticatedRemote", "allowedClientNetworks"];
+
+// Steps have the signature of `Step::apply`, which may fail.
+#[allow(clippy::unnecessary_wraps)]
+/// Version 1 to 2: drops `network.allowUnauthenticatedRemote` and `network.allowedClientNetworks`.
+/// Nothing else changes; a `network` value that is not an object is left for the validation.
+fn drop_unauthenticated_remote(mut document: Object) -> Result<Object, String> {
+    if let Some(Value::Object(network)) = document.get_mut("network") {
+        for key in REMOVED_IN_2 {
+            network.remove(key);
+        }
+    }
+    Ok(document)
+}
 
 /// Oldest schema version this version reads (a file without `schemaVersion` has it).
 pub const OLDEST_VERSION: u64 = 1;
@@ -191,8 +212,6 @@ mod tests {
 
     #[test]
     fn the_steps_of_this_version_form_a_complete_chain() {
-        // Empty while the schema has a single version.
-        #[allow(clippy::reversed_empty_ranges)]
         for version in OLDEST_VERSION..SCHEMA_VERSION {
             assert_eq!(
                 STEPS.iter().filter(|step| step.from == version).count(),
@@ -202,5 +221,45 @@ mod tests {
         }
         assert!(STEPS.iter().all(|step| step.from < SCHEMA_VERSION));
         assert!(migrate(Object::new(), OLDEST_VERSION).is_ok());
+    }
+
+    #[test]
+    fn version_2_drops_the_unauthenticated_remote_access_options_only() {
+        let old = object(json!({
+            "general": {"logLevel": "debug"},
+            "network": {
+                "listenAddress": "0.0.0.0",
+                "port": 9100,
+                "allowUnauthenticatedRemote": true,
+                "allowedClientNetworks": ["192.168.1.0/24"],
+                "allowedHosts": ["receiver.local"]
+            }
+        }));
+        let migrated = migrate_with(old, 1, 2, STEPS).unwrap();
+        assert_eq!(
+            Value::Object(migrated),
+            json!({
+                "schemaVersion": 2,
+                "general": {"logLevel": "debug"},
+                "network": {
+                    "listenAddress": "0.0.0.0",
+                    "port": 9100,
+                    "allowedHosts": ["receiver.local"]
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn version_2_leaves_a_document_without_the_options_unchanged_but_for_the_version() {
+        for old in [
+            json!({}),
+            json!({"network": {"port": 9100}}),
+            json!({"network": "not an object", "general": {}}),
+        ] {
+            let mut expected = object(old.clone());
+            expected.insert(SCHEMA_VERSION_KEY.to_owned(), Value::from(2));
+            assert_eq!(migrate_with(object(old), 1, 2, STEPS).unwrap(), expected);
+        }
     }
 }

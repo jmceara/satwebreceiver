@@ -14,8 +14,8 @@
   "startTime": "2026-11-10T14:03:07.120Z",
   "state": {
     "reason": {
-      "code": "network.unauthenticated_remote",
-      "message": "Remote access without authentication is enabled. Use it only on a network you trust."
+      "code": "network.remote_requires_authentication",
+      "message": "The configured listen address is not used until an administrator account exists; the server listens on the local address only."
     },
     "since": "2026-11-10T14:03:07.120Z",
     "state": "Warning"

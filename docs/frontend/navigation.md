@@ -11,7 +11,7 @@
 ## Side menu
 
 From top to bottom: brand (application name and subtitle) · collapse button · top-level items ·
-collapsible groups · footer (language, light/dark toggle, version; account and sign out arrive with authentication).
+collapsible groups · footer (account and sign out while someone is signed in, language, light/dark toggle, version).
 
 Rules:
 
@@ -62,6 +62,28 @@ the shell. Every module shows the `Not Implemented` screen until its task delive
 `inMenu: false`), and Image Comparison (task 172, `inMenu: false`) are reached from the gallery; they have no menu item of their own (registry field
 `inMenu`, decided by the tasks that deliver them). A module without a menu item names its parent in the route table
 (`PARENTS` of `app/routes.tsx`), so its breadcrumb goes back to the parent keeping the page of its list. Sign out uses the error color, in the footer.
+
+## Sign-in gate
+
+Task 116. Before the shell renders, the interface asks the server whether authentication is active
+(an enabled administrator exists) and who is signed in (implementation:
+[../modules/frontend.md](../modules/frontend.md#session-and-sign-in)).
+
+- **Authentication not active**: the shell opens as before, with no sign-in and no account item.
+- **Active, nobody signed in**: the sign-in screen replaces the whole shell: no menu, no module and no
+  WebSocket connection until sign-in succeeds. It has the product name, a *Sign in* heading, the user
+  name and password fields (visible labels, `autocomplete` `username` and `current-password`) and one
+  primary button; Enter submits. A failure shows one message that does not say which value was wrong,
+  and the password is cleared.
+- **Signed in**: the shell opens on the requested address. The rail footer shows the account item
+  first: the user name, the role in words, and *Sign out* in the error color. Sign out returns to the
+  sign-in screen.
+- **Session ended**: when any request answers that there is no session, the sign-in screen comes back
+  with the notice *Your session ended. Sign in again to continue.*
+- **Session unknown**: when the server cannot be asked, the screen says so with *Try again* instead of
+  opening the interface.
+
+Roles and what each may do are task 117; the change of password and the account page are task 173.
 
 ## Installable web app
 

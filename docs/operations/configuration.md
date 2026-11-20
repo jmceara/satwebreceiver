@@ -18,22 +18,15 @@ must be UTF-8 JSON (a byte order mark is accepted).
 
 ## Document
 
-A top-level `schemaVersion` (integer, current version **1**) and 14 sections, one object each, with
+A top-level `schemaVersion` (integer, current version **2**) and 14 sections, one object each, with
 `camelCase` keys. Every option has a default: a missing file, a missing section or a missing key
 yields it. The complete default document, as the application writes it:
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "general": { "dataDir": "data", "logLevel": "information" },
-  "network": {
-    "listenAddress": "127.0.0.1",
-    "port": 8790,
-    "allowUnauthenticatedRemote": false,
-    "allowedClientNetworks": ["127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12",
-      "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10"],
-    "allowedHosts": []
-  },
+  "network": { "listenAddress": "127.0.0.1", "port": 8790, "allowedHosts": [] },
   "interface": {}, "security": {},
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
@@ -52,7 +45,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | Section | Purpose | Options in this version |
 |---|---|---|
 | `general` | Data directory and logging | `dataDir`, `logLevel` |
-| `network` | Listening address, port, remote access controls | `listenAddress`, `port`, `allowUnauthenticatedRemote`, `allowedClientNetworks`, `allowedHosts` |
+| `network` | Listening address, port, accepted host names | `listenAddress`, `port`, `allowedHosts` |
 | `interface` | Web interface defaults | `language` |
 | `security` | Authentication and sessions (never secrets) | none yet |
 | `sdr` | Receivers and their parameters | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
@@ -80,11 +73,9 @@ option are also available to the program as field descriptors ([swr-config](../m
 |---|---|---|---|---|---|
 | `general.dataDir` | `data` | `SATWEBRECEIVER_DATA_DIR` (and `--data-dir`) | Non-empty path of at most 4096 bytes. A relative value in the file is relative to the file's directory; elsewhere to the working directory | yes | no |
 | `general.logLevel` | `information` | `SATWEBRECEIVER_GENERAL_LOG_LEVEL` | `error`, `warning`, `information`, `debug`, `trace` (any case) | yes | no |
-| `network.listenAddress` | `127.0.0.1` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name) | yes | no |
+| `network.listenAddress` | `127.0.0.1` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name). Any address is valid in the file; the server listens on an address that is not a loopback address only while authentication is active ([network-security.md](../security/network-security.md#listening-and-remote-access)) | yes | no |
 | `network.port` | `8790` | `SATWEBRECEIVER_NETWORK_PORT` | Integer 1 to 65535 (a JSON number in the file) | yes | no |
-| `network.allowUnauthenticatedRemote` | `false` | `SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE` | `true` or `false` (a JSON boolean in the file). Allows a listen address that is not a loopback address while authentication does not exist | yes | no |
-| `network.allowedClientNetworks` | loopback, private and link-local ranges (`127.0.0.0/8`, `::1/128`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`) | `SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS` | List of networks in CIDR notation (`192.168.1.0/24`; a bare address is one host): a JSON array of texts in the file, comma-separated in the variable. At most 64 entries; an empty list serves nobody. Used only while `allowUnauthenticatedRemote` is on | yes | no |
-| `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses; same list format. Needed to reach the server by a name, for example `receiver.local` | yes | no |
+| `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses: a JSON array of texts in the file, comma-separated in the variable, at most 64 entries. Needed to reach the server by a name, for example `receiver.local` | yes | no |
 | `interface.language` | `en` | none (only the file, or the Configuration page) | `en` or `pt-BR` (any case). The language of the web interface, kept on the server so every browser that opens the station shows it; applies at once when saved from the interface | no | no |
 | `sdr.scanIntervalSeconds` | `3` | none (only the file, or the Configuration page) | Integer 1 to 60 (seconds, a JSON number): how often the device manager searches the receivers for plugged and removed devices | yes | no |
 | `sdr.simulatedDevicesEnabled` | `false` | none (only the file, or the Configuration page) | `true` or `false` (a JSON boolean). Lists the units of the simulated driver (demonstration and tests), always flagged as simulated | yes | no |
@@ -188,22 +179,14 @@ The startup log and the API list the overrides in effect.
 local services). To use another one set `network.port` in the file or `SATWEBRECEIVER_NETWORK_PORT`;
 the configuration screen (task 034) will also change it, effective after a restart.
 
-The default address is local only. The validation (and, as a second line, the server) refuses an address
-that is not a loopback address unless `network.allowUnauthenticatedRemote` is `true`: the process then ends at startup
-with exit code 3, a message on standard error and an entry in the `Security` log
-([network-security.md](../security/network-security.md#listening-and-remote-access)).
-
-**Remote access on a trusted network (until authentication exists).** Set `listenAddress` to the address
-of the network interface (or `0.0.0.0`) and `allowUnauthenticatedRemote` to `true`. The system then runs
-in the `Warning` state (`network.unauthenticated_remote`), the log says so, only clients inside
-`allowedClientNetworks` are served (the others have the connection closed), and the server accepts
-requests addressed by IP. To reach it by a name add the name to `allowedHosts`. Never forward the port to
-the internet; the zero-risk alternative is an SSH tunnel
-(`ssh -L 8790:127.0.0.1:8790 <host>`). Example:
+The default address is local only. The file accepts any IP address in `network.listenAddress`; whether
+the server listens on an address that is not a loopback address is decided at startup: only while
+authentication is active, otherwise it falls back to the loopback address and says so in the log
+([network-security.md](../security/network-security.md#listening-and-remote-access)). To reach the
+server by a name, add the name to `allowedHosts`. Example:
 
 ```json
-{ "network": { "listenAddress": "0.0.0.0", "allowUnauthenticatedRemote": true,
-  "allowedClientNetworks": ["192.168.1.0/24"], "allowedHosts": ["receiver.local"] } }
+{ "network": { "listenAddress": "0.0.0.0", "allowedHosts": ["receiver.local"] } }
 ```
 
 ### Pipeline instances
@@ -312,10 +295,6 @@ The limits are the ones in the options table; the rules that are not a limit of 
 - **Paths** (`general.dataDir`): not empty, at most 4096 bytes, no NUL, no `..` and no `.` component.
   The resolved path must be absolute (the default `data` is resolved against the working directory),
   must not be the file system root and must not be the directory that holds the executable.
-- **Remote access:** a `network.listenAddress` that is not a loopback address needs
-  `network.allowUnauthenticatedRemote` set to `true` (until authentication exists); the networks in
-  `network.allowedClientNetworks` must then be valid CIDR entries, and an empty list is accepted with a
-  warning because it serves nobody.
 - **Lists:** at most 64 entries; entries are validated one by one and reported as
   `network.allowedHosts[2]`.
 
@@ -330,7 +309,10 @@ code 3.
 Command line, then environment variable, then file, then default. The log at startup shows each
 effective setting with its origin (`default`, `file`, `environment`, `command line`), then the schema
 version and the revision of the document (`configuration ready`). A variable with the
-`SATWEBRECEIVER_` prefix that is not listed here is ignored with a warning.
+`SATWEBRECEIVER_` prefix that is not listed here is ignored with a warning. The variables of options
+removed by a schema version (`SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE` and
+`SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS`, version 2) are ignored too, with a warning that
+names the removed option; they never stop the startup.
 
 ## Schema versions and migration
 
@@ -353,6 +335,7 @@ Rule for schema changes (stable contract):
 | Version | Introduced by | Change |
 |---|---|---|
 | 1 | Tasks 017 and 027 | First schema: `general`, `network`, eleven sections without options (options added since carry defaults and need no version: the last, `monitoring.qualityHistory` of task 226) |
+| 2 | Task 116 | Removes `network.allowUnauthenticatedRemote` and `network.allowedClientNetworks`, the remote access without authentication of [ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md), ended by authentication. The step from version 1 drops both keys from `network` and changes nothing else; the listening address is kept, and the server decides at startup whether it can be used. In a version 2 document the two keys are unknown keys |
 
 ## Errors
 

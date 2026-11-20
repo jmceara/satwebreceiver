@@ -184,6 +184,17 @@ pub const MIGRATIONS: &[Migration] = &[
     },
 ];
 
+/// The migrations of the credential store (`auth.sqlite`, task 116, ADR-015), a separate set
+/// with its own numbering: the credential database is never mixed with the metadata.
+pub const CREDENTIAL_MIGRATIONS: &[Migration] = &[Migration {
+    number: 1,
+    name: "credentials",
+    scripts: &[(
+        BackendKind::Sqlite,
+        include_str!("credential_migrations/sqlite/0001_credentials.sql"),
+    )],
+}];
+
 /// Newest schema version this application knows.
 #[must_use]
 pub fn latest() -> u32 {
@@ -408,6 +419,34 @@ mod tests {
         }
         on_disk.sort();
         let mut registered: Vec<String> = MIGRATIONS
+            .iter()
+            .flat_map(|m| {
+                m.scripts.iter().map(move |(backend, _)| {
+                    format!("{}/{:04}_{}.sql", backend.name(), m.number, m.name)
+                })
+            })
+            .collect();
+        registered.sort();
+        assert_eq!(on_disk, registered);
+    }
+
+    /// The credential set is complete, numbered from 1, and its files are exactly the registered
+    /// scripts, in their own directory (never mixed with the metadata migrations).
+    #[test]
+    fn the_credential_migrations_are_complete_and_match_their_files() {
+        assert_eq!(check_sets(CREDENTIAL_MIGRATIONS, IMPLEMENTED), Ok(()));
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/db/credential_migrations");
+        let mut on_disk = Vec::new();
+        for backend in std::fs::read_dir(&root).unwrap() {
+            let backend = backend.unwrap();
+            for file in std::fs::read_dir(backend.path()).unwrap() {
+                let name = file.unwrap().file_name().to_string_lossy().into_owned();
+                on_disk.push(format!("{}/{name}", backend.file_name().to_string_lossy()));
+            }
+        }
+        on_disk.sort();
+        let mut registered: Vec<String> = CREDENTIAL_MIGRATIONS
             .iter()
             .flat_map(|m| {
                 m.scripts.iter().map(move |(backend, _)| {

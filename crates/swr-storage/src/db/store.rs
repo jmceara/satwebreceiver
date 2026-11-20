@@ -39,6 +39,18 @@ pub const DEFAULT_RECONNECT_MAX: Duration = Duration::from_secs(60);
 /// Shortest interval between two refreshes of the size in the information.
 const SIZE_REFRESH: Duration = Duration::from_secs(1);
 
+/// File name of the SQLite credential store, in the directory of the metadata file.
+pub const CREDENTIAL_FILE: &str = "auth.sqlite";
+
+/// Path of the SQLite credential store: [`CREDENTIAL_FILE`] beside the metadata file.
+#[must_use]
+pub fn credential_file(settings: &swr_config::Database, data_dir: &Path) -> PathBuf {
+    let metadata = settings.resolved_sqlite_file(data_dir);
+    metadata
+        .parent()
+        .map_or_else(|| data_dir.join(CREDENTIAL_FILE), |dir| dir.join(CREDENTIAL_FILE))
+}
+
 /// How the store is opened.
 #[derive(Debug, Clone)]
 pub struct DatabaseOptions {
@@ -275,6 +287,42 @@ impl Database {
             BackendKind::Postgresql | BackendKind::Mariadb => {
                 let database =
                     Self::build(None, kind, options, migrations::MIGRATIONS, threads, events);
+                database.inner.shared.refuse(&DbError::NotImplemented);
+                database
+            }
+        }
+    }
+
+    /// Opens the credential store (task 116, ADR-015 as amended by ADR-024): for SQLite the file
+    /// [`CREDENTIAL_FILE`] beside the metadata file, created owner-only, with its own migration
+    /// set ([`migrations::CREDENTIAL_MIGRATIONS`]). A server backend is `Not Implemented` in this
+    /// version, like the metadata store, and the store answers [`DbError::Unavailable`].
+    #[must_use]
+    pub fn open_credentials(
+        settings: &swr_config::Database,
+        data_dir: &Path,
+        options: DatabaseOptions,
+        threads: &ThreadManager,
+        events: EventBus<DatabaseEvent>,
+    ) -> Self {
+        let kind = BackendKind::from_config(settings.backend);
+        match kind {
+            BackendKind::Sqlite => Self::open_with(
+                Arc::new(SqliteBackend::new(credential_file(settings, data_dir))),
+                options,
+                migrations::CREDENTIAL_MIGRATIONS,
+                threads,
+                events,
+            ),
+            BackendKind::Postgresql | BackendKind::Mariadb => {
+                let database = Self::build(
+                    None,
+                    kind,
+                    options,
+                    migrations::CREDENTIAL_MIGRATIONS,
+                    threads,
+                    events,
+                );
                 database.inner.shared.refuse(&DbError::NotImplemented);
                 database
             }

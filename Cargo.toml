@@ -86,6 +86,10 @@ sgp4 = { version = "=2.4.0", default-features = false, features = ["std", "serde
 # HTTPS client of the orbital data refresh (app, task 110): rustls with the ring provider and the compiled-in Mozilla roots; no gzip, no cookies, no proxy from the environment.
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting"] }
+# Password hashing (swr-auth, task 116): RustCrypto Argon2id, PHC string format, salts from the OS random source.
+argon2 = "=0.6.0"
+# OS random source of the session tokens (swr-auth, task 116): already in the graph through argon2; no feature.
+getrandom = { version = "=0.4.3", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

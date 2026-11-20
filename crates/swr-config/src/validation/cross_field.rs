@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Rules that need more than one field or the resolved value of a field: the data directory
-//! location, remote listening versus authentication, and the reusable building blocks
+//! Rules that need more than one field or the resolved value of a field: the data and products
+//! directory locations, the database, the images options, and the reusable building blocks
 //! ([`rules`]) for thresholds, unique identifiers and references that sections with such
 //! options use from their registered validators.
 
@@ -28,7 +28,6 @@ pub(crate) fn check(
     check_tile_size(settings.images.tile_size, report);
     check_ffmpeg_path(&settings.images.animation_ffmpeg_path, report);
     super::retention::check_contradictions(&settings.storage.retention_policies, report);
-    check_remote_access(settings, report);
 }
 
 /// The program of the MP4 export (task 222) is named by an absolute path, so what runs never
@@ -205,29 +204,6 @@ fn check_products_dir(path: &Path, context: &ValidationContext, report: &mut Val
         report.push(
             ValidationIssue::error(KEY, code::PATH_FORBIDDEN).with("reason", "system_directory"),
         );
-    }
-}
-
-/// A listening address that is not a loopback address exposes the interface to the network. While
-/// authentication does not exist (task 116) that needs the explicit opt-in of ADR-016
-/// (`network.allowUnauthenticatedRemote`); the networks allowed to connect are then the list
-/// `network.allowedClientNetworks`.
-fn check_remote_access(settings: &Settings, report: &mut ValidationReport) {
-    let network = &settings.network;
-    if network.listen_address.is_loopback() {
-        return;
-    }
-    if !network.allow_unauthenticated_remote {
-        report.push(
-            ValidationIssue::error("network.listenAddress", code::REMOTE_REQUIRES_OPT_IN)
-                .with("address", network.listen_address.to_string())
-                .with("requires", "network.allowUnauthenticatedRemote"),
-        );
-    } else if network.allowed_client_networks.is_empty() {
-        report.push(ValidationIssue::warning(
-            "network.allowedClientNetworks",
-            code::NO_CLIENT_NETWORKS,
-        ));
     }
 }
 

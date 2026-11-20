@@ -112,6 +112,32 @@ describe('presentStateReason', () => {
     );
     expect(presentStateReason({ code: 'sdr.device_lost', message: 'Device lost' }, en)).toBe('Device lost');
   });
+
+  it('explains the loopback fallback while authentication is not active, in both languages (task 116)', () => {
+    const reason = { code: 'network.remote_requires_authentication', message: 'Listening on loopback only.' };
+    expect(presentStateReason(reason, en)).toMatch(/listens on this computer only/);
+    expect(presentStateReason(reason, pt)).toMatch(/escuta somente neste computador/);
+  });
+});
+
+describe('authentication errors', () => {
+  it('have a text in both languages for every code of the sign-in and password contract', () => {
+    for (const code of [
+      'auth.sign_in_failed',
+      'auth.invalid_request',
+      'auth.busy',
+      'auth.unavailable',
+      'auth.not_authenticated',
+      'auth.current_password_incorrect',
+      'auth.password_policy',
+      'auth.password_too_short',
+      'auth.password_too_long',
+      'auth.password_same_as_user_name',
+    ]) {
+      expect(CATALOGS.en.has(`errors.${code}`), code).toBe(true);
+      expect(CATALOGS['pt-BR'].has(`errors.${code}`), code).toBe(true);
+    }
+  });
 });
 
 describe('error texts', () => {

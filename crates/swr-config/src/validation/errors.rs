@@ -41,10 +41,6 @@ pub mod code {
     pub const PATH_NOT_ABSOLUTE: &str = "config.path_not_absolute";
     /// A path names a location that cannot be used.
     pub const PATH_FORBIDDEN: &str = "config.path_forbidden";
-    /// A non-local listening address needs the explicit opt-in.
-    pub const REMOTE_REQUIRES_OPT_IN: &str = "config.remote_requires_opt_in";
-    /// Remote access is on but no client network is allowed.
-    pub const NO_CLIENT_NETWORKS: &str = "config.no_client_networks";
     /// A warning threshold is not reached before the critical one.
     pub const THRESHOLD_ORDER: &str = "config.threshold_order";
     /// An identifier appears twice in a list.
@@ -79,8 +75,6 @@ pub const ISSUE_CODES: &[&str] = &[
     code::PATH_NOT_NORMALIZED,
     code::PATH_NOT_ABSOLUTE,
     code::PATH_FORBIDDEN,
-    code::REMOTE_REQUIRES_OPT_IN,
-    code::NO_CLIENT_NETWORKS,
     code::THRESHOLD_ORDER,
     code::DUPLICATE_ENTRY,
     code::UNKNOWN_REFERENCE,
@@ -175,10 +169,6 @@ impl ValidationIssue {
             code::PATH_NOT_NORMALIZED => "The path must not contain `.` components.",
             code::PATH_NOT_ABSOLUTE => "The path must be absolute.",
             code::PATH_FORBIDDEN => "The path names a location that cannot be used.",
-            code::REMOTE_REQUIRES_OPT_IN => {
-                "A listening address that is not local needs remote access to be enabled."
-            }
-            code::NO_CLIENT_NETWORKS => "No client network is allowed, so nobody is served.",
             code::THRESHOLD_ORDER => {
                 "The warning threshold must be reached before the critical one."
             }

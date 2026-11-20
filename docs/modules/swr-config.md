@@ -39,10 +39,16 @@ pre-migration files, recovery record, temporary files of a save
   process environment, which makes it testable and fuzzable.
 - Key naming decision (stable contract): `camelCase` keys, one object per section, top-level
   `schemaVersion`; environment variables `SATWEBRECEIVER_<SECTION>_<KEY>` in upper snake case, plus
-  `SATWEBRECEIVER_DATA_DIR` and `SATWEBRECEIVER_CONFIG`.
+  `SATWEBRECEIVER_DATA_DIR` and `SATWEBRECEIVER_CONFIG`. `env_names::ALL` lists the variables read;
+  any other `SATWEBRECEIVER_` variable is ignored with a warning note. `env_names::REMOVED` pairs the
+  variables of options removed by a schema version with the option they set
+  (`SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE`, `SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS`,
+  version 2): they are ignored too, with a warning note that names the removed option and says that
+  remote access now requires authentication; they never fail the load.
 - Default port 8790 (`DEFAULT_PORT`; 8787 until task 027, moved because it is often in use by other
   local services); default address `127.0.0.1`.
-- List settings (`allowedClientNetworks`, `allowedHosts`) are JSON arrays of texts in the file and comma-separated texts in the environment; an empty list is valid, an empty entry is not, and a list has at most 64 entries. Host names are stored lowercase. `allowedClientNetworks` defaults to loopback, private and link-local ranges; when set it replaces the default (an empty list serves nobody).
+- The list setting `network.allowedHosts` is a JSON array of texts in the file and comma-separated texts in the environment; an empty list is valid, an empty entry is not, and the list has at most 64 entries. Host names are stored lowercase.
+- `network.listenAddress` accepts any IP address: the validation has no rule on loopback versus other addresses. Whether the server listens on an address that is not a loopback address is decided at startup by the application (authentication active), not by this crate ([network-security.md](../security/network-security.md#listening-and-remote-access)).
 - `Settings` is the whole document: one strongly typed structure per section (`General`, `Network`,
   `Interface`, `Security`, `Sdr`, `Satellites`, `Antenna`, `Pipelines`, `Processing`, `Storage`,
   `Images`, `Monitoring`, `Plugins`), each with `Default`. A section whose consumer does not exist is
@@ -61,13 +67,16 @@ pre-migration files, recovery record, temporary files of a save
 
 ## Schema and migration
 
-`SCHEMA_VERSION` (1) is the current version; `migration::OLDEST_VERSION` (1) is assumed for a file
+`SCHEMA_VERSION` (2) is the current version; `migration::OLDEST_VERSION` (1) is assumed for a file
 without `schemaVersion`. A file of a newer version returns `ConfigError::UnsupportedVersion` before any
 other reading; at startup `open` preserves it as an invalid file and never migrates it down. An older file goes
 through `migration::migrate`: pure steps (`Step { from, apply }`, raw JSON object in and out) applied
-in version order, each result stamped with its new version, before the typed reading. `STEPS` is empty
-while the schema has one version; the chain itself is tested with synthetic steps, and a test checks
-that `STEPS` has exactly one step per older version. Change rule and version history:
+in version order, each result stamped with its new version, before the typed reading. `STEPS` has one
+step: from version 1, `drop_unauthenticated_remote` removes `allowUnauthenticatedRemote` and
+`allowedClientNetworks` (`migration::REMOVED_IN_2`) from the `network` object and changes nothing else
+(a `network` value that is not an object is left to the validation). The chain itself is tested with
+synthetic steps, and a test checks that `STEPS` has exactly one step per older version. In a version 2
+document the two keys are unknown keys. Change rule and version history:
 [configuration.md](../operations/configuration.md#schema-versions-and-migration).
 
 ## Manager
@@ -148,7 +157,7 @@ loading:
 ## Field descriptors
 
 `fields()` (and `field(key)`) return a `FieldDescriptor` per option, in schema order: `key`, `kind`
-(`boolean`, `integer`, `path`, `text` (free text up to `maxLength`, metadata version 4, task 154), `enumeration` with its values, `ipAddress`, `networkList`,
+(`boolean`, `integer`, `path`, `text` (free text up to `maxLength`, metadata version 4, task 154), `enumeration` with its values, `ipAddress`, `networkList` (a list of networks in CIDR notation; no option of schema version 2 uses it),
 `hostNameList`, `satelliteSelection` (object of pipeline identifier to profile identifier), `satelliteFrequencyOverrides` (object of `<profile>/<transmission>` to hertz), `sdrPlaybackFiles` (object of file name to raw-file entry, task 198), `pipelineInstances` (object of instance name to instance entry, task 074), `sdrDevices` (object of device identifier to device entry; `FieldKind::is_map` tells the kinds that are objects edited as a whole), `profileOverrides`: an object of profile parameters whose keys, units and limits are
 those of `swr_core::Parameter`, reported with the profile by `GET /api/v1/system/platform`), `default` (taken from `Settings::default()`), `minimum`, `maximum`, `maxLength`,
 `maxItems`, `unit`, `items`, `restartRequired`, `affectsReception`, `environment` and `descriptionKey`
@@ -171,7 +180,6 @@ limits are those of the validation (tests compare them with the constants):
 
 | Option | Key | Value |
 |---|---|---|
-| `network.allowedClientNetworks` | — | `cidr` |
 | `network.allowedHosts` | — | `hostName`, 253 bytes |
 | `processing.profileOverrides` | `text` from `profileParameters` | `parameterValue` from `profileParameters` |
 | `satellites.selection` | `identifier` (64) from `satellitePipelines` | `identifier` (64) from `satelliteProfiles` |
@@ -216,10 +224,9 @@ registered by higher layers.
 
 Cross-field rules: `general.dataDir` is absolute (the built-in relative default `data` is resolved by
 the application), is not the file system root and is not the directory of the executable (given by
-the composition root in `ValidationContext`, which keeps the validation free of I/O); a listening
-address that is not a loopback address needs `network.allowUnauthenticatedRemote` (ADR-016) while
-authentication does not exist (task 116 will add the authentication alternative), and then
-`network.allowedClientNetworks` is validated as a CIDR list, an empty list giving a warning. The
+the composition root in `ValidationContext`, which keeps the validation free of I/O). The listening
+address has no cross-field rule (the rule of ADR-016 that required `network.allowUnauthenticatedRemote`
+for an address that is not a loopback address was removed with the option by task 116). The
 helpers `rules::thresholds_ordered` (warning reached before critical, either direction),
 `rules::unique_identifiers` and `rules::reference_exists` are the building blocks for the rules of
 sections that gain such options; no option uses them yet.
@@ -258,8 +265,6 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 | `config.path_not_normalized` | none | A path has a `.` component |
 | `config.path_not_absolute` | none | A path is not absolute |
 | `config.path_forbidden` | `reason` (`file_system_root`, `executable_directory`) | A path names a location that cannot be used |
-| `config.remote_requires_opt_in` | `address`, `requires` | A non-local listening address without the opt-in |
-| `config.no_client_networks` | none (warning) | Remote access is on and no client network is allowed |
 | `config.threshold_order` | `warningPath`, `direction` | Warning threshold not reached before the critical one |
 | `config.duplicate_entry` | `firstIndex` | An identifier is repeated in a list |
 | `config.unknown_reference` | none | A reference names an entry that does not exist |
@@ -268,6 +273,9 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 | `config.required` | `when` (`server_backend`, `exactly_one_criterion`) | The option must have a value in this combination (the host, name and user of a database server; exactly one criterion of a retention policy, with `allowed`) |
 | `config.retention_conflict` | `policy` | Two retention policies select the same files (area, satellite, product type) with the same action and the same kind of criterion; reported on the later one, naming the first |
 | `config.retention_enable_requires_preview` | none | A saved document creates a retention policy enabled or enables a disabled one; only the enable command, after the preview, does that |
+
+Retired codes, never reused: `config.remote_requires_opt_in` and `config.no_client_networks` (the remote
+access rules of ADR-016, removed with their options by schema version 2, task 116).
 
 ## Errors
 
@@ -287,15 +295,20 @@ renumber or reuse. Each issue is `{ path, code, params, severity }`; `path` is `
 ## Tests
 
 `cargo test -p swr-config`: defaults, sections, precedence, every environment variable, invalid values,
-malformed inputs, newer schema, unknown keys and variables, byte order mark, locations, file never
+malformed inputs, newer schema, unknown keys and variables, the variables of removed options ignored
+with a warning that names the option, a version 1 file carrying the removed options (even with values
+version 1 refused) loading without them, byte order mark, locations, file never
 modified, size limit, and 5000 pseudo-random inputs that must not panic (`tests/loader.rs`); complete
 default document from an absent file and from `{}`, round trip of the default and a populated document,
-the historical samples in `tests/data/config/`, newer version refused with the file untouched, reserved
+the historical samples in `tests/data/config/` (`v1.json` loads equal to `v2.json`), the removed options
+as unknown keys in a version 2 document, newer version refused with the file untouched, reserved
 sections, and 2000 generated documents (fixed printed seed) that must read back equal
-(`tests/document.rs`); migration chain order, missing and failing steps; change event, identical
+(`tests/document.rs`); migration chain order, missing and failing steps, the version 2 step (drops
+exactly the two keys; a document without them changes only its version); change event, identical
 document, stale revision, pending restart, revision tokens and concurrent writers; descriptor coverage
 (unit tests). `tests/validation.rs`: one rejected sample per rule (`tests/data/config/invalid/`, each
-with its expected path and code), accepted documents, all errors at once, the remote-listening rules,
+with its expected path and code), accepted documents, all errors at once, any listening address
+accepted and the removed options refused as unknown keys,
 size limits, path rules, thresholds/unique/reference building blocks, a registered validator,
 all-or-nothing application through the manager (snapshot, revision and event unchanged), the
 documented issue codes, 500 generated valid documents (each passes; one field beyond its limit fails
@@ -308,7 +321,9 @@ start, leftover temporary files removed, `0600` modes (Unix). `tests/recovery.rs
 white space, truncated, not JSON, not UTF-8, failing validation, unknown key and newer version, each with
 a valid previous good copy, without one and with an invalid one (preserved file byte-identical, document
 in use, main file rewritten, `Warning` state, record, clean next start); newer version never migrated
-down; one record entry per validation error; missing file is not a recovery; record kept until
+down; a version 1 file (`v1.json`) migrated at startup: original preserved byte for byte as
+`satwebreceiver.v1.json`, main file written at version 2 without the two options, clean next start; one
+record entry per validation error; missing file is not a recovery; record kept until
 acknowledged; bound of preserved files; corrupt record file; unreadable file (Unix). Unit tests: file
 names, atomic write steps, leftovers, hash comparison, record file round trip, migration write-back with
 synthetic versions. Fuzz target `config_document` (`fuzz/`, parse and

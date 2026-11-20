@@ -178,7 +178,6 @@ fn without_a_valid_previous_copy_the_defaults_are_used() {
             expected.general.data_dir = station.dir.path().to_path_buf();
             assert_eq!(opened.settings, expected, "{case}");
             assert!(opened.settings.network.listen_address.is_loopback());
-            assert!(!opened.settings.network.allow_unauthenticated_remote);
             assert_eq!(
                 fs::read_to_string(station.main()).unwrap(),
                 format!("{}\n", expected.to_json().unwrap()),
@@ -253,6 +252,48 @@ fn a_valid_file_is_loaded_unchanged() {
     assert_eq!(opened.settings.network.port, 9555);
     assert_eq!(fs::read_to_string(station.main()).unwrap(), text);
     assert_eq!(opened.store.state(), StandardState::Available);
+}
+
+#[test]
+fn a_version_1_file_is_preserved_and_written_back_without_the_removed_options() {
+    let station = Station::new();
+    let original =
+        fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/config/v1.json"))
+            .unwrap();
+    // The sample names an absolute data directory that need not exist; only the network matters.
+    let mut document: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    document["general"]["dataDir"] = station.dir.path().to_string_lossy().into_owned().into();
+    let original = serde_json::to_vec_pretty(&document).unwrap();
+    fs::write(station.main(), &original).unwrap();
+
+    let opened = station.open();
+    assert_eq!(opened.outcome, Outcome::Migrated { from: 1 });
+    assert_eq!(opened.settings.network.port, 9100);
+    assert_eq!(opened.settings.network.allowed_hosts, ["receiver.local"]);
+    // The original is kept byte for byte under its version name.
+    assert_eq!(
+        fs::read(station.path("satwebreceiver.v1.json")).unwrap(),
+        original
+    );
+    // The main file is the migrated document: version 2, without the two options.
+    let written: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(station.main()).unwrap()).unwrap();
+    assert_eq!(written["schemaVersion"], 2);
+    let network = written["network"].as_object().unwrap();
+    assert!(!network.contains_key("allowUnauthenticatedRemote"));
+    assert!(!network.contains_key("allowedClientNetworks"));
+    assert_eq!(network["listenAddress"], "0.0.0.0");
+    assert_eq!(network["port"], 9100);
+    assert_eq!(
+        network["allowedHosts"],
+        serde_json::json!(["receiver.local"])
+    );
+    assert_eq!(
+        opened.text.as_deref(),
+        Some(fs::read_to_string(station.main()).unwrap().as_str())
+    );
+    // The next start reads a current file.
+    assert_eq!(station.open().outcome, Outcome::Loaded);
 }
 
 #[test]

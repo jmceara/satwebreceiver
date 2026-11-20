@@ -15,13 +15,13 @@ creates, connects, starts and stops them ([modules.md](../architecture/modules.m
    banner as log events: name, version, operating system, architecture (compile-time values), process
    identifier, configuration path, data directory, and every module with layer and state. No secret
    appears in it.
-4. Decide the listen plan from the network settings (`swr_api::plan`). A non-loopback address without `network.allowUnauthenticatedRemote` is refused: a `Security` log entry, a message on standard error and exit code 3 (NET-2).
+4. Open the credential store and start the authentication service ([Authentication](#authentication)), then decide the listen plan from the network settings and the authentication-active predicate (`swr_api::plan`). A non-loopback address while authentication is not active is replaced by the loopback address on the same port: a `Security` log entry names the configured address and the state is `Warning` (NET-2).
 5. Start the Tokio runtime ([threading.md](../architecture/threading.md)); the I/O and time drivers are enabled.
 6. Register the termination signal handlers.
 8. Start the services in order, then log `ready`.
 9. Wait for a termination signal.
 
-Ten services exist. The database (`DatabaseService`, task 154, `crates/app/src/database.rs`) is first, so it
+Eleven services exist. The database (`DatabaseService`, task 154, `crates/app/src/database.rs`) is first, so it
 stops last: the store is opened in `services()` from the `database` section with the profile's
 `databaseReadConnections` and `databaseQueueCapacity`, before the services that may record in it; a store
 that cannot be used (newer, refused engine, migration failure) is reported with its state and never stops
@@ -46,9 +46,30 @@ subscription to the device with its stream started, the free space of the volume
 configured with `recordAtStartup` once their device is connected and stops every recording before the
 devices are released) the spectrum service (`SpectrumService`, task 048: `crates/app/src/spectrum.rs` gives it a `spectrum` subscription to a connected device, with its stream started, bounded by the FFT limits of the profile; it stops the taps before the devices are released) and the Web API (`ApiServer`, task 024, with the recordings and the spectrum). Both are created in `services()` in
 `crates/app/src/run.rs`. The Web API is built with the build identity, the platform identification (read once, before the
-runtime), the system status (`Running`, or `Warning` with `network.unauthenticated_remote`), the
-embedded web interface and the access rules. A port already in use fails its start with exit code 4.
+runtime), the system status (`Running`, or `Warning` with `network.remote_requires_authentication`), the
+embedded web interface, the access rules and the authentication service. A port already in use fails its start with exit code 4.
 Each later module task adds its service there; the Web API stays last so that it stops first, and the monitoring stops after it.
+
+## Authentication
+
+Task 116 (`crates/app/src/auth.rs`; contract in [swr-auth.md](swr-auth.md)). Before the services
+start, the composition root opens the credential store (`auth.sqlite`,
+[ADR-015](../architecture/decisions/ADR-015-credential-storage.md)) with one reader, starts the
+`Authenticator` over it (2 hashing threads) and reads the authentication-active predicate (an enabled
+administrator exists), which decides the listen plan. A store that cannot be used never stops the
+application: authentication is then not active, the server listens on loopback only and the reason is
+written to the `Security` log. The authentication service (`AuthService`) is started second, after the
+database, so it stops after the Web API; it writes the store events to the `Security` log and, at
+shutdown, stops the hashing threads and closes the store.
+
+**`create-admin`.** `satwebreceiver create-admin --user <NAME> [--config <PATH>] [--data-dir <PATH>]`
+creates an enabled administrator in the credential store of the configured data directory, the password
+read from the first line of standard input (at most 16 KiB read; never an argument, so it does not appear
+in the process list or the shell history). It is the only way to create the first administrator until the
+first-access flow of task 173; there is no default account. Run it while the server is stopped; the
+server reads the predicate at start-up. Success writes `administrator account created` to the `Security`
+log and exits with 0; a refused name or password, or an unusable store, writes the reason (never the
+password) to standard error and the log and exits with 2.
 
 ## Reception
 
@@ -248,10 +269,11 @@ shutdown.
 |---|---|---|
 | `--config <PATH>`, `--config=<PATH>` | Configuration file (or `SATWEBRECEIVER_CONFIG`) | `<data directory>/satwebreceiver.json` |
 | `--data-dir <PATH>`, `--data-dir=<PATH>` | Data directory (or `SATWEBRECEIVER_DATA_DIR`, or `general.dataDir` in the file) | `data` under the working directory |
+| `create-admin --user <NAME>` | Create an administrator, password on standard input ([Authentication](#authentication)) | |
 | `-V`, `--version` | Print name and version | |
 | `-h`, `--help` | Print the usage text | |
 
-Arguments are parsed by hand: with two options no argument-parsing dependency is justified
+Arguments are parsed by hand: with this few options no argument-parsing dependency is justified
 ([standards.md](../development/standards.md), dependencies). Paths are operator input and are never
 passed to a shell. Installed locations belong to task 140.
 
@@ -263,8 +285,8 @@ Defined once in `crates/app/src/exit.rs`; a stable contract for service managers
 |---|---|
 | 0 | Clean stop, `--version`, `--help` |
 | 1 | Unexpected fatal error |
-| 2 | Usage error |
-| 3 | Invalid or unreadable configuration file, invalid value, or a listen address that is not a loopback address without `network.allowUnauthenticatedRemote` |
+| 2 | Usage error; `create-admin` refused (name, password or store) |
+| 3 | Invalid or unreadable configuration file or invalid value |
 | 4 | Startup failure: data directory, runtime, signal handlers or a service |
 | 5 | Forced or timed-out shutdown |
 
@@ -294,8 +316,9 @@ threads follow the isolation rules of [data-flow.md](../architecture/data-flow.m
 (`tests/process.rs`: start and clean stop with the stop event in the log, defaults, environment
 override, a malformed configuration preserved byte for byte with the station started on the defaults
 and the recovery logged, `--version`, usage error,
-the API served on the configured port and released on stop, a non-loopback address refused with exit
-code 3, a busy port with exit code 4, the opt-in starting in `Warning`; each test gets a free port), and
+the API served on the configured port and released on stop, a non-loopback address without an administrator
+served on loopback in `Warning`, a busy port with exit code 4, `create-admin` activating authentication
+with the password absent from the log and the store file; each test gets a free port), and
 `tests/version_sync.rs` checks that `frontend/package.json` carries the workspace version,
 see [testing.md](../development/testing.md). Unit and integration tests: argument parsing, exit code uniqueness, data directory creation and
 failure, lifecycle order, rollback and timeout, module list, dependency direction, and

@@ -13,6 +13,9 @@ import {
   isAnimationExportCancelled,
   isAnimationExportJob,
   isApiErrorBody,
+  isAuthSession,
+  isNoContent,
+  isSignedIn,
   isConfigDocument,
   isConfigSaved,
   isConfigSchema,
@@ -75,6 +78,7 @@ import type {
   AnimationExportCancelled,
   AnimationExportJob,
   AnimationExportRequest,
+  AuthSession,
   ConfigDocument,
   ConfigSaved,
   ConfigSchema,
@@ -130,6 +134,9 @@ import type {
   SatelliteList,
   SatelliteProfileView,
   SatelliteSelected,
+  PasswordChangeRequest,
+  SignedIn,
+  SignInRequest,
   SystemInfo,
 } from './types';
 
@@ -175,7 +182,15 @@ export interface ApiClientOptions {
   timeoutMs?: number;
   /** The `fetch` function; the browser's by default. */
   fetch?: typeof fetch;
+  /**
+   * Called when a request answers `401 auth.not_authenticated`: the session ended or never existed
+   * while authentication is active. The error is still thrown to the caller.
+   */
+  onNotAuthenticated?: (error: ApiClientError) => void;
 }
+
+/** The code of the answer to a request that needs a session and carried none (task 116). */
+export const NOT_AUTHENTICATED_CODE = 'auth.not_authenticated';
 
 /** A client of the Web API. All requests of the interface go through one. */
 export interface ApiClient {
@@ -189,6 +204,26 @@ export interface ApiClient {
     accept: (body: unknown) => body is T,
     options?: RequestOptions,
   ) => Promise<T>;
+  /** `GET /api/v1/auth/session` (public): whether authentication is active and who is signed in. */
+  getSession: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AuthSession>;
+  /**
+   * `POST /api/v1/auth/sign-in` (public): on success the server sets the session cookie, which the
+   * client never reads. `auth.sign_in_failed` (401) is the one answer for every wrong credential,
+   * `auth.invalid_request` (400, with `fields`) an empty or over-long value, `auth.busy` and
+   * `auth.unavailable` (503) a server that cannot check now.
+   */
+  signIn: (credentials: SignInRequest, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SignedIn>;
+  /** `POST /api/v1/auth/sign-out` (204): ends the session on the server and clears the cookie. */
+  signOut: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
+  /**
+   * `PUT /api/v1/auth/password` (204): changes the password of the signed-in user.
+   * `auth.current_password_incorrect` (400, field `currentPassword`), `auth.password_policy` (400,
+   * field `newPassword`), `auth.not_authenticated` (401).
+   */
+  changePassword: (
+    change: PasswordChangeRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<null>;
   /** `GET /api/v1/system/info`. */
   getSystemInfo: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SystemInfo>;
   /** `GET /api/v1/monitor/snapshot`. */
@@ -549,7 +584,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       } catch (cause) {
         throw interrupted(cause, timedOut, signal);
       }
-      return interpret(response, text, accept);
+      try {
+        return interpret(response, text, accept);
+      } catch (error) {
+        if (error instanceof ApiClientError && error.status === 401 && error.code === NOT_AUTHENTICATED_CODE) {
+          options.onNotAuthenticated?.(error);
+        }
+        throw error;
+      }
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
@@ -558,6 +600,22 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
   return {
     request,
+    getSession: (requestOptions) => request('/api/v1/auth/session', isAuthSession, requestOptions),
+    signIn: (credentials, requestOptions) =>
+      request('/api/v1/auth/sign-in', isSignedIn, {
+        ...requestOptions,
+        method: 'POST',
+        // Only the two members of the contract: the server refuses unknown fields.
+        body: { userName: credentials.userName, password: credentials.password },
+      }),
+    signOut: (requestOptions) =>
+      request('/api/v1/auth/sign-out', isNoContent, { ...requestOptions, method: 'POST', body: {} }),
+    changePassword: (change, requestOptions) =>
+      request('/api/v1/auth/password', isNoContent, {
+        ...requestOptions,
+        method: 'PUT',
+        body: { currentPassword: change.currentPassword, newPassword: change.newPassword },
+      }),
     getSystemInfo: (requestOptions) => request('/api/v1/system/info', isSystemInfo, requestOptions),
     getConfig: (requestOptions) => request('/api/v1/config', isConfigDocument, requestOptions),
     getConfigSchema: (requestOptions) =>

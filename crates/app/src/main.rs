@@ -3,6 +3,7 @@
 //! `SatWebReceiver` application binary.
 
 mod args;
+mod auth;
 mod constellation;
 mod database;
 mod datadir;

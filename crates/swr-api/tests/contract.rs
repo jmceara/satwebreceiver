@@ -235,8 +235,8 @@ async fn system_info_matches_the_shared_sample() {
 async fn values_that_cannot_be_determined_are_null_and_never_guessed() {
     let platform = unknown_platform("x86_64");
     let state = StandardState::Warning(StateReason::new(
-        "network.unauthenticated_remote",
-        "Remote access without authentication is enabled. Use it only on a network you trust.",
+        "network.remote_requires_authentication",
+        "The configured listen address is not used until an administrator account exists; the server listens on the local address only.",
     ));
     let reply = get(&router(context(platform, state)), "/api/v1/system/info").await;
     let info = reply.json();
@@ -247,7 +247,7 @@ async fn values_that_cannot_be_determined_are_null_and_never_guessed() {
     assert_eq!(info["state"]["state"], "Warning");
     assert_eq!(
         info["state"]["reason"]["code"],
-        "network.unauthenticated_remote"
+        "network.remote_requires_authentication"
     );
     verify_sample("system-info-absent-values.json", &info);
 }

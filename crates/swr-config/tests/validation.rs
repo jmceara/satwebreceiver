@@ -94,7 +94,7 @@ const REJECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "flag-wrong-type.json",
-        "network.allowUnauthenticatedRemote",
+        "sdr.simulatedDevicesEnabled",
         issue_code::INVALID_TYPE,
     ),
     (
@@ -108,13 +108,8 @@ const REJECTED: &[(&str, &str, &str)] = &[
         issue_code::INVALID_FORMAT,
     ),
     (
-        "client-network-bad.json",
-        "network.allowedClientNetworks[1]",
-        issue_code::INVALID_FORMAT,
-    ),
-    (
-        "client-networks-not-a-list.json",
-        "network.allowedClientNetworks",
+        "hosts-not-a-list.json",
+        "network.allowedHosts",
         issue_code::INVALID_TYPE,
     ),
     (
@@ -148,11 +143,6 @@ const REJECTED: &[(&str, &str, &str)] = &[
         issue_code::PATH_NOT_ABSOLUTE,
     ),
     (
-        "remote-without-opt-in.json",
-        "network.listenAddress",
-        issue_code::REMOTE_REQUIRES_OPT_IN,
-    ),
-    (
         "overrides-not-an-object.json",
         "processing.profileOverrides",
         issue_code::INVALID_TYPE,
@@ -184,7 +174,7 @@ const REJECTED: &[(&str, &str, &str)] = &[
 #[test]
 fn profile_overrides_inside_the_limits_are_accepted_and_typed() {
     let document = json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "processing": { "profileOverrides": {
             "fftMaxSize": 2048,
             "poolBlockCount": 8,
@@ -329,7 +319,7 @@ fn accepted_documents() {
             .unwrap(),
     );
     let settings = valid(json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "general": {"dataDir": absolute_dir(), "logLevel": "DEBUG"},
         "network": {"listenAddress": "::1", "port": 65535,
                     "allowedHosts": ["Receiver.Local"]}
@@ -339,45 +329,31 @@ fn accepted_documents() {
 }
 
 #[test]
-fn non_local_listening_needs_the_opt_in_and_valid_client_networks() {
-    let listen = |extra: Value| {
-        let mut network = json!({"listenAddress": "0.0.0.0"});
-        network
-            .as_object_mut()
-            .unwrap()
-            .extend(extra.as_object().unwrap().clone());
-        report_of(&json!({ "network": network }))
-    };
-    for address in ["0.0.0.0", "192.168.1.20", "::", "fe80::1"] {
+fn any_listening_address_is_valid_and_the_removed_remote_options_are_unknown() {
+    // The server decides at run time whether it listens on an address that is not a loopback
+    // address (authentication active); the document accepts every IP address, without warning.
+    for address in [
+        "0.0.0.0",
+        "192.168.1.20",
+        "::",
+        "fe80::1",
+        "127.0.0.1",
+        "::1",
+    ] {
         let report = report_of(&json!({"network": {"listenAddress": address}}));
-        let issue = report.at("network.listenAddress").unwrap();
-        assert_eq!(issue.code, issue_code::REMOTE_REQUIRES_OPT_IN, "{address}");
+        assert!(report.issues().is_empty(), "{address}: {report:?}");
+    }
+    // Schema version 2 removed the options of ADR-016: a candidate that carries them is refused.
+    for (key, value) in [
+        ("allowUnauthenticatedRemote", json!(true)),
+        ("allowedClientNetworks", json!(["192.168.1.0/24"])),
+    ] {
+        let report = report_of(&json!({"schemaVersion": 2, "network": { key: value }}));
         assert_eq!(
-            issue.params["requires"],
-            "network.allowUnauthenticatedRemote"
+            code_at(&report, &format!("network.{key}")),
+            issue_code::UNKNOWN_KEY
         );
     }
-    // Local addresses need nothing.
-    for address in ["127.0.0.1", "127.9.9.9", "::1"] {
-        let report = report_of(&json!({"network": {"listenAddress": address}}));
-        assert!(!report.has_errors(), "{address}: {report:?}");
-    }
-    // With the opt-in the address is accepted and the client networks are validated.
-    assert!(!listen(json!({"allowUnauthenticatedRemote": true})).has_errors());
-    let report = listen(json!({
-        "allowUnauthenticatedRemote": true,
-        "allowedClientNetworks": ["192.168.1.0/24", "bogus"]
-    }));
-    assert_eq!(
-        code_at(&report, "network.allowedClientNetworks[1]"),
-        issue_code::INVALID_FORMAT
-    );
-    // An empty list serves nobody: accepted, with a warning.
-    let report = listen(json!({"allowUnauthenticatedRemote": true, "allowedClientNetworks": []}));
-    assert!(!report.has_errors());
-    let warning = report.at("network.allowedClientNetworks").unwrap();
-    assert_eq!(warning.code, issue_code::NO_CLIENT_NETWORKS);
-    assert_eq!(warning.severity, IssueSeverity::Warning);
 }
 
 // ---- limits ------------------------------------------------------------------------------
@@ -430,10 +406,7 @@ fn the_number_of_issues_is_bounded_and_an_error_is_never_lost() {
     // Warnings cannot push errors out of the verdict.
     let mut full = ValidationReport::new();
     for _ in 0..MAX_ISSUES {
-        full.push(ValidationIssue::warning(
-            "x",
-            issue_code::NO_CLIENT_NETWORKS,
-        ));
+        full.push(ValidationIssue::warning("x", issue_code::THRESHOLD_ORDER));
     }
     full.push(ValidationIssue::error("y", issue_code::INVALID_TYPE));
     assert!(full.has_errors());
@@ -572,10 +545,7 @@ impl SectionValidator for Registered {
                 "config.not_allowed_value",
             ));
         } else {
-            report.push(ValidationIssue::warning(
-                key,
-                issue_code::NO_CLIENT_NETWORKS,
-            ));
+            report.push(ValidationIssue::warning(key, issue_code::THRESHOLD_ORDER));
         }
     }
 }
@@ -624,7 +594,7 @@ fn a_rejected_candidate_changes_nothing() {
     let revision = before.revision();
     for candidate in [
         json!({"network": {"port": 0}}),
-        json!({"network": {"listenAddress": "0.0.0.0"}}),
+        json!({"network": {"listenAddress": "host.example"}}),
         // A valid section next to an invalid one: nothing of the valid one is applied either.
         json!({"general": {"logLevel": "debug"}, "network": {"port": 99999}}),
         json!({"unknown": 1}),
@@ -639,7 +609,7 @@ fn a_rejected_candidate_changes_nothing() {
     }
     // The typed entry point has the same gate.
     let mut typed = Settings::default();
-    typed.network.listen_address = "10.1.1.1".parse().unwrap();
+    typed.network.port = 0;
     assert_eq!(
         manager.apply(revision, typed).unwrap_err().code(),
         "config.validation_failed"
@@ -654,12 +624,17 @@ fn a_rejected_candidate_changes_nothing() {
 
 #[test]
 fn a_valid_candidate_is_applied_and_warnings_are_returned() {
-    let (manager, events) = manager(Validator::default());
+    // The built-in rules have no warning; a registered validator gives one.
+    let mut validator = Validator::default();
+    validator.register(Arc::new(Registered {
+        section: Section::Network,
+        reject_when: "bogus",
+    }));
+    let (manager, events) = manager(validator);
     let revision = manager.snapshot().revision();
     let candidate = json!({
         "general": {"logLevel": "trace"},
-        "network": {"listenAddress": "0.0.0.0", "allowUnauthenticatedRemote": true,
-                    "allowedClientNetworks": []}
+        "network": {"listenAddress": "0.0.0.0"}
     });
     let Applied::Changed {
         sections, warnings, ..
@@ -669,7 +644,7 @@ fn a_valid_candidate_is_applied_and_warnings_are_returned() {
     };
     assert_eq!(sections, [Section::General, Section::Network]);
     assert_eq!(warnings.len(), 1);
-    assert_eq!(warnings[0].code, issue_code::NO_CLIENT_NETWORKS);
+    assert_eq!(warnings[0].code, issue_code::THRESHOLD_ORDER);
     assert_eq!(
         manager.snapshot().settings().general.log_level.name(),
         "trace"
@@ -751,20 +726,11 @@ impl Generator {
 
     /// A document that satisfies every rule.
     fn valid_document(&mut self) -> Value {
+        // Any address: whether the server listens on it is decided at run time.
         let address = self.address();
-        let local = address.parse::<std::net::IpAddr>().unwrap().is_loopback();
-        let networks: Vec<String> = (0..self.below(5))
-            .map(|_| {
-                format!(
-                    "{}/{}",
-                    std::net::Ipv4Addr::from(self.next() as u32),
-                    self.below(33)
-                )
-            })
-            .collect();
         let hosts: Vec<String> = (0..self.below(5)).map(|_| self.word()).collect();
         json!({
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "general": {
                 "dataDir": format!("{}/{}", absolute_dir(), self.word()),
                 "logLevel": swr_config::LogLevel::NAMES[self.below(5) as usize],
@@ -772,8 +738,6 @@ impl Generator {
             "network": {
                 "listenAddress": address,
                 "port": 1 + self.below(65535),
-                "allowUnauthenticatedRemote": !local || self.flag(),
-                "allowedClientNetworks": networks,
                 "allowedHosts": hosts,
             },
         })
@@ -801,18 +765,6 @@ fn generated_valid_documents_pass_and_one_field_beyond_its_limit_fails_with_its_
             "listenAddress",
             json!("host.example"),
             "network.listenAddress",
-        ),
-        (
-            "network",
-            "allowUnauthenticatedRemote",
-            json!(1),
-            "network.allowUnauthenticatedRemote",
-        ),
-        (
-            "network",
-            "allowedClientNetworks",
-            json!(["1.2.3.4/33"]),
-            "network.allowedClientNetworks[0]",
         ),
         (
             "network",
@@ -922,7 +874,7 @@ fn hostile_input_never_panics_and_stays_bounded() {
 #[test]
 fn satellite_options_inside_the_limits_are_accepted_and_typed() {
     let document = json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "satellites": {
             "selection": { "default": "sat-1", "second": "sat-2" },
             "frequencyOverrides": { "sat-1/main": 1_694_100_000_u64 }
@@ -1011,7 +963,7 @@ fn satellite_options_must_be_bounded_objects() {
 #[test]
 fn sdr_options_are_typed_and_their_limits_reported() {
     let document = json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "sdr": {
             "scanIntervalSeconds": 30,
             "simulatedDevicesEnabled": true,
@@ -1148,7 +1100,7 @@ fn the_bias_tee_choice_of_a_device_is_a_boolean_that_defaults_to_off() {
 #[test]
 fn pipeline_instances_are_typed_and_round_trip() {
     let document = json!({
-        "schemaVersion": 1,
+        "schemaVersion": 2,
         "pipelines": { "instances": {
             "main": {
                 "plugin": "example", "pipeline": "chain", "satellite": "sat-a",

@@ -276,12 +276,12 @@ fn malformed_input_is_rejected_with_a_position() {
 
 #[test]
 fn newer_schema_version_is_refused_and_bad_version_is_malformed() {
-    let error = from_file(r#"{"schemaVersion": 2}"#).unwrap_err();
+    let error = from_file(r#"{"schemaVersion": 3}"#).unwrap_err();
     assert!(matches!(
         error,
         ConfigError::UnsupportedVersion {
-            found: 2,
-            supported: 1,
+            found: 3,
+            supported: 2,
             ..
         }
     ));
@@ -426,65 +426,38 @@ fn arbitrary_input_never_panics() {
 }
 
 #[test]
-fn remote_access_settings_default_to_closed_with_private_client_networks() {
+fn accepted_hosts_default_to_none() {
     let loaded = run(None, &CommandLine::default(), &Environment::default()).unwrap();
     let network = &loaded.settings.network;
-    assert!(!network.allow_unauthenticated_remote);
+    assert!(network.listen_address.is_loopback());
     assert_eq!(network.allowed_hosts.len(), 0);
-    let networks: Vec<String> = network
-        .allowed_client_networks
-        .iter()
-        .map(ToString::to_string)
-        .collect();
-    assert!(networks.contains(&"127.0.0.0/8".to_owned()));
-    assert!(networks.contains(&"192.168.0.0/16".to_owned()));
 }
 
 #[test]
-fn remote_access_settings_come_from_the_file() {
-    let loaded = from_file(
-        r#"{"network": {"allowUnauthenticatedRemote": true,
-            "allowedClientNetworks": ["192.168.1.0/24", "10.0.0.7"],
-            "allowedHosts": ["Receiver.Local", "pi"]}}"#,
-    )
-    .unwrap();
-    let network = &loaded.settings.network;
-    assert!(network.allow_unauthenticated_remote);
+fn accepted_hosts_come_from_the_file() {
+    let loaded =
+        from_file(r#"{"schemaVersion": 2, "network": {"allowedHosts": ["Receiver.Local", "pi"]}}"#)
+            .unwrap();
     assert_eq!(
-        network
-            .allowed_client_networks
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>(),
-        ["192.168.1.0/24", "10.0.0.7/32"]
+        loaded.settings.network.allowed_hosts,
+        ["receiver.local", "pi"]
     );
-    assert_eq!(network.allowed_hosts, ["receiver.local", "pi"]);
-    assert_eq!(
-        loaded.origin("network.allowUnauthenticatedRemote"),
-        Some(Origin::File)
-    );
+    assert_eq!(loaded.origin("network.allowedHosts"), Some(Origin::File));
 }
 
 #[test]
-fn remote_access_settings_have_environment_variables_that_win_over_the_file() {
-    let vars = env(&[
-        (env_names::ALLOW_UNAUTHENTICATED_REMOTE, "TRUE"),
-        (
-            env_names::ALLOWED_CLIENT_NETWORKS,
-            "172.16.0.0/12, fd00::/8",
-        ),
-        (env_names::ALLOWED_HOSTS, "a.example,b.example"),
-    ]);
+fn accepted_hosts_have_an_environment_variable_that_wins_over_the_file() {
+    let vars = env(&[(env_names::ALLOWED_HOSTS, "a.example,b.example")]);
     let loaded = run(
-        Some(r#"{"network": {"allowUnauthenticatedRemote": false, "allowedHosts": ["x"]}}"#),
+        Some(r#"{"network": {"allowedHosts": ["x"]}}"#),
         &CommandLine::default(),
         &vars,
     )
     .unwrap();
-    let network = &loaded.settings.network;
-    assert!(network.allow_unauthenticated_remote);
-    assert_eq!(network.allowed_client_networks.len(), 2);
-    assert_eq!(network.allowed_hosts, ["a.example", "b.example"]);
+    assert_eq!(
+        loaded.settings.network.allowed_hosts,
+        ["a.example", "b.example"]
+    );
     assert_eq!(
         loaded.origin("network.allowedHosts"),
         Some(Origin::Environment)
@@ -493,34 +466,74 @@ fn remote_access_settings_have_environment_variables_that_win_over_the_file() {
 
 #[test]
 fn an_empty_list_is_a_valid_list() {
-    let loaded =
-        from_file(r#"{"network": {"allowedClientNetworks": [], "allowedHosts": []}}"#).unwrap();
-    assert_eq!(loaded.settings.network.allowed_client_networks.len(), 0);
+    let loaded = from_file(r#"{"network": {"allowedHosts": []}}"#).unwrap();
     assert_eq!(loaded.settings.network.allowed_hosts.len(), 0);
 }
 
 #[test]
-fn invalid_remote_access_values_name_the_key_and_the_accepted_values() {
+fn a_version_1_file_with_the_removed_remote_access_options_loads_without_them() {
+    // Even values that version 1 refused: the migration drops the keys before any reading.
+    for text in [
+        r#"{"schemaVersion": 1, "network": {"listenAddress": "0.0.0.0",
+            "allowUnauthenticatedRemote": true,
+            "allowedClientNetworks": ["192.168.1.0/24"], "port": 9100}}"#,
+        r#"{"network": {"allowUnauthenticatedRemote": "yes",
+            "allowedClientNetworks": "bogus", "port": 9100}}"#,
+    ] {
+        let loaded = from_file(text).unwrap();
+        assert_eq!(loaded.settings.network.port, 9100, "{text}");
+        assert!(
+            loaded
+                .origin("network.allowUnauthenticatedRemote")
+                .is_none()
+        );
+        assert!(loaded.notes.iter().all(|n| n.severity != Severity::Warning));
+    }
+}
+
+#[test]
+fn variables_of_removed_options_are_ignored_with_a_warning_that_names_the_option() {
+    let vars = env(&[
+        (
+            "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE",
+            "true",
+        ),
+        (
+            "SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS",
+            "not a network",
+        ),
+    ]);
+    let loaded = run(None, &CommandLine::default(), &vars).unwrap();
+    assert_eq!(loaded.settings, swr_config::Settings::default());
+    let warnings: Vec<&str> = loaded
+        .notes
+        .iter()
+        .filter(|n| n.severity == Severity::Warning)
+        .map(|n| n.message.as_str())
+        .collect();
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    for (name, option) in env_names::REMOVED {
+        let warning = warnings
+            .iter()
+            .find(|w| w.contains(name))
+            .unwrap_or_else(|| panic!("no warning for {name}: {warnings:?}"));
+        assert!(warning.contains(option), "{warning}");
+        assert!(warning.contains("removed"), "{warning}");
+        assert!(warning.contains("authentication"), "{warning}");
+        assert!(!warning.contains("unknown"), "{warning}");
+    }
+}
+
+#[test]
+fn invalid_host_values_name_the_key_and_the_accepted_values() {
     let cases = [
         (
-            r#"{"network": {"allowUnauthenticatedRemote": "yes"}}"#,
-            "network.allowUnauthenticatedRemote",
+            r#"{"network": {"allowedHosts": "receiver.local"}}"#,
+            "network.allowedHosts",
         ),
         (
-            r#"{"network": {"allowUnauthenticatedRemote": 1}}"#,
-            "network.allowUnauthenticatedRemote",
-        ),
-        (
-            r#"{"network": {"allowedClientNetworks": "10.0.0.0/8"}}"#,
-            "network.allowedClientNetworks",
-        ),
-        (
-            r#"{"network": {"allowedClientNetworks": ["10.0.0.0/33"]}}"#,
-            "network.allowedClientNetworks",
-        ),
-        (
-            r#"{"network": {"allowedClientNetworks": [1]}}"#,
-            "network.allowedClientNetworks",
+            r#"{"network": {"allowedHosts": [1]}}"#,
+            "network.allowedHosts",
         ),
         (
             r#"{"network": {"allowedHosts": ["bad host"]}}"#,

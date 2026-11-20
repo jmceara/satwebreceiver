@@ -19,8 +19,6 @@ const CODES: Readonly<Record<string, TranslationKey>> = {
   'config.path_not_normalized': 'configIssue.pathNotNormalized',
   'config.path_not_absolute': 'configIssue.pathNotAbsolute',
   'config.path_forbidden': 'configIssue.pathForbidden',
-  'config.remote_requires_opt_in': 'configIssue.remoteRequiresOptIn',
-  'config.no_client_networks': 'configIssue.noClientNetworks',
   'config.threshold_order': 'configIssue.thresholdOrder',
   'config.duplicate_entry': 'configIssue.duplicateEntry',
   'config.unknown_reference': 'configIssue.unknownReference',

@@ -18,8 +18,8 @@ that milestone touching the area implements it, and later tasks may not regress 
 | ID | Control | Required from |
 |---|---|---|
 | NET-1 | The default configuration listens on loopback only (`127.0.0.1`) | M1 |
-| NET-2 | A non-loopback listen address requires an explicit opt-in. Before M4 the opt-in is `network.allowUnauthenticatedRemote` with NET-8 ([ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)); from M4 it requires authentication active and an administrator account ([network-security](network-security.md#listening-and-remote-access)) | M1 (opt-in), M4 (conditions) |
-| NET-8 | While `allowUnauthenticatedRemote` is on: connections only from `network.allowedClientNetworks` (default loopback and private ranges), `Warning` state and permanent interface banner. Removed at M4 | M1 until M4 |
+| NET-2 | A non-loopback listen address is used only while authentication is active (an enabled administrator exists); otherwise the server falls back to loopback with a `Warning` state ([network-security](network-security.md#listening-and-remote-access)). Before M4 the opt-in of [ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md) applied | M1 (opt-in), M4 (task 116) |
+| NET-8 | Retired by task 116 together with `network.allowUnauthenticatedRemote` and `network.allowedClientNetworks` (it covered the opt-in of ADR-016: client network list, `Warning` state) | M1 until task 116 |
 | NET-3 | `Host` header allow-list on every request (DNS rebinding protection) | M1 |
 | NET-4 | No CORS: no `Access-Control-Allow-*` headers; state-changing requests and the WebSocket handshake require an `Origin` from the allow-list | M1 |
 | NET-5 | Security headers on every response ([network-security](network-security.md#security-headers)) | M1 |

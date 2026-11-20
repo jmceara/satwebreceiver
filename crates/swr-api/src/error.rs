@@ -22,7 +22,6 @@ pub const ERROR_CODES: &[&str] = &[
     "api.origin_not_allowed",
     "api.headers_too_large",
     "api.internal_error",
-    "api.listen_address_refused",
     "api.ws_handshake_invalid",
     "api.ws_connection_limit",
     "api.rescan_in_progress",
@@ -103,13 +102,6 @@ pub enum ApiError {
     /// Unexpected failure while serving the request.
     #[error("internal error while serving the request")]
     Internal,
-    /// The configured listen address is not a loopback address and remote access without
-    /// authentication was not enabled.
-    #[error("the listen address {address} is not a loopback address")]
-    ListenAddressRefused {
-        /// The configured address.
-        address: std::net::IpAddr,
-    },
 }
 
 impl ApiError {
@@ -136,7 +128,6 @@ impl ApiError {
             Self::DeviceOwnedByPipeline => "api.device_owned_by_pipeline",
             Self::FieldRequired => "api.field_required",
             Self::Internal => "api.internal_error",
-            Self::ListenAddressRefused { .. } => "api.listen_address_refused",
         }
     }
 
@@ -160,8 +151,7 @@ impl ApiError {
             | Self::MalformedBody
             | Self::PreconditionRequired
             | Self::HostNotAllowed
-            | Self::WebSocketHandshakeInvalid
-            | Self::ListenAddressRefused { .. } => ErrorClass::InvalidInput,
+            | Self::WebSocketHandshakeInvalid => ErrorClass::InvalidInput,
             Self::Internal => ErrorClass::Internal,
             Self::RestartUnsupported => ErrorClass::Unsupported,
         }
@@ -181,8 +171,7 @@ impl ApiError {
             Self::HeadersTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
             Self::MalformedBody
             | Self::FieldRequired
-            | Self::WebSocketHandshakeInvalid
-            | Self::ListenAddressRefused { .. } => StatusCode::BAD_REQUEST,
+            | Self::WebSocketHandshakeInvalid => StatusCode::BAD_REQUEST,
             Self::WebSocketConnectionLimit => StatusCode::SERVICE_UNAVAILABLE,
             Self::NotImplemented
             | Self::NotFound
@@ -226,10 +215,6 @@ impl ApiError {
             }
             Self::FieldRequired => "The request lacks a field this operation needs.",
             Self::Internal => crate::response::INTERNAL_MESSAGE,
-            Self::ListenAddressRefused { .. } => {
-                "The listen address is not a loopback address and remote access without \
-                 authentication is not enabled."
-            }
         }
     }
 }
@@ -283,9 +268,6 @@ mod tests {
             ApiError::DeviceOwnedByPipeline,
             ApiError::FieldRequired,
             ApiError::Internal,
-            ApiError::ListenAddressRefused {
-                address: "0.0.0.0".parse().unwrap(),
-            },
         ]
     }
 

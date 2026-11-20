@@ -1,50 +1,60 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Who may reach the server: the listen decision (NET-1, NET-2, NET-8) and the `Host` and
-//! `Origin` checks (NET-3, NET-4) of `docs/security/network-security.md`.
+//! Who may reach the server: the listen decision (NET-1, NET-2) and the `Host` and `Origin`
+//! checks (NET-3, NET-4) of `docs/security/network-security.md`.
+//!
+//! Task 116 ended the exception of ADR-016 (NET-8): a non-loopback address is used only while
+//! authentication is active (an enabled administrator exists); otherwise the server listens on
+//! the loopback address of the same family and starts in the `Warning` state with the reason
+//! [`REMOTE_REQUIRES_AUTHENTICATION_REASON`].
 
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
-use swr_core::{Cidr, StandardState, StateReason};
+use swr_core::{StandardState, StateReason};
 
-use crate::error::ApiError;
+/// Code of the `Warning` reason when a non-loopback address was configured but authentication
+/// is not active, so the server listens on loopback only.
+pub const REMOTE_REQUIRES_AUTHENTICATION_REASON: &str = "network.remote_requires_authentication";
 
-/// Code of the `Warning` reason while remote access without authentication is enabled.
-pub const UNAUTHENTICATED_REMOTE_REASON: &str = "network.unauthenticated_remote";
-
-/// What the server listens on and which clients it serves.
+/// What the server listens on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListenPlan {
     address: SocketAddr,
-    client_networks: Option<Vec<Cidr>>,
+    /// The configured address that was not used, when the server fell back to loopback.
+    refused: Option<IpAddr>,
     access: AccessPolicy,
 }
 
-/// Decides the listen address and the access rules from the configuration.
+/// Decides the listen address and the access rules from the configuration and the
+/// authentication-active predicate.
 ///
-/// An address that is not a loopback address is refused unless
-/// `network.allowUnauthenticatedRemote` is on (the opt-in of ADR-016). With the opt-in on, only
-/// clients inside `network.allowedClientNetworks` are served, and `Host` headers with an IP
-/// literal are accepted.
-///
-/// # Errors
-/// [`ApiError::ListenAddressRefused`] when the address needs the opt-in and it is off.
-pub fn plan(network: &swr_config::Network) -> Result<ListenPlan, ApiError> {
-    let remote = network.allow_unauthenticated_remote;
-    if !network.listen_address.is_loopback() && !remote {
-        return Err(ApiError::ListenAddressRefused {
-            address: network.listen_address,
-        });
-    }
-    Ok(ListenPlan {
-        address: SocketAddr::new(network.listen_address, network.port),
-        client_networks: remote.then(|| network.allowed_client_networks.clone()),
+/// A loopback address is always used. Any other address is used only when
+/// `authentication_active`; otherwise the server falls back to `127.0.0.1` (or `::1` for an IPv6
+/// address) on the same port. While a non-loopback address is used, `Host` headers with an IP
+/// literal are accepted (DNS rebinding needs a name); a name must be in `network.allowedHosts`.
+#[must_use]
+pub fn plan(network: &swr_config::Network, authentication_active: bool) -> ListenPlan {
+    let configured = network.listen_address;
+    let remote = !configured.is_loopback();
+    let (ip, refused) = if remote && !authentication_active {
+        let loopback = match configured {
+            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::LOCALHOST),
+            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::LOCALHOST),
+        };
+        (loopback, Some(configured))
+    } else {
+        (configured, None)
+    };
+    let serving_remote = remote && refused.is_none();
+    ListenPlan {
+        address: SocketAddr::new(ip, network.port),
+        refused,
         access: AccessPolicy {
             allowed_hosts: network.allowed_hosts.clone(),
-            allow_ip_literals: remote,
-            listen_ip: Some(network.listen_address).filter(|ip| !ip.is_unspecified()),
+            allow_ip_literals: serving_remote,
+            listen_ip: Some(ip).filter(|ip| !ip.is_unspecified()),
         },
-    })
+    }
 }
 
 impl ListenPlan {
@@ -54,16 +64,17 @@ impl ListenPlan {
         self.address
     }
 
-    /// Whether remote access without authentication is enabled (NET-8).
+    /// The configured non-loopback address that is not used because authentication is not
+    /// active; `None` when the configured address is used.
     #[must_use]
-    pub fn unauthenticated_remote(&self) -> bool {
-        self.client_networks.is_some()
+    pub fn refused_address(&self) -> Option<IpAddr> {
+        self.refused
     }
 
-    /// Networks whose clients are served; `None` serves every client that can connect.
+    /// Whether the server listens on an address that is not a loopback address.
     #[must_use]
-    pub fn client_networks(&self) -> Option<&[Cidr]> {
-        self.client_networks.as_deref()
+    pub fn remote(&self) -> bool {
+        !self.address.ip().is_loopback()
     }
 
     /// The `Host` and `Origin` rules.
@@ -72,25 +83,20 @@ impl ListenPlan {
         &self.access
     }
 
-    /// State the system starts in because of this plan: `Warning` while remote access without
-    /// authentication is enabled, `Running` otherwise.
+    /// State the system starts in because of this plan: `Warning` when the configured address
+    /// was replaced by loopback, `Running` otherwise.
     #[must_use]
     pub fn initial_state(&self) -> StandardState {
-        if self.unauthenticated_remote() {
+        if self.refused.is_some() {
             StandardState::Warning(StateReason::new(
-                UNAUTHENTICATED_REMOTE_REASON,
-                "Remote access without authentication is enabled. Use it only on a network you trust.",
+                REMOTE_REQUIRES_AUTHENTICATION_REASON,
+                "The configured listen address is not used until an administrator account exists; \
+                 the server listens on the local address only.",
             ))
         } else {
             StandardState::Running
         }
     }
-}
-
-/// Whether a client address is served under the plan.
-#[must_use]
-pub fn client_allowed(networks: Option<&[Cidr]>, client: IpAddr) -> bool {
-    networks.is_none_or(|list| list.iter().any(|net| net.contains(client)))
 }
 
 /// `Host` and `Origin` allow-lists.
@@ -115,7 +121,7 @@ impl AccessPolicy {
     /// Whether the value of a `Host` header is allowed.
     ///
     /// Allowed: `localhost`, loopback addresses, the listen address, the names in
-    /// `network.allowedHosts`, and any IP literal while remote access is enabled. The port is not
+    /// `network.allowedHosts`, and any IP literal while a non-loopback address is used. The port is not
     /// compared: the check exists against DNS rebinding, which needs a name.
     #[must_use]
     pub fn host_allowed(&self, header: &str) -> bool {
@@ -188,69 +194,63 @@ mod tests {
     }
 
     #[test]
-    fn default_configuration_listens_on_loopback_without_remote_rules() {
-        let plan = plan(&Settings::default().network).unwrap();
-        assert_eq!(
-            plan.address().to_string(),
-            format!("127.0.0.1:{}", swr_config::DEFAULT_PORT)
-        );
-        assert!(!plan.unauthenticated_remote());
-        assert!(plan.client_networks().is_none());
-        assert_eq!(plan.initial_state(), StandardState::Running);
+    fn default_configuration_listens_on_loopback() {
+        for active in [false, true] {
+            let plan = plan(&Settings::default().network, active);
+            assert_eq!(
+                plan.address().to_string(),
+                format!("127.0.0.1:{}", swr_config::DEFAULT_PORT)
+            );
+            assert!(!plan.remote());
+            assert!(plan.refused_address().is_none());
+            assert_eq!(plan.initial_state(), StandardState::Running);
+        }
     }
 
     #[test]
-    fn non_loopback_addresses_need_the_opt_in() {
-        for address in ["0.0.0.0", "192.168.1.20", "::", "fe80::1"] {
-            let refused = plan(&network(|n| n.listen_address = address.parse().unwrap()));
+    fn a_non_loopback_address_falls_back_to_loopback_until_authentication_is_active() {
+        for (address, fallback) in [
+            ("0.0.0.0", "127.0.0.1"),
+            ("192.168.1.20", "127.0.0.1"),
+            ("::", "::1"),
+            ("fe80::1", "::1"),
+        ] {
+            let configured = network(|n| n.listen_address = address.parse().unwrap());
+            let plan = plan(&configured, false);
+            assert_eq!(plan.address().ip().to_string(), fallback, "{address}");
+            assert_eq!(plan.address().port(), configured.port);
+            assert_eq!(plan.refused_address(), Some(address.parse().unwrap()));
+            assert!(!plan.remote());
+            let state = plan.initial_state();
+            assert_eq!(state.name(), "Warning");
+            assert_eq!(
+                state.reason().map(StateReason::code),
+                Some(REMOTE_REQUIRES_AUTHENTICATION_REASON)
+            );
             assert!(
-                matches!(refused, Err(ApiError::ListenAddressRefused { .. })),
-                "{address}"
+                !plan.access().host_allowed("10.9.9.9"),
+                "no IP literal on loopback"
             );
         }
         for address in ["127.0.0.1", "127.5.5.5", "::1"] {
-            assert!(plan(&network(|n| n.listen_address = address.parse().unwrap())).is_ok());
+            let plan = plan(
+                &network(|n| n.listen_address = address.parse().unwrap()),
+                false,
+            );
+            assert_eq!(plan.address().ip().to_string(), address);
+            assert!(plan.refused_address().is_none());
         }
     }
 
     #[test]
-    fn the_opt_in_restricts_clients_and_raises_a_warning() {
-        let plan = plan(&network(|n| {
-            n.listen_address = "0.0.0.0".parse().unwrap();
-            n.allow_unauthenticated_remote = true;
-        }))
-        .unwrap();
-        assert!(plan.unauthenticated_remote());
-        let state = plan.initial_state();
-        assert_eq!(state.name(), "Warning");
-        assert_eq!(
-            state.reason().map(StateReason::code),
-            Some("network.unauthenticated_remote")
+    fn with_authentication_active_the_configured_address_is_used() {
+        let plan = plan(
+            &network(|n| n.listen_address = "0.0.0.0".parse().unwrap()),
+            true,
         );
-        let networks = plan.client_networks();
-        assert!(client_allowed(networks, "192.168.1.9".parse().unwrap()));
-        assert!(client_allowed(networks, "::ffff:10.1.2.3".parse().unwrap()));
-        assert!(client_allowed(networks, "127.0.0.1".parse().unwrap()));
-        assert!(!client_allowed(networks, "8.8.8.8".parse().unwrap()));
-        assert!(!client_allowed(networks, "2001:db8::1".parse().unwrap()));
-    }
-
-    #[test]
-    fn loopback_default_serves_every_client() {
-        assert!(client_allowed(None, "8.8.8.8".parse().unwrap()));
-    }
-
-    #[test]
-    fn an_empty_client_list_serves_nobody() {
-        let plan = plan(&network(|n| {
-            n.allow_unauthenticated_remote = true;
-            n.allowed_client_networks.clear();
-        }))
-        .unwrap();
-        assert!(!client_allowed(
-            plan.client_networks(),
-            "127.0.0.1".parse().unwrap()
-        ));
+        assert_eq!(plan.address().ip().to_string(), "0.0.0.0");
+        assert!(plan.remote());
+        assert_eq!(plan.initial_state(), StandardState::Running);
     }
 
     #[test]
@@ -290,13 +290,14 @@ mod tests {
     }
 
     #[test]
-    fn host_rule_with_names_and_remote_access() {
-        let plan = plan(&network(|n| {
-            n.listen_address = "192.168.1.20".parse().unwrap();
-            n.allow_unauthenticated_remote = true;
-            n.allowed_hosts = vec!["receiver.lan".to_owned()];
-        }))
-        .unwrap();
+    fn host_rule_with_names_and_a_remote_address() {
+        let plan = plan(
+            &network(|n| {
+                n.listen_address = "192.168.1.20".parse().unwrap();
+                n.allowed_hosts = vec!["receiver.lan".to_owned()];
+            }),
+            true,
+        );
         let policy = plan.access();
         assert!(policy.host_allowed("receiver.lan:8787"));
         assert!(policy.host_allowed("RECEIVER.LAN"));
@@ -308,12 +309,13 @@ mod tests {
     }
 
     #[test]
-    fn listen_address_is_allowed_as_host_even_without_the_opt_in() {
-        // Only loopback addresses can be configured without the opt-in.
-        let plan = plan(&network(|n| {
-            n.listen_address = "127.0.0.2".parse().unwrap();
-        }))
-        .unwrap();
+    fn a_loopback_listen_address_is_allowed_as_host() {
+        let plan = plan(
+            &network(|n| {
+                n.listen_address = "127.0.0.2".parse().unwrap();
+            }),
+            false,
+        );
         assert!(plan.access().host_allowed("127.0.0.2:8787"));
         assert!(!plan.access().host_allowed("10.0.0.1"));
     }

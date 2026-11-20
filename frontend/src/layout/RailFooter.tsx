@@ -7,11 +7,12 @@ import { currentTheme, setTheme, type Theme } from '../app/theme';
 import { Icon } from '../components/Icon';
 import { isLanguage, LANGUAGE_NAMES, LANGUAGES } from '../i18n/language';
 import { useI18n } from '../i18n/useI18n';
+import { AccountItem } from './AccountItem';
 
 /** Application version, injected at build time from the version of the repository (`package.json`). */
 const VERSION = __APP_VERSION__;
 
-/** Footer of the menu: language selector, light/dark toggle and version. No account until authentication exists. */
+/** Footer of the menu: account and sign out (while signed in), language selector, light/dark toggle and version. */
 export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
   const { t, language, setLanguage } = useI18n();
   const selectId = useId();
@@ -33,6 +34,7 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
   const toggleLabel = `${themeName}. ${toggleAction}`;
   return (
     <div className="rail-foot">
+      <AccountItem collapsed={collapsed} />
       <div className="lang-row" title={collapsed ? t('layout.language') : undefined}>
         <span className="nav-icon accent-info">
           <Icon icon={Languages} />

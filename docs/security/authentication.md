@@ -1,7 +1,7 @@
 # Authentication and authorization
 
-Initial version: the decisions the API design depends on. Implemented in milestone M4 (tasks 116–118,
-120, 173); those tasks complete this page. Controls: [baseline](baseline.md#sessions-and-credentials).
+Decisions the API design depends on. Implemented in milestone M4 (tasks 116–118, 120, 173); state:
+[Implementation state](#implementation-state). Controls: [baseline](baseline.md#sessions-and-credentials).
 Storage: [ADR-015](../architecture/decisions/ADR-015-credential-storage.md).
 
 ## Users and roles
@@ -66,10 +66,37 @@ Whoever can read a file on the host can create the administrator; nobody on the 
 - The server re-validates the session every 60 s and immediately on an invalidation event; a
   connection whose session ended is closed with 1008.
 
+## Implementation state
+
+Task 116 implemented the user model, the credential store, Argon2id hashing with re-hash, the
+password policy, sign-in, sign-out, the current-user answer, the change of the own password, the
+authentication-active predicate, the sign-in screen and the `Security` log entries. Contract:
+[swr-auth](../modules/swr-auth.md), endpoints: [swr-api](../modules/swr-api.md#authentication),
+screen: [navigation](../frontend/navigation.md#sign-in-gate).
+
+- **User names** are 3 to 32 ASCII letters, digits, `.`, `-` and `_`, starting with a letter or a
+  digit, unique without regard to case; the name keeps the case it was entered with.
+- **Local use without sign-in.** Authentication is active once an enabled administrator exists.
+  Until then nothing is checked and the server listens on loopback only, whatever
+  `network.listenAddress` says; once it is active every request except the public list of
+  [swr-api](../modules/swr-api.md#authentication) needs a session, from loopback too.
+- **First administrator.** Until the first-access flow above (task 173) exists, the administrator is
+  created on the host with `satwebreceiver create-admin --user <name>`, the password read from
+  standard input ([app](../modules/app.md#authentication)). Only someone with a shell on the host can
+  do it; there is no default account or password.
+- **Sessions** follow the rules above for the token, its hash, the cookie and the invalidation on
+  sign-out, password change, disabling and removal. Expiry, the client address and user agent of a
+  session and the 60 s re-validation of the WebSocket are task 118; throttling is task 121;
+  permissions are task 117 (until then any valid session passes).
+- **Hashing time.** With the default parameters a hash or verification takes about 22 ms on the
+  development computer (Windows x86-64, release build, 2026-11-20). The
+  Raspberry Pi 3 measurement (`hw_measure_the_hash_time_on_a_raspberry_pi_3`, ignored test of
+  `swr-auth`) requires real hardware and has not been run: the parameters stay at the OWASP minimum
+  until it is.
+
 ## Before M4
 
-Milestones M1–M3 have no authentication. The server is reachable on loopback, and on the local
+Milestones M1–M3 had no authentication. The server was reachable on loopback, and on the local
 network only with the explicit opt-in of
-[ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)
-([network-security](network-security.md#listening-and-remote-access)); endpoints are designed with
-their future permission named in the endpoint reference, so M4 adds checks without changing paths.
+[ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md), removed by task 116
+([network-security](network-security.md#listening-and-remote-access)).

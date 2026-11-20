@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Authentication in the composition root (task 116): the credential store (ADR-015) opened at
+//! start-up, the authentication service over it, the authentication-active predicate that decides
+//! the listen address, and the `create-admin` command that creates an administrator before the
+//! first-access flow of task 173 exists.
+//!
+//! The store never stops the application: when it cannot be used the predicate stays false, so
+//! the server listens on loopback only, and the authentication resources answer that the store is
+//! not available.
+
+use std::io::BufRead;
+use std::path::Path;
+use std::time::Duration;
+
+use swr_auth::{Authenticator, HashParams, Password, Role};
+use swr_config::ConfigManager;
+use swr_core::{
+    EventBus, Service, ServiceError, ShutdownSignal, StandardState, Subscription, ThreadManager,
+};
+use swr_storage::db::{Database, DatabaseEvent, DatabaseOptions};
+use tokio::runtime::Handle;
+use tokio::task::JoinHandle;
+
+/// Capacity of the subscription that carries the store events to the log.
+const EVENT_QUEUE: usize = 16;
+/// Deadline of the store and hashing threads at shutdown.
+const STOP_DEADLINE: Duration = Duration::from_secs(5);
+
+/// Opens the credential store of the configuration read at startup: one reader is enough for a
+/// handful of users and their sessions.
+pub fn open(
+    configuration: &ConfigManager,
+    data_dir: &Path,
+    threads: &ThreadManager,
+) -> (Database, Subscription<DatabaseEvent>) {
+    let events = EventBus::new();
+    let subscription = events.subscribe(EVENT_QUEUE);
+    let database = Database::open_credentials(
+        &configuration.startup().database,
+        data_dir,
+        DatabaseOptions {
+            read_connections: 1,
+            queue_capacity: 32,
+            ..DatabaseOptions::default()
+        },
+        threads,
+        events,
+    );
+    (database, subscription)
+}
+
+fn log_event(event: &DatabaseEvent) {
+    let (warning, text) = crate::database::describe(event);
+    let text = text.replacen("database:", "credential store:", 1);
+    if warning {
+        swr_logging::security!(warn, "{text}");
+    } else {
+        swr_logging::security!(info, "{text}");
+    }
+}
+
+/// Starts the service over the store, reads the predicate, and logs the outcome. `None` when the
+/// store or the hashing threads cannot be used: authentication is then not active.
+pub fn start(
+    database: &Database,
+    threads: &ThreadManager,
+    runtime: &Handle,
+) -> Option<Authenticator> {
+    if let StandardState::Error(reason) = database.state() {
+        swr_logging::security!(
+            error,
+            code = reason.code(),
+            "credential store not available: authentication is not active and the server listens on loopback only"
+        );
+        return None;
+    }
+    let auth = match Authenticator::start(database.clone(), HashParams::DEFAULT, threads) {
+        Ok(auth) => auth,
+        Err(error) => {
+            swr_logging::security!(
+                error,
+                code = error.code(),
+                "authentication service not started: {error}"
+            );
+            return None;
+        }
+    };
+    match runtime.block_on(auth.refresh()) {
+        Ok(active) => swr_logging::security!(
+            info,
+            active,
+            "authentication {}",
+            if active {
+                "active: an enabled administrator exists"
+            } else {
+                "not active: no enabled administrator exists (create one with the create-admin command)"
+            }
+        ),
+        Err(error) => swr_logging::security!(
+            error,
+            code = error.code(),
+            "the authentication state cannot be read: authentication is not active"
+        ),
+    }
+    Some(auth)
+}
+
+/// Logs the events of the credential store and closes it, with the hashing threads, at shutdown.
+pub struct AuthService {
+    database: Database,
+    auth: Option<Authenticator>,
+    events: Option<Subscription<DatabaseEvent>>,
+    task: Option<(Handle, JoinHandle<()>)>,
+}
+
+impl AuthService {
+    /// A service over the store and the authentication service.
+    #[must_use]
+    pub fn new(
+        database: Database,
+        auth: Option<Authenticator>,
+        events: Subscription<DatabaseEvent>,
+    ) -> Self {
+        Self {
+            database,
+            auth,
+            events: Some(events),
+            task: None,
+        }
+    }
+}
+
+impl Service for AuthService {
+    fn name(&self) -> &'static str {
+        "authentication"
+    }
+
+    fn start(&mut self, shutdown: ShutdownSignal) -> Result<(), ServiceError> {
+        let runtime = Handle::try_current().map_err(|_| {
+            ServiceError::new("the authentication service must start inside the runtime")
+        })?;
+        let events = self
+            .events
+            .take()
+            .ok_or_else(|| ServiceError::new("the authentication service is already started"))?;
+        let task = runtime.spawn(async move {
+            loop {
+                tokio::select! {
+                    biased;
+                    () = shutdown.wait() => {
+                        while let Some(delivery) = events.try_recv() {
+                            log_event(&delivery.event);
+                        }
+                        return;
+                    }
+                    delivery = events.recv() => {
+                        let Some(delivery) = delivery else { return };
+                        log_event(&delivery.event);
+                    }
+                }
+            }
+        });
+        self.task = Some((runtime, task));
+        Ok(())
+    }
+
+    fn stop(&mut self) {
+        if let Some((runtime, task)) = self.task.take() {
+            runtime.block_on(async {
+                let _ = task.await;
+            });
+        }
+        if let Some(auth) = self.auth.take()
+            && !auth.shutdown(STOP_DEADLINE)
+        {
+            swr_logging::security!(warn, "the password hashing threads did not stop in time");
+        }
+        let clean = self.database.shutdown(STOP_DEADLINE);
+        log_event(&DatabaseEvent::Closed { clean });
+    }
+}
+
+/// Why the `create-admin` command failed.
+#[derive(Debug)]
+pub enum CreateAdminError {
+    /// The password could not be read from standard input.
+    Input(String),
+    /// The store or the service could not be used.
+    Store(String),
+    /// The service refused (name form, password policy, existing name…).
+    Refused(swr_auth::AuthError),
+}
+
+impl std::fmt::Display for CreateAdminError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Input(text) | Self::Store(text) => f.write_str(text),
+            Self::Refused(error) => {
+                let core: swr_core::Error = error.clone().into();
+                write!(f, "{} ({})", core.message(), core.code())?;
+                for field in core.fields() {
+                    write!(f, " {}: {}", field.field, field.message)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Reads one line from `input`, without its line ending: the password. Over-long input is not
+/// truncated: the policy refuses it.
+pub fn read_password(input: &mut impl BufRead) -> Result<Password, CreateAdminError> {
+    let mut line = String::new();
+    // Bounded read: a password has at most 512 bytes; more than a few KiB is not a password.
+    let mut limited = std::io::Read::take(&mut *input, 16 * 1024);
+    limited
+        .read_line(&mut line)
+        .map_err(|e| CreateAdminError::Input(format!("cannot read the password: {e}")))?;
+    let text = line.strip_suffix('\n').unwrap_or(&line);
+    let text = text.strip_suffix('\r').unwrap_or(text).to_owned();
+    line.clear();
+    Ok(Password::new(text))
+}
+
+/// Creates an enabled administrator in the credential store of `data_dir`, with the password
+/// read from `input`. Runs its own runtime and threads; the server should not be running (it reads
+/// the predicate at start-up, so a running server needs a restart to listen on a remote address
+/// and to require sign-in).
+pub fn create_admin(
+    configuration: &ConfigManager,
+    data_dir: &Path,
+    user_name: &str,
+    input: &mut impl BufRead,
+) -> Result<(), CreateAdminError> {
+    let password = read_password(input)?;
+    let threads = ThreadManager::new();
+    let (database, _events) = open(configuration, data_dir, &threads);
+    let outcome = (|| {
+        if let StandardState::Error(reason) = database.state() {
+            return Err(CreateAdminError::Store(format!(
+                "the credential store cannot be used: {} ({})",
+                reason.message(),
+                reason.code()
+            )));
+        }
+        let auth = Authenticator::start(database.clone(), HashParams::DEFAULT, &threads)
+            .map_err(|e| CreateAdminError::Store(e.to_string()))?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .map_err(|e| CreateAdminError::Store(format!("cannot start a runtime: {e}")))?;
+        let created = runtime.block_on(auth.create_user(user_name, Role::Admin, password));
+        let _ = auth.shutdown(STOP_DEADLINE);
+        created.map(drop).map_err(CreateAdminError::Refused)
+    })();
+    let _ = database.shutdown(STOP_DEADLINE);
+    let _ = threads.shutdown(STOP_DEADLINE);
+    outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_password_is_the_first_line_without_its_ending() {
+        for (input, expected) in [
+            ("a long password\n", "a long password"),
+            ("a long password\r\n", "a long password"),
+            ("no ending", "no ending"),
+            ("first\nsecond\n", "first"),
+            ("", ""),
+        ] {
+            let password = read_password(&mut input.as_bytes()).unwrap();
+            assert_eq!(password.expose(), expected);
+        }
+    }
+
+    #[test]
+    fn create_admin_makes_authentication_active_and_refuses_a_weak_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let configuration = ConfigManager::new(swr_config::Settings::default(), EventBus::new());
+        let weak = create_admin(
+            &configuration,
+            dir.path(),
+            "admin",
+            &mut "short\n".as_bytes(),
+        );
+        assert!(
+            matches!(
+                weak,
+                Err(CreateAdminError::Refused(
+                    swr_auth::AuthError::PasswordPolicy { .. }
+                ))
+            ),
+            "{weak:?}"
+        );
+        create_admin(
+            &configuration,
+            dir.path(),
+            "admin",
+            &mut "a long enough password\n".as_bytes(),
+        )
+        .unwrap();
+        let again = create_admin(
+            &configuration,
+            dir.path(),
+            "ADMIN",
+            &mut "a long enough password\n".as_bytes(),
+        );
+        assert!(matches!(
+            again,
+            Err(CreateAdminError::Refused(swr_auth::AuthError::UserExists))
+        ));
+
+        let threads = ThreadManager::new();
+        let (database, _events) = open(&configuration, dir.path(), &threads);
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let auth = start(&database, &threads, runtime.handle()).unwrap();
+        assert!(auth.is_active());
+        let signed = runtime
+            .block_on(auth.sign_in("admin", Password::new("a long enough password".into())))
+            .unwrap();
+        assert_eq!(signed.principal.role, Role::Admin);
+        assert!(auth.shutdown(STOP_DEADLINE));
+        assert!(database.shutdown(STOP_DEADLINE));
+        let _ = threads.shutdown(STOP_DEADLINE);
+    }
+}

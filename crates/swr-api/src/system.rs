@@ -157,6 +157,7 @@ struct Inner {
     products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
+    auth: Option<swr_auth::Authenticator>,
 }
 
 impl ApiContext {
@@ -210,6 +211,7 @@ impl ApiContext {
                 products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
+                auth: None,
             }),
         }
     }
@@ -225,6 +227,18 @@ impl ApiContext {
     #[must_use]
     pub fn with_clock(self, clock: Arc<dyn Clock>) -> Self {
         self.rebuild(|inner| inner.clock = clock)
+    }
+
+    /// The same context with the authentication service (task 116): the authentication
+    /// resources, and the session check of every request while authentication is active.
+    /// Without it the resources answer `api.not_implemented` and nothing is checked.
+    #[must_use]
+    pub fn with_auth(self, auth: swr_auth::Authenticator) -> Self {
+        self.rebuild(|inner| inner.auth = Some(auth))
+    }
+
+    pub(crate) fn auth(&self) -> Option<&swr_auth::Authenticator> {
+        self.inner.auth.as_ref()
     }
 
     /// The same context with other limits.

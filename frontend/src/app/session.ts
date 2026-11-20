@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { createContext, useContext } from 'react';
+
+import type { ApiClient } from '../api/client';
+import type { SessionUser, SignInRequest } from '../api/types';
+
+/** The part of the API client the session state uses; tests pass a simulated one. */
+export type SessionClient = Pick<ApiClient, 'getSession' | 'signIn' | 'signOut'>;
+
+/** The session of the interface (task 116), published by `SessionProvider`. */
+export interface Session {
+  /** True once an enabled administrator exists: every request then needs a session. */
+  readonly authenticationActive: boolean;
+  /** The signed-in user; `null` without a session (always `null` while authentication is not active). */
+  readonly user: SessionUser | null;
+  /** A request was refused for lack of a session while the interface was open: the session ended. */
+  readonly ended: boolean;
+  /** Signs in; on success the interface opens. Throws the `ApiClientError` of a failure. */
+  readonly signIn: (credentials: SignInRequest) => Promise<void>;
+  /** Ends the session on the server, then shows the sign-in screen. Throws the `ApiClientError` of a failure. */
+  readonly signOut: () => Promise<void>;
+}
+
+export const SessionContext = createContext<Session | null>(null);
+
+/** The session; `null` outside a `SessionProvider` (component tests that render the shell alone). */
+export function useOptionalSession(): Session | null {
+  return useContext(SessionContext);
+}
+
+/** The session, for components that only exist under a `SessionProvider` (the sign-in screen). */
+export function useSession(): Session {
+  const value = useContext(SessionContext);
+  if (value === null) {
+    throw new Error('useSession must be used inside a SessionProvider');
+  }
+  return value;
+}

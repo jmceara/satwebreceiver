@@ -438,24 +438,6 @@ const SPECS: &[Spec] = &[
         ..Spec::new("network.port", FieldKind::Integer, "config.network.port")
     },
     Spec {
-        environment: Some(crate::env_names::ALLOW_UNAUTHENTICATED_REMOTE),
-        ..Spec::new(
-            "network.allowUnauthenticatedRemote",
-            FieldKind::Boolean,
-            "config.network.allowUnauthenticatedRemote",
-        )
-    },
-    Spec {
-        max_items: Some(MAX_LIST_ENTRIES),
-        items: Some(list(ItemDescriptor::new(ItemKind::Cidr))),
-        environment: Some(crate::env_names::ALLOWED_CLIENT_NETWORKS),
-        ..Spec::new(
-            "network.allowedClientNetworks",
-            FieldKind::NetworkList,
-            "config.network.allowedClientNetworks",
-        )
-    },
-    Spec {
         max_items: Some(MAX_LIST_ENTRIES),
         max_length: Some(MAX_HOST_BYTES),
         items: Some(list(ItemDescriptor {
@@ -1207,10 +1189,9 @@ mod tests {
         assert!(overrides.restart_required);
         assert!(overrides.affects_reception);
         assert_eq!(field("network.listenAddress").unwrap().default, "127.0.0.1");
-        assert_eq!(
-            field("network.allowUnauthenticatedRemote").unwrap().default,
-            false
-        );
+        // Removed by schema version 2 (task 116).
+        assert!(field("network.allowUnauthenticatedRemote").is_none());
+        assert!(field("network.allowedClientNetworks").is_none());
         let interval = field("sdr.scanIntervalSeconds").unwrap();
         assert_eq!(interval.default, Value::from(3));
         assert_eq!(
@@ -1267,8 +1248,6 @@ mod tests {
     #[test]
     fn item_metadata_carries_the_kinds_sources_and_limits_of_the_validation() {
         let items = |key: &str| field(key).unwrap().items.unwrap();
-        let networks = items("network.allowedClientNetworks");
-        assert_eq!(networks.value.kind, ItemKind::Cidr);
         let hosts = items("network.allowedHosts");
         assert_eq!(hosts.value.kind, ItemKind::HostName);
         assert_eq!(hosts.value.max_length, Some(MAX_HOST_BYTES));

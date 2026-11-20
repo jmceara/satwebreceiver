@@ -45,7 +45,7 @@ mod tests {
     use swr_core::StandardState;
 
     #[test]
-    fn lists_thirteen_modules_with_core_config_logging_monitor_satellite_plugin_pipeline_and_api_available()
+    fn lists_thirteen_modules_with_core_config_logging_monitor_satellite_plugin_pipeline_auth_and_api_available()
      {
         let modules = descriptors();
         assert_eq!(modules.len(), 13);
@@ -65,6 +65,7 @@ mod tests {
                 "swr-satellite",
                 "swr-plugin",
                 "swr-pipeline",
+                "swr-auth",
                 "swr-api"
             ]
         );
@@ -73,7 +74,7 @@ mod tests {
                 .iter()
                 .filter(|m| m.state() == &StandardState::NotImplemented)
                 .count(),
-            4
+            3
         );
     }
 

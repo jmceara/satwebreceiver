@@ -64,6 +64,9 @@ import type {
   ReceptionList,
   ReceptionsChanged,
   TilesManifest,
+  AuthSession,
+  SessionUser,
+  SignedIn,
   ApiErrorBody,
   ConfigDocument,
   ConfigChoiceSource,
@@ -2316,4 +2319,32 @@ export function isPointing(value: unknown): value is Pointing {
     isPointingSkew(value['skew']) &&
     isTextList(value['warnings'])
   );
+}
+
+const USER_ROLES: readonly string[] = ['viewer', 'operator', 'admin'];
+
+function isSessionUser(value: unknown): value is SessionUser {
+  return (
+    isObject(value) &&
+    typeof value['name'] === 'string' &&
+    typeof value['role'] === 'string' &&
+    USER_ROLES.includes(value['role'])
+  );
+}
+
+export function isAuthSession(value: unknown): value is AuthSession {
+  return (
+    isObject(value) &&
+    typeof value['authenticationActive'] === 'boolean' &&
+    (value['user'] === null || isSessionUser(value['user']))
+  );
+}
+
+export function isSignedIn(value: unknown): value is SignedIn {
+  return isObject(value) && isSessionUser(value['user']);
+}
+
+/** A `204 No Content` answer: the client reads its empty body as `null`. */
+export function isNoContent(value: unknown): value is null {
+  return value === null;
 }

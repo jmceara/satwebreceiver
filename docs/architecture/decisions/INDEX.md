@@ -21,7 +21,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-013](ADR-013-runtime-agnostic-core.md) | Runtime-agnostic `swr-core` with shared real-time primitives; native-format sample blocks | Accepted |
 | [ADR-014](ADR-014-reference-data-format.md) | Reference data: SigMF recordings in native format plus a set manifest | Accepted |
 | [ADR-015](ADR-015-credential-storage.md) | Credentials in a dedicated SQLite database with owner-only permissions | Accepted |
-| [ADR-016](ADR-016-lan-access-before-authentication.md) | Explicit opt-in for LAN access before authentication exists (ends at M4) | Accepted |
+| [ADR-016](ADR-016-lan-access-before-authentication.md) | Explicit opt-in for LAN access before authentication exists (ends at M4) | Superseded (task 116) |
 | [ADR-017](ADR-017-pipeline-topology-and-contract-placement.md) | Pipelines: acyclic graph fed by one source, linear chains in contract v1; contract placement | Accepted |
 | [ADR-018](ADR-018-no-code-in-the-interface.md) | Configuration edited only through typed controls; JSON stays the storage and transport format | Accepted |
 | [ADR-019](ADR-019-weather-bulletin-triage.md) | Weather text bulletins classified and kept by retention tier, not stored wholesale | Proposed — confirm with tasks 216 and 212 |

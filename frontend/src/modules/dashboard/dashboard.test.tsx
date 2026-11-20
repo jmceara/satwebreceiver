@@ -134,8 +134,10 @@ describe('Dashboard', () => {
     expect(within(tile('Hardware model')).getByRole('img', { name: 'No value available' })).toHaveTextContent('—');
     expect(within(tile('Operating system')).getByRole('img', { name: 'No value available' })).toHaveTextContent('—');
     expect(tile('System state')).toHaveTextContent('Warning');
-    // The reason is the backend's own text: there is no translation of this code yet.
-    expect(tile('System state')).toHaveTextContent('Remote access without authentication is enabled.');
+    // The reason comes from the catalog entry of its code, not from the backend's own text.
+    expect(tile('System state')).toHaveTextContent(
+      'The configured listening address is not local, but no administrator exists yet, so the station listens on this computer only.',
+    );
     expect(tile('Software version')).toHaveTextContent('0.1.0');
   });
 

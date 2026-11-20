@@ -135,9 +135,9 @@ the registry or an entry has none. The route of each module is in
 - **Collapse** to icons (desktop only): stored under `swr.menu` (`collapsed`/`expanded`; anything else
   means expanded); names stay in the DOM (visually hidden) and are the `title` tooltip. The drawer is
   always expanded and has no collapse button.
-- **Footer** (`RailFooter`): language selector (`LANGUAGE_NAMES`), light/dark toggle (`swr.theme`), and
-  the version, injected at build time as `__APP_VERSION__` from `package.json` (`vite.config.ts` `define`).
-  No account or sign out until authentication exists.
+- **Footer** (`RailFooter`): the account item while someone is signed in ([below](#session-and-sign-in)),
+  language selector (`LANGUAGE_NAMES`), light/dark toggle (`swr.theme`), and the version, injected at
+  build time as `__APP_VERSION__` from `package.json` (`vite.config.ts` `define`).
 - **Interface mode** (task 254): `visibleModules` also takes the mode and leaves out the advanced modules in the Simple
   mode; every route is wrapped in `ModeGate`, which shows the *Advanced screen* banner above an advanced module opened
   in the Simple mode ([../frontend/components.md](../frontend/components.md#interface-mode)).
@@ -689,6 +689,73 @@ Task 024. `src/api/` is the only code that talks to the backend: components neve
   the binary on one version.
 - The production build does not inline assets as `data:` URIs (`assetsInlineLimit: 0`) because the
   backend's content security policy allows fonts only from the same origin.
+
+## Session and sign-in
+
+Task 116. The interface reads the session once, before the shell renders, and shows the sign-in
+screen instead of the shell while authentication is active and nobody is signed in. The rule of when
+authentication is active and the server side are in [swr-auth.md](swr-auth.md) and
+[../security/authentication.md](../security/authentication.md); the screen and the rail footer in
+[../frontend/navigation.md](../frontend/navigation.md#sign-in-gate).
+
+- **API client functions** (`src/api/client.ts`; types `AuthSession`, `SessionUser`, `UserRole`,
+  `SignInRequest`, `SignedIn`, `PasswordChangeRequest` in `types.ts`; guards `isAuthSession`,
+  `isSignedIn`, `isNoContent` in `guards.ts`): `getSession()` (`GET /api/v1/auth/session`),
+  `signIn({ userName, password })` (`POST /api/v1/auth/sign-in`, only the two members are sent),
+  `signOut()` (`POST /api/v1/auth/sign-out`, 204) and `changePassword({ currentPassword, newPassword })`
+  (`PUT /api/v1/auth/password`, 204). The session token travels only in the `HttpOnly` cookie the
+  server sets; the client never reads or stores it and relies on same-origin `fetch` credentials. The
+  password is passed to the request and kept nowhere else. The change-password screen belongs to
+  task 173; only the client function exists here.
+- **Ended session**: `ApiClientOptions.onNotAuthenticated` is called when any request answers
+  `401 auth.not_authenticated` (`NOT_AUTHENTICATED_CODE`); the error is still thrown to the caller. The
+  shared `api` passes `reportSessionEnded` (`src/api/sessionEvents.ts`), which the session state
+  listens to with `onSessionEnded`. The sign-in failure (`401 auth.sign_in_failed`) is not an ended
+  session. Image bytes fetched outside the client (`useImageContent`, the frame preloader of the
+  animation) do not report it; the next JSON request of the screen does.
+- **Session state** (`src/app/SessionProvider.tsx`; context and hooks in `src/app/session.ts`): placed in
+  `Providers` inside `I18nProvider` and outside `ConnectionProvider`, so while the sign-in screen is
+  shown no module renders, no module request starts and the WebSocket is not opened (its handshake
+  also needs the session while authentication is active). States: loading (the `LoadingIndicator`),
+  failed (an `ErrorBlock` with *Try again*; the interface is not shown while the server cannot say
+  whether a session is needed), and ready. Ready with authentication active and no user renders
+  `SignInScreen`; otherwise the children. `useSession()` gives `authenticationActive`, `user`, `ended`,
+  `signIn` and `signOut`; `useOptionalSession()` returns `null` outside the provider (component tests
+  that render the shell alone). A reported ended session sets authentication active and the user to
+  `null` with `ended`, which shows the notice *Your session ended* on the sign-in screen; a sign-out
+  chosen by the user does not. Sign-in replaces the screen with the interface; sign-out calls the
+  server first and, when that fails, stays in the interface with an error toast.
+- **Sign-in screen** (`src/app/SignInScreen.tsx`, styles `styles/components/session.css`): `Field`,
+  `Input`, `Button` and `Alert`, tokens only. `validateSignIn` checks before any request that both
+  values are present and not longer than the server limits (`USER_NAME_MAX_LENGTH` 64,
+  `PASSWORD_MAX_LENGTH` 128, counted in Unicode code points); there is no `maxlength` attribute, so a
+  value is never cut, and the message says what is wrong. The form has `noValidate`; field problems of an
+  `auth.invalid_request` answer go to their fields with the same messages. A failure shows one message
+  in an error `Alert` (`role="alert"`), translated from the code (`errors.auth.*`; the generic
+  `auth.sign_in_failed` never says which value was wrong), clears the password and moves the focus to
+  the first field with a problem, else the password. While waiting, the submit button is disabled and
+  says *Signing in…* and the form has `aria-busy`. The focus starts on the user name; the document
+  title is *Sign in · SatWebReceiver*.
+- **Account item** (`src/layout/AccountItem.tsx`, in `RailFooter`, styles in `rail.css`): a group named
+  *Account* with the user name, the translated role (`session.role.*`) and *Sign out* in the error
+  color; nothing is rendered without a signed-in user, which is always the case while authentication
+  is not active. In the collapsed menu only the icons show; the names stay for assistive technology.
+- **Texts**: group `session` (`signIn`, `account`, `role`) and `errors.auth.*`, in both catalogs. The
+  reason `network.remote_requires_authentication` of the system `Warning` state is translated in
+  `errors.network`.
+- **Tests**: `src/api/auth.test.ts` (request shape of the four functions, guards, generic failure,
+  field problems, ended-session report and its absence for other refusals), `src/app/signIn.test.tsx`
+  (labels and autocomplete, focus, client-side checks of empty and over-long values in code points, no
+  truncation, Enter, busy state, generic announced failure with the password cleared, busy server,
+  server field problems, Brazilian Portuguese, axe in both themes with and without errors),
+  `src/app/session.test.tsx` (the whole application with the backend simulated at `fetch`: interface
+  unchanged and no account item while authentication is not active; only the session request and no
+  WebSocket before sign-in; sign-in opens the shell with the account; a valid session opens it at once;
+  a `401 auth.not_authenticated` brings back the sign-in screen with the notice; sign-out; failed
+  session read with retry; account item absent without a user, failed sign-out toast, Brazilian
+  Portuguese, axe in both themes), `src/api/present.test.ts` (the authentication texts and the reason
+  `network.remote_requires_authentication` in both languages). No browser test has run against a
+  backend with authentication active.
 
 ## WebSocket client
 

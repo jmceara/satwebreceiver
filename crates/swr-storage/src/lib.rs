@@ -14,6 +14,7 @@ pub mod alignment;
 pub mod orbital;
 pub mod cache;
 pub mod compaction;
+pub mod credentials;
 pub mod db;
 pub mod derived;
 mod error;

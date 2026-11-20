@@ -33,6 +33,7 @@ mod platform;
 mod plugins;
 mod products;
 mod alignment;
+mod auth;
 mod orbital;
 mod pointing;
 mod quality;
@@ -49,7 +50,10 @@ mod storage;
 mod system;
 mod ws;
 
-pub use access::{AccessPolicy, ListenPlan, UNAUTHENTICATED_REMOTE_REASON, client_allowed, plan};
+pub use access::{AccessPolicy, ListenPlan, REMOTE_REQUIRES_AUTHENTICATION_REASON, plan};
+pub use auth::{
+    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, SESSION_COOKIE,
+};
 pub use animations::{ANIMATION_CAPABILITIES_PATH, ANIMATION_EXPORT_PATH, ANIMATION_EXPORTS_PATH};
 pub use compositions::ANIMATION_COMPOSITIONS_PATH;
 pub use assets::{Asset, AssetSource, EmbeddedAssets};

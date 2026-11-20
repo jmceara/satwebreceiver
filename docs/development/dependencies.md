@@ -45,7 +45,8 @@ Rows marked "later phase" are pinned now and added by the task named.
 | `concurrent-queue` | 2.5.0 | Apache-2.0 OR MIT | Lock-free bounded ring of the sample-path queues of `swr-core` (task 058); already in the graph through `async-channel`, now a direct dependency at the same version | `std` (default features off; no `loom`, no `portable-atomic`) |
 | `time` | 0.3.55 | MIT OR Apache-2.0 | RFC 3339 timestamps, durations | `formatting`, `parsing`, `macros`, `serde` |
 | `tempfile` | 3.27.0 | MIT OR Apache-2.0 | Tests only (`dev-dependencies`) | — |
-| `argon2` | 0.6.0 | MIT OR Apache-2.0 | Password hashing — later phase (task 116) | default |
+| `argon2` | 0.6.0 | MIT OR Apache-2.0 | Argon2id password hashing in `swr-auth` (task 116), PHC string format | default (`alloc`, `getrandom`, `password-hash`). Adds `password-hash` 0.6.1, `phc` 0.6.1, `blake2` 0.11.0, `base64ct` 1.8.3, `ctutils` 0.4.8 and `cmov` 0.5.4 (all MIT OR Apache-2.0); `getrandom` 0.4.3, `digest` and `cpufeatures` were already in the graph |
+| `getrandom` | 0.4.3 | MIT OR Apache-2.0 | Operating system random source of the session tokens in `swr-auth` (task 116); already in the graph through `argon2` (salts) and `tempfile`, now a direct dependency at the same version | none (default features off: no `std`, no `sys_rng`) |
 | `sha2` | 0.11.1 | MIT OR Apache-2.0 | SHA-512 of IQ recordings (`core:sha512`, task 064) in `swr-dsp`; already in the graph at this version, now a direct dependency | default features off |
 | `rustfft` | 6.4.1 | MIT OR Apache-2.0 | FFT engine of `swr-dsp` (task 047) | `avx`, `sse`, `neon` (the default set, listed explicitly; `wasm_simd` not used). Adds `num-complex` 0.4.6, `num-integer` 0.1.47, `num-traits` 0.2.19, `primal-check` 0.3.4, `strength_reduce` 0.2.4 and `transpose` 0.2.3, all MIT OR Apache-2.0 |
 | `proptest` | 1.12.0 | MIT OR Apache-2.0 | Property tests (dev-dependency only; first used by task 047 in `swr-dsp`) | `std` only (default features off: no `fork`/`timeout`, so no `rusty-fork` and no `tempfile` from it). Adds `rand` 0.10.3, `rand_core` 0.10.1, `rand_xorshift` 0.5.0, `chacha20` 0.10.2, `regex-syntax` 0.8.11 and `unarray` 0.1.4, all MIT OR Apache-2.0 |
@@ -103,6 +104,20 @@ three with rustls and the `ring` provider. Measured on Windows x86_64 with the r
 with both server drivers 6.34 MB, 194 crates (`mysql` 122, `postgres` 69, `tokio-postgres-rustls` 90, much of it
 shared, Tokio included), 87 s. Rejected: `sqlx` (asynchronous queries on the runtime, compile-time checks need a
 database), `diesel` (MySQL needs the C client library), `sea-orm` (built on `sqlx`, an ORM).
+
+Task 116 notes (authentication, evaluation of `standards.md#dependencies`, read on crates.io and in the crate source
+2026-11-20): `argon2` 0.6.0 was decided by task 003 and `authentication.md`; it is the RustCrypto implementation
+(maintained organization, `#![no_std]` with lints on casts and panics, a release within the last 12 months,
+pure Rust), used through its `PasswordHasher`/`PasswordVerifier` traits only: the project writes no cryptography. Its
+default features are kept: `password-hash` (the PHC string with algorithm, version, parameters and salt) and `getrandom`
+(16-byte salts from the operating system). The `parallel` (rayon) and `zeroize` features are not used: one lane per hash,
+and a password buffer is overwritten by the project's own `Password` type on drop. The session tokens take 32 bytes from
+`getrandom` 0.4.3 directly (`getrandom::fill`), the same version `argon2` already brings, with no feature, rather than
+adding `rand`. SHA-256 of the tokens uses `sha2`, already a workspace dependency. Six crates are new to the graph (listed
+in the table), all MIT OR Apache-2.0, a license already accepted, so `deny.toml` is unchanged. Hash time measured with
+the release profile on the verification host (Intel Core i7-7700K, Windows 11): 21.6 ms per hash or verification with
+the parameters of `authentication.md`; 357 ms with the `dev` profile (no optimization). Not measured on a Raspberry Pi 3
+(`swr-auth` test `hw_measure_the_hash_time_on_a_raspberry_pi_3`, requires real hardware).
 
 Task 084 notes (evaluation of `standards.md#dependencies`, read on crates.io and in the crate source
 2026-11-13): `miniz_oxide` 0.9.1 — MIT OR Zlib OR Apache-2.0; released 2026-03-13; maintained since 2017

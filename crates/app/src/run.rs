@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 use swr_api::{ApiContext, ApiServer, ConfigServices, EmbeddedAssets, ListenPlan, SystemStatus};
 use swr_config::{
     CommandLine, ConfigError, ConfigManager, ConfigStore, Environment, LoadInput, Loaded, LogLevel,
-    Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator, issue_code,
+    Note, Origin, Outcome, SCHEMA_VERSION, Severity, Validator,
 };
 use swr_core::{
     EventBus, Parameter, Platform, Service, ShutdownSignal, StorageThresholdCrossed, ThreadManager,
@@ -76,7 +76,72 @@ where
             ExitStatus::Success
         }
         Ok(Command::Run(options)) => serve(&options),
+        Ok(Command::CreateAdmin { options, user }) => create_admin(&options, &user),
     }
+}
+
+/// `create-admin` (task 116): creates an enabled administrator in the credential store of the
+/// configured data directory, the password read from standard input. The only way to create the
+/// first administrator before the first-access flow of task 173. The account is recorded in the
+/// Security log of the data directory; the password never appears anywhere.
+fn create_admin(options: &Options, user: &str) -> ExitStatus {
+    let cli = CommandLine {
+        data_dir: options.data_dir.clone(),
+        config: options.config.clone(),
+    };
+    let env = Environment::from_pairs(
+        std::env::vars_os()
+            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),
+    );
+    let validator = modules::config_validator();
+    let configured = match load_configuration(&cli, &env, &validator) {
+        Ok(configured) => configured,
+        Err(failure) => return failure,
+    };
+    let data_dir = match datadir::absolute(&configured.loaded.settings.general.data_dir) {
+        Ok(path) => path,
+        Err(error) => {
+            return startup_failure(&format!("cannot resolve the data directory: {error}"));
+        }
+    };
+    if let Err(error) = datadir::prepare(&data_dir) {
+        return startup_failure(&format!("data directory is not usable: {error}"));
+    }
+    let logging = swr_logging::init(LogSettings {
+        level: tracing_level(configured.loaded.settings.general.log_level),
+        console: false,
+        directory: Some(data_dir.join(LOG_DIR)),
+        ..LogSettings::default()
+    });
+    let configuration = ConfigManager::new(configured.loaded.settings.clone(), EventBus::new());
+    let mut input = std::io::stdin().lock();
+    let status = match crate::auth::create_admin(&configuration, &data_dir, user, &mut input) {
+        Ok(()) => {
+            swr_logging::security!(
+                info,
+                user,
+                role = "admin",
+                origin = "command line",
+                "administrator account created"
+            );
+            let _ = writeln!(
+                std::io::stdout(),
+                "administrator `{user}` created; start the server (or restart it) for authentication to take effect"
+            );
+            ExitStatus::Success
+        }
+        Err(error) => {
+            swr_logging::security!(warn, origin = "command line", "administrator account not created: {error}");
+            let _ = writeln!(std::io::stderr(), "error: {error}");
+            ExitStatus::Usage
+        }
+    };
+    if let Ok(handle) = logging
+        && !handle.shutdown(LOG_FLUSH_TIMEOUT)
+    {
+        let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
+    }
+    status
 }
 
 fn serve(options: &Options) -> ExitStatus {
@@ -174,10 +239,7 @@ fn serve(options: &Options) -> ExitStatus {
         &configuration.startup().processing.profile_overrides,
     );
     report_platform(&platform);
-    let status = match swr_api::plan(&configuration.startup().network) {
-        Ok(plan) => start(&paths, plan, platform, &configuration),
-        Err(error) => refuse_listen_address_error(&error),
-    };
+    let status = start(&paths, platform, &configuration);
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
         let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
     }
@@ -313,14 +375,6 @@ fn report_configuration(loaded: &Loaded) {
         ),
         ("network.port", settings.network.port.to_string()),
         (
-            "network.allowUnauthenticatedRemote",
-            settings.network.allow_unauthenticated_remote.to_string(),
-        ),
-        (
-            "network.allowedClientNetworks",
-            join(&settings.network.allowed_client_networks),
-        ),
-        (
             "network.allowedHosts",
             join(&settings.network.allowed_hosts),
         ),
@@ -410,60 +464,24 @@ fn report_platform(platform: &Platform) {
 }
 
 /// The effective configuration broke a validation rule: log and print every error and end with
-/// the configuration exit status. A listen address that needs the opt-in is also recorded in the
-/// Security log (NET-2).
+/// the configuration exit status.
 fn reject_configuration(error: &ConfigError) -> ExitStatus {
     let Some(report) = error.report() else {
         let _ = writeln!(std::io::stderr(), "error: {error}");
         return ExitStatus::Config;
     };
     for issue in report.errors() {
-        if issue.code == issue_code::REMOTE_REQUIRES_OPT_IN {
-            let address = issue
-                .params
-                .get("address")
-                .and_then(|value| value.as_str())
-                .unwrap_or("unknown");
-            refuse_listen_address(address);
-        } else {
-            let params = issue.params_text();
-            swr_logging::system!(error, path = %issue.path, code = issue.code, %params, "configuration rejected: {}", issue.message());
-            let _ = writeln!(
-                std::io::stderr(),
-                "error: configuration `{}`: {} ({}) {params}",
-                issue.path,
-                issue.message(),
-                issue.code
-            );
-        }
+        let params = issue.params_text();
+        swr_logging::system!(error, path = %issue.path, code = issue.code, %params, "configuration rejected: {}", issue.message());
+        let _ = writeln!(
+            std::io::stderr(),
+            "error: configuration `{}`: {} ({}) {params}",
+            issue.path,
+            issue.message(),
+            issue.code
+        );
     }
     ExitStatus::Config
-}
-
-/// The configured listen address needs the explicit opt-in (NET-2): refuse it, record it in the
-/// Security log and end with the configuration exit status.
-fn refuse_listen_address_error(error: &swr_api::ApiError) -> ExitStatus {
-    let address = match error {
-        swr_api::ApiError::ListenAddressRefused { address } => address.to_string(),
-        _ => "unknown".to_owned(),
-    };
-    refuse_listen_address(&address);
-    ExitStatus::Config
-}
-
-fn refuse_listen_address(address: &str) {
-    swr_logging::security!(
-        error,
-        address,
-        setting = "network.allowUnauthenticatedRemote",
-        "listen address refused: it is not a loopback address and remote access without authentication is not enabled"
-    );
-    let _ = writeln!(
-        std::io::stderr(),
-        "error: network.listenAddress {address} is not a loopback address. Remote access without \
-         authentication is off by default; to allow it on a trusted network set \
-         network.allowUnauthenticatedRemote to true (docs/security/network-security.md)."
-    );
 }
 
 /// Failure before logging exists: the message goes to standard error.
@@ -472,12 +490,7 @@ fn startup_failure(message: &str) -> ExitStatus {
     ExitStatus::Startup
 }
 
-fn start(
-    paths: &Paths,
-    plan: ListenPlan,
-    platform: Platform,
-    configuration: &Arc<ConfigManager>,
-) -> ExitStatus {
+fn start(paths: &Paths, platform: Platform, configuration: &Arc<ConfigManager>) -> ExitStatus {
     banner(paths);
     let runtime = match build_runtime(&platform) {
         Ok(runtime) => runtime,
@@ -499,7 +512,7 @@ fn start(
             return ExitStatus::Startup;
         }
     };
-    let services = services(paths, plan, platform, configuration, catalogs);
+    let services = services(paths, platform, configuration, catalogs, runtime.handle());
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
@@ -572,13 +585,14 @@ fn build_runtime(platform: &Platform) -> std::io::Result<tokio::runtime::Runtime
 #[allow(clippy::too_many_lines)] // the composition root lists every service in start order
 fn services(
     paths: &Paths,
-    plan: ListenPlan,
     platform: Platform,
     configuration: &Arc<ConfigManager>,
     catalogs: Arc<swr_image::CatalogSet>,
+    runtime: &tokio::runtime::Handle,
 ) -> Vec<Box<dyn Service>> {
     let now = SystemTime::now();
-    let status = SystemStatus::new(plan.initial_state(), now);
+    // The state of the listen plan is set once the authentication-active predicate is read.
+    let status = SystemStatus::new(swr_core::StandardState::Running, now);
     let storage_events = EventBus::new();
     let storage_log = StorageLog::new(storage_events.subscribe(STORAGE_EVENT_QUEUE));
     let monitor = build_monitor(&platform, &status, paths, storage_events);
@@ -617,6 +631,14 @@ fn services(
         threads.events(THREAD_EVENT_QUEUE),
         monitor.level_changes(THREAD_EVENT_QUEUE),
     );
+    // Authentication (task 116): the credential store and the service over it. The predicate
+    // decides the listen address: a non-loopback address only with an enabled administrator.
+    let (credentials, credential_events) =
+        crate::auth::open(configuration, &paths.data_dir, &threads);
+    let auth = crate::auth::start(&credentials, &threads, runtime);
+    let authentication_active = auth.as_ref().is_some_and(swr_auth::Authenticator::is_active);
+    let plan = swr_api::plan(&configuration.startup().network, authentication_active);
+    status.set(plan.initial_state(), now);
     let connections = ConnectionManager::with_threads(
         devices.clone(),
         ConnectionSettings::from_config(&configuration.startup().sdr)
@@ -737,6 +759,12 @@ fn services(
             database.clone(),
             database_events,
         )),
+        // Early, so that it stops after the Web API that uses it.
+        Box::new(crate::auth::AuthService::new(
+            credentials,
+            auth.clone(),
+            credential_events,
+        )),
         Box::new(storage_log),
         Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),
@@ -832,6 +860,7 @@ fn services(
                 catalogs,
                 quality: database.clone(),
                 receptions: (database, reception_events),
+                auth,
             },
         ));
     services
@@ -974,6 +1003,8 @@ fn product_store(
 
 /// The services of the reception side the Web API reads.
 struct ApiResources {
+    /// The authentication service (task 116); `None` when the credential store is not usable.
+    auth: Option<swr_auth::Authenticator>,
     /// The product catalogs of the plugins (task 218).
     catalogs: Arc<swr_image::CatalogSet>,
     /// The image index and the database its queries read (task 088).
@@ -1115,11 +1146,13 @@ fn api_server(
             "web interface embedded in the binary"
         );
     }
-    if plan.unauthenticated_remote() {
+    if let Some(address) = plan.refused_address() {
         swr_logging::security!(
             warn,
-            reason = swr_api::UNAUTHENTICATED_REMOTE_REASON,
-            "remote access without authentication is enabled: serving only the allowed client networks"
+            configured = %address,
+            listening = %plan.address().ip(),
+            reason = swr_api::REMOTE_REQUIRES_AUTHENTICATION_REASON,
+            "network.listenAddress is not a loopback address and authentication is not active: listening on loopback only until an administrator exists (create-admin, then restart)"
         );
     }
     let context = ApiContext::new(
@@ -1168,6 +1201,10 @@ fn api_server(
     };
     let context = match resources.retention {
         Some(retention) => context.with_retention(retention),
+        None => context,
+    };
+    let context = match resources.auth {
+        Some(auth) => context.with_auth(auth),
         None => context,
     };
     // The scheduled refresh stops after the API (it uses the same context) and before the

@@ -7,6 +7,7 @@ import { socket, type SocketClient } from '../api';
 import { ToastProvider } from '../components/ToastProvider';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { InterfaceModeProvider } from '../shared/interfaceMode';
+import { SessionProvider } from './SessionProvider';
 
 interface ProvidersProps {
   readonly children: ReactNode;
@@ -14,15 +15,21 @@ interface ProvidersProps {
   readonly socketClient?: SocketClient | undefined;
 }
 
-/** Providers of the application, outermost first. Later tasks add theirs here. */
+/**
+ * Providers of the application, outermost first. Later tasks add theirs here. The session comes
+ * before the connection: while the sign-in screen is shown, the WebSocket is not opened and no
+ * module is rendered.
+ */
 export function Providers({ children, socketClient = socket }: ProvidersProps) {
   return (
     <I18nProvider>
-      <ConnectionProvider client={socketClient}>
-        <InterfaceModeProvider>
-          <ToastProvider>{children}</ToastProvider>
-        </InterfaceModeProvider>
-      </ConnectionProvider>
+      <SessionProvider>
+        <ConnectionProvider client={socketClient}>
+          <InterfaceModeProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </InterfaceModeProvider>
+        </ConnectionProvider>
+      </SessionProvider>
     </I18nProvider>
   );
 }

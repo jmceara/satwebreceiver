@@ -7,9 +7,8 @@ mod common;
 
 use std::fs;
 
-use common::{READY_TIMEOUT, command, free_port, http_get, log_file, start};
+use common::{READY_TIMEOUT, command, http_get, log_file, start};
 
-const CONFIG_EXIT: i32 = 3;
 const USAGE_EXIT: i32 = 2;
 
 #[test]
@@ -44,10 +43,9 @@ fn without_a_configuration_file_the_defaults_are_used_and_logged() {
             .stdout
             .contains("key=network.listenAddress value=127.0.0.1 origin=default")
     );
+    // The options of ADR-016 were removed by task 116.
     assert!(
-        outcome
-            .stdout
-            .contains("key=network.allowUnauthenticatedRemote value=false origin=default"),
+        !outcome.stdout.contains("allowUnauthenticatedRemote"),
         "{}",
         outcome.stdout
     );
@@ -175,26 +173,6 @@ fn serves_the_api_on_the_configured_port_and_releases_it_on_stop() {
 }
 
 #[test]
-fn a_non_loopback_address_without_the_opt_in_ends_with_the_config_exit_code() {
-    let dir = tempfile::tempdir().unwrap();
-    let port = free_port().to_string();
-    let output = command()
-        .arg("--data-dir")
-        .arg(dir.path())
-        .env("SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS", "0.0.0.0")
-        .env("SATWEBRECEIVER_NETWORK_PORT", &port)
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(CONFIG_EXIT));
-    let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(stderr.contains("allowUnauthenticatedRemote"), "{stderr}");
-    let log = fs::read_to_string(log_file(dir.path())).unwrap();
-    assert!(log.contains(r#""category":"Security""#), "{log}");
-    assert!(log.contains("listen address refused"), "{log}");
-    assert!(std::net::TcpStream::connect(("127.0.0.1", port.parse().unwrap())).is_err());
-}
-
-#[test]
 fn a_port_already_in_use_ends_with_the_startup_exit_code() {
     const STARTUP_EXIT: i32 = 4;
     let dir = tempfile::tempdir().unwrap();
@@ -213,12 +191,13 @@ fn a_port_already_in_use_ends_with_the_startup_exit_code() {
 }
 
 #[test]
-fn with_the_opt_in_the_state_is_a_warning_and_the_security_log_says_so() {
+fn a_non_loopback_address_without_an_administrator_is_served_on_loopback_with_a_warning() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = start(
         dir.path(),
         &[
             ("SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS", "0.0.0.0"),
+            // Removed by task 116: ignored with a warning, it no longer opens anything.
             (
                 "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE",
                 "true",
@@ -226,23 +205,84 @@ fn with_the_opt_in_the_state_is_a_warning_and_the_security_log_says_so() {
         ],
     );
     app.wait_for("[System] ready", READY_TIMEOUT);
-    // A loopback client is inside the default allowed networks.
     let info = http_get(app.port, "/api/v1/system/info").unwrap();
     assert_eq!(info.status, 200, "{}", info.head);
     let value: serde_json::Value = serde_json::from_str(&info.body).unwrap();
     assert_eq!(value["state"]["state"], "Warning");
     assert_eq!(
         value["state"]["reason"]["code"],
-        "network.unauthenticated_remote"
+        "network.remote_requires_authentication"
     );
+    let session = http_get(app.port, "/api/v1/auth/session").unwrap();
+    let session: serde_json::Value = serde_json::from_str(&session.body).unwrap();
+    assert_eq!(session["authenticationActive"], false);
     let outcome = app.terminate();
     assert_eq!(outcome.status.code(), Some(0), "{}", outcome.stdout);
     assert!(
         outcome.stdout.contains("[Security]")
-            && outcome
-                .stdout
-                .contains("remote access without authentication"),
+            && outcome.stdout.contains("listening on loopback only"),
         "{}",
         outcome.stdout
     );
+    assert!(
+        outcome
+            .stdout
+            .contains("SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE ignored"),
+        "{}",
+        outcome.stdout
+    );
+    assert!(dir.path().join(swr_storage::db::CREDENTIAL_FILE).exists());
+}
+
+#[test]
+fn create_admin_activates_authentication_and_the_password_stays_secret() {
+    use std::io::Write as _;
+    const PASSWORD: &str = "a process test password";
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = command()
+        .arg("create-admin")
+        .arg("--user")
+        .arg("admin")
+        .arg("--data-dir")
+        .arg(dir.path())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(format!("{PASSWORD}\n").as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(0), "{stdout}");
+    assert!(stdout.contains("administrator `admin` created"), "{stdout}");
+
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    let session = http_get(app.port, "/api/v1/auth/session").unwrap();
+    let session: serde_json::Value = serde_json::from_str(&session.body).unwrap();
+    assert_eq!(session["authenticationActive"], true);
+    assert_eq!(session["user"], serde_json::Value::Null);
+    // Without a session the other resources answer 401; the system information stays public.
+    let platform = http_get(app.port, "/api/v1/system/platform").unwrap();
+    assert_eq!(platform.status, 401, "{}", platform.head);
+    assert_eq!(http_get(app.port, "/api/v1/system/info").unwrap().status, 200);
+    let outcome = app.terminate();
+    assert_eq!(outcome.status.code(), Some(0), "{}", outcome.stdout);
+
+    let log = fs::read_to_string(log_file(dir.path())).unwrap();
+    assert!(log.contains("administrator account created"), "{log}");
+    for text in [&log, &outcome.stdout, &stdout] {
+        assert!(!text.contains(PASSWORD));
+    }
+    let config = dir.path().join("satwebreceiver.json");
+    if config.exists() {
+        assert!(!fs::read_to_string(config).unwrap().contains(PASSWORD));
+    }
+    let store = fs::read(dir.path().join(swr_storage::db::CREDENTIAL_FILE)).unwrap();
+    assert!(!String::from_utf8_lossy(&store).contains(PASSWORD));
 }

@@ -119,7 +119,7 @@ async fn the_configuration_is_read_with_its_revision_etag_and_pending_restart() 
     assert_eq!(reply.body["restartPending"], json!([]));
     assert_eq!(reply.body["settings"]["interface"]["language"], "en");
     assert_eq!(reply.body["settings"]["network"]["port"], 8790);
-    assert_eq!(reply.body["settings"]["schemaVersion"], 1);
+    assert_eq!(reply.body["settings"]["schemaVersion"], 2);
 }
 
 #[tokio::test]
@@ -180,8 +180,8 @@ async fn the_schema_describes_the_items_of_every_list_and_map_option() {
         assert!(field["items"].is_null() || field["items"]["value"]["kind"].is_string());
     }
     assert_eq!(
-        by_key("network.allowedClientNetworks")["items"],
-        json!({"key": null, "value": {"kind": "cidr", "choices": null, "minimum": null, "maximum": null, "maxLength": null, "unit": null}})
+        by_key("network.allowedHosts")["items"],
+        json!({"key": null, "value": {"kind": "hostName", "choices": null, "minimum": null, "maximum": null, "maxLength": 253, "unit": null}})
     );
     let overrides = &by_key("processing.profileOverrides")["items"];
     assert_eq!(overrides["key"]["choices"], "profileParameters");

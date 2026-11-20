@@ -28,7 +28,7 @@ pub use iq::{
     PoolStats, Sample, SampleFormat, SharedBlock, WritableBlock,
 };
 pub use metrics::{Counter, Gauge, HistogramSnapshot, LATENCY_BUCKETS_US, LatencyHistogram};
-pub use net::{Cidr, CidrParseError, DEFAULT_CLIENT_NETWORKS, default_client_networks};
+pub use net::{Cidr, CidrParseError};
 pub use platform::{
     Board, DegradationChanged, DegradationController, DegradationLevel, DegradationState,
     DegradationThresholds, HYSTERESIS_PERCENT, LimitError, LoadInput, LoadSignal, OsCounts,

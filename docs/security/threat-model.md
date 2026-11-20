@@ -70,8 +70,8 @@ check in its execution log.
 
 - Milestones M1–M3, with `network.allowUnauthenticatedRemote` on
   ([ADR-016](../architecture/decisions/ADR-016-lan-access-before-authentication.md)): any host on the
-  allowed networks has full unauthenticated access (T1, T24). Valid only on a LAN the operator
-  trusts; ends when authentication lands in M4.
+  allowed networks had full unauthenticated access (T1, T24). Ended by task 116: the option was
+  removed and a non-loopback address now needs authentication active.
 - A user with administrator role is trusted with the host configuration of the service.
 - Radio jamming of the downlink is out of scope; the system reports signal loss, it cannot prevent
   it.

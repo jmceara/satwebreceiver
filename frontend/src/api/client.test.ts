@@ -80,7 +80,8 @@ describe('getSystemInfo', () => {
     expect(info.os).toEqual({ name: null, version: null });
     expect(info.hardwareModel).toBeNull();
     expect(info.state.state).toBe('Warning');
-    expect(info.state.reason?.code).toBe('network.unauthenticated_remote');
+    // The reason is whatever the shared sample carries; its translation is checked with the catalog.
+    expect(info.state.reason?.code).toBe(absentValues.state.reason.code);
   });
 
   it('ignores fields added by a newer backend', async () => {

@@ -67,13 +67,13 @@ const FIELDS: ConfigField[] = [
   field('interface.language', { type: 'enumeration', values: ['en', 'pt-BR'] }, { default: 'en', restartRequired: false }),
   field('network.listenAddress', { type: 'ipAddress' }, { default: '127.0.0.1' }),
   field('network.port', { type: 'integer' }, { default: 8790, minimum: 1, maximum: 65535 }),
-  field('network.allowUnauthenticatedRemote', { type: 'boolean' }, { default: false }),
-  field('network.allowedClientNetworks', { type: 'networkList' }, {
-    default: ['127.0.0.0/8'],
+  field('network.allowedHosts', { type: 'hostNameList' }, {
+    default: [],
     maxItems: 64,
-    items: { key: null, value: item('cidr') },
+    items: { key: null, value: item('hostName') },
   }),
   field('storage.productsDir', { type: 'path' }, { default: 'products', restartRequired: false }),
+  field('storage.keepOtherFiles', { type: 'boolean' }, { default: true, restartRequired: false }),
   field('database.backend', { type: 'enumeration', values: ['sqlite', 'postgresql', 'mariadb'] }, { default: 'sqlite' }),
   field('database.host', { type: 'text' }, { default: '', maxLength: 253 }),
   field('processing.profileOverrides', { type: 'profileOverrides' }, {
@@ -86,7 +86,7 @@ const FIELDS: ConfigField[] = [
   }),
 ];
 
-const SCHEMA: ConfigSchema = { schemaVersion: 1, sections: SECTIONS, fields: FIELDS };
+const SCHEMA: ConfigSchema = { schemaVersion: 2, sections: SECTIONS, fields: FIELDS };
 
 function document(language = 'en'): ConfigDocument {
   return {
@@ -95,9 +95,9 @@ function document(language = 'en'): ConfigDocument {
     settings: {
       general: { dataDir: 'data', logLevel: 'information' },
       interface: { language },
-      network: { listenAddress: '127.0.0.1', port: 8790, allowUnauthenticatedRemote: false, allowedClientNetworks: ['127.0.0.0/8', '::1/128'] },
+      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: ['station.local', 'sat.example.org'] },
       processing: { profileOverrides: { fftMaxSize: 4096 } },
-      storage: { productsDir: 'products' },
+      storage: { productsDir: 'products', keepOtherFiles: false },
       database: { backend: 'sqlite', host: '' },
     },
   };
@@ -186,11 +186,19 @@ const press = async (name: string) => {
 
 describe('the field model', () => {
   const byKey = (key: string) => FIELDS.find((f) => f.key === key) as ConfigField;
+  // Kinds no option of the current schema uses, kept valid by the metadata contract.
+  const flag = field('example.flag', { type: 'boolean' }, { default: false });
+  const networks = field('example.networks', { type: 'networkList' }, {
+    default: [],
+    maxItems: 64,
+    items: { key: null, value: item('cidr') },
+  });
 
   it('shows each kind of value as the text or flag of its control', () => {
     expect(toDraft(byKey('network.port'), 8790)).toBe('8790');
-    expect(toDraft(byKey('network.allowUnauthenticatedRemote'), true)).toBe(true);
-    expect(toDraft(byKey('network.allowedClientNetworks'), ['a', 'b'])).toEqual(['a', 'b']);
+    expect(toDraft(flag, true)).toBe(true);
+    expect(toDraft(networks, ['a', 'b'])).toEqual(['a', 'b']);
+    expect(toDraft(byKey('network.allowedHosts'), ['a', 'b'])).toEqual(['a', 'b']);
     expect(toDraft(byKey('processing.profileOverrides'), { fftMaxSize: 4096, mergePipelineSegments: true })).toEqual([
       { key: 'fftMaxSize', value: '4096' },
       { key: 'mergePipelineSegments', value: true },
@@ -203,8 +211,8 @@ describe('the field model', () => {
     expect(fromDraft(byKey('network.port'), ' 9001 ')).toEqual({ ok: true, value: 9001 });
     expect(fromDraft(byKey('network.port'), '90.5')).toEqual(notInteger);
     expect(fromDraft(byKey('network.port'), '')).toEqual(notInteger);
-    expect(fromDraft(byKey('network.allowedClientNetworks'), ['a', ' b '])).toEqual({ ok: true, value: ['a', 'b'] });
-    expect(fromDraft(byKey('network.allowedClientNetworks'), ['a', ' '])).toEqual({
+    expect(fromDraft(networks, ['a', ' b '])).toEqual({ ok: true, value: ['a', 'b'] });
+    expect(fromDraft(byKey('network.allowedHosts'), ['a', ' '])).toEqual({
       ok: false,
       problems: [{ row: 1, reason: 'emptyRow' }],
     });
@@ -219,7 +227,7 @@ describe('the field model', () => {
       ],
     });
     expect(fromDraft(byKey('general.dataDir'), ' /srv/data ')).toEqual({ ok: true, value: '/srv/data' });
-    expect(fromDraft(byKey('network.allowUnauthenticatedRemote'), false)).toEqual({ ok: true, value: false });
+    expect(fromDraft(flag, false)).toEqual({ ok: true, value: false });
   });
 
   it('edits the SDR device entries with the device editor, not as text', () => {
@@ -327,10 +335,9 @@ describe('the Configuration page', () => {
     const port = screen.getByRole('textbox', { name: /^Port/ });
     expect(port).toHaveValue('8790');
     expect(screen.getByText(/Accepted: 1 to 65,535\./)).toBeInTheDocument();
-    expect(screen.getByRole('switch')).not.toBeChecked();
-    expect(screen.getByRole('group', { name: /Allowed client networks/ })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Network 1' })).toHaveValue('127.0.0.0/8');
-    expect(screen.getByRole('textbox', { name: 'Network 2' })).toHaveValue('::1/128');
+    expect(screen.getByRole('group', { name: /Allowed host names/ })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Host name 1' })).toHaveValue('station.local');
+    expect(screen.getByRole('textbox', { name: 'Host name 2' })).toHaveValue('sat.example.org');
     expect(screen.getAllByText('Needs a restart').length).toBeGreaterThan(0);
     await go('Processing');
     expect(screen.getByText('Affects the reception')).toBeInTheDocument();
@@ -346,6 +353,8 @@ describe('the Configuration page', () => {
     await go('Storage');
     const directory = screen.getByRole('textbox', { name: /Products directory/ });
     expect(directory).toHaveValue('products');
+    // A flag of the kept-files group is a check box.
+    expect(screen.getByRole('checkbox', { name: /^Other files/ })).not.toBeChecked();
     expect(screen.getByText(/Applies when a reception starts and no other is running/)).toBeInTheDocument();
     expect(screen.queryByText('Needs a restart')).toBeNull();
     fireEvent.change(directory, { target: { value: '/srv/weather/products' } });
@@ -353,7 +362,7 @@ describe('the Configuration page', () => {
     expect(h.save).toHaveBeenCalledTimes(1);
     const [section, values] = h.save.mock.calls[0] ?? [];
     expect(section).toBe('storage');
-    expect(values).toEqual({ productsDir: '/srv/weather/products' });
+    expect(values).toEqual({ productsDir: '/srv/weather/products', keepOtherFiles: false });
   });
 
   it('shows the database engine and a free text field for the server host, and saves them', async () => {
@@ -392,7 +401,7 @@ describe('the Configuration page', () => {
     const [section, values, revision] = h.save.mock.calls[0] ?? [];
     expect(section).toBe('network');
     expect(revision).toBe('00ab-1');
-    expect(values).toEqual({ listenAddress: '127.0.0.1', port: 9001, allowUnauthenticatedRemote: false, allowedClientNetworks: ['127.0.0.0/8', '::1/128'] });
+    expect(values).toEqual({ listenAddress: '127.0.0.1', port: 9001, allowedHosts: ['station.local', 'sat.example.org'] });
     expect(screen.getByText('Configuration saved.')).toBeInTheDocument();
     expect(screen.getByText('A restart is needed')).toBeInTheDocument();
     expect(screen.getAllByText('Port').length).toBeGreaterThan(0);
@@ -416,7 +425,7 @@ describe('the Configuration page', () => {
         valid: false,
         issues: [
           { path: 'network.port', code: 'config.out_of_range', params: { minimum: 1, maximum: 65535 }, severity: 'error' },
-          { path: 'network.allowedClientNetworks[1]', code: 'config.invalid_format', params: {}, severity: 'error' },
+          { path: 'network.allowedHosts[1]', code: 'config.invalid_format', params: {}, severity: 'error' },
         ],
       },
     });
@@ -424,11 +433,11 @@ describe('the Configuration page', () => {
     await go('Network');
     await press('Save');
     expect(screen.getByText(/The number is outside the accepted range/)).toBeInTheDocument();
-    // The problem of the second network is shown on its row.
-    const second = screen.getByRole('textbox', { name: 'Network 2' });
+    // The problem of the second host name is shown on its row.
+    const second = screen.getByRole('textbox', { name: 'Host name 2' });
     expect(second).toBeInvalid();
     expect(second).toHaveAccessibleDescription('The value does not have the required format.');
-    expect(screen.getByRole('textbox', { name: 'Network 1' })).toBeValid();
+    expect(screen.getByRole('textbox', { name: 'Host name 1' })).toBeValid();
     expect(screen.getByText('Correct the marked entries.')).toBeInTheDocument();
     expect(h.save).not.toHaveBeenCalled();
   });

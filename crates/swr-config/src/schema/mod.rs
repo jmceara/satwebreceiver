@@ -118,7 +118,7 @@ pub use storage::{KeptKinds, MAX_MIN_FREE_MIB, Storage};
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
 /// it and adds a migration step; an additive option with a default does not.
-pub const SCHEMA_VERSION: u64 = 1;
+pub const SCHEMA_VERSION: u64 = 2;
 
 /// Key of the top-level schema version.
 pub const SCHEMA_VERSION_KEY: &str = "schemaVersion";
@@ -315,9 +315,7 @@ mod tests {
         assert_eq!(settings.network.listen_address.to_string(), "127.0.0.1");
         assert!(settings.network.listen_address.is_loopback());
         assert_eq!(settings.network.port, DEFAULT_PORT);
-        assert!(!settings.network.allow_unauthenticated_remote);
         assert_eq!(settings.network.allowed_hosts.len(), 0);
-        assert_eq!(settings.network.allowed_client_networks.len(), 8);
         assert_eq!(settings.general.log_level, LogLevel::Information);
     }
 

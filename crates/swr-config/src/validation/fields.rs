@@ -515,16 +515,6 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = lookup(document, "network.port") {
         network.port = u16::try_from(value.as_u64()?).ok()?;
     }
-    if let Some(value) = lookup(document, "network.allowUnauthenticatedRemote") {
-        network.allow_unauthenticated_remote = value.as_bool()?;
-    }
-    if let Some(value) = lookup(document, "network.allowedClientNetworks") {
-        network.allowed_client_networks = value
-            .as_array()?
-            .iter()
-            .map(|item| item.as_str()?.parse::<Cidr>().ok())
-            .collect::<Option<Vec<_>>>()?;
-    }
     if let Some(value) = lookup(document, "network.allowedHosts") {
         network.allowed_hosts = value
             .as_array()?

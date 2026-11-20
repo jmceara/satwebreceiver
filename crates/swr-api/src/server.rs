@@ -3,23 +3,18 @@
 //! The HTTP server as a service of the composition root: binds the address, serves the router,
 //! stops gracefully.
 
-use std::io::{self, ErrorKind};
+use std::io::ErrorKind;
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
 
 use axum::Router;
-use axum::serve::Listener;
-use swr_core::{Cidr, Service, ServiceError, ShutdownSignal};
-use tokio::net::{TcpListener, TcpStream};
+use swr_core::{Service, ServiceError, ShutdownSignal};
+use tokio::net::TcpListener;
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
-use crate::access::{ListenPlan, client_allowed};
+use crate::access::ListenPlan;
 use crate::router;
 use crate::system::ApiContext;
-
-/// Shortest time between two log entries about refused clients.
-const REFUSAL_LOG_INTERVAL: Duration = Duration::from_secs(10);
 
 /// The Web API as a service.
 ///
@@ -98,10 +93,12 @@ impl Service for ApiServer {
             TcpListener::from_std(std_listener)
                 .map_err(|e| ServiceError::new(format!("cannot listen on {address}: {e}")))?
         };
-        let listener =
-            FilteredListener::new(tcp, self.plan.client_networks().map(<[Cidr]>::to_vec));
         let waiter = shutdown.clone();
-        let server = axum::serve(listener, self.router())
+        // The client address reaches the handlers (security log of the sign-in, task 116).
+        let service = self
+            .router()
+            .into_make_service_with_connect_info::<SocketAddr>();
+        let server = axum::serve(tcp, service)
             .with_graceful_shutdown(async move { waiter.wait().await });
         let task = runtime.spawn(async move {
             if let Err(error) = server.await {
@@ -154,7 +151,7 @@ impl Service for ApiServer {
         swr_logging::network!(
             info,
             address = %local_addr,
-            remote_access = self.plan.unauthenticated_remote(),
+            remote = self.plan.remote(),
             "listening"
         );
         self.running = Some(Running {
@@ -222,78 +219,4 @@ fn bind(address: SocketAddr) -> Result<std::net::TcpListener, ServiceError> {
         .set_nonblocking(true)
         .map_err(|e| ServiceError::new(format!("cannot listen on {address}: {e}")))?;
     Ok(listener)
-}
-
-/// Accepts connections and closes at once those of clients outside the allowed networks
-/// (NET-8), before any byte is read.
-struct FilteredListener {
-    inner: TcpListener,
-    networks: Option<Vec<Cidr>>,
-    last_log: Option<Instant>,
-    refused_since_log: u64,
-}
-
-impl FilteredListener {
-    fn new(inner: TcpListener, networks: Option<Vec<Cidr>>) -> Self {
-        Self {
-            inner,
-            networks,
-            last_log: None,
-            refused_since_log: 0,
-        }
-    }
-
-    /// Records a refused client, at most once per interval so that a scan cannot flood the log.
-    fn note_refusal(&mut self, client: SocketAddr) {
-        self.refused_since_log += 1;
-        let due = self
-            .last_log
-            .is_none_or(|last| last.elapsed() >= REFUSAL_LOG_INTERVAL);
-        if due {
-            swr_logging::security!(
-                warn,
-                client = %client.ip(),
-                refused = self.refused_since_log,
-                "connection from a client outside network.allowedClientNetworks closed"
-            );
-            self.last_log = Some(Instant::now());
-            self.refused_since_log = 0;
-        }
-    }
-}
-
-impl Listener for FilteredListener {
-    type Io = TcpStream;
-    type Addr = SocketAddr;
-
-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        loop {
-            match self.inner.accept().await {
-                Ok((stream, client)) => {
-                    if client_allowed(self.networks.as_deref(), client.ip()) {
-                        return (stream, client);
-                    }
-                    drop(stream);
-                    self.note_refusal(client);
-                }
-                // The peer went away before the accept: nothing to log, accept the next one.
-                Err(error) if is_connection_error(&error) => {}
-                Err(error) => {
-                    swr_logging::network!(error, %error, "accept failed, retrying");
-                    tokio::time::sleep(Duration::from_secs(1)).await;
-                }
-            }
-        }
-    }
-
-    fn local_addr(&self) -> io::Result<Self::Addr> {
-        self.inner.local_addr()
-    }
-}
-
-fn is_connection_error(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        ErrorKind::ConnectionRefused | ErrorKind::ConnectionAborted | ErrorKind::ConnectionReset
-    )
 }

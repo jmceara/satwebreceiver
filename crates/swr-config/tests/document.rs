@@ -19,7 +19,6 @@ use swr_config::{
     CommandLine, ConfigError, DEFAULT_PORT, Environment, LoadInput, LogLevel, SCHEMA_VERSION,
     Section, Settings, load, read_file,
 };
-use swr_core::Cidr;
 
 /// A bare file name: a relative `general.dataDir` then reads back unchanged.
 const FILE: &str = "satwebreceiver.json";
@@ -58,7 +57,6 @@ fn an_absent_file_and_an_empty_object_give_the_complete_default_document() {
     assert_eq!(absent, Settings::default());
     assert_eq!(parse("{}"), Settings::default());
     assert!(absent.network.listen_address.is_loopback());
-    assert!(!absent.network.allow_unauthenticated_remote);
     assert_eq!(absent.network.port, DEFAULT_PORT);
 }
 
@@ -67,7 +65,7 @@ fn the_default_and_a_populated_document_round_trip_without_loss() {
     let defaults = Settings::default();
     assert_eq!(parse(&defaults.to_json().unwrap()), defaults);
 
-    let populated = parse(&sample("v1.json"));
+    let populated = parse(&sample("v2.json"));
     assert_ne!(populated, defaults);
     assert_eq!(
         populated.changed_sections(&defaults),
@@ -99,21 +97,36 @@ fn every_historical_sample_loads_at_the_current_version() {
     assert_eq!(v1.general.log_level, LogLevel::Debug);
     assert_eq!(v1.network.listen_address, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
     assert_eq!(v1.network.port, 9100);
-    assert!(v1.network.allow_unauthenticated_remote);
-    assert_eq!(
-        v1.network.allowed_client_networks,
-        [
-            "192.168.1.0/24".parse::<Cidr>().unwrap(),
-            "fd00::/8".parse().unwrap()
-        ]
-    );
     assert_eq!(v1.network.allowed_hosts, ["receiver.local"]);
+    // Version 2 removed the remote access options of ADR-016; the migration drops them and
+    // keeps everything else.
+    assert_eq!(parse(&sample("v2.json")), v1);
 
     let unversioned = parse(&sample("v1-unversioned.json"));
     let mut expected = Settings::default();
     expected.general.log_level = LogLevel::Warning;
     expected.network.port = 9200;
     assert_eq!(unversioned, expected);
+}
+
+#[test]
+fn a_removed_option_in_a_version_2_document_is_an_unknown_key() {
+    for key in ["allowUnauthenticatedRemote", "allowedClientNetworks"] {
+        let value = if key == "allowedClientNetworks" {
+            "[]"
+        } else {
+            "true"
+        };
+        let text = format!(r#"{{"schemaVersion": 2, "network": {{"{key}": {value}}}}}"#);
+        let error = parse_result(&text).unwrap_err();
+        let report = error.report().unwrap();
+        let issues: Vec<(&str, &str)> =
+            report.errors().map(|i| (i.path.as_str(), i.code)).collect();
+        assert_eq!(
+            issues,
+            [(format!("network.{key}").as_str(), "config.unknown_key")]
+        );
+    }
 }
 
 #[test]
@@ -209,14 +222,6 @@ impl Generator {
         settings.general.log_level = LogLevel::ALL[self.below(5) as usize];
         settings.network.listen_address = self.address();
         settings.network.port = 1 + self.below(65535) as u16;
-        settings.network.allow_unauthenticated_remote = self.flag();
-        settings.network.allowed_client_networks = (0..self.below(6))
-            .map(|_| {
-                let address = self.address();
-                let max = if address.is_ipv4() { 33 } else { 129 };
-                Cidr::new(address, self.below(max) as u8).unwrap()
-            })
-            .collect();
         settings.network.allowed_hosts =
             (0..self.below(5)).map(|_| self.word(HOST, START)).collect();
         settings

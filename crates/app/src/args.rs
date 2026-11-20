@@ -9,10 +9,17 @@ use std::path::PathBuf;
 /// Usage text printed for `--help` and after a usage error.
 pub const USAGE: &str = "\
 Usage: satwebreceiver [OPTIONS]
+       satwebreceiver create-admin --user <NAME> [OPTIONS]
+
+Commands:
+  create-admin           Create an administrator account; the password is the first line of
+                         standard input (12 to 128 characters). Run it while the server is
+                         stopped.
 
 Options:
       --config <PATH>    Configuration file (default: <data directory>/satwebreceiver.json)
       --data-dir <PATH>  Data directory (default: ./data)
+      --user <NAME>      User name of the account to create (create-admin only)
   -V, --version          Print the name and version and exit
   -h, --help             Print this help and exit";
 
@@ -21,6 +28,13 @@ Options:
 pub enum Command {
     /// Run the application.
     Run(Options),
+    /// Create an administrator account (task 116), the password read from standard input.
+    CreateAdmin {
+        /// Where the configuration and the data directory are.
+        options: Options,
+        /// User name of the account.
+        user: String,
+    },
     /// Print the name and version.
     Version,
     /// Print the usage text.
@@ -68,7 +82,11 @@ where
     I: IntoIterator<Item = OsString>,
 {
     let mut options = Options::default();
-    let mut args = args.into_iter();
+    let mut args = args.into_iter().peekable();
+    let create_admin = args
+        .next_if(|arg| arg.to_string_lossy() == "create-admin")
+        .is_some();
+    let mut user: Option<String> = None;
     while let Some(arg) = args.next() {
         let text = arg.to_string_lossy();
         match text.as_ref() {
@@ -82,18 +100,41 @@ where
                 let value = args.next().ok_or(UsageError::MissingValue("--data-dir"))?;
                 set(&mut options.data_dir, "--data-dir", value)?;
             }
+            "--user" if create_admin => {
+                let value = args.next().ok_or(UsageError::MissingValue("--user"))?;
+                set_user(&mut user, value)?;
+            }
             _ => {
                 if let Some(value) = text.strip_prefix("--config=") {
                     set(&mut options.config, "--config", value.into())?;
                 } else if let Some(value) = text.strip_prefix("--data-dir=") {
                     set(&mut options.data_dir, "--data-dir", value.into())?;
+                } else if let Some(value) = text.strip_prefix("--user=").filter(|_| create_admin) {
+                    set_user(&mut user, value.into())?;
                 } else {
                     return Err(UsageError::Unknown(arg.clone()));
                 }
             }
         }
     }
+    if create_admin {
+        let user = user.ok_or(UsageError::MissingValue("--user"))?;
+        return Ok(Command::CreateAdmin { options, user });
+    }
     Ok(Command::Run(options))
+}
+
+fn set_user(slot: &mut Option<String>, value: OsString) -> Result<(), UsageError> {
+    let text = value
+        .into_string()
+        .map_err(UsageError::Unknown)?;
+    if text.is_empty() {
+        return Err(UsageError::MissingValue("--user"));
+    }
+    if slot.replace(text).is_some() {
+        return Err(UsageError::Repeated("--user"));
+    }
+    Ok(())
 }
 
 fn set(slot: &mut Option<PathBuf>, name: &'static str, value: OsString) -> Result<(), UsageError> {
@@ -162,6 +203,38 @@ mod tests {
             parse_strs(&["--data-dir="]),
             Err(UsageError::MissingValue("--data-dir"))
         );
+    }
+
+    #[test]
+    fn create_admin_needs_a_user_and_takes_the_paths() {
+        assert_eq!(
+            parse_strs(&["create-admin", "--user", "admin", "--data-dir", "d"]),
+            Ok(Command::CreateAdmin {
+                options: Options {
+                    config: None,
+                    data_dir: Some("d".into()),
+                },
+                user: "admin".into(),
+            })
+        );
+        assert_eq!(
+            parse_strs(&["create-admin", "--user=admin"]),
+            Ok(Command::CreateAdmin {
+                options: Options::default(),
+                user: "admin".into(),
+            })
+        );
+        assert_eq!(
+            parse_strs(&["create-admin"]),
+            Err(UsageError::MissingValue("--user"))
+        );
+        assert_eq!(
+            parse_strs(&["create-admin", "--user", "a", "--user", "b"]),
+            Err(UsageError::Repeated("--user"))
+        );
+        // `--user` belongs to the command only; a password is never an argument.
+        assert!(parse_strs(&["--user", "admin"]).is_err());
+        assert!(parse_strs(&["create-admin", "--user", "a", "--password", "x"]).is_err());
     }
 
     #[test]

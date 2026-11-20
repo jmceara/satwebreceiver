@@ -615,7 +615,8 @@ mod tests {
         }
     }
 
-    // No older schema version exists yet, so the write-back is exercised with synthetic texts.
+    // Synthetic texts: the write-back alone, apart from any real migration step (the version 1
+    // file is covered by `tests/recovery.rs`).
     #[test]
     fn a_migrated_file_is_written_after_the_original_is_preserved_under_its_version() {
         let dir = tempfile::tempdir().unwrap();
@@ -651,7 +652,7 @@ mod tests {
         assert_eq!(schema_version("{\"schemaVersion\": 1}"), 1);
         assert_eq!(
             migrated_text("{\"schemaVersion\": 1}", 1).as_deref(),
-            Some("{\n  \"schemaVersion\": 1\n}\n")
+            Some("{\n  \"schemaVersion\": 2\n}\n")
         );
     }
 }

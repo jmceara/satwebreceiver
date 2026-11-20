@@ -103,61 +103,6 @@
     },
     {
       "affectsReception": false,
-      "default": false,
-      "descriptionKey": "config.network.allowUnauthenticatedRemote",
-      "environment": "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE",
-      "items": null,
-      "key": "network.allowUnauthenticatedRemote",
-      "kind": {
-        "type": "boolean"
-      },
-      "maxItems": null,
-      "maxLength": null,
-      "maximum": null,
-      "minimum": null,
-      "restartRequired": true,
-      "secret": false,
-      "unit": null
-    },
-    {
-      "affectsReception": false,
-      "default": [
-        "127.0.0.0/8",
-        "::1/128",
-        "10.0.0.0/8",
-        "172.16.0.0/12",
-        "192.168.0.0/16",
-        "169.254.0.0/16",
-        "fc00::/7",
-        "fe80::/10"
-      ],
-      "descriptionKey": "config.network.allowedClientNetworks",
-      "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS",
-      "items": {
-        "key": null,
-        "value": {
-          "choices": null,
-          "kind": "cidr",
-          "maxLength": null,
-          "maximum": null,
-          "minimum": null,
-          "unit": null
-        }
-      },
-      "key": "network.allowedClientNetworks",
-      "kind": {
-        "type": "networkList"
-      },
-      "maxItems": 64,
-      "maxLength": null,
-      "maximum": null,
-      "minimum": null,
-      "restartRequired": true,
-      "secret": false,
-      "unit": null
-    },
-    {
-      "affectsReception": false,
       "default": [],
       "descriptionKey": "config.network.allowedHosts",
       "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS",
@@ -1898,7 +1843,7 @@
     }
   ],
   "metadataVersion": 4,
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "sections": [
     "general",
     "network",

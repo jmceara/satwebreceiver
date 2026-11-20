@@ -2250,3 +2250,38 @@ export interface PointingQuery {
   at?: string;
   source?: PointingSourceChoice;
 }
+
+/** Role of a user (`docs/security/authentication.md`); its permissions are task 117. */
+export type UserRole = 'viewer' | 'operator' | 'admin';
+
+/** The signed-in user, as the server describes the session. Never carries a secret. */
+export interface SessionUser {
+  name: string;
+  role: UserRole;
+}
+
+/**
+ * `GET /api/v1/auth/session` (public, always 200). `authenticationActive` is true once an enabled
+ * administrator exists; `user` is `null` when the request carried no valid session.
+ */
+export interface AuthSession {
+  authenticationActive: boolean;
+  user: SessionUser | null;
+}
+
+/** Body of `POST /api/v1/auth/sign-in`. The password is sent once and never kept by the client. */
+export interface SignInRequest {
+  userName: string;
+  password: string;
+}
+
+/** Answer of a successful sign-in; the session itself travels in an `HttpOnly` cookie. */
+export interface SignedIn {
+  user: SessionUser;
+}
+
+/** Body of `PUT /api/v1/auth/password`. */
+export interface PasswordChangeRequest {
+  currentPassword: string;
+  newPassword: string;
+}

@@ -12,7 +12,7 @@ use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
-use swr_core::{Cidr, Parameter, ParameterKind, ProfileOverrides};
+use swr_core::{Parameter, ParameterKind, ProfileOverrides};
 
 use crate::descriptor::{MAX_HOST_BYTES, MAX_LIST_ENTRIES, MAX_PATH_BYTES};
 use crate::error::ConfigError;
@@ -42,27 +42,32 @@ pub mod env_names {
     pub const LISTEN_ADDRESS: &str = "SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS";
     /// Listening port (`network.port`).
     pub const PORT: &str = "SATWEBRECEIVER_NETWORK_PORT";
-    /// Remote access without authentication (`network.allowUnauthenticatedRemote`).
-    pub const ALLOW_UNAUTHENTICATED_REMOTE: &str =
-        "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE";
-    /// Client networks, separated by commas (`network.allowedClientNetworks`).
-    pub const ALLOWED_CLIENT_NETWORKS: &str = "SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS";
     /// Accepted host names, separated by commas (`network.allowedHosts`).
     pub const ALLOWED_HOSTS: &str = "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS";
     /// Profile overrides, `key=value` pairs separated by commas
     /// (`processing.profileOverrides`).
     pub const PROFILE_OVERRIDES: &str = "SATWEBRECEIVER_PROCESSING_PROFILE_OVERRIDES";
     /// Every variable the loader knows.
-    pub const ALL: [&str; 9] = [
+    pub const ALL: [&str; 7] = [
         CONFIG,
         DATA_DIR,
         LOG_LEVEL,
         LISTEN_ADDRESS,
         PORT,
-        ALLOW_UNAUTHENTICATED_REMOTE,
-        ALLOWED_CLIENT_NETWORKS,
         ALLOWED_HOSTS,
         PROFILE_OVERRIDES,
+    ];
+    /// Variables of removed options, with the option each one set. The loader ignores them with
+    /// a warning instead of failing: an operator may still have them set.
+    pub const REMOVED: [(&str, &str); 2] = [
+        (
+            "SATWEBRECEIVER_NETWORK_ALLOW_UNAUTHENTICATED_REMOTE",
+            "network.allowUnauthenticatedRemote",
+        ),
+        (
+            "SATWEBRECEIVER_NETWORK_ALLOWED_CLIENT_NETWORKS",
+            "network.allowedClientNetworks",
+        ),
     ];
 }
 
@@ -98,6 +103,15 @@ impl Environment {
             .iter()
             .map(|(n, _)| n.as_str())
             .filter(|n| !env_names::ALL.contains(n))
+            .filter(|n| !env_names::REMOVED.iter().any(|(removed, _)| removed == n))
+    }
+
+    /// Variables of removed options that are set, with the option each one named.
+    fn removed_names(&self) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+        env_names::REMOVED
+            .iter()
+            .copied()
+            .filter(|(name, _)| self.get(name).is_some())
     }
 }
 
@@ -217,6 +231,15 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         if report.has_errors() {
             return Err(ConfigError::Validation(report));
         }
+    }
+    for (name, option) in input.env.removed_names() {
+        notes.push(note(
+            Severity::Warning,
+            format!(
+                "environment variable {name} ignored: the option `{option}` was removed; remote \
+                 access now requires authentication (docs/security/network-security.md)"
+            ),
+        ));
     }
     for name in input.env.unknown_names() {
         notes.push(note(
@@ -801,31 +824,6 @@ fn load_network(
     origins.push(("network.port", origin));
 
     let (value, origin) = pick(
-        "network.allowUnauthenticatedRemote",
-        None,
-        input.env.get(env_names::ALLOW_UNAUTHENTICATED_REMOTE),
-        env_names::ALLOW_UNAUTHENTICATED_REMOTE,
-        section.and_then(|n| n.get("allowUnauthenticatedRemote")),
-        |v| v.as_bool().map(|b| b.to_string()).ok_or("true or false"),
-        parse_bool,
-    )?;
-    network.allow_unauthenticated_remote = value.unwrap_or(defaults.allow_unauthenticated_remote);
-    origins.push(("network.allowUnauthenticatedRemote", origin));
-
-    let (value, origin) = pick(
-        "network.allowedClientNetworks",
-        None,
-        input.env.get(env_names::ALLOWED_CLIENT_NETWORKS),
-        env_names::ALLOWED_CLIENT_NETWORKS,
-        section.and_then(|n| n.get("allowedClientNetworks")),
-        list_text,
-        parse_networks,
-    )?;
-    network.allowed_client_networks =
-        value.unwrap_or_else(|| defaults.allowed_client_networks.clone());
-    origins.push(("network.allowedClientNetworks", origin));
-
-    let (value, origin) = pick(
         "network.allowedHosts",
         None,
         input.env.get(env_names::ALLOWED_HOSTS),
@@ -1064,16 +1062,6 @@ fn split_list(text: &str) -> Result<Vec<&str>, &'static str> {
         return Err("a list of at most 64 entries");
     }
     Ok(items)
-}
-
-fn parse_networks(text: &str) -> Result<Vec<Cidr>, &'static str> {
-    split_list(text)?
-        .into_iter()
-        .map(|item| {
-            item.parse::<Cidr>()
-                .map_err(|_| "networks in CIDR notation, for example 192.168.0.0/16")
-        })
-        .collect()
 }
 
 /// Whether the text is an acceptable host name: at most 253 bytes of letters, digits, hyphens and

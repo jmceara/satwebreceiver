@@ -23,6 +23,31 @@
     "switchToDark": "Switch to the dark theme",
     "version": "Version {version}"
   },
+  "session": {
+    "signIn": {
+      "title": "Sign in",
+      "intro": "This station requires a user name and password.",
+      "userName": "User name",
+      "password": "Password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "userNameRequired": "Enter your user name.",
+      "userNameTooLong": "The user name has more than {max} characters.",
+      "passwordRequired": "Enter your password.",
+      "passwordTooLong": "The password has more than {max} characters.",
+      "ended": "Your session ended. Sign in again to continue."
+    },
+    "account": {
+      "label": "Account",
+      "signOut": "Sign out",
+      "signOutFailed": "Could not sign out. {reason}"
+    },
+    "role": {
+      "viewer": "Viewer",
+      "operator": "Operator",
+      "admin": "Administrator"
+    }
+  },
   "groups": {
     "reception": "Reception",
     "processing": "Processing",
@@ -214,6 +239,23 @@
       "unknown_satellite": "That satellite is not known. Choose another one.",
       "no_orbital_elements": "No orbital elements are stored for this satellite. Load them on the Orbit tab.",
       "invalid_query": "The request is not valid. Check the time: it must be in UTC, like 2026-11-19T12:00:00Z."
+    },
+    "auth": {
+      "sign_in_failed": "The user name or password is not correct.",
+      "invalid_request": "Check the user name and password and try again.",
+      "busy": "The station is busy checking other sign-ins. Try again in a moment.",
+      "unavailable": "Sign-in is temporarily unavailable. Try again shortly.",
+      "not_authenticated": "You are not signed in, or your session ended.",
+      "current_password_incorrect": "The current password is not correct.",
+      "password_policy": "The new password does not meet the password rules.",
+      "password_too_short": "The new password must have at least 12 characters.",
+      "password_too_long": "The new password must have at most 128 characters.",
+      "password_same_as_user_name": "The new password cannot be the user name.",
+      "required": "This value is required.",
+      "too_long": "This value is too long."
+    },
+    "network": {
+      "remote_requires_authentication": "The configured listening address is not local, but no administrator exists yet, so the station listens on this computer only. Create an administrator to allow access from other devices."
     }
   },
   "pages": {
@@ -1125,8 +1167,6 @@
     "network": {
       "listenAddress": "Listen address",
       "port": "Port",
-      "allowUnauthenticatedRemote": "Allow remote access without authentication",
-      "allowedClientNetworks": "Allowed client networks",
       "allowedHosts": "Allowed host names"
     },
     "processing": {
@@ -1205,8 +1245,6 @@
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",
       "port": "The port of the web interface.",
-      "allowUnauthenticatedRemote": "Lets other computers reach the interface without a password. Only enable it on a network you trust.",
-      "allowedClientNetworks": "With remote access on, only these networks are served. One CIDR network per entry, such as 192.168.1.0/24.",
       "allowedHosts": "Extra host names the interface may be reached by, one per entry."
     },
     "processing": {
@@ -1283,8 +1321,6 @@
     "pathNotNormalized": "The path must not contain \".\" components.",
     "pathNotAbsolute": "The path must be absolute.",
     "pathForbidden": "This location cannot be used.",
-    "remoteRequiresOptIn": "A listening address that is not local needs remote access to be enabled.",
-    "noClientNetworks": "No client network is allowed, so nobody would be served.",
     "thresholdOrder": "The warning threshold must be reached before the critical one.",
     "duplicateEntry": "This identifier is used more than once.",
     "unknownReference": "This refers to an entry that does not exist.",

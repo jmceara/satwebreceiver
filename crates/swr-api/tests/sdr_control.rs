@@ -1261,7 +1261,7 @@ async fn the_status_channel_follows_the_owned_devices_at_a_bounded_rate() {
         .with_sdr(SdrServices::new(connections.clone()));
     let mut network = Settings::default().network;
     network.port = 0;
-    let mut server = ApiServer::new(plan(&network).unwrap(), context.clone());
+    let mut server = ApiServer::new(plan(&network, false), context.clone());
     let shutdown = ShutdownSignal::new();
     server.start(shutdown.clone()).unwrap();
     let addr = server.local_addr().unwrap();

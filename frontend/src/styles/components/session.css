@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Session screens (task 116): the sign-in screen and the wait or failure while the session is read,
+   shown instead of the shell. A centered column on the page background. Tokens only. */
+.session-screen {
+  min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center;
+  padding: var(--space-6) var(--space-4); background: var(--bg); color: var(--text);
+}
+.session-panel { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: var(--space-5); }
+.session-brand { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+.session-brand .icon { width: 24px; height: 24px; }
+.session-brand .brand-text { display: flex; flex-direction: column; }
+.session-brand .brand-name { font-family: var(--font-display); font-weight: 700; font-size: 17px; }
+.session-brand .brand-subtitle { font-size: 12px; color: var(--text-muted); }
+.session-form-body { display: flex; flex-direction: column; gap: var(--space-4); }
+.session-title { font-family: var(--font-display); font-size: 20px; font-weight: 700; margin: 0; }
+.session-intro { font-size: 14px; color: var(--text-muted); margin: 0; }
+.session-form { display: flex; flex-direction: column; gap: var(--space-4); }
+.session-form .button .icon { width: 16px; height: 16px; }

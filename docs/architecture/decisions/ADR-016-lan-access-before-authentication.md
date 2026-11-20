@@ -1,6 +1,7 @@
 # ADR-016 — LAN access before authentication exists (development exception)
 
-- **Status:** Accepted
+- **Status:** Superseded — ended by task 116 (authentication): the options were removed and a
+  non-loopback address is used only while authentication is active
 - **Date:** 2026-11-11 (requested by the project owner)
 
 ## Context

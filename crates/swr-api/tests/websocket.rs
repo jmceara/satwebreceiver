@@ -59,7 +59,7 @@ impl Harness {
     fn start_with(ws: WsLimits, customize: impl FnOnce(ApiContext) -> ApiContext) -> Self {
         let mut network = swr_config::Settings::default().network;
         network.port = 0;
-        let plan = plan(&network).unwrap();
+        let plan = plan(&network, false);
         let registry = ChannelRegistry::standard()
             .with_channel("test.one", DropPolicy::DropOldest)
             .with_channel("test.two", DropPolicy::DropOldest)

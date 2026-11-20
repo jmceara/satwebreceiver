@@ -36,6 +36,19 @@ const byKey = (key: string): ConfigField => {
 };
 
 /**
+ * No option of the current schema has the `networkList` kind (task 116 removed the last one), but the
+ * kind stays part of the metadata contract: a field of that kind made for these tests.
+ */
+const NETWORK_LIST: ConfigField = {
+  ...byKey('network.allowedHosts'),
+  key: 'example.networks',
+  kind: { type: 'networkList' },
+  items: { key: null, value: { kind: 'cidr', choices: null, minimum: null, maximum: null, maxLength: null, unit: null } },
+};
+
+const fieldOf = (key: string): ConfigField => (key === NETWORK_LIST.key ? NETWORK_LIST : byKey(key));
+
+/**
  * The parsers of the text editors replaced by task 203, kept here as the reference: the converted
  * editors must save the same JSON value for the same entries.
  */
@@ -66,7 +79,7 @@ describe('the converted fields', () => {
     expect(editorOf(byKey('sdr.playbackFiles'))).toBe('playbackFiles');
     expect(editorOf(byKey('sdr.devices'))).toBe('sdrDevices');
     expect(SCHEMA.metadataVersion).toBe(4);
-    expect(editorOf(byKey('network.allowedClientNetworks'))).toBe('list');
+    expect(editorOf(NETWORK_LIST)).toBe('list');
     expect(editorOf(byKey('network.allowedHosts'))).toBe('list');
     for (const key of ['processing.profileOverrides', 'satellites.selection', 'satellites.frequencyOverrides']) {
       expect(editorOf(byKey(key)), key).toBe('map');
@@ -79,13 +92,13 @@ describe('the converted fields', () => {
   });
 
   it.each([
-    ['network.allowedClientNetworks', '127.0.0.0/8\n::1/128\n 192.168.0.0/16 '],
+    ['example.networks', '127.0.0.0/8\n::1/128\n 192.168.0.0/16 '],
     ['network.allowedHosts', 'station.local\nsat.example.org'],
     ['processing.profileOverrides', 'fftMaxSize=4096\nmergePipelineSegments=true\npoolBlockCount=128'],
     ['satellites.selection', 'default=example-geo-1\nsecond = silent-1'],
     ['satellites.frequencyOverrides', 'example-geo-1/main=1694100000\nsilent-1/backup=1700500123'],
   ])('%s round-trips to the value the previous editor saved', (key, text) => {
-    const field = byKey(key);
+    const field = fieldOf(key);
     const previous = legacyValue(field, text);
     const draft = toDraft(field, previous);
     expect(typeof draft).not.toBe('string');
@@ -128,7 +141,7 @@ function configDocument(settings: Record<string, unknown> = {}): ConfigDocument 
     revision: '00ab-1',
     restartPending: [],
     settings: {
-      network: { listenAddress: '127.0.0.1', port: 8790, allowUnauthenticatedRemote: false, allowedClientNetworks: [], allowedHosts: [] },
+      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [] },
       processing: { profileOverrides: { fftMaxSize: 4096 } },
       satellites: { selection: { default: 'example-geo-1' }, frequencyOverrides: { 'example-geo-1/main': 1_694_100_000 } },
       ...settings,
@@ -384,6 +397,6 @@ describe('the network lists', () => {
     fireEvent.click(within(hosts).getByRole('button', { name: 'Add an entry' }));
     fireEvent.change(within(hosts).getByRole('textbox', { name: 'Host name 1' }), { target: { value: ' station.local ' } });
     await save();
-    expect(h.save.mock.calls[0]?.[1]).toMatchObject({ allowedHosts: ['station.local'], allowedClientNetworks: [] });
+    expect(h.save.mock.calls[0]?.[1]).toEqual({ listenAddress: '127.0.0.1', port: 8790, allowedHosts: ['station.local'] });
   });
 });
