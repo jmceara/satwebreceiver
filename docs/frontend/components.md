@@ -677,6 +677,15 @@ generic: the Reception Quality screen is its first user and the System Monitor (
 - **Tests.** `uplot` needs a canvas and `matchMedia`: component tests mock `uplot` and assert the options and the data passed; the real drawing is checked by
   `frontend/e2e/reception-quality.spec.ts`. The wrapper sets `data-points` (the number of points) for that test.
 
+## System Monitor (task 157)
+
+`modules/system-monitor/` reuses `TimeSeriesChart` (no second wrapper). `useMonitor` gives the current values; `useMonitorHistory` loads
+`GET /api/v1/monitor/history/{name}` once for the measurements it draws (a 404 means no series: the card says so) and appends each sample of the
+`monitor.snapshot` channel, with no polling. Each series buffer is bounded by the capacity the server reports, never above 3600 points. While the tab is hidden nothing is
+appended; when it is shown again the history is loaded again. A chart groups lines of the same sampling group (CPU, per core, memory, temperature,
+volumes) on one time axis; a gap is `null`. Tiles take their tone from the thresholds the monitor sends. Processing metrics list every `pipeline.*`
+measurement, or `Not Implemented` when there is none. Tests: `systemMonitor.test.tsx` (uPlot mocked), `e2e/system-monitor.spec.ts`.
+
 ## Reception Quality components (task 227)
 
 `modules/reception-quality`: `charts.ts` is the constant list of the eight charts, built from the coverage table of [app.md](../modules/app.md#coverage-of-the-requirement)

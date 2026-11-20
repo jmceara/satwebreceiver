@@ -186,7 +186,8 @@ export const MODULES: readonly ModuleEntry[] = [
   { ...entry('product-catalog', '/product-catalog', 'modules.productCatalog', BookOpen, 'images', 6), state: 'available' },
   // Delivered (task 096): a chain of operations on one image, with a preview, stored as a derived version; the original is never changed.
   { ...entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 7), state: 'available' },
-  entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1),
+  // Delivered (task 157): every measurement of the monitor with its recent history.
+  { ...entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1), state: 'available' },
   entry('logs', '/logs', 'modules.logs', ScrollText, 'system', 2),
   // Delivered (task 034): the sections with no editable option say so inside the page.
   { ...entry('configuration', '/configuration', 'modules.configuration', Settings, 'system', 3), state: 'available' },

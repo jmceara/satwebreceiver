@@ -2322,6 +2322,35 @@
       }
     }
   },
+  "systemMonitor": {
+    "intro": "Todas as medições da estação com o histórico recente, vindas do monitor desta estação. Um valor que a estação não consegue medir aparece como um traço, uma estimativa é marcada como estimada, e nada aqui é amostra. O histórico fica na memória e é perdido quando a estação reinicia.",
+    "system": "Sistema",
+    "architecture": "Arquitetura",
+    "cpuTotal": "CPU, total",
+    "core": "Núcleo {index}",
+    "cpuHistory": "Uso da CPU",
+    "coresHistory": "Uso da CPU por núcleo",
+    "memoryUsed": "Em uso",
+    "memoryBytes": "Em uso (tamanho)",
+    "memoryTotal": "Total",
+    "memoryApplication": "Esta aplicação",
+    "memoryHistory": "Uso de memória",
+    "temperatureHistory": "Temperatura da CPU",
+    "storageHistory": "Espaço usado por volume",
+    "noStorage": "A estação não informa nenhuma medição de armazenamento.",
+    "noHistory": "A estação ainda não tem histórico desta medição.",
+    "paused": "Os gráficos ficam parados enquanto esta aba está oculta e são carregados de novo quando ela é exibida.",
+    "degradation": "Nível de degradação",
+    "degradationHelp": "Quando a estação está sobrecarregada, ela reduz em etapas o trabalho que não é recepção (a taxa de atualização da interface e o processamento); a recepção em si nunca é reduzida.",
+    "levels": {
+      "normal": "Normal",
+      "elevated": "Elevado",
+      "high": "Alto",
+      "critical": "Crítico"
+    },
+    "processing": "Métricas de processamento",
+    "processingNone": "Esta estação ainda não publica métricas de processamento. Elas são listadas aqui quando um pipeline as publica."
+  },
   "receptionQuality": {
     "intro": "Gráficos de série temporal da recepção, tirados do histórico de qualidade que a estação mantém (um valor por minuto) e do monitor ao vivo. Os horários são UTC. Um gráfico cuja grandeza a estação não publica diz isso; nada aqui é amostra.",
     "rangeLabel": "Intervalo de tempo",

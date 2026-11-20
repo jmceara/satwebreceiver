@@ -1,0 +1,26 @@
+# System Monitor
+
+The System Monitor shows how the station itself is doing: the processor, the memory, the temperature and the storage.
+It is in the **System** group of the menu (Advanced mode; the address `/system-monitor` always works).
+
+## What is on the screen
+
+- **System**: the state, the uptime, the operating system, the hardware model, the architecture and the software version.
+- **CPU**: the total use, the use of this application and, when the station reports them, the use of each core. A chart shows the recent minutes.
+- **Memory**: the percentage used, the size used and total, and what this application uses, with a chart.
+- **Temperature**: the temperature of the processor and whether the processor is being throttled, with a chart.
+- **Storage**: the space used of each volume, and the space used by the data of the station (logs, database, recordings and so on).
+- **Degradation level**: how much the station has reduced work that is not reception because it is overloaded (Normal, Elevated, High, Critical). Reception itself is never reduced.
+- **Processing metrics**: the counters of the pipelines. Until a pipeline publishes them, this area says **Not Implemented**.
+
+## Reading the values
+
+- A **dash** means the station cannot measure that value on this hardware or system. It is never a zero.
+- **estimated** marks a value the station calculated approximately.
+- A tile turns to the warning or error colour when the value passes the limits of the performance profile.
+- **Stale** means the connection to the station was lost and the value is the last one received.
+
+## History
+
+The charts show the history the station keeps in memory (it is lost when the station restarts) and then follow the live values with no page reloads.
+While the browser tab is hidden the charts stop; when you come back they are loaded again. A gap in a line means the value was unavailable at that moment.

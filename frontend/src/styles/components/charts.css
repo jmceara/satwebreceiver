@@ -21,6 +21,12 @@
 .quality-unavailable { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 .quality-unavailable p { margin: 0; color: var(--text-muted); font-size: 14px; }
 
+.monitor-sections { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.monitor-chart { margin-top: var(--space-4); min-width: 0; }
+.monitor-chart h3 { margin: 0 0 var(--space-2); font-size: 14px; }
+.monitor-note { margin: var(--space-2) 0 0; color: var(--text-muted); font-size: 13px; }
+.monitor-unavailable { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+
 @media (max-width: 879px) {
   .quality-grid { grid-template-columns: minmax(0, 1fr); }
 }

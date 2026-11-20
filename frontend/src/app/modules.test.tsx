@@ -67,7 +67,7 @@ describe('module registry', () => {
     ]);
   });
 
-  it('gives every module the Not Implemented state except the delivered ones: dashboard, SDR manager, spectrum analyzer, waterfall, antenna alignment, reception history, satellite manager, plugin manager, pipeline manager, latest images, image gallery, image viewer, image animation, product catalog, image enhancement, configuration and administration', () => {
+  it('gives every module the Not Implemented state except the delivered ones: dashboard, SDR manager, spectrum analyzer, waterfall, antenna alignment, reception history, satellite manager, plugin manager, pipeline manager, latest images, image gallery, image viewer, image animation, product catalog, image enhancement, system monitor, configuration and administration', () => {
     expect(MODULES.filter((m) => m.state !== 'notImplemented').map((m) => [m.id, m.state])).toEqual([
       ['dashboard', 'available'],
       ['sdr-manager', 'available'],
@@ -86,6 +86,7 @@ describe('module registry', () => {
       ['image-animation', 'available'],
       ['product-catalog', 'available'],
       ['image-enhancement', 'available'],
+      ['system-monitor', 'available'],
       ['configuration', 'available'],
       ['administration', 'available'],
     ]);

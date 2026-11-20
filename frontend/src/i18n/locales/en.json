@@ -2322,6 +2322,35 @@
       }
     }
   },
+  "systemMonitor": {
+    "intro": "Every measurement of the station with its recent history, from the monitor of this station. A value the station cannot measure is shown as a dash, an estimate is marked as estimated, and nothing here is a sample. The history is kept in memory and is lost when the station restarts.",
+    "system": "System",
+    "architecture": "Architecture",
+    "cpuTotal": "CPU, total",
+    "core": "Core {index}",
+    "cpuHistory": "CPU usage",
+    "coresHistory": "CPU usage per core",
+    "memoryUsed": "Used",
+    "memoryBytes": "Used (size)",
+    "memoryTotal": "Total",
+    "memoryApplication": "This application",
+    "memoryHistory": "Memory usage",
+    "temperatureHistory": "CPU temperature",
+    "storageHistory": "Space used per volume",
+    "noStorage": "The station does not report any storage measurement.",
+    "noHistory": "The station has no history of this measurement yet.",
+    "paused": "The charts are paused while this tab is hidden and are loaded again when it is shown.",
+    "degradation": "Degradation level",
+    "degradationHelp": "When the station is overloaded it reduces the work that is not reception (the interface refresh rate and processing) in steps; reception itself is never reduced.",
+    "levels": {
+      "normal": "Normal",
+      "elevated": "Elevated",
+      "high": "High",
+      "critical": "Critical"
+    },
+    "processing": "Processing metrics",
+    "processingNone": "No processing metrics are published by this station yet. They are listed here when a pipeline publishes them."
+  },
   "receptionQuality": {
     "intro": "Time-series charts of the reception, taken from the quality history the station keeps (one value per minute) and from the live monitor. Times are UTC. A chart whose figure the station does not publish says so; nothing here is a sample.",
     "rangeLabel": "Time range",
