@@ -11,7 +11,7 @@ It is in the **System** group of the menu (Advanced mode; the address `/system-m
 - **Temperature**: the temperature of the processor and whether the processor is being throttled, with a chart.
 - **Storage**: the space used of each volume, and the space used by the data of the station (logs, database, recordings and so on).
 - **Degradation level**: how much the station has reduced work that is not reception because it is overloaded (Normal, Elevated, High, Critical). Reception itself is never reduced.
-- **Processing metrics**: the counters of the pipelines. Until a pipeline publishes them, this area says **Not Implemented**.
+- **Processing metrics**: the CPU per thread role, the reception measurements of the station (sample rate, loss, buffer overruns and underruns, queue and pool use, recording latency) and the counters of the pipelines while one runs. If the station publishes none of them, this area says **Not Implemented**.
 
 ## Reading the values
 

@@ -2349,7 +2349,7 @@
       "critical": "Critical"
     },
     "processing": "Processing metrics",
-    "processingNone": "No processing metrics are published by this station yet. They are listed here when a pipeline publishes them."
+    "processingNone": "No processing metrics are published by this station: the reception measurements appear once the monitor publishes them, and the pipeline measurements while a pipeline runs."
   },
   "receptionQuality": {
     "intro": "Time-series charts of the reception, taken from the quality history the station keeps (one value per minute) and from the live monitor. Times are UTC. A chart whose figure the station does not publish says so; nothing here is a sample.",

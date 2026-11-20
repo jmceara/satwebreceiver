@@ -2349,7 +2349,7 @@
       "critical": "Crítico"
     },
     "processing": "Métricas de processamento",
-    "processingNone": "Esta estação ainda não publica métricas de processamento. Elas são listadas aqui quando um pipeline as publica."
+    "processingNone": "Esta estação não publica métricas de processamento: as medições de recepção aparecem quando o monitor as publica e as do pipeline enquanto um pipeline está em execução."
   },
   "receptionQuality": {
     "intro": "Gráficos de série temporal da recepção, tirados do histórico de qualidade que a estação mantém (um valor por minuto) e do monitor ao vivo. Os horários são UTC. Um gráfico cuja grandeza a estação não publica diz isso; nada aqui é amostra.",

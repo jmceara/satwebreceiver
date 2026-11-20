@@ -213,7 +213,7 @@ export function SystemMonitorPage({ services = APPLICATION_SERVICES }: { readonl
   const { stale, measurement } = monitor;
   const all = monitor.snapshot.measurements;
   const bytes = (value: number) => formatBytes(value, formatNumber);
-  const processing = all.filter((m) => m.name.startsWith('pipeline.'));
+  const processing = all.filter((m) => /^(threads|reception|pipeline)\./.test(m.name));
   const level = monitor.snapshot.degradationLevel;
   const paused = history.status === 'ready' && history.paused;
   const categories = all.filter((m) => /^storage\.[a-z]+_bytes$/.test(m.name));
@@ -288,7 +288,7 @@ export function SystemMonitorPage({ services = APPLICATION_SERVICES }: { readonl
           ) : (
             <StatGrid>
               {processing.map((m) => (
-                <Tile key={m.name} label={m.name.slice('pipeline.'.length).replaceAll('_', ' ')} measurement={m} stale={stale} />
+                <Tile key={m.name} label={m.name.replace(/^(threads|reception|pipeline)\./, '').replaceAll('_', ' ')} measurement={m} stale={stale} />
               ))}
             </StatGrid>
           )}

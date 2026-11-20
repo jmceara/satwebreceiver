@@ -175,6 +175,14 @@ describe('System Monitor screen', () => {
     expect(screen.getByText('packets received')).toBeInTheDocument();
   });
 
+  it('lists the reception measurements of the processing metrics (task 066)', async () => {
+    const h = harness(snapshot(1, iso(3), [measurement('reception.samples_per_second', 'rate', 2400000)]));
+    show(h);
+    await settle();
+    expect(screen.queryByText('Not Implemented')).toBeNull();
+    expect(screen.getByText('samples per second')).toBeInTheDocument();
+  });
+
   it('follows the monitor channel with one subscription and no polling', async () => {
     const h = harness();
     show(h);
