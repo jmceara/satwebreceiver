@@ -129,6 +129,7 @@ struct SavedBody {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct ValidateRequest {
     section: String,
     values: Value,
@@ -262,6 +263,7 @@ struct RestartBody {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct RestartRequest {
     confirm: bool,
 }

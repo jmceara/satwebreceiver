@@ -21,6 +21,7 @@ pub const ERROR_CODES: &[&str] = &[
     "api.host_not_allowed",
     "api.origin_not_allowed",
     "api.headers_too_large",
+    "api.query_too_long",
     "api.internal_error",
     "api.ws_handshake_invalid",
     "api.ws_connection_limit",
@@ -81,6 +82,9 @@ pub enum ApiError {
     /// The request headers are larger than the limit.
     #[error("the request headers exceed the size limit")]
     HeadersTooLarge,
+    /// The query string is longer than the limit (task 119).
+    #[error("the query string exceeds the size limit")]
+    QueryTooLong,
     /// The request is not a valid WebSocket upgrade.
     #[error("the request is not a valid WebSocket handshake")]
     WebSocketHandshakeInvalid,
@@ -121,6 +125,7 @@ impl ApiError {
             Self::HostNotAllowed => "api.host_not_allowed",
             Self::OriginNotAllowed => "api.origin_not_allowed",
             Self::HeadersTooLarge => "api.headers_too_large",
+            Self::QueryTooLong => "api.query_too_long",
             Self::WebSocketHandshakeInvalid => "api.ws_handshake_invalid",
             Self::WebSocketConnectionLimit => "api.ws_connection_limit",
             Self::RescanInProgress => "api.rescan_in_progress",
@@ -141,7 +146,10 @@ impl ApiError {
             Self::RequestTimeout | Self::WebSocketConnectionLimit => {
                 ErrorClass::TemporarilyUnavailable
             }
-            Self::BodyTooLarge | Self::HeadersTooLarge | Self::RescanRateLimited => {
+            Self::BodyTooLarge
+            | Self::HeadersTooLarge
+            | Self::QueryTooLong
+            | Self::RescanRateLimited => {
                 ErrorClass::ResourceLimitExceeded
             }
             Self::RescanInProgress | Self::DeviceOwnedByPipeline => ErrorClass::Conflict,
@@ -169,6 +177,7 @@ impl ApiError {
             Self::PreconditionRequired => StatusCode::PRECONDITION_REQUIRED,
             Self::HostNotAllowed => StatusCode::MISDIRECTED_REQUEST,
             Self::HeadersTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
+            Self::QueryTooLong => StatusCode::URI_TOO_LONG,
             Self::MalformedBody
             | Self::FieldRequired
             | Self::WebSocketHandshakeInvalid => StatusCode::BAD_REQUEST,
@@ -200,6 +209,7 @@ impl ApiError {
             Self::HostNotAllowed => "The Host header is not allowed.",
             Self::OriginNotAllowed => "The Origin header is missing or not allowed.",
             Self::HeadersTooLarge => "The request headers are larger than the allowed size.",
+            Self::QueryTooLong => "The query string is longer than the allowed size.",
             Self::WebSocketHandshakeInvalid => {
                 "The request is not a valid WebSocket handshake for this endpoint."
             }
@@ -261,6 +271,7 @@ mod tests {
             ApiError::HostNotAllowed,
             ApiError::OriginNotAllowed,
             ApiError::HeadersTooLarge,
+            ApiError::QueryTooLong,
             ApiError::WebSocketHandshakeInvalid,
             ApiError::WebSocketConnectionLimit,
             ApiError::RescanInProgress,

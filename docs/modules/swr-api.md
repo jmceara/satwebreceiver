@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). Not delivered: WebSocket security (120), REST security
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170). Not delivered: WebSocket security (120)
 hardening (119), rate limiting (121), HTTPS and proxy use (124), every other endpoint and channel.
 
 ## Server
@@ -61,7 +61,9 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
    for every request. It is returned in `X-Request-Id`, in the `requestId` of error bodies and in the
    log. It correlates, it is not a secret.
 2. **Duration limit.** 30 s; longer requests answer `408 api.request_timeout`.
-3. **Header size.** Request target plus headers over 16 KiB answer `431 api.headers_too_large`.
+3. **Header and query size.** Request target plus headers over 16 KiB answer `431
+   api.headers_too_large`; a query string over 4 KiB (`ApiLimits::max_query_bytes`) answers `414
+   api.query_too_long` (task 119).
 4. **`Host` check** (NET-3): allowed are `localhost`, loopback addresses, the listen address, the names
    in `network.allowedHosts` and, while a non-loopback address is used, any IP literal; otherwise (also when absent or
    repeated) `421 api.host_not_allowed`, before routing.
@@ -69,9 +71,10 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
    scheme and an allowed host; otherwise `403 api.origin_not_allowed`. No `Access-Control-*` header is
    ever sent.
 6. **Body size and media type.** A declared body over 64 KiB answers `413 api.body_too_large` without
-   being read; one without a declared length is cut at the limit by the body extractor. A request with
-   a body must be `application/json` (optionally `charset=utf-8`), else `415
-   api.unsupported_media_type` (API-6).
+   being read; one without a declared length is cut at the limit by the body extractor. A `POST`,
+   `PUT`, `PATCH` or `DELETE` with a body must be `application/json` (optionally `charset=utf-8`), else
+   `415 api.unsupported_media_type` (API-6; `DELETE` since task 119). Every request body type refuses
+   unknown fields. The duration limit also stops a body that never ends.
 7. **Session check** (task 116, [Authentication](#authentication)): while authentication is active,
    an `/api/` request outside the public list without a valid session cookie answers `401
    auth.not_authenticated`, the WebSocket handshake included.
@@ -81,7 +84,9 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
 9. **Completion.** Errors get the JSON error body; every response gets the security headers
    (`Cache-Control: no-store` on `/api/` responses, except the thumbnails and the renditions, which set their own validated private caching) and `X-Request-Id`; the request is logged.
 
-Limits are defined in one place, `ApiLimits` (`src/limits.rs`), and apply to every endpoint.
+Limits are defined in one place, `ApiLimits` (`src/limits.rs`), and apply to every endpoint. The
+review of every route against these controls, kept complete by a test:
+[rest-review.md](../security/rest-review.md) (task 119).
 Endpoints that will accept other media types (uploads) declare their own limit when they are added.
 
 ### Error mapping
@@ -546,7 +551,9 @@ The state of the product store (task 087, [swr-storage](swr-storage.md#product-s
 
 | Endpoint | Meaning |
 |---|---|
-| `GET /api/v1/storage/status` | `{state, reason, layoutVersion, dataRoot, productsDirectory, space: {freeBytes, minFreeBytes, level}, counters: {stored, storedBytes, duplicates, renamed, notStored, rejected, abandoned, referenced, unreferenced, failedAttempts, orphansRemoved}, queue: {queued, capacity, queuedBytes, maxQueuedBytes, refused}, lastStored}`. `state` is the standard state name (`Running`, `Warning`, `Error`, `Stopped`) with `reason: {code, message}` (`storage.insufficient_space`, `storage.low_space`, `storage.write_failing`, `storage.reference_failing`) or `null`; `space.level` is `unknown`, `ok`, `low` or `exhausted`; `freeBytes` is `null` when the volume cannot be measured; `lastStored` is a UTC time or `null` |
+| `GET /api/v1/storage/status` | `{state, reason, layoutVersion, productsDirectory, space: {freeBytes, minFreeBytes, level}, counters: {stored, storedBytes, duplicates, renamed, notStored, rejected, abandoned, referenced, unreferenced, failedAttempts, orphansRemoved}, queue: {queued, capacity, queuedBytes, maxQueuedBytes, refused}, lastStored}`. `state` is the standard state name (`Running`, `Warning`, `Error`, `Stopped`) with `reason: {code, message}` (`storage.insufficient_space`, `storage.low_space`, `storage.write_failing`, `storage.reference_failing`) or `null`; `space.level` is `unknown`, `ok`, `low` or `exhausted`; `freeBytes` is `null` when the volume cannot be measured; `lastStored` is a UTC time or `null` |
+
+`productsDirectory` is relative to the data directory and `dataRoot` is gone since task 119: no answer carries an absolute server path ([rest-review](../security/rest-review.md)). No interface screen read either.
 
 ### Retention
 

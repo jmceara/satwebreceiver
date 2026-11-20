@@ -256,6 +256,26 @@ async fn a_request_over_the_duration_limit_answers_408() {
     assert!(headers.contains_key("content-security-policy"));
 }
 
+/// A client that starts a body and never finishes it is stopped by the duration limit (task 119).
+#[tokio::test]
+async fn a_body_that_never_ends_is_stopped_by_the_duration_limit() {
+    let context = default_context().with_limits(ApiLimits {
+        request_timeout: Duration::from_millis(80),
+        ..ApiLimits::default()
+    });
+    let app = app(context);
+    let endless = futures_util::stream::pending::<Result<axum::body::Bytes, std::io::Error>>();
+    let request = post_json("/api/v1/test/echo")
+        .header(header::CONTENT_LENGTH, 1_000)
+        .body(Body::from_stream(endless))
+        .unwrap();
+    let started = std::time::Instant::now();
+    let (code, _, body) = call(&app, request).await;
+    assert_eq!(code, StatusCode::REQUEST_TIMEOUT);
+    assert!(body.contains("api.request_timeout"));
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
 #[tokio::test]
 async fn the_body_limit_can_be_lowered() {
     let context = default_context().with_limits(ApiLimits {

@@ -80,7 +80,7 @@ pub(crate) async fn detail(
 }
 
 #[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct SelectRequest {
     profile_id: String,
 }

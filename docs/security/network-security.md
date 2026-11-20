@@ -71,5 +71,10 @@ through its task, with the justification recorded.
 
 ## Limits
 
-Body size, timeouts and WebSocket limits: [api-conventions](../architecture/api-conventions.md).
-Rate limiting: task 121.
+Body size, query length, timeouts and WebSocket limits:
+[api-conventions](../architecture/api-conventions.md). The review of every route against these
+controls: [rest-review.md](rest-review.md) (task 119). Rate limiting: task 121.
+
+The policy above is checked against the real embedded interface by the end-to-end test
+`e2e/content-security-policy.spec.ts`: every route of the module registry, with its charts, canvas,
+fonts and WebSocket, opens with no violation reported by the browser (task 119).

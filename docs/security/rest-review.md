@@ -1,0 +1,300 @@
+# REST review
+
+Task 119. The review of every REST endpoint of the router against the REST items of the
+[security baseline](baseline.md): validated and bounded input, request size and time limits, method and content type,
+security headers, cross-origin and cross-site protection, safe errors, authorization and sensitive data. The table at
+the end lists **every route of the registry** (`api_routes()`); the test
+`the_review_sheet_covers_every_route` fails when a route is added without a row here. Permissions:
+[authorization.md](authorization.md#routes). Headers and origins: [network-security.md](network-security.md).
+
+## Controls applied to every route
+
+The router applies them as layers, so a new endpoint is protected without opting in
+([swr-api](../modules/swr-api.md#request-pipeline)):
+
+| Control | Where | Rule |
+|---|---|---|
+| Request line and headers | `guard` | At most 16 KiB together (`431 api.headers_too_large`); the query string at most 4 KiB (`414 api.query_too_long`) |
+| `Host` and `Origin` | `guard` | `Host` in the allow-list (`421`); `POST`, `PUT`, `PATCH`, `DELETE` and the WebSocket handshake need an allowed `Origin` (`403 api.origin_not_allowed`) |
+| Body size | `guard`, `DefaultBodyLimit`, `JsonBody` | 64 KiB by default (`413 api.body_too_large`), checked on `Content-Length` before reading and while reading a chunked body |
+| Content type | `guard` | A `POST`, `PUT`, `PATCH` or `DELETE` with a body needs `application/json` (optionally `charset=utf-8`), else `415`: a cross-site form or simple request can never carry one |
+| Methods | routing | Only the declared methods (`405 api.method_not_allowed` with `Allow`); `HEAD` answers as `GET`; no state change on `GET` |
+| Time | `envelope` | 30 s per request, body reading included (`408 api.request_timeout`) |
+| Authorization | `enforce` | Deny by default: every route declares its access ([authorization.md](authorization.md)) |
+| Security headers | `envelope` | On every response, errors and interface files included ([network-security.md](network-security.md#security-headers)) |
+| CORS | — | No `Access-Control-Allow-*` header is ever sent; a cross-origin read with credentials is refused by the browser, a cross-origin write by the `Origin` check |
+| Cross-site writes | cookie + `guard` | `SameSite=Strict` session cookie, `Origin` check, JSON content type ([authentication.md](authentication.md#sessions)) |
+| Errors | `envelope` | One mapping: stable `code`, `class`, safe `message`, `requestId` (also in `X-Request-Id`); the detail goes to the log with the same identifier ([swr-api](../modules/swr-api.md#error-mapping)) |
+| Explicit content type | `envelope` | Every answer with a body has a `Content-Type`; errors are `application/json` |
+
+## Input rules
+
+- **Identifiers** in the path are opaque: looked up in an index or checked against an identifier form before any use;
+  no route takes a file name or a path from the client.
+- **Queries** are parsed by the resource's own parser: each parameter typed and bounded, unknown, malformed or
+  repeated ones refused; a route that takes no parameter ignores the query string, which stays within the 4 KiB bound.
+- **Bodies** are typed (`JsonBody<T>`) and every request type refuses unknown fields; the parser's message never
+  reaches the client.
+- **Pagination**: page size at most 200, opaque cursors.
+- **Heavy operations** are bounded: hashing pool (2 threads, 8 waiting), enhancement worker and animation jobs (bounded
+  queues, `429`), downloads (semaphore), re-index and retention run (one at a time), SDR commands (blocking pool with
+  timeout).
+
+## Review by module
+
+Each section states the inputs, their validation and limits, and what this review fixed. Every route listed in the table
+below has been reviewed; no gap is open.
+
+### System and configuration
+
+`src/system.rs`, `src/platform.rs`, `src/config.rs` (tasks 024, 034, 153). `GET /system/info` is
+public and carries the version and state only. Configuration: `section` path parameter checked against the closed
+section list; bodies are JSON values validated whole by `ConfigManager` (types, bounds, allowed values, unknown keys
+refused, every issue named); `PUT` needs `If-Match` with the revision (`428`/`412`). `ValidateRequest` and
+`RestartRequest` now refuse unknown fields (fixed in this review). Secrets come back as `{"set": bool}`. The
+configuration document is returned as the operator wrote it to holders of `config.view`, including any path the
+operator configured; the server never adds a path of its own. The restart needs `system.restart` and
+`{"confirm": true}`.
+
+### Authentication
+
+`src/auth.rs` (tasks 116, 118). Bodies: `SignInBody` and `PasswordBody` with `deny_unknown_fields`;
+user name 1–64 characters, passwords 1–128 characters and 512 bytes, checked before any lookup or hashing
+(`auth.invalid_request`). The session token comes only from the cookie (64 lowercase hexadecimal digits, else ignored).
+Sign-in and sign-out are public (they create or end the request's own session); the password change and sign out
+everywhere need a session. Hashing runs on a bounded pool (`auth.busy`). Every sign-in failure is the same `401`.
+Responses carry no token, hash or password. Rate limiting is task 121.
+
+### Monitoring, storage and quality
+
+`src/monitor.rs`, `src/storage.rs`, `src/quality.rs` (tasks 031, 087, 226). Read-only, answered from
+memory or the quality store. `name` of the history is looked up among the published measurements (unknown → `404`).
+Quality queries: every parameter typed and bounded, unknown, malformed or repeated ones refused, `maxPoints` bounded.
+`GET /storage/status` no longer carries absolute server paths: `dataRoot` is removed and `productsDirectory` is
+relative to the data directory (fixed in this review).
+
+### Pipelines, plugins and satellites
+
+`src/pipelines.rs`, `src/plugins.rs`, `src/satellites.rs`, `src/catalog.rs` (tasks 074, 164, 165, 218).
+`{name}` of a pipeline is checked (`checked`: identifier form and length) and looked up; `{id}` of a plugin must be a
+plugin identifier; `{id}` of a satellite is a profile identifier looked up. Parameter bodies are validated by the
+pipeline definition. `SelectRequest` now refuses unknown fields (fixed in this review); the selection is saved through
+the configuration gate with `If-Match`. Commands run in the blocking pool.
+
+### Antenna
+
+`src/alignment.rs`, `src/orbital.rs`, `src/pointing.rs` (tasks 109–114). Queries typed and bounded (`device`,
+`satellite`, `at` in UTC with `Z`, `source` from a closed set); unknown parameters refused. Alignment log entries:
+operator text bounded, readings taken by the server, log bounded (`409 alignment.log_full`). Orbital upload: text body
+within the global body limit, parsed and validated (checksums, ranges), only tracked satellites kept; `{norad}`
+parsed as a catalog number. Fetching from the network only from configured sources and only when enabled. The
+propagation failure now answers a fixed safe message; the propagator's text goes to the log (fixed in this review).
+
+### SDR devices, spectrum and recordings
+
+`src/sdr/`, `src/recordings.rs` (tasks 048, 055, 064, 159, 204, 262). `{id}` is a device identifier checked by
+`device_id` (form and length) and looked up in the device manager; unknown → `404`. Settings bodies refuse unknown
+fields and are validated against the capabilities the open device reports (`400 sdr.out_of_range` with the accepted
+values); ownership by a running pipeline refuses the change whole (`409`). Spectrum configuration and quality band:
+typed bodies with bounds (FFT size, averaging, band within the span). Rescan: one at a time and a shortest interval
+(`429`). Commands wait in the blocking pool with the command timeout (`503 device.not_responding`). Recording file
+names are made by the server; the request names the device only.
+
+### Receptions
+
+`src/receptions.rs` (tasks 170, 262). Paged list with filters and sort: every parameter typed and bounded, unknown or
+repeated ones refused, page size at most 200, opaque cursor. `{id}` is a reception identifier looked up in the store.
+
+### Retention
+
+`src/retention.rs` (task 171). Policy bodies are validated by the configuration gate (`storage.retentionPolicies`
+rules); `{id}` is a policy identifier looked up in the configuration. `DigestRequest` (`{"digest"}`) now refuses unknown
+fields (fixed in this review); a digest that is not the one of the current preview is refused. Enabling and running need the digest of the
+current preview. A run is handed to the retention thread (one at a time); the preview reads only. History pages bounded.
+
+### Animations and comparisons
+
+`src/animations.rs`, `src/compositions.rs` (tasks 222, 250). Requests name product lines or products; the server
+resolves the frames, so a client never names a file. Frame counts, sizes and formats bounded by the `images` options;
+jobs share a bounded queue (`429 image.export_busy`); `{id}` of a job is looked up.
+
+### Enhancement, composition and tables
+
+`src/enhance.rs`, `src/compose.rs`, `src/composite.rs`, `src/enhanced_products.rs`, `src/image_tables.rs`,
+`src/image_tables2d.rs` (tasks 096, 103–105, 247, 249). Chains, recipes and rules are typed bodies checked against the
+operations of the build before any file is read; every problem names its step and parameter. The work runs on a
+bounded low-priority worker (`429 image.enhancement_busy` with `Retry-After`). Table imports are untrusted input:
+bounded size, parsed and validated to the last value, stored as canonical text under a name reduced to a slug; never
+served back as a file. `{id}` of a recipe, table or rule is checked against its identifier form before any path is
+built.
+
+### Products and images
+
+`src/products.rs`, `src/export.rs`, `src/overlay.rs`, `src/processing.rs` (tasks 088–106, 218–221, 246). `{id}`
+of a product (and `{version}` of a derived version, `{z}/{x}/{y}` of a tile) are looked up in the product index:
+a client never names a file. Queries go through one parser (`parameters`: decoded, each name once except the
+documented multi-valued ones, at most 160) and typed rules (text filters plain and bounded, times UTC with `Z`, page
+1–200, sort and order from closed sets). Downloads: bounded concurrency (semaphore), one byte range, attachment name
+sanitized, content type fixed per format. Re-index: one at a time, cancellable. Deleting a derived version never
+deletes an original.
+
+### WebSocket handshake
+
+`src/ws/` (tasks 025, 117). The handshake is a `GET` treated as state-changing: it needs an allowed `Origin`
+and a session; message validation, limits and re-validation are task 120 ([api-conventions](../architecture/api-conventions.md#limits-and-closing)).
+
+## Gaps fixed by this review
+
+| Gap | Fix |
+|---|---|
+| `ValidateRequest`, `RestartRequest`, `DigestRequest` and `SelectRequest` accepted unknown fields | `deny_unknown_fields` |
+| `orbital.propagation_failed` returned the propagator's text | A fixed safe message; the text goes to the log |
+| `GET /storage/status` returned absolute server paths | `dataRoot` removed; `productsDirectory` relative to the data directory |
+| No bound of its own on the query string | 4 KiB (`414 api.query_too_long`) |
+| A `DELETE` could carry a body of any media type | The JSON rule applies to it too (`415`) |
+
+## Routes
+
+Every route of the registry, with its access and section. Path parameters are opaque identifiers.
+
+| Method | Path | Access | Path parameters | Review |
+|---|---|---|---|---|
+| `GET` | `/api/v1/system/info` | `public` | — | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/auth/session` | `public` | — | [Authentication](#authentication) |
+| `POST` | `/api/v1/auth/sign-in` | `public` | — | [Authentication](#authentication) |
+| `POST` | `/api/v1/auth/sign-out` | `public` | — | [Authentication](#authentication) |
+| `PUT` | `/api/v1/auth/password` | `authenticated` | — | [Authentication](#authentication) |
+| `POST` | `/api/v1/auth/sign-out-everywhere` | `authenticated` | — | [Authentication](#authentication) |
+| `GET` | `/api/v1/system/platform` | `monitor.view` | — | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/monitor/snapshot` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` | `name` | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/storage/status` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/config` | `config.view` | — | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/config/schema` | `config.view` | — | [System and configuration](#system-and-configuration) |
+| `POST` | `/api/v1/config/validate` | `config.view` | — | [System and configuration](#system-and-configuration) |
+| `PUT` | `/api/v1/config/sections/{section}` | `config.change` | `section` | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/system/restart` | `config.view` | — | [System and configuration](#system-and-configuration) |
+| `POST` | `/api/v1/system/restart` | `system.restart` | — | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/satellites` | `satellites.view` | — | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/satellites/{id}` | `satellites.view` | `id` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `PUT` | `/api/v1/satellites/selection/{pipeline}` | `satellites.manage` | `pipeline` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/antenna/orbital` | `satellites.view` | — | [Antenna](#antenna) |
+| `POST` | `/api/v1/antenna/orbital/refresh` | `satellites.manage` | — | [Antenna](#antenna) |
+| `POST` | `/api/v1/antenna/orbital/upload` | `satellites.manage` | — | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/orbital/{noradId}` | `satellites.view` | `noradId` | [Antenna](#antenna) |
+| `DELETE` | `/api/v1/antenna/orbital/{noradId}` | `satellites.manage` | `noradId` | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/orbital/{noradId}/position` | `satellites.view` | `noradId` | [Antenna](#antenna) |
+| `GET` | `/api/v1/pipelines` | `pipelines.view` | — | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/pipelines/{name}` | `pipelines.view` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `POST` | `/api/v1/pipelines/{name}/start` | `pipelines.control` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `POST` | `/api/v1/pipelines/{name}/stop` | `pipelines.control` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `POST` | `/api/v1/pipelines/{name}/restart` | `pipelines.control` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `PUT` | `/api/v1/pipelines/{name}/parameters` | `pipelines.control` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/plugins` | `plugins.view` | — | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/plugins/{id}` | `plugins.view` | `id` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/sdr/devices` | `sdr.view` | — | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `POST` | `/api/v1/sdr/devices/rescan` | `sdr.control` | — | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `GET` | `/api/v1/sdr/devices/{id}/capabilities` | `sdr.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `POST` | `/api/v1/sdr/devices/{id}/probe` | `sdr.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `GET` | `/api/v1/sdr/devices/{id}` | `sdr.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `GET` | `/api/v1/sdr/devices/{id}/status` | `sdr.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `POST` | `/api/v1/sdr/devices/{id}/connect` | `sdr.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `POST` | `/api/v1/sdr/devices/{id}/disconnect` | `sdr.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `PUT` | `/api/v1/sdr/devices/{id}/settings` | `sdr.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `GET` | `/api/v1/sdr/devices/{id}/spectrum` | `spectrum.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `PUT` | `/api/v1/sdr/devices/{id}/spectrum` | `spectrum.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `GET` | `/api/v1/sdr/devices/{id}/signal-quality` | `spectrum.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `PUT` | `/api/v1/sdr/devices/{id}/signal-quality` | `spectrum.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `DELETE` | `/api/v1/sdr/devices/{id}/signal-quality` | `spectrum.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `GET` | `/api/v1/recordings` | `receptions.view` | — | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `POST` | `/api/v1/recordings` | `sdr.control` | — | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `POST` | `/api/v1/recordings/{id}/stop` | `sdr.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `GET` | `/api/v1/antenna/alignment/signal` | `antenna.view` | — | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/alignment/log` | `antenna.view` | — | [Antenna](#antenna) |
+| `POST` | `/api/v1/antenna/alignment/log` | `antenna.manage` | — | [Antenna](#antenna) |
+| `DELETE` | `/api/v1/antenna/alignment/log/{id}` | `antenna.manage` | `id` | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/pointing` | `antenna.view` | — | [Antenna](#antenna) |
+| `GET` | `/api/v1/quality/measurements` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/quality/series` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/receptions` | `receptions.view` | — | [Receptions](#receptions) |
+| `GET` | `/api/v1/receptions/facets` | `receptions.view` | — | [Receptions](#receptions) |
+| `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` | — | [Receptions](#receptions) |
+| `GET` | `/api/v1/receptions/{id}` | `receptions.view` | `id` | [Receptions](#receptions) |
+| `GET` | `/api/v1/receptions/{id}/products` | `receptions.view` | `id` | [Receptions](#receptions) |
+| `GET` | `/api/v1/storage/retention` | `config.view` | — | [Retention](#retention) |
+| `PUT` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` | `id` | [Retention](#retention) |
+| `DELETE` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` | `id` | [Retention](#retention) |
+| `GET` | `/api/v1/storage/retention/policies/{id}/preview` | `config.view` | `id` | [Retention](#retention) |
+| `POST` | `/api/v1/storage/retention/policies/{id}/enable` | `storage.manage` | `id` | [Retention](#retention) |
+| `POST` | `/api/v1/storage/retention/policies/{id}/disable` | `storage.manage` | `id` | [Retention](#retention) |
+| `POST` | `/api/v1/storage/retention/policies/{id}/run` | `retention.run` | `id` | [Retention](#retention) |
+| `GET` | `/api/v1/storage/retention/runs` | `config.view` | — | [Retention](#retention) |
+| `POST` | `/api/v1/animations/exports` | `images.export` | — | [Animations and comparisons](#animations-and-comparisons) |
+| `POST` | `/api/v1/animations/compositions` | `images.export` | — | [Animations and comparisons](#animations-and-comparisons) |
+| `GET` | `/api/v1/animations/exports/{id}` | `images.export` | `id` | [Animations and comparisons](#animations-and-comparisons) |
+| `DELETE` | `/api/v1/animations/exports/{id}` | `images.export` | `id` | [Animations and comparisons](#animations-and-comparisons) |
+| `GET` | `/api/v1/animations/capabilities` | `images.view` | — | [Animations and comparisons](#animations-and-comparisons) |
+| `GET` | `/api/v1/images/enhanced-products` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `PUT` | `/api/v1/images/enhanced-products/enabled` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `DELETE` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/images/enhanced-products/reset` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/images/enhanced-products/preview` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.view` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `DELETE` | `/api/v1/images/enhanced-products/backfill` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/catalog` | `images.view` | — | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/products` | `images.view` | — | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/status` | `images.view` | — | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/latest` | `images.view` | — | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/series` | `images.view` | — | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/facets` | `images.view` | — | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/reindex` | `images.view` | — | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/products/reindex` | `storage.manage` | — | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/products/reindex/cancel` | `storage.manage` | — | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/neighbors` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/metadata` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/coverage` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/pixel` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/image-operations` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/image-tables` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/image-tables` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `DELETE` | `/api/v1/image-tables/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/image-tables-2d` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/image-tables-2d` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `DELETE` | `/api/v1/image-tables-2d/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/products/{id}/enhancements` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/products/{id}/enhancements` | `images.process` | `id` | [Products and images](#products-and-images) |
+| `DELETE` | `/api/v1/products/{id}/enhancements/{version}` | `images.process` | `id`, `version` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/processing` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/processing/{version}` | `images.view` | `id`, `version` | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/products/{id}/processing/{version}/reapply` | `images.process` | `id`, `version` | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/products/{id}/enhancements/preview` | `images.process` | `id` | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/products/{id}/enhancements/histogram` | `images.process` | `id` | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/products/{id}/enhancements/legend` | `images.process` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/enhancements/{version}/image` | `images.view` | `id`, `version` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/image-compositions` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/products/{id}/scan-siblings` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `POST` | `/api/v1/compositions/resolve` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/compositions/preview` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/compositions` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/composition-recipes` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/composition-recipes/{id}` | `images.view` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `PUT` | `/api/v1/composition-recipes/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `DELETE` | `/api/v1/composition-recipes/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/image-composites` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/composites/resolve` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/composites/preview` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/composites` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `GET` | `/api/v1/products/{id}/overlay` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/exports` | `images.export` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/download` | `images.export` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/exports/{version}/download` | `images.export` | `id`, `version` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/history` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/image` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/thumbnail` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/preview` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/tiles` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/products/{id}/tiles/{z}/{x}/{y}` | `images.view` | `id`, `z`, `x`, `y` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/ws` | `authenticated` | — | [WebSocket handshake](#websocket-handshake) |

@@ -94,7 +94,7 @@ For the `internal` class `message` is always the same generic text; the cause is
 Protocol-level errors produced by `swr-api` itself use these statuses and codes: unknown API path
 404 `api.not_found`; wrong method 405 `api.method_not_allowed` (with `Allow`); request over the duration
 limit (30 s) 408 `api.request_timeout`; body over the limit 413
-`api.body_too_large`; request target and headers over 16 KiB 431 `api.headers_too_large`; unsupported media type 415 `api.unsupported_media_type`; malformed body 400
+`api.body_too_large`; request target and headers over 16 KiB 431 `api.headers_too_large`; query string over 4 KiB 414 `api.query_too_long` (task 119); unsupported media type 415 `api.unsupported_media_type` (a `POST`, `PUT`, `PATCH` or `DELETE` with a body must be `application/json`); malformed body 400
 `api.malformed_body`; missing `If-Match` 428 `api.precondition_required`; `Host` not allowed 421
 `api.host_not_allowed`; `Origin` missing or not allowed 403 `api.origin_not_allowed`
 ([../security/network-security.md](../security/network-security.md#host-and-origin-checks)).

@@ -75,12 +75,25 @@ struct StatusBody {
     state: &'static str,
     reason: Option<ReasonBody>,
     layout_version: u32,
-    data_root: String,
+    /// The products directory relative to the data directory: no absolute server path is ever
+    /// sent (task 119).
     products_directory: String,
     space: SpaceBody,
     counters: CountersBody,
     queue: QueueBody,
     last_stored: Option<String>,
+}
+
+/// `path` relative to `base` with `/` separators; the last component alone when it is not
+/// inside `base` (the configuration refuses that, so it only guards).
+fn relative_to(base: &std::path::Path, path: &std::path::Path) -> String {
+    let inside = path.strip_prefix(base).ok();
+    let shown = inside.unwrap_or_else(|| std::path::Path::new(path.file_name().unwrap_or_default()));
+    shown
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// `GET /api/v1/storage/status`.
@@ -97,8 +110,7 @@ pub(crate) async fn status(State(context): State<ApiContext>) -> Result<Response
             message: reason.message().to_owned(),
         }),
         layout_version: LAYOUT_VERSION,
-        data_root: services.data_dir.display().to_string(),
-        products_directory: services.store.directory().display().to_string(),
+        products_directory: relative_to(&services.data_dir, &services.store.directory()),
         space: SpaceBody {
             free_bytes: status.free_bytes,
             min_free_bytes: status.min_free_bytes,

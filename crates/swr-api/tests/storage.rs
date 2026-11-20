@@ -125,11 +125,10 @@ async fn the_status_shows_the_state_the_space_and_the_counters() {
     assert_eq!(body["state"], "Running");
     assert_eq!(body["reason"], Value::Null);
     assert_eq!(body["layoutVersion"], 1);
-    assert_eq!(body["dataRoot"], dir.path().display().to_string());
-    assert_eq!(
-        body["productsDirectory"],
-        dir.path().join("products").display().to_string()
-    );
+    // No absolute server path is sent (task 119).
+    assert_eq!(body.get("dataRoot"), None);
+    assert_eq!(body["productsDirectory"], "products");
+    assert!(!body.to_string().contains(&dir.path().display().to_string()));
     assert_eq!(body["space"]["level"], "ok");
     assert_eq!(body["space"]["minFreeBytes"], 1_000);
     assert!(body["space"]["freeBytes"].as_u64().unwrap() <= 10_000);

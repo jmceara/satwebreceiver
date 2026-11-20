@@ -106,6 +106,7 @@
       "method_not_allowed": "Esta operação não é permitida aqui.",
       "request_timeout": "O servidor demorou demais para responder. Tente novamente.",
       "body_too_large": "Os dados enviados são grandes demais.",
+      "query_too_long": "O endereço da requisição é longo demais.",
       "malformed_body": "Os dados enviados não são válidos.",
       "unsupported_media_type": "O formato dos dados enviados não é aceito.",
       "precondition_required": "O item mudou ou falta a sua versão. Recarregue e tente novamente.",

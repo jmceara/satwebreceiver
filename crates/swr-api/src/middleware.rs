@@ -4,7 +4,8 @@
 //!
 //! 1. [`envelope`]: request identifier, duration limit, completion of error responses,
 //!    security headers and the request log.
-//! 2. [`guard`]: header size, `Host`, `Origin`, body size and media type checks, before routing.
+//! 2. [`guard`]: header and query size, `Host`, `Origin`, body size and media type checks, before
+//!    routing.
 
 use std::time::Instant;
 
@@ -201,6 +202,13 @@ fn check(context: &ApiContext, request: &Request) -> Result<(), ApiError> {
     if size > limits.max_header_bytes {
         return Err(ApiError::HeadersTooLarge);
     }
+    if request
+        .uri()
+        .query()
+        .is_some_and(|query| query.len() > limits.max_query_bytes)
+    {
+        return Err(ApiError::QueryTooLong);
+    }
 
     let host = single_header(headers, &header::HOST).or_else(|| {
         request
@@ -241,10 +249,11 @@ fn check(context: &ApiContext, request: &Request) -> Result<(), ApiError> {
     let has_body = length.is_some_and(|length| length > 0)
         || headers.contains_key(header::TRANSFER_ENCODING)
         || !request.body().is_end_stream();
+    // Every body the API reads is JSON; a `DELETE` with a body follows the same rule (task 119).
     if has_body
         && matches!(
             *request.method(),
-            Method::POST | Method::PUT | Method::PATCH
+            Method::POST | Method::PUT | Method::PATCH | Method::DELETE
         )
         && !is_json_media_type(headers)
     {

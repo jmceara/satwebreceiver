@@ -223,6 +223,7 @@ pub(crate) async fn remove(
 
 /// `{"digest": "<digest of the preview>"}`.
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct DigestRequest {
     digest: String,
 }

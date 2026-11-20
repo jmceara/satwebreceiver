@@ -609,11 +609,13 @@ pub(crate) fn propagate_stored(
             "The time is more than 400 days from the epoch of the elements.",
         ));
     }
+    // The propagator's own text stays in the log (task 119): the answer is a fixed message.
     let propagation = |error: swr_satellite::PropagationError| {
+        swr_logging::network!(info, error = %error, "orbital propagation failed");
         failure(
             ErrorClass::Conflict,
             "orbital.propagation_failed",
-            &error.to_string(),
+            "The position cannot be calculated from the stored orbital elements at that time.",
         )
     };
     let state = Propagator::new(&elements)

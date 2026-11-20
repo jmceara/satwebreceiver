@@ -11,6 +11,9 @@ use swr_core::{Parameter, PerformanceProfile};
 pub const DEFAULT_MAX_BODY_BYTES: usize = 64 * 1024;
 /// Default limit of the request line and headers together: 16 KiB.
 pub const DEFAULT_MAX_HEADER_BYTES: usize = 16 * 1024;
+/// Default limit of the query string: 4 KiB (task 119). The longest legitimate one, a product
+/// filter with many values, stays well under it.
+pub const DEFAULT_MAX_QUERY_BYTES: usize = 4 * 1024;
 /// Default duration limit of one request.
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -103,6 +106,8 @@ pub struct ApiLimits {
     pub max_body_bytes: usize,
     /// Largest size of the request target and headers together, in bytes.
     pub max_header_bytes: usize,
+    /// Longest query string, in bytes (task 119).
+    pub max_query_bytes: usize,
     /// Longest time a request may take, from the first byte read by the handler chain to the
     /// response.
     pub request_timeout: Duration,
@@ -126,6 +131,7 @@ impl Default for ApiLimits {
         Self {
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
             max_header_bytes: DEFAULT_MAX_HEADER_BYTES,
+            max_query_bytes: DEFAULT_MAX_QUERY_BYTES,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
             ws: WsLimits::default(),
         }
