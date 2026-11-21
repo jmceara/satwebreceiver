@@ -37,7 +37,7 @@ async function call(page: Page, method: string, path: string, body?: unknown): P
 
 /** The channel power of the band now, dBFS, once the estimate measures. */
 async function channelPower(page: Page): Promise<number> {
-  let value: number | null = null;
+  let value = null as number | null;
   await expect
     .poll(
       async () => {

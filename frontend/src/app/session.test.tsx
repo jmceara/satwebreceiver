@@ -47,6 +47,13 @@ function backend(session: AuthSession, rest: (url: string) => Promise<Response> 
 const requestedPaths = (fetchMock: ReturnType<typeof backend>) => fetchMock.mock.calls.map(([input]) => input as string);
 
 /** The whole application: providers, session state, router and shell. */
+/**
+ * How long a test waits for the first screen of the whole application. The default of one second is too short when the
+ * first test of this file renders the application while every other test file runs in parallel (the modules are not
+ * warm yet): it failed that way in full runs and passed alone.
+ */
+const FIRST_SCREEN = { timeout: 5_000 };
+
 function renderApplication() {
   const socket = fakeSocketClient('closed');
   const connect = vi.spyOn(socket, 'connect');
@@ -73,7 +80,7 @@ describe('the session gate', () => {
   it('shows the interface as before while authentication is not active, with no account item', async () => {
     const fetchMock = backend({ authenticationActive: false, user: null, permissions: [...PERMISSIONS] });
     const { connect } = renderApplication();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(connect).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(requestedPaths(fetchMock)[0]).toBe('/api/v1/auth/session');
@@ -82,7 +89,7 @@ describe('the session gate', () => {
   it('shows only the sign-in screen while authentication is active and nobody is signed in', async () => {
     const fetchMock = backend({ authenticationActive: true, user: null, permissions: [] });
     const { connect } = renderApplication();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Main menu' })).toBeNull();
     // Nothing but the session was asked, and the WebSocket was not opened.
     expect(requestedPaths(fetchMock)).toEqual(['/api/v1/auth/session']);
@@ -95,7 +102,7 @@ describe('the session gate', () => {
     const { connect } = renderApplication();
     await user.type(await screen.findByLabelText(/^User name/), 'ana');
     await user.type(screen.getByLabelText(/^Password/), 'correct horse battery{Enter}');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(connect).toHaveBeenCalled();
     const account = screen.getByRole('group', { name: 'Account' });
     expect(within(account).getByText('ana')).toBeInTheDocument();
@@ -105,7 +112,7 @@ describe('the session gate', () => {
   it('opens the interface at once for a session that is still valid', async () => {
     backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] });
     renderApplication();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Account' })).getByText('Administrator')).toBeInTheDocument();
   });
 
@@ -114,7 +121,7 @@ describe('the session gate', () => {
       Promise.resolve(json(401, NOT_AUTHENTICATED)),
     );
     renderApplication();
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(screen.getByText('Your session ended. Sign in again to continue where you were; changes not yet saved on the page are kept.')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Main menu' })).toBeNull();
     // A module of the interface asked, and was refused.
@@ -126,7 +133,7 @@ describe('the session gate', () => {
     const user = userEvent.setup();
     renderApplication();
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(requestedPaths(fetchMock)).toContain('/api/v1/auth/sign-out');
     // A sign-out chosen by the user is not an ended session.
     expect(screen.queryByText('Your session ended. Sign in again to continue where you were; changes not yet saved on the page are kept.')).toBeNull();
@@ -192,7 +199,7 @@ describe('a session that ended while the page was open (task 118)', () => {
     act(() => {
       reportSessionEnded();
     });
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(screen.getByText(/Your session ended\. Sign in again to continue where you were/)).toBeInTheDocument();
     // The page is kept but hidden: nobody can read or use it without a session.
     expect(screen.queryByRole('textbox', { name: 'Draft' })).toBeNull();
@@ -221,7 +228,7 @@ describe('a session that ended while the page was open (task 118)', () => {
     const fetchMock = backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] });
     renderApplication();
     await user.click(await screen.findByRole('button', { name: 'Sign out everywhere' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(requestedPaths(fetchMock)).toContain('/api/v1/auth/sign-out-everywhere');
     expect(screen.queryByText(/Your session ended/)).toBeNull();
     expect(document.querySelector('.session-page')).toBeNull();

@@ -859,22 +859,24 @@ describe('the library of recipes', () => {
     const { user } = await open(h);
     await chooseExample(user);
     const save = screen.getByRole('button', { name: 'Save recipe' });
-    await user.clear(screen.getByLabelText('Name'));
+    // The names are set in one change each: the test is about the checks, and typing them key by key re-rendered the
+    // panel some forty times, past the time limit of a loaded full run.
+    const name = (value: string) => {
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value } });
+    };
+    name('');
     expect(save).toBeDisabled();
     expect(screen.getByText('Give the recipe a name to save it.')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Name'), '???');
+    name('???');
     expect(screen.getByText('The name needs at least one letter or digit to make an identifier.')).toBeInTheDocument();
-    await user.clear(screen.getByLabelText('Name'));
-    await user.type(screen.getByLabelText('Name'), 'IR plain 7 13 15');
+    name('IR plain 7 13 15');
     expect(screen.getByText('The identifier ir-plain-7-13-15 belongs to a built-in example. Choose another name.')).toBeInTheDocument();
-    await user.clear(screen.getByLabelText('Name'));
-    await user.type(screen.getByLabelText('Name'), 'Another');
+    name('Another');
     expect(save).toBeDisabled();
     expect(screen.getByText('The library already holds the most recipes it can (1). Delete one first.')).toBeInTheDocument();
     expect(screen.getByText('1 of 1 recipes saved.')).toBeInTheDocument();
     // A recipe already saved can still be replaced when the library is full.
-    await user.clear(screen.getByLabelText('Name'));
-    await user.type(screen.getByLabelText('Name'), 'My clouds');
+    name('My clouds');
     await waitFor(() => {
       expect(save).toBeEnabled();
     });
