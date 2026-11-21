@@ -36,6 +36,18 @@ loss monitoring; device-specific settings.
 
 Device management is centralized, avoiding concurrent access to the same SDR.
 
+## Remote receivers
+
+Owner's requirement of 2026-11-21 (tasks 278–286, decision in ADR-034 of task 278):
+
+- Receivers served over the network are sources like a local device: first rtl_tcp and SpyServer, later SoapyRemote
+  and, optionally, SDR++ Server. The host may be the station itself (`localhost`) or another machine.
+- Several remote sources on different hosts and protocols may feed different pipelines at the same time (for example
+  a pipeline on the SpyServer of host A and another, for another satellite, on the rtl_tcp of host B).
+- The host is not always on. A lost connection (network failure, host switched off, silence) and a host that is off
+  when the station starts are retried automatically with a configurable policy per source; when the host answers
+  again the source reconnects, its settings are re-applied and its pipeline continues without the operator.
+
 ## Tests
 
 Simulated driver and IQ file driver for tests without hardware; tests with real hardware are marked

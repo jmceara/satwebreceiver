@@ -93,7 +93,9 @@ L029 Capability detection · L030 RTL-SDR driver · L031 Airspy driver · L032 A
 L033 PlutoSDR driver · L034 Bias-T management · L035 Hardware tests · L036 Simulated tests.
 **Additional batches:** L149 SDR control API · L150 SDR Manager screen · L151 SoapySDR optional driver · L152
 Dashboard SDR block · L187 Device discovery and capability API (M1) · L188 SDR device configuration
-screen (M1).
+screen (M1) · L230–L238 Remote receivers: decision, network transport, configuration and unattended
+reconnection, rtl_tcp, SpyServer, API and interface, several sources at once, SoapyRemote, SDR++ Server
+(optional) (M5, added 2026-11-21).
 **Outcome:** SDR management available in the interface.
 
 ### Phase 5 — Spectrum and Waterfall · A · high
