@@ -621,6 +621,78 @@ describe('the honest limits and the languages', () => {
   });
 });
 
+describe('the screen of the approved mockup (task 272)', () => {
+  it('draws the compass with the pointer of the heading and the needle of the target at their angles, and the gauge likewise', async () => {
+    const phone = fakeOrientation();
+    await open(harness({ orientation: phone.source }));
+    await start();
+    phone.emit(reading(235, 31));
+    const dial = screen.getByRole('img', { name: /Heading dial/u });
+    // The dial turns so the heading (235) is at the top, where the fixed white pointer is; the target needle is on the dial.
+    expect(dial.getAttribute('data-heading')).toBe('235');
+    expect(dial.querySelector('.dial-pointer')).not.toBeNull();
+    expect(dial.querySelector('[data-mark="target"]')?.getAttribute('data-angle')).toBe('247');
+    expect(dial.querySelector('[data-mark="target-line"]')).not.toBeNull();
+    expect(dial.querySelector('[data-band="tolerance"]')).not.toBeNull();
+    // The arc that runs from the heading to the target is drawn while the phone is off target.
+    expect(dial.querySelector('[data-mark="turn"]')).not.toBeNull();
+    const gauge = document.querySelector('[data-tilt]');
+    expect(gauge?.getAttribute('data-tilt')).toBe('31');
+    expect(gauge?.querySelector('[data-mark="target"]')?.getAttribute('data-angle')).toBe('38');
+    expect(gauge?.querySelector('[data-needle="tilt"]')).not.toBeNull();
+  });
+
+  it('shows the target azimuth and elevation to point at, the tilt now and the difference, on the same screen as the dials', async () => {
+    const phone = fakeOrientation();
+    await open(harness({ orientation: phone.source }));
+    await start();
+    phone.emit(reading(235, 31));
+    const screenOfTheMockup = screen.getByTestId('phone-target');
+    expect(within(screenOfTheMockup).getByRole('img', { name: /Heading dial/u })).toBeTruthy();
+    expect(within(screenOfTheMockup).getByText(en(`${P}target.azimuthMagnetic`))).toBeTruthy();
+    expect(within(screenOfTheMockup).getByTestId('phone-target-magnetic').textContent).toBe('247.0°');
+    expect(within(screenOfTheMockup).getByTestId('phone-target-elevation').textContent).toBe('38.0°');
+    expect(within(screenOfTheMockup).getByText(en(`${P}sensors.tiltNow`))).toBeTruthy();
+    expect(within(screenOfTheMockup).getByTestId('phone-tilt').textContent).toBe('31.0°');
+    expect(within(screenOfTheMockup).getByTestId('phone-turn').textContent).toBe(en(`${P}sensors.turnRight`, { value: 12 }));
+    expect(within(screenOfTheMockup).getByTestId('phone-lift').textContent).toBe(en(`${P}sensors.liftRaise`, { value: 7 }));
+    // The calibration and location shortcuts and the way to the signal are on the screen.
+    for (const name of [`${P}actions.calibrate`, `${P}actions.location`, `${P}sensors.toSignal`]) {
+      expect(within(panel()).getByRole('button', { name: en(name) })).toBeTruthy();
+    }
+  });
+
+  it('moves to the calibration and the location cards from the shortcuts', async () => {
+    await open(harness());
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    fireEvent.click(within(panel()).getByRole('button', { name: en(`${P}actions.calibrate`) }));
+    fireEvent.click(within(panel()).getByRole('button', { name: en(`${P}actions.location`) }));
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(document.activeElement?.className).toBe('phone-anchor');
+  });
+
+  it('keeps the target on the dials and says the sensors are unsupported, in a standard state, when the browser has none', async () => {
+    await open(harness({ orientation: null }));
+    const dial = screen.getByRole('img', { name: /Heading dial/u });
+    expect(dial.querySelector('[data-mark="target"]')?.getAttribute('data-angle')).toBe('247');
+    expect(text('phone-turn')).toBe(en(`${P}sensors.noHeading`));
+    expect(text('phone-sensor-status')).toBe(en(`${P}sensors.statusUnsupported`));
+    expect(within(panel()).getAllByText('Unsupported').length).toBeGreaterThan(0);
+  });
+
+  it('shows no target and a standard state when the station has no position', async () => {
+    const error = new ApiClientError({ kind: 'api', status: 409, code: 'pointing.station_not_registered', errorClass: 'conflict', message: 'x', requestId: 'r' });
+    await open(harness({ config: NO_STATION, pointing: error }));
+    expect(screen.getByTestId('pointing-failure')).toBeTruthy();
+    expect(within(panel()).getByText(en(`${P}target.noStation`))).toBeTruthy();
+    expect(within(panel()).getAllByText('Stopped').length).toBeGreaterThan(0);
+    const dial = screen.getByRole('img', { name: /Heading dial/u });
+    expect(dial.querySelector('[data-mark="target"]')).toBeNull();
+    expect(text('phone-target-magnetic')).toBe(en(`${P}target.none`));
+    expect(text('phone-target-elevation')).toBe(en(`${P}target.none`));
+  });
+});
+
 describe('the phone width', () => {
   it('uses one column that never needs a horizontal scroll at 360 px', () => {
     expect(alignmentCss).toMatch(/\.phone-page \{[^}]*flex-direction: column[^}]*min-width: 0/u);

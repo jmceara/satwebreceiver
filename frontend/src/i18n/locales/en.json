@@ -4576,6 +4576,10 @@
       }
     },
     "phone": {
+      "actions": {
+        "calibrate": "Calibrate phone",
+        "location": "Check my location"
+      },
       "title": "Phone coarse alignment",
       "intro": "Point the antenna roughly at the satellite with a phone. Detect your location, choose the satellite, then rest the phone on the antenna: its compass and tilt sensors show where the antenna points now against where it must point. The fine adjustment is made by the signal, on the Signal tab.",
       "estimateNote": "Every angle on this page is calculated, an estimate: nothing here is a measurement of the real satellite. The sensor readings are an aid, not a measurement.",
@@ -4611,6 +4615,7 @@
         "elevation": "Elevation",
         "elevationNote": "Tilt above the horizon.",
         "none": "—",
+        "noStation": "No target yet: the station has no usable position or the satellite is not chosen. The compass and the gauge show nothing to point at.",
         "declinationUsed": "Estimate, declination {value}° ({source}).",
         "declinationBrowser": "Estimate, declination {value}° typed in this browser.",
         "declinationMissing": "No declination is known, so there is no magnetic azimuth. Enter it in the calibration below.",
@@ -4646,6 +4651,7 @@
         "accuracyNone": "This platform does not report the compass accuracy.",
         "headingTitle": "Heading",
         "tiltTitle": "Tilt",
+        "tiltNow": "Current tilt",
         "needDeclination": "Enter the magnetic declination in the calibration to get a magnetic target.",
         "noHeading": "No heading yet.",
         "noTilt": "No tilt yet.",

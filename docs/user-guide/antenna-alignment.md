@@ -137,9 +137,14 @@ Everything on it works over **HTTPS**: browsers give the location and the sensor
    comes from. Without a declination in the configuration there is no magnetic azimuth: type one in the calibration (kept in this browser only).
 3. **Orbital data.** The age of the orbital elements the angles use, with a warning when they are old. A satellite with no elements is aimed at the nominal longitude of its profile, and the page says so.
    *Update orbital data* fetches fresh elements, **only when you enabled the network on the Orbit tab**; otherwise it says so and *Upload a file* opens the Orbit tab.
-4. **Sensors.** Press *Start sensors* (some phones ask for permission then). The dial turns so the **heading of the antenna** is at the top, the target is a mark with a tolerance band, and a
+4. **Sensors.** The screen follows the approved mockup, from the top: the satellite, the **compass**, the **target azimuth** in large figures, the **elevation gauge**, and the **target elevation** beside the
+   **current tilt**. Press *Start sensors* (some phones ask for permission then; the state of the sensors is written beside a standard state badge). The compass has two needles: the fixed white pointer at the top is where the
+   phone points now (the dial turns so the heading is always there), and the green needle on the dial is the target azimuth, with its tolerance band and an arc from the heading to the target; the gauge has the thick needle of
+   the tilt and the dashed line of the target elevation. A
    plain instruction says *Turn right 12°*, *Turn left* or *ON TARGET*; the tilt gauge says *Raise* or *Lower* the same way. The tolerance is half the beamwidth estimate of your dish; without a dish
    diameter it is ±3°, and the page says so. A phone that gives no heading (a relative sensor) shows the tilt only and says why; a browser with no sensor shows the target angles only.
+   *Calibrate phone* and *Check my location* move to the calibration and the location cards below; *Go to signal* opens the Signal tab. Without a usable station position there is no target: the page says so in a
+   *Stopped* state and the dials show nothing to point at; a browser with no sensor shows the target and the state *Unsupported*.
 5. **Calibration** (kept in this browser, never sent to the server; *Reset the calibration* clears it):
    - *Compass:* draw a figure 8 in the air. The phone's own accuracy is shown when the platform reports it (iOS does, Android does not: then the page says it gives none).
    - *Declination:* check it matches your place and date; the program has no magnetic model.

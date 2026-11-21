@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import { useRequest } from '../../api/useRequest';
@@ -169,6 +169,14 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
   const open = (tab: PointingTab | 'signal') => () => {
     onOpenTab?.(tab);
   };
+  // The shortcuts of the screen move to the card that does the work, which keeps the focus.
+  const locationRef = useRef<HTMLDivElement>(null);
+  const calibrationRef = useRef<HTMLDivElement>(null);
+  const moveTo = (node: HTMLDivElement | null) => {
+    if (node === null) return;
+    node.scrollIntoView({ block: 'start' });
+    node.focus({ preventScroll: true });
+  };
 
   return (
     <div className="phone-page">
@@ -177,27 +185,6 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
         <CardBody>
           <p>{t('antennaAlignment.phone.intro')}</p>
           <p className="field-note">{t('antennaAlignment.phone.estimateNote')}</p>
-          <p className="field-note" data-testid="phone-wake">
-            {t(wake === 'on' ? 'antennaAlignment.phone.wakeOn' : 'antennaAlignment.phone.wakeOff')}
-          </p>
-        </CardBody>
-      </Card>
-
-      <PhoneLocation
-        api={api}
-        section={section}
-        revision={revision}
-        position={features.position}
-        onSaved={() => {
-          reloadConfig();
-          reloadPointing();
-        }}
-        onOpenStation={open('station')}
-      />
-
-      <Card>
-        <CardHeader title={t('antennaAlignment.phone.target.title')} />
-        <CardBody>
           <Field label={t('antennaAlignment.pointing.satelliteLabel')} help={t('antennaAlignment.pointing.satelliteHelp')}>
             {(control) => (
               <Select
@@ -219,99 +206,107 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
           </Field>
           {request.status === 'error' && <PointingFailure error={request.error} onOpenTab={onOpenTab} />}
           {request.status === 'loading' && data === null && <LoadingIndicator />}
-          {data !== null && (
-            <div data-testid="phone-target">
-              {data.visibility.state !== 'visible' && (
-                <p>
-                  <StateBadge
-                    state="Warning"
-                    reason={t(data.visibility.state === 'belowHorizon' ? 'antennaAlignment.pointing.warnings.belowHorizon' : 'antennaAlignment.pointing.warnings.belowMask', {
-                      mask: formatNumber(data.visibility.maskDeg, { maximumFractionDigits: 1 }),
-                    })}
-                  />
-                </p>
-              )}
-              {data.visibility.lowElevationWarning && (
-                <p>
-                  <StateBadge
-                    state="Warning"
-                    reason={t('antennaAlignment.pointing.warnings.lowElevation', {
-                      threshold: formatNumber(data.visibility.lowElevationThresholdDeg, { maximumFractionDigits: 1 }),
-                    })}
-                  />
-                </p>
-              )}
-              <div className="phone-readouts">
-                <div className="phone-readout">
-                  <span className="phone-readout-label">{t('antennaAlignment.phone.target.azimuthMagnetic')}</span>
-                  <span className="phone-readout-value" data-testid="phone-target-magnetic">
-                    {magneticTarget === null ? t('antennaAlignment.phone.target.none') : t('antennaAlignment.pointing.units.degrees', { value: one(magneticTarget) })}
-                  </span>
-                  <span className="phone-readout-note">
-                    {magneticFrom === 'server' && serverDeclination !== null
-                      ? t('antennaAlignment.phone.target.declinationUsed', { value: one(serverDeclination.deg), source: serverDeclination.source === 'operator input' ? t('antennaAlignment.pointing.declination.operatorInput') : serverDeclination.source })
-                      : magneticFrom === 'browser' && calibration.declinationDeg !== null
-                        ? t('antennaAlignment.phone.target.declinationBrowser', { value: one(calibration.declinationDeg) })
-                        : t('antennaAlignment.phone.target.declinationMissing')}
-                  </span>
-                </div>
-                <div className="phone-readout">
-                  <span className="phone-readout-label">{t('antennaAlignment.phone.target.azimuthTrue')}</span>
-                  <span className="phone-readout-value" data-testid="phone-target-true">
-                    {trueAzimuth === null ? t('antennaAlignment.pointing.azimuth.undefined') : t('antennaAlignment.pointing.units.degrees', { value: one(trueAzimuth) })}
-                  </span>
-                </div>
-                <div className="phone-readout">
-                  <span className="phone-readout-label">{t('antennaAlignment.phone.target.elevation')}</span>
-                  <span className="phone-readout-value" data-testid="phone-target-elevation">
-                    {elevationTarget === null ? t('antennaAlignment.phone.target.none') : t('antennaAlignment.pointing.units.degrees', { value: one(elevationTarget) })}
-                  </span>
-                  <span className="phone-readout-note">{t('antennaAlignment.phone.target.elevationNote')}</span>
-                </div>
-              </div>
-              <p className="field-note" data-testid="phone-tolerance">
-                {tolerance !== null && tolerance.ok
-                  ? t('antennaAlignment.phone.target.toleranceEstimate', { half: one(tolerance.halfDeg), beamwidth: one(tolerance.beamwidthDeg) })
-                  : t('antennaAlignment.phone.target.toleranceFallback', { value: whole(FALLBACK_TOLERANCE_DEG) })}
-              </p>
-              <p className="field-note">{t('antennaAlignment.phone.target.estimates')}</p>
-            </div>
+          {data !== null && data.visibility.state !== 'visible' && (
+            <p>
+              <StateBadge
+                state="Warning"
+                reason={t(data.visibility.state === 'belowHorizon' ? 'antennaAlignment.pointing.warnings.belowHorizon' : 'antennaAlignment.pointing.warnings.belowMask', {
+                  mask: formatNumber(data.visibility.maskDeg, { maximumFractionDigits: 1 }),
+                })}
+              />
+            </p>
           )}
-        </CardBody>
-      </Card>
+          {data !== null && data.visibility.lowElevationWarning && (
+            <p>
+              <StateBadge
+                state="Warning"
+                reason={t('antennaAlignment.pointing.warnings.lowElevation', {
+                  threshold: formatNumber(data.visibility.lowElevationThresholdDeg, { maximumFractionDigits: 1 }),
+                })}
+              />
+            </p>
+          )}
+          {data === null && request.status !== 'loading' && (
+            <p>
+              <StateBadge state="Stopped" /> {t('antennaAlignment.phone.target.noStation')}
+            </p>
+          )}
 
-      <PhoneOrbit
-        api={api}
-        pointing={data}
-        fetch={overview.fetch}
-        onRefreshed={() => {
-          reloadOverview();
-          reloadPointing();
-        }}
-        onOpenOrbit={open('orbit')}
-      />
+          <div data-testid="phone-target">
+            <section aria-labelledby="phone-dial-title" className="phone-dial">
+              <h3 id="phone-dial-title" className="phone-subheading">
+                {t('antennaAlignment.phone.sensors.headingTitle')}
+              </h3>
+              <HeadingDial headingDeg={heading} targetDeg={magneticTarget} toleranceDeg={toleranceDeg} />
+              <p className="phone-instruction" role="status" data-testid="phone-turn">
+                {turn === null
+                  ? magneticTarget === null && heading !== null
+                    ? t('antennaAlignment.phone.sensors.needDeclination')
+                    : t('antennaAlignment.phone.sensors.noHeading')
+                  : turn.state === 'on'
+                    ? t('antennaAlignment.phone.sensors.turnOn')
+                    : t(turn.state === 'right' ? 'antennaAlignment.phone.sensors.turnRight' : 'antennaAlignment.phone.sensors.turnLeft', { value: whole(Math.abs(turn.deltaDeg)) })}
+              </p>
+            </section>
 
-      <Card>
-        <CardHeader title={t('antennaAlignment.phone.sensors.title')} />
-        <CardBody>
-          <SensorStatusView status={sensors.status} needsPermission={features.orientation?.needsPermission ?? false} />
-          <div className="form-actions">
-            {sensors.status === 'live' || sensors.status === 'waiting' || sensors.status === 'noData' ? (
-              <Button variant="secondary" onClick={sensors.stop}>
-                {t('antennaAlignment.phone.sensors.stop')}
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                disabled={sensors.status === 'insecure' || sensors.status === 'unsupported' || sensors.status === 'requesting'}
-                onClick={() => {
-                  void sensors.start();
-                }}
-              >
-                {t('antennaAlignment.phone.sensors.start')}
-              </Button>
-            )}
+            <div className="phone-readout phone-readout-main">
+              <span className="phone-readout-label">{t('antennaAlignment.phone.target.azimuthMagnetic')}</span>
+              <span className="phone-readout-value phone-readout-big" data-testid="phone-target-magnetic">
+                {magneticTarget === null ? t('antennaAlignment.phone.target.none') : t('antennaAlignment.pointing.units.degrees', { value: one(magneticTarget) })}
+              </span>
+              <span className="phone-readout-note">
+                {magneticFrom === 'server' && serverDeclination !== null
+                  ? t('antennaAlignment.phone.target.declinationUsed', { value: one(serverDeclination.deg), source: serverDeclination.source === 'operator input' ? t('antennaAlignment.pointing.declination.operatorInput') : serverDeclination.source })
+                  : magneticFrom === 'browser' && calibration.declinationDeg !== null
+                    ? t('antennaAlignment.phone.target.declinationBrowser', { value: one(calibration.declinationDeg) })
+                    : t('antennaAlignment.phone.target.declinationMissing')}
+              </span>
+              <span className="phone-readout-note">
+                {t('antennaAlignment.phone.target.azimuthTrue')}:{' '}
+                <span data-testid="phone-target-true">
+                  {trueAzimuth === null ? t('antennaAlignment.pointing.azimuth.undefined') : t('antennaAlignment.pointing.units.degrees', { value: one(trueAzimuth) })}
+                </span>
+              </span>
+            </div>
+
+            <section aria-labelledby="phone-tilt-title" className="phone-dial">
+              <h3 id="phone-tilt-title" className="phone-subheading">
+                {t('antennaAlignment.phone.sensors.tiltTitle')}
+              </h3>
+              <TiltGauge tiltDeg={tilt} targetDeg={elevationTarget} toleranceDeg={toleranceDeg} />
+            </section>
+
+            <div className="phone-readouts phone-readouts-pair">
+              <div className="phone-readout">
+                <span className="phone-readout-label">{t('antennaAlignment.phone.target.elevation')}</span>
+                <span className="phone-readout-value" data-testid="phone-target-elevation">
+                  {elevationTarget === null ? t('antennaAlignment.phone.target.none') : t('antennaAlignment.pointing.units.degrees', { value: one(elevationTarget) })}
+                </span>
+                <span className="phone-readout-note">{t('antennaAlignment.phone.target.elevationNote')}</span>
+              </div>
+              <div className="phone-readout">
+                <span className="phone-readout-label">{t('antennaAlignment.phone.sensors.tiltNow')}</span>
+                <span className="phone-readout-value" data-testid="phone-tilt">
+                  {tilt === null ? t('antennaAlignment.phone.target.none') : t('antennaAlignment.pointing.units.degrees', { value: one(tilt) })}
+                </span>
+                <span className="phone-instruction phone-instruction-left" role="status" data-testid="phone-lift">
+                  {lift === null
+                    ? t('antennaAlignment.phone.sensors.noTilt')
+                    : lift.state === 'on'
+                      ? t('antennaAlignment.phone.sensors.liftOn')
+                      : t(lift.state === 'raise' ? 'antennaAlignment.phone.sensors.liftRaise' : 'antennaAlignment.phone.sensors.liftLower', { value: whole(Math.abs(lift.deltaDeg)) })}
+                </span>
+              </div>
+            </div>
+            <p className="field-note" data-testid="phone-tolerance">
+              {tolerance !== null && tolerance.ok
+                ? t('antennaAlignment.phone.target.toleranceEstimate', { half: one(tolerance.halfDeg), beamwidth: one(tolerance.beamwidthDeg) })
+                : t('antennaAlignment.phone.target.toleranceFallback', { value: whole(FALLBACK_TOLERANCE_DEG) })}
+            </p>
+            <p className="field-note">{t('antennaAlignment.phone.target.estimates')}</p>
           </div>
+
+          <SensorStatusView status={sensors.status} needsPermission={features.orientation?.needsPermission ?? false} />
           {reading !== null && !reading.absolute && (
             <Alert tone="attention">
               <span data-testid="phone-relative">{t('antennaAlignment.phone.sensors.relative')}</span>
@@ -328,56 +323,77 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
                   })}
             </p>
           )}
-
-          <div className="phone-dials">
-            <section aria-labelledby="phone-dial-title" className="phone-dial">
-              <h3 id="phone-dial-title" className="phone-subheading">
-                {t('antennaAlignment.phone.sensors.headingTitle')}
-              </h3>
-              <HeadingDial headingDeg={heading} targetDeg={magneticTarget} toleranceDeg={toleranceDeg} />
-              <p className="phone-instruction" role="status" data-testid="phone-turn">
-                {turn === null
-                  ? magneticTarget === null && heading !== null
-                    ? t('antennaAlignment.phone.sensors.needDeclination')
-                    : t('antennaAlignment.phone.sensors.noHeading')
-                  : turn.state === 'on'
-                    ? t('antennaAlignment.phone.sensors.turnOn')
-                    : t(turn.state === 'right' ? 'antennaAlignment.phone.sensors.turnRight' : 'antennaAlignment.phone.sensors.turnLeft', { value: whole(Math.abs(turn.deltaDeg)) })}
-              </p>
-            </section>
-            <section aria-labelledby="phone-tilt-title" className="phone-dial">
-              <h3 id="phone-tilt-title" className="phone-subheading">
-                {t('antennaAlignment.phone.sensors.tiltTitle')}
-              </h3>
-              <TiltGauge tiltDeg={tilt} targetDeg={elevationTarget} toleranceDeg={toleranceDeg} />
-              <p className="phone-readout-value" data-testid="phone-tilt">
-                {tilt === null ? t('antennaAlignment.phone.target.none') : t('antennaAlignment.pointing.units.degrees', { value: one(tilt) })}
-              </p>
-              <p className="phone-instruction" role="status" data-testid="phone-lift">
-                {lift === null
-                  ? t('antennaAlignment.phone.sensors.noTilt')
-                  : lift.state === 'on'
-                    ? t('antennaAlignment.phone.sensors.liftOn')
-                    : t(lift.state === 'raise' ? 'antennaAlignment.phone.sensors.liftRaise' : 'antennaAlignment.phone.sensors.liftLower', { value: whole(Math.abs(lift.deltaDeg)) })}
-              </p>
-            </section>
-          </div>
-          <div className="form-actions">
+          <div className="form-actions phone-actions">
+            {sensors.status === 'live' || sensors.status === 'waiting' || sensors.status === 'noData' ? (
+              <Button variant="secondary" onClick={sensors.stop}>
+                {t('antennaAlignment.phone.sensors.stop')}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                disabled={sensors.status === 'insecure' || sensors.status === 'unsupported' || sensors.status === 'requesting'}
+                onClick={() => {
+                  void sensors.start();
+                }}
+              >
+                {t('antennaAlignment.phone.sensors.start')}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => {
+                moveTo(calibrationRef.current);
+              }}>
+              {t('antennaAlignment.phone.actions.calibrate')}
+            </Button>
+            <Button variant="secondary" onClick={() => {
+                moveTo(locationRef.current);
+              }}>
+              {t('antennaAlignment.phone.actions.location')}
+            </Button>
             <Button variant="primary" onClick={open('signal')}>
               {t('antennaAlignment.phone.sensors.toSignal')}
             </Button>
           </div>
+          <p className="field-note" data-testid="phone-wake">
+            {t(wake === 'on' ? 'antennaAlignment.phone.wakeOn' : 'antennaAlignment.phone.wakeOff')}
+          </p>
         </CardBody>
       </Card>
 
-      <PhoneCalibrationCard
-        calibration={calibration}
-        onChange={update}
-        onReset={reset}
-        status={sensors.status}
-        reading={sensors.reading}
-        serverDeclination={serverDeclination}
+      <div ref={locationRef} tabIndex={-1} className="phone-anchor">
+        <PhoneLocation
+          api={api}
+          section={section}
+          revision={revision}
+          position={features.position}
+          onSaved={() => {
+            reloadConfig();
+            reloadPointing();
+          }}
+          onOpenStation={open('station')}
+        />
+      </div>
+
+      <PhoneOrbit
+        api={api}
+        pointing={data}
+        fetch={overview.fetch}
+        onRefreshed={() => {
+          reloadOverview();
+          reloadPointing();
+        }}
+        onOpenOrbit={open('orbit')}
       />
+
+      <div ref={calibrationRef} tabIndex={-1} className="phone-anchor">
+        <PhoneCalibrationCard
+          calibration={calibration}
+          onChange={update}
+          onReset={reset}
+          status={sensors.status}
+          reading={sensors.reading}
+          serverDeclination={serverDeclination}
+        />
+      </div>
 
       <Card>
         <CardHeader title={t('antennaAlignment.phone.limits.title')} />
@@ -390,6 +406,18 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
     </div>
   );
 }
+
+/** The standard state of the sensors (docs/frontend/navigation.md#standard-states), shown beside the words. */
+const SENSOR_STATES: Readonly<Record<SensorStatus, 'Running' | 'Stopped' | 'Initializing' | 'Unsupported'>> = {
+  insecure: 'Unsupported',
+  unsupported: 'Unsupported',
+  idle: 'Stopped',
+  requesting: 'Initializing',
+  denied: 'Stopped',
+  waiting: 'Initializing',
+  live: 'Running',
+  noData: 'Stopped',
+};
 
 /** What the sensors are doing, in words, with the reason when they are not running. */
 function SensorStatusView({ status, needsPermission }: { readonly status: SensorStatus; readonly needsPermission: boolean }) {
@@ -405,13 +433,14 @@ function SensorStatusView({ status, needsPermission }: { readonly status: Sensor
     noData: 'antennaAlignment.phone.sensors.statusNoData',
   };
   const blocking = status === 'insecure' || status === 'unsupported' || status === 'denied' || status === 'noData';
+  const badge = <StateBadge state={SENSOR_STATES[status]} />;
   return blocking ? (
     <Alert tone="attention" title={t('antennaAlignment.phone.sensors.unavailableTitle')}>
-      <span data-testid="phone-sensor-status">{t(keys[status])}</span>
+      {badge} <span data-testid="phone-sensor-status">{t(keys[status])}</span>
     </Alert>
   ) : (
-    <p role="status" data-testid="phone-sensor-status">
-      {t(keys[status])}
+    <p role="status">
+      {badge} <span data-testid="phone-sensor-status">{t(keys[status])}</span>
     </p>
   );
 }

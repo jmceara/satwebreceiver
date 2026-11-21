@@ -4576,6 +4576,10 @@
       }
     },
     "phone": {
+      "actions": {
+        "calibrate": "Calibrar celular",
+        "location": "Conferir minha posição"
+      },
       "title": "Apontamento grosso com o celular",
       "intro": "Aponte a antena aproximadamente para o satélite com um celular. Detecte sua localização, escolha o satélite e apoie o celular na antena: os sensores de bússola e inclinação mostram para onde a antena aponta agora em relação ao alvo. O ajuste fino é feito pelo sinal, na aba Sinal.",
       "estimateNote": "Todos os ângulos desta página são calculados, estimativas: nada aqui é uma medição do satélite real. As leituras dos sensores são um auxílio, não uma medição.",
@@ -4611,6 +4615,7 @@
         "elevation": "Elevação",
         "elevationNote": "Inclinação acima do horizonte.",
         "none": "—",
+        "noStation": "Ainda não há alvo: a estação não tem uma posição utilizável ou o satélite não foi escolhido. A bússola e o medidor não mostram para onde apontar.",
         "declinationUsed": "Estimativa, declinação {value}° ({source}).",
         "declinationBrowser": "Estimativa, declinação {value}° digitada neste navegador.",
         "declinationMissing": "Nenhuma declinação é conhecida, então não há azimute magnético. Informe-a na calibração abaixo.",
@@ -4646,6 +4651,7 @@
         "accuracyNone": "Esta plataforma não informa a precisão da bússola.",
         "headingTitle": "Rumo",
         "tiltTitle": "Inclinação",
+        "tiltNow": "Inclinação atual",
         "needDeclination": "Informe a declinação magnética na calibração para obter um alvo magnético.",
         "noHeading": "Ainda sem rumo.",
         "noTilt": "Ainda sem inclinação.",
