@@ -25,7 +25,8 @@ this crate calls.
 
 `Available` since task 116 (authentication); task 117 adds authorization (`permission.rs`), task 118 the session life cycle
 (`session.rs`, below); task 173 adds the first-access flow (`setup.rs`), the password reset and the change-required
-flag, and the administration resources and screens over this contract. Not yet: sign-in throttling (task 121).
+flag, and the administration resources and screens over this contract. Sign-in throttling (task 121) lives in `swr-api` (`src/rate_limit/throttle.rs`), around the calls to
+`Authenticator::sign_in` and `change_password`: a refused attempt never reaches this crate, so no hash is computed.
 
 ## Contract
 

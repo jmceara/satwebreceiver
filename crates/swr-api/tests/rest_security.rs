@@ -71,7 +71,9 @@ fn app() -> Router {
         Arc::new(Files),
         AccessPolicy::loopback(),
         swr_core::EventBus::new(),
-    ))
+    )
+    // Every route in quick succession: the rate limiter (task 121) is tested in `rate_limit.rs`.
+    .with_rate_limits(swr_api::RateLimits::disabled()))
 }
 
 struct Reply {

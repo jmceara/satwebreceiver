@@ -556,6 +556,21 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = lookup(document, "security.wsMaxConnectionsPerAddress") {
         security.ws_max_connections_per_address = value.as_u64()?;
     }
+    if let Some(value) = lookup(document, "security.rateLimitEnabled") {
+        security.rate_limit_enabled = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "security.rateLimitReadPerMinute") {
+        security.rate_limit_read_per_minute = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "security.rateLimitWritePerMinute") {
+        security.rate_limit_write_per_minute = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "security.rateLimitHeavyPerMinute") {
+        security.rate_limit_heavy_per_minute = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "security.rateLimitBurstSeconds") {
+        security.rate_limit_burst_seconds = value.as_u64()?;
+    }
     let mut antenna = Antenna::default();
     if let Some(value) = lookup(document, "antenna.station") {
         antenna.station = crate::schema::station_from_value(value)?;

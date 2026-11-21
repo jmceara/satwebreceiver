@@ -106,6 +106,11 @@ export const FIELD_MODES: {
     wsMaxConnections: 'advanced',
     wsMaxConnectionsPerUser: 'advanced',
     wsMaxConnectionsPerAddress: 'advanced',
+    rateLimitEnabled: 'advanced',
+    rateLimitReadPerMinute: 'advanced',
+    rateLimitWritePerMinute: 'advanced',
+    rateLimitHeavyPerMinute: 'advanced',
+    rateLimitBurstSeconds: 'advanced',
   },
   // The simple setup (`reception`) replaces the device and the pipeline editors in the Simple mode.
   sdr: {

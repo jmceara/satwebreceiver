@@ -33,6 +33,8 @@ export interface ApiClientErrorInit {
   errorClass?: string | null;
   requestId?: string | null;
   fields?: readonly FieldProblem[];
+  /** Seconds the server asked to wait (`Retry-After`), when it sent them. */
+  retryAfterSeconds?: number | null;
   cause?: unknown;
 }
 
@@ -47,6 +49,8 @@ export class ApiClientError extends Error {
   /** Identifier to look up in the log, when the backend sent one. */
   readonly requestId: string | null;
   readonly fields: readonly FieldProblem[];
+  /** Seconds the server asked to wait before trying again (`Retry-After`), or `null`. */
+  readonly retryAfterSeconds: number | null;
 
   constructor(init: ApiClientErrorInit) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause });
@@ -57,6 +61,7 @@ export class ApiClientError extends Error {
     this.errorClass = init.errorClass ?? null;
     this.requestId = init.requestId ?? null;
     this.fields = init.fields ?? [];
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null;
   }
 }
 

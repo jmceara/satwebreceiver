@@ -14,5 +14,6 @@
 .playback-table th[scope="row"] .badge { margin-left: var(--space-2); }
 .playback-table td .badge + .badge { margin-left: var(--space-2); }
 .setup-banner { margin-bottom: var(--space-4); }
+.rate-limit-notice { margin-bottom: var(--space-4); }
 .account-link { color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
 .account-link:hover { background: var(--surface-2); }

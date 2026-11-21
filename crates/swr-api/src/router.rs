@@ -24,6 +24,7 @@ use crate::compose;
 use crate::composite;
 use crate::enhance;
 use crate::processing;
+use crate::rate_limit::{Gate, RateClass, limit_client, limit_user};
 use crate::error::ApiError;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::{image_tables, image_tables2d};
@@ -83,15 +84,21 @@ pub fn api_routes() -> Routes {
         )
         .get(auth::AUTH_SESSION_PATH, Access::Public(auth::SESSION_PUBLIC), auth::session)
         .post(auth::AUTH_SIGN_IN_PATH, Access::Public(auth::SIGN_IN_PUBLIC), auth::sign_in)
+        .class(RateClass::Auth)
         .post(auth::AUTH_SIGN_OUT_PATH, Access::Public(auth::SIGN_OUT_PUBLIC), auth::sign_out)
+        .class(RateClass::Auth)
         .post(auth::AUTH_SETUP_PATH, Access::Public(auth::SETUP_PUBLIC), auth::setup)
+        .class(RateClass::Auth)
         .put(auth::AUTH_PASSWORD_PATH, Access::Authenticated, auth::change_password)
+        .class(RateClass::Auth)
         .post(auth::AUTH_SIGN_OUT_EVERYWHERE_PATH, Access::Authenticated, auth::sign_out_everywhere)
+        .class(RateClass::Auth)
         .get(users::USERS_PATH, P::AdministrationView, users::list)
         .post(users::USERS_PATH, P::UsersManage, users::create)
         .put(users::USER_ROLE_PATH, P::UsersManage, users::set_role)
         .put(users::USER_ENABLED_PATH, P::UsersManage, users::set_enabled)
         .put(users::USER_PASSWORD_PATH, P::UsersManage, users::reset_password)
+        .class(RateClass::Auth)
         .delete(users::USER_PATH, P::UsersManage, users::remove)
         .delete(users::USER_SESSIONS_REVOKE_PATH, P::UsersManage, users::revoke_user_sessions)
         .get(users::SESSIONS_PATH, P::AdministrationView, users::list_sessions)
@@ -103,7 +110,9 @@ pub fn api_routes() -> Routes {
         .get(storage::STORAGE_STATUS_PATH, P::MonitorView, storage::status)
         .get(logs::LOGS_PATH, P::LogsView, logs::list)
         .get(logs::LOGS_EXPORT_PATH, P::LogsView, logs::export)
+        .class(RateClass::Heavy)
         .get(logs::LOGS_BUNDLE_PATH, P::LogsView, logs::bundle)
+        .class(RateClass::Heavy)
         .post(logs::LOGS_FRONTEND_PATH, Access::Authenticated, logs::frontend)
         .get(config::CONFIG_PATH, P::ConfigView, config::get_config)
         .get(config::CONFIG_SCHEMA_PATH, P::ConfigView, config::get_schema)
@@ -166,9 +175,11 @@ pub fn api_routes() -> Routes {
         .put(retention::RETENTION_POLICY_PATH, P::StorageManage, retention::save)
         .delete(retention::RETENTION_POLICY_PATH, P::StorageManage, retention::remove)
         .get(retention::RETENTION_PREVIEW_PATH, P::ConfigView, retention::preview)
+        .class(RateClass::Heavy)
         .post(retention::RETENTION_ENABLE_PATH, P::StorageManage, retention::enable)
         .post(retention::RETENTION_DISABLE_PATH, P::StorageManage, retention::disable)
         .post(retention::RETENTION_RUN_PATH, P::RetentionRun, retention::run)
+        .class(RateClass::Heavy)
         .get(retention::RETENTION_RUNS_PATH, P::ConfigView, retention::runs)
         .get(
             retention::RETENTION_PRODUCT_TYPES_PATH,
@@ -177,6 +188,7 @@ pub fn api_routes() -> Routes {
         )
         .merge(image_routes())
         .get(ws::WS_PATH, Access::Authenticated, ws::upgrade)
+        .class(RateClass::WebSocket)
 }
 
 /// The image, product and animation endpoints.
@@ -186,7 +198,9 @@ fn image_routes() -> Routes {
     use enhanced_products as ep;
     Routes::new()
         .post(animations::ANIMATION_EXPORTS_PATH, P::ImagesExport, animations::create)
+        .class(RateClass::Heavy)
         .post(compositions::ANIMATION_COMPOSITIONS_PATH, P::ImagesExport, compositions::create)
+        .class(RateClass::Heavy)
         .get(animations::ANIMATION_EXPORT_PATH, P::ImagesExport, animations::status)
         .delete(animations::ANIMATION_EXPORT_PATH, P::ImagesExport, animations::cancel)
         .get(animations::ANIMATION_CAPABILITIES_PATH, P::ImagesView, animations::capabilities)
@@ -198,6 +212,7 @@ fn image_routes() -> Routes {
         .post(ep::ENHANCED_PRODUCTS_PREVIEW_PATH, P::ImagesProcess, ep::preview)
         .get(ep::ENHANCED_PRODUCTS_BACKFILL_PATH, P::ImagesView, ep::backfill_count)
         .post(ep::ENHANCED_PRODUCTS_BACKFILL_PATH, P::ImagesProcess, ep::start_backfill)
+        .class(RateClass::Heavy)
         .delete(ep::ENHANCED_PRODUCTS_BACKFILL_CANCEL_PATH, P::ImagesProcess, ep::cancel_backfill)
         .get(catalog::CATALOG_PATH, P::ImagesView, catalog::list)
         .get(products::PRODUCTS_PATH, P::ImagesView, products::list)
@@ -207,6 +222,7 @@ fn image_routes() -> Routes {
         .get(products::PRODUCTS_FACETS_PATH, P::ImagesView, products::facets)
         .get(products::PRODUCTS_REINDEX_PATH, P::ImagesView, products::reindex_progress)
         .post(products::PRODUCTS_REINDEX_PATH, P::StorageManage, products::reindex_start)
+        .class(RateClass::Heavy)
         .post(products::PRODUCTS_REINDEX_CANCEL_PATH, P::StorageManage, products::reindex_cancel)
         .get(products::PRODUCT_PATH, P::ImagesView, products::detail)
         .get(products::PRODUCT_NEIGHBORS_PATH, P::ImagesView, products::neighbors)
@@ -246,7 +262,9 @@ fn image_routes() -> Routes {
         .get(overlay::PRODUCT_OVERLAY_PATH, P::ImagesView, overlay::overlay)
         .get(export::PRODUCT_EXPORTS_PATH, P::ImagesExport, export::list)
         .get(export::PRODUCT_DOWNLOAD_PATH, P::ImagesExport, export::download_original)
+        .class(RateClass::Heavy)
         .get(export::PRODUCT_VERSION_DOWNLOAD_PATH, P::ImagesExport, export::download_version)
+        .class(RateClass::Heavy)
         .get(products::PRODUCT_HISTORY_PATH, P::ImagesView, products::history)
         .get(products::PRODUCT_IMAGE_PATH, P::ImagesView, products::content)
         .get(products::PRODUCT_THUMBNAIL_PATH, P::ImagesView, products::thumbnail)
@@ -259,14 +277,23 @@ fn image_routes() -> Routes {
 pub(crate) fn build(context: ApiContext, extra: Routes) -> Router {
     let max_body = context.limits().max_body_bytes;
     let (routes, table) = api_routes().merge(extra).into_parts();
+    let table = Arc::new(table);
     let enforcer = Enforcer {
         context: context.clone(),
-        table: Arc::new(table),
+        table: Arc::clone(&table),
     };
+    let gate = Gate {
+        context: context.clone(),
+        table,
+    };
+    // Outermost last: the envelope, the guard, the limiter by client address (task 121), the
+    // authorization, then the limiter by user.
     routes
         .fallback(fallback)
         .layer(DefaultBodyLimit::max(max_body))
+        .layer(from_fn_with_state(gate.clone(), limit_user))
         .layer(from_fn_with_state(enforcer, enforce))
+        .layer(from_fn_with_state(gate, limit_client))
         .layer(from_fn_with_state(context.clone(), guard))
         .layer(from_fn_with_state(context.clone(), envelope))
         .with_state(context)

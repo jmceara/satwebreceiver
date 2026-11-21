@@ -157,6 +157,37 @@ describe('the sign-in screen', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again in a moment.');
   });
 
+  it('counts down the wait the server asks for after too many failures, with the button off', async () => {
+    const user = userEvent.setup();
+    const throttled = new ApiClientError({
+      kind: 'api',
+      code: 'api.sign_in_throttled',
+      message: 'Refused.',
+      status: 429,
+      errorClass: 'resource_limit_exceeded',
+      requestId: 'req-8',
+      retryAfterSeconds: 2,
+    });
+    const client = fakeClient(() => Promise.reject(throttled));
+    await renderSignIn(client);
+    await user.type(userNameInput(), 'ana');
+    await user.type(passwordInput(), 'some password{Enter}');
+    const timer = await screen.findByRole('timer');
+    expect(timer).toHaveTextContent('Too many failed attempts. You can try again in 2 seconds.');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    expect(passwordInput()).toHaveValue('');
+    // Enter does nothing while the wait lasts.
+    await user.type(passwordInput(), 'another password{Enter}');
+    expect(client.signIn).toHaveBeenCalledTimes(1);
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+      },
+      { timeout: 4000 },
+    );
+    expect(screen.queryByRole('timer')).toBeNull();
+  });
+
   it('puts the problems the server finds on their fields', async () => {
     const user = userEvent.setup();
     const client = fakeClient(() =>

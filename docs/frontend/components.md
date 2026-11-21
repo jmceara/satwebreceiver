@@ -182,6 +182,7 @@ Task 026. Three channels, one per kind of message:
 |---|---|
 | The result of an operator action (saved, deleted, failed) | Toast: `useToast().notify({ role, message })` |
 | A persistent condition of the screen | Inline `Alert` |
+| Requests refused by the rate limit of the server (task 121) | `RateLimitNotice` in the layout: one `Alert` with the seconds left, extended by further refusals, gone when the wait ends |
 | An operational event of the station | The Logs module, never a toast |
 
 - Toasts stack in the bottom-right corner (`MAX_VISIBLE_TOASTS` = 4; a new one pushes the oldest out)

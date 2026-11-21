@@ -140,6 +140,19 @@ function Section({ title, children }: { readonly title: string; readonly childre
   );
 }
 
+/** The counters of the request rate limiter (task 121), in display order, with their label keys. */
+const RATE_LIMIT_LABELS = {
+  'api.rate_limited.read': 'read',
+  'api.rate_limited.write': 'write',
+  'api.rate_limited.heavy': 'heavy',
+  'api.rate_limited.auth': 'auth',
+  'api.rate_limited.websocket': 'websocket',
+  'api.rate_limited.static': 'static',
+  'api.sign_in_throttled': 'signInThrottled',
+  'api.rate_limit_evictions': 'evictions',
+} as const;
+const RATE_LIMIT_MEASUREMENTS = Object.keys(RATE_LIMIT_LABELS) as (keyof typeof RATE_LIMIT_LABELS)[];
+
 /** The current value of a measurement with the label above it, as a tile with the thresholds' tone. */
 function Tile({ label, measurement, stale, format }: { readonly label: string; readonly measurement: Measurement | undefined; readonly stale: boolean; readonly format?: (value: number) => string }) {
   const value = numeric(measurement);
@@ -214,6 +227,9 @@ export function SystemMonitorPage({ services = APPLICATION_SERVICES }: { readonl
   const all = monitor.snapshot.measurements;
   const bytes = (value: number) => formatBytes(value, formatNumber);
   const processing = all.filter((m) => /^(threads|reception|pipeline)\./.test(m.name));
+  const limited = RATE_LIMIT_MEASUREMENTS.map((name) => ({ name, measurement: measurement(name) })).filter(
+    (entry) => entry.measurement !== undefined,
+  );
   const level = monitor.snapshot.degradationLevel;
   const paused = history.status === 'ready' && history.paused;
   const categories = all.filter((m) => /^storage\.[a-z]+_bytes$/.test(m.name));
@@ -279,6 +295,16 @@ export function SystemMonitorPage({ services = APPLICATION_SERVICES }: { readonl
           </p>
           <p className="monitor-note">{t('systemMonitor.degradationHelp')}</p>
         </Section>
+        {limited.length > 0 && (
+          <Section title={t('systemMonitor.rateLimit.title')}>
+            <StatGrid>
+              {limited.map(({ name, measurement: m }) => (
+                <Tile key={name} label={t(`systemMonitor.rateLimit.${RATE_LIMIT_LABELS[name]}`)} measurement={m} stale={stale} />
+              ))}
+            </StatGrid>
+            <p className="monitor-note">{t('systemMonitor.rateLimit.help')}</p>
+          </Section>
+        )}
         <Section title={t('systemMonitor.processing')}>
           {processing.length === 0 ? (
             <div className="monitor-unavailable">

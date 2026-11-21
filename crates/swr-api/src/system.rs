@@ -20,6 +20,7 @@ use crate::access::AccessPolicy;
 use crate::assets::AssetSource;
 use crate::config::ConfigServices;
 use crate::limits::ApiLimits;
+use crate::rate_limit::{RateCounters, RateLimitSource, RateLimiter, RateLimits};
 use crate::response::json_response;
 use crate::sdr::SdrServices;
 use crate::ws::{ChannelRegistry, Hub};
@@ -153,6 +154,8 @@ struct Inner {
     assets: Arc<dyn AssetSource>,
     access: AccessPolicy,
     limits: ApiLimits,
+    rate: Arc<RateLimiter>,
+    rate_counters: Arc<RateCounters>,
     bus: EventBus<ChannelEvent>,
     registry: ChannelRegistry,
     hub: Hub,
@@ -201,6 +204,11 @@ impl ApiContext {
         let registry = ChannelRegistry::standard();
         let hub = Hub::new(bus.clone(), registry.clone(), limits.ws);
         let monitor = Monitor::new(MonitorSettings::from_profile(platform.profile()));
+        let rate_counters = Arc::new(RateCounters::default());
+        let rate = Arc::new(RateLimiter::new(
+            RateLimits::for_profile(platform.profile()),
+            Arc::clone(&rate_counters),
+        ));
         Self {
             inner: Arc::new(Inner {
                 build,
@@ -211,6 +219,8 @@ impl ApiContext {
                 assets,
                 access,
                 limits,
+                rate,
+                rate_counters,
                 bus,
                 registry,
                 hub,
@@ -246,6 +256,31 @@ impl ApiContext {
     #[must_use]
     pub fn with_monitor(self, monitor: Monitor) -> Self {
         self.rebuild(|inner| inner.monitor = monitor)
+    }
+
+    /// The counters of the rate limiter as a Monitoring source (task 121), for the composition
+    /// root to register. They survive [`Self::with_rate_limits`].
+    #[must_use]
+    pub fn rate_limit_source(&self) -> RateLimitSource {
+        RateLimitSource::new(Arc::clone(&self.inner.rate_counters))
+    }
+
+    /// The same context with these request rate limits (task 121); the counters carry on.
+    #[must_use]
+    pub fn with_rate_limits(self, limits: RateLimits) -> Self {
+        self.rebuild(|inner| {
+            inner.rate = Arc::new(RateLimiter::new(limits, Arc::clone(&inner.rate_counters)));
+        })
+    }
+
+    /// The request rate limiter and sign-in throttle.
+    #[must_use]
+    pub fn rate_limiter(&self) -> &RateLimiter {
+        &self.inner.rate
+    }
+
+    pub(crate) fn clock(&self) -> &Arc<dyn Clock> {
+        &self.inner.clock
     }
 
     /// The same context with another clock (tests).
@@ -293,7 +328,8 @@ impl ApiContext {
     #[must_use]
     pub fn with_security_limits(self, security: &swr_config::Security) -> Self {
         let limits = self.inner.limits.with_security(security);
-        self.with_limits(limits)
+        let rates = RateLimits::for_profile(self.inner.platform.profile()).with_security(security);
+        self.with_limits(limits).with_rate_limits(rates)
     }
 
     /// The same context offering these WebSocket channels.

@@ -10,6 +10,7 @@ import { ConnectionIndicator } from '../layout/ConnectionIndicator';
 import { useMenuCollapsed } from '../layout/menuState';
 import { usePageMeta } from '../layout/pageMeta';
 import { Rail } from '../layout/Rail';
+import { RateLimitNotice } from '../layout/RateLimitNotice';
 import { SetupBanner } from '../layout/SetupBanner';
 import { Shell } from '../layout/Shell';
 import { DRAWER_QUERY, useMediaQuery } from '../layout/useMediaQuery';
@@ -53,6 +54,7 @@ export function AppLayout() {
       menu={<Rail collapsed={collapsed} canCollapse={!drawer} onToggle={toggleCollapsed} />}
     >
       <SetupBanner />
+      <RateLimitNotice />
       <ErrorBoundary resetKey={pathname}>
         <Outlet />
       </ErrorBoundary>

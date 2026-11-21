@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { createApiClient } from './client';
+import { reportRateLimited } from './rateLimitEvents';
 import { reportSessionEnded } from './sessionEvents';
 import { createSocketClient } from './socket';
 
-export { API_PREFIX, DEFAULT_TIMEOUT_MS, NOT_AUTHENTICATED_CODE, createApiClient } from './client';
+export { API_PREFIX, DEFAULT_TIMEOUT_MS, NOT_AUTHENTICATED_CODE, RATE_LIMITED_CODE, createApiClient } from './client';
+export { onRateLimited, reportRateLimited } from './rateLimitEvents';
 export { onSessionEnded, reportSessionEnded } from './sessionEvents';
 export type { ApiClient, ApiClientOptions, HttpMethod, RequestOptions } from './client';
 export { ApiClientError, CLIENT_ERROR_CODES, isApiClientError } from './errors';
@@ -177,7 +179,10 @@ export type {
  * The client the interface uses: same origin as the page. A request refused for lack of a session
  * ends the session of the interface, which then shows the sign-in screen.
  */
-export const api = createApiClient({ onNotAuthenticated: reportSessionEnded });
+export const api = createApiClient({
+  onNotAuthenticated: reportSessionEnded,
+  onRateLimited: reportRateLimited,
+});
 
 /**
  * The WebSocket client the interface uses: one shared connection to the origin of the page. It

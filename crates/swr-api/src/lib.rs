@@ -41,6 +41,7 @@ mod magnetic;
 mod orbital;
 mod pointing;
 mod quality;
+mod rate_limit;
 mod receptions;
 mod recordings;
 mod redirect;
@@ -119,6 +120,17 @@ pub use quality::{
 pub use receptions::{
     RECEPTION_PATH, RECEPTION_PRODUCTS_PATH, RECEPTION_SETTING_CHANGES_PATH, RECEPTIONS_FACETS_PATH,
     RECEPTIONS_PATH,
+};
+pub use rate_limit::{
+    AUTH_PER_MINUTE, ClassLimit, DEFAULT_BURST_SECONDS, DEFAULT_HEAVY_PER_MINUTE,
+    DEFAULT_MAX_KEYS, DEFAULT_READ_PER_MINUTE, DEFAULT_WRITE_PER_MINUTE, LOG_LIMIT,
+    MEASUREMENTS as RATE_LIMIT_MEASUREMENTS, PI3_HEAVY_PER_MINUTE, PI3_MAX_KEYS,
+    PI3_READ_PER_MINUTE, PI3_WRITE_PER_MINUTE, RateClass, RateCounters, RateLimitSource,
+    RateLimiter, RateLimits, SHARDS, WEBSOCKET_PER_MINUTE,
+};
+pub use rate_limit::throttle::{
+    BASE_DELAY as SIGN_IN_BASE_DELAY, FORGET_AFTER as SIGN_IN_FORGET_AFTER,
+    FREE_FAILURES as SIGN_IN_FREE_FAILURES, MAX_DELAY as SIGN_IN_MAX_DELAY,
 };
 pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
 pub use response::{ApiFailure, RequestId};

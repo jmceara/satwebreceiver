@@ -27,6 +27,15 @@ type SignInField = 'userName' | 'password';
 /** The problem of each field, as a catalog key. */
 export type SignInProblems = Partial<Record<SignInField, TranslationKey>>;
 
+/** Codes of the answers that ask to wait before signing in again (task 121). */
+const WAIT_CODES: ReadonlySet<string> = new Set(['api.sign_in_throttled', 'api.rate_limited']);
+
+/** The seconds a sign-in failure asks to wait, or `null` when it asks for none. */
+export function signInWaitSeconds(error: unknown): number | null {
+  if (!isApiClientError(error) || !WAIT_CODES.has(error.code)) return null;
+  return Math.max(error.retryAfterSeconds ?? 1, 1);
+}
+
 /** Length in Unicode code points, as the server counts it. */
 const characters = (text: string) => Array.from(text).length;
 
@@ -60,9 +69,11 @@ function serverProblems(error: unknown): SignInProblems {
 /**
  * The sign-in screen (task 116), shown instead of the interface while authentication is active and
  * nobody is signed in. A failure shows one message that never says which value was wrong; the
- * password is cleared after it and is never shown or kept anywhere else.
+ * password is cleared after it and is never shown or kept anywhere else. After too many failures
+ * the server asks to wait (task 121): the screen counts the wait down and the button stays off
+ * until it is over.
  */
-export function SignInScreen() {
+export function SignInScreen({ now = Date.now }: { readonly now?: () => number } = {}) {
   const i18n = useI18n();
   const { t } = i18n;
   const { signIn, ended } = useSession();
@@ -71,6 +82,8 @@ export function SignInScreen() {
   const [problems, setProblems] = useState<SignInProblems>({});
   const [failure, setFailure] = useState<{ readonly error: unknown } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [waitUntil, setWaitUntil] = useState<number | null>(null);
+  const [, setTick] = useState(0);
   const userNameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
@@ -89,6 +102,20 @@ export function SignInScreen() {
     };
   }, []);
 
+  useEffect(() => {
+    if (waitUntil === null) return undefined;
+    const timer = setInterval(() => {
+      if (now() >= waitUntil) setWaitUntil(null);
+      else setTick((tick) => tick + 1);
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [waitUntil, now]);
+
+  const waitSeconds = waitUntil === null ? 0 : Math.max(0, Math.ceil((waitUntil - now()) / 1000));
+  const waiting = waitSeconds > 0;
+
   function focusFirst(found: SignInProblems) {
     if (found.userName !== undefined) userNameRef.current?.focus();
     else passwordRef.current?.focus();
@@ -96,7 +123,7 @@ export function SignInScreen() {
 
   async function submit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || waiting) return;
     const found = validateSignIn(userName, password);
     setProblems(found);
     setFailure(null);
@@ -111,9 +138,11 @@ export function SignInScreen() {
     } catch (error) {
       if (!mounted.current) return;
       const fromServer = serverProblems(error);
+      const wait = signInWaitSeconds(error);
       setPassword('');
       setProblems(fromServer);
-      setFailure({ error });
+      setFailure(wait === null ? { error } : null);
+      setWaitUntil(wait === null ? null : now() + wait * 1000);
       setBusy(false);
       focusFirst(fromServer);
     }
@@ -139,6 +168,11 @@ export function SignInScreen() {
             <p className="session-intro">{t('session.signIn.intro')}</p>
             {ended && failure === null && <Alert tone="attention">{t('session.signIn.ended')}</Alert>}
             {failure !== null && <Alert tone="error">{presentApiError(failure.error, i18n).message}</Alert>}
+            {waiting && (
+              <Alert tone="attention">
+                <span role="timer">{t('session.signIn.wait', { count: waitSeconds })}</span>
+              </Alert>
+            )}
             <form
               className="session-form"
               noValidate
@@ -188,7 +222,7 @@ export function SignInScreen() {
                   />
                 )}
               </Field>
-              <Button type="submit" variant="primary" block disabled={busy}>
+              <Button type="submit" variant="primary" block disabled={busy || waiting}>
                 <Icon icon={LogIn} />
                 {busy ? t('session.signIn.submitting') : t('session.signIn.submit')}
               </Button>

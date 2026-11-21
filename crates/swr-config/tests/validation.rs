@@ -1866,6 +1866,65 @@ fn websocket_connection_limit_bounds_are_enforced() {
     }
 }
 
+/// The request rate limits (task 121): `0` is the profile's value, other values within their
+/// bounds; the limiter cannot be turned off on an address that is not loopback.
+#[test]
+fn rate_limit_bounds_are_enforced_and_disabling_needs_a_loopback_address() {
+    let defaults = validator().validate(&json!({ "security": {} })).unwrap();
+    let security = &defaults.settings.security;
+    assert!(security.rate_limit_enabled);
+    assert_eq!(security.rate_limit_read_per_minute, 0, "the profile's value");
+    assert_eq!(security.rate_limit_write_per_minute, 0);
+    assert_eq!(security.rate_limit_heavy_per_minute, 0);
+    assert_eq!(security.rate_limit_burst_seconds, 20);
+    let edges = validator()
+        .validate(&json!({ "security": {
+            "rateLimitReadPerMinute": 600,
+            "rateLimitWritePerMinute": 3000,
+            "rateLimitHeavyPerMinute": 6,
+            "rateLimitBurstSeconds": 60
+        } }))
+        .unwrap();
+    assert_eq!(edges.settings.security.rate_limit_read_per_minute, 600);
+    assert_eq!(edges.settings.security.rate_limit_write_per_minute, 3000);
+    assert_eq!(edges.settings.security.rate_limit_heavy_per_minute, 6);
+    assert_eq!(edges.settings.security.rate_limit_burst_seconds, 60);
+    for (key, bad) in [
+        ("rateLimitReadPerMinute", json!(599)),
+        ("rateLimitReadPerMinute", json!(12_001)),
+        ("rateLimitReadPerMinute", json!(-1)),
+        ("rateLimitWritePerMinute", json!(59)),
+        ("rateLimitWritePerMinute", json!(3001)),
+        ("rateLimitHeavyPerMinute", json!(5)),
+        ("rateLimitHeavyPerMinute", json!(601)),
+        ("rateLimitBurstSeconds", json!(4)),
+        ("rateLimitBurstSeconds", json!(61)),
+        ("rateLimitBurstSeconds", json!(0)),
+        ("rateLimitEnabled", json!("no")),
+    ] {
+        let report = report_of(&json!({ "security": { key: bad } }));
+        assert!(report.at(&format!("security.{key}")).is_some(), "{key} {bad}");
+    }
+    // Off: refused on every interface (the default listening address), accepted on loopback.
+    let report = report_of(&json!({ "security": { "rateLimitEnabled": false } }));
+    assert_eq!(
+        code_at(&report, "security.rateLimitEnabled"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
+    let report = report_of(&json!({
+        "network": { "listenAddress": "192.168.1.20" },
+        "security": { "rateLimitEnabled": false }
+    }));
+    assert!(report.at("security.rateLimitEnabled").is_some());
+    let local = validator()
+        .validate(&json!({
+            "network": { "listenAddress": "127.0.0.1" },
+            "security": { "rateLimitEnabled": false }
+        }))
+        .unwrap();
+    assert!(!local.settings.security.rate_limit_enabled);
+}
+
 // ---- HTTPS and trusted proxies (task 124) -------------------------------------------------
 
 fn absolute_file(name: &str) -> String {

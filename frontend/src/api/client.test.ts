@@ -9,7 +9,7 @@ import originNotAllowed from '../../../tests/data/api/error-origin-not-allowed.j
 import systemInfo from '../../../tests/data/api/system-info.json';
 import pkg from '../../package.json' with { type: 'json' };
 
-import { createApiClient } from './client';
+import { MAX_RATE_LIMIT_WAIT_SECONDS, createApiClient, rateLimitWaitMs } from './client';
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
 import { isApiErrorBody, isSystemInfo } from './guards';
 
@@ -291,5 +291,96 @@ describe('request', () => {
     await expect(client.request('/other/path', accept)).rejects.toThrow(TypeError);
     await expect(client.request('/api/v2/thing', accept)).rejects.toThrow(TypeError);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('a request refused by the rate limit (task 121)', () => {
+  const limited = (retryAfter: string | null = '3') =>
+    new Response(
+      JSON.stringify({
+        error: {
+          code: 'api.rate_limited',
+          class: 'resource_limit_exceeded',
+          message: 'Too many requests; wait a moment before trying again.',
+          requestId: 'req-429',
+        },
+      }),
+      {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', ...(retryAfter === null ? {} : { 'Retry-After': retryAfter }) },
+      },
+    );
+
+  function limitedClient(responses: (() => Response)[]) {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve((responses.shift() ?? (() => reply(200, systemInfo)))()));
+    const sleep = vi.fn<(ms: number, signal?: AbortSignal) => Promise<void>>(() => Promise.resolve());
+    const onRateLimited = vi.fn<(seconds: number) => void>();
+    const client = createApiClient({ fetch: fetchMock, sleep, onRateLimited });
+    return { client, fetchMock, sleep, onRateLimited };
+  }
+
+  it('reports the wait and tries a read once more after it', async () => {
+    const { client, fetchMock, sleep, onRateLimited } = limitedClient([() => limited('3')]);
+    await expect(client.getSystemInfo()).resolves.toEqual(systemInfo);
+    expect(onRateLimited).toHaveBeenCalledWith(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    const waited = sleep.mock.calls[0]?.[0] ?? 0;
+    expect(waited).toBeGreaterThanOrEqual(3000);
+    expect(waited).toBeLessThan(4000);
+  });
+
+  it('never retries a read more than once', async () => {
+    const { client, fetchMock, sleep, onRateLimited } = limitedClient([() => limited('1'), () => limited('1'), () => limited('1')]);
+    const error = await failureOf(client.getSystemInfo());
+    expect(error.status).toBe(429);
+    expect(error.code).toBe('api.rate_limited');
+    expect(error.retryAfterSeconds).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledTimes(1);
+    expect(onRateLimited).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry a request that changes something', async () => {
+    const { client, fetchMock, sleep, onRateLimited } = limitedClient([() => limited('5')]);
+    const error = await failureOf(client.signOut());
+    expect(error.code).toBe('api.rate_limited');
+    expect(error.retryAfterSeconds).toBe(5);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+    expect(onRateLimited).toHaveBeenCalledWith(5);
+  });
+
+  it('does not retry another 429 or a cancelled read', async () => {
+    const busy = () =>
+      reply(429, { error: { code: 'image.export_busy', class: 'resource_limit_exceeded', message: 'Busy.', requestId: 'r' } });
+    const first = limitedClient([busy]);
+    await failureOf(first.client.getSystemInfo());
+    expect(first.fetchMock).toHaveBeenCalledTimes(1);
+    expect(first.onRateLimited).not.toHaveBeenCalled();
+
+    const controller = new AbortController();
+    const second = limitedClient([() => limited('2')]);
+    second.sleep.mockImplementation(() => {
+      controller.abort();
+      return Promise.resolve();
+    });
+    const error = await failureOf(second.client.getSystemInfo({ signal: controller.signal }));
+    expect(error.code).toBe('api.rate_limited');
+    expect(second.fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits the server time spread by up to one second, within bounds', () => {
+    expect(rateLimitWaitMs(3, () => 0)).toBe(3000);
+    expect(rateLimitWaitMs(3, () => 0.999)).toBe(3999);
+    expect(rateLimitWaitMs(null, () => 0)).toBe(1000);
+    expect(rateLimitWaitMs(0, () => 0)).toBe(1000);
+    expect(rateLimitWaitMs(100_000, () => 0)).toBe(MAX_RATE_LIMIT_WAIT_SECONDS * 1000);
+  });
+
+  it('reads no wait from a missing or malformed header', async () => {
+    const { client } = limitedClient([() => limited(null), () => limited('soon')]);
+    const error = await failureOf(client.getSystemInfo());
+    expect(error.retryAfterSeconds).toBeNull();
   });
 });

@@ -29,6 +29,8 @@ pub const ERROR_CODES: &[&str] = &[
     "api.rescan_rate_limited",
     "api.device_owned_by_pipeline",
     "api.field_required",
+    "api.rate_limited",
+    "api.sign_in_throttled",
     // The messages of the WebSocket protocol (`ws::WS_ERROR_CODES`).
     "api.ws_malformed_message",
     "api.ws_unknown_type",
@@ -105,6 +107,12 @@ pub enum ApiError {
     /// A request without a field the operation needs (task 159); `fields` names them.
     #[error("a required field is missing")]
     FieldRequired,
+    /// The client sent more requests of this class than its rate allows (task 121).
+    #[error("the request rate limit is reached")]
+    RateLimited,
+    /// Too many failed sign-in attempts from this address or for this user name (task 121).
+    #[error("sign-in attempts are throttled")]
+    SignInThrottled,
     /// Unexpected failure while serving the request.
     #[error("internal error while serving the request")]
     Internal,
@@ -134,6 +142,8 @@ impl ApiError {
             Self::RescanRateLimited => "api.rescan_rate_limited",
             Self::DeviceOwnedByPipeline => "api.device_owned_by_pipeline",
             Self::FieldRequired => "api.field_required",
+            Self::RateLimited => "api.rate_limited",
+            Self::SignInThrottled => "api.sign_in_throttled",
             Self::Internal => "api.internal_error",
         }
     }
@@ -151,7 +161,9 @@ impl ApiError {
             Self::BodyTooLarge
             | Self::HeadersTooLarge
             | Self::QueryTooLong
-            | Self::RescanRateLimited => {
+            | Self::RescanRateLimited
+            | Self::RateLimited
+            | Self::SignInThrottled => {
                 ErrorClass::ResourceLimitExceeded
             }
             Self::RescanInProgress | Self::DeviceOwnedByPipeline => ErrorClass::Conflict,
@@ -190,6 +202,8 @@ impl ApiError {
             | Self::RestartUnsupported
             | Self::RescanInProgress
             | Self::RescanRateLimited
+            | Self::RateLimited
+            | Self::SignInThrottled
             | Self::DeviceOwnedByPipeline
             | Self::Internal => status_for_class(self.class()),
         }
@@ -226,6 +240,10 @@ impl ApiError {
                 "The SDR device is used by a running pipeline; stop the pipeline before changing the device."
             }
             Self::FieldRequired => "The request lacks a field this operation needs.",
+            Self::RateLimited => "Too many requests; wait a moment before trying again.",
+            Self::SignInThrottled => {
+                "Too many failed sign-in attempts; wait before trying again."
+            }
             Self::Internal => crate::response::INTERNAL_MESSAGE,
         }
     }
@@ -280,6 +298,8 @@ mod tests {
             ApiError::RescanRateLimited,
             ApiError::DeviceOwnedByPipeline,
             ApiError::FieldRequired,
+            ApiError::RateLimited,
+            ApiError::SignInThrottled,
             ApiError::Internal,
         ]
     }
@@ -333,6 +353,8 @@ mod tests {
             (ApiError::RescanRateLimited, 429),
             (ApiError::DeviceOwnedByPipeline, 409),
             (ApiError::FieldRequired, 400),
+            (ApiError::RateLimited, 429),
+            (ApiError::SignInThrottled, 429),
             (ApiError::Internal, 500),
             (ApiError::NotImplemented, 501),
         ];

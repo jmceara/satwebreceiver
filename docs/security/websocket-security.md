@@ -18,6 +18,7 @@ for a connection:
 |---|---|
 | `Host` allowed | `421 api.host_not_allowed` |
 | `Origin` present and allowed (the station's own origin and `network.allowedHosts`, with the scheme of the transport) | `403 api.origin_not_allowed`; a missing `Origin` is refused too |
+| Rate of upgrade attempts of the client address (and of the user, once signed in): the `websocket` class, 120 a minute with a burst of 40 ([rate-limiting](rate-limiting.md), task 121) | `429 api.rate_limited` with `Retry-After` |
 | Session cookie valid, while authentication is active (never a credential in the URL) | `401 auth.not_authenticated`; a stale cookie is cleared |
 | Password change due | `403 auth.password_change_required` |
 | Upgrade request well formed | `400 api.ws_handshake_invalid` |
@@ -79,7 +80,7 @@ end event; only its expiry is then found by the 15-minute purge instead of the 6
 
 The per-address limit counts the address a trusted reverse proxy reports, or the peer address.
 Behind a proxy that is not listed in `network.trustedProxies` every browser has the proxy's
-address: list the proxy, or raise the limit. The rate of upgrade **attempts** is task 121.
+address: list the proxy, or raise the limit. The rate of upgrade **attempts** is limited per client address and user by the `websocket` class of the request rate limiter ([rate-limiting.md](rate-limiting.md), task 121).
 
 A slow consumer keeps losing updates through its bounded queue; one that stops reading is dropped
 when a write cannot complete in 30 s. Neither affects the other clients nor the reception.

@@ -46,6 +46,8 @@ fn context() -> ApiContext {
         ),
         &ProfileOverrides::new(),
     );
+    // Requests in quick succession from one test client: the rate limiter (task 121) is tested
+    // in `rate_limit.rs`.
     ApiContext::new(
         BuildInfo::new("0.1.0", 1, "abc1234", BuildKind::Local, None),
         platform,
@@ -55,6 +57,7 @@ fn context() -> ApiContext {
         AccessPolicy::loopback(),
         EventBus::new(),
     )
+    .with_rate_limits(swr_api::RateLimits::disabled())
 }
 
 async fn send(app: &Router, method: Method, path: &str) -> (StatusCode, Value, String) {

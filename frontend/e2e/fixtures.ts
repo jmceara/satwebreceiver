@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { test as base, expect } from '@playwright/test';
+import { appendFileSync } from 'node:fs';
+
+import { test as base, expect, type Response } from '@playwright/test';
 
 import { startServer, type RunningServer } from './support/server';
 
+/** Codes of the answers of the request rate limit and of sign-in throttling (task 121). */
+const LIMIT_CODES = ['api.rate_limited', 'api.sign_in_throttled'];
+
 /**
  * Tests start from the real binary: `server` is started once per worker and `baseURL` points at it.
+ *
+ * Every test also checks that the interface was never refused by the request rate limit (task 121):
+ * the default limits must let normal use of every module through. With `SWR_E2E_REQUEST_LOG` set to
+ * a file, every request the page sends is appended to it (time in milliseconds, method, path), the
+ * request profile the default limits are measured against (`docs/security/rate-limiting.md`).
  */
 export const test = base.extend<
-  { baseURL: string },
+  { baseURL: string; rateLimitGuard: undefined },
   {
     server: RunningServer;
     serverConfig: Record<string, unknown> | undefined;
@@ -33,6 +43,33 @@ export const test = base.extend<
   baseURL: async ({ server }, use) => {
     await use(server.url);
   },
+  rateLimitGuard: [
+    async ({ context }, use, testInfo) => {
+      const log = process.env['SWR_E2E_REQUEST_LOG'];
+      const limited: Promise<string | null>[] = [];
+      const onResponse = (response: Response) => {
+        if (response.status() !== 429) return;
+        limited.push(
+          response
+            .text()
+            .then((text) => (LIMIT_CODES.some((code) => text.includes(`"${code}"`)) ? `${response.request().method()} ${response.url()}` : null))
+            .catch(() => null),
+        );
+      };
+      context.on('response', onResponse);
+      if (log !== undefined && log !== '') {
+        context.on('request', (request) => {
+          const url = new URL(request.url());
+          appendFileSync(log, `${String(Date.now())}\t${request.method()}\t${url.pathname}\t${testInfo.titlePath.join(' > ')}\n`);
+        });
+      }
+      await use(undefined);
+      context.off('response', onResponse);
+      const refused = (await Promise.all(limited)).filter((entry) => entry !== null);
+      expect(refused, 'requests refused by the rate limit with the default configuration').toEqual([]);
+    },
+    { auto: true },
+  ],
 });
 
 export { expect };

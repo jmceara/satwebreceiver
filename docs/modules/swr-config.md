@@ -565,6 +565,16 @@ Task 120 adds the WebSocket connection limits, read when the server starts (`res
 `ApiLimits::with_security` ([websocket-security.md](../security/websocket-security.md#limits)).
 The `security` section was an empty reserved section before; `schema/reserved.rs` is gone.
 
+Task 121 adds the request rate limits, read when the server starts (`restart_required`), only from the file,
+applied by `RateLimits::with_security` of `swr-api` ([rate-limiting.md](../security/rate-limiting.md#configuration)):
+`security.rateLimitEnabled` (`bool`, default true), `security.rateLimitReadPerMinute`,
+`security.rateLimitWritePerMinute` and `security.rateLimitHeavyPerMinute` (`u64`, default 0 = the value of the
+performance profile; otherwise 600 to 12 000, 60 to 3 000 and 6 to 600) and `security.rateLimitBurstSeconds` (`u64`,
+default 20, 5 to 60, unit `s`). The descriptors allow 0 up to the maximum; the cross-field rule `check_rate_limits`
+refuses a value other than 0 below the floor (`config.out_of_range`) and `rateLimitEnabled: false` while
+`network.listenAddress` is not a loopback address (`config.not_allowed_value`, reason
+`requires_loopback_listen_address`).
+
 ## Monitoring options (task 226)
 
 `monitoring.qualityHistory` (`QualityHistory`, `src/schema/monitoring.rs`; the section is no longer reserved): an object edited as a whole (`FieldKind::QualityHistory`, a map kind with no

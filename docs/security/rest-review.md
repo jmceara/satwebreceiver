@@ -66,7 +66,7 @@ user name 1–64 characters, passwords 1–128 characters and 512 bytes, checked
 (`auth.invalid_request`). The session token comes only from the cookie (64 lowercase hexadecimal digits, else ignored).
 Sign-in and sign-out are public (they create or end the request's own session); the password change and sign out
 everywhere need a session. Hashing runs on a bounded pool (`auth.busy`). Every sign-in failure is the same `401`.
-Responses carry no token, hash or password. Rate limiting is task 121.
+Responses carry no token, hash or password. Rate limiting: [rate-limiting.md](rate-limiting.md) (task 121); every route declares its rate class next to its permission.
 
 Task 173 adds `POST /auth/setup` (public: `SetupBody` with `deny_unknown_fields`; the setup code is compared as a SHA-256
 in constant time, bounded to 64 characters, single use, expires after an hour and is withdrawn after five wrong guesses;

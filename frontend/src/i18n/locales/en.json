@@ -26,6 +26,11 @@
       "title": "No administrator exists yet",
       "text": "Anyone who can reach this station can use it and change its settings. Create the first administrator to require a sign-in.",
       "action": "Create the administrator"
+    },
+    "rateLimitNotice": {
+      "title": "Too many requests",
+      "text_one": "This browser sent more requests than the station accepts at once. Pages are updated again in {count} second.",
+      "text_other": "This browser sent more requests than the station accepts at once. Pages are updated again in {count} seconds."
     }
   },
   "session": {
@@ -40,7 +45,9 @@
       "userNameTooLong": "The user name has more than {max} characters.",
       "passwordRequired": "Enter your password.",
       "passwordTooLong": "The password has more than {max} characters.",
-      "ended": "Your session ended. Sign in again to continue where you were; changes not yet saved on the page are kept."
+      "ended": "Your session ended. Sign in again to continue where you were; changes not yet saved on the page are kept.",
+      "wait_one": "Too many failed attempts. You can try again in {count} second.",
+      "wait_other": "Too many failed attempts. You can try again in {count} seconds."
     },
     "account": {
       "label": "Account",
@@ -124,7 +131,9 @@
       "internal_error": "The application failed to handle the request. Try again.",
       "not_implemented": "This function is not available in this version.",
       "device_owned_by_pipeline": "A running pipeline is using this receiver, so it cannot be changed here. Stop the pipeline first.",
-      "field_required": "A required setting is missing."
+      "field_required": "A required setting is missing.",
+      "rate_limited": "Too many requests were sent at once. Wait a moment and try again.",
+      "sign_in_throttled": "Too many failed sign-in attempts. Wait a moment and try again."
     },
     "config": {
       "invalid_value": "A setting has an invalid value.",
@@ -1242,7 +1251,12 @@
       "sessionLifetimeDays": "Session maximum lifetime",
       "wsMaxConnections": "Real-time connection limit",
       "wsMaxConnectionsPerUser": "Real-time connections per user",
-      "wsMaxConnectionsPerAddress": "Real-time connections per address"
+      "wsMaxConnectionsPerAddress": "Real-time connections per address",
+      "rateLimitEnabled": "Request rate limit",
+      "rateLimitReadPerMinute": "Reads per minute",
+      "rateLimitWritePerMinute": "Changes per minute",
+      "rateLimitHeavyPerMinute": "Heavy operations per minute",
+      "rateLimitBurstSeconds": "Request burst"
     },
     "processing": {
       "profileOverrides": "Performance profile overrides"
@@ -1332,7 +1346,12 @@
       "sessionLifetimeDays": "A session ends this many days after sign-in, even while in use (1 to 30). Applied at the next start.",
       "wsMaxConnections": "Most simultaneous real-time (WebSocket) connections, 1 to 64; 0 uses the value of the performance profile (16, 8 on a Raspberry Pi 3). Applied at the next start.",
       "wsMaxConnectionsPerUser": "Most simultaneous real-time connections of one signed-in user (1 to 64). Applied at the next start.",
-      "wsMaxConnectionsPerAddress": "Most simultaneous real-time connections from one client address (1 to 64). Behind a reverse proxy, list it in the trusted proxies so each browser is counted apart. Applied at the next start."
+      "wsMaxConnectionsPerAddress": "Most simultaneous real-time connections from one client address (1 to 64). Behind a reverse proxy, list it in the trusted proxies so each browser is counted apart. Applied at the next start.",
+      "rateLimitEnabled": "Refuses requests of one client beyond the rates below (429 with the time to wait). It can be turned off only while the station listens on a loopback address; sign-in throttling always stays on. Applied at the next start.",
+      "rateLimitReadPerMinute": "Read requests (and files of the interface) per minute of one client address or user, 600 to 12000; 0 uses the value of the performance profile (1800, 1200 on a Raspberry Pi 3). Applied at the next start.",
+      "rateLimitWritePerMinute": "Requests that change something per minute of one client, 60 to 3000; 0 uses the value of the performance profile (300, 180 on a Raspberry Pi 3). Applied at the next start.",
+      "rateLimitHeavyPerMinute": "Heavy operations (downloads, exports, re-index, retention preview and run, log export) per minute of one client, 6 to 600; 0 uses the value of the performance profile (30, 12 on a Raspberry Pi 3). Applied at the next start.",
+      "rateLimitBurstSeconds": "How many seconds of its rate a client may send at once, 5 to 60 (20 by default). Applied at the next start."
     },
     "processing": {
       "profileOverrides": "Replaces individual values of the performance profile. Choose a parameter and enter its value; the unit, the accepted range and the profile value are shown."
@@ -2521,7 +2540,19 @@
       "critical": "Critical"
     },
     "processing": "Processing metrics",
-    "processingNone": "No processing metrics are published by this station: the reception measurements appear once the monitor publishes them, and the pipeline measurements while a pipeline runs."
+    "processingNone": "No processing metrics are published by this station: the reception measurements appear once the monitor publishes them, and the pipeline measurements while a pipeline runs.",
+    "rateLimit": {
+      "title": "Request rate limit",
+      "help": "Requests refused since the start because one client sent more than its rate allows, per kind of request; sign-in attempts slowed after repeated failures; clients forgotten to keep the memory bounded.",
+      "read": "Reads refused",
+      "write": "Changes refused",
+      "heavy": "Heavy operations refused",
+      "auth": "Sign-in requests refused",
+      "websocket": "Real-time connections refused",
+      "static": "Interface files refused",
+      "signInThrottled": "Sign-in attempts slowed",
+      "evictions": "Clients forgotten"
+    }
   },
   "receptionQuality": {
     "intro": "Time-series charts of the reception, taken from the quality history the station keeps (one value per minute) and from the live monitor. Times are UTC. A chart whose figure the station does not publish says so; nothing here is a sample.",

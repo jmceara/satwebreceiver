@@ -19,6 +19,7 @@ browser without access to the machine ([user guide](../user-guide/logs.md)).
 | The interface is slow or a value is stale | Category *System* and the *Degradation level* in System Monitor | CPU, memory and temperature in System Monitor |
 | Files are missing or the disk is full | Category *Storage*; the retention runs | Storage status in System Monitor; the Retention policies |
 | Someone cannot sign in or is refused | Category *Security* (administrators only): sign-in failures, denied requests | The user and its role in Administration |
+| "Too many requests" in the interface, or a sign-in wait | Category *Security*: "request rate limit reached" (client, class, count) and throttled sign-ins | *Request rate limit* in System Monitor; a reverse proxy not listed in `network.trustedProxies`; tuning in [rate-limiting.md](../security/rate-limiting.md#tuning) |
 | A screen shows "This screen stopped working" | Category *Frontend*: the component, the address and the start of the stack | Reload the screen; send the diagnostic bundle |
 | The station does not answer from another device | Category *Network*: refused hosts and origins | [remote-access.md](../user-guide/remote-access.md) |
 

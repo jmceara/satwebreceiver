@@ -694,6 +694,11 @@ scan in a real browser, where the contrast rule runs too. Files in `frontend/e2e
 
   `SWR_E2E_BINARY` selects another binary; `SWR_E2E_CHANNEL` (for example `msedge` or `chrome`) uses a browser
   already installed instead of the downloaded Chromium.
+- **Rate limit guard** (task 121). An automatic fixture fails any test in which an answer is `429
+  api.rate_limited` or `api.sign_in_throttled`: normal use of every module must pass the default limits.
+  `SWR_E2E_REQUEST_LOG=<file>` appends every request of the page (time, method, path, test) to the file, the
+  profile the limits are measured against ([rate-limiting.md](../security/rate-limiting.md#measured-request-profile)).
+  WebSocket handshakes are not page requests and are not seen by the guard.
 - **Tests** (`e2e/dashboard.spec.ts`): the version in the Dashboard equals the one of `GET /api/v1/system/info`,
   state shown, three `Not Implemented` blocks and `aria-current` on the menu item; the connection indicator
   reaches `Connected` through the WebSocket; the uptime advances; the language switch to Brazilian Portuguese

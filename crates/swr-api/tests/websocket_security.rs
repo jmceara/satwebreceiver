@@ -152,6 +152,9 @@ impl Station {
             ws,
             ..ApiLimits::default()
         })
+        // Many handshakes in quick succession: the upgrade class of the rate limiter (task 121)
+        // is tested in `rate_limit.rs`.
+        .with_rate_limits(swr_api::RateLimits::disabled())
         .with_auth(auth.clone());
         let mut server = ApiServer::new(plan(&network), context.clone());
         server.start(ShutdownSignal::new()).unwrap();

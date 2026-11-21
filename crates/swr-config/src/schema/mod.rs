@@ -119,8 +119,11 @@ pub(crate) use retention::policies_from_value;
 pub use security::{
     DEFAULT_SESSION_IDLE_MINUTES, DEFAULT_SESSION_LIFETIME_DAYS, DEFAULT_WS_MAX_CONNECTIONS,
     DEFAULT_WS_MAX_CONNECTIONS_PER_ADDRESS, DEFAULT_WS_MAX_CONNECTIONS_PER_USER,
-    MAX_SESSION_IDLE_MINUTES, MAX_SESSION_LIFETIME_DAYS, MAX_WS_CONNECTIONS,
-    MIN_SESSION_IDLE_MINUTES, MIN_SESSION_LIFETIME_DAYS, Security,
+    MAX_RATE_LIMIT_BURST_SECONDS, MAX_RATE_LIMIT_HEAVY_PER_MINUTE, MAX_RATE_LIMIT_READ_PER_MINUTE,
+    MAX_RATE_LIMIT_WRITE_PER_MINUTE, MAX_SESSION_IDLE_MINUTES, MAX_SESSION_LIFETIME_DAYS,
+    MAX_WS_CONNECTIONS, MIN_RATE_LIMIT_BURST_SECONDS, MIN_RATE_LIMIT_HEAVY_PER_MINUTE,
+    MIN_RATE_LIMIT_READ_PER_MINUTE, MIN_RATE_LIMIT_WRITE_PER_MINUTE, MIN_SESSION_IDLE_MINUTES,
+    MIN_SESSION_LIFETIME_DAYS, Security,
 };
 pub use storage::{KeptKinds, MAX_MIN_FREE_MIB, Storage};
 
@@ -379,7 +382,12 @@ mod tests {
                     "sessionLifetimeDays": 7,
                     "wsMaxConnections": 0,
                     "wsMaxConnectionsPerUser": 8,
-                    "wsMaxConnectionsPerAddress": 8
+                    "wsMaxConnectionsPerAddress": 8,
+                    "rateLimitEnabled": true,
+                    "rateLimitReadPerMinute": 0,
+                    "rateLimitWritePerMinute": 0,
+                    "rateLimitHeavyPerMinute": 0,
+                    "rateLimitBurstSeconds": 20
                 })
             } else if *section == Section::Sdr {
                 serde_json::json!({

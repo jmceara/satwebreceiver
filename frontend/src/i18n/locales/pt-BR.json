@@ -26,6 +26,11 @@
       "title": "Ainda não existe administrador",
       "text": "Qualquer pessoa que alcance esta estação pode usá-la e alterar suas configurações. Crie o primeiro administrador para exigir login.",
       "action": "Criar o administrador"
+    },
+    "rateLimitNotice": {
+      "title": "Requisições demais",
+      "text_one": "Este navegador enviou mais requisições do que a estação aceita de uma vez. As páginas voltam a ser atualizadas em {count} segundo.",
+      "text_other": "Este navegador enviou mais requisições do que a estação aceita de uma vez. As páginas voltam a ser atualizadas em {count} segundos."
     }
   },
   "session": {
@@ -40,7 +45,9 @@
       "userNameTooLong": "O nome de usuário tem mais de {max} caracteres.",
       "passwordRequired": "Informe sua senha.",
       "passwordTooLong": "A senha tem mais de {max} caracteres.",
-      "ended": "Sua sessão terminou. Entre novamente para continuar de onde parou; alterações ainda não salvas na página são mantidas."
+      "ended": "Sua sessão terminou. Entre novamente para continuar de onde parou; alterações ainda não salvas na página são mantidas.",
+      "wait_one": "Tentativas com falha demais. Você pode tentar de novo em {count} segundo.",
+      "wait_other": "Tentativas com falha demais. Você pode tentar de novo em {count} segundos."
     },
     "account": {
       "label": "Conta",
@@ -124,7 +131,9 @@
       "internal_error": "A aplicação falhou ao tratar a requisição. Tente novamente.",
       "not_implemented": "Esta função não está disponível nesta versão.",
       "device_owned_by_pipeline": "Um pipeline em execução está usando este receptor, então ele não pode ser alterado aqui. Pare o pipeline primeiro.",
-      "field_required": "Falta uma configuração obrigatória."
+      "field_required": "Falta uma configuração obrigatória.",
+      "rate_limited": "Requisições demais foram enviadas de uma vez. Aguarde um momento e tente de novo.",
+      "sign_in_throttled": "Tentativas de entrada com falha demais. Aguarde um momento e tente de novo."
     },
     "config": {
       "invalid_value": "Uma configuração tem valor inválido.",
@@ -1242,7 +1251,12 @@
       "sessionLifetimeDays": "Duração máxima da sessão",
       "wsMaxConnections": "Limite de conexões em tempo real",
       "wsMaxConnectionsPerUser": "Conexões em tempo real por usuário",
-      "wsMaxConnectionsPerAddress": "Conexões em tempo real por endereço"
+      "wsMaxConnectionsPerAddress": "Conexões em tempo real por endereço",
+      "rateLimitEnabled": "Limite de taxa de requisições",
+      "rateLimitReadPerMinute": "Leituras por minuto",
+      "rateLimitWritePerMinute": "Alterações por minuto",
+      "rateLimitHeavyPerMinute": "Operações pesadas por minuto",
+      "rateLimitBurstSeconds": "Rajada de requisições"
     },
     "processing": {
       "profileOverrides": "Ajustes do perfil de desempenho"
@@ -1332,7 +1346,12 @@
       "sessionLifetimeDays": "Uma sessão termina esta quantidade de dias após a entrada, mesmo em uso (1 a 30). Aplicado no próximo início.",
       "wsMaxConnections": "Máximo de conexões simultâneas em tempo real (WebSocket), 1 a 64; 0 usa o valor do perfil de desempenho (16, 8 em um Raspberry Pi 3). Aplicado no próximo início.",
       "wsMaxConnectionsPerUser": "Máximo de conexões simultâneas em tempo real de um usuário conectado (1 a 64). Aplicado no próximo início.",
-      "wsMaxConnectionsPerAddress": "Máximo de conexões simultâneas em tempo real de um endereço de cliente (1 a 64). Atrás de um proxy reverso, inclua-o nos proxies confiáveis para que cada navegador seja contado à parte. Aplicado no próximo início."
+      "wsMaxConnectionsPerAddress": "Máximo de conexões simultâneas em tempo real de um endereço de cliente (1 a 64). Atrás de um proxy reverso, inclua-o nos proxies confiáveis para que cada navegador seja contado à parte. Aplicado no próximo início.",
+      "rateLimitEnabled": "Recusa requisições de um cliente acima das taxas abaixo (429 com o tempo de espera). Só pode ser desligado enquanto a estação escuta em um endereço de loopback; a limitação de tentativas de entrada fica sempre ligada. Aplicado no próximo início.",
+      "rateLimitReadPerMinute": "Requisições de leitura (e arquivos da interface) por minuto de um endereço de cliente ou usuário, 600 a 12000; 0 usa o valor do perfil de desempenho (1800, 1200 em um Raspberry Pi 3). Aplicado no próximo início.",
+      "rateLimitWritePerMinute": "Requisições que alteram algo por minuto de um cliente, 60 a 3000; 0 usa o valor do perfil de desempenho (300, 180 em um Raspberry Pi 3). Aplicado no próximo início.",
+      "rateLimitHeavyPerMinute": "Operações pesadas (downloads, exportações, reindexação, prévia e execução da retenção, exportação de logs) por minuto de um cliente, 6 a 600; 0 usa o valor do perfil de desempenho (30, 12 em um Raspberry Pi 3). Aplicado no próximo início.",
+      "rateLimitBurstSeconds": "Quantos segundos da sua taxa um cliente pode enviar de uma vez, 5 a 60 (20 por padrão). Aplicado no próximo início."
     },
     "processing": {
       "profileOverrides": "Substitui valores individuais do perfil de desempenho. Escolha um parâmetro e informe o valor; a unidade, a faixa aceita e o valor do perfil são mostrados."
@@ -2521,7 +2540,19 @@
       "critical": "Crítico"
     },
     "processing": "Métricas de processamento",
-    "processingNone": "Esta estação não publica métricas de processamento: as medições de recepção aparecem quando o monitor as publica e as do pipeline enquanto um pipeline está em execução."
+    "processingNone": "Esta estação não publica métricas de processamento: as medições de recepção aparecem quando o monitor as publica e as do pipeline enquanto um pipeline está em execução.",
+    "rateLimit": {
+      "title": "Limite de taxa de requisições",
+      "help": "Requisições recusadas desde o início porque um cliente enviou mais do que sua taxa permite, por tipo de requisição; tentativas de entrada retardadas após falhas repetidas; clientes esquecidos para manter a memória limitada.",
+      "read": "Leituras recusadas",
+      "write": "Alterações recusadas",
+      "heavy": "Operações pesadas recusadas",
+      "auth": "Requisições de entrada recusadas",
+      "websocket": "Conexões em tempo real recusadas",
+      "static": "Arquivos da interface recusados",
+      "signInThrottled": "Tentativas de entrada retardadas",
+      "evictions": "Clientes esquecidos"
+    }
   },
   "receptionQuality": {
     "intro": "Gráficos de série temporal da recepção, tirados do histórico de qualidade que a estação mantém (um valor por minuto) e do monitor ao vivo. Os horários são UTC. Um gráfico cuja grandeza a estação não publica diz isso; nada aqui é amostra.",

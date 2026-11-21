@@ -491,6 +491,58 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read when the server starts (task 121). Off only with a loopback listening address
+        // (cross-field rule).
+        ..Spec::new(
+            "security.rateLimitEnabled",
+            FieldKind::Boolean,
+            "config.security.rateLimitEnabled",
+        )
+    },
+    Spec {
+        // 0 is the value of the performance profile; another value below the floor is refused by
+        // a cross-field rule.
+        minimum: Some(0),
+        maximum: Some(crate::schema::MAX_RATE_LIMIT_READ_PER_MINUTE.cast_signed()),
+        ..Spec::new(
+            "security.rateLimitReadPerMinute",
+            FieldKind::Integer,
+            "config.security.rateLimitReadPerMinute",
+        )
+    },
+    Spec {
+        // 0 is the value of the performance profile; another value below the floor is refused by
+        // a cross-field rule.
+        minimum: Some(0),
+        maximum: Some(crate::schema::MAX_RATE_LIMIT_WRITE_PER_MINUTE.cast_signed()),
+        ..Spec::new(
+            "security.rateLimitWritePerMinute",
+            FieldKind::Integer,
+            "config.security.rateLimitWritePerMinute",
+        )
+    },
+    Spec {
+        // 0 is the value of the performance profile; another value below the floor is refused by
+        // a cross-field rule.
+        minimum: Some(0),
+        maximum: Some(crate::schema::MAX_RATE_LIMIT_HEAVY_PER_MINUTE.cast_signed()),
+        ..Spec::new(
+            "security.rateLimitHeavyPerMinute",
+            FieldKind::Integer,
+            "config.security.rateLimitHeavyPerMinute",
+        )
+    },
+    Spec {
+        minimum: Some(crate::schema::MIN_RATE_LIMIT_BURST_SECONDS.cast_signed()),
+        maximum: Some(crate::schema::MAX_RATE_LIMIT_BURST_SECONDS.cast_signed()),
+        unit: Some("s"),
+        ..Spec::new(
+            "security.rateLimitBurstSeconds",
+            FieldKind::Integer,
+            "config.security.rateLimitBurstSeconds",
+        )
+    },
+    Spec {
         max_items: Some(MAX_LIST_ENTRIES),
         max_length: Some(MAX_HOST_BYTES),
         items: Some(list(ItemDescriptor {

@@ -23,8 +23,8 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170); the log resources and the `logs.entries` channel (task 156). HTTPS, the trusted proxies and the certificate resources (124). Not delivered: WebSocket security (120),
-rate limiting (121), every other endpoint and channel.
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170); the log resources and the `logs.entries` channel (task 156). HTTPS, the trusted proxies and the certificate resources (124); WebSocket security (120); request rate
+limiting and sign-in throttling (121). Not delivered: every other endpoint and channel.
 
 ## Server
 
@@ -97,13 +97,19 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
    `PUT`, `PATCH` or `DELETE` with a body must be `application/json` (optionally `charset=utf-8`), else
    `415 api.unsupported_media_type` (API-6; `DELETE` since task 119). Every request body type refuses
    unknown fields. The duration limit also stops a body that never ends.
-7. **Session check** (task 116, [Authentication](#authentication)): while authentication is active,
+7. **Rate limit by client address** (task 121, `src/rate_limit/`): every request, the files of the
+   interface included, is counted against its client address in the rate class its route declares;
+   over the limit `429 api.rate_limited` with `Retry-After`, before the session check
+   ([rate-limiting.md](../security/rate-limiting.md)).
+8. **Session check** (task 116, [Authentication](#authentication)): while authentication is active,
    an `/api/` request outside the public list without a valid session cookie answers `401
    auth.not_authenticated`, the WebSocket handshake included.
-8. **Routing.** `/api/v1/...` goes to the endpoints. Any other path under `/api` answers `404
+9. **Rate limit by user** (task 121): a request with a signed-in user is counted against the user too,
+   so one account is limited across addresses.
+10. **Routing.** `/api/v1/...` goes to the endpoints. Any other path under `/api` answers `404
    api.not_found` and never falls through to the interface. A known path with another method answers
    `405 api.method_not_allowed` with `Allow`. Paths outside `/api` belong to the interface.
-9. **Completion.** Errors get the JSON error body; every response gets the security headers
+11. **Completion.** Errors get the JSON error body; every response gets the security headers
    (`Cache-Control: no-store` on `/api/` responses, except the thumbnails and the renditions, which set their own validated private caching) and `X-Request-Id`; the request is logged.
 
 Limits are defined in one place, `ApiLimits` (`src/limits.rs`), and apply to every endpoint. The
@@ -147,9 +153,9 @@ resources answer `501 api.not_implemented`. Decisions: [authentication.md](../se
 |---|---|---|---|
 | `GET /api/v1/auth/session` | public | — | `200 {"authenticationActive": bool, "user": {"name", "role", "mustChangePassword"} \| null, "permissions": […], "setup": {"open": true, "codeRequired": bool}}`; `setup` only while no administrator exists (`codeRequired` is false only for a request from the machine itself); a cookie that names no session is cleared |
 | `POST /api/v1/auth/setup` | public | `{"userName", "password", "setupCode"?}`, unknown fields refused | First access (task 173, [authentication.md](../security/authentication.md#first-access)): `200` as a sign-in with a new session cookie, the user being the new administrator; `403 auth.setup_code_invalid` (no, wrong, expired or used-up code from a request that is not local); `409 auth.setup_closed` once an administrator exists; `400 auth.invalid_user_name`, `400 auth.password_policy` (field `password`); `503 auth.busy` |
-| `POST /api/v1/auth/sign-in` | public | `{"userName", "password"}`, unknown fields refused | `200 {"user": {"name", "role"}}` and a new session cookie (a session the request's cookie still named ends, `renewed`); `401 auth.sign_in_failed` for an unknown user, a wrong password or a disabled user alike; `400 auth.invalid_request` for an empty field, a user name over 64 characters or a password over 128 characters (checked before any hashing); `503 auth.busy` when the hashing queue is full |
+| `POST /api/v1/auth/sign-in` | public | `{"userName", "password"}`, unknown fields refused | `200 {"user": {"name", "role"}}` and a new session cookie (a session the request's cookie still named ends, `renewed`); `401 auth.sign_in_failed` for an unknown user, a wrong password or a disabled user alike; `400 auth.invalid_request` for an empty field, a user name over 64 characters or a password over 128 characters (checked before any hashing); `503 auth.busy` when the hashing queue is full; `429 api.sign_in_throttled` with `Retry-After` after too many failures of the address or the name, before any hashing (task 121, [rate-limiting.md](../security/rate-limiting.md#sign-in-throttling)) |
 | `POST /api/v1/auth/sign-out` | public | no body needed | `204`; the session is removed on the server and the cookie cleared (`Max-Age=0`), with or without a session |
-| `PUT /api/v1/auth/password` | session | `{"currentPassword", "newPassword"}` | `204` and a new session cookie: every session of the user ends and this client gets a new identifier (task 118); `400 auth.current_password_incorrect` (field `currentPassword`); `400 auth.password_policy` (field `newPassword`); `401 auth.not_authenticated` |
+| `PUT /api/v1/auth/password` | session | `{"currentPassword", "newPassword"}` | `204` and a new session cookie: every session of the user ends and this client gets a new identifier (task 118); `400 auth.current_password_incorrect` (field `currentPassword`); `400 auth.password_policy` (field `newPassword`); `401 auth.not_authenticated`; `429 api.sign_in_throttled` as the sign-in |
 | `POST /api/v1/auth/sign-out-everywhere` | session | no body needed | `204`; every session of the user ends, this one included, and the cookie is cleared (task 118) |
 
 - **First access and "local"** (task 173). A request is local when its peer address is loopback and it
@@ -1128,6 +1134,10 @@ reason (`closed_session_ended`, `closed_policy_violation`, `closed_message_too_b
 `closed_keep_alive`, `closed_write_timeout`; task 120) and the updates dropped per reason:
 `dropped_queue_full`, `dropped_replaced`, `dropped_bus_overflow`.
 
+The request rate limiter (task 121) has its own counters, registered in Monitoring by the composition
+root from `ApiContext::rate_limit_source()`: `api.rate_limited.{static,read,write,heavy,auth,websocket}`,
+`api.sign_in_throttled` and `api.rate_limit_evictions` ([rate-limiting.md](../security/rate-limiting.md#observability)).
+
 ### Log
 
 Category `Network`: refusals while the application stops (`information`), the opening and closing of
@@ -1182,6 +1192,8 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.rescan_rate_limited` | `resource_limit_exceeded` | 429 | A device rescan was asked within the shortest interval after the last one (`Retry-After`) |
 | `api.device_owned_by_pipeline` | `conflict` | 409 | A command on an SDR device that a running pipeline instance reads (the message names the pipeline) |
 | `api.field_required` | `invalid_input` | 400 | A request without a field the operation needs (`fields` names them) |
+| `api.rate_limited` | `resource_limit_exceeded` | 429 | The client address or the user sent more requests of the route's class than its rate allows (`Retry-After`; task 121) |
+| `api.sign_in_throttled` | `resource_limit_exceeded` | 429 | Too many failed sign-in or password-change attempts of the address or the user name (`Retry-After`; task 121) |
 | `image.*` | various | various | The product resources: [swr-image.md](swr-image.md#errors) |
 | `logs.invalid_request` | `invalid_input` | 400 | A log query or an interface report that is not valid (`fields` names the parameter or member; the codes of the fields are `logs.invalid_value`, `logs.unknown_parameter`, `logs.repeated_parameter`, `logs.malformed_query` and `logs.too_many_parameters`) |
 | `logs.report_rate_limited` | `resource_limit_exceeded` | 429 | More than 20 reports of the interface in a minute |
@@ -1236,6 +1248,15 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   public list; no default credential; `Origin` required. `tests/auth_log.rs`: the real log writer
   records sign-in success and failure, password change and sign-out in the `Security` category, with no
   password, token or hash and without the name of an unknown user.
+- **Rate limiting** (`src/rate_limit/`, `tests/rate_limit.rs`, task 121, injected clock): burst, steady
+  rate, refill and retry interval; keys and classes independent, an IPv6 `/64` as one key; profile and
+  configuration limits; a disabled limiter; 200 000 distinct addresses keeping the tables at their
+  bound, an evicted key regaining at most one burst; one log entry per key and minute and the global
+  budget; the Monitoring counters. Through the router: `429`, `Retry-After` and the safe body; every
+  class with its own limit and an undeclared API path counted as a change; the heavy and
+  authentication routes declared as such; a user limited across addresses; sign-in slowed per name
+  alike for known and unknown names and per address, the right password refused while the wait lasts
+  (no hashing). The other route suites run with the limiter off (`RateLimits::disabled()`).
 - **WebSocket security** (`tests/websocket_security.rs`, task 120): the handshake with and without authentication (no, unknown and expired session, foreign and missing origin); sign-out, user disabled, role change, own password change (4402) and idle expiry closing the connection within 2 s; authentication becoming active closing the connections without a session; an unknown field refused without echo; a flood rate-limited then closed with 1008 while another client keeps its rate; the per-user and per-address limits refusing without disturbing the others; 2 050 connections through every close path leaving the counters at zero.
 - **WebSocket** (`tests/websocket.rs`, real loopback connections with a WebSocket client and raw TCP
   clients): subscribe, receive the snapshot and the periodic and on-change `system.status`, unsubscribe;

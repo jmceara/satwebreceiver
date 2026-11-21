@@ -193,6 +193,96 @@
     },
     {
       "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.security.rateLimitEnabled",
+      "environment": null,
+      "items": null,
+      "key": "security.rateLimitEnabled",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 0,
+      "descriptionKey": "config.security.rateLimitReadPerMinute",
+      "environment": null,
+      "items": null,
+      "key": "security.rateLimitReadPerMinute",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 12000,
+      "minimum": 0,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 0,
+      "descriptionKey": "config.security.rateLimitWritePerMinute",
+      "environment": null,
+      "items": null,
+      "key": "security.rateLimitWritePerMinute",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 3000,
+      "minimum": 0,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 0,
+      "descriptionKey": "config.security.rateLimitHeavyPerMinute",
+      "environment": null,
+      "items": null,
+      "key": "security.rateLimitHeavyPerMinute",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 600,
+      "minimum": 0,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 20,
+      "descriptionKey": "config.security.rateLimitBurstSeconds",
+      "environment": null,
+      "items": null,
+      "key": "security.rateLimitBurstSeconds",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 60,
+      "minimum": 5,
+      "restartRequired": true,
+      "secret": false,
+      "unit": "s"
+    },
+    {
+      "affectsReception": false,
       "default": [],
       "descriptionKey": "config.network.allowedHosts",
       "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS",

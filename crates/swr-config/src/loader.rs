@@ -615,6 +615,26 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             "security.wsMaxConnectionsPerAddress",
             &mut settings.security.ws_max_connections_per_address,
         ),
+        (
+            "rateLimitReadPerMinute",
+            "security.rateLimitReadPerMinute",
+            &mut settings.security.rate_limit_read_per_minute,
+        ),
+        (
+            "rateLimitWritePerMinute",
+            "security.rateLimitWritePerMinute",
+            &mut settings.security.rate_limit_write_per_minute,
+        ),
+        (
+            "rateLimitHeavyPerMinute",
+            "security.rateLimitHeavyPerMinute",
+            &mut settings.security.rate_limit_heavy_per_minute,
+        ),
+        (
+            "rateLimitBurstSeconds",
+            "security.rateLimitBurstSeconds",
+            &mut settings.security.rate_limit_burst_seconds,
+        ),
     ] {
         let value = security.and_then(|s| s.get(name)).and_then(Value::as_u64);
         if let Some(value) = value {
@@ -622,6 +642,13 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         }
         origins.push((key, origin(value.is_some())));
     }
+    let rate_limit = security
+        .and_then(|s| s.get("rateLimitEnabled"))
+        .and_then(Value::as_bool);
+    if let Some(value) = rate_limit {
+        settings.security.rate_limit_enabled = value;
+    }
+    origins.push(("security.rateLimitEnabled", origin(rate_limit.is_some())));
 
     // The `monitoring` section (task 226): only from the file; its shape was checked with the
     // whole document.

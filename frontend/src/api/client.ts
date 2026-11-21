@@ -209,10 +209,41 @@ export interface ApiClientOptions {
    * while authentication is active. The error is still thrown to the caller.
    */
   onNotAuthenticated?: (error: ApiClientError) => void;
+  /**
+   * Called when a request answers `429 api.rate_limited` (task 121), with the wait the server
+   * asked for. A `GET` is then tried once more after that wait; any other method is not.
+   */
+  onRateLimited?: (retryAfterSeconds: number) => void;
+  /** Waits before the single retry of a rate-limited read; `setTimeout` by default (tests). */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
 /** The code of the answer to a request that needs a session and carried none (task 116). */
 export const NOT_AUTHENTICATED_CODE = 'auth.not_authenticated';
+
+/** The code of a request refused by the request rate limit of the server (task 121). */
+export const RATE_LIMITED_CODE = 'api.rate_limited';
+
+/** The longest wait before the retry of a rate-limited read, in seconds. */
+export const MAX_RATE_LIMIT_WAIT_SECONDS = 60;
+
+/** The wait before the retry of a rate-limited read: the server's, spread by up to one second. */
+export function rateLimitWaitMs(retryAfterSeconds: number | null, random: () => number = Math.random): number {
+  const seconds = Math.min(Math.max(retryAfterSeconds ?? 1, 1), MAX_RATE_LIMIT_WAIT_SECONDS);
+  return seconds * 1000 + Math.floor(random() * 1000);
+}
+
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      signal?.removeEventListener('abort', done);
+      clearTimeout(timer);
+      resolve();
+    }
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
 
 /** A client of the Web API. All requests of the interface go through one. */
 export interface ApiClient {
@@ -612,10 +643,34 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const baseUrl = options.baseUrl ?? '';
   const defaultTimeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
+  /**
+   * One request; a read refused by the rate limit is tried once more after the wait the server
+   * asked for (never more, so a refusal never becomes a storm). Other methods are not retried.
+   */
   async function request<T>(
     path: string,
     accept: (body: unknown) => body is T,
     requestOptions: RequestOptions = {},
+  ): Promise<T> {
+    try {
+      return await attempt(path, accept, requestOptions);
+    } catch (error) {
+      if (!(error instanceof ApiClientError) || error.code !== RATE_LIMITED_CODE) throw error;
+      options.onRateLimited?.(error.retryAfterSeconds ?? 1);
+      const method = requestOptions.method ?? 'GET';
+      const { signal } = requestOptions;
+      const aborted = () => signal?.aborted === true;
+      if (method !== 'GET' || aborted()) throw error;
+      await (options.sleep ?? defaultSleep)(rateLimitWaitMs(error.retryAfterSeconds), signal);
+      if (aborted()) throw error;
+      return attempt(path, accept, requestOptions);
+    }
+  }
+
+  async function attempt<T>(
+    path: string,
+    accept: (body: unknown) => body is T,
+    requestOptions: RequestOptions,
   ): Promise<T> {
     if (!path.startsWith(`${API_PREFIX}/`)) {
       throw new TypeError(`API paths start with ${API_PREFIX}/`);
@@ -1059,6 +1114,13 @@ function parse(text: string): { ok: true; value: unknown } | { ok: false } {
   }
 }
 
+/** The `Retry-After` of an answer in seconds (the server sends whole seconds), or `null`. */
+function retryAfter(response: Response): number | null {
+  const value = response.headers.get('Retry-After');
+  if (value === null || !/^\d+$/.test(value.trim())) return null;
+  return Number(value.trim());
+}
+
 function interpret<T>(
   response: Response,
   text: string,
@@ -1077,6 +1139,7 @@ function interpret<T>(
         errorClass: error.class,
         requestId: error.requestId,
         fields: error.fields ?? [],
+        retryAfterSeconds: retryAfter(response),
       });
     }
     // An error status with no error body: not from the backend (a proxy, a stopped backend behind

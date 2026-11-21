@@ -39,6 +39,11 @@
 //! HTTP it is `swr_session` without `Secure`, which keeps `http://localhost` working. A cookie
 //! that names no valid session is cleared in the answer that refuses it; sign-out clears it.
 //!
+//! **Throttling** (task 121, [`crate::rate_limit::throttle`]). Sign-in and password change are
+//! refused with `429 api.sign_in_throttled` and `Retry-After` before the password is hashed while
+//! the client address or the user name has too many recent failures; known and unknown names are
+//! treated alike.
+//!
 //! **Security log.** Sign-in success (with the session identifier) and failure, sign-out, sign-out
 //! everywhere and password change, in the `Security` category, with the client address: never a
 //! password, a token or a hash, and the user name of a failure only when the user exists. The end
@@ -58,6 +63,8 @@ use swr_auth::{
 
 use crate::error::ApiError;
 use crate::json::JsonBody;
+use crate::rate_limit::address_key;
+use crate::rate_limit::throttle::Throttled;
 use crate::response::{ApiFailure, json_response};
 use crate::route::RequestRoute;
 use crate::system::ApiContext;
@@ -171,6 +178,24 @@ pub(crate) fn failure(error: AuthError) -> ApiFailure {
 /// reported, else the address of the connection (task 124).
 fn client(route: Option<&RequestRoute>) -> String {
     route.map_or_else(|| "unknown".to_owned(), RequestRoute::client_text)
+}
+
+/// The answer to an attempt the throttle refused, with its aggregated log entry when due.
+fn throttled(context: &ApiContext, refused: Throttled, address: &str, now: u64) -> ApiFailure {
+    let limiter = context.rate_limiter();
+    limiter.counters().count_throttled();
+    if refused.log {
+        limiter.log_refusal(now, address, crate::rate_limit::RateClass::Auth, 1);
+    }
+    ApiFailure::from(
+        swr_core::Error::from(ApiError::SignInThrottled)
+            .with_retry_after_seconds(refused.retry_after),
+    )
+}
+
+/// The time of the limiter clock, in nanoseconds.
+fn now(context: &ApiContext) -> u64 {
+    crate::rate_limit::nanos(context.clock().uptime())
 }
 
 fn service(context: &ApiContext) -> Result<&Authenticator, ApiFailure> {
@@ -319,12 +344,24 @@ pub(crate) async fn sign_in(
     JsonBody(body): JsonBody<SignInBody>,
 ) -> Result<Response, ApiFailure> {
     let auth = service(&context)?;
-    let address = client(info.as_ref().map(|axum::Extension(info)| info));
+    let route = info.as_ref().map(|axum::Extension(info)| info);
+    let address = client(route);
     let client_info = ClientInfo::new(&address, user_agent(&headers));
-    match auth
-        .sign_in(&body.user_name, body.password.into_password(), &client_info)
+    let limiter = context.rate_limiter();
+    let at = now(&context);
+    let user_name = body.user_name;
+    let password = body.password.into_password();
+    let outcome = limiter
+        .throttle()
+        .attempt(
+            address_key(route.and_then(RequestRoute::client)),
+            limiter.user_key(&user_name),
+            at,
+            || auth.sign_in(&user_name, password, &client_info),
+        )
         .await
-    {
+        .map_err(|refused| throttled(&context, refused, &address, at))?;
+    match outcome {
         Ok(signed) => {
             if let Some(previous) = token_of(&headers) {
                 auth.end_token(&previous, EndCause::Renewed)
@@ -502,23 +539,39 @@ pub(crate) struct PasswordBody {
 pub(crate) async fn change_password(
     State(context): State<ApiContext>,
     info: Option<axum::Extension<RequestRoute>>,
+    principal: Option<Extension<Principal>>,
     transport: Option<Extension<SecureTransport>>,
     headers: HeaderMap,
     JsonBody(body): JsonBody<PasswordBody>,
 ) -> Result<Response, ApiFailure> {
     let auth = service(&context)?;
     let token = token_of(&headers).ok_or_else(|| failure(AuthError::NotAuthenticated))?;
-    let address = client(info.as_ref().map(|axum::Extension(info)| info));
+    let route = info.as_ref().map(|axum::Extension(info)| info);
+    let address = client(route);
     let client_info = ClientInfo::new(&address, user_agent(&headers));
-    match auth
-        .change_password(
-            &token,
-            body.current_password.into_password(),
-            body.new_password.into_password(),
-            &client_info,
+    let limiter = context.rate_limiter();
+    let at = now(&context);
+    // The signed-in user, put there by the authorization layer; without authentication (no
+    // principal) the key is the empty name.
+    let user = limiter.user_key(principal.as_ref().map_or("", |Extension(p)| p.name.as_str()));
+    let outcome = limiter
+        .throttle()
+        .attempt(
+            address_key(route.and_then(RequestRoute::client)),
+            user,
+            at,
+            || {
+                auth.change_password(
+                    &token,
+                    body.current_password.into_password(),
+                    body.new_password.into_password(),
+                    &client_info,
+                )
+            },
         )
         .await
-    {
+        .map_err(|refused| throttled(&context, refused, &address, at))?;
+    match outcome {
         Ok(signed) => {
             swr_logging::security!(
                 info,

@@ -35,7 +35,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 | API-1 | Validation of all inputs, with explicit types and limits | M1 |
 | API-2 | Authentication and authorization on all endpoints, except the strictly public and documented ones | M4 |
 | API-3 | Request body size limit (64 KiB default) and request timeouts | M1 |
-| API-4 | Request rate limiting; sign-in throttling per account and per client address | M4 |
+| API-4 | Request rate limiting; sign-in throttling per account and per client address ([rate-limiting](rate-limiting.md)) | M4 |
 | API-5 | Errors return a safe message with no internal details; the detail goes to the log | M1 |
 | API-6 | Request bodies require `application/json` (forces a CORS preflight for cross-site requests) | M1 |
 

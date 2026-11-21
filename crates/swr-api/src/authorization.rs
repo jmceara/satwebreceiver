@@ -3,7 +3,8 @@
 //! Authorization of every API request (task 117, `docs/security/authorization.md`).
 //!
 //! - **Declaration.** Routes are registered only through [`Routes`], which takes the access of
-//!   each method and path: a permission, [`Access::Authenticated`] (any signed-in user) or
+//!   each method and path, and its rate class (task 121, [`RateClass`]: from the method unless
+//!   [`Routes::class`] names another): a permission, [`Access::Authenticated`] (any signed-in user) or
 //!   [`Access::Public`] with its reason. A matched path that has no declaration (a route added
 //!   around the builder) is refused with `403 auth.forbidden` whatever the authentication state:
 //!   deny by default.
@@ -37,6 +38,7 @@ use crate::auth::{
     has_session_cookie, token_of,
 };
 use crate::middleware::is_api_path;
+use crate::rate_limit::RateClass;
 use crate::response::ApiFailure;
 use crate::system::ApiContext;
 
@@ -78,19 +80,23 @@ pub struct RouteDecl {
     pub path: &'static str,
     /// Who may use it.
     pub access: Access,
+    /// Its rate limit class (task 121).
+    pub class: RateClass,
 }
 
 /// The declarations of the router, looked up by method and matched path.
 #[derive(Debug, Default)]
 pub struct RouteTable {
     entries: Vec<RouteDecl>,
-    index: HashMap<(&'static str, &'static str), Access>,
+    index: HashMap<(&'static str, &'static str), (Access, RateClass)>,
     paths: HashMap<&'static str, ()>,
 }
 
 impl RouteTable {
     fn push(&mut self, decl: RouteDecl) {
-        let previous = self.index.insert((decl.method, decl.path), decl.access);
+        let previous = self
+            .index
+            .insert((decl.method, decl.path), (decl.access, decl.class));
         assert!(previous.is_none(), "{} {} declared twice", decl.method, decl.path);
         self.paths.insert(decl.path, ());
         self.entries.push(decl);
@@ -105,10 +111,28 @@ impl RouteTable {
     /// The access of a method on a matched path. `HEAD` is answered by the `GET` route.
     #[must_use]
     pub fn lookup(&self, method: &Method, path: &str) -> Option<Access> {
+        self.declaration(method, path).map(|(access, _)| access)
+    }
+
+    /// The rate class of a method on a matched path; `None` when the method is not declared there.
+    #[must_use]
+    pub fn class_of(&self, method: &Method, path: &str) -> Option<RateClass> {
+        self.declaration(method, path).map(|(_, class)| class)
+    }
+
+    fn declaration(&self, method: &Method, path: &str) -> Option<(Access, RateClass)> {
         let method = if method == Method::HEAD { "GET" } else { method.as_str() };
         self.paths
             .get_key_value(path)
             .and_then(|(path, ())| self.index.get(&(method, *path)).copied())
+    }
+
+    fn set_last_class(&mut self, class: RateClass) {
+        let last = self.entries.last_mut().expect("a route was declared before its class");
+        last.class = class;
+        if let Some(entry) = self.index.get_mut(&(last.method, last.path)) {
+            entry.1 = class;
+        }
     }
 
     fn declares_path(&self, path: &str) -> bool {
@@ -168,8 +192,19 @@ impl Routes {
             method,
             path,
             access,
+            class: RateClass::for_method(method),
         });
         self.router = self.router.route(path, route);
+        self
+    }
+
+    /// Gives the route declared last another rate class than the one of its method (task 121).
+    ///
+    /// # Panics
+    /// When no route was declared yet (a programming error, caught by the tests).
+    #[must_use]
+    pub fn class(mut self, class: RateClass) -> Self {
+        self.table.set_last_class(class);
         self
     }
 
@@ -419,6 +454,23 @@ mod tests {
         );
         assert_eq!(table.lookup(&Method::POST, "/api/v1/x"), None);
         assert!(table.declares_path("/api/v1/x"));
+    }
+
+    #[test]
+    fn the_rate_class_follows_the_method_unless_declared() {
+        async fn ok() {}
+        let routes = Routes::new()
+            .get("/api/v1/x", Permission::MonitorView, ok)
+            .post("/api/v1/x", Permission::ConfigChange, ok)
+            .get("/api/v1/y", Permission::LogsView, ok)
+            .class(RateClass::Heavy);
+        let table = routes.table();
+        assert_eq!(table.class_of(&Method::GET, "/api/v1/x"), Some(RateClass::Read));
+        assert_eq!(table.class_of(&Method::HEAD, "/api/v1/x"), Some(RateClass::Read));
+        assert_eq!(table.class_of(&Method::POST, "/api/v1/x"), Some(RateClass::Write));
+        assert_eq!(table.class_of(&Method::GET, "/api/v1/y"), Some(RateClass::Heavy));
+        assert_eq!(table.class_of(&Method::DELETE, "/api/v1/x"), None);
+        assert_eq!(table.entries()[2].class, RateClass::Heavy);
     }
 
     #[test]

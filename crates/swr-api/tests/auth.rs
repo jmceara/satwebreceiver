@@ -64,6 +64,9 @@ fn base_context() -> ApiContext {
         AccessPolicy::loopback(),
         EventBus::new(),
     )
+    // Many requests in quick succession from one test client: the rate limiter and the sign-in
+    // throttle (task 121) are tested in `rate_limit.rs`.
+    .with_rate_limits(swr_api::RateLimits::disabled())
 }
 
 struct Fixture {

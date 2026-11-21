@@ -11,9 +11,11 @@ use super::ValidationContext;
 use super::errors::{ValidationIssue, ValidationReport, code};
 use crate::loader::valid_host;
 use crate::schema::{
-    DEFAULT_DATA_DIR, Database, HttpsMode, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES, Network, Settings,
-    TILE_SIZES,
-    is_database_identifier,
+    DEFAULT_DATA_DIR, Database, HttpsMode, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
+    MAX_RATE_LIMIT_HEAVY_PER_MINUTE, MAX_RATE_LIMIT_READ_PER_MINUTE,
+    MAX_RATE_LIMIT_WRITE_PER_MINUTE, MIN_RATE_LIMIT_HEAVY_PER_MINUTE,
+    MIN_RATE_LIMIT_READ_PER_MINUTE, MIN_RATE_LIMIT_WRITE_PER_MINUTE, Network, Security, Settings,
+    TILE_SIZES, is_database_identifier,
 };
 
 /// Applies the cross-field rules to a document whose fields are individually valid.
@@ -26,9 +28,50 @@ pub(crate) fn check(
     check_products_dir(&settings.storage.products_dir, context, report);
     check_database(&settings.database, report);
     check_network(&settings.network, report);
+    check_rate_limits(&settings.security, &settings.network, report);
     check_tile_size(settings.images.tile_size, report);
     check_ffmpeg_path(&settings.images.animation_ffmpeg_path, report);
     super::retention::check_contradictions(&settings.storage.retention_policies, report);
+}
+
+/// The request rate limits (task 121): a rate other than `0` (the profile's) is not below the
+/// floor that keeps the interface usable, and the limiter is off only while the server listens on a
+/// loopback address (`docs/security/rate-limiting.md#configuration`).
+fn check_rate_limits(security: &Security, network: &Network, report: &mut ValidationReport) {
+    for (key, value, minimum, maximum) in [
+        (
+            "security.rateLimitReadPerMinute",
+            security.rate_limit_read_per_minute,
+            MIN_RATE_LIMIT_READ_PER_MINUTE,
+            MAX_RATE_LIMIT_READ_PER_MINUTE,
+        ),
+        (
+            "security.rateLimitWritePerMinute",
+            security.rate_limit_write_per_minute,
+            MIN_RATE_LIMIT_WRITE_PER_MINUTE,
+            MAX_RATE_LIMIT_WRITE_PER_MINUTE,
+        ),
+        (
+            "security.rateLimitHeavyPerMinute",
+            security.rate_limit_heavy_per_minute,
+            MIN_RATE_LIMIT_HEAVY_PER_MINUTE,
+            MAX_RATE_LIMIT_HEAVY_PER_MINUTE,
+        ),
+    ] {
+        if value != 0 && value < minimum {
+            report.push(
+                ValidationIssue::error(key, code::OUT_OF_RANGE)
+                    .with("minimum", minimum)
+                    .with("maximum", maximum),
+            );
+        }
+    }
+    if !security.rate_limit_enabled && !network.listen_address.is_loopback() {
+        report.push(
+            ValidationIssue::error("security.rateLimitEnabled", code::NOT_ALLOWED_VALUE)
+                .with("reason", "requires_loopback_listen_address"),
+        );
+    }
 }
 
 /// The `network` options that depend on one another (task 124): the certificate files of the

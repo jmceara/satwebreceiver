@@ -68,8 +68,12 @@ setup code protects the creation of the administrator, not the open state itself
 - Policy: 12 to 128 characters, any Unicode, no composition rules, not equal to the user name.
   Parameters are stored in the hash, so stronger parameters apply on the next sign-in.
 - Sign-in failures return the same error and take the same time whether the user exists or not.
-- Throttling: after 5 consecutive failures per account or per client address, each attempt waits
-  an exponentially growing delay, capped at 15 minutes; reset on success.
+- Throttling (task 121): after 5 consecutive failures per user name (whether the account exists or
+  not) or per client address, each attempt waits 1 s doubled per further failure, capped at 15
+  minutes, counted from the last failure; the wait is enforced before hashing (`429
+  api.sign_in_throttled` with `Retry-After`) and a refused attempt does not count. A success forgets
+  the failures of its user/address pair only; failures are forgotten one hour after the last one.
+  There is no lock-out ([rate-limiting.md](rate-limiting.md#sign-in-throttling)).
 
 ## Sessions
 
@@ -156,8 +160,8 @@ screen: [navigation](../frontend/navigation.md#sign-in-gate).
 - **Sessions** follow the rules above (task 118: expiry, renewal, every invalidation cause, limits,
   purge, the cookie per transport and the session-ended event; contract in
   [swr-auth](../modules/swr-auth.md#sessions-sessionrs-task-118)). The WebSocket connections close
-  on the event and on expiry (task 120, [websocket-security.md](websocket-security.md));
-  throttling is task 121.
+  on the event and on expiry (task 120, [websocket-security.md](websocket-security.md)); request
+  rate limiting and sign-in throttling: task 121, [rate-limiting.md](rate-limiting.md).
 - **Permissions** (task 117): [authorization.md](authorization.md).
 - **Hashing time** with the default parameters (m=19456 KiB, t=2, p=1), one hash or verification,
   release build, ignored tests `measure_the_hash_time_with_the_default_parameters` and

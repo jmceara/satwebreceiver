@@ -1191,7 +1191,12 @@ fn api_server(
         plan.access().clone(),
         EventBus::new(),
     )
-    .with_security_limits(&configuration.startup().security)
+    .with_security_limits(&configuration.startup().security);
+    // The counters of the request rate limiter in Monitoring (task 121).
+    if let Err(error) = monitor.register(Box::new(context.rate_limit_source())) {
+        swr_logging::system!(error, %error, "cannot register the rate limit counters");
+    }
+    let context = context
     .with_monitor(monitor)
     .with_logs(resources.logs.0, Some(resources.logs.1))
     .with_recordings(resources.recordings)
