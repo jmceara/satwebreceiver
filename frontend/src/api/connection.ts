@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from 'react';
 
+import type { Session } from '../app/session';
 import type { ConnectionState } from './socket';
 
 /**
@@ -46,4 +47,16 @@ export function useConnection(): Connection {
     throw new Error('useConnection must be used inside a ConnectionProvider');
   }
   return value;
+}
+
+/**
+ * Who the connection is opened for: `open` while authentication is not active (or outside a
+ * session provider), the signed-in user otherwise, and `null` when the server would refuse it (no
+ * session, or a password change is due). A change of the key opens a new connection, so the
+ * session cookie of the new user is the one the server checks (task 120).
+ */
+export function connectionKey(session: Session | null): string | null {
+  if (session === null || !session.authenticationActive) return 'open';
+  if (session.user === null || session.user.mustChangePassword === true) return null;
+  return `user:${session.user.name}`;
 }

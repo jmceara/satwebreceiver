@@ -1239,7 +1239,10 @@
     },
     "security": {
       "sessionIdleMinutes": "Tempo de inatividade da sessão",
-      "sessionLifetimeDays": "Duração máxima da sessão"
+      "sessionLifetimeDays": "Duração máxima da sessão",
+      "wsMaxConnections": "Limite de conexões em tempo real",
+      "wsMaxConnectionsPerUser": "Conexões em tempo real por usuário",
+      "wsMaxConnectionsPerAddress": "Conexões em tempo real por endereço"
     },
     "processing": {
       "profileOverrides": "Ajustes do perfil de desempenho"
@@ -1326,7 +1329,10 @@
     },
     "security": {
       "sessionIdleMinutes": "Uma sessão sem uso por esta quantidade de minutos termina e o usuário precisa entrar novamente (15 a 1440). Aplicado no próximo início.",
-      "sessionLifetimeDays": "Uma sessão termina esta quantidade de dias após a entrada, mesmo em uso (1 a 30). Aplicado no próximo início."
+      "sessionLifetimeDays": "Uma sessão termina esta quantidade de dias após a entrada, mesmo em uso (1 a 30). Aplicado no próximo início.",
+      "wsMaxConnections": "Máximo de conexões simultâneas em tempo real (WebSocket), 1 a 64; 0 usa o valor do perfil de desempenho (16, 8 em um Raspberry Pi 3). Aplicado no próximo início.",
+      "wsMaxConnectionsPerUser": "Máximo de conexões simultâneas em tempo real de um usuário conectado (1 a 64). Aplicado no próximo início.",
+      "wsMaxConnectionsPerAddress": "Máximo de conexões simultâneas em tempo real de um endereço de cliente (1 a 64). Atrás de um proxy reverso, inclua-o nos proxies confiáveis para que cada navegador seja contado à parte. Aplicado no próximo início."
     },
     "processing": {
       "profileOverrides": "Substitui valores individuais do perfil de desempenho. Escolha um parâmetro e informe o valor; a unidade, a faixa aceita e o valor do perfil são mostrados."

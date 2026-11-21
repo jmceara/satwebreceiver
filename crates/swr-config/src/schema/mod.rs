@@ -117,8 +117,10 @@ pub use retention::{
 };
 pub(crate) use retention::policies_from_value;
 pub use security::{
-    DEFAULT_SESSION_IDLE_MINUTES, DEFAULT_SESSION_LIFETIME_DAYS, MAX_SESSION_IDLE_MINUTES,
-    MAX_SESSION_LIFETIME_DAYS, MIN_SESSION_IDLE_MINUTES, MIN_SESSION_LIFETIME_DAYS, Security,
+    DEFAULT_SESSION_IDLE_MINUTES, DEFAULT_SESSION_LIFETIME_DAYS, DEFAULT_WS_MAX_CONNECTIONS,
+    DEFAULT_WS_MAX_CONNECTIONS_PER_ADDRESS, DEFAULT_WS_MAX_CONNECTIONS_PER_USER,
+    MAX_SESSION_IDLE_MINUTES, MAX_SESSION_LIFETIME_DAYS, MAX_WS_CONNECTIONS,
+    MIN_SESSION_IDLE_MINUTES, MIN_SESSION_LIFETIME_DAYS, Security,
 };
 pub use storage::{KeptKinds, MAX_MIN_FREE_MIB, Storage};
 
@@ -372,7 +374,13 @@ mod tests {
             } else if *section == Section::Monitoring {
                 serde_json::to_value(Monitoring::default()).unwrap()
             } else if *section == Section::Security {
-                serde_json::json!({ "sessionIdleMinutes": 480, "sessionLifetimeDays": 7 })
+                serde_json::json!({
+                    "sessionIdleMinutes": 480,
+                    "sessionLifetimeDays": 7,
+                    "wsMaxConnections": 0,
+                    "wsMaxConnectionsPerUser": 8,
+                    "wsMaxConnectionsPerAddress": 8
+                })
             } else if *section == Section::Sdr {
                 serde_json::json!({
                     "scanIntervalSeconds": 3,

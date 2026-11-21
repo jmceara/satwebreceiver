@@ -151,7 +151,8 @@ pub use ws::{
     SDR_DEVICES_CHANNEL,
     SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL, SPECTRUM_FRAME_KIND, SPECTRUM_HEADER_LEN,
     SPECTRUM_HEADER_LEN_1, SPECTRUM_HEADER_LEN_2, SYSTEM_STATUS_CHANNEL, SpectrumParams,
-    SpectrumStats, WS_ERROR_CODES, WS_PATH, WsError, WsStats, decode_message, encode_constellation,
+    SpectrumStats, WS_ERROR_CODES, WS_PATH, WsError, WsStats, CLOSE_SESSION_ENDED, CLOSE_SESSION_RENEWED,
+    decode_message, encode_constellation,
     encode_payload, is_valid_channel_name, parse_client_message, parse_params, stride_for,
 };
 

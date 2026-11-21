@@ -666,6 +666,8 @@ async fn a_client_that_stops_reading_neither_delays_another_nor_grows_the_server
     })
     .await;
     assert_eq!(harness.stats().dropped_replaced, 0);
+    // Counted as a stalled consumer (task 120).
+    assert_eq!(harness.stats().closed_write_timeout, 1);
     drop(stalled);
     harness.stop().await;
 }

@@ -19,7 +19,7 @@ use swr_core::ShutdownSignal;
 use crate::limits::WsLimits;
 use crate::response::RequestId;
 use crate::ws::channels::{LOGS_CHANNEL, SPECTRUM_CHANNEL};
-use crate::ws::hub::Client;
+use crate::ws::hub::{Client, ForcedClose};
 use crate::ws::protocol::{
     ClientMessage, FieldProblem, Rejected, WsError, parse_client_message, render_error,
     render_event, render_subscribed, render_subscribed_binary, render_unsubscribed,
@@ -32,10 +32,51 @@ use std::sync::atomic::Ordering;
 
 /// Close code: the server is shutting down.
 const CLOSE_GOING_AWAY: u16 = 1001;
-/// Close code: policy violation (repeated invalid messages).
+/// Close code: policy violation (repeated invalid or excessive messages).
 const CLOSE_POLICY: u16 = 1008;
 /// Close code: message too big.
 const CLOSE_TOO_BIG: u16 = 1009;
+/// Close code: the session ended, or authentication became required (task 120). The client
+/// signs in again; reconnecting without a new session is refused.
+pub const CLOSE_SESSION_ENDED: u16 = 4401;
+/// Close code: the session was renewed (own password change, task 120). The client reconnects at
+/// once with its new cookie.
+pub const CLOSE_SESSION_RENEWED: u16 = 4402;
+
+/// Limits the rate of the messages of one connection: a bucket of `burst` tokens refilled at
+/// `rate` per second; a message takes one (task 120).
+#[derive(Debug)]
+pub(crate) struct RateLimiter {
+    rate: f64,
+    burst: f64,
+    tokens: f64,
+    last: Instant,
+}
+
+impl RateLimiter {
+    pub(crate) fn new(rate: u32, burst: u32, now: Instant) -> Self {
+        let burst = f64::from(burst.max(1));
+        Self {
+            rate: f64::from(rate.max(1)),
+            burst,
+            tokens: burst,
+            last: now,
+        }
+    }
+
+    /// Whether a message arriving at `now` is within the rate; takes its token when it is.
+    pub(crate) fn allow(&mut self, now: Instant) -> bool {
+        let elapsed = now.saturating_duration_since(self.last).as_secs_f64();
+        self.last = now;
+        self.tokens = (self.tokens + elapsed * self.rate).min(self.burst);
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            true
+        } else {
+            false
+        }
+    }
+}
 
 /// Counts the invalid messages of a connection within a window; the connection closes when they
 /// are too many.
@@ -91,6 +132,8 @@ impl Exit {
             Self::Close(CLOSE_GOING_AWAY, _) => "server_shutdown",
             Self::Close(CLOSE_POLICY, _) => "policy_violation",
             Self::Close(CLOSE_TOO_BIG, _) => "message_too_big",
+            Self::Close(CLOSE_SESSION_ENDED, _) => "session_ended",
+            Self::Close(CLOSE_SESSION_RENEWED, _) => "session_renewed",
             Self::Close(..) => "closed_by_server",
             Self::Gone => "client_gone",
             Self::KeepAliveTimeout => "keep_alive_timeout",
@@ -106,6 +149,34 @@ pub(crate) struct WsSubject {
     pub(crate) granted: PermissionSet,
     /// The user name, for the security log; `None` while authentication is not active.
     pub(crate) user: Option<String>,
+}
+
+impl Exit {
+    /// Counts the end of a connection in the counter of its reason.
+    fn count(self, counters: &WsCounters) {
+        let counter = match self {
+            Self::Close(CLOSE_POLICY, _) => &counters.closed_policy,
+            Self::Close(CLOSE_TOO_BIG, _) => &counters.closed_too_big,
+            Self::Close(CLOSE_SESSION_ENDED | CLOSE_SESSION_RENEWED, _) => {
+                &counters.closed_session
+            }
+            Self::KeepAliveTimeout => &counters.closed_keep_alive,
+            Self::WriteTimeout => &counters.closed_write_timeout,
+            Self::Close(..) | Self::Gone => return,
+        };
+        counter.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// The close of a connection the hub asked for.
+fn forced_exit(reason: ForcedClose) -> Exit {
+    match reason {
+        ForcedClose::SessionEnded => Exit::Close(CLOSE_SESSION_ENDED, "the session ended"),
+        ForcedClose::SessionRenewed => Exit::Close(CLOSE_SESSION_RENEWED, "the session was renewed"),
+        ForcedClose::AuthenticationRequired => {
+            Exit::Close(CLOSE_SESSION_ENDED, "authentication is required")
+        }
+    }
 }
 
 impl WsSubject {
@@ -136,8 +207,9 @@ enum Flow {
 pub(crate) struct Connection {
     socket: WebSocket,
     client: Client,
-    /// What the subject of the handshake may subscribe to; fixed for the connection (re-checks
-    /// after a session or role change are task 120).
+    /// What the subject of the handshake may subscribe to; fixed for the connection: any change
+    /// of the session or of the role of its user ends the session, and the hub then closes the
+    /// connection (task 120).
     subject: WsSubject,
     limits: WsLimits,
     request_id: RequestId,
@@ -175,6 +247,15 @@ impl Connection {
             "websocket opened"
         );
         let exit = self.serve().await;
+        exit.count(&self.counters);
+        if let Exit::Close(CLOSE_SESSION_ENDED | CLOSE_SESSION_RENEWED, reason) = exit {
+            crate::ws::security_log(
+                "websocket closed: authorization ended",
+                self.request_id.as_str(),
+                self.subject.user.as_deref(),
+                reason,
+            );
+        }
         self.finish(exit).await;
         let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         swr_logging::network!(
@@ -197,6 +278,12 @@ impl Connection {
         let mut last_seen = tokio::time::Instant::now();
         let mut violations =
             ViolationTracker::new(self.limits.max_violations, self.limits.violation_window);
+        let mut rate = RateLimiter::new(
+            self.limits.messages_per_second,
+            self.limits.message_burst,
+            Instant::now(),
+        );
+        let control = Arc::clone(self.client.control_handle());
         loop {
             let deadline = last_seen + self.limits.pong_timeout;
             tokio::select! {
@@ -204,9 +291,20 @@ impl Connection {
                 () = self.shutdown.wait() => {
                     return Exit::Close(CLOSE_GOING_AWAY, "the server is shutting down");
                 }
+                reason = control.closed() => return forced_exit(reason),
                 incoming = self.socket.recv() => {
                     // Any frame, a pong included, shows that the client is alive.
                     last_seen = tokio::time::Instant::now();
+                    let data = matches!(incoming, Some(Ok(Message::Text(_) | Message::Binary(_))));
+                    if data && !rate.allow(Instant::now()) {
+                        // Over the rate: refused without being handled, counted as a violation.
+                        self.counters.rate_limited.fetch_add(1, Ordering::Relaxed);
+                        let rejected = Rejected { id: None, error: WsError::RateLimited };
+                        if let Flow::Exit(exit) = self.refuse(rejected, &mut violations).await {
+                            return exit;
+                        }
+                        continue;
+                    }
                     if let Flow::Exit(exit) = self.on_incoming(incoming, &mut violations).await {
                         return exit;
                     }
@@ -337,10 +435,11 @@ impl Connection {
                 .invalid_messages
                 .fetch_add(1, Ordering::Relaxed);
             if violations.record(Instant::now()) {
-                swr_logging::security!(
-                    warn,
-                    request_id = self.request_id.as_str(),
-                    "websocket closed after repeated invalid messages"
+                crate::ws::security_log(
+                    "websocket closed: repeated invalid or excessive messages",
+                    self.request_id.as_str(),
+                    self.subject.user.as_deref(),
+                    error.code(),
                 );
                 return match self.send_error(None, &WsError::TooManyViolations).await {
                     Ok(()) => Flow::Exit(Exit::Close(CLOSE_POLICY, "too many invalid messages")),
@@ -487,6 +586,19 @@ mod tests {
             tracker.record(at(base, step));
             assert!(tracker.recent.len() <= 4);
         }
+    }
+
+    #[test]
+    fn the_rate_limiter_allows_the_burst_then_the_sustained_rate() {
+        let base = Instant::now();
+        let mut rate = RateLimiter::new(10, 20, base);
+        assert_eq!((0..30).filter(|_| rate.allow(base)).count(), 20, "the burst");
+        assert!(!rate.allow(at(base, 50)), "half a token after 50 ms");
+        assert!(rate.allow(at(base, 100)), "one token after 100 ms");
+        assert!(!rate.allow(at(base, 100)));
+        // A long pause refills to the burst, not beyond.
+        let later = at(base, 60_000);
+        assert_eq!((0..30).filter(|_| rate.allow(later)).count(), 20);
     }
 
     #[test]

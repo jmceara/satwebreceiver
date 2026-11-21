@@ -49,7 +49,7 @@ const VALID: &[&str] = &[
     r#"{"type":"subscribe","id":"a1","channel":"system.status"}"#,
     r#"{"type":"unsubscribe","id":"a2","channel":"system.status"}"#,
     r#"{"type":"subscribe","id":"p","channel":"devices.rtl-sdr_0.status","params":{"k":[1,2,{"z":null}]}}"#,
-    r#"{"id":"b","channel":"a.b","type":"subscribe","extra":{"deep":[[[[[1]]]]]}}"#,
+    r#"{"id":"b","channel":"a.b","type":"subscribe","params":{"deep":[[[[[1]]]]]}}"#,
 ];
 
 const TOKENS: &[&str] = &[

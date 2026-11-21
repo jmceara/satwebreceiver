@@ -2,6 +2,7 @@
 
 import { isMonitorSnapshot, isServerMessage, isSystemStatusData } from './guards';
 import { decodeSpectrumFrame, peekBinaryId, type SpectrumFrame } from './spectrumFrame';
+import { reportSessionEnded } from './sessionEvents';
 import { MONITOR_CHANNEL, SPECTRUM_CHANNEL, SYSTEM_STATUS_CHANNEL } from './types';
 import type {
   ChannelEvent,
@@ -19,6 +20,15 @@ import type {
 
 /** Path of the endpoint. */
 export const SOCKET_PATH = '/api/v1/ws';
+
+/**
+ * Close code of the server: the session ended, or authentication became required (task 120). The
+ * client stops reconnecting and reports the end of the session; it connects again once someone
+ * signs in.
+ */
+export const CLOSE_SESSION_ENDED = 4401;
+/** Close code of the server: the session was renewed (own password change); reconnect at once. */
+export const CLOSE_SESSION_RENEWED = 4402;
 
 /**
  * - `connecting`: the first connection is being established.
@@ -126,6 +136,8 @@ export interface SocketClientOptions {
   /** Random numbers in [0, 1) for the reconnection delays. */
   random?: () => number;
   backoff?: Partial<BackoffOptions>;
+  /** Called when the server closes with `CLOSE_SESSION_ENDED`; reports the end of the session by default. */
+  onSessionEnded?: () => void;
 }
 
 export interface SocketClient {
@@ -186,6 +198,15 @@ interface SpectrumEntry {
   binaryId: number | null;
 }
 
+/** The code of a close event; `null` when it has none. */
+function closeCode(event: unknown): number | null {
+  if (typeof event === 'object' && event !== null && 'code' in event) {
+    const { code } = event;
+    return typeof code === 'number' ? code : null;
+  }
+  return null;
+}
+
 function defaultUrl(): string {
   const { protocol, host } = window.location;
   return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}${SOCKET_PATH}`;
@@ -194,6 +215,7 @@ function defaultUrl(): string {
 export function createSocketClient(options: SocketClientOptions = {}): SocketClient {
   const backoff: BackoffOptions = { ...DEFAULT_BACKOFF, ...options.backoff };
   const random = options.random ?? Math.random;
+  const onSessionEnded = options.onSessionEnded ?? reportSessionEnded;
   const createSocket: SocketFactory =
     options.createSocket ?? ((url) => new WebSocket(url) as unknown as SocketLike);
   const resolveUrl = (): string => {
@@ -342,9 +364,19 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
     }
   }
 
-  function onLoss(lost: SocketLike): void {
+  function onLoss(lost: SocketLike, code: number | null): void {
     if (socket !== lost) {
       return;
+    }
+    if (code === CLOSE_SESSION_ENDED) {
+      // Reconnecting without a new session would only be refused: stop until `connect()`.
+      close();
+      onSessionEnded();
+      return;
+    }
+    if (code === CLOSE_SESSION_RENEWED) {
+      // The new cookie is already in the browser: the first, shortest delay.
+      attempt = 0;
     }
     socket = null;
     if (stableTimer !== null) {
@@ -428,8 +460,8 @@ export function createSocketClient(options: SocketClientOptions = {}): SocketCli
     created.onerror = () => {
       // The close event follows an error; the loss is handled there.
     };
-    created.onclose = () => {
-      onLoss(created);
+    created.onclose = (event) => {
+      onLoss(created, closeCode(event));
     };
   }
 

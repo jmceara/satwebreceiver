@@ -166,7 +166,8 @@ per-client queue, [data-flow.md](data-flow.md)). `id` of a request is a text of 
 without control characters; every valid request gets one answer (`subscribed`, `unsubscribed` or
 `error`) repeating its `id`. In an `error` about a message that has no usable `id` the `id` is `null`,
 and `error.requestId` is the request identifier of the handshake of the connection (the one in the
-log). Unknown fields of a request are ignored; `params` is an object when present.
+log). The fields of a request are `type`, `id`, `channel` and `params`; any other is refused with
+`api.ws_unknown_field` (task 120); `params` is an object when present.
 Subscribing twice, unsubscribing from a channel that is not subscribed, an unknown channel and the
 subscription limit are answered with an `error` and keep the connection.
 
@@ -189,12 +190,16 @@ Little-endian header followed by the payload:
 Defaults, defined in one place in `swr-api` and adjustable by profile: incoming message 16 KiB,
 16 simultaneous connections (excess refused at the handshake with 503), 32 subscriptions per
 client, outgoing queue of 64 messages per client (the profile parameter `wsClientQueueCapacity`; 32 on
-the Raspberry Pi 3 profile). Close codes: 1000 normal, 1001 server shutting
-down, 1008 policy violation (repeated invalid messages, authentication lost), 1009 message too
-big. The connection refused at the handshake answers `503` with the code `api.ws_connection_limit`.
-An *invalid message* is one that is not a valid request (not JSON, bad or missing field, unknown
-type or channel, binary frame); the fifth within 60 s is answered with `api.ws_too_many_violations`
-and the connection closes with 1008. A client that cannot be written to for 30 s is dropped. The
+the Raspberry Pi 3 profile); from task 120 also 8 connections per user and per client address (16 and
+8 configurable, 8 in all on the Raspberry Pi 3) and 10 incoming messages per second with bursts of 20.
+Close codes: 1000 normal, 1001 server shutting down, 1008 policy violation (repeated invalid or
+excessive messages), 1009 message too big, 4401 session ended or authentication required (sign in
+again), 4402 session renewed (reconnect at once). A connection refused at the handshake by a limit
+answers `503` with the code `api.ws_connection_limit`. An *invalid message* is one that is not a valid
+request (not JSON, bad or missing field, unknown field, unknown type or channel, binary frame, or
+over the message rate, `api.ws_rate_limited`); the fifth within 60 s is answered with
+`api.ws_too_many_violations` and the connection closes with 1008. Security rules:
+[../security/websocket-security.md](../security/websocket-security.md). A client that cannot be written to for 30 s is dropped. The
 complete table of limits, timeouts and their effects is in
 [../modules/swr-api.md](../modules/swr-api.md#limits).
 

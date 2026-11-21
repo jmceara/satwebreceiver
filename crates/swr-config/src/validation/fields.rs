@@ -547,6 +547,15 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = lookup(document, "security.sessionLifetimeDays") {
         security.session_lifetime_days = value.as_u64()?;
     }
+    if let Some(value) = lookup(document, "security.wsMaxConnections") {
+        security.ws_max_connections = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "security.wsMaxConnectionsPerUser") {
+        security.ws_max_connections_per_user = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "security.wsMaxConnectionsPerAddress") {
+        security.ws_max_connections_per_address = value.as_u64()?;
+    }
     let mut antenna = Antenna::default();
     if let Some(value) = lookup(document, "antenna.station") {
         antenna.station = crate::schema::station_from_value(value)?;

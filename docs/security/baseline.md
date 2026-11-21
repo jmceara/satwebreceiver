@@ -57,6 +57,8 @@ that milestone touching the area implements it, and later tasks may not regress 
 | WS-1 | Message validation and size limit (16 KiB) | M1 |
 | WS-2 | Connection limit, subscription limit and bounded outgoing queue per client ([api-conventions](../architecture/api-conventions.md#limits-and-closing)) | M1 |
 | WS-3 | Repeated invalid messages close the connection (1008) | M1 |
+| WS-4 | Connection limits per user and per client address; incoming message rate limit; a connection closes when its session ends (4401) ([websocket-security](websocket-security.md)) | M4 |
+| WS-5 | Closed message set: an unknown type or field is refused and counted as a violation | M4 |
 
 ## Files, commands and untrusted data
 

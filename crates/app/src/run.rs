@@ -1191,6 +1191,7 @@ fn api_server(
         plan.access().clone(),
         EventBus::new(),
     )
+    .with_security_limits(&configuration.startup().security)
     .with_monitor(monitor)
     .with_logs(resources.logs.0, Some(resources.logs.1))
     .with_recordings(resources.recordings)

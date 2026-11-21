@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use swr_core::{Parameter, PerformanceProfile};
+use swr_core::{Parameter, PerformanceProfile, ProfileId};
 
 /// Default request body limit: 64 KiB.
 pub const DEFAULT_MAX_BODY_BYTES: usize = 64 * 1024;
@@ -21,6 +21,18 @@ pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub const DEFAULT_WS_MAX_MESSAGE_BYTES: usize = 16 * 1024;
 /// Default number of simultaneous WebSocket connections.
 pub const DEFAULT_WS_MAX_CONNECTIONS: usize = 16;
+/// Simultaneous WebSocket connections of the Raspberry Pi 3 profile.
+pub const PI3_WS_MAX_CONNECTIONS: usize = 8;
+/// Default number of simultaneous WebSocket connections of one signed-in user (task 120).
+pub const DEFAULT_WS_MAX_CONNECTIONS_PER_USER: usize = 8;
+/// Default number of simultaneous WebSocket connections from one client address (task 120).
+pub const DEFAULT_WS_MAX_CONNECTIONS_PER_ADDRESS: usize = 8;
+/// Default sustained rate of incoming messages of one connection, per second (task 120).
+pub const DEFAULT_WS_MESSAGES_PER_SECOND: u32 = 10;
+/// Default burst of incoming messages of one connection above the sustained rate (task 120).
+pub const DEFAULT_WS_MESSAGE_BURST: u32 = 20;
+/// Default period of the expiry check of the sessions behind open connections (task 120).
+pub const DEFAULT_WS_SESSION_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 /// Default number of channel subscriptions of one client.
 pub const DEFAULT_WS_MAX_SUBSCRIPTIONS: usize = 32;
 /// Default capacity of the outgoing queue of one client, in messages. The running server takes
@@ -54,6 +66,18 @@ pub struct WsLimits {
     pub max_message_bytes: usize,
     /// Simultaneous connections; the excess is refused at the handshake with 503.
     pub max_connections: usize,
+    /// Simultaneous connections of one signed-in user; the excess is refused with 503.
+    pub max_connections_per_user: usize,
+    /// Simultaneous connections from one client address (the address the trusted proxy reports,
+    /// or the peer); the excess is refused with 503.
+    pub max_connections_per_address: usize,
+    /// Sustained rate of incoming messages of one connection, per second.
+    pub messages_per_second: u32,
+    /// Messages one connection may send at once above the sustained rate. A message beyond the
+    /// rate is refused with `api.ws_rate_limited` and counts as a violation.
+    pub message_burst: u32,
+    /// Period at which the sessions behind open connections are checked for expiry.
+    pub session_check_interval: Duration,
     /// Channels one client may be subscribed to at the same time.
     pub max_subscriptions: usize,
     /// Messages that may wait in the outgoing queue of one client.
@@ -84,6 +108,11 @@ impl Default for WsLimits {
         Self {
             max_message_bytes: DEFAULT_WS_MAX_MESSAGE_BYTES,
             max_connections: DEFAULT_WS_MAX_CONNECTIONS,
+            max_connections_per_user: DEFAULT_WS_MAX_CONNECTIONS_PER_USER,
+            max_connections_per_address: DEFAULT_WS_MAX_CONNECTIONS_PER_ADDRESS,
+            messages_per_second: DEFAULT_WS_MESSAGES_PER_SECOND,
+            message_burst: DEFAULT_WS_MESSAGE_BURST,
+            session_check_interval: DEFAULT_WS_SESSION_CHECK_INTERVAL,
             max_subscriptions: DEFAULT_WS_MAX_SUBSCRIPTIONS,
             queue_capacity: DEFAULT_WS_QUEUE_CAPACITY,
             bus_capacity: DEFAULT_WS_BUS_CAPACITY,
@@ -117,12 +146,30 @@ pub struct ApiLimits {
 
 impl ApiLimits {
     /// The default limits with the values the performance profile sizes: the outgoing queue of a
-    /// WebSocket client (`wsClientQueueCapacity`).
+    /// WebSocket client (`wsClientQueueCapacity`) and the WebSocket connections (fewer on the
+    /// Raspberry Pi 3).
     #[must_use]
     pub fn for_profile(profile: &PerformanceProfile) -> Self {
         let mut limits = Self::default();
         limits.ws.queue_capacity = profile.count(Parameter::WsClientQueueCapacity);
+        if profile.id() == ProfileId::RaspberryPi3 {
+            limits.ws.max_connections = PI3_WS_MAX_CONNECTIONS;
+        }
         limits
+    }
+
+    /// These limits with the WebSocket connection limits of the `security` section (task 120). A
+    /// total of `0` keeps the value of the profile. The validation of the configuration has
+    /// already kept every value within its bounds.
+    #[must_use]
+    pub fn with_security(mut self, security: &swr_config::Security) -> Self {
+        let count = |value: u64| usize::try_from(value).unwrap_or(usize::MAX).max(1);
+        if security.ws_max_connections > 0 {
+            self.ws.max_connections = count(security.ws_max_connections);
+        }
+        self.ws.max_connections_per_user = count(security.ws_max_connections_per_user);
+        self.ws.max_connections_per_address = count(security.ws_max_connections_per_address);
+        self
     }
 }
 
@@ -156,12 +203,14 @@ mod tests {
         let pi3 =
             PerformanceProfile::catalog(ProfileId::RaspberryPi3, SelectionReason::Board, None);
         assert_eq!(ApiLimits::for_profile(&pi3).ws.queue_capacity, 32);
+        assert_eq!(ApiLimits::for_profile(&pi3).ws.max_connections, 8);
         let pc = PerformanceProfile::catalog(
             ProfileId::LinuxComputer,
             SelectionReason::OperatingSystem,
             Some(8),
         );
         assert_eq!(ApiLimits::for_profile(&pc).ws.queue_capacity, 64);
+        assert_eq!(ApiLimits::for_profile(&pc).ws.max_connections, 16);
         assert_eq!(
             ApiLimits::for_profile(&pc).max_body_bytes,
             DEFAULT_MAX_BODY_BYTES
@@ -180,5 +229,21 @@ mod tests {
         assert_eq!(ws.max_violations, 5);
         assert_eq!(ws.status_interval, Duration::from_secs(5));
         assert!(ws.ping_interval < ws.pong_timeout);
+    }
+
+    #[test]
+    fn the_security_section_sets_the_connection_limits() {
+        let mut security = swr_config::Security::default();
+        let limits = ApiLimits::default().with_security(&security);
+        assert_eq!(limits.ws.max_connections, 16, "0 keeps the profile's value");
+        assert_eq!(limits.ws.max_connections_per_user, 8);
+        assert_eq!(limits.ws.max_connections_per_address, 8);
+        security.ws_max_connections = 4;
+        security.ws_max_connections_per_user = 2;
+        security.ws_max_connections_per_address = 3;
+        let limits = ApiLimits::default().with_security(&security);
+        assert_eq!(limits.ws.max_connections, 4);
+        assert_eq!(limits.ws.max_connections_per_user, 2);
+        assert_eq!(limits.ws.max_connections_per_address, 3);
     }
 }

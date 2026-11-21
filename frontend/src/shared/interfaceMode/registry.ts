@@ -100,7 +100,13 @@ export const FIELD_MODES: {
     httpRedirectPort: 'advanced',
   },
   interface: { language: 'simple' },
-  security: { sessionIdleMinutes: 'simple', sessionLifetimeDays: 'simple' },
+  security: {
+    sessionIdleMinutes: 'simple',
+    sessionLifetimeDays: 'simple',
+    wsMaxConnections: 'advanced',
+    wsMaxConnectionsPerUser: 'advanced',
+    wsMaxConnectionsPerAddress: 'advanced',
+  },
   // The simple setup (`reception`) replaces the device and the pipeline editors in the Simple mode.
   sdr: {
     scanIntervalSeconds: 'advanced',

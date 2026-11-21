@@ -84,6 +84,10 @@ pub enum WsError {
     MalformedMessage(Vec<FieldProblem>),
     /// The `type` is not one a client may send.
     UnknownType,
+    /// The message has a field the protocol does not define (task 120).
+    UnknownField,
+    /// The connection sent messages faster than its rate (task 120).
+    RateLimited,
     /// The channel does not exist.
     UnknownChannel,
     /// Binary frames are not accepted from clients.
@@ -127,6 +131,8 @@ impl WsError {
 pub const WS_ERROR_CODES: &[&str] = &[
     "api.ws_malformed_message",
     "api.ws_unknown_type",
+    "api.ws_unknown_field",
+    "api.ws_rate_limited",
     "api.ws_unknown_channel",
     "api.ws_binary_not_supported",
     "api.ws_subscription_limit",
@@ -145,6 +151,8 @@ impl WsError {
         match self {
             Self::MalformedMessage(_) => "api.ws_malformed_message",
             Self::UnknownType => "api.ws_unknown_type",
+            Self::UnknownField => "api.ws_unknown_field",
+            Self::RateLimited => "api.ws_rate_limited",
             Self::UnknownChannel => "api.ws_unknown_channel",
             Self::BinaryNotSupported => "api.ws_binary_not_supported",
             Self::SubscriptionLimit => "api.ws_subscription_limit",
@@ -160,9 +168,11 @@ impl WsError {
     #[must_use]
     pub fn class(&self) -> ErrorClass {
         match self {
-            Self::MalformedMessage(_) | Self::UnknownType | Self::BinaryNotSupported => {
-                ErrorClass::InvalidInput
-            }
+            Self::MalformedMessage(_)
+            | Self::UnknownType
+            | Self::UnknownField
+            | Self::BinaryNotSupported => ErrorClass::InvalidInput,
+            Self::RateLimited => ErrorClass::ResourceLimitExceeded,
             Self::UnknownChannel | Self::NotSubscribed => ErrorClass::NotFound,
             Self::AlreadySubscribed => ErrorClass::Conflict,
             Self::SubscriptionLimit | Self::MessageTooBig | Self::TooManyViolations => {
@@ -180,6 +190,8 @@ impl WsError {
             self,
             Self::MalformedMessage(_)
                 | Self::UnknownType
+                | Self::UnknownField
+                | Self::RateLimited
                 | Self::UnknownChannel
                 | Self::BinaryNotSupported
         )
@@ -189,6 +201,8 @@ impl WsError {
         match self {
             Self::MalformedMessage(_) => "The message is not a valid request.",
             Self::UnknownType => "The message type is not known.",
+            Self::UnknownField => "The message has a field that is not known.",
+            Self::RateLimited => "Too many messages; slow down.",
             Self::UnknownChannel => "There is no channel with this name.",
             Self::BinaryNotSupported => "Binary messages are not accepted from clients.",
             Self::SubscriptionLimit => {
@@ -214,6 +228,9 @@ fn malformed(fields: Vec<FieldProblem>) -> WsError {
     WsError::MalformedMessage(fields)
 }
 
+/// The fields of a client message.
+const KNOWN_FIELDS: [&str; 4] = ["type", "id", "channel", "params"];
+
 /// Validates a client-chosen request identifier: 1 to [`MAX_ID_CHARS`] characters, none of them a
 /// control character.
 fn valid_id(id: &str) -> bool {
@@ -224,8 +241,9 @@ fn valid_id(id: &str) -> bool {
 ///
 /// Total on any input: it never panics, allocates at most a few times the size of the message
 /// (the message size is bounded by `max_bytes`, and JSON nesting by the parser's depth limit), and
-/// never echoes any part of the input into an error. Unknown fields are ignored, so that the
-/// protocol can grow additively.
+/// never echoes any part of the input into an error. The set of fields is closed (task 120): a
+/// field other than `type`, `id`, `channel` and `params` is refused with
+/// [`WsError::UnknownField`], whose error does not name it.
 ///
 /// # Errors
 /// [`Rejected`] with the reason; `id` is set when the message carried a valid one.
@@ -253,6 +271,9 @@ pub fn parse_client_message(bytes: &[u8], max_bytes: usize) -> Result<ClientMess
         "unsubscribe" => false,
         _ => return Err(refuse(id, WsError::UnknownType)),
     };
+    if object.keys().any(|key| !KNOWN_FIELDS.contains(&key.as_str())) {
+        return Err(refuse(id, WsError::UnknownField));
+    }
 
     let mut problems = Vec::new();
     if id.is_none() {
@@ -450,13 +471,23 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(r#"{"type":"unsubscribe","id":"a2","channel":"system.status","extra":[1,2]}"#),
+            parse(r#"{"type":"unsubscribe","id":"a2","channel":"system.status"}"#),
             Ok(ClientMessage::Unsubscribe {
                 id: "a2".to_owned(),
                 channel: "system.status".to_owned()
             })
         );
-        // Empty and null parameters are the same as none; unknown fields are ignored.
+        // An unknown field is refused, with the identifier when it was valid (task 120).
+        assert_eq!(
+            parse(r#"{"type":"unsubscribe","id":"a2","channel":"system.status","extra":[1,2]}"#),
+            Err(Rejected {
+                id: Some("a2".to_owned()),
+                error: WsError::UnknownField
+            })
+        );
+        assert!(WsError::UnknownField.is_violation());
+        assert!(WsError::RateLimited.is_violation());
+        // Empty and null parameters are the same as none.
         for params in ["{}", "null"] {
             let text =
                 format!(r#"{{"type":"subscribe","id":"x","channel":"a.b","params":{params}}}"#);
@@ -571,7 +602,7 @@ mod tests {
     #[test]
     fn a_message_over_the_limit_is_refused_before_it_is_parsed() {
         let padding = "x".repeat(64);
-        let text = format!(r#"{{"type":"subscribe","id":"a","channel":"a.b","pad":"{padding}"}}"#);
+        let text = format!(r#"{{"type":"subscribe","id":"a","channel":"a.b","params":{{"pad":"{padding}"}}}}"#);
         assert!(parse_client_message(text.as_bytes(), text.len()).is_ok());
         assert_eq!(
             parse_client_message(text.as_bytes(), text.len() - 1)
@@ -599,6 +630,8 @@ mod tests {
         let cases = [
             (WsError::MalformedMessage(Vec::new()), "invalid_input", true),
             (WsError::UnknownType, "invalid_input", true),
+            (WsError::UnknownField, "invalid_input", true),
+            (WsError::RateLimited, "resource_limit_exceeded", true),
             (WsError::UnknownChannel, "not_found", true),
             (WsError::BinaryNotSupported, "invalid_input", true),
             (WsError::SubscriptionLimit, "resource_limit_exceeded", false),

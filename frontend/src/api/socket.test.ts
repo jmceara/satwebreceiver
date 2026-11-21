@@ -12,6 +12,8 @@ import unsubscribed from '../../../tests/data/api/ws-unsubscribed.json';
 
 import { isServerMessage, isSystemStatusData } from './guards';
 import {
+  CLOSE_SESSION_ENDED,
+  CLOSE_SESSION_RENEWED,
   DEFAULT_BACKOFF,
   SOCKET_PATH,
   createSocketClient,
@@ -64,11 +66,11 @@ class FakeSocket implements SocketLike {
     this.onmessage?.({ data: JSON.stringify(message) });
   }
 
-  /** The connection is lost (or refused when it never opened). */
-  drop(): void {
+  /** The connection is lost (or refused when it never opened); `code` is the close code of the server. */
+  drop(code?: number): void {
     this.readyState = 3;
     this.onerror?.({});
-    this.onclose?.({});
+    this.onclose?.(code === undefined ? {} : { code });
   }
 }
 
@@ -589,5 +591,64 @@ describe('stale data', () => {
     const late: unknown[] = [];
     client.subscribe('system.status', isAny, { onEvent: (e) => late.push(e) });
     expect(late).toEqual([]);
+  });
+});
+
+describe('the authorization close codes (task 120)', () => {
+  it('stops reconnecting and reports the end of the session on 4401', () => {
+    const ended = vi.fn();
+    const client = makeClient({ onSessionEnded: ended });
+    const states = statesOf(client);
+    const stale = vi.fn();
+    client.subscribe('system.status', isAny, { onEvent: vi.fn(), onStale: stale });
+    client.connect();
+    latest().open();
+    latest().drop(CLOSE_SESSION_ENDED);
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(stale).toHaveBeenCalledTimes(1);
+    expect(client.getState()).toBe('closed');
+    vi.advanceTimersByTime(120_000);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(states).toEqual(['connecting', 'open', 'closed']);
+    // Signed in again: the provider connects, and the subscriptions are asked again.
+    client.connect();
+    latest().open();
+    expect(latest().sent.map(({ type, channel }) => ({ type, channel }))).toEqual([
+      { type: 'subscribe', channel: 'system.status' },
+    ]);
+    client.close();
+  });
+
+  it('reconnects at once with the shortest delay on 4402', () => {
+    const ended = vi.fn();
+    const client = makeClient({ onSessionEnded: ended, random: () => 0 });
+    client.connect();
+    // Several failed attempts first: the delay has grown.
+    latest().drop();
+    vi.advanceTimersByTime(DEFAULT_BACKOFF.baseMs);
+    latest().drop();
+    vi.advanceTimersByTime(2 * DEFAULT_BACKOFF.baseMs);
+    latest().open();
+    latest().drop(CLOSE_SESSION_RENEWED);
+    expect(ended).not.toHaveBeenCalled();
+    expect(client.getState()).toBe('reconnecting');
+    const before = FakeSocket.instances.length;
+    vi.advanceTimersByTime(DEFAULT_BACKOFF.baseMs);
+    expect(FakeSocket.instances).toHaveLength(before + 1);
+    client.close();
+  });
+
+  it('keeps retrying other closes within the bounded delay', () => {
+    const ended = vi.fn();
+    const client = makeClient({ onSessionEnded: ended, random: () => 0 });
+    client.connect();
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      latest().drop(1008);
+      vi.advanceTimersByTime(DEFAULT_BACKOFF.maxMs);
+    }
+    expect(ended).not.toHaveBeenCalled();
+    expect(FakeSocket.instances).toHaveLength(13);
+    expect(reconnectDelay(50, () => 0)).toBe(DEFAULT_BACKOFF.maxMs);
+    client.close();
   });
 });

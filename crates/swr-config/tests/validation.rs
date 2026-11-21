@@ -1836,6 +1836,36 @@ fn session_expiry_bounds_are_enforced() {
     assert!(report.at("security.sessionToken").is_some());
 }
 
+/// The WebSocket connection limits (task 120): accepted within their bounds, refused outside.
+#[test]
+fn websocket_connection_limit_bounds_are_enforced() {
+    let defaults = validator().validate(&json!({ "security": {} })).unwrap();
+    let security = &defaults.settings.security;
+    assert_eq!(security.ws_max_connections, 0, "the profile's value");
+    assert_eq!(security.ws_max_connections_per_user, 8);
+    assert_eq!(security.ws_max_connections_per_address, 8);
+    let edges = validator()
+        .validate(&json!({ "security": {
+            "wsMaxConnections": 64,
+            "wsMaxConnectionsPerUser": 1,
+            "wsMaxConnectionsPerAddress": 64
+        } }))
+        .unwrap();
+    assert_eq!(edges.settings.security.ws_max_connections, 64);
+    assert_eq!(edges.settings.security.ws_max_connections_per_user, 1);
+    assert_eq!(edges.settings.security.ws_max_connections_per_address, 64);
+    for bad in [json!(-1), json!(65), json!(2.5), json!("8")] {
+        let report = report_of(&json!({ "security": { "wsMaxConnections": bad } }));
+        assert!(report.at("security.wsMaxConnections").is_some(), "{bad}");
+    }
+    for key in ["wsMaxConnectionsPerUser", "wsMaxConnectionsPerAddress"] {
+        for bad in [json!(0), json!(65)] {
+            let report = report_of(&json!({ "security": { key: bad } }));
+            assert!(report.at(&format!("security.{key}")).is_some(), "{key} {bad}");
+        }
+    }
+}
+
 // ---- HTTPS and trusted proxies (task 124) -------------------------------------------------
 
 fn absolute_file(name: &str) -> String {

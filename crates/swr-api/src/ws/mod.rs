@@ -53,11 +53,18 @@ pub use spectrum::{
     SPECTRUM_HEADER_LEN_2, SpectrumParams, SpectrumStats, decode_message, encode_payload,
     parse_params, stride_for,
 };
+pub use connection::{CLOSE_SESSION_ENDED, CLOSE_SESSION_RENEWED};
 pub use stats::WsStats;
 pub(crate) use status::publish_system_status;
 
+use std::sync::Mutex;
+use std::time::Instant;
+
 use connection::{Connection, WsSubject};
-use hub::Refusal;
+use hub::{Identity, Refusal};
+
+use crate::authorization::{Budget, DenialBudget};
+use crate::route::RequestRoute;
 
 /// Path of the WebSocket endpoint.
 pub const WS_PATH: &str = "/api/v1/ws";
@@ -65,45 +72,99 @@ pub const WS_PATH: &str = "/api/v1/ws";
 /// Largest amount of outgoing data the transport buffers for one client before a write fails.
 const MAX_WRITE_BUFFER_BYTES: usize = 1024 * 1024;
 
-/// The handshake. Origin, `Host` and the session were checked by the layers of the router; here
-/// come the subject of the subscriptions, the connection limit and the upgrade.
+/// Most WebSocket security entries logged in one window (the window of the authorization
+/// refusals); the rest are counted and reported once when the window ends.
+static SECURITY_LOG: Mutex<Option<DenialBudget>> = Mutex::new(None);
+
+/// Logs one WebSocket security event in the `Security` category, within the rate bound: a refused
+/// handshake, a connection closed for its messages or for the end of its authorization. Never a
+/// message, a token or a session identifier.
+pub(crate) fn security_log(event: &'static str, request_id: &str, user: Option<&str>, reason: &str) {
+    let now = Instant::now();
+    let budget = {
+        let mut guard = SECURITY_LOG
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.get_or_insert_with(|| DenialBudget::new(now)).take(now)
+    };
+    let Budget::Log { suppressed } = budget else {
+        return;
+    };
+    if suppressed > 0 {
+        swr_logging::security!(
+            warn,
+            suppressed,
+            "websocket security events not logged in the previous window"
+        );
+    }
+    swr_logging::security!(
+        warn,
+        request_id,
+        user = user.unwrap_or("-"),
+        reason,
+        "{event}"
+    );
+}
+
+/// The handshake. Origin, `Host` and the session were checked by the layers of the router (a
+/// missing or foreign `Origin` and, while authentication is active, a missing or invalid session
+/// are refused there, before anything is allocated for the connection); here come the subject of
+/// the subscriptions, the connection limits and the upgrade.
 pub(crate) async fn upgrade(
     State(context): State<ApiContext>,
     Extension(request_id): Extension<RequestId>,
+    route: Option<Extension<RequestRoute>>,
     principal: Option<Extension<Principal>>,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Result<Response, ApiFailure> {
     // The authorization layer refused the handshake without a valid session while
-    // authentication is active; what remains is the subject each subscription is checked against.
-    let subject = match principal {
-        Some(Extension(principal)) => WsSubject {
-            granted: principal.role.permissions(),
-            user: Some(principal.name),
-        },
-        None => WsSubject {
-            granted: if crate::authorization::active(&context) {
-                PermissionSet::EMPTY
-            } else {
-                Subject::Unrestricted.granted()
+    // authentication is active; what remains is the subject each subscription is checked against
+    // and the identity the connection limits and the session watch need.
+    let address = route.and_then(|Extension(route)| route.client());
+    let (subject, identity) = match principal {
+        Some(Extension(principal)) => (
+            WsSubject {
+                granted: principal.role.permissions(),
+                user: Some(principal.name),
             },
-            user: None,
-        },
+            Identity {
+                user_id: Some(principal.user_id),
+                session_id: Some(principal.session_id),
+                address,
+            },
+        ),
+        None => (
+            WsSubject {
+                granted: if crate::authorization::active(&context) {
+                    PermissionSet::EMPTY
+                } else {
+                    Subject::Unrestricted.granted()
+                },
+                user: None,
+            },
+            Identity {
+                user_id: None,
+                session_id: None,
+                address,
+            },
+        ),
     };
     let upgrade = upgrade.map_err(|_| ApiFailure::api(ApiError::WebSocketHandshakeInvalid))?;
     let hub = context.hub().clone();
-    let client = hub.admit().map_err(|refusal| {
-        match refusal {
-            Refusal::ConnectionLimit => swr_logging::network!(
-                info,
-                request_id = request_id.as_str(),
-                limit = hub.limits().max_connections,
-                "websocket refused: connection limit reached"
-            ),
-            Refusal::ShuttingDown => swr_logging::network!(
+    let client = hub.admit_as(identity).map_err(|refusal| {
+        if refusal == Refusal::ShuttingDown {
+            swr_logging::network!(
                 info,
                 request_id = request_id.as_str(),
                 "websocket refused: the application is stopping"
-            ),
+            );
+        } else {
+            security_log(
+                "websocket refused at the handshake",
+                request_id.as_str(),
+                subject.user.as_deref(),
+                refusal.name(),
+            );
         }
         ApiFailure::api(ApiError::WebSocketConnectionLimit)
     })?;

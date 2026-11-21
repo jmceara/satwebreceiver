@@ -32,6 +32,8 @@ pub const ERROR_CODES: &[&str] = &[
     // The messages of the WebSocket protocol (`ws::WS_ERROR_CODES`).
     "api.ws_malformed_message",
     "api.ws_unknown_type",
+    "api.ws_unknown_field",
+    "api.ws_rate_limited",
     "api.ws_unknown_channel",
     "api.ws_binary_not_supported",
     "api.ws_subscription_limit",

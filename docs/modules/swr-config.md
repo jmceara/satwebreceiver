@@ -558,6 +558,11 @@ schema sample of the API.
 default 7, 1 to 30, unit `d`): the session expiry, read by the composition root when the authentication service starts
 (`restart_required`), only from the file. Out-of-bound values are rejected by the validation, never clamped
 ([authentication.md](../security/authentication.md#sessions)). Additive keys with defaults: no schema version change.
+
+Task 120 adds the WebSocket connection limits, read when the server starts (`restart_required`), only from the file:
+`security.wsMaxConnections` (`u64`, default 0 = the value of the performance profile, 0 to 64),
+`security.wsMaxConnectionsPerUser` and `security.wsMaxConnectionsPerAddress` (`u64`, default 8, 1 to 64), applied by
+`ApiLimits::with_security` ([websocket-security.md](../security/websocket-security.md#limits)).
 The `security` section was an empty reserved section before; `schema/reserved.rs` is gone.
 
 ## Monitoring options (task 226)

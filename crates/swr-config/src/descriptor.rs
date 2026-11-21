@@ -463,6 +463,34 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read when the server starts (task 120); 0 is the value of the performance profile.
+        minimum: Some(0),
+        maximum: Some(crate::schema::MAX_WS_CONNECTIONS.cast_signed()),
+        ..Spec::new(
+            "security.wsMaxConnections",
+            FieldKind::Integer,
+            "config.security.wsMaxConnections",
+        )
+    },
+    Spec {
+        minimum: Some(1),
+        maximum: Some(crate::schema::MAX_WS_CONNECTIONS.cast_signed()),
+        ..Spec::new(
+            "security.wsMaxConnectionsPerUser",
+            FieldKind::Integer,
+            "config.security.wsMaxConnectionsPerUser",
+        )
+    },
+    Spec {
+        minimum: Some(1),
+        maximum: Some(crate::schema::MAX_WS_CONNECTIONS.cast_signed()),
+        ..Spec::new(
+            "security.wsMaxConnectionsPerAddress",
+            FieldKind::Integer,
+            "config.security.wsMaxConnectionsPerAddress",
+        )
+    },
+    Spec {
         max_items: Some(MAX_LIST_ENTRIES),
         max_length: Some(MAX_HOST_BYTES),
         items: Some(list(ItemDescriptor {

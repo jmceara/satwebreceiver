@@ -167,6 +167,12 @@ impl Service for ApiServer {
             }));
         }
         background.extend(self.context.hub().start(&runtime, &shutdown));
+        // The connections whose session ends are closed (task 120).
+        background.extend(self.context.hub().start_session_watch(
+            &runtime,
+            &shutdown,
+            self.context.auth().cloned(),
+        ));
         // The spectrum frames of the clients' devices, at the rate the load allows.
         background.extend(self.context.hub().start_spectrum(
             &runtime,

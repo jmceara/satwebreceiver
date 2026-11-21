@@ -139,6 +139,60 @@
     },
     {
       "affectsReception": false,
+      "default": 0,
+      "descriptionKey": "config.security.wsMaxConnections",
+      "environment": null,
+      "items": null,
+      "key": "security.wsMaxConnections",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 64,
+      "minimum": 0,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 8,
+      "descriptionKey": "config.security.wsMaxConnectionsPerUser",
+      "environment": null,
+      "items": null,
+      "key": "security.wsMaxConnectionsPerUser",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 64,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 8,
+      "descriptionKey": "config.security.wsMaxConnectionsPerAddress",
+      "environment": null,
+      "items": null,
+      "key": "security.wsMaxConnectionsPerAddress",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 64,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": [],
       "descriptionKey": "config.network.allowedHosts",
       "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS",

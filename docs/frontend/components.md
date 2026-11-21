@@ -223,7 +223,12 @@ next to the number; "—" with the accessible name "No value available" when the
 ## Connection status
 
 `ConnectionProvider` is the single source of truth: it starts the shared WebSocket connection and
-publishes `{ status, stale }` through `useConnection()`; screens never inspect the socket.
+publishes `{ status, stale }` through `useConnection()`; screens never inspect the socket. It connects
+only while the session allows it (`connectionKey`: authentication not active, or a signed-in user with
+no password change due) and opens a new connection when the user changes. The client reconnects with
+bounded backoff and jitter; on close code 4401 (session ended) it stops and reports the end of the
+session, which shows the sign-in screen; on 4402 (session renewed) it reconnects at once (task 120,
+[websocket-security.md](../security/websocket-security.md#close-codes)).
 
 | Client state | Indicator | Real-time values |
 |---|---|---|

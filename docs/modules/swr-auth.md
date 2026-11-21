@@ -103,6 +103,7 @@ acquisition or signal thread, ever hashes, and sign-in attempts cannot take unbo
 | `list_sessions(user)`, `revoke_session(id)`, `revoke_user_sessions(user)` | The administration contract (task 173): sessions newest first, ended ones until purged; revoke one (`auth.session_not_found` when not live) or all of a user (`revoked`) |
 | `purge()` | Ends the expired sessions nobody used since (monotonic ages for those in memory, stored times for the others) and removes every ended row; returns `PurgeReport { expired, removed }` |
 | `policy()`, `session_events()` | The expiry policy; the session bus |
+| `expire_due()`, `is_live(session_id)` | Task 120: ends the sessions in memory whose idle or absolute age has passed (published like any end; no store read, no activity recorded), so the WebSocket watch can run it every minute; whether a session is live in memory and not expired |
 | `create_user(name, role, password)` | Name form, policy, hash, store (`auth.user_exists` for a name taken, without case). `create_user_with(…, must_change_password)` also sets the change-required flag (the administration screen's default) |
 | `reset_password(id, password)` | An administrator's reset (task 173): policy against the user's name, hash, store with `must_change_password` set, every session of the user ends (`password_changed`). `change_password` clears the flag |
 | `revoke_all_sessions_except(keep)` | Revokes every live session but `keep` (cause `revoked`); returns how many |
@@ -172,7 +173,7 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
   ([swr-api.md](swr-api.md#authentication)); the security log entries of the requests.
 - `app`: opens the store, starts the service with the `security` policy, reads the predicate for the listen address,
   logs every `SessionEnded`, runs the purge, and the `create-admin` command ([app.md](app.md#authentication)).
-- Task 120 (WebSocket) subscribes to `session_events()`; task 173 uses the list and revoke contract, the setup gate and the reset ([swr-api.md](swr-api.md#administration-task-173)).
+- Task 120 (WebSocket) subscribes to `session_events()` and calls `expire_due()` every 60 s while connections hold a session; task 173 uses the list and revoke contract, the setup gate and the reset ([swr-api.md](swr-api.md#administration-task-173)).
 
 ## Tests
 

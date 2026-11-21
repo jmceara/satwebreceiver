@@ -128,8 +128,10 @@ interface: [user guide](../user-guide/administration.md)).
   otherwise it is refused with `401`/`403` before the upgrade.
 - Each `subscribe` is authorized against the permission of the channel; a refusal answers an
   `error` message with class `not_permitted`.
-- The server re-validates the session every 60 s and immediately on an invalidation event; a
-  connection whose session ended is closed with 1008.
+- A connection whose session ends is closed at once on the session-ended event with close code
+  4401 (4402 when the session was renewed by the user's own password change); idle and absolute
+  expiry are checked every 60 s. An open connection does not extend the session. Details:
+  [websocket-security.md](websocket-security.md#continuous-authorization).
 
 ## Implementation state
 
@@ -153,8 +155,9 @@ screen: [navigation](../frontend/navigation.md#sign-in-gate).
   no default account or password.
 - **Sessions** follow the rules above (task 118: expiry, renewal, every invalidation cause, limits,
   purge, the cookie per transport and the session-ended event; contract in
-  [swr-auth](../modules/swr-auth.md#sessions-sessionrs-task-118)). The 60 s re-validation of the
-  WebSocket and closing it on the event are task 120; throttling is task 121.
+  [swr-auth](../modules/swr-auth.md#sessions-sessionrs-task-118)). The WebSocket connections close
+  on the event and on expiry (task 120, [websocket-security.md](websocket-security.md));
+  throttling is task 121.
 - **Permissions** (task 117): [authorization.md](authorization.md).
 - **Hashing time** with the default parameters (m=19456 KiB, t=2, p=1), one hash or verification,
   release build, ignored tests `measure_the_hash_time_with_the_default_parameters` and

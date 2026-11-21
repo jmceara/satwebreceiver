@@ -765,6 +765,32 @@ fn a_session_read_after_a_backward_jump_fails_safe() {
 }
 
 #[test]
+fn the_memory_sweep_ends_due_sessions_only_and_records_no_activity() {
+    let (s, clock) = timed_station();
+    s.admin("admin");
+    let events = s.auth.session_events().subscribe(16);
+    let idle = s.sign_in("admin", PASSWORD).unwrap();
+    let used = s.sign_in("admin", PASSWORD).unwrap();
+    assert!(s.auth.is_live(idle.principal.session_id));
+    clock.advance(IDLE - Duration::from_secs(1));
+    assert!(is_valid(&s.check(&used.token)));
+    assert_eq!(s.rt.block_on(s.auth.expire_due()).unwrap(), 0, "nothing is due yet");
+    assert!(s.auth.is_live(idle.principal.session_id), "asking records no activity");
+    clock.advance(Duration::from_secs(1));
+    assert!(!s.auth.is_live(idle.principal.session_id), "past its idle time");
+    assert_eq!(s.rt.block_on(s.auth.expire_due()).unwrap(), 1);
+    assert_eq!(
+        drain(&events),
+        vec![(idle.principal.session_id, EndCause::IdleTimeout)],
+        "the expiry is published once"
+    );
+    assert_eq!(s.rt.block_on(s.auth.expire_due()).unwrap(), 0);
+    assert!(s.auth.is_live(used.principal.session_id));
+    s.rt.block_on(s.auth.sign_out(&used.token)).unwrap();
+    assert!(!s.auth.is_live(used.principal.session_id), "an ended session is not live");
+}
+
+#[test]
 fn the_purge_ends_unseen_expired_sessions_and_removes_ended_ones() {
     let (s, clock) = timed_station();
     s.admin("admin");

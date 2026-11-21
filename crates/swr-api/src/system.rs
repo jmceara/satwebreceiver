@@ -286,6 +286,14 @@ impl ApiContext {
         })
     }
 
+    /// The same context with the WebSocket connection limits of the `security` section of the
+    /// configuration (task 120); a total of `0` keeps the value of the profile.
+    #[must_use]
+    pub fn with_security_limits(self, security: &swr_config::Security) -> Self {
+        let limits = self.inner.limits.with_security(security);
+        self.with_limits(limits)
+    }
+
     /// The same context offering these WebSocket channels.
     #[must_use]
     pub fn with_channels(self, registry: ChannelRegistry) -> Self {

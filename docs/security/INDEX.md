@@ -7,6 +7,7 @@
 | [authentication.md](authentication.md) | Roles, first access, password hashing, sessions, WebSocket authentication | When designing endpoints and channels; in the authentication tasks (M4) |
 | [authorization.md](authorization.md) | Permission catalog, role table, public allow-list, route, channel and menu permissions | When adding or changing an endpoint, a channel or a menu item |
 | [network-security.md](network-security.md) | Listening, remote access, Host/Origin checks, CORS, security headers | When changing the server, its headers or its exposure |
+| [websocket-security.md](websocket-security.md) | WebSocket handshake, continuous authorization, message set, limits, close codes, channel review (task 120) | When changing the WebSocket endpoint, adding a channel or a client message |
 | [rest-review.md](rest-review.md) | Review sheet of every REST route: input validation, limits, protections, gaps fixed (task 119) | When adding or changing an endpoint (add its row; a test checks the list) |
 | [hardening.md](hardening.md) | Unprivileged execution, file permissions, USB access, service sandbox, resource limits | When creating files, packaging or accessing devices |
 

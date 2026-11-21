@@ -599,6 +599,29 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.security.session_lifetime_days =
         lifetime.unwrap_or(defaults.security.session_lifetime_days);
     origins.push(("security.sessionLifetimeDays", origin(lifetime.is_some())));
+    for (name, key, target) in [
+        (
+            "wsMaxConnections",
+            "security.wsMaxConnections",
+            &mut settings.security.ws_max_connections,
+        ),
+        (
+            "wsMaxConnectionsPerUser",
+            "security.wsMaxConnectionsPerUser",
+            &mut settings.security.ws_max_connections_per_user,
+        ),
+        (
+            "wsMaxConnectionsPerAddress",
+            "security.wsMaxConnectionsPerAddress",
+            &mut settings.security.ws_max_connections_per_address,
+        ),
+    ] {
+        let value = security.and_then(|s| s.get(name)).and_then(Value::as_u64);
+        if let Some(value) = value {
+            *target = value;
+        }
+        origins.push((key, origin(value.is_some())));
+    }
 
     // The `monitoring` section (task 226): only from the file; its shape was checked with the
     // whole document.

@@ -985,11 +985,14 @@ before the upgrade use the error format of the REST API:
 | Not a valid upgrade request (no `Upgrade`, wrong version, no key…) | 400 | `api.ws_handshake_invalid` |
 | `Origin` missing or not allowed | 403 | `api.origin_not_allowed` |
 | `Host` not allowed | 421 | `api.host_not_allowed` |
-| Connection limit reached, or the application is stopping | 503 | `api.ws_connection_limit` |
+| No valid session while authentication is active | 401 | `auth.not_authenticated` |
+| Password change due | 403 | `auth.password_change_required` |
+| Connection limit reached (total, per user or per client address), or the application is stopping | 503 | `api.ws_connection_limit` |
 
-The handshake has one place for the authentication step (`authorize_handshake` in `src/ws/mod.rs`):
-task 120 validates the session there, before the upgrade, and answers 401/403 without any change to
-the message protocol. Until then the endpoint is public, like every endpoint.
+The session is checked by the authorization layer like any request (the route is `authenticated`);
+the handler records the user, the session identifier and the client address of the connection for
+the limits and the session watch. A connection closes with 4401 when its session ends and 4402 when
+it is renewed (task 120, [websocket-security.md](../security/websocket-security.md)).
 
 ### Messages
 
@@ -997,8 +1000,9 @@ JSON text frames, an object with `type`. Client to server: `subscribe` and `unsu
 `id`, `channel`, optional `params`). Server to client: `subscribed`, `unsubscribed`, `event` and
 `error`. The tables of the conventions apply; decisions where they left a detail open:
 
-- `id` is a text of 1 to 64 characters without control characters; the answer repeats it. Unknown
-  fields in a request are ignored.
+- `id` is a text of 1 to 64 characters without control characters; the answer repeats it. The fields
+  are `type`, `id`, `channel` and `params`; any other is refused with `api.ws_unknown_field` (task 120;
+  before it, unknown fields were ignored), which counts as a violation.
 - `params` must be an object when present. Only the [spectrum channel](#spectrum) takes parameters; for every other
   channel a non-empty `params` is refused as an invalid field.
 - Every valid request gets exactly one answer: `subscribed`/`unsubscribed`, or `error` with the same
@@ -1062,13 +1066,17 @@ producer → EventBus (swr-core) → hub task → queue of client A → connecti
 
 ### Limits
 
-Defined in one place, `WsLimits` inside `ApiLimits` (`src/limits.rs`), with the values below; task 027
-makes them configurable.
+Defined in one place, `WsLimits` inside `ApiLimits` (`src/limits.rs`), with the values below. The
+three connection limits are configurable in the `security` section (`ApiLimits::with_security`,
+task 120).
 
 | Limit | Value | Effect when exceeded |
 |---|---|---|
 | Incoming message and frame | 16 KiB | Close with 1009 (the transport refuses it before reading the payload) |
-| Simultaneous connections | 16 | Handshake refused with 503 `api.ws_connection_limit` |
+| Simultaneous connections | 16; 8 on the Raspberry Pi 3 profile (`ApiLimits::for_profile`); `security.wsMaxConnections` | Handshake refused with 503 `api.ws_connection_limit` |
+| Connections per user / per client address | 8 / 8; `security.wsMaxConnectionsPerUser`, `security.wsMaxConnectionsPerAddress` | Handshake refused with 503 `api.ws_connection_limit` |
+| Incoming message rate | 10 per second, bursts of 20 | `error` `api.ws_rate_limited`, counted as a violation |
+| Expiry check of the sessions of open connections | 60 s (`session_check_interval`) | An expired session ends and its connections close with 4401 |
 | Subscriptions per client | 32 | `error` `api.ws_subscription_limit`; the connection stays |
 | Outgoing queue per client | Profile `wsClientQueueCapacity` (64; 32 on the Raspberry Pi 3), set by `ApiLimits::for_profile` | Drop per the policy of the channel |
 | Queue between bus and hub | 256 events | Oldest events dropped and counted |
@@ -1080,8 +1088,9 @@ makes them configurable.
 | Period of `system.status` | 5 s | — |
 | `pipelines.constellation` | one message per 200 ms, 1 024 points, under 3 KiB a message | Points beyond 1 024 are not sent; coordinates beyond `±2A` are clipped |
 
-An *invalid message* is a message that is not a valid request: not JSON or not an object, a missing or
-bad field, an unknown `type`, an unknown or malformed channel, or a binary frame. A valid request that
+An *invalid message* is a message that is not a valid request: not JSON or not an object, a missing,
+unknown or bad field, an unknown `type`, an unknown or malformed channel, a binary frame, or a message
+over the rate. A valid request that
 cannot be honored (limit, already subscribed, not subscribed) is answered with its error and does not
 count.
 
@@ -1098,14 +1107,19 @@ count.
 ### Counters
 
 `ApiContext::hub().stats()` returns `WsStats` for the monitoring module (task 031): `clients_connected`
-(gauge), `connections_accepted`, `connections_refused`, `messages_sent`, `invalid_messages` and the
-updates dropped per reason: `dropped_queue_full`, `dropped_replaced`, `dropped_bus_overflow`.
+(gauge), `connections_accepted`, `connections_refused` (of them `refused_user_limit` and
+`refused_address_limit`), `messages_sent`, `invalid_messages`, `rate_limited_messages`, the closes by
+reason (`closed_session_ended`, `closed_policy_violation`, `closed_message_too_big`,
+`closed_keep_alive`, `closed_write_timeout`; task 120) and the updates dropped per reason:
+`dropped_queue_full`, `dropped_replaced`, `dropped_bus_overflow`.
 
 ### Log
 
-Category `Network`: connection limit refusals (`information`), the opening and closing of a connection
-with the reason and duration (`debug`). Category `Security`: a connection closed for repeated invalid
-messages (`warning`). Messages and their data are never logged.
+Category `Network`: refusals while the application stops (`information`), the opening and closing of
+a connection with the reason and duration (`debug`). Category `Security` (`warning`, at most 20 per
+60 s, the rest counted): handshakes refused by a connection limit, connections closed for repeated
+invalid or excessive messages, connections closed because their session ended (task 120). Messages,
+tokens and session identifiers are never logged.
 
 ## Web interface
 
@@ -1207,6 +1221,7 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   public list; no default credential; `Origin` required. `tests/auth_log.rs`: the real log writer
   records sign-in success and failure, password change and sign-out in the `Security` category, with no
   password, token or hash and without the name of an unknown user.
+- **WebSocket security** (`tests/websocket_security.rs`, task 120): the handshake with and without authentication (no, unknown and expired session, foreign and missing origin); sign-out, user disabled, role change, own password change (4402) and idle expiry closing the connection within 2 s; authentication becoming active closing the connections without a session; an unknown field refused without echo; a flood rate-limited then closed with 1008 while another client keeps its rate; the per-user and per-address limits refusing without disturbing the others; 2 050 connections through every close path leaving the counters at zero.
 - **WebSocket** (`tests/websocket.rs`, real loopback connections with a WebSocket client and raw TCP
   clients): subscribe, receive the snapshot and the periodic and on-change `system.status`, unsubscribe;
   only the subscribed channels arrive; unknown channel, malformed and binary messages get the error and

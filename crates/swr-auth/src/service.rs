@@ -737,6 +737,46 @@ impl Authenticator {
             .len())
     }
 
+    /// Ends the sessions held in memory whose idle or absolute age has passed, publishing each on
+    /// the session bus; returns how many. Reads no store row and records no activity, so it is
+    /// cheap enough to run every minute (the WebSocket connections of an expired session close on
+    /// the published event, task 120).
+    ///
+    /// # Errors
+    ///
+    /// The store error of writing the revocation.
+    pub async fn expire_due(&self) -> Result<usize, AuthError> {
+        let now = self.inner.clock.monotonic();
+        let policy = self.inner.policy;
+        let due: Vec<(i64, i64, EndCause)> = lock(&self.inner.sessions)
+            .values()
+            .filter_map(|live| {
+                live.expiry(now, &policy)
+                    .map(|cause| (live.principal.session_id, live.principal.user_id, cause))
+            })
+            .collect();
+        let mut expired = 0;
+        for (session_id, user_id, cause) in due {
+            expired += self
+                .end_sessions(vec![session_id], user_id, cause)
+                .await?
+                .len();
+        }
+        Ok(expired)
+    }
+
+    /// Whether the session with this public identifier is held in memory and has not expired.
+    /// `false` for an ended session, and also for a live one the bounded map dropped (it is read
+    /// again from the store at its next request).
+    #[must_use]
+    pub fn is_live(&self, session_id: i64) -> bool {
+        let now = self.inner.clock.monotonic();
+        let policy = self.inner.policy;
+        lock(&self.inner.sessions).values().any(|live| {
+            live.principal.session_id == session_id && live.expiry(now, &policy).is_none()
+        })
+    }
+
     /// Ends the expired sessions that nobody used since they expired, then removes every ended
     /// session from the store. Run periodically by the composition root.
     ///
@@ -744,32 +784,15 @@ impl Authenticator {
     ///
     /// The store error.
     pub async fn purge(&self) -> Result<PurgeReport, AuthError> {
-        let now = self.inner.clock.monotonic();
         let wall = self.inner.clock.wall();
+        let now = self.inner.clock.monotonic();
         let policy = self.inner.policy;
         // Sessions in the map: their monotonic ages decide.
-        let (expired_live, known) = {
-            let sessions = lock(&self.inner.sessions);
-            let expired: Vec<(i64, i64, EndCause)> = sessions
-                .values()
-                .filter_map(|live| {
-                    live.expiry(now, &policy)
-                        .map(|cause| (live.principal.session_id, live.principal.user_id, cause))
-                })
-                .collect();
-            let known: Vec<i64> = sessions
-                .values()
-                .map(|live| live.principal.session_id)
-                .collect();
-            (expired, known)
-        };
-        let mut expired = 0;
-        for (session_id, user_id, cause) in expired_live {
-            expired += self
-                .end_sessions(vec![session_id], user_id, cause)
-                .await?
-                .len();
-        }
+        let mut expired = self.expire_due().await?;
+        let known: Vec<i64> = lock(&self.inner.sessions)
+            .values()
+            .map(|live| live.principal.session_id)
+            .collect();
         // The others: their stored wall-clock times decide.
         for record in credentials::list_sessions(&self.inner.database, None).await? {
             if record.revoked_at.is_some() || known.contains(&record.id) {

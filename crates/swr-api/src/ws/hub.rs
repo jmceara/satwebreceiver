@@ -8,6 +8,7 @@
 //! queues).
 
 use std::collections::{HashMap, HashSet};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -16,6 +17,7 @@ use serde_json::{Map, Value};
 use swr_core::{ChannelEvent, DegradationState, EventBus, Priority, ShutdownSignal, Subscription};
 use swr_dsp::spectrum::Spectrum;
 use tokio::runtime::Handle;
+use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
 use crate::limits::WsLimits;
@@ -33,9 +35,78 @@ use crate::ws::stats::{DropReason, WsCounters, WsStats};
 pub(crate) enum Refusal {
     /// As many clients as the limit allow are connected.
     ConnectionLimit,
+    /// The user of the session has as many connections as allowed (task 120).
+    UserLimit,
+    /// The client address has as many connections as allowed (task 120).
+    AddressLimit,
     /// The application is stopping.
     ShuttingDown,
 }
+
+impl Refusal {
+    /// The name in the log.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::ConnectionLimit => "connection_limit",
+            Self::UserLimit => "user_limit",
+            Self::AddressLimit => "address_limit",
+            Self::ShuttingDown => "shutting_down",
+        }
+    }
+}
+
+/// Who a connection belongs to, as the connection limits and the continuous authorization need
+/// it (task 120). The user and session are `None` while authentication is not active.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Identity {
+    /// The user of the session of the handshake.
+    pub(crate) user_id: Option<i64>,
+    /// The public identifier of that session (never the token).
+    pub(crate) session_id: Option<i64>,
+    /// The client address (the one a trusted proxy reported, or the peer); `None` when unknown.
+    pub(crate) address: Option<IpAddr>,
+}
+
+/// Why the server ends a connection that did nothing wrong (task 120).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ForcedClose {
+    /// The session of the handshake ended: sign-out, expiry, revocation, the user disabled,
+    /// deleted or given another role, or the password changed elsewhere.
+    SessionEnded,
+    /// The session was replaced by a new one for the same browser (own password change): the
+    /// client reconnects with its new cookie.
+    SessionRenewed,
+    /// Authentication became active while the connection had no session.
+    AuthenticationRequired,
+}
+
+/// The way the hub tells a connection to close. The first reason wins.
+#[derive(Debug, Default)]
+pub(crate) struct Control {
+    reason: Mutex<Option<ForcedClose>>,
+    notify: Notify,
+}
+
+impl Control {
+    fn close(&self, reason: ForcedClose) {
+        lock(&self.reason).get_or_insert(reason);
+        // A permit is kept when the connection is not waiting yet: no request is lost.
+        self.notify.notify_one();
+    }
+
+    /// Resolves when the connection must close, with the reason.
+    pub(crate) async fn closed(&self) -> ForcedClose {
+        loop {
+            if let Some(reason) = *lock(&self.reason) {
+                return reason;
+            }
+            self.notify.notified().await;
+        }
+    }
+}
+
+/// Capacity of the queue of session end events of the hub.
+const SESSION_EVENT_QUEUE: usize = 256;
 
 /// The hub. Cloning shares it.
 #[derive(Clone)]
@@ -68,6 +139,8 @@ struct State {
 
 struct ClientEntry {
     queue: Arc<ClientQueue>,
+    identity: Identity,
+    control: Arc<Control>,
     subscriptions: HashSet<Arc<str>>,
     /// The `binaryId` of the next binary channel the client subscribes to.
     next_binary_id: u16,
@@ -237,8 +310,117 @@ impl Hub {
         self.inner.shutdown.get().cloned().unwrap_or_default()
     }
 
-    /// Admits a connection if the limit and the state of the application allow it.
+    /// Starts closing the connections whose session ends, until `shutdown` is triggered (task
+    /// 120): every session end `auth` publishes closes the connections opened with that session,
+    /// and every `session_check_interval` the sessions in memory are checked for expiry (an
+    /// expired one is ended and published, which closes its connections) and, once
+    /// authentication is active, the connections opened without a session are closed. `None`
+    /// without an authentication service.
+    #[must_use]
+    pub fn start_session_watch(
+        &self,
+        runtime: &Handle,
+        shutdown: &ShutdownSignal,
+        auth: Option<swr_auth::Authenticator>,
+    ) -> Option<JoinHandle<()>> {
+        let auth = auth?;
+        // Subscribed now, so no end published from here on is missed.
+        let events = auth.session_events().subscribe(SESSION_EVENT_QUEUE);
+        let hub = self.clone();
+        let shutdown = shutdown.clone();
+        let period = self
+            .inner
+            .limits
+            .session_check_interval
+            .max(Duration::from_millis(10));
+        Some(runtime.spawn(async move {
+            let mut check =
+                tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    biased;
+                    () = shutdown.wait() => break,
+                    delivery = events.recv() => {
+                        let Some(delivery) = delivery else { break };
+                        if delivery.dropped > 0 {
+                            // Ends were lost to a full queue: close every connection whose
+                            // session is no longer live.
+                            hub.close_where(
+                                |identity| identity.session_id.is_some_and(|id| !auth.is_live(id)),
+                                ForcedClose::SessionEnded,
+                            );
+                        }
+                        let ended = delivery.event;
+                        let reason = if ended.cause == swr_auth::EndCause::Renewed {
+                            ForcedClose::SessionRenewed
+                        } else {
+                            ForcedClose::SessionEnded
+                        };
+                        hub.close_where(
+                            |identity| identity.session_id == Some(ended.session_id),
+                            reason,
+                        );
+                    }
+                    _ = check.tick() => {
+                        if !auth.is_active() {
+                            continue;
+                        }
+                        hub.close_where(
+                            |identity| identity.session_id.is_none(),
+                            ForcedClose::AuthenticationRequired,
+                        );
+                        if hub.has_sessions()
+                            && let Err(error) = auth.expire_due().await
+                        {
+                            swr_logging::security!(
+                                warn,
+                                code = error.code(),
+                                "the expiry check of the WebSocket sessions failed"
+                            );
+                        }
+                    }
+                }
+            }
+        }))
+    }
+
+    /// Tells every connection whose identity matches to close; returns how many.
+    pub(crate) fn close_where(
+        &self,
+        matches: impl Fn(&Identity) -> bool,
+        reason: ForcedClose,
+    ) -> usize {
+        let state = self.inner.lock();
+        let mut count = 0;
+        for entry in state
+            .clients
+            .values()
+            .filter(|entry| matches(&entry.identity))
+        {
+            entry.control.close(reason);
+            count += 1;
+        }
+        count
+    }
+
+    fn has_sessions(&self) -> bool {
+        self.inner
+            .lock()
+            .clients
+            .values()
+            .any(|entry| entry.identity.session_id.is_some())
+    }
+
+    /// Admits a connection without an identity (authentication not active, unknown address).
+    #[cfg(test)]
     pub(crate) fn admit(&self) -> Result<Client, Refusal> {
+        self.admit_as(Identity::default())
+    }
+
+    /// Admits a connection if the limits and the state of the application allow it: the total,
+    /// the connections of the same user and those from the same address.
+    pub(crate) fn admit_as(&self, identity: Identity) -> Result<Client, Refusal> {
         let inner = &self.inner;
         if inner
             .shutdown
@@ -249,20 +431,57 @@ impl Hub {
             return Err(Refusal::ShuttingDown);
         }
         let mut state = inner.lock();
-        if state.clients.len() >= inner.limits.max_connections {
+        let of_user = identity.user_id.map_or(0, |user| {
+            state
+                .clients
+                .values()
+                .filter(|entry| entry.identity.user_id == Some(user))
+                .count()
+        });
+        let of_address = identity.address.map_or(0, |address| {
+            state
+                .clients
+                .values()
+                .filter(|entry| entry.identity.address == Some(address))
+                .count()
+        });
+        let refusal = if state.clients.len() >= inner.limits.max_connections {
+            Some(Refusal::ConnectionLimit)
+        } else if identity.user_id.is_some() && of_user >= inner.limits.max_connections_per_user {
+            Some(Refusal::UserLimit)
+        } else if identity.address.is_some()
+            && of_address >= inner.limits.max_connections_per_address
+        {
+            Some(Refusal::AddressLimit)
+        } else {
+            None
+        };
+        if let Some(refusal) = refusal {
             drop(state);
             inner.counters.refused.fetch_add(1, Ordering::Relaxed);
-            return Err(Refusal::ConnectionLimit);
+            match refusal {
+                Refusal::UserLimit => {
+                    inner.counters.refused_user.fetch_add(1, Ordering::Relaxed);
+                }
+                Refusal::AddressLimit => {
+                    inner.counters.refused_address.fetch_add(1, Ordering::Relaxed);
+                }
+                Refusal::ConnectionLimit | Refusal::ShuttingDown => {}
+            }
+            return Err(refusal);
         }
         let id = inner.next_client.fetch_add(1, Ordering::Relaxed);
         let queue = Arc::new(ClientQueue::new(
             inner.limits.queue_capacity,
             Arc::clone(&inner.counters),
         ));
+        let control = Arc::new(Control::default());
         state.clients.insert(
             id,
             ClientEntry {
                 queue: Arc::clone(&queue),
+                identity,
+                control: Arc::clone(&control),
                 subscriptions: HashSet::new(),
                 next_binary_id: 1,
             },
@@ -274,6 +493,7 @@ impl Hub {
             hub: Arc::clone(inner),
             id,
             queue,
+            control,
         })
     }
 
@@ -329,11 +549,17 @@ pub(crate) struct Client {
     hub: Arc<Inner>,
     id: u64,
     queue: Arc<ClientQueue>,
+    control: Arc<Control>,
 }
 
 impl Client {
     pub(crate) fn queue(&self) -> &ClientQueue {
         &self.queue
+    }
+
+    /// The way the hub tells this connection to close.
+    pub(crate) fn control_handle(&self) -> &Arc<Control> {
+        &self.control
     }
 
     /// Subscribes to a channel. A state-like channel sends its last value (the snapshot) first.
