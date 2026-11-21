@@ -38,7 +38,7 @@ Device management is centralized, avoiding concurrent access to the same SDR.
 
 ## Remote receivers
 
-Owner's requirement of 2026-11-21 (tasks 278–286, decision in ADR-034 of task 278):
+Owner's requirement of 2026-11-21 (tasks 278–286, decision in [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)):
 
 - Receivers served over the network are sources like a local device: first rtl_tcp and SpyServer, later SoapyRemote
   and, optionally, SDR++ Server. The host may be the station itself (`localhost`) or another machine.

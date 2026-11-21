@@ -26,6 +26,10 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 | Other devices with a SoapySDR module (optional) | `soapysdr` | SoapySDR | BSL-1.0 (device modules: own licenses) | `driver-soapysdr` | task 161 | Not tested |
 | Simulated device (no hardware) | `simulated` | none | — | `driver-simulated` | task 046 | Not applicable |
 | IQ file source: SigMF recordings and raw IQ files (playback, no hardware) | `file` | none | — | `driver-file` | task 065 | Not applicable |
+| Remote receiver served by rtl_tcp (planned, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)) | `rtltcp` | none (pure Rust, TCP) | — | `driver-rtltcp` | task 281 | Not tested |
+| Remote receiver served by SpyServer (planned, ADR-034) | `spyserver` | none (pure Rust, TCP) | — | `driver-spyserver` | task 282 | Not tested |
+| Remote receiver served by SoapyRemote (planned, ADR-034) | `soapysdr` (`remote` module) | SoapySDR, SoapyRemote | BSL-1.0 | `driver-soapysdr` | task 285 | Not tested |
+| Remote receiver served by SDR++ Server (optional, on hold, ADR-034) | `sdrpp` | none (pure Rust, TCP) | — | `driver-sdrpp` | task 286 | Not tested |
 
 Licenses as verified in [../compliance/third-party.md](../compliance/third-party.md#native-libraries-linked-phase-4).
 State today: the simulated driver (task 046; in the default build,

@@ -39,6 +39,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-031](ADR-031-open-network-access-by-default.md) | Listen on `0.0.0.0` by default and always use the configured address: no loopback fallback while no administrator exists | Accepted |
 | [ADR-032](ADR-032-native-https-and-trusted-proxies.md) | Native HTTPS (`off`, `files`, `generated`: a local authority and a server certificate), one TLS stack (rustls, ring), HSTS rules, trusted reverse proxies and the request route; HTTPS that cannot be served stops the start | Accepted within task 124 |
 | [ADR-033](ADR-033-world-magnetic-model.md) | World Magnetic Model: the station evaluates the declination; the coefficients are downloaded from one fixed NOAA address only when an operator asks, checked and kept in the data directory; the operator's declination wins | Accepted (2026-11-21) |
+| [ADR-034](ADR-034-remote-sdr-sources.md) | Remote SDR sources: `sdr.remoteSources` (16 at most), one pure Rust driver per protocol (rtl_tcp, SpyServer) over a shared transport, contract 1.2 hands the endpoint at each connection, always listed, network failures retried without an operator, changed compatible receiver a warning, read-only SpyServer, one device limit, NET-9 extended to the configured hosts | Accepted within task 278, pending the owner's review |
 
 ## How to create an ADR
 
