@@ -174,11 +174,12 @@
 @media (max-width: 480px) { .assistant-check { grid-template-columns: minmax(0, 1fr); } .assistant-best { grid-template-columns: minmax(0, 1fr); } }
 
 /* The phone screens of the approved mockup (docs/frontend/mockups/antenna-alignment-phone.html, owner review
-   2026-11-21): a black panel with white text, large figures and large buttons, read at arm's length in the sun.
-   The colours are those of the mockup, the --phone-* tokens of tokens.css; the states also have words, never colour alone. */
+   2026-11-21): large figures and large buttons, read at arm's length in the sun, in the colours of the chosen theme
+   (the --phone-* tokens of tokens.css point to the theme tokens); the states also have words, never colour alone. */
 .phone-panel {
   display: flex; flex-direction: column; gap: var(--space-3); margin: var(--space-3) 0; padding: var(--space-3);
   border-radius: calc(var(--radius-lg) + var(--space-3)); background: var(--phone-bg); color: var(--phone-fg); min-width: 0;
+  border: 1px solid var(--phone-line);
 }
 .phone-panel .phone-readout-label, .phone-panel .phone-readout-note, .phone-panel .field-mode-label, .phone-panel .field-note { color: var(--phone-muted); }
 .phone-panel-top { display: flex; justify-content: space-between; gap: var(--space-2); font-size: 13px; color: var(--phone-muted); }

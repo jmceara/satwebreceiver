@@ -1,7 +1,8 @@
 # ADR-033 — World Magnetic Model: the declination of the station and its download
 
-- **Status:** Proposed — implemented on the owner's order of 2026-11-21 (review of the antenna alignment); awaiting the
-  owner's approval of the outbound request in decision 3, which extends ADR-030 decision 2.
+- **Status:** Accepted — implemented on the owner's order of 2026-11-21 (review of the antenna alignment); the outbound
+  request of decision 3, which extends ADR-030 decision 2, approved by the owner in chat the same day ("pode baixar sim os
+  dados [...] e testar").
 - **Date:** 2026-11-21
 - **Related:** [ADR-030](ADR-030-orbital-data-sources-and-outbound-requests.md) (outbound requests, the HTTP client),
   tasks 111 (magnetic azimuth), 259 and 272 (phone alignment), [licensing.md](../../compliance/licensing.md),
@@ -42,8 +43,9 @@ a zip archive; the current edition, WMM2025, is valid from 2025.0 to 2030.0.
 
 - The phone screen has a target as soon as the model is updated once; the declination follows the place and the date.
 - A new edition (WMM2030) needs a new address in the code: the constant is the only place to change.
-- The evaluation is verified against closed forms of dipole and degree-2 fields; the comparison with the official
-  NOAA test values needs the real coefficient file and is recorded as pending until it is downloaded once.
+- The evaluation is verified against closed forms of dipole and degree-2 fields and, with the real archive downloaded on
+  2026-11-21, against the 100 official NOAA test values (all within 0.0050°; external-data test of
+  [swr-satellite.md](../../modules/swr-satellite.md#magnetic-declination)).
 
 ## Alternatives considered
 

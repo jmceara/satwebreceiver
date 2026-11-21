@@ -43,24 +43,24 @@
   /* Double ring: visible on any background (WCAG 1.4.11). */
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--acc-info);
 
-  /* The phone screens of the antenna alignment (approved mockup, owner review 2026-11-21): a black panel read at arm's
-     length in the sun, the same in both themes. */
-  --phone-bg: #000;
-  --phone-fg: #fff;
-  --phone-muted: #b5b5b5;
-  --phone-faint: #777;
-  --phone-line: #666;
-  --phone-tile: #111;
-  --phone-button: #222;
-  --phone-dial: #0d0d0d;
-  --phone-inner: #333;
-  --phone-tick: #ddd;
-  --phone-degrees: #aaa;
-  --phone-hub: #555;
-  --phone-go: #2ecc71;
-  --phone-go-bg: #0a3d1f;
-  --phone-warn: #ffa51f;
-  --phone-bad: #ff4b3e;
+  /* The phone screens of the antenna alignment: the drawing of the approved mockup (owner review 2026-11-21), in the colours
+     of the theme the operator chose (owner review of the same day: the background is not black in the light theme). */
+  --phone-bg: var(--surface);
+  --phone-fg: var(--text);
+  --phone-muted: var(--text-muted);
+  --phone-faint: var(--text-faint);
+  --phone-line: var(--border);
+  --phone-tile: var(--surface-2);
+  --phone-button: var(--surface-2);
+  --phone-dial: var(--surface-2);
+  --phone-inner: var(--border);
+  --phone-tick: var(--text);
+  --phone-degrees: var(--text-muted);
+  --phone-hub: var(--text-faint);
+  --phone-go: var(--acc-success-fg);
+  --phone-go-bg: color-mix(in srgb, var(--acc-success) 16%, var(--surface));
+  --phone-warn: var(--acc-attention-fg);
+  --phone-bad: var(--acc-error-fg);
 
   --radius-sm: 8px;
   --radius: 10px;

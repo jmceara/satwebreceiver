@@ -227,7 +227,9 @@ semi-normalized associated Legendre functions by recursion, the secular variatio
 or DEFLATE through `miniz_oxide`, every size bounded, 1 MiB archive limit); `decimal_year` converts a time. `WMM_SOURCE_URL` is the WMM2025 archive. The coefficients are never copied into the project:
 the station downloads them on request (`swr-api`, [magnetic model](swr-api.md#magnetic-model)). Tests: an axial dipole gives zero everywhere; a tilted dipole on the equator and a degree-2 sectoral term match
 their closed forms to 1e-9 degree, with the secular variation and the height; validity, poles, invalid files, archives stored and deflated, damaged ones, and decimal years. The comparison with the official
-NOAA test values (`WMM2025_TEST_VALUES.txt`) needs the real coefficient file and is **pending**. Without a declination and without a valid model there is no magnetic azimuth: nothing is guessed.
+NOAA test values is `tests/wmm_reference.rs` (`ext_wmm2025_declination_matches_the_published_test_values`, external data `wmm2025-cof-and-test-values`: the archive of
+`WMM_SOURCE_URL` extracted into the folder named by `SWR_WMM_DIR`; nothing of it is committed). It takes the coefficient file out of the real archive with `extract_cof` and compares the declination at the 100
+points of `WMM2025_TestValues.txt`: run on 2026-11-21 (Windows x86_64), all 100 within 0.0050° of the published two-decimal values. Without a declination and without a valid model there is no magnetic azimuth: nothing is guessed.
 
 **Tolerances and tests.** Exact (1e-9 degrees, 1e-6 km): a station on the equator (due east or west; the range is the third side of the triangle of the Earth's equatorial radius, the orbit radius and the angle
 between them), a station straight under the satellite (the range is the height of the orbit, the azimuth is undefined), stations on the satellite's meridian (due south in the north, due north in the south),

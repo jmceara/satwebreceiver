@@ -138,8 +138,8 @@ Everything on it works over **HTTPS**: browsers give the location and the sensor
    comes from. Without a declination in the configuration there is no magnetic azimuth: type one in the calibration (kept in this browser only).
 3. **Orbital data.** The age of the orbital elements the angles use, with a warning when they are old. A satellite with no elements is aimed at the nominal longitude of its profile, and the page says so.
    *Update orbital data* fetches fresh elements, **only when you enabled the network on the Orbit tab**; otherwise it says so and *Upload a file* opens the Orbit tab.
-4. **Sensors.** The screen follows the approved mockup, from the top: the satellite, the **compass**, the **target azimuth** in large figures, the **elevation gauge**, and the **target elevation** beside the
-   **current tilt**. Press *Start sensors* (some phones ask for permission then; the state of the sensors is written beside a standard state badge). The compass has two needles: the fixed white pointer at the top is where the
+4. **Sensors.** The screen follows the drawing of the approved mockup, in the colours of the theme you chose, from the top: the satellite, the **compass**, the **target azimuth** in large figures, the **elevation gauge**, and the **target elevation** beside the
+   **current tilt**. Press *Start sensors* (some phones ask for permission then; the state of the sensors is written beside a standard state badge). The compass has two needles: the fixed pointer at the top is where the
    phone points now (the dial turns so the heading is always there), and the green needle on the dial is the target azimuth, with its tolerance band and an arc from the heading to the target; the gauge has the thick needle of
    the tilt and the dashed line of the target elevation. A
    plain instruction says *Turn right 12°*, *Turn left* or *ON TARGET*; the tilt gauge says *Raise* or *Lower* the same way. The tolerance is half the beamwidth estimate of your dish; without a dish
