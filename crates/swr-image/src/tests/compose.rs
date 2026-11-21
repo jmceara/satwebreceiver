@@ -459,6 +459,9 @@ fn three_channels_of_one_scan_become_a_colour_version_linked_to_all_their_parent
     let (e, red) = (&version.entry, &products[0].entry);
     assert_eq!(e.product_type, "enhanced");
     assert_eq!(e.channel, None);
+    // Task 270: with no channel and no rule it is named after its recipe and the channels it mixes.
+    let title = e.title.as_deref().unwrap();
+    assert!(title.contains('('), "{title}");
     assert_eq!(
         (e.satellite.as_ref(), e.region.as_ref()),
         (red.satellite.as_ref(), red.region.as_ref())

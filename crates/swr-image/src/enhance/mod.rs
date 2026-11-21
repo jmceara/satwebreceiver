@@ -1010,6 +1010,8 @@ fn index_version(
         reception: parent.reception.clone(),
         indexed_at: now,
         rule: rule.map(str::to_owned),
+        // The name of the source carries over; a composition names itself before it gets here.
+        title: source.title.clone(),
     };
     let (upsert, _) = index::upsert_detailed_blocking(&shared.database, &entry)
         .map_err(|_| EnhanceError::NotStored("the version could not be indexed"))?;

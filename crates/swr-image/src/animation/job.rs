@@ -377,8 +377,15 @@ fn execute_series(
         "skipped": skips_json(&written),
     });
     let parents = parents_of(&written.frames);
+    let title = crate::extract::series_title(
+        series.rule.as_deref(),
+        series.channel.as_deref(),
+        first.entry.title.as_deref(),
+        series.region.as_deref(),
+    );
     let described = Described {
         first,
+        title,
         kind: KIND,
         tag: "anim",
         format: output.format,
@@ -706,6 +713,8 @@ pub(super) struct Described<'a> {
     pub(super) frames: usize,
     /// The metadata fields of the product (`animation.<name>`), besides the common ones.
     pub(super) fields: Vec<(String, String)>,
+    /// The title the product is listed under (task 270); `None` when nothing names its line.
+    pub(super) title: Option<String>,
     /// Whether the product gets a thumbnail and a preview (a PNG picture does; a GIF or an MP4 has
     /// none, the thumbnail reader reads PNG only).
     pub(super) thumbnails: bool,
@@ -804,6 +813,7 @@ pub(super) fn store_product(
         reception: parent.reception.clone(),
         indexed_at: now,
         rule: None,
+        title: described.title.clone(),
     };
     let (upsert, _) = index::upsert_detailed_blocking(&shared.database, &entry)
         .map_err(|_| failed("image.export_failed", "the product could not be indexed"))?;

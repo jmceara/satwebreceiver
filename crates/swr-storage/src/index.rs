@@ -132,6 +132,11 @@ pub struct IndexEntry {
     /// The rule of automatic enhanced products that made this derived version (task 249): each rule
     /// is a product line of its own. `None` for a received product and a version made by hand.
     pub rule: Option<String>,
+    /// The name the product is shown under when it has neither a rule nor a channel (task 270): the
+    /// ABI level 2 product, the recipe of a composite with its channels, the series of an animation,
+    /// the name of a weather graphic. Derived once, when the product is indexed, and for display
+    /// only; `None` for a product indexed before the column existed.
+    pub title: Option<String>,
 }
 
 /// An index row with the file it describes.
@@ -399,13 +404,14 @@ const ENTRY_COLUMNS: &[&str] = &[
     "reception",
     "indexed_at",
     "rule",
+    "title",
 ];
 
 /// Selected from `product_index i JOIN stored_files s`: the entry, then the file and the satellite of
 /// the reception that stored it.
 const SELECT: &str = "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
     i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
-    i.bit_depth, i.reception, i.indexed_at, i.rule, s.area, s.path, s.size_bytes, s.checksum, s.plugin, \
+    i.bit_depth, i.reception, i.indexed_at, i.rule, i.title, s.area, s.path, s.size_bytes, s.checksum, s.plugin, \
     s.received_checksum, s.satellite, s.parent_id FROM product_index i JOIN stored_files s ON s.id = i.id";
 
 fn optional_text(value: Option<&String>) -> DbValue {
@@ -435,6 +441,7 @@ impl IndexEntry {
             optional_text(self.reception.as_ref()),
             DbValue::from_time(self.indexed_at),
             optional_text(self.rule.as_ref()),
+            optional_text(self.title.as_ref()),
         ]
     }
 
@@ -467,23 +474,24 @@ impl IndexEntry {
             reception: text(13),
             indexed_at: time_from_micros(integer(14)?),
             rule: text(15),
+            title: text(16),
         })
     }
 }
 
 impl IndexedProduct {
     fn from_row(row: &[DbValue]) -> Option<Self> {
-        let size = row.get(18).and_then(DbValue::as_i64)?;
+        let size = row.get(19).and_then(DbValue::as_i64)?;
         Some(Self {
             entry: IndexEntry::from_row(row)?,
-            area: Area::from_name(row.get(16)?.as_str()?)?,
-            path: row.get(17)?.as_str()?.to_owned(),
+            area: Area::from_name(row.get(17)?.as_str()?)?,
+            path: row.get(18)?.as_str()?.to_owned(),
             size: u64::try_from(size).ok()?,
-            checksum: row.get(19)?.as_str()?.to_owned(),
-            plugin: row.get(20)?.as_str()?.to_owned(),
-            received_checksum: row.get(21).and_then(DbValue::as_str).map(str::to_owned),
-            reception_satellite: row.get(22).and_then(DbValue::as_str).map(str::to_owned),
-            parent_id: row.get(23).and_then(DbValue::as_str).map(str::to_owned),
+            checksum: row.get(20)?.as_str()?.to_owned(),
+            plugin: row.get(21)?.as_str()?.to_owned(),
+            received_checksum: row.get(22).and_then(DbValue::as_str).map(str::to_owned),
+            reception_satellite: row.get(23).and_then(DbValue::as_str).map(str::to_owned),
+            parent_id: row.get(24).and_then(DbValue::as_str).map(str::to_owned),
         })
     }
 }
@@ -1167,7 +1175,7 @@ pub async fn latest_per_product(
             let rows = query(
                 session,
                 &format!(
-                    "SELECT n.id, n.satellite, n.channel, n.region, n.product_type, n.format,                      n.reception_status, n.media, n.product_time, n.time_from_reception, n.width,                      n.height, n.bit_depth, n.reception, n.indexed_at, n.rule FROM (                     SELECT i.*, ROW_NUMBER() OVER (PARTITION BY i.product_type, i.channel, i.region, i.rule                      ORDER BY i.product_time DESC, i.id DESC) AS rn FROM product_index i                      WHERE lower(i.satellite) = ? AND i.media = ?) n WHERE n.rn = 1                      ORDER BY n.product_type, n.channel, n.region, n.rule{PAGE}"
+                    "SELECT n.id, n.satellite, n.channel, n.region, n.product_type, n.format,                      n.reception_status, n.media, n.product_time, n.time_from_reception, n.width,                      n.height, n.bit_depth, n.reception, n.indexed_at, n.rule, n.title FROM (                     SELECT i.*, ROW_NUMBER() OVER (PARTITION BY i.product_type, i.channel, i.region, i.rule, i.title                      ORDER BY i.product_time DESC, i.id DESC) AS rn FROM product_index i                      WHERE lower(i.satellite) = ? AND i.media = ?) n WHERE n.rn = 1                      ORDER BY n.product_type, n.channel, n.region, n.rule, n.title{PAGE}"
                 ),
                 &{
                     let mut params = vec![
@@ -1250,7 +1258,7 @@ pub async fn series(
     let sql = format!(
         "SELECT i.id, i.satellite, i.channel, i.region, i.product_type, i.format, \
          i.reception_status, i.media, i.product_time, i.time_from_reception, i.width, i.height, \
-         i.bit_depth, i.reception, i.indexed_at, i.rule FROM product_index i WHERE {} \
+         i.bit_depth, i.reception, i.indexed_at, i.rule, i.title FROM product_index i WHERE {} \
          ORDER BY i.product_time DESC, i.id DESC{PAGE}",
         clauses.join(" AND ")
     );

@@ -199,6 +199,7 @@ impl Station {
                 reception: None,
                 indexed_at: now,
                 rule: None,
+                title: None,
             },
         )
         .unwrap();

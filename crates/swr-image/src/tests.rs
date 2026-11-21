@@ -431,6 +431,7 @@ fn populate(station: &Station) {
             reception: None,
             indexed_at: time,
             rule: None,
+            title: None,
         };
         assert_eq!(index::upsert_blocking(&station.database, &entry).unwrap(), Upsert::Inserted);
     }
@@ -1111,6 +1112,7 @@ fn insert_product(
         reception: None,
         indexed_at: time,
         rule: None,
+        title: None,
     };
     index::upsert_blocking(&station.database, &entry).unwrap();
 }
@@ -1153,6 +1155,43 @@ fn the_latest_per_product_keeps_the_newest_image_of_each_kind_channel_and_region
             ("image-other".to_owned(), None, None, at(7)),
         ],
         "newest per kind, channel and region; other media and other satellites left out"
+    );
+    station.stop();
+}
+
+/// Task 270: the products that have no channel are told apart by their title, so the ABI level 2
+/// products of one satellite are not one card; a row without a title is one line, as before.
+#[test]
+fn the_latest_per_product_keeps_a_card_for_each_title_of_the_products_without_a_channel() {
+    let station = station();
+    let titled = |name: &str, title: Option<&str>, minute: u64| {
+        insert_product(&station, name, "goes-19", None, Some("Full Disk"), "image-abi", Media::Image, minute);
+        let product = station
+            .all()
+            .into_iter()
+            .find(|p| p.path.ends_with(&format!("{name}.png")))
+            .unwrap();
+        let mut entry = product.entry;
+        entry.title = title.map(str::to_owned);
+        index::upsert_blocking(&station.database, &entry).unwrap();
+    };
+    titled("acha-old", Some("ACHA"), 0);
+    titled("acha-new", Some("ACHA"), 10);
+    titled("lst", Some("LST"), 5);
+    titled("before-the-title", None, 3);
+    let rows = runtime()
+        .block_on(index::latest_per_product(&station.database, "goes-19"))
+        .unwrap();
+    let mut found: Vec<(Option<String>, std::time::SystemTime)> = rows.iter().map(|e| (e.title.clone(), e.product_time)).collect();
+    found.sort();
+    let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
+    assert_eq!(
+        found,
+        vec![
+            (None, at(3)),
+            (Some("ACHA".to_owned()), at(10)),
+            (Some("LST".to_owned()), at(5)),
+        ]
     );
     station.stop();
 }
@@ -1352,6 +1391,7 @@ fn put(station: &Station, name: &str, channel: &str, seconds: u64) {
         reception: None,
         indexed_at: time,
         rule: None,
+        title: None,
     };
     index::upsert_blocking(&station.database, &entry).unwrap();
 }

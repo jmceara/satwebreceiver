@@ -243,11 +243,16 @@ describe('the rules of a card', () => {
     const full = Array.from({ length: MAX_LATEST_CARDS }, (_, n) => latest(n, { region: `R${String(n)}` }));
     expect(withProduct(full, latest(999, { region: 'new' }))).toBe(full);
     expect(cardKey(latest(1))).not.toBe(cardKey(latest(1, { channel: null })));
+    // The products without a channel are told apart by their title (task 270); no title is one line, as before.
+    expect(cardKey(latest(1, { channel: null, title: 'ACHA' }))).not.toBe(cardKey(latest(1, { channel: null, title: 'LST' })));
+    expect(cardKey(latest(1, { channel: null }))).toBe(cardKey(latest(2, { channel: null })));
   });
 
   it('accepts the documented body and refuses a wrong one', () => {
     expect(isLatestProducts({ satellite: 's', items: [latest(1)] })).toBe(true);
     expect(isLatestProducts({ satellite: 's', items: [{ ...latest(1), status: 'bad' }] })).toBe(false);
+    expect(isLatestProducts({ satellite: 's', items: [{ ...latest(1), title: 'ACHA' }] })).toBe(true);
+    expect(isLatestProducts({ satellite: 's', items: [{ ...latest(1), title: 5 }] })).toBe(false);
     expect(isLatestProducts({ items: [] })).toBe(false);
   });
 });
@@ -329,6 +334,29 @@ describe('the Latest Images page', () => {
     expect(within(imagery).getAllByText(/UTC/)[0]).toBeInTheDocument();
     expect(within(imagery).getAllByText('12 minutes ago')).toHaveLength(2);
   });
+
+  it.each([undefined, 'pt-BR' as const])(
+    'names a product with neither a rule nor a channel by its title, else by its product type, never "unknown" (task 270, %s)',
+    async (language) => {
+      const h = harness([
+        latest(1, { channel: null, title: 'ACHA' }),
+        latest(2, { channel: null, title: 'LST' }),
+        latest(3, { productType: 'image-other', channel: null, region: null }),
+        // The rule and the channel name a product before its title does.
+        latest(4, { channel: null, rule: 'fc', title: 'Ignored' }),
+        latest(5, { channel: '13', title: 'Ignored too' }),
+      ]);
+      await open(h, language);
+      const text = document.body.textContent;
+      expect(screen.getByText('ACHA')).toBeInTheDocument();
+      expect(screen.getByText('LST')).toBeInTheDocument();
+      // A product nothing names is shown under the label of its product type.
+      expect(screen.getByText('image-other')).toBeInTheDocument();
+      expect(text).not.toContain('Ignored');
+      expect(text).toMatch(language === 'pt-BR' ? /Canal 13/ : /Channel 13/);
+      expect(text).not.toMatch(/unknown|desconhecid/i);
+    },
+  );
 
   it('marks a product stale only beyond twice the repeat time, and never when the repeat is unknown', async () => {
     const old = latest(1, { time: '2026-11-16T11:59:00.000Z' }); // 61 minutes

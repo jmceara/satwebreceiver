@@ -699,6 +699,7 @@ function isProductItem(value: unknown): value is ProductItem {
     (value['relayedVia'] === undefined || isText(value['relayedVia'])) &&
     (value['derivedFrom'] === undefined || isText(value['derivedFrom'])) &&
     (value['rule'] === undefined || isText(value['rule'])) &&
+    (value['title'] === undefined || isText(value['title'])) &&
     isFiniteNumber(value['sizeBytes']) &&
     isText(value['indexedAt']) &&
     (value['completeness'] === undefined || isCompleteness(value['completeness']))
@@ -855,7 +856,8 @@ function isLatestProduct(value: unknown): value is LatestProduct {
     isProductStatusName(value['status']) &&
     isCountOrNull(value['width']) &&
     isCountOrNull(value['height']) &&
-    (value['rule'] === undefined || isText(value['rule']))
+    (value['rule'] === undefined || isText(value['rule'])) &&
+    (value['title'] === undefined || isText(value['title']))
   );
 }
 

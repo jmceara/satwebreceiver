@@ -40,7 +40,8 @@ export function sectionsOf(
     (a, b) =>
       channelOrder(a.channel) - channelOrder(b.channel) ||
       (a.channel ?? '').localeCompare(b.channel ?? '') ||
-      (a.region ?? '').localeCompare(b.region ?? ''),
+      (a.region ?? '').localeCompare(b.region ?? '') ||
+      (a.title ?? '').localeCompare(b.title ?? ''),
   );
   const sections: Section[] = [];
   for (const kind of catalog?.productKinds ?? []) {

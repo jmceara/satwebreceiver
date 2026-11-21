@@ -270,6 +270,7 @@ mod tests {
             reception: None,
             indexed_at: std::time::SystemTime::UNIX_EPOCH,
             rule: None,
+            title: None,
         }
     }
 

@@ -451,6 +451,7 @@ fn index_status(station: &Station, id: &str, status: swr_storage::index::Recepti
         reception: None,
         indexed_at: SystemTime::now(),
         rule: None,
+        title: None,
     };
     swr_storage::index::upsert_blocking(&station.database, &entry).unwrap();
 }
@@ -604,6 +605,7 @@ fn a_rule_selector_narrows_the_derived_versions_to_one_rule() {
             reception: None,
             indexed_at: SystemTime::now(),
             rule: rule.map(str::to_owned),
+            title: None,
         };
         swr_storage::index::upsert_blocking(&station.database, &entry).unwrap();
     }

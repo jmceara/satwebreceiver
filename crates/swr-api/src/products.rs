@@ -400,6 +400,10 @@ struct ProductBody {
     /// a received product and a version made by hand.
     #[serde(skip_serializing_if = "Option::is_none")]
     rule: Option<String>,
+    /// The name the product is shown under when it has neither a rule nor a channel (task 270);
+    /// absent for a product indexed before the title existed and for one nothing names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
     size_bytes: u64,
     indexed_at: String,
     /// What was received of a product that is not complete (task 094); absent for the others.
@@ -520,6 +524,7 @@ impl From<&IndexedProduct> for ProductBody {
             derived_from: product.parent_id.clone(),
             derived_from_all: None,
             rule: e.rule.clone(),
+            title: e.title.clone(),
             size_bytes: product.size,
             indexed_at: format_time(e.indexed_at),
             completeness: None,
@@ -758,6 +763,9 @@ struct LatestBody {
     /// The rule of automatic enhanced products that made it (task 249): each rule is a line of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     rule: Option<String>,
+    /// The name the product is shown under when it has neither a rule nor a channel (task 270).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -833,6 +841,7 @@ pub(crate) async fn latest(
             width: e.width,
             height: e.height,
             rule: e.rule,
+            title: e.title,
         })
         .collect();
     Ok(json_response(

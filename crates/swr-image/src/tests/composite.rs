@@ -229,6 +229,10 @@ fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_un
     assert_eq!(version.entry.product_type, "enhanced");
     assert_eq!(version.entry.channel, None);
     assert_eq!(version.entry.bit_depth, Some(8));
+    // Task 270: with no channel and no rule it is named after its recipe and the channels it mixes.
+    let title = version.entry.title.as_deref().unwrap();
+    assert!(title.starts_with(recipe.name()), "{title}");
+    assert!(title.contains('('), "{title}");
 
     // What its metadata says, and the recipe read back from it.
     let fields = metadata::list_blocking(&station.database, &saved.version.id).unwrap();

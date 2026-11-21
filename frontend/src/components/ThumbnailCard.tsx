@@ -10,7 +10,7 @@ import { Badge, type Tone } from './Badge';
 import { completenessText } from './completeness';
 import { ExportMenu, type ExportApi } from './ExportMenu';
 import { Icon } from './Icon';
-import { useProductTypeLabel } from './productType';
+import { useProductTypeLabel, useUntitledName } from './productType';
 
 /** Times a thumbnail that is not ready yet is asked for again, before the placeholder stays. */
 export const THUMBNAIL_RETRIES = 5;
@@ -129,7 +129,10 @@ interface ThumbnailCardProps {
 export function ThumbnailCard({ product, to, channelName = null, exportApi, selection }: ThumbnailCardProps) {
   const { t, formatDateTime, formatNumber } = useI18n();
   const typeLabel = useProductTypeLabel();
+  const untitled = useUntitledName();
   const unknown = t('gallery.unknown');
+  // Without a channel the product is named by its title, else by its product type (task 270).
+  const channelText = product.channel === null ? untitled(product) : t('gallery.channel', { channel: product.channel });
   const received = completenessText(t, formatNumber, product.status, product.completeness);
   const when = formatDateTime(new Date(product.time), 'utc');
   return (
@@ -141,7 +144,7 @@ export function ThumbnailCard({ product, to, channelName = null, exportApi, sele
             checked={selection.selected}
             disabled={selection.disabled && !selection.selected}
             aria-label={t('comparison.selectCard', {
-              name: [product.satellite ?? unknown, product.channel === null ? unknown : t('gallery.channel', { channel: product.channel }), when].join(', '),
+              name: [product.satellite ?? unknown, channelText, when].join(', '),
             })}
             onChange={selection.onToggle}
           />
@@ -154,7 +157,7 @@ export function ThumbnailCard({ product, to, channelName = null, exportApi, sele
           <span className="thumb-title">
             {product.satellite ?? unknown}
             <span className="thumb-sep"> · </span>
-            {product.channel === null ? unknown : t('gallery.channel', { channel: product.channel })}
+            {channelText}
             {channelName !== null && <span className="thumb-channel"> {channelName}</span>}
           </span>
           {product.relayedVia !== undefined && (
@@ -178,7 +181,7 @@ export function ThumbnailCard({ product, to, channelName = null, exportApi, sele
         <ExportMenu
           id={product.id}
           api={exportApi}
-          name={[product.satellite ?? unknown, product.channel === null ? unknown : t('gallery.channel', { channel: product.channel }), when].join(', ')}
+          name={[product.satellite ?? unknown, channelText, when].join(', ')}
         />
       )}
     </li>

@@ -1171,6 +1171,49 @@ async fn the_latest_resource_gives_the_newest_image_per_product_and_validates_th
     station.stop();
 }
 
+/// An ABI level 2 product: it has no channel, only the product the record names (task 270).
+fn level_two(name: &str, minute: u64, product: &str) -> StoredProduct {
+    let mut stored = image(name, minute, "goes-19", "N/A", "Full Disk", "complete");
+    stored.record.push_str(&format!("image.product={product}
+"));
+    stored
+}
+
+#[tokio::test]
+async fn a_product_without_a_channel_is_listed_under_its_title_in_the_latest_resource_and_the_detail() {
+    use swr_satellite::{Catalog, SatelliteManager};
+    let station = station();
+    station.offer(level_two("acha.png", 0, "ACHA"));
+    station.offer(level_two("lst.png", 5, "LST"));
+    station.offer(image("c13.png", 10, "goes-19", "13", "Full Disk", "complete"));
+    wait("indexed", || station.index.status().indexed == 3);
+    let app = router(
+        context()
+            .with_images(station.index.clone(), station.database.clone())
+            .with_satellites(Arc::new(SatelliteManager::new(Catalog::builtin()))),
+    );
+    let (status, body) = get(&app, "/api/v1/products/latest?satellite=goes-19").await;
+    assert_eq!(status, StatusCode::OK);
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3, "one card for each level 2 product and one for the channel");
+    let mut titles: Vec<&str> = items.iter().filter_map(|i| i["title"].as_str()).collect();
+    titles.sort_unstable();
+    assert_eq!(titles, ["ACHA", "LST"]);
+    // A product with a channel is named by its channel: it carries no title.
+    let c13 = items.iter().find(|i| i["channel"] == "13").unwrap();
+    assert!(c13.get("title").is_none());
+    let acha = items.iter().find(|i| i["title"] == "ACHA").unwrap();
+    assert!(acha["channel"].is_null());
+    // The list and the detail carry it too.
+    let id = acha["id"].as_str().unwrap();
+    let (_, detail) = get(&app, &format!("/api/v1/products/{id}")).await;
+    assert_eq!(detail["title"], "ACHA");
+    let (_, list) = get(&app, PRODUCTS_PATH).await;
+    let listed: Vec<&str> = list["items"].as_array().unwrap().iter().filter_map(|i| i["title"].as_str()).collect();
+    assert_eq!(listed.len(), 2);
+    station.stop();
+}
+
 fn stamp(minute: u64) -> String {
     let time = BASE + minute * 60;
     swr_storage::layout::utc_timestamp(UNIX_EPOCH + Duration::from_secs(time))

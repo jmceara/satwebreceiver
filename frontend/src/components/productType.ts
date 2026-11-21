@@ -13,3 +13,12 @@ export function useProductTypeLabel(): (type: string) => string {
   const { t } = useI18n();
   return (type) => (type === ENHANCED_TYPE ? t('gallery.productTypes.enhanced') : type);
 }
+
+/**
+ * What a product is called when it has neither a rule nor a channel (task 270): the title the index derived for it, else
+ * the label of its product type. Never "unknown": the product type is always known.
+ */
+export function useUntitledName(): (product: { readonly title?: string | undefined; readonly productType: string }) => string {
+  const typeLabel = useProductTypeLabel();
+  return (product) => product.title ?? typeLabel(product.productType);
+}

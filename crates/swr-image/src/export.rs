@@ -360,6 +360,7 @@ mod tests {
             reception: None,
             indexed_at: SystemTime::UNIX_EPOCH,
             rule: None,
+            title: None,
         }
     }
 

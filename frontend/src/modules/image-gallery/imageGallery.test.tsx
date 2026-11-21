@@ -216,6 +216,18 @@ describe('the Image Gallery', () => {
     expect(screen.getAllByText(/unknown/).length).toBeGreaterThan(0);
   });
 
+  it('names a card without a channel by its title, else by its product type, never "unknown" (task 270)', async () => {
+    const h = harness(2);
+    h.load.mockResolvedValue({
+      ...listOf(2, 0, 24),
+      items: [item(1, { channel: null, title: 'ACHA' }), item(2, { channel: null, productType: 'image-other' })],
+    });
+    await open(h);
+    const titles = screen.getAllByText(/goes-19/, { selector: '.thumb-title' }).map((node) => node.textContent);
+    expect(titles).toEqual(['goes-19 · ACHA', 'goes-19 · image-other']);
+    expect(within(screen.getByRole('list', { name: 'Received images' })).queryByText(/unknown/)).toBeNull();
+  });
+
   it('pages on the server and keeps the page in the address', async () => {
     const h = harness(60);
     const { router } = await open(h, '/image-gallery?page=2&size=24');

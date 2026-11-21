@@ -2131,8 +2131,7 @@
     "open": "Open {name} in the viewer",
     "age": "Age",
     "justNow": "just now",
-    "live": "Updated live as images arrive.",
-    "unknown": "unknown"
+    "live": "Updated live as images arrive."
   },
   "imageAnimation": {
     "intro": "The images of one product played as a loop, by default the current day. Frames are the previews of the stored images; gaps and incomplete images are marked on the timeline and never filled in.",

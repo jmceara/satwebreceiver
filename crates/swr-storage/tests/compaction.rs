@@ -252,6 +252,7 @@ impl Station {
                 reception: image.reception.clone(),
                 indexed_at: now,
                 rule: None,
+                title: None,
             },
         )
         .unwrap();

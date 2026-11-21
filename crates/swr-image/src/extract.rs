@@ -157,6 +157,78 @@ pub fn status_of(record: Option<&Record>) -> ReceptionStatus {
     }
 }
 
+/// Product types whose title is the name of the graphic in the file name (task 270).
+const GRAPHIC_TYPES: [&str; 2] = ["image-nws", "emwin-graphic"];
+
+/// The name of a weather graphic from its stored file name (`20261114170000-pac24_latestBW.gif` is
+/// `pac24_latestBW`): the stem, without the time prefix the broadcast puts before a hyphen.
+fn graphic_name(path: &str) -> Option<String> {
+    let name = path.rsplit('/').next()?;
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let named = match stem.split_once('-') {
+        Some((time, rest)) if time.len() >= 8 && time.bytes().all(|b| b.is_ascii_digit()) => rest,
+        _ => stem,
+    };
+    attribute(Some(named))
+}
+
+/// The title of a received product that has no channel (task 270): the product of the record
+/// (`image.product`, the ABI level 2 products `ACHA`, `LST`, …) or, for a weather graphic, the
+/// name in its file name. `None` when the product has a channel (the channel names it) or nothing
+/// to name it by: the interface then shows the label of its product type.
+fn title_of(reference: &FileReference, record: Option<&Record>, channel: Option<&str>) -> Option<String> {
+    if channel.is_some() {
+        return None;
+    }
+    if GRAPHIC_TYPES.contains(&reference.product_type.as_str()) {
+        return graphic_name(&reference.path);
+    }
+    attribute(record.and_then(|r| r.get("image.product")))
+}
+
+/// The title of a composite of the enhancement (task 270): the name of its recipe and the channels
+/// of its sources, `True colour (C01, C02, C03)`. The channels are listed once, in the order of
+/// the sources. `None` when the recipe has no name and the sources no channel.
+#[must_use]
+pub fn composite_title<'a>(
+    recipe_name: &str,
+    channels: impl IntoIterator<Item = &'a str>,
+) -> Option<String> {
+    let mut listed: Vec<&str> = Vec::new();
+    for channel in channels {
+        let channel = channel.trim();
+        if !channel.is_empty() && !is_not_applicable(channel) && !listed.contains(&channel) {
+            listed.push(channel);
+        }
+    }
+    let name = recipe_name.trim();
+    let text = match (name.is_empty(), listed.is_empty()) {
+        (true, true) => return None,
+        (false, true) => name.to_owned(),
+        (true, false) => listed.join(", "),
+        (false, false) => format!("{name} ({})", listed.join(", ")),
+    };
+    attribute(Some(&text))
+}
+
+/// The title of an animation or a contact sheet (task 270): what names the product line it shows,
+/// the rule, else the channel, else the title of its first frame, then the region (`ACHA · FD`).
+/// `None` when nothing names the line: the interface then shows the label of the product type.
+#[must_use]
+pub fn series_title(
+    rule: Option<&str>,
+    channel: Option<&str>,
+    frame_title: Option<&str>,
+    region: Option<&str>,
+) -> Option<String> {
+    let head = rule.or(channel).or(frame_title)?;
+    let text = match region {
+        Some(region) if !region.trim().is_empty() => format!("{head} · {}", region.trim()),
+        _ => head.to_owned(),
+    };
+    attribute(Some(&text))
+}
+
 /// The extension of a path, lowercase, when it is short and plain.
 fn extension(path: &str) -> Option<String> {
     let name = path.rsplit('/').next()?;
@@ -184,11 +256,13 @@ pub fn extract(
     let webp_size = crate::compaction::webp_dimensions(head);
     let image = png.is_some() || webp || record.is_some_and(|r| r.get("image.format").is_some());
     let get = |key: &str| attribute(record.and_then(|r| r.get(key)));
+    let channel = get("image.channel").filter(|c| !is_not_applicable(c));
     IndexEntry {
         id: reference.id(),
         satellite: image_satellite(record)
             .or_else(|| attribute(reference.satellite.as_deref())),
-        channel: get("image.channel").filter(|c| !is_not_applicable(c)),
+        title: title_of(reference, record, channel.as_deref()),
+        channel,
         region: get("image.region"),
         product_type: reference.product_type.clone(),
         format: if webp {
@@ -398,5 +472,75 @@ mod tests {
             assert_eq!(status_of(record.as_ref()), expected, "{text}");
         }
         assert_eq!(status_of(None), ReceptionStatus::Unknown);
+    }
+
+    fn titled(product_type: &str, path: &str, record: Option<&str>) -> Option<String> {
+        let mut reference = reference(path);
+        product_type.clone_into(&mut reference.product_type);
+        let record = record.and_then(Record::parse);
+        extract(&reference, record.as_ref(), &png_head(10, 10, 8), SystemTime::UNIX_EPOCH).title
+    }
+
+    /// Task 270: an ABI level 2 product has no channel, and the product of its record names it.
+    #[test]
+    fn an_abi_level_two_product_is_titled_by_the_product_of_its_record() {
+        let text = RECORD.replace("image.channel=C13", "image.channel=N/A") + "image.product=ACHA
+";
+        assert_eq!(
+            titled("image-abi", "goes-19/2023/11/14/image-abi/a.png", Some(&text)).as_deref(),
+            Some("ACHA")
+        );
+    }
+
+    #[test]
+    fn a_product_with_a_channel_keeps_its_channel_and_has_no_title() {
+        let text = format!("{RECORD}image.product=CMIP
+");
+        let record = Record::parse(&text).unwrap();
+        let entry = extract(
+            &reference("goes-19/2023/11/14/image-abi/a.png"),
+            Some(&record),
+            &png_head(10, 10, 8),
+            SystemTime::UNIX_EPOCH,
+        );
+        assert_eq!(entry.channel.as_deref(), Some("C13"));
+        assert_eq!(entry.title, None);
+    }
+
+    #[test]
+    fn a_weather_graphic_is_titled_by_the_name_in_its_file_name() {
+        for (kind, path, expected) in [
+            ("image-nws", "goes-19/2026/11/14/image-nws/20261114170000-pac24_latestBW.gif", "pac24_latestBW"),
+            ("emwin-graphic", "goes-19/2026/11/14/emwin-graphic/RADSTHPL.gif", "RADSTHPL"),
+            ("image-nws", "goes-19/2026/11/14/image-nws/CAR_latest.png", "CAR_latest"),
+        ] {
+            assert_eq!(titled(kind, path, None).as_deref(), Some(expected), "{path}");
+        }
+    }
+
+    #[test]
+    fn a_product_nothing_names_has_no_title() {
+        assert_eq!(titled("image-other", "goes-19/2023/11/14/image-other/a.png", None), None);
+        let text = RECORD.replace("image.channel=C13", "image.channel=N/A");
+        assert_eq!(titled("image-abi", "goes-19/2023/11/14/image-abi/a.png", Some(&text)), None);
+    }
+
+    #[test]
+    fn a_composite_is_titled_by_its_recipe_and_its_channels() {
+        assert_eq!(
+            composite_title("True colour", ["C01", "C02", "C03", "C02"]).as_deref(),
+            Some("True colour (C01, C02, C03)")
+        );
+        assert_eq!(composite_title("Night", []).as_deref(), Some("Night"));
+        assert_eq!(composite_title("", ["C07", "N/A"]).as_deref(), Some("C07"));
+        assert_eq!(composite_title("  ", []), None);
+    }
+
+    #[test]
+    fn an_animation_is_titled_by_the_line_it_shows() {
+        assert_eq!(series_title(Some("fc"), Some("C13"), None, Some("FD")).as_deref(), Some("fc · FD"));
+        assert_eq!(series_title(None, Some("C13"), Some("ACHA"), None).as_deref(), Some("C13"));
+        assert_eq!(series_title(None, None, Some("ACHA"), Some("FD")).as_deref(), Some("ACHA · FD"));
+        assert_eq!(series_title(None, None, None, Some("FD")), None);
     }
 }

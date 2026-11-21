@@ -2131,8 +2131,7 @@
     "open": "Abrir {name} no visualizador",
     "age": "Idade",
     "justNow": "agora mesmo",
-    "live": "Atualizada ao vivo conforme as imagens chegam.",
-    "unknown": "desconhecido"
+    "live": "Atualizada ao vivo conforme as imagens chegam."
   },
   "imageAnimation": {
     "intro": "As imagens de um produto reproduzidas em ciclo, por padrão o dia atual. Os quadros são as prévias das imagens armazenadas; lacunas e imagens incompletas são marcadas na linha do tempo e nunca preenchidas.",

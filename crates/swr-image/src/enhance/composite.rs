@@ -495,6 +495,11 @@ fn save(
     // Listed beside its primary source, with no channel of its own (it is several).
     let mut listed = primary_product.clone();
     listed.entry.channel = None;
+    // Without a rule or a channel the version is named after its recipe and the channels it mixes (task 270).
+    listed.entry.title = crate::extract::composite_title(
+        recipe.name(),
+        sources.parts.iter().map(|(slot, _)| slot.channel.as_str()),
+    );
     let rule = output.rule.as_ref().map(|rule| rule.id.as_str());
     index_version(shared, &listed, &stored.id, &result, &primary, rule, now)?;
     let slots: Vec<(String, String)> = sources

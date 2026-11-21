@@ -9,6 +9,7 @@ import type { LatestProduct, ProductStatus } from '../../api/types';
 import { Badge, type Tone } from '../../components/Badge';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
+import { useUntitledName } from '../../components/productType';
 import { useI18n } from '../../i18n/useI18n';
 import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { type DescribedChannel, localized } from '../product-catalog/catalogSearch';
@@ -121,6 +122,7 @@ interface LatestImageCardProps {
  */
 export function LatestImageCard({ product, channel, repeatMinutes, now }: LatestImageCardProps) {
   const { t, language, formatDateTime } = useI18n();
+  const untitled = useUntitledName();
   const age = ageMinutes(product.time, now);
   const stale = isStale(age, repeatMinutes);
   const parts = relativeParts(age);
@@ -132,7 +134,7 @@ export function LatestImageCard({ product, channel, repeatMinutes, now }: Latest
     product.rule !== undefined
       ? t('latestImages.rule', { rule: product.rule })
       : product.channel === null
-        ? t('latestImages.unknown')
+        ? untitled(product)
         : t('latestImages.channel', { channel: product.channel });
   const shortName = channel === null || product.rule !== undefined ? null : localized(channel.shortName, language);
   const when = formatDateTime(new Date(product.time), 'utc');

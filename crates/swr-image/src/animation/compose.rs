@@ -380,6 +380,7 @@ pub(super) fn run_panels(
         .collect();
     let described = Described {
         first: &first,
+        title: first.entry.title.clone(),
         kind: KIND,
         tag: "panels",
         format: output.format,
@@ -620,6 +621,7 @@ pub(super) fn run_transition(
     }
     let described = Described {
         first: &first,
+        title: first.entry.title.clone(),
         kind: KIND,
         tag: transition.style.name(),
         format: output.format,
@@ -804,6 +806,7 @@ pub(super) fn run_sheet(
         .collect();
     let described = Described {
         first: &first,
+        title: first.entry.title.clone(),
         kind: SHEET_KIND,
         tag: "sheet",
         format: sheet.format,

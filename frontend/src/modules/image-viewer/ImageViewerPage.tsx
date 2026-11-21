@@ -146,7 +146,7 @@ function NotFound({ back }: { readonly back: string }) {
 function describe(product: ProductDetail, t: ReturnType<typeof useI18n>['t'], when: string): string {
   const parts = [
     product.satellite,
-    product.channel === null ? null : t('gallery.channel', { channel: product.channel }),
+    product.channel === null ? (product.title ?? null) : t('gallery.channel', { channel: product.channel }),
     product.region,
     when,
     t(`gallery.status.${product.status}`),

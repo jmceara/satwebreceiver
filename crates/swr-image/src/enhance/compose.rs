@@ -519,6 +519,8 @@ fn save(
     // The version is listed beside its red source, with a channel of its own: none (it is three).
     let mut listed = sources.red.clone();
     listed.entry.channel = None;
+    // Without a rule or a channel the version is named after its recipe and the channels it mixes (task 270).
+    listed.entry.title = crate::extract::composite_title(recipe.name(), recipe.channels());
     let rule = output.rule.as_ref().map(|rule| rule.id.as_str());
     index_version(shared, &listed, &stored.id, &result, &primary, rule, now)?;
 

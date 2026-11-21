@@ -756,6 +756,12 @@ export interface ProductItem {
    * its own. Absent for a received product and a version made by hand.
    */
   readonly rule?: string | undefined;
+  /**
+   * The name the product is shown under when it has neither a rule nor a channel (task 270): the ABI level 2 product,
+   * the recipe of a composite, the line of an animation, the name of a weather graphic. Absent for a product indexed
+   * before the title existed and for one nothing names.
+   */
+  readonly title?: string | undefined;
   readonly sizeBytes: number;
   readonly indexedAt: string;
   /** What was received of a product that is incomplete or in progress (task 094); absent for the others. */
@@ -1199,6 +1205,8 @@ export interface LatestProduct {
   readonly height: number | null;
   /** The rule of automatic enhanced products that made it (task 249): each rule is a line of its own. */
   readonly rule?: string | undefined;
+  /** The name it is shown under when it has neither a rule nor a channel (task 270). */
+  readonly title?: string | undefined;
 }
 
 /** `GET /api/v1/products/latest?satellite=<id>`: at most 200 rows. */

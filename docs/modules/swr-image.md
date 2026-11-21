@@ -45,6 +45,7 @@ Table `product_index` (migration 3, `0003_product_index.sql`), one row per store
 | `reception` | The pipeline instance, when known |
 | `indexed_at` | When the row was written |
 | `rule` | Migration 11 (task 249): the rule of automatic enhanced products that made a derived version, so each rule is a product line of its own; `NULL` for a received product and a version made by hand. Only named: a rule removed from the configuration leaves its versions listed |
+| `title` | Migration 17 (task 270): the name a product is shown under when it has neither a rule nor a channel, derived once when the product is indexed ([Extraction](#extraction)); for display only, the channel and rule columns keep their meaning. `NULL` for a product indexed before the migration and for one nothing names: the interface then shows the label of its product type |
 
 Database indexes: `product_time`, `(media, product_time)` and one `(criterion, product_time)` index for the
 satellite, channel, region, product type, format, reception status and rule.
@@ -76,6 +77,18 @@ satellite of the reception, and the API says `relayedVia` when it differs from t
 ([swr-api.md](swr-api.md)). Rows written before the change hold the satellite of the reception; **re-indexing corrects them**
 (an `updated` row, the files untouched). The file stays under the folder of the reception (`goes-19/...`): the path is the
 storage layout and is not an attribute of the image; the retention policies select by that folder.
+
+**Title (task 270).** A product with no channel is named, once, when it is indexed, from what the software already knows
+about it; the interface shows, in this order, the rule, the channel, the title and the label of the product type, and never
+"unknown" for a product whose type is known. `extract` derives the title of a received product with no channel (a product with a
+channel is named by it and has no title): the `image.product` of the record for an ABI level 2 product (`ACHA`, `LST`, …),
+the name in the file name for a weather graphic (`image-nws`, `emwin-graphic`: `20261114170000-pac24_latestBW.gif` is
+`pac24_latestBW`, the time prefix left out). The products the software makes name themselves when they are listed:
+`extract::composite_title(recipe name, channels)` for a composite or an RGB composition without a rule
+(`True colour (C01, C02, C03)`, the channels of the sources listed once) and `extract::series_title(rule, channel, title of the
+first frame, region)` for an animation, a panel animation, a transition and a contact sheet (`ACHA · FD`); a version made by a
+chain keeps the title of its source. No backfill: a row indexed before the migration has no title, and a reset of the data
+is the way to clean the existing products.
 
 ## Indexing on arrival and removal
 
@@ -897,10 +910,10 @@ returned `described: false` with its raw id. A catalog is never required: withou
 ### Latest per product (task 220)
 
 `swr_storage::index::latest_per_product(&Database, satellite)` returns, for one satellite (compared without regard to case), the newest
-indexed row with `media = image` of each `(product_type, channel, region, rule)` (an unknown channel or region is one value of its own;
+indexed row with `media = image` of each `(product_type, channel, region, rule, title)` (an unknown channel or region is one value of its own;
 since task 249 the outputs of each rule of automatic enhanced products are a line of their own), chosen
-by `ROW_NUMBER() OVER (PARTITION BY product_type, channel, region, rule ORDER BY product_time DESC, id DESC) = 1`, in the order of those
-columns and at most `MAX_LATEST_ROWS` (200). Products of other satellites and non-image products are never returned. It is served
+by `ROW_NUMBER() OVER (PARTITION BY product_type, channel, region, rule, title ORDER BY product_time DESC, id DESC) = 1`, in the order of those
+columns (task 270: the title tells apart the products that have no channel, such as the ABI level 2 products; a row with no title is one line, as before) and at most `MAX_LATEST_ROWS` (200). Products of other satellites and non-image products are never returned. It is served
 by `GET /api/v1/products/latest` ([swr-api.md](swr-api.md#products)); the Latest Images page compares the age of each row with
 `nominalRepeatMinutes` of the product kind (the catalog above) to flag a stale product.
 

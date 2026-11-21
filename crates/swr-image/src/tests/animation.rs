@@ -164,6 +164,8 @@ fn a_gif_of_three_frames_is_a_derived_animation_of_its_first_frame_with_its_para
     // Listed beside its first frame as an animation, in the derived area.
     assert_eq!(product.entry.product_type, "animation");
     assert_eq!(product.entry.format.as_deref(), Some("gif"));
+    // Task 270: named after the line it shows (its series: channel and region).
+    assert_eq!(product.entry.title.as_deref(), Some("C13 · Full Disk"));
     assert_eq!(product.entry.media, Media::Image);
     assert_eq!(
         product.parent_id.as_deref(),
