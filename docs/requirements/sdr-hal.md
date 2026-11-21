@@ -47,6 +47,9 @@ Owner's requirement of 2026-11-21 (tasks 278–286, decision in ADR-034 of task 
 - The host is not always on. A lost connection (network failure, host switched off, silence) and a host that is off
   when the station starts are retried automatically with a configurable policy per source; when the host answers
   again the source reconnects, its settings are re-applied and its pipeline continues without the operator.
+- A different receiver behind the same address that is still compatible is accepted with a warning only.
+- A SpyServer controlled by another client is connected in read-only mode.
+- Remote sources count in the configured limit of connected devices (`sdr.maxConnectedDevices`).
 
 ## Tests
 
