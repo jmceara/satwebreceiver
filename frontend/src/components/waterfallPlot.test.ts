@@ -11,10 +11,11 @@ import {
   clampRange,
   colorIndex,
   colorTable,
-  paintRows,
+  paintWaterfall,
+  rowsInImage,
+  scrollWaterfall,
   rowBinAt,
   timeTickAges,
-  visibleRows,
   zoomWindow,
 } from './waterfallPlot';
 
@@ -93,6 +94,15 @@ describe('the history', () => {
     expect(history.push(frame(1 * SECOND, [0]))).toBe(true);
   });
 
+  it('takes every frame as a row with a rate of zero, and counts the rows added', () => {
+    const history = new WaterfallHistory(100, 0);
+    for (let i = 0; i < 10; i += 1) expect(history.push(frame(i, [0]))).toBe(true);
+    expect(history.pushed).toBe(10);
+    history.clear();
+    expect(history.pushed).toBe(10);
+    expect(history.length).toBe(0);
+  });
+
   it('resizes keeping the newest rows, and clears', () => {
     const history = new WaterfallHistory(5, 1000);
     for (let i = 0; i < 5; i += 1) history.push(frame(i * 10_000, [i]));
@@ -150,7 +160,7 @@ describe('painting', () => {
     history.push(frame(0, [0, 0, 0, 0]));
     history.push(frame(10_000, [0, 200, 0, 200]));
     const pixels = new Uint32Array(4 * 2);
-    paintRows(pixels, 4, 2, history, 2, whole, range, table);
+    paintWaterfall(pixels, 4, 2, history, 1, whole, range, table);
     expect(Array.from(pixels.slice(0, 4))).toEqual([table[0], table[255], table[0], table[255]]);
     expect(Array.from(pixels.slice(4, 8))).toEqual([table[0], table[0], table[0], table[0]]);
   });
@@ -160,27 +170,61 @@ describe('painting', () => {
     history.push(frame(0, [0, 200, 0, 0, 0, 0, 0, 0]));
     const pixels = new Uint32Array(2);
     // Inside the second bin only: 136.6 to 136.9 MHz.
-    paintRows(pixels, 2, 1, history, 1, { startHz: 136_600_000, endHz: 136_900_000 }, range, table);
+    paintWaterfall(pixels, 2, 1, history, 1, { startHz: 136_600_000, endHz: 136_900_000 }, range, table);
     expect(Array.from(pixels)).toEqual([table[255], table[255]]);
   });
 
-  it('stretches rows over the height when the time is zoomed, and leaves rows not yet received black', () => {
+  it('keeps the strongest bin of a pixel when the bins outnumber the pixels', () => {
+    const history = new WaterfallHistory(1, 1000);
+    // Eight bins on two pixels: a narrow signal in the third bin still lights the first pixel.
+    history.push(frame(0, [0, 0, 200, 0, 0, 0, 0, 0]));
+    const pixels = new Uint32Array(2);
+    paintWaterfall(pixels, 2, 1, history, 1, whole, range, table);
+    expect(Array.from(pixels)).toEqual([table[255], table[0]]);
+  });
+
+  it('never stretches the rows received: each is one line tall and the lines not yet received keep the first color', () => {
     const history = new WaterfallHistory(4, 1000);
     history.push(frame(0, [200, 200]));
     const pixels = new Uint32Array(2 * 4);
-    paintRows(pixels, 2, 4, history, 2, whole, range, table);
-    expect(Array.from(pixels.slice(0, 4))).toEqual([table[255], table[255], table[255], table[255]]);
-    expect(Array.from(pixels.slice(4))).toEqual(new Array<number>(4).fill(table[0] ?? 0));
+    paintWaterfall(pixels, 2, 4, history, 1, whole, range, table);
+    expect(Array.from(pixels.slice(0, 2))).toEqual([table[255], table[255]]);
+    expect(Array.from(pixels.slice(2))).toEqual(new Array<number>(6).fill(table[0] ?? 0));
   });
 
-  it('chooses the rows to show and the ticks of the time scale', () => {
-    expect(visibleRows(30, 0)).toBe(30);
-    expect(visibleRows(30, 100)).toBe(30);
-    expect(visibleRows(300, 100)).toBe(100);
-    expect(timeTickAges(0, 300)).toEqual([]);
-    const ages = timeTickAges(100, 300);
+  it('draws a row over the chosen line height', () => {
+    const history = new WaterfallHistory(4, 1000);
+    history.push(frame(0, [200, 200]));
+    const pixels = new Uint32Array(2 * 4);
+    paintWaterfall(pixels, 2, 4, history, 3, whole, range, table);
+    expect(Array.from(pixels.slice(0, 6))).toEqual(new Array<number>(6).fill(table[255] ?? 0));
+    expect(Array.from(pixels.slice(6))).toEqual([table[0], table[0]]);
+  });
+
+  it('scrolls the image down and paints only the new rows at the top', () => {
+    const history = new WaterfallHistory(8, 0);
+    history.push(frame(0, [200, 0]));
+    const pixels = new Uint32Array(2 * 3);
+    paintWaterfall(pixels, 2, 3, history, 1, whole, range, table);
+    history.push(frame(1, [0, 200]));
+    scrollWaterfall(pixels, 2, 3, history, 1, 1, whole, range, table);
+    expect(Array.from(pixels.slice(0, 2))).toEqual([table[0], table[255]]);
+    expect(Array.from(pixels.slice(2, 4))).toEqual([table[255], table[0]]);
+    expect(Array.from(pixels.slice(4, 6))).toEqual([table[0], table[0]]);
+    // The same image as a whole repaint.
+    const repainted = new Uint32Array(2 * 3);
+    paintWaterfall(repainted, 2, 3, history, 1, whole, range, table);
+    expect(Array.from(pixels)).toEqual(Array.from(repainted));
+  });
+
+  it('labels the time scale over the rows received only', () => {
+    expect(timeTickAges(0, 300, 1)).toEqual([]);
+    const ages = timeTickAges(100, 300, 1);
     expect(ages[0]).toBe(0);
     expect(ages.length).toBeGreaterThanOrEqual(2);
     expect(ages.every((age) => age < 100)).toBe(true);
+    // Taller lines: fewer rows fill the image, labels stay about 48 pixels apart.
+    expect(timeTickAges(1000, 300, 4).every((age) => age * 4 < 300)).toBe(true);
+    expect(rowsInImage(300, 4)).toBe(75);
   });
 });

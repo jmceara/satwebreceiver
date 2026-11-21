@@ -56,6 +56,8 @@ export interface FrequencyInputProps {
   readonly unitLabel: string;
   /** Decimal separator used to show a value (both are accepted when typing). */
   readonly decimalSeparator?: '.' | ',' | undefined;
+  /** Shows the frequency without letting it change. */
+  readonly disabled?: boolean | undefined;
 }
 
 /**
@@ -72,6 +74,7 @@ export function FrequencyInput({
   onChange,
   unitLabel,
   decimalSeparator = '.',
+  disabled,
 }: FrequencyInputProps) {
   const [unit, setUnit] = useState<FrequencyUnit>(() => preferredUnit(value));
   const [text, setText] = useState(() => (value === null ? '' : formatFrequency(value, unit, decimalSeparator)));
@@ -91,6 +94,7 @@ export function FrequencyInput({
         aria-label={label}
         aria-describedby={describedBy}
         aria-invalid={invalid}
+        disabled={disabled}
         value={text}
         onChange={(event) => {
           setText(event.target.value);
@@ -99,6 +103,7 @@ export function FrequencyInput({
       />
       <Select
         aria-label={unitLabel}
+        disabled={disabled}
         value={unit}
         onChange={(event) => {
           const next = event.target.value as FrequencyUnit;

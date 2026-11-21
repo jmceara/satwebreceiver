@@ -79,7 +79,11 @@ export function GainCard({ services, device, status, onStatus, capabilities, nea
   const hasGain = gainModes(capabilities.gain).length > 0;
   const hasAgc = capabilities.agcModes.length > 0;
   const runtime = capabilities.streamingChanges;
-  const refusedByDevice = owner !== null;
+  // While a reception reads the receiver, the station lets the gain and the AGC change live when the device allows
+  // it (ADR-029); the frequency stays the reception's.
+  const live = owner?.liveSettings ?? [];
+  const liveWhileOwned = owner !== null && (live.includes('gain') || live.includes('agc'));
+  const refusedByDevice = owner !== null && !liveWhileOwned;
   const locked = refusedByDevice || (!runtime.gain && !runtime.agc);
 
   return (
@@ -89,6 +93,7 @@ export function GainCard({ services, device, status, onStatus, capabilities, nea
         <div className="spectrum-controls">
           <p className="spectrum-note">{t('spectrum.gain.help')}</p>
           {refusedByDevice && <p className="spectrum-note">{t('spectrum.gain.ownedHelp', { pipeline: owner.pipeline })}</p>}
+          {liveWhileOwned && <p className="spectrum-note">{t('spectrum.gain.liveHelp', { pipeline: owner.pipeline })}</p>}
           {!refusedByDevice && locked && <p className="spectrum-note">{t('spectrum.gain.noRuntime')}</p>}
           {!hasGain && !hasAgc && <p className="spectrum-note">{t('spectrum.gain.unsupported')}</p>}
           <fieldset className="spectrum-gain-controls" disabled={locked}>

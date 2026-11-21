@@ -118,7 +118,8 @@ themes follow without a second declaration (the canvas reads the resolved value)
 |---|---|---|
 | `--spectrum-background` | `--surface` | Background of the plot |
 | `--spectrum-trace` | `--acc-info` | The current trace |
-| `--spectrum-fill` | `--acc-info` at 18% over transparent | Area under the trace |
+| `--spectrum-fill` | `--acc-info` at 18% over transparent | Area under the trace (kept for other plots) |
+| `--spectrum-fill-top`, `--spectrum-fill-bottom` | `--acc-info` at 55% and 8% over transparent | Gradient under the trace in the *Interface theme* scheme (task 276) |
 | `--spectrum-grid` | `--border` | Grid lines |
 | `--spectrum-axis` | `--text-faint` | Plot border |
 | `--spectrum-label` | `--text-muted` | Axis labels and units |
@@ -133,9 +134,11 @@ The average and marker traces of tasks 052–053 add their own tokens here.
 ### Waterfall color maps
 
 The waterfall encodes a level by a color, so its maps are a data palette, the same in the light and dark themes
-(they are not surface colors and have no tokens): `classic` (dark blue, blue, cyan, yellow, red), `viridis`
-(violet, blue, teal, green, yellow; the default), `heat` (black, dark red, orange, yellow, white) and `grayscale`.
-Each is 256 steps interpolated between five stops (two for grayscale), defined in
+(they are not surface colors and have no tokens): `receiver` (deep blue, blue, light blue, cyan, yellow, orange,
+red; the default since task 276, the map of a desktop SDR receiver), `classic` (dark blue, blue, cyan, yellow, red),
+`viridis` (violet, blue, teal, green, yellow), `heat` (black, dark red, orange, yellow, white) and `grayscale`.
+Each is 256 steps interpolated between its stops (seven for receiver, two for grayscale), defined in
 `src/components/waterfallPlot.ts`. The map is never the only carrier of a reading: the lowest and highest level
 are shown in text in the controls, and the time and frequency scales are labeled. The scales and the plot
-border reuse the `--spectrum-*` tokens.
+border take the colors of the spectrum scheme the operator chose (`spectrumPalette.ts`): the receiver scheme is a
+fixed dark plot, the same in both themes, like the maps; the theme scheme reuses the `--spectrum-*` tokens.

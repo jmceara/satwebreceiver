@@ -22,6 +22,15 @@ color maps; pause that keeps the history; rows per second never above the spectr
 recording of the waterfall to files (out of scope); a request for a narrower span from the server (the zoom is
 client-side).
 
+Task 276 (owner review of 2026-11-21, SDR# as the reference) draws both like a desktop SDR receiver: smoothed trace
+(attack and decay, can be switched off) with a gradient fill, color schemes and custom colors, level scale moved
+by drag, wheel or keys and fitted automatically, a waterfall that scrolls one line per frame from the first frame
+(no stretching, empty lines in the first color, a receiver color map, levels that may follow the spectrum scale,
+line height, 2 048 rows), a zoom shared by both plots, the options in a Display and a Receiver dialog, tuning by
+dragging the plot or clicking the frequency scale when no reception uses the receiver, and, while one does, the
+frequency locked, the reception and its satellite named and the gain live (ADR-029). The time zoom and the
+history choice of task 050 were replaced by the line height and the fixed history.
+
 ## Performance
 
 - The FFT is processed in the backend.

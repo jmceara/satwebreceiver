@@ -90,6 +90,8 @@
   --spectrum-background: var(--surface);
   --spectrum-trace: var(--acc-info);
   --spectrum-fill: color-mix(in srgb, var(--acc-info) 18%, transparent);
+  --spectrum-fill-top: color-mix(in srgb, var(--acc-info) 55%, transparent);
+  --spectrum-fill-bottom: color-mix(in srgb, var(--acc-info) 8%, transparent);
   --spectrum-grid: var(--border);
   --spectrum-axis: var(--text-faint);
   --spectrum-label: var(--text-muted);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { binLevelDb, type SpectrumFrame } from '../api/spectrumFrame';
+import type { PlotColors } from './spectrumPalette';
 
 /**
  * Geometry and drawing of the spectrum plot: the pure mapping between frequency, power and pixels,
@@ -23,17 +24,7 @@ export const RANGE_LIMITS = { min: 20, max: 140 } as const;
 /** Peak level from which a frame is reported as close to full scale (possible overload), dBFS. */
 export const NEAR_FULL_SCALE_DB = -3;
 
-/** Colors of the plot, read from the theme tokens (`--spectrum-*`). */
-export interface PlotColors {
-  readonly trace: string;
-  readonly fill: string;
-  readonly grid: string;
-  readonly axis: string;
-  readonly label: string;
-  readonly background: string;
-  readonly marker: string;
-  readonly peak: string;
-}
+export type { PlotColors } from './spectrumPalette';
 
 /** Pixel margins around the plot area, where the axis labels go. */
 export interface PlotMargins {
@@ -165,6 +156,10 @@ export interface DrawOptions {
   /** Axis unit labels (translated). */
   readonly unitFrequency: string;
   readonly unitPower: string;
+  /** The center frequency of the receiver, drawn as a dashed line when it is in the window (default: the middle of the window). */
+  readonly deviceCenterHz?: number | null | undefined;
+  /** Whether the area under the trace is filled (default: yes). */
+  readonly fill?: boolean | undefined;
 }
 
 /**
@@ -224,14 +219,17 @@ export function drawAxes(ctx: CanvasRenderingContext2D, window: FrequencyWindow 
     ctx.fillText(options.unitFrequency, area.x + area.width, area.y + area.height + 18);
 
     // The center of the device.
-    const centre = Math.round(xOfFrequency(area, window, (window.startHz + window.endHz) / 2)) + 0.5;
-    ctx.strokeStyle = colors.marker;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.moveTo(centre, area.y);
-    ctx.lineTo(centre, area.y + area.height);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    const centerHz = options.deviceCenterHz ?? (window.startHz + window.endHz) / 2;
+    if (centerHz >= window.startHz && centerHz <= window.endHz) {
+      const centre = Math.round(xOfFrequency(area, window, centerHz)) + 0.5;
+      ctx.strokeStyle = colors.marker;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(centre, area.y);
+      ctx.lineTo(centre, area.y + area.height);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
   }
 
   // The plot border.
@@ -239,80 +237,108 @@ export function drawAxes(ctx: CanvasRenderingContext2D, window: FrequencyWindow 
   ctx.strokeRect(area.x + 0.5, area.y + 0.5, area.width - 1, area.height - 1);
 }
 
-/**
- * Draws the trace layer: a polyline over the bins with a translucent fill under it, clipped to the
- * plot area. Walks the bins once and allocates nothing (the path belongs to the canvas).
- */
-export function drawTrace(ctx: CanvasRenderingContext2D, frame: SpectrumFrame | null, options: DrawOptions): void {
-  const { width, height, scale, colors } = options;
-  ctx.clearRect(0, 0, width, height);
-  if (frame === null) return;
-  const area = plotArea(width, height);
-  const startHz = frame.centerHz - frame.spanHz / 2;
-  const hertzToPixel = area.width / frame.spanHz;
-  const count = frame.bins.length;
-  const fft = Math.max(frame.fftBins, count);
-  const binHertz = frame.spanHz / count;
-  const firstHz = frame.centerHz + (0.5 / count - 0.5) * frame.spanHz - (0.5 * frame.spanHz) / fft;
-  const pixelsPerDb = area.height / scale.rangeDb;
-  const { floorDb, stepDb, bins } = frame;
-
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(area.x, area.y, area.width, area.height);
-  ctx.clip();
-  ctx.beginPath();
-  for (let i = 0; i < count; i += 1) {
-    const x = area.x + (firstHz + i * binHertz - startHz) * hertzToPixel;
-    const y = area.y + (scale.referenceDb - (floorDb + (bins[i] ?? 0) * stepDb)) * pixelsPerDb;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
-  }
-  ctx.strokeStyle = colors.trace;
-  ctx.lineWidth = 1.5;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  const bottom = area.y + area.height;
-  ctx.lineTo(area.x + (firstHz + (count - 1) * binHertz - startHz) * hertzToPixel, bottom);
-  ctx.lineTo(area.x + (firstHz - startHz) * hertzToPixel, bottom);
-  ctx.closePath();
-  ctx.fillStyle = colors.fill;
-  ctx.fill();
-  ctx.restore();
-}
-
-/** A held-peak trace: one level, dBFS, per bin, over the same span as the frames it came from. */
-export interface PeakTrace {
+/** A trace to draw: one level, dBFS, per bin, over the span of the frames it came from. */
+export interface LevelTrace {
   readonly levels: ArrayLike<number>;
   readonly centerHz: number;
   readonly spanHz: number;
   readonly fftBins: number;
-  readonly version: number;
 }
 
-/** Draws the held-peak line over the trace layer (call after `drawTrace`, which clears it). */
-export function drawPeakTrace(ctx: CanvasRenderingContext2D, peak: PeakTrace | null, options: DrawOptions): void {
-  if (peak === null || peak.levels.length === 0) return;
-  const { width, height, scale, colors } = options;
-  const area = plotArea(width, height);
-  const startHz = peak.centerHz - peak.spanHz / 2;
-  const hertzToPixel = area.width / peak.spanHz;
-  const count = peak.levels.length;
-  const fft = Math.max(peak.fftBins, count);
-  const binHertz = peak.spanHz / count;
-  const firstHz = peak.centerHz + (0.5 / count - 0.5) * peak.spanHz - (0.5 * peak.spanHz) / fft;
+/** The levels of a frame, dBFS, as a trace (allocates: for tests and one-off use, not for each frame drawn). */
+export function traceOfFrame(frame: SpectrumFrame): LevelTrace {
+  const levels = new Float32Array(frame.bins.length);
+  for (let i = 0; i < levels.length; i += 1) levels[i] = binLevelDb(frame, frame.bins[i] ?? 0);
+  return { levels, centerHz: frame.centerHz, spanHz: frame.spanHz, fftBins: frame.fftBins };
+}
+
+/** Walks the bins of a trace as a path, in the window shown (default: the span of the trace). */
+function tracePath(ctx: CanvasRenderingContext2D, trace: LevelTrace, area: PlotArea, view: FrequencyWindow, scale: PowerScale): void {
+  const hertzToPixel = area.width / (view.endHz - view.startHz);
+  const count = trace.levels.length;
+  const fft = Math.max(trace.fftBins, count);
+  const binHertz = trace.spanHz / count;
+  const firstHz = trace.centerHz + (0.5 / count - 0.5) * trace.spanHz - (0.5 * trace.spanHz) / fft;
   const pixelsPerDb = area.height / scale.rangeDb;
+  const { levels } = trace;
+  ctx.beginPath();
+  for (let i = 0; i < count; i += 1) {
+    const x = area.x + (firstHz + i * binHertz - view.startHz) * hertzToPixel;
+    const level = levels[i] ?? Number.NEGATIVE_INFINITY;
+    // A level below the plot stays just below it, so the fill and the line never run to infinity.
+    const y = area.y + Math.min(scale.rangeDb + 1, scale.referenceDb - level) * pixelsPerDb;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+}
+
+/**
+ * Draws the trace layer: a line over the bins with a vertical gradient under it (strong at the top, faint at the
+ * noise), clipped to the plot area. Walks the bins once.
+ */
+export function drawTrace(
+  ctx: CanvasRenderingContext2D,
+  trace: LevelTrace | null,
+  options: DrawOptions,
+  view: FrequencyWindow | null = trace === null ? null : frequencyWindow(trace.centerHz, trace.spanHz),
+): void {
+  const { width, height, scale, colors } = options;
+  ctx.clearRect(0, 0, width, height);
+  if (trace === null || view === null || trace.levels.length === 0 || !(view.endHz > view.startHz)) return;
+  const area = plotArea(width, height);
   ctx.save();
   ctx.beginPath();
   ctx.rect(area.x, area.y, area.width, area.height);
   ctx.clip();
-  ctx.beginPath();
-  for (let i = 0; i < count; i += 1) {
-    const x = area.x + (firstHz + i * binHertz - startHz) * hertzToPixel;
-    const y = area.y + (scale.referenceDb - (peak.levels[i] ?? Number.NEGATIVE_INFINITY)) * pixelsPerDb;
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  tracePath(ctx, trace, area, view, scale);
+  if (options.fill !== false) {
+    const count = trace.levels.length;
+    const hertzToPixel = area.width / (view.endHz - view.startHz);
+    const binHertz = trace.spanHz / count;
+    const fft = Math.max(trace.fftBins, count);
+    const firstHz = trace.centerHz + (0.5 / count - 0.5) * trace.spanHz - (0.5 * trace.spanHz) / fft;
+    const bottom = area.y + area.height;
+    ctx.lineTo(area.x + (firstHz + (count - 1) * binHertz - view.startHz) * hertzToPixel, bottom);
+    ctx.lineTo(area.x + (firstHz - view.startHz) * hertzToPixel, bottom);
+    ctx.closePath();
+    const gradient = typeof ctx.createLinearGradient === 'function' ? ctx.createLinearGradient(0, area.y, 0, bottom) : null;
+    if (gradient) {
+      gradient.addColorStop(0, colors.fillTop);
+      gradient.addColorStop(1, colors.fillBottom);
+      ctx.fillStyle = gradient;
+    } else {
+      ctx.fillStyle = colors.fillBottom;
+    }
+    ctx.fill();
+    tracePath(ctx, trace, area, view, scale);
   }
+  ctx.strokeStyle = colors.trace;
+  ctx.lineWidth = 1.25;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A held-peak trace: a trace with a version that changes when its levels change. */
+export interface PeakTrace extends LevelTrace {
+  readonly version: number;
+}
+
+/** Draws the held-peak line over the trace layer (call after `drawTrace`, which clears it). */
+export function drawPeakTrace(
+  ctx: CanvasRenderingContext2D,
+  peak: PeakTrace | null,
+  options: DrawOptions,
+  view: FrequencyWindow | null = peak === null ? null : frequencyWindow(peak.centerHz, peak.spanHz),
+): void {
+  if (peak === null || view === null || peak.levels.length === 0 || !(view.endHz > view.startHz)) return;
+  const { width, height, scale, colors } = options;
+  const area = plotArea(width, height);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(area.x, area.y, area.width, area.height);
+  ctx.clip();
+  tracePath(ctx, peak, area, view, scale);
   ctx.strokeStyle = colors.peak;
   ctx.lineWidth = 1;
   ctx.lineJoin = 'round';

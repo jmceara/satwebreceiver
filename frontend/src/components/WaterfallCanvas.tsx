@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
-import { readPlotColors } from './SpectrumCanvas';
+import { viewWindow, type PlotView } from './plotView';
+import { plotColorsOf, type CustomColors, type PaletteName } from './spectrumPalette';
 import { MARGINS, frequencyWindow, plotArea, type FrequencyWindow } from './spectrumPlot';
 import {
   colorTable,
   drawWaterfallAxes,
-  paintRows,
-  visibleRows,
-  zoomWindow,
+  paintWaterfall,
+  scrollWaterfall,
   type ColorMapName,
-  type FrequencyZoom,
   type LevelRange,
   type WaterfallAxesOptions,
   type WaterfallHistory,
@@ -21,9 +20,13 @@ interface WaterfallCanvasProps {
   readonly history: WaterfallHistory;
   readonly colorMap: ColorMapName;
   readonly range: LevelRange;
-  readonly zoom: FrequencyZoom;
-  /** Rows shown (`0` is all of the history). */
-  readonly timeRows: number;
+  /** Image lines per row. */
+  readonly lineHeight: number;
+  /** The frequency view shared with the spectrum (zoom and pan). */
+  readonly view: PlotView;
+  /** The colors of the margins and the scales: the scheme of the spectrum. */
+  readonly palette: PaletteName;
+  readonly customColors: CustomColors;
   /** The window to show before any row arrives: the center and span the device reports. */
   readonly fallbackWindow: FrequencyWindow | null;
   /** Accessible description of the plot (translated). */
@@ -31,14 +34,17 @@ interface WaterfallCanvasProps {
   readonly frequencyUnit: string;
   readonly formatNumber: (value: number, digits: number) => string;
   readonly formatClock: (micros: number) => string;
+  /** Layer drawn over the plot area (the markers). */
+  readonly children?: ReactNode;
 }
 
 /**
  * The waterfall: a canvas with the image (the rows of the history, newest at the top) under a
- * canvas with the scales. A loop on `requestAnimationFrame` repaints only when the history, the
- * view, the size or the theme changed, so a paused waterfall costs nothing and rows arriving
- * faster than the display are drawn together. The plot area has the margins of the spectrum, so
- * the frequency scales line up.
+ * canvas with the scales. A loop on `requestAnimationFrame` looks at the history: when only new
+ * rows came it scrolls the image down and paints them at the top; when the view, the colors, the
+ * range or the size changed it repaints the image from the history. The lines not yet received
+ * keep the first color of the map, so the image is whole from the first frame. The plot area has
+ * the margins of the spectrum, so the frequency scales line up.
  */
 export function WaterfallCanvas(props: WaterfallCanvasProps) {
   const axesRef = useRef<HTMLCanvasElement | null>(null);
@@ -56,8 +62,9 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
     const imageContext = image.getContext('2d');
     if (axesContext === null || imageContext === null) return;
 
-    let colors = readPlotColors(axes);
-    let colorsChanged = true;
+    let themeChanged = true;
+    let colorsKey = '';
+    let colors = plotColorsOf(inputs.current.palette, inputs.current.customColors, axes);
     let handle = 0;
     let table = colorTable(inputs.current.colorMap);
     let tableName = inputs.current.colorMap;
@@ -65,6 +72,7 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
     let pixels: Uint32Array | null = null;
     const drawn = {
       version: -1,
+      pushed: -1,
       history: undefined as unknown,
       width: 0,
       height: 0,
@@ -72,9 +80,7 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
       colorMap: '',
       minDb: Number.NaN,
       maxDb: Number.NaN,
-      factor: 0,
-      position: Number.NaN,
-      timeRows: -1,
+      lineHeight: 0,
       startHz: Number.NaN,
       endHz: Number.NaN,
       unit: '',
@@ -83,8 +89,7 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
     };
 
     const invalidateColors = () => {
-      colors = readPlotColors(axes);
-      colorsChanged = true;
+      themeChanged = true;
     };
     const themeObserver = new MutationObserver(invalidateColors);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
@@ -95,34 +100,40 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
       handle = requestAnimationFrame(tick);
       const current = inputs.current;
       const { history } = current;
+      const key = `${current.palette}|${JSON.stringify(current.customColors)}`;
+      const colorsStale = themeChanged || key !== colorsKey;
+      if (colorsStale) {
+        colors = plotColorsOf(current.palette, current.customColors, axes);
+        colorsKey = key;
+        themeChanged = false;
+      }
       const newest = history.at(0);
       const full = newest === undefined ? current.fallbackWindow : frequencyWindow(newest.centerHz, newest.spanHz);
-      const view = full === null ? null : zoomWindow(full, current.zoom);
+      const view = viewWindow(full, current.view);
       const startHz = view?.startHz ?? Number.NaN;
       const endHz = view?.endHz ?? Number.NaN;
       const ratio = window.devicePixelRatio || 1;
       const width = Math.floor(axes.clientWidth);
       const height = Math.floor(axes.clientHeight);
 
-      const stale =
-        colorsChanged ||
+      const viewStale =
+        colorsStale ||
         history !== drawn.history ||
-        history.version !== drawn.version ||
         width !== drawn.width ||
         height !== drawn.height ||
         ratio !== drawn.ratio ||
         current.colorMap !== drawn.colorMap ||
         current.range.minDb !== drawn.minDb ||
         current.range.maxDb !== drawn.maxDb ||
-        current.zoom.factor !== drawn.factor ||
-        current.zoom.position !== drawn.position ||
-        current.timeRows !== drawn.timeRows ||
-        !Object.is(startHz, drawn.startHz) ||
-        !Object.is(endHz, drawn.endHz) ||
+        current.lineHeight !== drawn.lineHeight ||
         current.frequencyUnit !== drawn.unit ||
         current.formatNumber !== drawn.format ||
         current.formatClock !== drawn.clock;
-      if (!stale || width < 1 || height < 1) return;
+      // A new row of the same window scrolls; a new window (a retune, a zoom, a drag) repaints.
+      const windowChanged = !Object.is(startHz, drawn.startHz) || !Object.is(endHz, drawn.endHz);
+      const added = history.pushed - drawn.pushed;
+      const onlyNewRows = added > 0 && history.version - drawn.version === added;
+      if ((!viewStale && !windowChanged && history.version === drawn.version) || width < 1 || height < 1) return;
 
       // The scales canvas at the device pixel ratio.
       const pixelWidth = Math.round(width * ratio);
@@ -136,19 +147,26 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
       const area = plotArea(width, height);
       const areaWidth = Math.floor(area.width);
       const areaHeight = Math.floor(area.height);
+      let repaint = viewStale || windowChanged || !onlyNewRows;
       if (image.width !== areaWidth || image.height !== areaHeight || buffer === null) {
         image.width = areaWidth;
         image.height = areaHeight;
         buffer = imageContext.createImageData(areaWidth, areaHeight);
         pixels = new Uint32Array(buffer.data.buffer);
+        repaint = true;
       }
       if (tableName !== current.colorMap) {
         table = colorTable(current.colorMap);
         tableName = current.colorMap;
       }
-      const shown = visibleRows(history.length, current.timeRows);
-      if (view !== null && pixels !== null) {
-        paintRows(pixels, areaWidth, areaHeight, history, shown, view, current.range, table);
+      if (pixels !== null) {
+        if (view === null) {
+          pixels.fill(table[0] ?? 0);
+        } else if (repaint) {
+          paintWaterfall(pixels, areaWidth, areaHeight, history, current.lineHeight, view, current.range, table);
+        } else {
+          scrollWaterfall(pixels, areaWidth, areaHeight, history, added, current.lineHeight, view, current.range, table);
+        }
         imageContext.putImageData(buffer, 0, 0);
       }
       const options: WaterfallAxesOptions = {
@@ -159,9 +177,10 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
         formatClock: current.formatClock,
         unitFrequency: current.frequencyUnit,
       };
-      drawWaterfallAxes(axesContext, view, history, shown, options, area);
+      drawWaterfallAxes(axesContext, view, history, current.lineHeight, options, area);
 
       drawn.version = history.version;
+      drawn.pushed = history.pushed;
       drawn.history = history;
       drawn.width = width;
       drawn.height = height;
@@ -169,15 +188,12 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
       drawn.colorMap = current.colorMap;
       drawn.minDb = current.range.minDb;
       drawn.maxDb = current.range.maxDb;
-      drawn.factor = current.zoom.factor;
-      drawn.position = current.zoom.position;
-      drawn.timeRows = current.timeRows;
+      drawn.lineHeight = current.lineHeight;
       drawn.startHz = startHz;
       drawn.endHz = endHz;
       drawn.unit = current.frequencyUnit;
       drawn.format = current.formatNumber;
       drawn.clock = current.formatClock;
-      colorsChanged = false;
     };
     handle = requestAnimationFrame(tick);
     return () => {
@@ -188,7 +204,7 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
   }, []);
 
   return (
-    <div className="spectrum-plot waterfall-plot" role="img" aria-label={props.label}>
+    <div className="spectrum-plot waterfall-plot">
       <canvas
         ref={imageRef}
         className="waterfall-image"
@@ -199,7 +215,8 @@ export function WaterfallCanvas(props: WaterfallCanvasProps) {
           height: `calc(100% - ${String(MARGINS.top + MARGINS.bottom)}px)`,
         }}
       />
-      <canvas ref={axesRef} className="spectrum-canvas waterfall-axes" />
+      <canvas ref={axesRef} className="spectrum-canvas waterfall-axes" role="img" aria-label={props.label} />
+      {props.children}
     </div>
   );
 }

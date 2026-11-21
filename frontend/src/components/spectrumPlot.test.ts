@@ -18,6 +18,7 @@ import {
   plotArea,
   powerTicks,
   ticks,
+  traceOfFrame,
   xOfFrequency,
   yOfLevel,
   type DrawOptions,
@@ -32,7 +33,8 @@ function frameOf(spec: Parameters<typeof encodeFrame>[0]): SpectrumFrame {
 
 const COLORS: PlotColors = {
   trace: 'trace',
-  fill: 'fill',
+  fillTop: 'fillTop',
+  fillBottom: 'fillBottom',
   grid: 'grid',
   axis: 'axis',
   label: 'label',
@@ -152,7 +154,7 @@ describe('drawTrace', () => {
   it('draws a tone at the x of its frequency and the height of its level', () => {
     const frame = frameOf({ bins: toneBins(64, 48, -30), centerHz: 137_500_000, spanHz: 2_400_000 });
     const { context, moves, lines } = recordingContext();
-    drawTrace(context, frame, OPTIONS);
+    drawTrace(context, traceOfFrame(frame), OPTIONS);
 
     const area = plotArea(OPTIONS.width, OPTIONS.height);
     const window = frequencyWindow(frame.centerHz, frame.spanHz);
@@ -169,7 +171,7 @@ describe('drawTrace', () => {
     const tonePixelFrequency = (centerHz: number) => {
       const frame = frameOf({ bins: toneBins(64, 32, -30), centerHz, spanHz: 2_400_000 });
       const { context, moves, lines } = recordingContext();
-      drawTrace(context, frame, OPTIONS);
+      drawTrace(context, traceOfFrame(frame), OPTIONS);
       const area = plotArea(OPTIONS.width, OPTIONS.height);
       // The frequency the axis gives to the highest point of the trace.
       return frequencyOfX(area, frequencyWindow(centerHz, 2_400_000), highest([...moves, ...lines])[0]);
@@ -179,12 +181,29 @@ describe('drawTrace', () => {
     expect(tonePixelFrequency(137_912_500)).toBeCloseTo(137_912_500, 0);
   });
 
+  it('follows the window shown: a zoomed view spreads the tone over more pixels', () => {
+    const frame = frameOf({ bins: toneBins(64, 48, -30), centerHz: 137_500_000, spanHz: 2_400_000 });
+    const { context, moves, lines } = recordingContext();
+    const view = { startHz: 137_800_000, endHz: 138_400_000 };
+    drawTrace(context, traceOfFrame(frame), OPTIONS, view);
+    const area = plotArea(OPTIONS.width, OPTIONS.height);
+    const peak = highest([...moves, ...lines]);
+    expect(peak[0]).toBeCloseTo(xOfFrequency(area, view, 137_500_000 + 600_000), 6);
+  });
+
+  it('keeps a level far below the plot just under its bottom edge', () => {
+    const { context, moves, lines } = recordingContext();
+    drawTrace(context, { levels: Float32Array.of(-1000, -1000), centerHz: 1e6, spanHz: 1e5, fftBins: 2 }, OPTIONS);
+    const area = plotArea(OPTIONS.width, OPTIONS.height);
+    for (const [, y] of [...moves, ...lines]) expect(y).toBeLessThanOrEqual(area.y + area.height + area.height / OPTIONS.scale.rangeDb + 1e-6);
+  });
+
   it('draws nothing without a frame and does not throw on a frame of one bin', () => {
     const empty = recordingContext();
     drawTrace(empty.context, null, OPTIONS);
     expect(empty.moves).toEqual([]);
     const one = recordingContext();
-    drawTrace(one.context, frameOf({ bins: [100] }), OPTIONS);
+    drawTrace(one.context, traceOfFrame(frameOf({ bins: [100] })), { ...OPTIONS, fill: false });
     expect(one.moves).toHaveLength(1);
   });
 });

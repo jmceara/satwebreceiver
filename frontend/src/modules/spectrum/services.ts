@@ -20,6 +20,7 @@ export interface SpectrumServices {
     | 'getSignalQuality'
     | 'setQualityBand'
     | 'clearQualityBand'
+    | 'getPipelines'
   >;
   readonly socket: Pick<SocketClient, 'subscribe' | 'subscribeSpectrum'>;
 }

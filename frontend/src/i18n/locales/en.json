@@ -1892,7 +1892,8 @@
       "span": "Span",
       "rate": "Frame rate",
       "peak": "Peak level",
-      "none": "none"
+      "none": "none",
+      "noise": "Noise floor"
     },
     "units": {
       "mhz": "{value} MHz",
@@ -2002,14 +2003,13 @@
     },
     "waterfall": {
       "title": "Waterfall",
-      "live": "Each row is one spectrum frame, newest at the top. Colors show the level between the two limits chosen below.",
-      "paused": "Paused: the history is kept and no new rows arrive. Resume to continue it.",
       "label": "Waterfall of {device}",
       "clear": "Clear history",
       "rows": "History",
       "rowsOf": "{rows} of {limit} rows",
       "colorMap": "Color map",
       "maps": {
+        "receiver": "Receiver (blue, cyan, yellow, red)",
         "classic": "Classic (blue to red)",
         "viridis": "Viridis",
         "heat": "Heat",
@@ -2018,17 +2018,12 @@
       "minLevel": "Lowest level (first color)",
       "maxLevel": "Highest level (last color)",
       "levelHelp": "Levels at or below the lowest are drawn in the first color, at or above the highest in the last.",
-      "zoom": "Frequency zoom",
-      "zoomHelp": "Enlarges part of the rows already received; the spectrum above keeps the whole span.",
+      "zoom": "Zoom",
+      "zoomHelp": "Enlarges part of the span in the spectrum and the waterfall.",
       "zoomFactor": "{factor}x",
       "position": "Zoom position",
-      "timeZoom": "Time zoom",
-      "timeAll": "The whole history",
-      "timeRows": "{rows} rows",
       "rowRate": "Rows per second",
-      "rowRateHelp": "Never more than the spectrum update rate.",
-      "history": "History kept",
-      "historyHelp": "The oldest rows are discarded beyond this."
+      "rowRateHelp": "Every frame adds one line per spectrum frame, like a desktop receiver; a lower rate covers a longer time."
     },
     "markers": {
       "title": "Markers",
@@ -2057,13 +2052,74 @@
       "title": "Gain",
       "help": "The controls come from what this receiver supports. A change is sent a moment after you stop moving the control, and the spectrum shows its effect.",
       "agcOnNote": "The AGC is on: the receiver adjusts the gain itself, so the manual gain may have no effect.",
-      "ownedHelp": "The pipeline {pipeline} is using this receiver, so its gain cannot be changed here.",
+      "ownedHelp": "The reception {pipeline} is using this receiver, and its gain cannot be changed while it receives.",
       "noRuntime": "This receiver does not accept gain changes while it is streaming.",
       "unsupported": "This receiver has no gain control.",
       "refused": "The gain was not changed",
       "applied": "Applying the change...",
       "clipTitle": "Lower the gain",
-      "clipText": "The spectrum is close to full scale, so the receiver may be overloaded. Lower the gain until the strongest signal stays below {threshold} dBFS."
+      "clipText": "The spectrum is close to full scale, so the receiver may be overloaded. Lower the gain until the strongest signal stays below {threshold} dBFS.",
+      "liveHelp": "The reception {pipeline} is using this receiver: a gain change applies at once, while it receives. The frequency stays the reception’s."
+    },
+    "view": {
+      "title": "Spectrum and waterfall",
+      "autoScale": "Auto scale",
+      "display": "Display",
+      "receiver": "Receiver",
+      "reception": "Reception {pipeline}",
+      "receptionSatellite": "Reception {pipeline}: {satellite}",
+      "locked": "The reception {pipeline} is using this receiver: the spectrum shows its frequency, which cannot be changed here.",
+      "lockedGain": "The reception {pipeline} is using this receiver: the spectrum shows its frequency, which cannot be changed here. The gain can be changed in Receiver, to see whether the signal improves.",
+      "levelAxis": "Level scale: drag up or down to move it, turn the wheel over it to change the range",
+      "levelAxisValue": "{reference} dBFS at the top, {range} dB range",
+      "areaTunable": "Drag to retune the receiver; click to place a marker",
+      "frequencyStrip": "Click to tune to this frequency",
+      "tuneHelp": "Drag the spectrum or the waterfall sideways to retune, or click the frequency scale to tune to a frequency. Drag the level scale on the left to move the trace up or down."
+    },
+    "display": {
+      "title": "Display settings",
+      "close": "Close",
+      "tabs": {
+        "spectrum": "Spectrum",
+        "waterfall": "Waterfall",
+        "analysis": "Analysis",
+        "peak": "Peak hold"
+      },
+      "palette": "Colors",
+      "palettes": {
+        "receiver": "Receiver (dark)",
+        "theme": "Interface theme",
+        "custom": "Custom"
+      },
+      "colors": {
+        "background": "Background",
+        "grid": "Grid",
+        "label": "Labels",
+        "trace": "Trace",
+        "fill": "Fill"
+      },
+      "fill": "Fill under the trace",
+      "smoothing": "Smoothing",
+      "smoothingHelp": "Smooths the trace on this screen between frames, like the attack and decay of a desktop receiver. The measurements use the frames as received.",
+      "smoothingPresets": {
+        "off": "Off",
+        "light": "Light",
+        "medium": "Medium",
+        "strong": "Strong",
+        "custom": "Custom"
+      },
+      "attack": "Attack (how fast the trace rises)",
+      "decay": "Decay (how fast the trace falls)",
+      "followScale": "Follow the spectrum scale",
+      "followScaleHelp": "The first color is the bottom of the spectrum plot and the last color its top.",
+      "everyFrame": "Every frame",
+      "lineHeight": "Line height",
+      "lineHeightValue": "{value} px",
+      "lineHeightHelp": "Image lines per row: taller lines scroll faster and show less time.",
+      "localNote": "These choices are kept in this browser and change nothing on the station."
+    },
+    "receiver": {
+      "title": "Receiver settings"
     }
   },
   "productCatalog": {

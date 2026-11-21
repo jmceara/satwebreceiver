@@ -125,8 +125,11 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
   test('draws the waterfall from the same frames, with the tone at its frequency', async ({ page }) => {
     await page.goto('/spectrum-analyzer');
     await expect(page.getByRole('img', { name: /Waterfall of Simulated SDR/ })).toBeVisible();
-    // Rows arrive at the row rate: wait for a few.
-    await expect(page.locator('.waterfall-readout')).toContainText(/[3-9] of 200 rows|[1-9][0-9] of 200 rows/, { timeout: 15_000 });
+    // One row per frame (task 276): wait for a few, read in the Waterfall tab of the display dialog.
+    await page.getByRole('button', { name: 'Display' }).click();
+    await page.getByRole('dialog').getByRole('tab', { name: 'Waterfall' }).click();
+    await expect(page.locator('.waterfall-readout')).toContainText(/([3-9]|[1-9][0-9]+|[0-9],[0-9]{3}) of 2,048 rows/, { timeout: 15_000 });
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     const frame = await measureFrame(page);
     const brightest = await page.locator('.waterfall-image').evaluate((canvas: HTMLCanvasElement) => {
       const context = canvas.getContext('2d');
@@ -158,6 +161,8 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
     const plain = await measureFrame(page);
     expect(plain.version).toBe(3);
     expect(plain.noiseFloorDb).toBeLessThan(-40);
+    await page.getByRole('button', { name: 'Display' }).click();
+    await page.getByRole('dialog').getByRole('tab', { name: 'Analysis' }).click();
     await expect(page.getByText(/Noise floor estimate: -\d+\.\d dBFS/)).toBeVisible();
 
     await page.getByLabel('Averaging', { exact: true }).selectOption('block');
@@ -234,6 +239,7 @@ test.describe('Spectrum Analyzer on the simulated receiver', () => {
 
   test('changes the gain from the spectrum screen and the level of the spectrum follows', async ({ page }) => {
     await page.goto('/spectrum-analyzer');
+    await page.getByRole('button', { name: 'Receiver', exact: true }).click();
     const slider = page.getByRole('slider', { name: 'Overall gain' });
     await expect(slider).toBeVisible();
     const before = await measureFrame(page);

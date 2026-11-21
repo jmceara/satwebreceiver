@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { SatelliteList } from '../../api/types';
+import type { PipelineList, SatelliteList } from '../../api/types';
 import { binFrequencyHz, binLevelDb, type SpectrumFrame } from '../../api/spectrumFrame';
 import { findPeaks, type Peak } from './peakHold';
 
@@ -33,6 +33,44 @@ export function profileMarkersOf(list: SatelliteList | null): NamedMarker[] {
     name: view.effectiveTransmissions.length > 1 ? `${view.profile.name} ${tx.id}` : view.profile.name,
     frequencyHz: tx.frequencyHz,
   }));
+}
+
+/** The reception that reads a receiver now: its name, its satellite and the downlinks of that satellite. */
+export interface RunningReception {
+  readonly name: string;
+  /** The satellite profile name, or null when the reception names none or the profile is not loaded. */
+  readonly satellite: string | null;
+  readonly markers: readonly NamedMarker[];
+}
+
+/**
+ * The reception that reads a receiver (the pipeline instance the device names as its owner, else a running instance
+ * whose source is the receiver), with the downlinks of its satellite profile as named markers: while a reception
+ * receives, its satellite is the one shown, whatever the Satellite Manager selection. An instance in a warning state
+ * still receives, so the owner decides, not the state.
+ */
+export function runningReceptionOf(
+  pipelines: PipelineList | null,
+  satellites: SatelliteList | null,
+  deviceId: string,
+  owner: string | null = null,
+): RunningReception | null {
+  const instances = pipelines?.instances ?? [];
+  const instance =
+    (owner === null ? undefined : instances.find((entry) => entry.name === owner)) ??
+    instances.find((entry) => entry.source === deviceId && entry.state.name === 'Running');
+  if (instance === undefined) return null;
+  const view =
+    instance.satellite === null ? undefined : satellites?.profiles.find((entry) => entry.profile.id === instance.satellite);
+  if (view === undefined) return { name: instance.name, satellite: null, markers: [] };
+  return {
+    name: instance.name,
+    satellite: view.profile.name,
+    markers: view.effectiveTransmissions.map((tx) => ({
+      name: view.effectiveTransmissions.length > 1 ? `${view.profile.name} ${tx.id}` : view.profile.name,
+      frequencyHz: tx.frequencyHz,
+    })),
+  };
 }
 
 /**

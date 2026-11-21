@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { decodeSpectrumFrame } from '../../api/spectrumFrame';
+import type { PipelineList, SatelliteList } from '../../api/types';
 import { encodeFrame, toneBins } from '../../test/spectrumFixtures';
 import {
   levelAt,
@@ -10,6 +11,7 @@ import {
   moveByBins,
   moveMarker,
   parseStoredMarkers,
+  runningReceptionOf,
   peakForMarker,
   placeMarker,
   removeMarker,
@@ -96,5 +98,32 @@ describe('stored markers', () => {
     expect(parseStoredMarkers(text)).toEqual([{ id: 'A', frequencyHz: 1 }]);
     expect(parseStoredMarkers('nope')).toEqual([]);
     expect(parseStoredMarkers(null)).toEqual([]);
+  });
+});
+
+describe('the reception of a receiver', () => {
+  const satellites = {
+    revision: 'r',
+    profiles: [{ profile: { id: 'goes-19', name: 'GOES-19', synthetic: false }, effectiveTransmissions: [{ id: 'hrit', frequencyHz: 1_694_100_000 }] }],
+    skipped: [],
+    ignoredOverrides: [],
+    selections: [],
+    suggestion: null,
+  } as unknown as SatelliteList;
+  const pipelines = (state: string) =>
+    ({ instances: [{ name: 'goes', source: 'dev', satellite: 'goes-19', state: { name: state } }] }) as unknown as PipelineList;
+
+  it('is the instance the device names as its owner, in any state, with the downlink of its satellite', () => {
+    expect(runningReceptionOf(pipelines('Warning'), satellites, 'dev', 'goes')).toEqual({
+      name: 'goes',
+      satellite: 'GOES-19',
+      markers: [{ name: 'GOES-19', frequencyHz: 1_694_100_000 }],
+    });
+  });
+
+  it('is a running instance of the receiver without an owner, and none otherwise', () => {
+    expect(runningReceptionOf(pipelines('Running'), satellites, 'dev')?.name).toBe('goes');
+    expect(runningReceptionOf(pipelines('Stopped'), satellites, 'dev')).toBeNull();
+    expect(runningReceptionOf(pipelines('Running'), null, 'dev')).toEqual({ name: 'goes', satellite: null, markers: [] });
   });
 });

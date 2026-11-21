@@ -13,6 +13,7 @@ import type {
   SdrCapabilitiesAnswer,
   SignalQualityInfo,
   SdrDevice,
+  PipelineList,
   SatelliteList,
   SdrDeviceList,
   SdrDeviceStatus,
@@ -121,12 +122,15 @@ interface Harness {
 
 const EMPTY_SATELLITES: SatelliteList = { revision: 'r', profiles: [], skipped: [], ignoredOverrides: [], selections: [], suggestion: null };
 
-function harness(options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo; satellites?: SatelliteList } = {}): Harness {
+function harness(
+  options: { list?: SdrDeviceList; status?: SdrDeviceStatus; spectrum?: SpectrumInfo; satellites?: SatelliteList; pipelines?: PipelineList } = {},
+): Harness {
   const current = { status: options.status ?? status(137_500_000) };
   let config = (options.spectrum ?? SPECTRUM).config;
   let band: QualityBandRequest | null = null;
   const api = {
     getSatellites: vi.fn(() => Promise.resolve(options.satellites ?? EMPTY_SATELLITES)),
+    getPipelines: vi.fn(() => Promise.resolve(options.pipelines ?? { instances: [] })),
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
     rescanSdrDevices: vi.fn(),
     getSdrCapabilities: vi.fn(() => Promise.resolve(CAPABILITIES)),
@@ -193,7 +197,21 @@ function sendFrame(h: Harness, spec: Parameters<typeof encodeFrame>[0]): void {
   });
 }
 
+/** Opens a dialog of the analyzer by the name of its button and returns it. */
+async function openDialog(name: string): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name }));
+  return screen.findByRole('dialog');
+}
+
+/** Opens a tab of the display dialog. */
+async function openDisplayTab(tab: string, dialogName = 'Display', ): Promise<HTMLElement> {
+  const dialog = await openDialog(dialogName);
+  fireEvent.click(within(dialog).getByRole('tab', { name: tab }));
+  return dialog;
+}
+
 beforeEach(() => {
+  window.localStorage.clear();
   // The page reads the animation frames through the canvas; the tests do not draw.
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', () => undefined);
@@ -223,9 +241,12 @@ describe('the Spectrum Analyzer screen', () => {
     // Demonstration data is always identified.
     expect(screen.getByText('Simulated: demonstration data')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Tune' })).toBeInTheDocument();
-    expect(screen.getByLabelText('FFT size')).toHaveValue('2048');
-    expect(screen.getByLabelText('FFT window')).toHaveValue('hann');
-    expect(screen.getByLabelText('Update rate')).toHaveValue('15');
+    // The options are in the dialogs, not under the plots.
+    expect(screen.queryByLabelText('FFT size')).not.toBeInTheDocument();
+    const dialog = await openDisplayTab('Analysis');
+    expect(await within(dialog).findByLabelText('FFT size')).toHaveValue('2048');
+    expect(within(dialog).getByLabelText('FFT window')).toHaveValue('hann');
+    expect(within(dialog).getByLabelText('Update rate')).toHaveValue('15');
   });
 
   it('shows the center, span and peak of the latest frame in the readout, and no clipping for a weak signal', async () => {
@@ -340,8 +361,63 @@ describe('the Spectrum Analyzer screen', () => {
     });
     const h = harness({ list: listOf(owned), status: status(137_500_000, 'streaming') });
     renderPage(h);
-    expect(await screen.findByText(/The pipeline goes is using this receiver/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Tune' })).toBeDisabled();
+    expect(await screen.findByText(/The reception goes is using this receiver/)).toBeInTheDocument();
+    // No tuning on the screen: the frequency is shown, the plot cannot be dragged and the frequency scale tunes nothing.
+    expect(screen.queryByRole('button', { name: 'Tune' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('137.500000 MHz').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('frequency-strip')).not.toBeInTheDocument();
+    const dialog = await openDialog('Receiver');
+    expect(within(dialog).getByRole('button', { name: 'Tune' })).toBeDisabled();
+    expect(within(dialog).getByRole('textbox')).toBeDisabled();
+  });
+
+  it('names the reception and its satellite, and takes the markers of that satellite', async () => {
+    const owned = device({
+      availability: { state: 'owned', lifecycle: 'streaming', standardState: 'Running', reason: null, owner: { pipeline: 'goes-19' } },
+    });
+    const satellites: SatelliteList = {
+      ...EMPTY_SATELLITES,
+      profiles: [
+        {
+          profile: { id: 'goes-19', name: 'GOES-19 (GOES-East)', synthetic: false },
+          effectiveTransmissions: [{ id: 'hrit', frequencyHz: 137_600_000 }],
+        },
+      ],
+    } as unknown as SatelliteList;
+    const pipelines = {
+      instances: [{ name: 'goes-19', source: DEVICE_ID, satellite: 'goes-19', state: { name: 'Running' } }],
+    } as unknown as PipelineList;
+    const h = harness({ list: listOf(owned), status: status(137_500_000, 'streaming'), satellites, pipelines });
+    renderPage(h);
+    expect(await screen.findByText('Reception goes-19: GOES-19 (GOES-East)')).toBeInTheDocument();
+    expect((await screen.findAllByText(/GOES-19 \(GOES-East\) 137\.6000 MHz/)).length).toBeGreaterThan(0);
+  });
+
+  it('retunes when the plot is dragged or the frequency scale is clicked, with the receiver free', async () => {
+    const h = harness();
+    renderPage(h);
+    const [area] = await screen.findAllByTestId('marker-area');
+    if (area === undefined) throw new Error('no plot area');
+    vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 1000, height: 200, right: 1000, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
+    // 136.3 to 138.7 MHz over 1000 pixels: 2400 Hz per pixel. Dragging 100 pixels to the right shows lower frequencies.
+    await waitFor(() => {
+      fireEvent.pointerDown(area, { clientX: 400, pointerId: 1 });
+      fireEvent.pointerMove(area, { clientX: 450, pointerId: 1 });
+      fireEvent.pointerMove(area, { clientX: 500, pointerId: 1 });
+      fireEvent.pointerUp(area, { clientX: 500, pointerId: 1 });
+      expect(h.api.changeSdrSettings).toHaveBeenCalledWith(DEVICE_ID, { frequencyHz: 137_260_000 });
+    });
+    // The click that ends the drag places no marker.
+    fireEvent.click(area, { clientX: 500 });
+    expect(screen.queryByRole('button', { name: /^Marker A/ })).not.toBeInTheDocument();
+
+    const strip = screen.getByTestId('frequency-strip');
+    vi.spyOn(strip, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 1000, height: 30, right: 1000, bottom: 30, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(strip, { clientX: 750 });
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenLastCalledWith(DEVICE_ID, { frequencyHz: expect.any(Number) as number });
+    });
+    expect(h.api.changeSdrSettings).toHaveBeenCalledTimes(2);
   });
 
   it('shows the error of a refused tune with its translated text', async () => {
@@ -367,6 +443,7 @@ describe('the Spectrum Analyzer screen', () => {
     const user = userEvent.setup();
     const h = harness();
     renderPage(h);
+    await openDisplayTab('Analysis');
     await user.selectOptions(await screen.findByLabelText('FFT size'), '4096');
     await waitFor(() => {
       expect(h.api.changeSpectrum).toHaveBeenCalledWith(DEVICE_ID, { fftSize: 4096 });
@@ -389,6 +466,7 @@ describe('the Spectrum Analyzer screen', () => {
       spectrum: { ...SPECTRUM, limits: { ...SPECTRUM.limits, fftSizeMax: 1024, maxFramesPerSecond: 10 } },
     });
     renderPage(h);
+    await openDisplayTab('Analysis');
     const sizes = within(await screen.findByLabelText('FFT size'));
     expect(sizes.getAllByRole('option').map((option) => option.getAttribute('value'))).toEqual([
       '16', '32', '64', '128', '256', '512', '1024', '2048',
@@ -398,16 +476,58 @@ describe('the Spectrum Analyzer screen', () => {
     expect(rates.getAllByRole('option').map((option) => option.getAttribute('value'))).toEqual(['1', '2', '5', '10', '15']);
   });
 
-  it('changes the display scale locally, without a request', async () => {
+  it('changes the display scale locally, without a request, and keeps it in this browser', async () => {
     const user = userEvent.setup();
     const h = harness();
     renderPage(h);
-    await user.selectOptions(await screen.findByLabelText('Reference level'), '-20');
+    await openDialog('Display');
+    await user.selectOptions(await screen.findByLabelText('Reference level'), '-30');
     await user.selectOptions(screen.getByLabelText('Range'), '60');
-    expect(screen.getByLabelText('Reference level')).toHaveValue('-20');
+    expect(screen.getByLabelText('Reference level')).toHaveValue('-30');
     expect(screen.getByLabelText('Range')).toHaveValue('60');
     expect(h.api.changeSpectrum).not.toHaveBeenCalled();
     expect(h.api.changeSdrSettings).not.toHaveBeenCalled();
+    const stored = JSON.parse(window.localStorage.getItem('swr.spectrum.display.v1') ?? '{}') as { scale?: unknown; scaleChosen?: unknown };
+    expect(stored.scale).toEqual({ referenceDb: -30, rangeDb: 60 });
+    expect(stored.scaleChosen).toBe(true);
+  });
+
+  it('moves the scale with the level axis and fits it to the signal on request', async () => {
+    const h = harness();
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.spectrum).toHaveLength(1);
+    });
+    const axis = await screen.findByRole('slider', { name: /Level scale/ });
+    // The first frame fits the scale once (nothing was chosen): noise -70 dBFS, tone -40 dBFS.
+    sendFrame(h, { bins: toneBins(64, 20, -40).map((value) => Math.max(value, 100)), noiseFloorDb: -70 });
+    await waitFor(() => {
+      expect(axis).toHaveAttribute('aria-valuenow', '-30');
+    });
+    fireEvent.keyDown(axis, { key: 'ArrowUp' });
+    expect(axis).toHaveAttribute('aria-valuenow', '-25');
+    fireEvent.keyDown(axis, { key: 'PageDown' });
+    expect(axis).toHaveAttribute('aria-valuetext', '-25 dBFS at the top, 70 dB range');
+    const fit = screen.getByRole('button', { name: 'Auto scale' });
+    await waitFor(() => {
+      expect(fit).toBeEnabled();
+    });
+    fireEvent.click(fit);
+    expect(axis).toHaveAttribute('aria-valuenow', '-30');
+  });
+
+  it('smooths the trace, colors the plot and sets the waterfall from the display dialog', async () => {
+    const user = userEvent.setup();
+    renderPage(harness());
+    const dialog = await openDialog('Display');
+    expect(within(dialog).getByLabelText('Smoothing')).toHaveValue('medium');
+    await user.selectOptions(within(dialog).getByLabelText('Smoothing'), 'off');
+    expect(within(dialog).getByLabelText('Colors')).toHaveValue('receiver');
+    await user.selectOptions(within(dialog).getByLabelText('Colors'), 'custom');
+    expect(within(dialog).getByLabelText('Trace')).toHaveValue('#eef3ff');
+    const stored = JSON.parse(window.localStorage.getItem('swr.spectrum.display.v1') ?? '{}') as { smoothing?: unknown; palette?: unknown };
+    expect(stored.smoothing).toEqual({ attackMs: 0, decayMs: 0 });
+    expect(stored.palette).toBe('custom');
   });
 
   it('shows the refusal of the spectrum subscription with its translated text', async () => {
@@ -522,13 +642,13 @@ describe('the waterfall', () => {
     return h;
   }
 
-  it('shares the one subscription of the spectrum and keeps a bounded history of its frames', async () => {
+  it('shares the one subscription of the spectrum and takes every frame as a row', async () => {
     const h = await rendered();
     expect(await screen.findByRole('img', { name: /Waterfall of Simulated receiver/ })).toBeInTheDocument();
     expect(h.spectrum).toHaveLength(1);
-    // Frames 200 ms apart at 5 rows per second: every one becomes a row; frames in between do not.
     for (let i = 0; i < 6; i += 1) sendFrame(h, { bins, captureMicros: 1_700_000_000_000_000 + i * 100_000 });
-    expect(await screen.findByText('3 of 200 rows')).toBeInTheDocument();
+    const dialog = await openDisplayTab('Waterfall');
+    expect(await within(dialog).findByText('6 of 2,048 rows')).toBeInTheDocument();
     expect(h.spectrum).toHaveLength(1);
   });
 
@@ -536,55 +656,57 @@ describe('the waterfall', () => {
     const user = userEvent.setup();
     const h = await rendered();
     sendFrame(h, { bins, captureMicros: 1_700_000_000_000_000 });
-    expect(await screen.findByText('1 of 200 rows')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Pause' }));
-    expect(screen.getByText(/Paused: the history is kept/)).toBeInTheDocument();
-    expect(screen.getByText('1 of 200 rows')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => {
       expect(h.spectrum).toHaveLength(2);
     });
     sendFrame(h, { bins, captureMicros: 1_700_000_001_000_000 });
-    expect(await screen.findByText('2 of 200 rows')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Clear history' }));
-    expect(screen.getByText('0 of 200 rows')).toBeInTheDocument();
+    const dialog = await openDisplayTab('Waterfall');
+    expect(await within(dialog).findByText('2 of 2,048 rows')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Clear history' }));
+    expect(await within(dialog).findByText('0 of 2,048 rows')).toBeInTheDocument();
   });
 
-  it('bounds the rows per second by the spectrum rate and the history by the choice', async () => {
+  it('adds rows at the chosen rate', async () => {
     const user = userEvent.setup();
     const h = await rendered();
-    const rate = await screen.findByLabelText('Rows per second');
-    const options = within(rate).getAllByRole('option').map((option) => Number(option.getAttribute('value')));
-    expect(Math.max(...options)).toBeLessThanOrEqual(SPECTRUM.config.framesPerSecond);
-    await user.selectOptions(screen.getByLabelText('History kept'), '100');
-    expect(await screen.findByText('0 of 100 rows')).toBeInTheDocument();
-    sendFrame(h, { bins, captureMicros: 1_700_000_000_000_000 });
-    expect(await screen.findByText('1 of 100 rows')).toBeInTheDocument();
+    const dialog = await openDisplayTab('Waterfall');
+    const rate = within(dialog).getByLabelText('Rows per second');
+    expect(rate).toHaveValue('0');
+    await user.selectOptions(rate, '5');
+    // Frames 100 ms apart at 5 rows per second: one in two becomes a row.
+    for (let i = 0; i < 6; i += 1) sendFrame(h, { bins, captureMicros: 1_700_000_000_000_000 + i * 100_000 });
+    expect(await within(dialog).findByText('3 of 2,048 rows')).toBeInTheDocument();
   });
 
-  it('offers the color map, the level range with a valid order, the zoom and the time zoom', async () => {
+  it('offers the color map, the level range with a valid order and the line height, and a zoom for both plots', async () => {
     const user = userEvent.setup();
     await rendered();
-    await user.selectOptions(await screen.findByLabelText('Color map'), 'grayscale');
-    expect(screen.getByLabelText('Color map')).toHaveValue('grayscale');
-    await user.selectOptions(screen.getByLabelText('Highest level (last color)'), '-90');
-    // The lowest level was -100: the range is kept at least 10 dB wide.
-    expect(screen.getByLabelText('Lowest level (first color)')).toHaveValue('-100');
-    await user.selectOptions(screen.getByLabelText('Lowest level (first color)'), '-60');
-    expect(screen.getByLabelText('Highest level (last color)')).toHaveValue('-50');
-    const position = screen.getByLabelText('Zoom position');
-    expect(position).toBeDisabled();
-    await user.selectOptions(screen.getByLabelText('Frequency zoom'), '4');
-    expect(position).toBeEnabled();
-    await user.selectOptions(screen.getByLabelText('Time zoom'), '50');
-    expect(screen.getByLabelText('Time zoom')).toHaveValue('50');
+    expect(screen.queryByLabelText('Zoom position')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Zoom'), '4');
+    expect(screen.getByLabelText('Zoom position')).toBeEnabled();
+    const dialog = await openDisplayTab('Waterfall');
+    expect(within(dialog).getByLabelText('Color map')).toHaveValue('receiver');
+    await user.selectOptions(within(dialog).getByLabelText('Color map'), 'grayscale');
+    expect(within(dialog).getByLabelText('Color map')).toHaveValue('grayscale');
+    await user.selectOptions(within(dialog).getByLabelText('Highest level (last color)'), '-95');
+    // The lowest level was -90: the range is kept at least 10 dB wide.
+    expect(within(dialog).getByLabelText('Lowest level (first color)')).toHaveValue('-105');
+    await user.selectOptions(within(dialog).getByLabelText('Lowest level (first color)'), '-60');
+    expect(within(dialog).getByLabelText('Highest level (last color)')).toHaveValue('-50');
+    await user.selectOptions(within(dialog).getByLabelText('Line height'), '2');
+    expect(within(dialog).getByLabelText('Line height')).toHaveValue('2');
+    await user.click(within(dialog).getByRole('switch', { name: /Follow the spectrum scale/ }));
+    expect(within(dialog).getByLabelText('Highest level (last color)')).toBeDisabled();
   });
 
   it('shows the waterfall in Brazilian Portuguese', async () => {
     await rendered('pt-BR');
     expect(await screen.findByRole('img', { name: /Cascata de Simulated receiver/ })).toBeInTheDocument();
-    expect(screen.getByLabelText('Mapa de cores')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Limpar histórico' })).toBeInTheDocument();
+    const dialog = await openDisplayTab('Cascata', 'Exibição');
+    expect(within(dialog).getByLabelText('Mapa de cores')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Limpar histórico' })).toBeInTheDocument();
   });
 });
 
@@ -601,8 +723,9 @@ describe('languages and accessibility', () => {
     renderPage(h, 'pt-BR');
     expect(await screen.findByRole('button', { name: 'Sintonizar' })).toBeInTheDocument();
     expect(screen.getByText('Simulado: dados de demonstração')).toBeInTheDocument();
+    await openDisplayTab('Análise', 'Exibição');
     expect(await screen.findByLabelText('Tamanho da FFT')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pausar' })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fechar' })).toBeInTheDocument();
   });
 
   it('has no accessibility violations in either theme', async () => {
@@ -611,6 +734,11 @@ describe('languages and accessibility', () => {
       const { container, unmount } = renderPage(harness());
       await screen.findByRole('button', { name: 'Tune' });
       expect(await accessibilityViolations(container), theme).toEqual([]);
+      const dialog = await openDialog('Display');
+      expect(await accessibilityViolations(dialog), `${theme} display dialog`).toEqual([]);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+      const receiver = await openDialog('Receiver');
+      expect(await accessibilityViolations(receiver), `${theme} receiver dialog`).toEqual([]);
       unmount();
     }
     delete document.documentElement.dataset.theme;
@@ -624,6 +752,7 @@ describe('the averaging', () => {
     await waitFor(() => {
       expect(h.spectrum).toHaveLength(1);
     });
+    await openDisplayTab('Analysis');
     return h;
   }
 
@@ -673,6 +802,7 @@ describe('the averaging', () => {
       }),
     );
     renderPage(h);
+    await openDisplayTab('Analysis');
     await user.selectOptions(await screen.findByLabelText('Averaging'), 'block');
     expect(await screen.findByText('Averaging was not changed')).toBeInTheDocument();
     expect(screen.getByLabelText('Averaging')).toHaveValue('off');
@@ -842,6 +972,7 @@ describe('the peak hold', () => {
   it('is off until switched on, then lists the peaks of the frames and resets on request', async () => {
     const user = userEvent.setup();
     const h = await rendered();
+    await openDisplayTab('Peak hold');
     const toggle = await screen.findByRole('switch', { name: /Show peak hold/ });
     expect(toggle).not.toBeChecked();
     sendFrame(h, { bins: toneBins(100, 40, -30) });
@@ -1022,6 +1153,7 @@ describe('the gain panel', () => {
   it('generates the controls from the capabilities and shows the values the device reports', async () => {
     const h = harness({ status: gainStatus({ overallDb: 20 }, 'auto') });
     renderPage(h);
+    await openDialog('Receiver');
     expect(await screen.findByText('Gain')).toBeInTheDocument();
     expect(await screen.findByRole('slider', { name: 'Overall gain' })).toHaveValue('20');
     expect(screen.getByLabelText('Gain control')).toHaveValue('overall');
@@ -1033,11 +1165,14 @@ describe('the gain panel', () => {
     const h = harness({
       status: gainStatus({ stages: [{ stage: 'lna', db: 10, index: null }, { stage: 'vga', db: null, index: 5 }] }),
     });
-    renderPage(h);
+    const { unmount } = renderPage(h);
+    await openDialog('Receiver');
     expect(await screen.findByRole('slider', { name: 'Gain of stage lna' })).toHaveValue('10');
     expect(screen.getByRole('slider', { name: 'Gain of stage vga' })).toHaveValue('5');
+    unmount();
     const preset = harness({ status: gainStatus({ preset: 'linearity', index: 4 }) });
     renderPage(preset);
+    await openDialog('Receiver');
     expect(await screen.findAllByLabelText('Gain preset')).not.toHaveLength(0);
   });
 
@@ -1045,6 +1180,7 @@ describe('the gain panel', () => {
     const h = harness({ status: gainStatus() });
     h.api.changeSdrSettings.mockImplementation((_id, change) => Promise.resolve(gainStatus(change.gain as { overallDb: number })));
     renderPage(h);
+    await openDialog('Receiver');
     const slider = await screen.findByRole('slider', { name: 'Overall gain' });
     fireEvent.change(slider, { target: { value: '25' } });
     fireEvent.change(slider, { target: { value: '30' } });
@@ -1063,6 +1199,7 @@ describe('the gain panel', () => {
     const h = harness({ status: gainStatus() });
     h.api.changeSdrSettings.mockImplementation((_id, change) => Promise.resolve(gainStatus(OVERALL, change.agc?.mode ?? null)));
     renderPage(h);
+    await openDialog('Receiver');
     const agc = await screen.findByRole('switch', { name: 'Automatic gain control' });
     await user.click(agc);
     await waitFor(() => {
@@ -1090,6 +1227,7 @@ describe('the gain panel', () => {
       }),
     );
     renderPage(h);
+    await openDialog('Receiver');
     fireEvent.change(await screen.findByRole('slider', { name: 'Overall gain' }), { target: { value: '35' } });
     expect(await screen.findByText('The gain was not changed')).toBeInTheDocument();
     expect(screen.getByText(/A running pipeline is using this receiver/)).toBeInTheDocument();
@@ -1107,8 +1245,34 @@ describe('the gain panel', () => {
     });
     const h = harness({ list: listOf(owned), status: gainStatus() });
     renderPage(h);
-    expect(await screen.findByText(/The pipeline goes-hrit is using this receiver, so its gain/)).toBeInTheDocument();
+    await openDialog('Receiver');
+    expect(await screen.findByText(/The reception goes-hrit is using this receiver, and its gain cannot be changed/)).toBeInTheDocument();
     expect(await screen.findByRole('slider', { name: 'Overall gain' })).toBeDisabled();
+  });
+
+  it('lets the gain change while a reception receives when the device allows it, and keeps the frequency locked', async () => {
+    const owned = device({
+      availability: {
+        state: 'owned',
+        lifecycle: 'streaming',
+        standardState: 'Running',
+        reason: null,
+        owner: { pipeline: 'goes-hrit', liveSettings: ['gain', 'agc'] },
+      },
+    });
+    const h = harness({ list: listOf(owned), status: gainStatus() });
+    h.api.changeSdrSettings.mockImplementation((_id, change) => Promise.resolve(gainStatus(change.gain as { overallDb: number })));
+    renderPage(h);
+    expect(await screen.findByText(/The gain can be changed in Receiver/)).toBeInTheDocument();
+    const dialog = await openDialog('Receiver');
+    expect(within(dialog).getByText(/a gain change applies at once, while it receives/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Tune' })).toBeDisabled();
+    const slider = await within(dialog).findByRole('slider', { name: 'Overall gain' });
+    expect(slider).toBeEnabled();
+    fireEvent.change(slider, { target: { value: '30' } });
+    await waitFor(() => {
+      expect(h.api.changeSdrSettings).toHaveBeenCalledWith(DEVICE_ID, { gain: { overallDb: 30 } });
+    });
   });
 
   it('disables the controls of a receiver that takes no gain change while streaming', async () => {
@@ -1117,6 +1281,7 @@ describe('the gain panel', () => {
       caps.streamingChanges.agc = false;
     });
     renderPage(h);
+    await openDialog('Receiver');
     expect(await screen.findByText(/does not accept gain changes while it is streaming/)).toBeInTheDocument();
     expect(await screen.findByRole('slider', { name: 'Overall gain' })).toBeDisabled();
   });
@@ -1127,6 +1292,7 @@ describe('the gain panel', () => {
       caps.agcModes = [];
     });
     renderPage(h);
+    await openDialog('Receiver');
     expect(await screen.findByText('This receiver has no gain control.')).toBeInTheDocument();
   });
 
@@ -1142,11 +1308,13 @@ describe('the gain panel', () => {
     act(() => {
       vi.advanceTimersByTime(600);
     });
+    await openDialog('Receiver');
     expect(screen.getByText('Lower the gain')).toBeInTheDocument();
   });
 
   it('is available in Brazilian Portuguese', async () => {
     renderPage(harness({ status: gainStatus() }), 'pt-BR');
+    await openDialog('Receptor');
     expect(await screen.findByText('Ganho')).toBeInTheDocument();
     expect(await screen.findByRole('slider', { name: 'Ganho geral' })).toBeInTheDocument();
   });

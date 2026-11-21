@@ -16,25 +16,28 @@ import {
  * The waterfall: the bounded history of spectrum rows, the color maps, the zoom mapping and the
  * routines that paint the image and its scales. The history keeps the quantized bins of the frames
  * (one byte per bin), so the range, the color map and the zoom can change over rows already received.
+ * The image scrolls like the waterfall of a desktop SDR receiver: each new row pushes the image down
+ * by its line height and is painted at the top, and the lines not yet received keep the first color
+ * of the map, so the image is never stretched while the history fills.
  */
 
-/** Rows kept, from which the operator chooses. */
-export const HISTORY_CHOICES = [100, 200, 500, 1000] as const;
-export const DEFAULT_HISTORY = 200;
-/** Rows added per second, from which the operator chooses (never above the spectrum rate). */
-export const ROW_RATE_CHOICES = [1, 2, 5, 10, 20, 30] as const;
-export const DEFAULT_ROW_RATE = 5;
-/** Frequency zoom factors; the span shown is the span of the row divided by the factor. */
-export const ZOOM_CHOICES = [1, 2, 4, 8] as const;
-/** Time zoom: the rows shown (`0` is all of the history). */
-export const TIME_CHOICES = [0, 100, 50, 25] as const;
+/** Rows kept: more than the image lines of a tall screen, so the image is always full once enough rows came. */
+export const DEFAULT_HISTORY = 2048;
+/** Rows added per second, from which the operator chooses; `0` adds every frame (one row per spectrum frame). */
+export const ROW_RATE_CHOICES = [0, 30, 20, 10, 5, 2, 1] as const;
+export const DEFAULT_ROW_RATE = 0;
+/** Frequency zoom factors of both plots; the span shown is the span of the receiver divided by the factor. */
+export const ZOOM_CHOICES = [1, 2, 4, 8, 16] as const;
+/** Image lines per row, from which the operator chooses: a taller line scrolls faster and shows less time. */
+export const LINE_HEIGHT_CHOICES = [1, 2, 3, 4] as const;
+export const DEFAULT_LINE_HEIGHT = 1;
 
 /** The level range painted: `minDb` is the first color, `maxDb` the last. */
 export interface LevelRange {
   readonly minDb: number;
   readonly maxDb: number;
 }
-export const DEFAULT_LEVEL_RANGE: LevelRange = { minDb: -100, maxDb: -30 };
+export const DEFAULT_LEVEL_RANGE: LevelRange = { minDb: -90, maxDb: -40 };
 export const LEVEL_LIMITS = { min: -140, max: 0 } as const;
 /** The least width of the range, so the maximum is always above the minimum. */
 export const MIN_LEVEL_SPAN_DB = 10;
@@ -52,9 +55,10 @@ export interface WaterfallRow {
 
 /**
  * The rows received, newest first, in a ring of fixed capacity: memory never exceeds the capacity
- * times the bins of a row. A row is added only when `1 / rowsPerSecond` has passed since the last
- * one, which bounds the update rate by the spectrum rate. `version` changes with every change, so
- * a painter knows whether it has something new.
+ * times the bins of a row. With a row rate, a row is added only when `1 / rowsPerSecond` has passed
+ * since the last one; with `0` every frame is a row. `version` changes with every change and
+ * `pushed` counts the rows added, so a painter knows whether only new rows came (it scrolls) or
+ * something else changed (it repaints).
  */
 export class WaterfallHistory {
   private rows: (WaterfallRow | undefined)[];
@@ -62,11 +66,12 @@ export class WaterfallHistory {
   private stored = 0;
   private lastMicros = Number.NEGATIVE_INFINITY;
   private versionValue = 0;
+  private pushedValue = 0;
   private rate: number;
 
   constructor(capacity: number = DEFAULT_HISTORY, rowsPerSecond: number = DEFAULT_ROW_RATE) {
     this.rows = new Array<WaterfallRow | undefined>(Math.max(1, capacity));
-    this.rate = Math.max(0.1, rowsPerSecond);
+    this.rate = rowsPerSecond <= 0 ? 0 : Math.max(0.1, rowsPerSecond);
   }
 
   get capacity(): number {
@@ -78,22 +83,26 @@ export class WaterfallHistory {
   get version(): number {
     return this.versionValue;
   }
+  /** Rows added since the history was created. */
+  get pushed(): number {
+    return this.pushedValue;
+  }
   get rowsPerSecond(): number {
     return this.rate;
   }
 
-  /** Changes the most rows added per second. */
+  /** Changes the most rows added per second (`0`: every frame). */
   setRowsPerSecond(value: number): void {
-    this.rate = Math.max(0.1, value);
+    this.rate = value <= 0 ? 0 : Math.max(0.1, value);
   }
 
   /** Adds the frame as the newest row unless it comes sooner than the row rate allows. Returns whether it was kept. */
   push(frame: SpectrumFrame): boolean {
-    const interval = 1e6 / this.rate;
+    const interval = this.rate <= 0 ? 0 : 1e6 / this.rate;
     // A clock that goes back (a new capture session) restarts the pacing instead of freezing it.
     if (frame.captureMicros < this.lastMicros) this.lastMicros = Number.NEGATIVE_INFINITY;
     // One microsecond of slack: frame timestamps are quantized.
-    if (frame.captureMicros - this.lastMicros < interval - 1) return false;
+    if (interval > 0 && frame.captureMicros - this.lastMicros < interval - 1) return false;
     this.lastMicros = frame.captureMicros;
     this.head = (this.head + 1) % this.rows.length;
     const previous = this.rows[this.head];
@@ -112,6 +121,7 @@ export class WaterfallHistory {
     };
     this.stored = Math.min(this.stored + 1, this.rows.length);
     this.versionValue += 1;
+    this.pushedValue += 1;
     return true;
   }
 
@@ -144,12 +154,22 @@ export class WaterfallHistory {
 }
 
 /** Color maps of the data palette (the same in both themes: a color encodes a level, not a surface). */
-export type ColorMapName = 'classic' | 'viridis' | 'heat' | 'grayscale';
-export const COLOR_MAPS: readonly ColorMapName[] = ['classic', 'viridis', 'heat', 'grayscale'];
-export const DEFAULT_COLOR_MAP: ColorMapName = 'viridis';
+export type ColorMapName = 'receiver' | 'classic' | 'viridis' | 'heat' | 'grayscale';
+export const COLOR_MAPS: readonly ColorMapName[] = ['receiver', 'classic', 'viridis', 'heat', 'grayscale'];
+export const DEFAULT_COLOR_MAP: ColorMapName = 'receiver';
 
 type Stop = readonly [number, number, number];
 const STOPS: Record<ColorMapName, readonly Stop[]> = {
+  // The map of a desktop SDR receiver: the noise in deep blue, signals through cyan and yellow to red.
+  receiver: [
+    [0, 0, 40],
+    [0, 20, 150],
+    [0, 110, 255],
+    [0, 230, 255],
+    [255, 255, 0],
+    [255, 120, 0],
+    [220, 0, 0],
+  ],
   classic: [
     [0, 0, 24],
     [0, 40, 160],
@@ -196,6 +216,11 @@ export function colorTable(name: ColorMapName): Uint32Array {
   return table;
 }
 
+/** The CSS color of an entry of a table (for the color bar of the display dialog). */
+export function cssColorOf(word: number): string {
+  return `rgb(${String(word & 255)}, ${String((word >>> 8) & 255)}, ${String((word >>> 16) & 255)})`;
+}
+
 /** Index in a color table of a level: below the range the first color, above it the last. */
 export function colorIndex(levelDb: number, range: LevelRange): number {
   const fraction = (levelDb - range.minDb) / (range.maxDb - range.minDb);
@@ -239,55 +264,111 @@ export function rowBinAt(row: WaterfallRow, hertz: number): number {
   return Math.min(count - 1, Math.floor(offset * count));
 }
 
-/** Rows shown: the choice (`0` is all), never more than there are. */
-export function visibleRows(stored: number, choice: number): number {
-  return choice <= 0 ? stored : Math.min(stored, choice);
-}
-
 /**
- * Paints the rows into `pixels` (`width * height` packed colors), newest at the top. Each pixel
- * column takes the bin of its row under its frequency (rows with another center or span are placed
- * by frequency, and pixels outside a row stay at the lowest color); each row covers
- * `height / shown` pixel rows. Allocates nothing.
+ * Paints one row into `lines` image lines from line `y` (clipped to the image). Each pixel column takes the
+ * strongest bin of the row under it (a narrow signal is never dropped when the bins outnumber the pixels), or the
+ * nearest bin when the pixels outnumber the bins; pixels outside the row, and a missing row, take the first color of
+ * the map. Allocates nothing.
  */
-export function paintRows(
+export function paintRow(
   pixels: Uint32Array,
   width: number,
   height: number,
-  history: WaterfallHistory,
-  shown: number,
+  y: number,
+  lines: number,
+  row: WaterfallRow | undefined,
   window: FrequencyWindow,
   range: LevelRange,
   table: Uint32Array,
 ): void {
+  const first = Math.max(0, y);
+  const last = Math.min(height, y + lines);
+  if (first >= last || width <= 0) return;
   const background = table[0] ?? 0;
-  pixels.fill(background, 0, width * height);
-  if (shown <= 0 || width <= 0 || height <= 0) return;
-  const hertzPerPixel = (window.endHz - window.startHz) / width;
-  const scale = (COLOR_STEPS - 1) / (range.maxDb - range.minDb);
-  let previousRow = -1;
-  for (let y = 0; y < height; y += 1) {
-    const age = Math.min(shown - 1, Math.floor((y * shown) / height));
-    const offset = y * width;
-    if (age === previousRow) {
-      // The same row again (time zoomed in): copy the pixel row above.
-      pixels.copyWithin(offset, offset - width, offset);
-      continue;
-    }
-    previousRow = age;
-    const row = history.at(age);
-    if (row === undefined) continue;
+  const offset = first * width;
+  if (row === undefined) {
+    pixels.fill(background, offset, offset + width);
+  } else {
     const count = row.bins.length;
     const rowStart = row.centerHz - row.spanHz / 2;
     const binsPerHertz = count / row.spanHz;
+    const binsPerPixel = ((window.endHz - window.startHz) / width) * binsPerHertz;
+    const startBin = (window.startHz - rowStart) * binsPerHertz;
+    const scale = (COLOR_STEPS - 1) / (range.maxDb - range.minDb);
+    const { bins, floorDb, stepDb } = row;
     for (let x = 0; x < width; x += 1) {
-      const bin = Math.floor((window.startHz + (x + 0.5) * hertzPerPixel - rowStart) * binsPerHertz);
-      if (bin < 0 || bin >= count) continue;
-      const level = row.floorDb + (row.bins[bin] ?? 0) * row.stepDb;
-      const fraction = (level - range.minDb) * scale;
+      const from = startBin + x * binsPerPixel;
+      const low = Math.floor(from);
+      const high = Math.max(low + 1, Math.floor(from + binsPerPixel));
+      if (high <= 0 || low >= count) {
+        pixels[offset + x] = background;
+        continue;
+      }
+      let value = 0;
+      for (let bin = Math.max(0, low); bin < Math.min(count, high); bin += 1) {
+        const v = bins[bin] ?? 0;
+        if (v > value) value = v;
+      }
+      const fraction = (floorDb + value * stepDb - range.minDb) * scale;
       const index = fraction <= 0 ? 0 : fraction >= COLOR_STEPS - 1 ? COLOR_STEPS - 1 : Math.round(fraction);
       pixels[offset + x] = table[index] ?? background;
     }
+  }
+  for (let line = first + 1; line < last; line += 1) pixels.copyWithin(line * width, offset, offset + width);
+}
+
+/** Rows that fill an image of `height` lines at `lineHeight` lines per row. */
+export function rowsInImage(height: number, lineHeight: number): number {
+  return Math.ceil(height / Math.max(1, lineHeight));
+}
+
+/**
+ * Paints the whole image: the newest row at the top, each row `lineHeight` lines tall, the lines not yet received in
+ * the first color of the map. The image is full from the first frame on: the few rows received are never stretched
+ * over the height.
+ */
+export function paintWaterfall(
+  pixels: Uint32Array,
+  width: number,
+  height: number,
+  history: WaterfallHistory,
+  lineHeight: number,
+  window: FrequencyWindow,
+  range: LevelRange,
+  table: Uint32Array,
+): void {
+  const step = Math.max(1, lineHeight);
+  const rows = rowsInImage(height, step);
+  for (let age = 0; age < rows; age += 1) {
+    paintRow(pixels, width, height, age * step, step, history.at(age), window, range, table);
+  }
+}
+
+/**
+ * Scrolls the image down by `added` rows and paints the new rows at the top: a new row costs one copy of the image
+ * and one row painted, whatever the height. `added` at or above the rows of the image repaints it all.
+ */
+export function scrollWaterfall(
+  pixels: Uint32Array,
+  width: number,
+  height: number,
+  history: WaterfallHistory,
+  added: number,
+  lineHeight: number,
+  window: FrequencyWindow,
+  range: LevelRange,
+  table: Uint32Array,
+): void {
+  const step = Math.max(1, lineHeight);
+  if (added <= 0) return;
+  if (added >= rowsInImage(height, step)) {
+    paintWaterfall(pixels, width, height, history, step, window, range, table);
+    return;
+  }
+  const shift = added * step * width;
+  pixels.copyWithin(shift, 0, width * height - shift);
+  for (let age = 0; age < added; age += 1) {
+    paintRow(pixels, width, height, age * step, step, history.at(age), window, range, table);
   }
 }
 
@@ -302,37 +383,48 @@ export interface WaterfallAxesOptions {
   readonly unitFrequency: string;
 }
 
-/** Row ages at which the time scale is labeled, spread over the rows shown. */
-export function timeTickAges(shown: number, areaHeight: number): number[] {
-  if (shown <= 0) return [];
-  const target = Math.max(2, Math.floor(areaHeight / 48));
-  const step = Math.max(1, Math.ceil(shown / target));
+/** Row ages at which the time scale is labeled: about one label every 48 pixels, over the rows received. */
+export function timeTickAges(stored: number, areaHeight: number, lineHeight: number): number[] {
+  const step = Math.max(1, lineHeight);
+  const rows = Math.min(stored, rowsInImage(areaHeight, step));
+  if (rows <= 0) return [];
+  const every = Math.max(1, Math.round(48 / step));
   const ages: number[] = [];
-  for (let age = 0; age < shown; age += step) ages.push(age);
+  for (let age = 0; age < rows; age += every) ages.push(age);
   return ages;
 }
 
-/** Draws the frequency scale (the same geometry as the spectrum) and the time scale with clock times, over the image and transparent inside the plot. */
+/**
+ * Draws the margins in the plot background, the frequency scale (the same geometry as the spectrum) and the time
+ * scale with clock times; transparent inside the plot, where the image is.
+ */
 export function drawWaterfallAxes(
   ctx: CanvasRenderingContext2D,
   window: FrequencyWindow | null,
   history: WaterfallHistory,
-  shown: number,
+  lineHeight: number,
   options: WaterfallAxesOptions,
   area: PlotArea = plotArea(options.width, options.height),
 ): void {
   const { width, height, colors } = options;
+  const step = Math.max(1, lineHeight);
   ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = colors.background;
+  ctx.fillRect(0, 0, width, area.y);
+  ctx.fillRect(0, area.y + area.height, width, height - area.y - area.height);
+  ctx.fillRect(0, area.y, area.x, area.height);
+  ctx.fillRect(area.x + area.width, area.y, width - area.x - area.width, area.height);
   ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
   ctx.lineWidth = 1;
 
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = colors.label;
-  for (const age of timeTickAges(shown, area.height)) {
+  for (const age of timeTickAges(history.length, area.height, step)) {
     const row = history.at(age);
     if (row === undefined) continue;
-    const y = Math.round(area.y + ((age + 0.5) / shown) * area.height) + 0.5;
+    const y = Math.round(area.y + (age + 0.5) * step) + 0.5;
+    if (y > area.y + area.height) break;
     ctx.strokeStyle = colors.axis;
     ctx.beginPath();
     ctx.moveTo(area.x - 4, y);
@@ -343,7 +435,7 @@ export function drawWaterfallAxes(
 
   if (window !== null) {
     const target = Math.max(2, Math.floor(area.width / 90));
-    const step = niceStep(window.endHz - window.startHz, target);
+    const tickStep = niceStep(window.endHz - window.startHz, target);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     for (const hertz of frequencyTicks(window, target)) {
@@ -354,7 +446,7 @@ export function drawWaterfallAxes(
       ctx.lineTo(x, area.y + area.height + 4);
       ctx.stroke();
       ctx.fillStyle = colors.label;
-      ctx.fillText(frequencyLabel(hertz, step, options.formatNumber), x, area.y + area.height + 6);
+      ctx.fillText(frequencyLabel(hertz, tickStep, options.formatNumber), x, area.y + area.height + 6);
     }
     ctx.textAlign = 'right';
     ctx.fillText(options.unitFrequency, area.x + area.width, area.y + area.height + 18);

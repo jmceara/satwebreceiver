@@ -1892,7 +1892,8 @@
       "span": "Largura",
       "rate": "Taxa de quadros",
       "peak": "Nível de pico",
-      "none": "nenhum"
+      "none": "nenhum",
+      "noise": "Piso de ruído"
     },
     "units": {
       "mhz": "{value} MHz",
@@ -2002,14 +2003,13 @@
     },
     "waterfall": {
       "title": "Cascata",
-      "live": "Cada linha é um quadro do espectro, o mais recente no topo. As cores mostram o nível entre os dois limites escolhidos abaixo.",
-      "paused": "Pausado: o histórico é mantido e nenhuma linha nova chega. Retome para continuá-lo.",
       "label": "Cascata de {device}",
       "clear": "Limpar histórico",
       "rows": "Histórico",
       "rowsOf": "{rows} de {limit} linhas",
       "colorMap": "Mapa de cores",
       "maps": {
+        "receiver": "Receptor (azul, ciano, amarelo, vermelho)",
         "classic": "Clássico (azul a vermelho)",
         "viridis": "Viridis",
         "heat": "Calor",
@@ -2018,17 +2018,12 @@
       "minLevel": "Nível mais baixo (primeira cor)",
       "maxLevel": "Nível mais alto (última cor)",
       "levelHelp": "Níveis iguais ou abaixo do mais baixo usam a primeira cor; iguais ou acima do mais alto, a última.",
-      "zoom": "Zoom em frequência",
-      "zoomHelp": "Amplia parte das linhas já recebidas; o espectro acima mantém toda a largura.",
+      "zoom": "Zoom",
+      "zoomHelp": "Amplia parte da largura no espectro e na cascata.",
       "zoomFactor": "{factor}x",
       "position": "Posição do zoom",
-      "timeZoom": "Zoom no tempo",
-      "timeAll": "Todo o histórico",
-      "timeRows": "{rows} linhas",
       "rowRate": "Linhas por segundo",
-      "rowRateHelp": "Nunca mais que a taxa de atualização do espectro.",
-      "history": "Histórico mantido",
-      "historyHelp": "As linhas mais antigas são descartadas além deste limite."
+      "rowRateHelp": "Todo quadro acrescenta uma linha por quadro do espectro, como um receptor de mesa; uma taxa menor cobre um tempo maior."
     },
     "markers": {
       "title": "Marcadores",
@@ -2057,13 +2052,74 @@
       "title": "Ganho",
       "help": "Os controles vêm do que este receptor suporta. Uma alteração é enviada um instante depois que você para de mexer no controle, e o espectro mostra o efeito.",
       "agcOnNote": "O AGC está ligado: o receptor ajusta o ganho por conta própria, então o ganho manual pode não ter efeito.",
-      "ownedHelp": "O pipeline {pipeline} está usando este receptor, então o ganho não pode ser alterado aqui.",
+      "ownedHelp": "A recepção {pipeline} está usando este receptor, e o ganho não pode ser alterado enquanto ela recebe.",
       "noRuntime": "Este receptor não aceita alterações de ganho durante a recepção.",
       "unsupported": "Este receptor não tem controle de ganho.",
       "refused": "O ganho não foi alterado",
       "applied": "Aplicando a alteração...",
       "clipTitle": "Reduza o ganho",
-      "clipText": "O espectro está próximo do fundo de escala, então o receptor pode estar sobrecarregado. Reduza o ganho até que o sinal mais forte fique abaixo de {threshold} dBFS."
+      "clipText": "O espectro está próximo do fundo de escala, então o receptor pode estar sobrecarregado. Reduza o ganho até que o sinal mais forte fique abaixo de {threshold} dBFS.",
+      "liveHelp": "A recepção {pipeline} está usando este receptor: uma alteração de ganho vale na hora, enquanto ela recebe. A frequência continua a da recepção."
+    },
+    "view": {
+      "title": "Espectro e cascata",
+      "autoScale": "Escala automática",
+      "display": "Exibição",
+      "receiver": "Receptor",
+      "reception": "Recepção {pipeline}",
+      "receptionSatellite": "Recepção {pipeline}: {satellite}",
+      "locked": "A recepção {pipeline} está usando este receptor: o espectro mostra a frequência dela, que não pode ser alterada aqui.",
+      "lockedGain": "A recepção {pipeline} está usando este receptor: o espectro mostra a frequência dela, que não pode ser alterada aqui. O ganho pode ser alterado em Receptor, para ver se o sinal melhora.",
+      "levelAxis": "Escala de nível: arraste para cima ou para baixo para movê-la, gire a roda sobre ela para mudar a faixa",
+      "levelAxisValue": "{reference} dBFS no topo, faixa de {range} dB",
+      "areaTunable": "Arraste para ressintonizar o receptor; clique para colocar um marcador",
+      "frequencyStrip": "Clique para sintonizar esta frequência",
+      "tuneHelp": "Arraste o espectro ou a cascata para os lados para ressintonizar, ou clique na escala de frequência para sintonizar uma frequência. Arraste a escala de nível à esquerda para subir ou descer o traço."
+    },
+    "display": {
+      "title": "Configurações de exibição",
+      "close": "Fechar",
+      "tabs": {
+        "spectrum": "Espectro",
+        "waterfall": "Cascata",
+        "analysis": "Análise",
+        "peak": "Retenção de pico"
+      },
+      "palette": "Cores",
+      "palettes": {
+        "receiver": "Receptor (escuro)",
+        "theme": "Tema da interface",
+        "custom": "Personalizadas"
+      },
+      "colors": {
+        "background": "Fundo",
+        "grid": "Grade",
+        "label": "Rótulos",
+        "trace": "Traço",
+        "fill": "Preenchimento"
+      },
+      "fill": "Preencher sob o traço",
+      "smoothing": "Suavização",
+      "smoothingHelp": "Suaviza o traço nesta tela entre os quadros, como o ataque e o decaimento de um receptor de mesa. As medições usam os quadros como recebidos.",
+      "smoothingPresets": {
+        "off": "Desligada",
+        "light": "Leve",
+        "medium": "Média",
+        "strong": "Forte",
+        "custom": "Personalizada"
+      },
+      "attack": "Ataque (rapidez com que o traço sobe)",
+      "decay": "Decaimento (rapidez com que o traço desce)",
+      "followScale": "Seguir a escala do espectro",
+      "followScaleHelp": "A primeira cor é a base do gráfico do espectro e a última, o topo.",
+      "everyFrame": "Todo quadro",
+      "lineHeight": "Altura da linha",
+      "lineHeightValue": "{value} px",
+      "lineHeightHelp": "Linhas da imagem por linha do histórico: linhas mais altas rolam mais rápido e mostram menos tempo.",
+      "localNote": "Estas escolhas ficam guardadas neste navegador e não alteram nada na estação."
+    },
+    "receiver": {
+      "title": "Configurações do receptor"
     }
   },
   "productCatalog": {

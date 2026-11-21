@@ -279,6 +279,20 @@ number formatter come from the caller.
 - **Signal states are never color alone**: the possible-overload warning is a badge and an alert with text, and the
   peak level is also written in the readout.
 
+**Desktop-receiver drawing (task 276).** The loop now takes the newest frame as the target of a `TraceSmoother`
+(`spectrumSmoothing.ts`: per bin, an exponential approach with the attack time constant when the level rises and the
+decay one when it falls, at the display rate; a frame of another center, span or bin count replaces the trace at
+once; settled, it asks for no redraw) and draws `smoother.levels`. `drawTrace` takes a `LevelTrace` and the window
+shown, fills under the line with a vertical gradient (`fillTop` to `fillBottom`) and keeps levels far below the plot
+just under its edge. Colors come from `spectrumPalette.ts`: the receiver scheme (fixed dark colors, the default),
+the theme scheme (the `--spectrum-*` tokens) or the operator's colors (`#rrggbb`, the fill faded by alpha).
+`PlotView` (`plotView.ts`) is the frequency view shared with the waterfall: a zoom and a pan, mutable and read by
+the drawing loops, so a drag repaints at the display rate without rendering React; `viewWindow` moves the receiver
+window by the pan, then zooms it. The level scale is an optional control (`onScaleChange`): a `role="slider"`
+element over the left margin, dragged for the reference level, wheeled (non-passive listener) for the range, arrow
+and page keys for both; `clampScale` keeps both inside their limits. The canvas carries `role="img"` itself, so
+the slider is not inside an image.
+
 ### Peak hold (task 051)
 
 - `modules/spectrum/peakHold.ts`: `PeakHold` keeps the maximum level per bin (dBFS) of the received bins; it resets
@@ -334,24 +348,27 @@ last frame, refreshed twice a second.
 `WaterfallCanvas` (`src/components/WaterfallCanvas.tsx`; history, color maps and painting in `waterfallPlot.ts`) shows
 the history of the spectrum frames: one row per frame, newest at the top.
 
-- **History.** `WaterfallHistory` is a ring of fixed capacity (100, 200, 500 or 1000 rows, 200 by default) that
+- **History.** `WaterfallHistory` is a ring of fixed capacity (2 048 rows since task 276) that
   keeps the quantized bins of each frame (one byte per bin) with its center, span, scale and capture time, so memory
-  is bounded by the capacity times the bins of a row. It takes a row only when `1 / rows per second` has passed
-  since the last (the rate is bounded by the spectrum rate), and reuses the array of the row it evicts. Frames
+  is bounded by the capacity times the bins of a row. With a rate of `0` (the default since task 276) every frame is a
+  row; otherwise it takes a row only when `1 / rows per second` has passed since the last. It reuses the array of the
+  row it evicts and counts the rows added (`pushed`). Frames
   reach it through the listener of `useSpectrumStream`: the connection allows one spectrum subscription, so the
   spectrum and the waterfall share it, and **pause** (which releases the subscription) pauses both and keeps the
   rows.
-- **Painting.** The image is repainted from the history when the history, the range, the color map, the zoom, the
-  size or the theme change (not on a timer), into one `ImageData` that is reused; each pixel column takes the bin of
-  its row under its frequency, so rows received at another center or span stay at their frequencies. This is a
-  deliberate difference from scrolling an image buffer: the range, color map and zoom apply to the rows already
-  received.
+- **Painting (scrolling since task 276).** Each row is `lineHeight` image lines (1 to 4), newest at the top; lines
+  not received keep the first color of the map, so the image is whole from the first frame and never stretched. When
+  only new rows came (`pushed` grew by as much as `version`), `scrollWaterfall` shifts the reused `ImageData` down and
+  paints the new rows at the top; any other change (range, map, view, size, colors, a clear) repaints it from the
+  history with `paintWaterfall`, so the range, map and zoom still apply to the rows already received. `paintRow`
+  places each pixel by frequency (rows received at another center stay at their frequencies) and takes the strongest
+  bin under a pixel when the bins outnumber the pixels.
 - **Scales.** The plot area has the margins of the spectrum, so the frequency scale lines up with it (at zoom 1 the
   spectrum above and the waterfall show the same window). The time scale labels rows with the clock time of their
-  capture. Frequency zoom (1, 2, 4 or 8 times, with a position control) and time zoom (the whole history, or the newest
-  100, 50 or 25 rows) are client-side over the bins received; the spectrum plot keeps the whole span.
-- **Level range and color maps.** The lowest and highest levels (every 10 dB between -140 and 0 dBFS, at least
-  10 dB apart) bound the colors; four maps are offered: classic, viridis, heat and grayscale
+  capture, about every 48 pixels. The frequency zoom (1 to 16 times, with a position) is the `PlotView` shared with
+  the spectrum; the axes layer fills the margins with the plot background of the chosen scheme.
+- **Level range and color maps.** The lowest and highest levels (every 5 dB between -140 and 0 dBFS, at least
+  10 dB apart, or the spectrum scale) bound the colors; five maps are offered: receiver, classic, viridis, heat and grayscale
   ([design-system.md](design-system.md#waterfall-color-maps)).
 - **Honesty.** The row rate and history are display settings of this screen; nothing here simulates data.
 
