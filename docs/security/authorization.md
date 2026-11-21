@@ -187,6 +187,8 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `PUT` | `/api/v1/satellites/selection/{pipeline}` | `satellites.manage` |
 | `GET` | `/api/v1/antenna/orbital` | `satellites.view` |
 | `POST` | `/api/v1/antenna/orbital/refresh` | `satellites.manage` |
+| `GET` | `/api/v1/antenna/magnetic-model` | `satellites.view` |
+| `POST` | `/api/v1/antenna/magnetic-model/update` | `satellites.manage` |
 | `POST` | `/api/v1/antenna/orbital/upload` | `satellites.manage` |
 | `GET` | `/api/v1/antenna/orbital/{noradId}` | `satellites.view` |
 | `DELETE` | `/api/v1/antenna/orbital/{noradId}` | `satellites.manage` |

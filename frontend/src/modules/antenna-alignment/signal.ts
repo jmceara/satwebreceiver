@@ -5,12 +5,12 @@ import type { AlignmentSignal } from '../../api/types';
 /** Samples of the history chart: at four a second this is a little over a minute. */
 export const HISTORY_LIMIT = 300;
 
-/** Samples compared on each side of the trend: the recent ones against the ones before them. */
-const TREND_SPAN = 3;
+/** Samples compared on each side of the trend (about two seconds at four a second): the recent ones against the ones before them. Long enough that the noise of single readings does not flip the word (owner review 2026-11-21). */
+const TREND_SPAN = 8;
 /** Fewest samples with a value for a trend to be said. */
-const TREND_MINIMUM = 4;
+const TREND_MINIMUM = 8;
 /** Decibels the recent mean must differ from the earlier one to count as a change (the estimate is noisy). */
-export const TREND_THRESHOLD_DB = 0.5;
+export const TREND_THRESHOLD_DB = 1;
 
 export type Trend = 'rising' | 'falling' | 'steady' | 'unknown';
 

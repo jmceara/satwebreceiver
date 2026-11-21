@@ -37,6 +37,7 @@ mod alignment;
 mod auth;
 mod authorization;
 mod certificate;
+mod magnetic;
 mod orbital;
 mod pointing;
 mod quality;
@@ -105,6 +106,7 @@ pub use products::{
 };
 pub use alignment::{ALIGNMENT_ASSISTANT_PATH, ALIGNMENT_LOG_ENTRY_PATH, ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH};
 pub use pointing::POINTING_PATH;
+pub use magnetic::{MAGNETIC_MODEL_FILE, MAGNETIC_MODEL_PATH, MAGNETIC_MODEL_UPDATE_PATH, MagneticServices};
 pub use orbital::{
     MAX_REQUESTS as ORBITAL_MAX_REQUESTS, ORBITAL_ELEMENTS_PATH, ORBITAL_PATH, ORBITAL_POSITION_PATH,
     ORBITAL_REFRESH_PATH, ORBITAL_UPLOAD_PATH,

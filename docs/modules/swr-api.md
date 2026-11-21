@@ -788,6 +788,21 @@ Since task 112 the answer also has `elevation` (`geometricDeg`; `apparentDeg` an
 `pointing.elements_old` when the elements are older than `antenna.orbitalData.warnAfterDays` at `time`. The location of the station is **never part of the answer**. `501 api.not_implemented` without the configuration.
 Tests: `crates/swr-api/tests/pointing.rs`.
 
+**Declination.** `magneticDeclination` is the operator's (`antenna.pointing.magneticDeclinationDeg`, source `magneticDeclinationSource` or `operator input`) when configured; otherwise the declination
+of the station's position, height and `time` from the [magnetic model](#magnetic-model) valid at `time`, with the source `<model name> (model)`; otherwise `null` and no magnetic azimuth.
+
+### Magnetic model
+
+Owner review 2026-11-21 (`crates/swr-api/src/magnetic.rs`, [ADR-033](../architecture/decisions/ADR-033-world-magnetic-model.md)). The World Magnetic Model kept in `<data>/magnetic/WMM.COF`
+(`ApiContext::with_magnetic(directory, client)`; a kept file that does not read as a model is ignored and logged).
+
+| Resource | Permission | Answer |
+|---|---|---|
+| `GET /api/v1/antenna/magnetic-model` | `satellites.view` | `{state, name, epoch, validUntil, release, updatedAt, source, canUpdate}`: `state` `available` (used), `expired` (kept, past its validity, not used) or `missing`; years as decimal years; `source` the address an update downloads from; `canUpdate` whether the build has an HTTP client |
+| `POST /api/v1/antenna/magnetic-model/update` | `satellites.manage` | Downloads the archive from the fixed NOAA address (60 s, 1 MiB), takes the `.COF` entry out, checks it reads as a model, writes it to a temporary name and renames it; answers like `GET`. Errors: `pointing.magnetic_update_unavailable` (no client), `pointing.magnetic_update_running` (409), `pointing.magnetic_download_failed` (the transfer, with the reason), `pointing.magnetic_archive_invalid`, `pointing.magnetic_model_invalid` (400), `pointing.magnetic_model_not_saved` (500). A failed update keeps the previous model |
+
+Without the service the resources answer `pointing.magnetic_model_unavailable` (501). Tests: `crates/swr-api/tests/magnetic.rs` (a fake client: the tests never reach the network).
+
 ### Orbital data
 
 Task 110 (`crates/swr-api/src/orbital.rs`, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). The orbital elements (TLE or OMM) kept for the satellites the station knows, their age, the refresh from the configured

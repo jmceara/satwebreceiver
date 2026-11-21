@@ -194,6 +194,11 @@ a hardware measurement, and none says whether a decoder will lock (decoder quali
 - **SNR.** `SNR = (C − N) / N`, in dB: the signal power over the noise power **in the bandwidth of the band**
   (a wider band holds more noise, so the same signal reads a lower SNR). A band with no signal has an estimate
   around zero and reads a value far under the weak threshold; the value is limited to −40…99 dB.
+- **Smoothing over time** (owner review 2026-11-21). The measurement a tap publishes is averaged over time by
+  `QualitySmoother`: an exponential average of the linear channel and noise powers with a time constant of 2 s
+  (`QUALITY_SMOOTHING_S`), from which the SNR, the indicator and the noise density follow, so the SNR read while turning
+  an antenna follows a change within a few seconds instead of jumping with the noise of each frame. A measurement of
+  another band, a gap, a retune or a reconfiguration starts the average over. No allocation.
 - **Occupied bandwidth.** The width that holds 99 % (`OCCUPIED_FRACTION`) of the signal power: the bins of the band
   at least twice (3 dB over) `n̄` count with their excess over `n̄`, and 0.5 % of that power is left out on each
   edge. Reported from 3 dB of SNR (`OCCUPIED_MIN_SNR_DB`); under it the noise decides the edges and it is absent.

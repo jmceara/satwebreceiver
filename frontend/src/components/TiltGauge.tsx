@@ -43,11 +43,11 @@ export function TiltGauge({ tiltDeg, targetDeg, toleranceDeg }: TiltGaugeProps) 
       : null;
   const targetEnd = target === null ? null : point(RADIUS, target);
   const needleEnd = needle === null ? null : point(RADIUS - 8, needle);
-  const ticks = Array.from({ length: 10 }, (_, index) => (index + 1) * 10);
+  const ticks = Array.from({ length: 10 }, (_, index) => index * 10);
 
   return (
     <div className="indicator indicator-tilt">
-      <svg className="indicator-svg" viewBox="0 0 260 130" role="img" aria-label={label} focusable="false" data-tilt={needle === null ? '' : svgNumber(needle)}>
+      <svg className="indicator-svg" viewBox="0 -42 260 172" role="img" aria-label={label} focusable="false" data-tilt={needle === null ? '' : svgNumber(needle)}>
         <path
           className="indicator-dial"
           d={`M ${String(CENTRE.x)} ${String(CENTRE.y)} L ${String(horizon.x)} ${String(horizon.y)} A ${String(RADIUS)} ${String(RADIUS)} 0 0 0 ${String(rim.x)} ${String(rim.y)} Z`}

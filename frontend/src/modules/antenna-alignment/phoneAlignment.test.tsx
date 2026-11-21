@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import listSample from '../../../../tests/data/api/satellites-list.json';
 import { ApiClientError } from '../../api/errors';
-import type { ConfigDocument, OrbitalOverview, Pointing, SatelliteList } from '../../api/types';
+import type { ConfigDocument, MagneticModelState, OrbitalOverview, Pointing, SatelliteList } from '../../api/types';
 import { CATALOGS } from '../../i18n/catalog';
 import alignmentCss from '../../styles/components/alignment.css?raw';
 import indicatorsCss from '../../styles/components/indicators.css?raw';
@@ -107,7 +107,29 @@ interface Setup {
   readonly position?: PositionService | null;
   readonly store?: CalibrationStore | null;
   readonly language?: 'pt-BR';
+  readonly model?: MagneticModelState;
 }
+
+const NO_MODEL: MagneticModelState = {
+  state: 'missing',
+  name: null,
+  epoch: null,
+  validUntil: null,
+  release: null,
+  updatedAt: null,
+  source: 'https://www.ncei.noaa.gov/sites/default/files/2024-12/WMM2025COF.zip',
+  canUpdate: true,
+};
+
+const WMM: MagneticModelState = {
+  ...NO_MODEL,
+  state: 'available',
+  name: 'WMM-2025',
+  epoch: 2025,
+  validUntil: 2030,
+  release: '11/13/2024',
+  updatedAt: '2026-11-21T12:00:00Z',
+};
 
 function harness(setup: Setup = {}) {
   const { config = CONFIG, pointing = WITH_DECLINATION, overview = OVERVIEW } = setup;
@@ -122,12 +144,14 @@ function harness(setup: Setup = {}) {
   );
   const getSatellites = vi.fn<PhoneApi['getSatellites']>(() => Promise.resolve(LIST));
   const getPointing = vi.fn<PhoneApi['getPointing']>(() => (pointing instanceof Error ? Promise.reject(pointing) : Promise.resolve(pointing)));
-  const api: PhoneApi = { getConfig, saveConfigSection, getOrbital, refreshOrbital, getSatellites, getPointing };
+  const getMagneticModel = vi.fn<PhoneApi['getMagneticModel']>(() => Promise.resolve(setup.model ?? NO_MODEL));
+  const updateMagneticModel = vi.fn<PhoneApi['updateMagneticModel']>(() => Promise.resolve(WMM));
+  const api: PhoneApi = { getConfig, saveConfigSection, getOrbital, refreshOrbital, getSatellites, getPointing, getMagneticModel, updateMagneticModel };
   const release = vi.fn(() => Promise.resolve());
   const wake = vi.fn(() => Promise.resolve({ release }));
   const store = setup.store === undefined ? memoryStore() : setup.store;
   const device: PhoneDevice = { orientation, position, wake, store };
-  return { api, device, detect, saveConfigSection, refreshOrbital, getPointing, getOrbital, wake, release, store, language: setup.language };
+  return { api, device, detect, saveConfigSection, refreshOrbital, getPointing, getOrbital, updateMagneticModel, wake, release, store, language: setup.language };
 }
 
 const settle = () =>
@@ -174,9 +198,9 @@ afterEach(() => {
 describe('the target angles', () => {
   it('shows the magnetic and true azimuth and the elevation, each labelled an estimate with the declination used', async () => {
     await open(harness());
-    expect(text('phone-target-magnetic')).toBe('247.0°');
+    expect(text('phone-target-magnetic')).toBe('247°');
     expect(text('phone-target-true')).toBe('225.6°');
-    expect(text('phone-target-elevation')).toBe('38.0°');
+    expect(text('phone-target-elevation')).toBe('38°');
     expect(panel().textContent).toContain(en(`${P}target.declinationUsed`, { value: '-21.4', source: en('antennaAlignment.pointing.declination.operatorInput') }));
     expect(panel().textContent).toContain(en(`${P}target.estimates`));
     expect(panel().textContent).toContain(en(`${P}estimateNote`));
@@ -202,7 +226,7 @@ describe('the target angles', () => {
     expect(panel().textContent).toContain(en(`${P}target.declinationMissing`));
     fireEvent.change(within(panel()).getByLabelText(en(`${P}calibration.declinationLabel`)), { target: { value: '-21,4' } });
     // True 51.2345 minus (-21.4) = 72.6345.
-    expect(text('phone-target-magnetic')).toBe('72.6°');
+    expect(text('phone-target-magnetic')).toBe('73°');
     expect(panel().textContent).toContain(en(`${P}target.declinationBrowser`, { value: '-21.4' }));
     expect(JSON.parse(h.store?.getItem(CALIBRATION_KEY) ?? '{}')).toMatchObject({ declinationDeg: -21.4 });
   });
@@ -367,13 +391,13 @@ describe('the sensors', () => {
     await open(harness({ orientation: insecure.source }));
     expect(text('phone-sensor-status')).toBe(en(`${P}sensors.statusInsecure`));
     expect(within(panel()).getByRole<HTMLButtonElement>('button', { name: en(`${P}sensors.start`) }).disabled).toBe(true);
-    expect(text('phone-target-magnetic')).toBe('247.0°');
+    expect(text('phone-target-magnetic')).toBe('247°');
   });
 
   it('says so when the browser has no orientation sensor', async () => {
     await open(harness({ orientation: null }));
     expect(text('phone-sensor-status')).toBe(en(`${P}sensors.statusUnsupported`));
-    expect(text('phone-target-elevation')).toBe('38.0°');
+    expect(text('phone-target-elevation')).toBe('38°');
   });
 
   it('starts only from a click and asks the permission then, where the platform requires it', async () => {
@@ -416,7 +440,7 @@ describe('the sensors', () => {
     expect(text('phone-sensor-status')).toBe(en(`${P}sensors.statusLive`));
     expect(text('phone-turn')).toBe(en(`${P}sensors.turnRight`, { value: 12 }));
     expect(text('phone-lift')).toBe(en(`${P}sensors.liftRaise`, { value: 7 }));
-    expect(text('phone-tilt')).toBe('31.0°');
+    expect(text('phone-tilt')).toBe('31°');
     expect(screen.getByRole('img', { name: /Heading dial/u }).getAttribute('aria-label')).toContain('Turn right 12 degrees');
   });
 
@@ -445,7 +469,7 @@ describe('the sensors', () => {
     phone.emit(reading(100, 20, { absolute: false }));
     expect(text('phone-relative')).toBe(en(`${P}sensors.relative`));
     expect(text('phone-turn')).toBe(en(`${P}sensors.noHeading`));
-    expect(text('phone-tilt')).toBe('20.0°');
+    expect(text('phone-tilt')).toBe('20°');
   });
 
   it('asks for the declination when there is a heading but no magnetic target', async () => {
@@ -516,7 +540,7 @@ describe('the calibration', () => {
     expect(text('phone-level-state')).toBe(en(`${P}calibration.levelValue`, { value: '1.5' }));
     // The tilt is smoothed: it settles on the new value after a second or two of readings.
     for (let index = 0; index < 60; index += 1) phone.emit(reading(10, 31.5));
-    expect(text('phone-tilt')).toBe('30.0°');
+    expect(text('phone-tilt')).toBe('30°');
     expect(JSON.parse(h.store?.getItem(CALIBRATION_KEY) ?? '{}')).toMatchObject({ tiltZeroDeg: 1.5 });
   });
 
@@ -650,10 +674,10 @@ describe('the screen of the approved mockup (task 272)', () => {
     const screenOfTheMockup = screen.getByTestId('phone-target');
     expect(within(screenOfTheMockup).getByRole('img', { name: /Heading dial/u })).toBeTruthy();
     expect(within(screenOfTheMockup).getByText(en(`${P}target.azimuthMagnetic`))).toBeTruthy();
-    expect(within(screenOfTheMockup).getByTestId('phone-target-magnetic').textContent).toBe('247.0°');
-    expect(within(screenOfTheMockup).getByTestId('phone-target-elevation').textContent).toBe('38.0°');
+    expect(within(screenOfTheMockup).getByTestId('phone-target-magnetic').textContent).toBe('247°');
+    expect(within(screenOfTheMockup).getByTestId('phone-target-elevation').textContent).toBe('38°');
     expect(within(screenOfTheMockup).getByText(en(`${P}sensors.tiltNow`))).toBeTruthy();
-    expect(within(screenOfTheMockup).getByTestId('phone-tilt').textContent).toBe('31.0°');
+    expect(within(screenOfTheMockup).getByTestId('phone-tilt').textContent).toBe('31°');
     expect(within(screenOfTheMockup).getByTestId('phone-turn').textContent).toBe(en(`${P}sensors.turnRight`, { value: 12 }));
     expect(within(screenOfTheMockup).getByTestId('phone-lift').textContent).toBe(en(`${P}sensors.liftRaise`, { value: 7 }));
     // The calibration and location shortcuts and the way to the signal are on the screen.
@@ -690,6 +714,40 @@ describe('the screen of the approved mockup (task 272)', () => {
     expect(dial.querySelector('[data-mark="target"]')).toBeNull();
     expect(text('phone-target-magnetic')).toBe(en(`${P}target.none`));
     expect(text('phone-target-elevation')).toBe(en(`${P}target.none`));
+  });
+});
+
+describe('the magnetic model and the mounting figure (owner review 2026-11-21)', () => {
+  it('says the station has no model and updates it on request, then reads the pointing again', async () => {
+    const h = harness();
+    await open(h);
+    expect(text('phone-magnetic-model-state')).toBe(en(`${P}calibration.model.missing`));
+    const before = h.getPointing.mock.calls.length;
+    fireEvent.click(within(panel()).getByTestId('phone-magnetic-model-update'));
+    await settle();
+    expect(h.updateMagneticModel).toHaveBeenCalledTimes(1);
+    expect(text('phone-magnetic-model-state')).toContain('WMM-2025');
+    expect(text('phone-magnetic-model-state')).toContain('2030.0');
+    expect(h.getPointing.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it('names the model in use and the declination it gives, as the server sends it', async () => {
+    const h = harness({ model: WMM, pointing: { ...WITH_DECLINATION, magneticDeclination: { deg: -21.4, source: 'WMM-2025 (model)' } } });
+    await open(h);
+    expect(text('phone-magnetic-model-state')).toContain('WMM-2025');
+    expect(within(panel()).getByTestId('phone-target').textContent).toContain('WMM-2025 (model)');
+  });
+
+  it('draws how the phone lies on the antenna for every edge', async () => {
+    await open(harness());
+    for (const edge of ['top', 'bottom', 'left', 'right'] as const) {
+      fireEvent.change(within(panel()).getByLabelText(en(`${P}calibration.edgeLabel`)), { target: { value: edge } });
+      const figure = within(panel()).getByTestId('phone-mount-figure');
+      expect(figure.getAttribute('data-edge')).toBe(edge);
+      const name = en(`${P}calibration.edges.${edge}`);
+      expect(within(figure).getByRole('img', { name: en(`${P}calibration.figure.alt`, { edge: name }) })).toBeTruthy();
+      expect(figure.textContent).toContain(name);
+    }
   });
 });
 

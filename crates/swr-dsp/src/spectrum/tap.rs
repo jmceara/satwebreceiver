@@ -16,7 +16,7 @@ use swr_core::{
 use super::SpectrumConfig;
 use super::average::Averager;
 use super::frame::{SpectrumFrame, quantize_into};
-use super::quality::{QualityBand, QualityMeter, SignalQuality};
+use super::quality::{QualityBand, QualityMeter, QualitySmoother, SignalQuality};
 use crate::convert::ToCf32;
 use crate::fft::{FftConfig, FftEngine, FftLimits};
 
@@ -183,6 +183,8 @@ pub(super) fn run(
     let mut scratch: Vec<Cf32> = Vec::new();
     let mut averager = Averager::new();
     let mut meter = QualityMeter::new();
+    // The band measurement averaged over time, so the SNR does not jump with every frame.
+    let mut smoother = QualitySmoother::default();
     let mut enbw_bins = 1.0_f64;
     let mut seen_generation = 0_u64;
     let mut rate = 0_u64;
@@ -267,6 +269,7 @@ pub(super) fn run(
             // What came before belongs to another stretch of the signal.
             engine.reset();
             averager.reset();
+            smoother.reset();
             broken = true;
         }
 
@@ -283,8 +286,9 @@ pub(super) fn run(
             let sequence = shared.frames.fetch_add(1, Ordering::Relaxed);
             let time = SystemTime::now();
             let band = *lock(&shared.band);
-            let quality =
-                band.and_then(|band| meter.measure(levels, block_center, span_hz, enbw_bins, band));
+            let quality = band
+                .and_then(|band| meter.measure(levels, block_center, span_hz, enbw_bins, band))
+                .map(|raw| smoother.smooth(raw, interval_s));
             *lock(&shared.quality) = quality.map(|quality| QualityReading {
                 quality,
                 time,

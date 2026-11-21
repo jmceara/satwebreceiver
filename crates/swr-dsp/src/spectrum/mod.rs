@@ -40,7 +40,7 @@ pub use frame::{
 };
 pub use quality::{
     GOOD_SNR_DB, MIN_BAND_BINS, NOISE_CUT_DB, OCCUPIED_FRACTION, OCCUPIED_MIN_SNR_DB, QualityBand,
-    QualityLevel, QualityMeter, SNR_MAX_DB, SNR_MIN_DB, SignalQuality, USABLE_SNR_DB, WEAK_SNR_DB,
+    QualityLevel, QualityMeter, QualitySmoother, QUALITY_SMOOTHING_S, SNR_MAX_DB, SNR_MIN_DB, SignalQuality, USABLE_SNR_DB, WEAK_SNR_DB,
 };
 pub use tap::QualityReading;
 use tap::{OVERLAP, TapShared};

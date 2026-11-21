@@ -70,9 +70,9 @@ describe('the quality score', () => {
   });
 
   it('has a trend over recorded scores with a threshold in points', () => {
-    expect(trendOf([40, 41, 40, 50, 52, 55], 2)).toBe('rising');
-    expect(trendOf([60, 60, 61, 60, 61, 60], 2)).toBe('steady');
-    expect(trendOf([80, 79, 81, 60, null, 55, 50], 2)).toBe('falling');
-    expect(trendOf([50, null, 60], 2)).toBe('unknown');
+    expect(trendOf([40, 41, 40, 40, 41, 40, 41, 40, 50, 52, 55, 55, 56, 55, 54, 55], 4)).toBe('rising');
+    expect(trendOf([60, 60, 61, 60, 61, 60, 62, 60, 61, 60, 61, 60, 59, 60, 61, 60], 4)).toBe('steady');
+    expect(trendOf([80, 79, 81, 80, 80, 79, 81, 80, 60, null, 55, 50, 52, 51, 50, 50, 51], 4)).toBe('falling');
+    expect(trendOf([50, null, 60], 4)).toBe('unknown');
   });
 });

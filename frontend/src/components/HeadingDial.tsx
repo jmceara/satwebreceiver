@@ -38,12 +38,18 @@ export function HeadingDial({ headingDeg, targetDeg, toleranceDeg }: HeadingDial
 
   const at = (radius: number, azimuth: number) => compassPoint(CENTRE, radius, azimuth);
   const ticks = Array.from({ length: 72 }, (_, index) => index * 5);
-  const marks = [
-    { azimuth: 0, text: t('indicators.compass.north') },
-    { azimuth: 90, text: t('indicators.compass.east') },
-    { azimuth: 180, text: t('indicators.compass.south') },
-    { azimuth: 270, text: t('indicators.compass.west') },
-  ];
+  // Every 30 degrees a label, as on the approved mockup: the cardinal letters (north in red) and the degrees between them.
+  const cardinals: Readonly<Record<number, string>> = {
+    0: t('indicators.compass.north'),
+    90: t('indicators.compass.east'),
+    180: t('indicators.compass.south'),
+    270: t('indicators.compass.west'),
+  };
+  const marks = Array.from({ length: 12 }, (_, index) => index * 30).map((azimuth) => ({
+    azimuth,
+    text: cardinals[azimuth] ?? String(azimuth),
+    cardinal: azimuth in cardinals,
+  }));
   const band =
     target === null || toleranceDeg <= 0
       ? null
@@ -63,18 +69,19 @@ export function HeadingDial({ headingDeg, targetDeg, toleranceDeg }: HeadingDial
       <svg className="indicator-svg" viewBox="0 0 260 260" role="img" aria-label={label} focusable="false" data-heading={heading === null ? '' : svgNumber(heading)}>
         <circle className="indicator-dial" cx={CENTRE.x} cy={CENTRE.y} r={RIM} />
         <g transform={`rotate(${String(svgNumber(heading === null ? 0 : -heading))} ${String(CENTRE.x)} ${String(CENTRE.y)})`} data-part="turning">
+          <circle className="dial-inner" cx={CENTRE.x} cy={CENTRE.y} r={RIM - 26} />
           {ticks.map((azimuth) => {
             const major = azimuth % 30 === 0;
-            const from = at(RIM, azimuth);
-            const to = at(RIM - (major ? 12 : 6), azimuth);
+            const from = at(RIM - 4, azimuth);
+            const to = at(RIM - (major ? 18 : 12), azimuth);
             return <line key={azimuth} className={major ? 'indicator-tick indicator-tick-major' : 'indicator-tick'} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />;
           })}
           {marks.map((mark) => {
-            const point = at(RIM - 28, mark.azimuth);
+            const point = at(RIM - 34, mark.azimuth);
             return (
               <text
                 key={mark.azimuth}
-                className="indicator-text indicator-mark"
+                className={mark.cardinal ? (mark.azimuth === 0 ? 'indicator-text indicator-mark dial-north' : 'indicator-text indicator-mark') : 'indicator-text dial-degrees'}
                 x={point.x}
                 y={point.y}
                 textAnchor="middle"

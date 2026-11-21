@@ -42,7 +42,7 @@ export interface FieldServices extends LiveGainServices {
 }
 
 /** Points of the score the trend needs to call a change (the score moves in whole percent). */
-const TREND_THRESHOLD_PERCENT = 2;
+const TREND_THRESHOLD_PERCENT = 4;
 /** Length of the vibration when the quality word improves, milliseconds. */
 const VIBRATION_MS = 80;
 
@@ -159,6 +159,8 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
         </Button>
       </div>
 
+      {/* The signal screen of the approved mockup: a dark panel from the score to the record button. */}
+      <div className="phone-panel field-panel">
       <section className="field-quality" aria-labelledby="field-quality-label">
         <div id="field-quality-label" className="field-mode-label">
           {t('antennaAlignment.field.quality')}
@@ -250,6 +252,7 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
       <Can permission="sdr.control">
         <RecordButton services={services} device={device} />
       </Can>
+      </div>
 
       <div className="field-options">
         <Switch

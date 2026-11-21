@@ -170,6 +170,7 @@ struct Inner {
     quality: Option<crate::quality::QualityServices>,
     alignment: Option<crate::alignment::AlignmentServices>,
     orbital: Option<crate::orbital::OrbitalServices>,
+    magnetic: Option<Arc<crate::magnetic::MagneticServices>>,
     retention: Option<swr_storage::retention::Retention>,
     product_types: Arc<Vec<ProductTypeInfo>>,
     products: Option<swr_image::AutoProducts>,
@@ -227,6 +228,7 @@ impl ApiContext {
                 quality: None,
                 alignment: None,
                 orbital: None,
+                magnetic: None,
                 retention: None,
                 product_types: Arc::new(Vec::new()),
                 products: None,
@@ -507,6 +509,22 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.orbital = Some(crate::orbital::OrbitalServices::new(database, fetcher));
         })
+    }
+
+    /// The same context with the World Magnetic Model of the station: the model kept in
+    /// `directory` (read now) and the HTTP client its update downloads with.
+    #[must_use]
+    pub fn with_magnetic(
+        self,
+        directory: std::path::PathBuf,
+        fetcher: Option<std::sync::Arc<dyn swr_satellite::Fetcher>>,
+    ) -> Self {
+        let services = Arc::new(crate::magnetic::MagneticServices::open(directory, fetcher));
+        self.rebuild(|inner| inner.magnetic = Some(services))
+    }
+
+    pub(crate) fn magnetic(&self) -> Option<&crate::magnetic::MagneticServices> {
+        self.inner.magnetic.as_deref()
     }
 
     pub(crate) fn orbital(&self) -> Option<&crate::orbital::OrbitalServices> {

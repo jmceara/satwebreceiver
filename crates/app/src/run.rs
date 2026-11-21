@@ -1219,6 +1219,12 @@ fn api_server(
             resources.quality.clone(),
             Some(Arc::new(crate::orbital::HttpFetcher)),
         )
+        // The World Magnetic Model kept in the data directory; downloaded only when an operator
+        // asks for an update.
+        .with_magnetic(
+            std::path::PathBuf::from(&configuration.startup().general.data_dir).join("magnetic"),
+            Some(Arc::new(crate::orbital::HttpFetcher)),
+        )
         .with_quality(resources.quality);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),

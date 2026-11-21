@@ -4334,7 +4334,7 @@
         "operatorInput": "informada pelo operador",
         "none": "Não informada",
         "value": "{value} (leste positivo; origem: {source})",
-        "help": "O azimute magnético precisa da declinação magnética da estação. O programa não tem modelo magnético, então você a informa no arquivo de configuração, antenna.pointing.magneticDeclinationDeg."
+        "help": "O azimute magnético precisa da declinação magnética da estação. Ela vem da declinação da configuração (antenna.pointing.magneticDeclinationDeg) quando houver; senão, do Modelo Magnético Mundial que a estação guarda (atualize-o na calibração da aba Celular)."
       },
       "refraction": {
         "on": "Ligada ({model}): soma {value}° nesta elevação",
@@ -4687,9 +4687,9 @@
         "compassDone": "8 feito",
         "declinationTitle": "2. Declinação",
         "declinationServer": "Declinação magnética usada: {value}° positiva a leste ({source}).",
-        "declinationNone": "A configuração não tem declinação magnética, então o servidor não calcula o azimute magnético.",
+        "declinationNone": "A estação não tem modelo magnético válido e a configuração não tem declinação, então o servidor não calcula o azimute magnético. Atualize o modelo abaixo ou digite a declinação aqui.",
         "declinationLabel": "Declinação digitada aqui (graus, positiva a leste)",
-        "declinationHelp": "Consulte-a para o seu local e data: o programa não tem modelo magnético. Guardada só neste navegador.",
+        "declinationHelp": "Usada só enquanto a estação não tem modelo magnético. Consulte-a para o seu local e data. Guardada só neste navegador.",
         "declinationInvalid": "Digite um número de -90 a 90.",
         "declinationCheck": "Confira se a declinação corresponde ao seu local e à data; um valor errado gira todos os azimutes magnéticos na mesma medida.",
         "mountTitle": "3. Montagem",
@@ -4706,13 +4706,32 @@
         "levelValue": "Zero da inclinação: {value}° é removido de toda leitura.",
         "levelNone": "Nenhum zero de inclinação definido.",
         "stored": "Esses ajustes ficam neste navegador. Nada é enviado ao servidor.",
-        "reset": "Redefinir a calibração"
+        "reset": "Redefinir a calibração",
+        "figure": {
+          "alt": "O celular fica deitado sobre o braço do LNB da antena, na direção para onde a antena aponta, com a {edge} voltada para o satélite.",
+          "side": "Vista lateral",
+          "caption": "Esquerda: a antena vista de lado, o celular deitado sobre o braço do LNB, na direção para onde a antena aponta. Direita: o celular visto de cima; a borda grossa aponta para o satélite. Escolhida: {edge}."
+        },
+        "model": {
+          "title": "Modelo magnético",
+          "loading": "Lendo o modelo magnético da estação…",
+          "failed": "Não foi possível ler o estado do modelo magnético.",
+          "available": "{name} em uso, válido até {until} (atualizado em {updated}). O servidor calcula com ele a declinação da estação.",
+          "expired": "{name} passou da validade ({until}) e não é usado. Atualize o modelo.",
+          "missing": "A estação ainda não tem modelo magnético. Atualize agora para que a declinação da estação seja calculada.",
+          "update": "Atualizar o modelo magnético agora",
+          "updating": "Baixando o modelo…",
+          "note": "O Modelo Magnético Mundial (WMM) é publicado pela NOAA/NCEI e pelo British Geological Survey, em domínio público. A atualização o baixa de {source}; nada sobre a estação é enviado."
+        }
       },
       "limits": {
         "title": "Limites deste método",
         "metal": "O metal de um prato, de um tripé ou de um mastro perturba o sensor magnético: perto deles o rumo pode errar muitos graus. Leia o rumo com o celular o mais longe do metal que a montagem permitir e compare com uma direção conhecida.",
         "aid": "A leitura do sensor é um auxílio, não uma medição. O ajuste final é feito pelo sinal recebido, na aba Sinal.",
         "https": "A localização e os sensores só funcionam em página segura (HTTPS)."
+      },
+      "panel": {
+        "steps": "1 Local · 2 Satélite · 3 Apontar"
       }
     },
     "assistant": {

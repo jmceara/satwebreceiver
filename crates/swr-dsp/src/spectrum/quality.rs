@@ -170,6 +170,60 @@ fn to_db(power: f64) -> f32 {
     db
 }
 
+/// Time constant of the smoothing of a band measurement over time, seconds: the band and noise
+/// powers of each frame are averaged exponentially with it, so the SNR an operator reads while
+/// turning an antenna follows a change within a few seconds instead of jumping with the noise of
+/// every frame.
+pub const QUALITY_SMOOTHING_S: f64 = 2.0;
+
+/// Smooths the measurements of one band over time (exponential average of the linear channel
+/// and noise powers, time constant [`QUALITY_SMOOTHING_S`]); the SNR, the indicator and the noise
+/// density follow from the smoothed powers. A measurement of another band, or a break in the
+/// samples ([`QualitySmoother::reset`]), starts it over. No allocation.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct QualitySmoother {
+    /// Linear channel power, linear noise power in the band, and the band they belong to.
+    state: Option<(f64, f64, QualityBand)>,
+}
+
+impl QualitySmoother {
+    /// Forgets the average: the next measurement is taken as it is.
+    pub fn reset(&mut self) {
+        self.state = None;
+    }
+
+    /// The measurement `raw`, taken `dt_s` seconds after the previous one, smoothed.
+    #[must_use]
+    pub fn smooth(&mut self, raw: SignalQuality, dt_s: f64) -> SignalQuality {
+        let linear = |db: f32| 10.0_f64.powf(f64::from(db) / 10.0);
+        let (channel, noise) = (linear(raw.channel_power_dbfs), linear(raw.noise_power_dbfs));
+        let (channel, noise) = match self.state {
+            Some((c, n, band)) if band == raw.band && dt_s.is_finite() && dt_s >= 0.0 => {
+                let alpha = 1.0 - (-dt_s / QUALITY_SMOOTHING_S).exp();
+                (c + alpha * (channel - c), n + alpha * (noise - n))
+            }
+            _ => (channel, noise),
+        };
+        self.state = Some((channel, noise, raw.band));
+        let signal = channel - noise;
+        let snr_db = if signal > 0.0 && noise > 0.0 {
+            to_db(signal / noise).clamp(SNR_MIN_DB, SNR_MAX_DB)
+        } else {
+            SNR_MIN_DB
+        };
+        let noise_power_dbfs = to_db(noise);
+        SignalQuality {
+            channel_power_dbfs: to_db(channel),
+            noise_density_dbfs_hz: raw.noise_density_dbfs_hz + (noise_power_dbfs - raw.noise_power_dbfs),
+            noise_power_dbfs,
+            snr_db,
+            occupied_bandwidth_hz: raw.occupied_bandwidth_hz.filter(|_| snr_db >= OCCUPIED_MIN_SNR_DB),
+            level: QualityLevel::from_snr_db(snr_db),
+            ..raw
+        }
+    }
+}
+
 /// Measures bands of the spectra of one tap; keeps its scratch space between frames.
 #[derive(Debug, Default)]
 pub struct QualityMeter {
@@ -342,6 +396,50 @@ mod tests {
     const SPAN: f64 = 2_400_000.0;
     const CENTER: f64 = 1_690_000_000.0;
     const ENBW: f64 = 1.5;
+
+    fn reading(snr_db: f32, center_hz: f64) -> SignalQuality {
+        // Noise of -60 dBFS in the band; the channel holds the signal and the noise.
+        let noise = 10.0_f64.powf(-6.0);
+        let channel = noise * (1.0 + 10.0_f64.powf(f64::from(snr_db) / 10.0));
+        SignalQuality {
+            band: QualityBand { center_hz, bandwidth_hz: 1000.0 },
+            bins: 10,
+            channel_power_dbfs: to_db(channel),
+            noise_power_dbfs: to_db(noise),
+            noise_density_dbfs_hz: -90.0,
+            snr_db,
+            occupied_bandwidth_hz: Some(500.0),
+            level: QualityLevel::from_snr_db(snr_db),
+        }
+    }
+
+    #[test]
+    fn the_smoother_takes_the_first_reading_and_damps_the_jumps_of_the_next() {
+        let mut smoother = QualitySmoother::default();
+        let first = smoother.smooth(reading(10.0, 0.0), 0.25);
+        assert!((first.snr_db - 10.0).abs() < 0.01, "{}", first.snr_db);
+        // Noise of one frame: +6 dB for a quarter of a second moves the value by far less.
+        let jump = smoother.smooth(reading(16.0, 0.0), 0.25);
+        assert!(jump.snr_db > 10.0 && jump.snr_db < 12.0, "{}", jump.snr_db);
+        // A lasting change is followed within a few time constants.
+        let mut last = jump;
+        for _ in 0..40 {
+            last = smoother.smooth(reading(16.0, 0.0), 0.25);
+        }
+        assert!((last.snr_db - 16.0).abs() < 0.2, "{}", last.snr_db);
+        assert_eq!(last.level, QualityLevel::from_snr_db(last.snr_db));
+    }
+
+    #[test]
+    fn another_band_or_a_reset_starts_the_average_over() {
+        let mut smoother = QualitySmoother::default();
+        let _ = smoother.smooth(reading(20.0, 0.0), 0.25);
+        let other = smoother.smooth(reading(5.0, 1000.0), 0.25);
+        assert!((other.snr_db - 5.0).abs() < 0.01, "{}", other.snr_db);
+        smoother.reset();
+        let after = smoother.smooth(reading(12.0, 1000.0), 0.25);
+        assert!((after.snr_db - 12.0).abs() < 0.01, "{}", after.snr_db);
+    }
 
     /// Deterministic uniform numbers in (0, 1).
     fn uniform(seed: &mut u64) -> f64 {

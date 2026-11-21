@@ -4334,7 +4334,7 @@
         "operatorInput": "operator input",
         "none": "Not entered",
         "value": "{value} (east positive; source: {source})",
-        "help": "The magnetic azimuth needs the magnetic declination of the station. The program has no magnetic model, so you enter it yourself in the configuration file, antenna.pointing.magneticDeclinationDeg."
+        "help": "The magnetic azimuth needs the magnetic declination of the station. It comes from the declination in the configuration (antenna.pointing.magneticDeclinationDeg) when there is one, otherwise from the World Magnetic Model the station keeps (update it in the calibration of the Phone tab)."
       },
       "refraction": {
         "on": "On ({model}): adds {value}° at this elevation",
@@ -4687,9 +4687,9 @@
         "compassDone": "Figure 8 done",
         "declinationTitle": "2. Declination",
         "declinationServer": "Magnetic declination used: {value}° east positive ({source}).",
-        "declinationNone": "The configuration has no magnetic declination, so the magnetic azimuth cannot be calculated by the server.",
+        "declinationNone": "The station has no valid magnetic model and the configuration no declination, so the server cannot calculate the magnetic azimuth. Update the model below, or type the declination here.",
         "declinationLabel": "Declination typed here (degrees, east positive)",
-        "declinationHelp": "Look it up for your place and date: the program has no magnetic model. Kept in this browser only.",
+        "declinationHelp": "Used only while the station has no magnetic model. Look it up for your place and date. Kept in this browser only.",
         "declinationInvalid": "Type a number from -90 to 90.",
         "declinationCheck": "Check that the declination matches your place and the date; a wrong value turns every magnetic azimuth by the same amount.",
         "mountTitle": "3. Mounting",
@@ -4706,13 +4706,32 @@
         "levelValue": "Tilt zero: {value}° is removed from every reading.",
         "levelNone": "No tilt zero is set.",
         "stored": "These offsets stay in this browser. Nothing is sent to the server.",
-        "reset": "Reset the calibration"
+        "reset": "Reset the calibration",
+        "figure": {
+          "alt": "The phone lies flat on the feed arm of the dish, along the direction the dish looks at, with the {edge} toward the satellite.",
+          "side": "Seen from the side",
+          "caption": "Left: the dish seen from the side, the phone flat on the feed arm, along the direction the dish looks at. Right: the phone seen from above; the thick edge points to the satellite. Chosen: {edge}."
+        },
+        "model": {
+          "title": "Magnetic model",
+          "loading": "Reading the magnetic model of the station…",
+          "failed": "The state of the magnetic model could not be read.",
+          "available": "{name} in use, valid until {until} (updated {updated}). The server calculates the declination of the station with it.",
+          "expired": "{name} is past its validity ({until}) and is not used. Update the model.",
+          "missing": "The station has no magnetic model yet. Update it now to have the declination calculated for the station.",
+          "update": "Update the magnetic model now",
+          "updating": "Downloading the model…",
+          "note": "The World Magnetic Model is published by NOAA/NCEI and the British Geological Survey, in the public domain. The update downloads it from {source}; nothing about the station is sent."
+        }
       },
       "limits": {
         "title": "Limits of this method",
         "metal": "The metal of a dish, a tripod or a mast disturbs the magnetic sensor: near them the heading can be wrong by many degrees. Read the heading with the phone as far from metal as the mounting allows and compare it with a known direction.",
         "aid": "The sensor reading is an aid, not a measurement. The final adjustment is made by the received signal, on the Signal tab.",
         "https": "The location and the sensors work only on a secure page (HTTPS)."
+      },
+      "panel": {
+        "steps": "1 Location · 2 Satellite · 3 Point"
       }
     },
     "assistant": {

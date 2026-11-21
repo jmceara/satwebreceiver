@@ -219,9 +219,15 @@ Tasks 111 and 112 (`src/pointing/`). **Pure** double-precision code: no file, da
 **Station height.** The registered height is taken as a height above the ellipsoid. A height above mean sea level differs from it by the geoid undulation (at most about 110 m), which moves an angle to a
 geostationary satellite by less than a thousandth of a degree and the range by that many meters: below any antenna beamwidth, so the height reference is not converted.
 
-**Magnetic declination.** **No model is built in.** The World Magnetic Model is a public work of NOAA/NCEI and the British Geological Survey, but its coefficients change every five years and this task did not
-download them; the operator enters the declination read from a source (a calculator, a map) in `antenna.pointing.magneticDeclinationDeg` with the text of the source in `magneticDeclinationSource`, and both are shown
-with the result. Without a declination there is no magnetic azimuth: nothing is guessed.
+**Magnetic declination.** The operator may enter it in `antenna.pointing.magneticDeclinationDeg` (with `magneticDeclinationSource`); without it the pointing uses the **World Magnetic Model**
+(`src/magnetic.rs`, [ADR-033](../architecture/decisions/ADR-033-world-magnetic-model.md)). `WmmModel::parse` reads a `WMM.COF` file (header with epoch, name and release date; lines `n m g h ġ ḣ`; degree 1 to 16;
+at most 256 KiB; anything else refused); `declination_deg(lat, lon, height_km, year)` evaluates the main field with the equations of the WMM technical report (WGS 84 geodetic to geocentric, Schmidt
+semi-normalized associated Legendre functions by recursion, the secular variation added linearly from the epoch, the field rotated back to the geodetic frame) and returns `atan2(Y, X)` east positive;
+`None` outside the validity (epoch to epoch + 5 years), at a pole or for a value that is not finite. `extract_cof` takes the `.COF` entry out of the zip archive NOAA publishes (central directory, stored
+or DEFLATE through `miniz_oxide`, every size bounded, 1 MiB archive limit); `decimal_year` converts a time. `WMM_SOURCE_URL` is the WMM2025 archive. The coefficients are never copied into the project:
+the station downloads them on request (`swr-api`, [magnetic model](swr-api.md#magnetic-model)). Tests: an axial dipole gives zero everywhere; a tilted dipole on the equator and a degree-2 sectoral term match
+their closed forms to 1e-9 degree, with the secular variation and the height; validity, poles, invalid files, archives stored and deflated, damaged ones, and decimal years. The comparison with the official
+NOAA test values (`WMM2025_TEST_VALUES.txt`) needs the real coefficient file and is **pending**. Without a declination and without a valid model there is no magnetic azimuth: nothing is guessed.
 
 **Tolerances and tests.** Exact (1e-9 degrees, 1e-6 km): a station on the equator (due east or west; the range is the third side of the triangle of the Earth's equatorial radius, the orbit radius and the angle
 between them), a station straight under the satellite (the range is the height of the orbit, the azimuth is undefined), stations on the satellite's meridian (due south in the north, due north in the south),

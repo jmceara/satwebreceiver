@@ -3,9 +3,11 @@
 //! The orbital data side of the composition root (task 110): the HTTP client the refresh uses and
 //! the service that runs the scheduled refresh.
 //!
-//! **Network policy.** This is the only outbound HTTP the application makes. The client is only
-//! given a URL the API built from a configured source (`antenna.orbitalData.sources`), and the
-//! API only calls it while `antenna.orbitalData.enabled` is true (default: false). One `GET` per
+//! **Network policy.** This is the only outbound HTTP client of the application. It is given a URL
+//! the API built from a configured source (`antenna.orbitalData.sources`), called only while
+//! `antenna.orbitalData.enabled` is true (default: false), and the fixed address of the World
+//! Magnetic Model archive (`swr_satellite::WMM_SOURCE_URL`), called only when an operator presses
+//! "Update the magnetic model now"; nothing is sent but the request itself. One `GET` per
 //! call with a global deadline, a limit on the body, at most three redirects, no cookies, no
 //! credentials, no proxy settings read from the environment, and a fixed generic `User-Agent`
 //! that says nothing about the station. Certificates are checked against the Mozilla root set
@@ -58,17 +60,31 @@ fn classify(error: &ureq::Error) -> FetchError {
     }
 }
 
+fn agent(limits: FetchLimits) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(limits.timeout))
+        .max_redirects(MAX_REDIRECTS)
+        .https_only(false)
+        .proxy(None)
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
+}
+
 impl Fetcher for HttpFetcher {
+    fn get_bytes(&self, url: &str, limits: FetchLimits) -> Result<Vec<u8>, FetchError> {
+        let mut response = agent(limits).get(url).call().map_err(|e| classify(&e))?;
+        let limit = u64::try_from(limits.max_bytes).unwrap_or(u64::MAX);
+        response
+            .body_mut()
+            .with_config()
+            .limit(limit)
+            .read_to_vec()
+            .map_err(|e| classify(&e))
+    }
+
     fn get(&self, url: &str, limits: FetchLimits) -> Result<String, FetchError> {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(limits.timeout))
-            .max_redirects(MAX_REDIRECTS)
-            .https_only(false)
-            .proxy(None)
-            .user_agent(USER_AGENT)
-            .build()
-            .into();
-        let mut response = agent.get(url).call().map_err(|e| classify(&e))?;
+        let mut response = agent(limits).get(url).call().map_err(|e| classify(&e))?;
         let limit = u64::try_from(limits.max_bytes).unwrap_or(u64::MAX);
         response
             .body_mut()

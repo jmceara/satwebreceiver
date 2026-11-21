@@ -16,6 +16,8 @@ thiserror.workspace = true
 sgp4.workspace = true
 swr-core.workspace = true
 swr-config.workspace = true
+# Inflates the zip archive of the World Magnetic Model coefficients (owner review 2026-11-21).
+miniz_oxide.workspace = true
 
 [lints]
 workspace = true

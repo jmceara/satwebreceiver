@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type {
+  MagneticModelState,
   Pointing,
   PointingElements,
   OrbitalAgeState,
@@ -2157,6 +2158,23 @@ function isOrbitalRefreshError(value: unknown): value is OrbitalRefreshError {
     isCountOrNull(value['noradId']) &&
     isText(value['code']) &&
     isText(value['detail'])
+  );
+}
+
+/** Whether a parsed value is the state of the magnetic model. */
+export function isMagneticModelState(value: unknown): value is MagneticModelState {
+  const textOrNull = (v: unknown) => v === null || typeof v === 'string';
+  const numberOrNull = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v));
+  return (
+    isObject(value) &&
+    (value['state'] === 'available' || value['state'] === 'expired' || value['state'] === 'missing') &&
+    textOrNull(value['name']) &&
+    numberOrNull(value['epoch']) &&
+    numberOrNull(value['validUntil']) &&
+    textOrNull(value['release']) &&
+    textOrNull(value['updatedAt']) &&
+    typeof value['source'] === 'string' &&
+    typeof value['canUpdate'] === 'boolean'
   );
 }
 

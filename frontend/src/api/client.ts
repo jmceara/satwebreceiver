@@ -7,6 +7,7 @@ import {
   isOrbitalElements,
   isOrbitalOverview,
   isOrbitalPosition,
+  isMagneticModelState,
   isOrbitalRefreshReport,
   isOrbitalUploadResult,
   isPointing,
@@ -73,6 +74,7 @@ import {
   isSystemInfo,
 } from './guards';
 import type {
+  MagneticModelState,
   OrbitalElements,
   OrbitalOverview,
   OrbitalPosition,
@@ -537,6 +539,10 @@ export interface ApiClient {
   deleteAlignmentEntry: (id: number, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ deleted: number }>;
   /** `GET /api/v1/antenna/orbital`: the fetch settings and state, and the orbital elements of each tracked satellite (task 110). */
   getOrbital: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<OrbitalOverview>;
+  /** `GET /api/v1/antenna/magnetic-model`: the World Magnetic Model kept by the station. */
+  getMagneticModel: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<MagneticModelState>;
+  /** `POST /api/v1/antenna/magnetic-model/update`: downloads the model from NOAA now. */
+  updateMagneticModel: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<MagneticModelState>;
   /** `POST /api/v1/antenna/orbital/refresh`: fetches the elements from the configured sources now. */
   refreshOrbital: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<OrbitalRefreshReport>;
   /** `POST /api/v1/antenna/orbital/upload`: stores the elements of a file, with no network. */
@@ -929,6 +935,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     deleteAlignmentEntry: (id, requestOptions) =>
       request(`/api/v1/antenna/alignment/log/${String(id)}`, isAlignmentDeleted, { ...requestOptions, method: 'DELETE' }),
     getOrbital: (requestOptions) => request('/api/v1/antenna/orbital', isOrbitalOverview, requestOptions),
+    getMagneticModel: (requestOptions) => request('/api/v1/antenna/magnetic-model', isMagneticModelState, requestOptions),
+    // The download may take a while on a slow link: the server allows it a minute.
+    updateMagneticModel: (requestOptions) =>
+      request('/api/v1/antenna/magnetic-model/update', isMagneticModelState, { timeoutMs: 90_000, ...requestOptions, method: 'POST' }),
     // A refresh asks several servers one after the other: it may take longer than the default limit.
     refreshOrbital: (requestOptions) =>
       request('/api/v1/antenna/orbital/refresh', isOrbitalRefreshReport, {

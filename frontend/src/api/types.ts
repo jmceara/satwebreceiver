@@ -2088,6 +2088,23 @@ export interface OrbitalRefreshError {
   detail: string;
 }
 
+/** The World Magnetic Model of the station: `GET /api/v1/antenna/magnetic-model`. */
+export interface MagneticModelState {
+  /** `available` (used for the declination), `expired` (kept, past its validity: not used) or `missing`. */
+  readonly state: 'available' | 'expired' | 'missing';
+  readonly name: string | null;
+  /** Decimal years. */
+  readonly epoch: number | null;
+  readonly validUntil: number | null;
+  readonly release: string | null;
+  /** When the kept file was written (UTC). */
+  readonly updatedAt: string | null;
+  /** Where an update downloads from. */
+  readonly source: string;
+  /** Whether this build can download. */
+  readonly canUpdate: boolean;
+}
+
 /** The report of one refresh from the network. */
 export interface OrbitalRefreshReport {
   trigger: 'manual' | 'scheduled';

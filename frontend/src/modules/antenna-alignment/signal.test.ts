@@ -20,23 +20,30 @@ import {
 } from './signal';
 
 describe('the trend of the signal', () => {
+  const of = (before: number, after: number) => [...Array<number>(8).fill(before), ...Array<number>(8).fill(after)];
+
   it('says rising, falling or steady from the recent values against the ones before', () => {
-    expect(trendOf([5, 5, 5, 8, 8, 9])).toBe('rising');
-    expect(trendOf([9, 9, 8, 5, 5, 4])).toBe('falling');
-    expect(trendOf([8, 8.2, 7.9, 8.1, 8, 8.2])).toBe('steady');
+    expect(trendOf(of(5, 8))).toBe('rising');
+    expect(trendOf(of(9, 5))).toBe('falling');
+    expect(trendOf([8, 8.2, 7.9, 8.1, 8, 8.2, 8.1, 7.9, 8, 8.3, 7.8, 8.1, 8, 8.2, 7.9, 8])).toBe('steady');
   });
 
   it('does not say anything with too few values, and skips a gap instead of reading it as zero', () => {
     expect(trendOf([])).toBe('unknown');
-    expect(trendOf([5, 6, 7])).toBe('unknown');
-    expect(trendOf([null, null, null, 5, null, 5])).toBe('unknown');
+    expect(trendOf([5, 6, 7, 8, 9, 10, 11])).toBe('unknown');
+    expect(trendOf([null, null, null, 5, null, 5, 6, 7])).toBe('unknown');
     // A gap between two equal readings is not a fall to zero.
-    expect(trendOf([8, 8, null, null, 8, 8, 8, 8])).toBe('steady');
+    expect(trendOf([8, 8, 8, 8, null, null, 8, 8, 8, 8])).toBe('steady');
   });
 
   it('needs a change beyond the threshold, so the noise of an estimate does not flip it', () => {
-    expect(trendOf([10, 10, 10, 10.4, 10.4, 10.4])).toBe('steady');
-    expect(trendOf([10, 10, 10, 10.7, 10.7, 10.7])).toBe('rising');
+    expect(trendOf(of(10, 10.8))).toBe('steady');
+    expect(trendOf(of(10, 11.2))).toBe('rising');
+  });
+
+  it('is not flipped by one noisy reading among steady ones', () => {
+    // Two seconds of readings at four a second, one of them 4 dB off.
+    expect(trendOf([10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 14, 10, 10, 10, 10])).toBe('steady');
   });
 });
 

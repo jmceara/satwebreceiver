@@ -77,6 +77,17 @@ pub trait Fetcher: Send + Sync {
     ///
     /// [`FetchError`] when the exchange does not end in a bounded text body with a success status.
     fn get(&self, url: &str, limits: FetchLimits) -> Result<String, FetchError>;
+
+    /// Gets `url` and returns the body as bytes (an archive). The default refuses, for clients
+    /// that only read text.
+    ///
+    /// # Errors
+    ///
+    /// [`FetchError`] when the exchange does not end in a bounded body with a success status.
+    fn get_bytes(&self, url: &str, limits: FetchLimits) -> Result<Vec<u8>, FetchError> {
+        let _ = (url, limits);
+        Err(FetchError::Network("this client reads text only".to_owned()))
+    }
 }
 
 /// One request a refresh makes.

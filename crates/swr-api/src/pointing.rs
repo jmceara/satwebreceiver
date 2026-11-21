@@ -147,9 +147,10 @@ struct AzimuthBody {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DeclinationBody {
-    /// Degrees, east positive, as the operator entered it.
+    /// Degrees, east positive, as the operator entered it or as the magnetic model gives it.
     deg: f64,
-    /// Where the operator took it from; `operator input` when none was written.
+    /// Where the operator took it from (`operator input` when none was written), or the name of
+    /// the magnetic model followed by `(model)`.
     source: String,
 }
 
@@ -325,10 +326,25 @@ pub(crate) async fn current(
     let mask = antenna.pointing.elevation_mask();
     let visible = visibility(used, mask);
     let skew = skew_of(satellite, &station, ecef);
-    let declination = antenna
-        .pointing
-        .magnetic_declination_deg
-        .map(|value| value.0);
+    // The declination the operator entered wins; without one, the World Magnetic Model of the
+    // station when it has one valid for the date.
+    let declination: Option<(f64, String)> = match antenna.pointing.magnetic_declination_deg {
+        Some(value) => Some((
+            value.0,
+            antenna
+                .pointing
+                .magnetic_declination_source
+                .clone()
+                .unwrap_or_else(|| "operator input".to_owned()),
+        )),
+        None => crate::magnetic::model_declination(
+            &context,
+            station.latitude_deg,
+            station.longitude_deg,
+            station.altitude_m.unwrap_or(0.0),
+            at,
+        ),
+    };
     let true_azimuth = look.azimuth_deg();
     let body = PointingBody {
         satellite: SatelliteBody {
@@ -344,17 +360,10 @@ pub(crate) async fn current(
             defined: true_azimuth.is_some(),
             true_deg: true_azimuth,
             magnetic_deg: true_azimuth
-                .zip(declination)
+                .zip(declination.as_ref().map(|(deg, _)| *deg))
                 .map(|(azimuth, declination)| magnetic_azimuth_deg(azimuth, declination)),
         },
-        magnetic_declination: declination.map(|deg| DeclinationBody {
-            deg,
-            source: antenna
-                .pointing
-                .magnetic_declination_source
-                .clone()
-                .unwrap_or_else(|| "operator input".to_owned()),
-        }),
+        magnetic_declination: declination.map(|(deg, source)| DeclinationBody { deg, source }),
         range_km: look.range_km(),
         elevation: ElevationBody {
             geometric_deg: geometric,

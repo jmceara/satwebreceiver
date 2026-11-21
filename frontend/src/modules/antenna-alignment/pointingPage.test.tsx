@@ -287,14 +287,14 @@ describe('the azimuth and the magnetic azimuth', () => {
     expect(rowText('skew')).toContain('Unavailable');
   });
 
-  it('says no declination was entered and where to set it, because the program has no magnetic model', async () => {
+  it('says no declination was entered and where to set it, and that the magnetic model of the station gives it otherwise', async () => {
     const h = harness();
     await open(h);
     expect(rowText('azimuthMagnetic')).toContain('no magnetic declination was entered');
     expect(rowText('declination')).toContain('Not entered');
     const help = screen.getByTestId('pointing-declination-help').textContent;
     expect(help).toContain('antenna.pointing.magneticDeclinationDeg');
-    expect(help).toContain('no magnetic model');
+    expect(help).toContain('World Magnetic Model');
     expect(document.querySelector('[data-needle="magnetic"]')).toBeNull();
   });
 

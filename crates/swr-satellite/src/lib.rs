@@ -12,6 +12,7 @@
 
 mod catalog;
 mod error;
+mod magnetic;
 mod manager;
 mod orbit;
 mod overrides;
@@ -21,6 +22,10 @@ mod selection;
 
 pub use catalog::{BUILTIN_PROFILES, Catalog, SkippedProfile};
 pub use error::{ERROR_CODES, SatelliteError};
+pub use magnetic::{
+    MAX_ARCHIVE_BYTES, MAX_COF_BYTES, MagneticError, VALIDITY_YEARS, WMM_SOURCE_URL, WmmModel,
+    decimal_year, extract_cof,
+};
 pub use manager::{Overview, ProfileView, SatelliteManager, Selected};
 pub use orbit::{
     AgeState, ElementsFormat, FetchError, FetchLimits, Fetcher, Geodetic, InputError,

@@ -87,13 +87,14 @@ If you registered a dish diameter on the *Antenna* tab, a **band** on the compas
 of the satellite's profile): inside it the satellite is within the beam. *Refresh* reads the values again; *Update every 10 seconds* is off by default.
 *Summary* opens a card with everything and the sources and ages, to **print** or **copy as text** (nothing leaves your computer); your location is never in it.
 
-The same values are served by `GET /api/v1/antenna/pointing`. For the registered station and a satellite it gives the **true azimuth** (from true north, clockwise), the **magnetic azimuth** (what a compass reads, when you
-entered the declination), the **elevation**, the **distance**, whether the satellite is **visible** (above the horizon and above your elevation mask, with a warning below
+The same values are served by `GET /api/v1/antenna/pointing`. For the registered station and a satellite it gives the **true azimuth** (from true north, clockwise), the **magnetic azimuth** (what a compass reads, from the
+declination you entered or, without one, from the magnetic model of the station), the **elevation**, the **distance**, whether the satellite is **visible** (above the horizon and above your elevation mask, with a warning below
 10 degrees) and, for a geostationary satellite with a linear polarization, the **skew** of the feed. Every value says where the position comes from: the nominal longitude of a geostationary
 satellite, or the orbital elements stored on the *Orbit* page, with their age.
 
-Three options of `antenna.pointing` in the configuration file tune it: `magneticDeclinationDeg` (east positive, with `magneticDeclinationSource`, the place you read it from; **the
-program has no magnetic model**: look it up for your location and date), `elevationMaskDeg` (0 to 60 degrees, default 0) and `refraction` (default `false`: when `true` the
+Three options of `antenna.pointing` in the configuration file tune it: `magneticDeclinationDeg` (east positive, with `magneticDeclinationSource`, the place you read it from; it wins
+over the **magnetic model** of the station, the World Magnetic Model of NOAA/NCEI that the station downloads when you press *Update the magnetic model now* in the calibration of the *Phone* tab, and with
+which it calculates the declination of its own position and date), `elevationMaskDeg` (0 to 60 degrees, default 0) and `refraction` (default `false`: when `true` the
 elevation includes the bending of the signal by the atmosphere, an approximation for standard weather). The skew is positive counter-clockwise seen from behind the dish looking at the satellite.
 No obstruction (trees, buildings) is modelled.
 
@@ -147,8 +148,11 @@ Everything on it works over **HTTPS**: browsers give the location and the sensor
    *Stopped* state and the dials show nothing to point at; a browser with no sensor shows the target and the state *Unsupported*.
 5. **Calibration** (kept in this browser, never sent to the server; *Reset the calibration* clears it):
    - *Compass:* draw a figure 8 in the air. The phone's own accuracy is shown when the platform reports it (iOS does, Android does not: then the page says it gives none).
-   - *Declination:* check it matches your place and date; the program has no magnetic model.
-   - *Mounting:* lay the phone on the antenna with one edge along the boresight and pick that edge; put the phone on a level surface and press *Zero the tilt here*.
+   - *Declination:* the station calculates it with its magnetic model (the World Magnetic Model of NOAA/NCEI). The card says which model is kept and until when it is valid; *Update the magnetic model now*
+     downloads the current one from NOAA (needs `satellites.manage`; nothing about the station is sent; [ADR-033](../architecture/decisions/ADR-033-world-magnetic-model.md)). A declination in the
+     configuration wins; without a model or a configured one you can type it here, for this browser only.
+   - *Mounting:* lay the phone on the antenna with one edge along the boresight and pick that edge: a drawing shows the dish from the side with the phone on its feed arm, and the phone from above with the
+     chosen edge pointing to the satellite. Then put the phone on a level surface and press *Zero the tilt here*.
 
 **Limits.** The metal of a dish, a tripod or a mast disturbs the magnetic sensor and the heading can be wrong by many degrees near it; the readings are an aid, not a measurement. The screen is
 kept on while the page is open, if the browser allows it. This page has not been checked on a real phone yet: see the task log.

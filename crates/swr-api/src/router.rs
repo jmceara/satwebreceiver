@@ -41,6 +41,7 @@ use crate::export;
 use crate::products;
 use crate::alignment;
 use crate::orbital;
+use crate::magnetic;
 use crate::pointing;
 use crate::quality;
 use crate::receptions;
@@ -115,6 +116,8 @@ pub fn api_routes() -> Routes {
         .put(satellites::SATELLITE_SELECTION_PATH, P::SatellitesManage, satellites::select)
         .get(orbital::ORBITAL_PATH, P::SatellitesView, orbital::overview)
         .post(orbital::ORBITAL_REFRESH_PATH, P::SatellitesManage, orbital::refresh)
+        .get(magnetic::MAGNETIC_MODEL_PATH, P::SatellitesView, magnetic::get)
+        .post(magnetic::MAGNETIC_MODEL_UPDATE_PATH, P::SatellitesManage, magnetic::update)
         .post(orbital::ORBITAL_UPLOAD_PATH, P::SatellitesManage, orbital::upload)
         .get(orbital::ORBITAL_ELEMENTS_PATH, P::SatellitesView, orbital::elements)
         .delete(orbital::ORBITAL_ELEMENTS_PATH, P::SatellitesManage, orbital::remove)

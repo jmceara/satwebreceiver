@@ -114,6 +114,9 @@ operator text bounded, readings taken by the server, log bounded (`409 alignment
 within the global body limit, parsed and validated (checksums, ranges), only tracked satellites kept; `{norad}`
 parsed as a catalog number. Fetching from the network only from configured sources and only when enabled. The
 propagation failure now answers a fixed safe message; the propagator's text goes to the log (fixed in this review).
+Magnetic model (owner review 2026-11-21, ADR-033): no body and no parameter; the update downloads only the fixed NOAA
+address, bounded (60 s, 1 MiB archive, 256 KiB file), checks the file before it replaces the kept one, and writes it
+under a fixed name in the data directory; one update at a time (`409`).
 
 ### SDR devices, spectrum and recordings
 
@@ -222,6 +225,8 @@ Every route of the registry, with its access and section. Path parameters are op
 | `PUT` | `/api/v1/satellites/selection/{pipeline}` | `satellites.manage` | `pipeline` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
 | `GET` | `/api/v1/antenna/orbital` | `satellites.view` | — | [Antenna](#antenna) |
 | `POST` | `/api/v1/antenna/orbital/refresh` | `satellites.manage` | — | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/magnetic-model` | `satellites.view` | — | [Antenna](#antenna) |
+| `POST` | `/api/v1/antenna/magnetic-model/update` | `satellites.manage` | — | [Antenna](#antenna) |
 | `POST` | `/api/v1/antenna/orbital/upload` | `satellites.manage` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/antenna/orbital/{noradId}` | `satellites.view` | `noradId` | [Antenna](#antenna) |
 | `DELETE` | `/api/v1/antenna/orbital/{noradId}` | `satellites.manage` | `noradId` | [Antenna](#antenna) |
