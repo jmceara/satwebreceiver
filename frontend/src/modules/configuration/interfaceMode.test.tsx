@@ -42,6 +42,7 @@ function document(): ConfigDocument {
       general: { dataDir: 'data', logLevel: 'information' },
       network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, trustedProxies: [] },
       interface: { language: 'en' },
+      plugins: { goesHritStoreLritFiles: false },
       storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60, ...KEPT },
       images: {
         thumbnailSize: 256,
@@ -168,9 +169,26 @@ const sections = () =>
     .map((button) => button.textContent);
 
 describe('the Configuration page in the Simple mode', () => {
-  it('lists only the simple sections and opens on General, which holds the only switch of the mode', async () => {
+  it('lists every section and opens on General, which holds the only switch of the mode', async () => {
     await open(harness());
-    expect(sections()).toEqual(['General', 'Interface', 'Reception', 'Storage', 'Images']);
+    // The menu is the same in both modes (task 269); only the options inside a section differ.
+    expect(sections()).toEqual([
+      'General',
+      'Network',
+      'Interface',
+      'Security',
+      'Reception',
+      'SDR',
+      'Satellites',
+      'Antenna',
+      'Pipelines',
+      'Processing',
+      'Storage',
+      'Database',
+      'Images',
+      'Monitoring',
+      'Plugins',
+    ]);
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     const toggle = screen.getByRole('switch', { name: 'Advanced mode' });
     expect(toggle).not.toBeChecked();
@@ -276,14 +294,44 @@ describe('the Configuration page in the Simple mode', () => {
     expect(values).toMatchObject({ discardIncomplete: true, minimumCompletePercent: 100, colourWaitMinutes: 10 });
   });
 
-  it('opens an advanced section from its address under the banner, with every option', async () => {
-    await open(harness(), { initialSection: 'network' });
-    expect(screen.getByText('Advanced screen')).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: /^Port/ })).toHaveValue('8790');
-    expect(sections()).toEqual(['General', 'Network', 'Interface', 'Reception', 'Storage', 'Images']);
-    await go('Turn on Advanced mode');
+  it('shows the four simple options of Network, says how many are advanced, and keeps them when saving (task 269)', async () => {
+    const h = harness();
+    await open(h);
+    await go('Network');
     expect(screen.queryByText('Advanced screen')).toBeNull();
-    expect(sections()).toHaveLength(15);
+    expect(screen.getByRole('textbox', { name: /^Listen address/ })).toHaveValue('127.0.0.1');
+    expect(screen.getByRole('textbox', { name: /^Port/ })).toHaveValue('8790');
+    expect(screen.getByText(/^Allowed host names/)).toBeInTheDocument();
+    expect(screen.getByText(/^Trusted reverse proxies/)).toBeInTheDocument();
+    // The TLS tuning stays in the Advanced mode.
+    expect(screen.queryByRole('textbox', { name: /Certificate file/ })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /Private key file/ })).toBeNull();
+    expect(screen.getByText('4 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: /^Port/ }), { target: { value: '8800' } });
+    await go('Save');
+    await settle();
+    expect(h.save).toHaveBeenCalledTimes(1);
+    const [section, values] = h.save.mock.calls[0] ?? [];
+    expect(section).toBe('network');
+    expect(values).toEqual({
+      listenAddress: '127.0.0.1',
+      port: 8800,
+      allowedHosts: [],
+      https: 'off',
+      certificateFile: '',
+      privateKeyFile: '',
+      httpRedirectPort: 0,
+      trustedProxies: [],
+    });
+  });
+
+  it('says how many options a section whose options are all advanced has, never an empty page (task 269)', async () => {
+    const h = harness();
+    await open(h);
+    await go('Plugins');
+    expect(screen.getByText('1 more option of this section is shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(screen.queryByText(/Advanced screen/)).toBeNull();
   });
 });
 
@@ -295,6 +343,9 @@ describe('the Configuration page in the Advanced mode', () => {
     await settle();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
     expect(sections()).toHaveLength(15);
+    await go('Network');
+    expect(screen.getByRole('textbox', { name: /Certificate file/ })).toBeInTheDocument();
+    expect(screen.queryByText(/more options? of this section/)).toBeNull();
     await go('Storage');
     expect(screen.getByRole('textbox', { name: /Retention evaluation interval/ })).toHaveValue('60');
     expect(screen.queryByText(/more options? of this section/)).toBeNull();

@@ -200,7 +200,9 @@ describe('the interface mode on the reception setup', () => {
     });
     try {
       await open();
-      expect(screen.queryByRole('button', { name: 'SDR' })).toBeNull();
+      // SDR is listed in both modes (task 269); its editor is advanced.
+      await press('SDR');
+      expect(screen.queryByRole('heading', { name: 'Detected devices' })).toBeNull();
       await press('General');
       fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
       await settle();
@@ -213,13 +215,13 @@ describe('the interface mode on the reception setup', () => {
     }
   });
 
-  it('opens the simple setup from New reception, and lists SDR and Pipelines only in the Advanced mode', async () => {
+  it('opens the simple setup from New reception, and lists SDR and Pipelines in both modes', async () => {
     await open({}, { initialSection: 'pipelines', newReception: true });
     // "New reception" of the Pipeline Manager opens the simple setup.
     expect(screen.getByRole('heading', { name: '1. Receiver' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reception' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'SDR' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Pipelines' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'SDR' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pipelines' })).toBeInTheDocument();
     // The Reception section has no mode switch: the only one is in the Interface section.
     expect(screen.queryByRole('switch', { name: 'Advanced mode' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
@@ -234,20 +236,21 @@ describe('the interface mode on the reception setup', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
     await settle();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('simple');
-    expect(screen.queryByRole('button', { name: 'SDR' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'SDR' })).toBeInTheDocument();
   });
 
-  it('opens a deep link to an advanced section under the banner without changing the mode', async () => {
+  it('opens a deep link to SDR in the Simple mode with its options named, and shows the editor in the Advanced mode', async () => {
     await open({}, { initialSection: 'sdr' });
-    expect(screen.getByRole('heading', { name: 'Detected devices' })).toBeInTheDocument();
-    expect(screen.getByText('Advanced screen')).toBeInTheDocument();
-    // The open section is listed while it is open; the other advanced ones are not.
-    expect(screen.getByRole('button', { name: 'SDR' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Pipelines' })).toBeNull();
-    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBeNull();
-    await press('Turn on Advanced mode');
-    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
+    // The editors of the devices are advanced options: the Simple mode says so instead of showing them.
+    expect(screen.queryByRole('heading', { name: 'Detected devices' })).toBeNull();
+    expect(screen.getByText(/more options of this section are shown in the Advanced mode/)).toBeInTheDocument();
     expect(screen.queryByText('Advanced screen')).toBeNull();
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBeNull();
+    await press('General');
+    fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
+    await settle();
+    await press('SDR');
+    expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
     expect(screen.getByRole('heading', { name: 'Detected devices' })).toBeInTheDocument();
   });
 });

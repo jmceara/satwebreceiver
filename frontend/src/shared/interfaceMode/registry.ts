@@ -45,39 +45,90 @@ export type ModuleId = keyof typeof MODULE_MODES;
 export type ConfigSectionId = keyof Catalog['configuration']['section'];
 
 export const SECTION_MODES: Readonly<Record<ConfigSectionId, InterfaceMode>> = {
-  // The interface mode switch lives here; every option of the section is advanced.
+  // Every section is listed in both modes (task 269): the mode changes the options inside a section,
+  // never the menu. The Simple mode lists `reception` too, the simple setup of task 234.
   general: 'simple',
-  network: 'advanced',
+  network: 'simple',
   interface: 'simple',
-  security: 'advanced',
-  // The simple setup of task 234 replaces `sdr` and `pipelines` in the Simple mode.
+  security: 'simple',
   reception: 'simple',
-  sdr: 'advanced',
-  satellites: 'advanced',
-  antenna: 'advanced',
-  pipelines: 'advanced',
-  processing: 'advanced',
+  sdr: 'simple',
+  satellites: 'simple',
+  antenna: 'simple',
+  pipelines: 'simple',
+  processing: 'simple',
   storage: 'simple',
-  database: 'advanced',
+  database: 'simple',
   images: 'simple',
-  monitoring: 'advanced',
-  plugins: 'advanced',
+  monitoring: 'simple',
+  plugins: 'simple',
 };
 
 type OptionsOf<S extends keyof Catalog['configLabel']> = keyof Catalog['configLabel'][S] & string;
 
 /**
- * The options of each simple section. An option of an advanced section is advanced with it; an
- * option the server sends that is not listed here is treated as advanced (the test catches it).
+ * The options of each section the server describes. An option the server sends that is not listed
+ * here is treated as advanced (the registry test catches it). A section whose options are all
+ * advanced shows the hint with their count in the Simple mode.
  */
 export const FIELD_MODES: {
   readonly general: Readonly<Record<OptionsOf<'general'>, InterfaceMode>>;
+  readonly network: Readonly<Record<OptionsOf<'network'>, InterfaceMode>>;
   readonly interface: Readonly<Record<OptionsOf<'interface'>, InterfaceMode>>;
+  readonly security: Readonly<Record<OptionsOf<'security'>, InterfaceMode>>;
+  readonly sdr: Readonly<Record<OptionsOf<'sdr'>, InterfaceMode>>;
+  readonly satellites: Readonly<Record<OptionsOf<'satellites'>, InterfaceMode>>;
+  readonly antenna: Readonly<Record<string, InterfaceMode>>;
+  readonly pipelines: Readonly<Record<OptionsOf<'pipelines'>, InterfaceMode>>;
+  readonly processing: Readonly<Record<OptionsOf<'processing'>, InterfaceMode>>;
   readonly storage: Readonly<Record<OptionsOf<'storage'>, InterfaceMode>>;
+  readonly database: Readonly<Record<OptionsOf<'database'>, InterfaceMode>>;
   readonly images: Readonly<Record<OptionsOf<'images'>, InterfaceMode>>;
+  readonly monitoring: Readonly<Record<string, InterfaceMode>>;
+  readonly plugins: Readonly<Record<OptionsOf<'plugins'>, InterfaceMode>>;
 } = {
   general: { dataDir: 'advanced', logLevel: 'advanced' },
+  // A station behind a reverse proxy needs its host names and trusted proxies (tasks 124 and 269);
+  // the certificate files and the redirect port are TLS tuning.
+  network: {
+    listenAddress: 'simple',
+    port: 'simple',
+    allowedHosts: 'simple',
+    trustedProxies: 'simple',
+    https: 'advanced',
+    certificateFile: 'advanced',
+    privateKeyFile: 'advanced',
+    httpRedirectPort: 'advanced',
+  },
   interface: { language: 'simple' },
+  security: { sessionIdleMinutes: 'simple', sessionLifetimeDays: 'simple' },
+  // The simple setup (`reception`) replaces the device and the pipeline editors in the Simple mode.
+  sdr: {
+    scanIntervalSeconds: 'advanced',
+    simulatedDevicesEnabled: 'advanced',
+    maxConnectedDevices: 'advanced',
+    devices: 'advanced',
+    playbackFiles: 'advanced',
+  },
+  // Which satellites to receive is needed to run the station; the frequency corrections are tuning.
+  satellites: { selection: 'simple', frequencyOverrides: 'advanced' },
+  // Where the station is matters for the pass predictions; the antenna, the pointing and the orbital data are tuning.
+  antenna: { station: 'simple', antenna: 'advanced', pointing: 'advanced', orbitalData: 'advanced' },
+  pipelines: { instances: 'advanced' },
+  processing: { profileOverrides: 'advanced' },
+  database: {
+    backend: 'advanced',
+    sqliteFile: 'advanced',
+    host: 'advanced',
+    port: 'advanced',
+    name: 'advanced',
+    user: 'advanced',
+    tlsMode: 'advanced',
+    caFile: 'advanced',
+    connectTimeoutSeconds: 'advanced',
+  },
+  monitoring: { qualityHistory: 'advanced' },
+  plugins: { goesHritStoreLritFiles: 'advanced' },
   storage: {
     productsDir: 'simple',
     minFreeMib: 'simple',
@@ -151,8 +202,8 @@ export function sectionMode(section: string): InterfaceMode {
 }
 
 /**
- * The mode of an option by its key (`storage.productsDir`): the option's own mode in a simple
- * section, the section's mode otherwise; an unknown option is advanced.
+ * The mode of an option by its key (`storage.productsDir`): the option's own mode; an option the
+ * registry does not know is advanced.
  */
 export function fieldMode(key: string): InterfaceMode {
   const dot = key.indexOf('.');

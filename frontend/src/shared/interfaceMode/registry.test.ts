@@ -19,14 +19,17 @@ describe('the mode registry', () => {
     expect(Object.keys(SECTION_MODES).sort()).toEqual([...SECTIONS, 'reception'].sort());
   });
 
-  it('gives every option of a simple section an explicit mode', () => {
-    const simpleSections = Object.entries(SECTION_MODES)
-      .filter(([, mode]) => mode === 'simple')
-      .map(([section]) => section);
+  it('lists every section in the Simple mode, the menu being the same in both modes (task 269)', () => {
+    for (const section of Object.keys(SECTION_MODES)) {
+      expect(sectionShown('simple', section), section).toBe(true);
+      expect(sectionShown('advanced', section), section).toBe(true);
+    }
+  });
+
+  it('gives every option of every section an explicit mode', () => {
     const listed = FIELD_MODES as Readonly<Record<string, Readonly<Record<string, string>>>>;
     for (const key of KEYS) {
       const [section = '', option = ''] = key.split('.');
-      if (!simpleSections.includes(section)) continue;
       expect(listed[section]?.[option], key).toMatch(/^(simple|advanced)$/);
     }
     // And lists no option the server does not describe.
@@ -42,14 +45,12 @@ describe('the mode registry', () => {
     }
   });
 
-  it('classifies the sections as recorded in docs/frontend/simple-forms.md', () => {
-    expect(Object.keys(SECTION_MODES).filter((section) => SECTION_MODES[section as keyof typeof SECTION_MODES] === 'simple')).toEqual([
-      'general',
-      'interface',
-      'reception',
-      'storage',
-      'images',
-    ]);
+  it('classifies the sections and options as recorded in docs/frontend/simple-forms.md', () => {
+    expect(Object.values(SECTION_MODES).every((mode) => mode === 'simple')).toBe(true);
+    expect(Object.keys(FIELD_MODES).sort()).toEqual([...SECTIONS].sort());
+    // Network: what a station behind a reverse proxy needs is simple, the TLS tuning is advanced.
+    const simpleNetwork = Object.entries(FIELD_MODES.network).filter(([, mode]) => mode === 'simple').map(([option]) => option);
+    expect(simpleNetwork.sort()).toEqual(['allowedHosts', 'listenAddress', 'port', 'trustedProxies']);
     expect(PANEL_MODES).toEqual({ interfaceMode: 'simple', retention: 'advanced', retentionSimple: 'simple', enhancedProducts: 'simple', mapLayers: 'simple', mapGridStep: 'advanced', processingHistory: 'advanced' });
   });
 
@@ -65,13 +66,16 @@ describe('the mode registry', () => {
     expect(sectionShown('simple', 'general')).toBe(true);
     expect(fieldShown('simple', 'general.dataDir')).toBe(false);
     expect(fieldShown('advanced', 'general.dataDir')).toBe(true);
-    // An option of an advanced section is advanced with it.
-    expect(fieldMode('network.port')).toBe('advanced');
+    expect(fieldMode('network.port')).toBe('simple');
+    expect(fieldMode('network.certificateFile')).toBe('advanced');
+    expect(fieldMode('database.sqliteFile')).toBe('advanced');
     expect(fieldMode('storage.somethingNew')).toBe('advanced');
     expect(sectionMode('somethingNew')).toBe('advanced');
     expect(fieldShown('simple', 'images.jpegQuality')).toBe(false);
     expect(fieldShown('advanced', 'images.jpegQuality')).toBe(true);
-    expect(sectionShown('simple', 'sdr')).toBe(false);
+    expect(sectionShown('simple', 'sdr')).toBe(true);
+    expect(fieldShown('simple', 'network.trustedProxies')).toBe(true);
+    expect(fieldShown('simple', 'network.https')).toBe(false);
     expect(sectionShown('simple', 'reception')).toBe(true);
     expect(sectionShown('advanced', 'reception')).toBe(true);
   });

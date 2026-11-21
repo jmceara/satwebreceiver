@@ -62,3 +62,16 @@ screen could be added without anyone deciding whether it is simple.
   feature.
 - **Hiding an option by leaving it out of the saved section.** Rejected: the server replaces a whole
   section on save, so the option would fall back to its default.
+
+## Addendum — every section in both modes (task 269, 2026-11-21)
+
+Not a new decision: the rule for Configuration sections changes from "a section is advanced as a whole"
+to "a section is always listed". The owner found no way to reach the host names and trusted proxies of a
+station behind a reverse proxy (task 124) in the Simple mode. Both modes now list the same sections in
+the same order; the mode only decides the options shown inside a section, as it already did for Storage
+and Images. `SECTION_MODES` has no advanced section, `FIELD_MODES` has an entry for every section the
+server describes, and a section whose options are all advanced shows the sentence with the count of
+hidden options. The *Advanced screen* banner stays for the modules and for deep links to advanced-only
+panels. The *Consequences* above that name four listed sections describe the first delivery. The
+classification of the options is in [simple-forms.md](../../frontend/simple-forms.md#configuration-sections).
+

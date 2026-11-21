@@ -20,7 +20,7 @@ const sections = (page: Page) => page.getByRole('navigation', { name: 'Configura
 test('a fresh browser opens in the Simple mode, and the switch in Configuration → General survives a reload', async ({ page }) => {
   await page.goto('/configuration');
   await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
-  await expect(sections(page)).toHaveText(['General', 'Interface', 'Reception', 'Storage', 'Images']);
+  await expect(sections(page)).toHaveText(['General', 'Network', 'Interface', 'Security', 'Reception', 'SDR', 'Satellites', 'Antenna', 'Pipelines', 'Processing', 'Storage', 'Database', 'Images', 'Monitoring', 'Plugins']);
   await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveCount(0);
   // Task 263: the Reception group holds Antenna Alignment only in the Simple mode.
   await menu(page).getByRole('button', { name: 'Reception' }).click();
@@ -37,6 +37,7 @@ test('a fresh browser opens in the Simple mode, and the switch in Configuration 
   await page.getByRole('button', { name: 'General', exact: true }).click();
   await toggleMode(page);
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
+  // The menu is the same in both modes (task 269).
   await expect(sections(page)).toHaveCount(15);
   await expect(menu(page).getByRole('button', { name: 'Reception' })).toBeVisible();
 
@@ -50,7 +51,7 @@ test('a fresh browser opens in the Simple mode, and the switch in Configuration 
   await toggleMode(page);
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).not.toBeChecked();
   await page.reload();
-  await expect(sections(page)).toHaveText(['General', 'Interface', 'Reception', 'Storage', 'Images']);
+  await expect(sections(page)).toHaveText(['General', 'Network', 'Interface', 'Security', 'Reception', 'SDR', 'Satellites', 'Antenna', 'Pipelines', 'Processing', 'Storage', 'Database', 'Images', 'Monitoring', 'Plugins']);
 });
 
 test('a browser that chose the advanced reception setup of task 234 keeps the Advanced mode', async ({ page }) => {

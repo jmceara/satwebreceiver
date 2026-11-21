@@ -54,19 +54,31 @@ in the menu.
 
 ### Configuration sections
 
-| Mode | Sections |
-|---|---|
-| Simple | General (the *Advanced mode* switch; its options are advanced), Interface (language), Reception (the simple setup of task 234), Storage, Images |
-| Advanced | Network, Security, SDR, Satellites, Antenna, Pipelines, Processing, Database, Monitoring, Plugins |
+The menu of the Configuration page is the same in both modes (task 269): every section is listed, in the
+same order. The mode changes only the options shown inside a section: the Simple mode shows the essential
+ones and says how many more the Advanced mode has; a section whose options are all advanced shows that
+sentence alone (never an empty page, and no *Save* button). `SECTION_MODES` therefore has no advanced
+section; the *Advanced screen* banner stays for the modules and for deep links to advanced-only panels.
 
 The Simple mode opens the Configuration page on its first section, General.
 
-### Options and panels of the simple sections
+### Options and panels of the sections
 
 | Section | Simple | Advanced |
 |---|---|---|
 | General | the *Advanced mode* switch | `dataDir`, `logLevel` |
+| Network (task 269) | `listenAddress`, `port`, `allowedHosts`, `trustedProxies` (a station behind a reverse proxy needs its host names and trusted proxies, [network security](../security/network-security.md#reverse-proxy)) | `https`, `certificateFile`, `privateKeyFile`, `httpRedirectPort` |
 | Interface | `language` | — |
+| Security (task 269) | `sessionIdleMinutes`, `sessionLifetimeDays` | — |
+| Reception | the simple setup of task 234 (a section of its own, not a schema section) | — |
+| SDR (task 269) | — (the simple *Reception* setup replaces the device editor) | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
+| Satellites (task 269) | `selection` | `frequencyOverrides` |
+| Antenna (task 269) | `station` | `antenna`, `pointing`, `orbitalData` |
+| Pipelines (task 269) | — (the simple *Reception* setup declares the receptions) | `instances` |
+| Processing (task 269) | — | `profileOverrides` |
+| Database (task 269) | — (SQLite is the only implemented backend) | every option |
+| Monitoring (task 269) | — | `qualityHistory` |
+| Plugins (task 269) | — | `goesHritStoreLritFiles` |
 | Storage | `productsDir`, `minFreeMib`, `keepOnlyImages` (the *Keep only images* switch, task 255); the *Cleaning up stored files* panel (`retentionSimple`, task 257: four ready choices, each a switch, an ordinary policy confirmed through its preview) | `retentionIntervalMinutes`; the retention policy editor (`retention`, task 171, with the lists and the schedule of task 257); the list of kinds to store, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (one group of checkboxes, `KeptKindsField`, locked while *Keep only images* is on; task 255) |
 | Images | `enhancedProducts` (the *Colour images like Goestools* master switch, task 249); the *Enhanced products* panel (state, counters, each rule switched on or off; its editor, preview, back-fill and reset in the Advanced mode); `discardIncomplete` (the *Keep only complete images* switch, task 256) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `animationFfmpegPath` (the *ffmpeg program* of the MP4 export, task 222), `animationMaxExportMib`, `enhancementRules` (edited by the panel), `minimumCompletePercent` (*Least share of segments received*, task 256). The switches of task 252 (`colourFalseColour`, `colourInfrared`, `colourRegion*`, `colourWaitMinutes`) are compatibility aliases since task 249: the form keeps them and shows them in no mode |
 
