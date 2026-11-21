@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Bounded single-producer, single-consumer ring of pool blocks, shared by the native drivers whose
-//! library hands samples to a callback (Airspy, RTL-SDR).
+//! library hands samples to a callback (Airspy, RTL-SDR) and by the network transport (`net/`),
+//! whose reader thread decodes the bytes of the socket into it.
 //!
 //! The producer (the library callback, acquisition context) takes a block of a pre-allocated
 //! `swr_core::BlockPool`, copies the samples into it and queues it; it never blocks and never
@@ -55,6 +56,10 @@ impl<T: Sample> Ring<T> {
     ///
     /// A free block means at most `capacity - 1` blocks are queued, so the slot at `head` was
     /// already taken by the reader, which released its lock before it returned that block.
+    #[cfg_attr(
+        not(any(feature = "driver-airspy", feature = "driver-rtlsdr", test)),
+        allow(dead_code)
+    )]
     pub(crate) fn push(&self, samples: &[T], lost_before: u64, received_at: Instant) -> bool {
         let Ok(mut block) = self.pool.try_acquire() else {
             return false;
@@ -68,16 +73,45 @@ impl<T: Sample> Ring<T> {
             metadata.discontinuity = lost_before > 0;
             metadata.monotonic_time = Some(received_at);
         }
+        self.queue(block.freeze(), lost_before);
+        true
+    }
+
+    /// Producer: fills one block in place and queues it. `fill` writes samples at the start of the
+    /// block's whole buffer and returns their count (at most the buffer length); it is not called
+    /// when no block is free. `false` when no block is free or `fill` wrote nothing. Used by the
+    /// network transport, which decodes bytes straight into the block (task 279).
+    #[cfg_attr(not(any(feature = "test-support", test)), allow(dead_code))]
+    pub(crate) fn push_with(
+        &self,
+        lost_before: u64,
+        received_at: Instant,
+        fill: impl FnOnce(&mut [T]) -> usize,
+    ) -> bool {
+        let Ok(mut block) = self.pool.try_acquire() else {
+            return false;
+        };
+        {
+            let mut writer = block.write();
+            let written = fill(writer.buffer_mut());
+            if written == 0 || writer.set_len(written).is_err() {
+                return false;
+            }
+            let metadata = writer.metadata_mut();
+            metadata.discontinuity = lost_before > 0;
+            metadata.monotonic_time = Some(received_at);
+        }
+        self.queue(block.freeze(), lost_before);
+        true
+    }
+
+    fn queue(&self, block: SharedBlock<T>, lost_before: u64) {
         let head = self.head.load(Ordering::Relaxed);
         *self
             .slot(head)
             .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Queued {
-            block: block.freeze(),
-            lost_before,
-        });
+            .unwrap_or_else(PoisonError::into_inner) = Some(Queued { block, lost_before });
         self.head.store(head + 1, Ordering::Release);
-        true
     }
 
     /// Reader: the oldest queued block, if any.
@@ -96,6 +130,10 @@ impl<T: Sample> Ring<T> {
     }
 
     /// Samples per block.
+    #[cfg_attr(
+        not(any(feature = "driver-airspy", feature = "driver-rtlsdr", test)),
+        allow(dead_code)
+    )]
     pub(crate) fn block_len(&self) -> usize {
         self.pool.block_len()
     }
@@ -132,6 +170,26 @@ mod tests {
         assert!(ring.push(&samples(4, 4), 0, now));
         assert!(ring.push(&samples(5, 4), 0, now));
         assert_eq!(ring.block_len(), 4);
+    }
+
+    #[test]
+    fn a_block_filled_in_place_is_queued_with_its_length() {
+        let ring = Ring::<Cu8>::new(1, 4).unwrap();
+        let now = Instant::now();
+        assert!(!ring.push_with(0, now, |_| 0), "nothing written");
+        assert!(ring.push_with(3, now, |buffer| {
+            assert_eq!(buffer.len(), 4);
+            buffer[0] = Cu8 { i: 7, q: 8 };
+            1
+        }));
+        assert!(
+            !ring.push_with(0, now, |_| unreachable!("no free block")),
+            "a full ring does not call the filler"
+        );
+        let queued = ring.pop().unwrap();
+        assert_eq!(queued.block.len(), 1);
+        assert_eq!(queued.lost_before, 3);
+        assert_eq!(queued.block.read().samples()[0].q, 8);
     }
 
     #[test]

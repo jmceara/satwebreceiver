@@ -27,6 +27,17 @@
 
 mod contract_suite;
 mod negative_cases;
+pub mod net_server;
+
+/// The network transport of the remote sources (`drivers/net/`, task 279), exposed to the
+/// crate's integration tests: the protocol drivers are tested over it against
+/// [`net_server::TestServer`].
+pub mod net {
+    pub use crate::drivers::net::{
+        Connection, Endpoint, Link, LookupFn, NetLoss, NetReader, Resolver, SampleSink, StreamSink,
+        StreamSlot, WireSample, connect, set_chunk_hook,
+    };
+}
 
 pub use contract_suite::{ContractReport, ContractTarget, Violation, run_contract_suite};
 pub use negative_cases::{CaseCommand, Expected, NegativeCase, negative_cases};

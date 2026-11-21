@@ -112,6 +112,17 @@ reported capabilities:
 
 The IQ file driver additionally replays a SigMF recording bit-exactly.
 
+### Network test servers
+
+Remote sources (rtl_tcp, SpyServer; [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md))
+are tested in level 1 against `swr_sdr_hal::testing::net_server::TestServer` (task 279), a scriptable TCP
+server on the loopback: greeting, generated stream at a set rate, recorded commands, stall, close, refused
+port and restart on the same port. No test depends on an external host or a real DNS: name lookups are
+injected (`testing::net::Resolver::with_lookup`), and only `localhost` and literal loopback addresses reach
+the system resolver. Every wait is bounded and waits for a condition; time limits under test are set short
+(hundreds of milliseconds) with a margin of 1.5 s. Real servers and boards are level 2 (task 284).
+Details: [swr-sdr-hal.md](../modules/swr-sdr-hal.md#test-server).
+
 ## Frontend strategy
 
 | Level | Tool | Scope |

@@ -29,7 +29,9 @@ below; task 036 defined the [device contract](#device-contract); task 046 added 
 [simulated driver](#simulated-driver) and the [contract suite](#contract-suite); task 039 added
 [capability detection](#capability-detection) and the validation every device of the registry goes
 through; task 041 added the [Airspy driver](#airspy-driver); task 065 added the
-[IQ file source](#iq-file-source); task 040 added the [RTL-SDR driver](#rtl-sdr-driver). The
+[IQ file source](#iq-file-source); task 040 added the [RTL-SDR driver](#rtl-sdr-driver); task 279 added
+contract 1.2 (remote sources) and the [network transport](#network-transport) of the rtl_tcp and
+SpyServer drivers (tasks 281, 282), with its test server. The
 simulated, Airspy, RTL-SDR and file drivers are `Available` in a build with their feature; the other
 native drivers (tasks 043, 161) are `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
 feature.
@@ -40,6 +42,7 @@ feature.
 |---|---|---|---|
 | `lib.rs` | — | Module descriptor and re-exports | 035 |
 | `contract/` | public | [Device contract](#device-contract): `device.rs` (operations, `Device`, `DriverEntryPoint`, `DeviceDescriptor`), `settings.rs`, `capabilities.rs`, `status.rs` (with `TemperatureSampler`), `stream.rs` (`StreamReader`), `units.rs` | 036 |
+| `contract/remote.rs` | public | `RemoteEndpoint` (source identifier, driver, host, port, timeouts, options), `descriptor()`, `address()`, `ConnectRemoteFn` (contract 1.2, ADR-034) | 279 |
 | `contract/validation.rs` | public | [Capability detection](#capability-detection): `validate`, the `check_*` functions, `check_capabilities`, the private `ValidatedDevice` wrapper; tests in `contract/validation/tests.rs` | 039 |
 | `registry.rs` | public | `DriverId`, `DriverInfo`, `DriverEntry`, `known_drivers()`, `find()` | 035 |
 | `error.rs` | public | `SdrHalError`, `AcceptedValues`, `ERROR_CODES` | 035; device error kinds 036 |
@@ -50,9 +53,10 @@ feature.
 | `drivers/<name>/mock.rs` | private, `#[cfg(test)]` | Mock implementation of the seam | driver task |
 | `drivers/airspy/` | private | [Airspy driver](#airspy-driver): `mod.rs` (Discovery, Connect, open units, error mapping, entry point), `library.rs` (seam), `ffi.rs` (feature only), `mock.rs` and `tests.rs` (tests only), `model.rs`, `capabilities.rs`, `device.rs`, `stream.rs` | 041 |
 | `drivers/rtlsdr/` | private | [RTL-SDR driver](#rtl-sdr-driver): the same files as the Airspy driver | 040 |
-| `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy and RTL-SDR drivers | 041, moved here by 040 |
+| `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy and RTL-SDR drivers and the network transport (`push_with` fills a block in place, 279) | 041, moved here by 040 |
+| `drivers/net/` | private; re-exported as `testing::net` (feature `test-support`) | [Network transport](#network-transport): `mod.rs` (`Endpoint`, `NetLoss`), `resolve.rs` (`Resolver`), `link.rs` (`connect`, `Link`, `Connection`, `StreamSink`, reader thread), `stream.rs` (`StreamSlot`, `SampleSink`, `NetReader`, `WireSample`). Compiled with the protocol drivers' features (tasks 281, 282) and for tests | 279 |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
-| `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039) | 046, 039 |
+| `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039); `net_server.rs`, the [scriptable TCP test server](#test-server) (279); `net`, the transport for the integration tests (279) | 046, 039, 279 |
 
 Driver modules: `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`. The IQ file source of task
 065 is added the same way when that task defines it. `build.rs` (crate root, task 041) passes the
@@ -198,7 +202,17 @@ Decided once for every driver: **hand-written minimal declarations**.
 
 ## Device contract
 
-Task 036. **Contract version 1.1** (`contract::CONTRACT_VERSION`), `src/contract/`. Version 1.1
+Task 036. **Contract version 1.2** (`contract::CONTRACT_VERSION`), `src/contract/`. Version 1.2
+(task 279, compatible addition, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)
+decision 2): `contract/remote.rs` with `RemoteEndpoint` and `RemoteEndpoint::descriptor()` (built
+without I/O: manufacturer and model empty until connected, no serial, path `<host>:<port>` with an IPv6
+literal in brackets, not simulated), `DriverEntryPoint::new_remote(connect_remote)`, `is_remote()` and
+`connect_remote(&endpoint)`, validated like `connect`; a remote entry point's Discovery returns nothing
+and its `connect(&descriptor)` is `DeviceNotFound`, and `connect_remote` of a local entry point is
+`DeviceNotFound`. Consumers surveyed: `swr-device` (unchanged until task 280 calls `connect_remote` for
+the configured sources, the only new caller), the existing drivers (unchanged: none builds a remote entry
+point), the contract suite and the test stubs (unchanged; `tests/contract_stub.rs` checks the version);
+the new error codes reach the API and the interface as any `sdr.*` code (their texts: task 283). Version 1.1
 (task 039, compatible addition): `Device::capabilities_for` (provided method),
 `DriverEntryPoint::validated` and `is_validated`, `TemperatureSampler`, the items of
 `contract/validation.rs`. Consumers surveyed: `swr-device` (takes the registry entry point, now
@@ -577,6 +591,38 @@ Task 040. `src/drivers/rtlsdr/`, feature `driver-rtlsdr`, over librtlsdr in its 
   loss counter (`DetectedByDriver`) and the library side as `NotObservable`; a read loop that ends on
   its own ends the reader with `Disconnected`.
 
+## Network transport
+
+Task 279, `src/drivers/net/`, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)
+decisions 2 and 6. One transport for every receiver served over TCP; a network driver implements only
+its protocol over it. `std::net` only, no `unsafe`, no new crate.
+
+| Piece | Behaviour |
+|---|---|
+| `Endpoint` | Source key, host, port and the time limits, each a field: connect 5 s, inactivity 5 s (`RemoteEndpoint` defaults, ADR-034 decision 1), write 2 s (this task). `Endpoint::from_remote(&RemoteEndpoint)` |
+| `Resolver` | An IPv4 or IPv6 literal (brackets allowed) is parsed without a thread. A name is looked up on a short-lived thread `swr-resolve`, waited for at most the connect timeout; past it the lookup is abandoned and finishes alone. At most one lookup in flight per source key: while an abandoned one runs, the next attempt fails at once with `sdr.name_unresolved`, without a thread. The lookup function is injectable (`Resolver::with_lookup`) for tests |
+| `connect` | Resolution and `TcpStream::connect_timeout` over every resolved address (IPv4, IPv6, `localhost` resolving to both) within the connect timeout overall; `TCP_NODELAY`, write timeout. `ConnectionRefused` when an address refused, otherwise the last failure: `ConnectionTimeout` (also when the time ran out) or `HostUnreachable` |
+| `Link` | The handshake before the stream: `read_exact(buffer, timeout)` (`NetLoss::Silent` on timeout, `Closed`, `Reset`) and `send` |
+| `Link::start(sink, chunk_bytes)` | Starts the reader thread `swr-net-<n>` and returns the `Connection` |
+| Reader thread | Reads into one byte buffer allocated at its start (at least 512 bytes), polling every 20 ms; hands a chunk to the protocol's `StreamSink` when the buffer is full or its oldest byte waited 20 ms. Ends on end of stream (`NetLoss::Closed`), a failed read (`Reset`), no byte for the inactivity timeout (`Silent`; `Connection::set_inactivity_timeout` changes it while connected), a sink fault (`Protocol`, `ProtocolVersion`) or `Connection::close`. On its way out it shuts the socket down (the server sees the closure) and calls `StreamSink::on_end` once. No allocation, lock or log per chunk |
+| `Connection` | `send` writes one command within the write timeout; a failed write records `NetLoss::WriteFailed`, shuts the socket down (the reader ends) and returns `sdr.device_disconnected`, never a panic; after a loss `send` returns the loss's error. `loss()`, `is_reading()`, `reader_name()`. `close()` (also on drop) stops and joins the reader within one poll |
+| `StreamSlot<T>`, `SampleSink<T>`, `NetReader<T>` | The sample path for `T` = `Cu8`, `Cs16` or `Cf32` (`WireSample`: little-endian on the wire). Each `start()` allocates the bounded ring (`drivers/ring.rs`) of a new stream and returns its `NetReader` (the device's `StreamReader`); `stop()` ends it (`Stopped`). The sink, on the reader thread, decodes bytes straight into pool blocks (`Ring::push_with`), keeps a sample split across reads, and discards bytes while no stream runs, keeping the alignment; it notices a start or stop by an atomic generation and only then takes the slot's lock. A full ring drops the whole samples left and counts them (`loss_counter()`, `DetectedByDriver`); the next block carries the discontinuity and the count. When the connection ends the reader returns the queued blocks, then `Disconnected`; a later `start()` returns the loss's error. A framing protocol calls `SampleSink::push_bytes` with each payload from its own sink |
+
+`NetLoss::error()` maps a loss to its code: closure, reset and failed write to `sdr.device_disconnected`,
+silence to `sdr.stream_silent`, protocol faults to `sdr.protocol_error` and `sdr.protocol_version`. The
+reader returns `StreamError::Disconnected` for every loss (the device manager already treats it as a
+loss); the driver puts `Connection::loss()` in the device status for the reason.
+
+### Test server
+
+`testing::net_server::TestServer` (feature `test-support`): a TCP server on `127.0.0.1:0` (or any address,
+`[::1]:0` for IPv6) serving one client at a time by a `ServerScript`: a greeting, a generated stream (byte
+`n` is `n mod 256`, `stream_byte`) at a rate in bytes per second or unpaced, and `close_on_accept` (a busy
+server). Every byte received is recorded (`received()`). A test can `stall()` and `resume()` (silence
+without closing), `set_streaming`, `send` bytes between two stream writes, `close_client()`, `stop()` (the
+port then refuses) and `restart()` on the same port (a host switched off and on). `wait_until(limit,
+condition)` waits for a condition; `stop` (also on drop) joins every thread of the server (`swr-test-net`).
+
 ## Contract suite
 
 Task 046. `src/testing/contract_suite.rs`, feature `test-support`. Policy:
@@ -654,6 +700,14 @@ The IQ file source uses the existing codes: `sdr.device_not_found` (a file not l
 | `sdr.timeout` | `temporarily_unavailable` | The operation did not finish in time |
 | `sdr.driver_unavailable` | `temporarily_unavailable` | The library of the driver cannot operate |
 | `sdr.library_error` | `internal` | The library reported an error (operation, mapped code, context). Also a Connect refused by the HAL for a malformed capability set (code `malformed_capabilities`) |
+| `sdr.name_unresolved` | `temporarily_unavailable` | Remote source: the host name did not resolve within the connect timeout, or a lookup of the source is still in flight |
+| `sdr.host_unreachable` | `temporarily_unavailable` | Remote source: no route to the host or network |
+| `sdr.connection_refused` | `temporarily_unavailable` | Remote source: the host refused the connection (no server on the port) |
+| `sdr.connection_timeout` | `temporarily_unavailable` | Remote source: no connection within the connect timeout |
+| `sdr.stream_silent` | `temporarily_unavailable` | Remote source: no byte for the inactivity timeout |
+| `sdr.protocol_error` | `unsupported` | Remote source: wrong greeting or magic (another protocol on the port) or a malformed message; final, not retried (ADR-034 decision 4) |
+| `sdr.protocol_version` | `unsupported` | Remote source: a protocol version the driver does not support; final |
+| `sdr.read_only` | `conflict` | Remote source: another client controls the receiver; setting commands are refused (SpyServer, task 282) |
 
 ## Tests
 
@@ -746,10 +800,28 @@ the broken-stub test still runs):
   callback path (pairs to the sink, refusal, panic, odd and null buffers, stop, all without unwinding),
   value mapping, string bounding and a call to the installed library; level 2 in `tests/hw_rtlsdr.rs`;
 - `drivers/ring.rs`: blocks in order, a full ring refusing, blocks returned to the pool, a buffer longer
-  than a block refused;
+  than a block refused, a block filled in place;
+- contract 1.2 (task 279): a remote entry point discovers nothing, refuses Connect by descriptor and
+  connects by endpoint, validated; a local one refuses `connect_remote`; the descriptor built without
+  I/O; IPv6 literals bracketed once;
+- network transport (task 279), unit tests: losses and their codes; literal addresses without a lookup;
+  a name without addresses, an empty name, a failing lookup; a slow lookup bounded and never doubled for
+  one source, another source not held, the source free again once the lookup ends; samples split across
+  reads; bytes without a stream discarded aligned; a full ring dropping, counting and marking the next
+  block; stop, reader drop, loss and a closed connection ending the reader; little-endian decoding; the
+  first loss kept. `tests/net_transport.rs` against the test server: greeting, a continuous stream and
+  commands recorded, a close by the station leaving nothing open; a refused port; an unresolvable and a
+  hanging name within the connect timeout; `localhost` and the IPv6 loopback; a server closing; a server
+  stalling (silence detected within the inactivity timeout + 1.5 s, thread ended, socket closed); a
+  server stopped (refused) and restarted on its port and connected again; a full ring dropping and
+  counting while the socket is still drained; a failed write as a loss; a protocol fault with its code
+  and a framing sink composed with the sample sink. `tests/net_allocation.rs`: the reader thread makes
+  no allocation between its 100th and 2100th chunk with a slow consumer and a full ring (counting
+  allocator, `testing::net::set_chunk_hook`). `testing/net_server.rs` unit test: greeting, stream,
+  records, closure seen, refused when stopped, restarted on its port;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the
-  registry.
+  registry, every thread of the network transport named.
 
 Timing checks use generous tolerances and the unpaced mode wherever possible, for slow ARM64
 runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (tasks 041 and 042, both models),

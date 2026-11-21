@@ -193,3 +193,25 @@ fn driver_features_match_the_registry() {
         .collect();
     assert_eq!(declared, expected);
 }
+
+/// The network transport (task 279): `std::net` only, and every thread it starts is named
+/// (`swr-net-<n>`, `swr-resolve`), so none is started with the bare `thread::spawn`.
+#[test]
+fn the_network_transport_names_its_threads() {
+    let mut files = Vec::new();
+    rust_files(&Path::new(ROOT).join("src/drivers/net"), &mut files);
+    assert!(files.len() >= 4, "network transport not found");
+    for path in files {
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|e| unreachable!("cannot read {}: {e}", path.display()));
+        for (index, line) in text.lines().enumerate() {
+            let code = code_of(line);
+            assert!(
+                !code.contains("thread::spawn"),
+                "{}:{}: unnamed thread",
+                relative(&path),
+                index + 1
+            );
+        }
+    }
+}

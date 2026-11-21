@@ -28,6 +28,14 @@ pub const ERROR_CODES: &[&str] = &[
     "sdr.timeout",
     "sdr.driver_unavailable",
     "sdr.library_error",
+    "sdr.name_unresolved",
+    "sdr.host_unreachable",
+    "sdr.connection_refused",
+    "sdr.connection_timeout",
+    "sdr.stream_silent",
+    "sdr.protocol_error",
+    "sdr.protocol_version",
+    "sdr.read_only",
 ];
 
 /// The values a setting accepts, carried by [`SdrHalError::OutOfRange`].
@@ -112,6 +120,23 @@ pub enum SdrHalError {
         /// Context for the log: library call, return value, bounded library text.
         context: String,
     },
+    /// Remote source: the host name did not resolve within the connect timeout (ADR-034).
+    NameUnresolved,
+    /// Remote source: no route to the host or network.
+    HostUnreachable,
+    /// Remote source: the host refused the connection (no server on the port).
+    ConnectionRefused,
+    /// Remote source: no connection within the connect timeout.
+    ConnectionTimeout,
+    /// Remote source: no byte for the inactivity timeout.
+    StreamSilent,
+    /// Remote source: the server does not speak the protocol (wrong greeting or magic, a malformed
+    /// message).
+    ProtocolError,
+    /// Remote source: the server speaks a version of the protocol the driver does not support.
+    ProtocolVersion,
+    /// Remote source: another client controls the receiver; settings are refused.
+    ReadOnly,
 }
 
 impl SdrHalError {
@@ -132,6 +157,14 @@ impl SdrHalError {
             Self::Timeout { .. } => "sdr.timeout",
             Self::DriverUnavailable => "sdr.driver_unavailable",
             Self::LibraryError { .. } => "sdr.library_error",
+            Self::NameUnresolved => "sdr.name_unresolved",
+            Self::HostUnreachable => "sdr.host_unreachable",
+            Self::ConnectionRefused => "sdr.connection_refused",
+            Self::ConnectionTimeout => "sdr.connection_timeout",
+            Self::StreamSilent => "sdr.stream_silent",
+            Self::ProtocolError => "sdr.protocol_error",
+            Self::ProtocolVersion => "sdr.protocol_version",
+            Self::ReadOnly => "sdr.read_only",
         }
     }
 
@@ -140,13 +173,21 @@ impl SdrHalError {
     pub fn class(&self) -> ErrorClass {
         match self {
             Self::UnknownDriver | Self::DeviceNotFound => ErrorClass::NotFound,
-            Self::DriverNotCompiled | Self::Unsupported { .. } => ErrorClass::Unsupported,
+            Self::DriverNotCompiled
+            | Self::Unsupported { .. }
+            | Self::ProtocolError
+            | Self::ProtocolVersion => ErrorClass::Unsupported,
             Self::DriverNotImplemented => ErrorClass::NotImplemented,
-            Self::DeviceBusy | Self::InvalidState { .. } => ErrorClass::Conflict,
+            Self::DeviceBusy | Self::InvalidState { .. } | Self::ReadOnly => ErrorClass::Conflict,
             Self::PermissionDenied => ErrorClass::NotPermitted,
-            Self::Disconnected | Self::Timeout { .. } | Self::DriverUnavailable => {
-                ErrorClass::TemporarilyUnavailable
-            }
+            Self::Disconnected
+            | Self::Timeout { .. }
+            | Self::DriverUnavailable
+            | Self::NameUnresolved
+            | Self::HostUnreachable
+            | Self::ConnectionRefused
+            | Self::ConnectionTimeout
+            | Self::StreamSilent => ErrorClass::TemporarilyUnavailable,
             Self::OutOfRange { .. } => ErrorClass::InvalidInput,
             Self::LibraryError { .. } => ErrorClass::Internal,
         }
@@ -167,6 +208,14 @@ impl SdrHalError {
             Self::Timeout { .. } => "The SDR device did not respond in time.",
             Self::DriverUnavailable => "The SDR driver cannot operate.",
             Self::LibraryError { .. } => "The SDR library reported an error.",
+            Self::NameUnresolved => "The host name of the SDR server could not be resolved.",
+            Self::HostUnreachable => "The SDR server host cannot be reached.",
+            Self::ConnectionRefused => "The SDR server refused the connection.",
+            Self::ConnectionTimeout => "The SDR server did not answer in time.",
+            Self::StreamSilent => "The SDR server stopped sending data.",
+            Self::ProtocolError => "The SDR server does not speak the expected protocol.",
+            Self::ProtocolVersion => "The SDR server protocol version is not supported.",
+            Self::ReadOnly => "Another client controls the SDR receiver; settings cannot change.",
         }
     }
 
@@ -283,6 +332,14 @@ mod tests {
                 code: "usb_io",
                 context: "rtlsdr_set_center_freq returned -1".into(),
             },
+            SdrHalError::NameUnresolved,
+            SdrHalError::HostUnreachable,
+            SdrHalError::ConnectionRefused,
+            SdrHalError::ConnectionTimeout,
+            SdrHalError::StreamSilent,
+            SdrHalError::ProtocolError,
+            SdrHalError::ProtocolVersion,
+            SdrHalError::ReadOnly,
         ]
     }
 
@@ -327,6 +384,14 @@ mod tests {
                 ErrorClass::TemporarilyUnavailable,
                 ErrorClass::TemporarilyUnavailable,
                 ErrorClass::Internal,
+                ErrorClass::TemporarilyUnavailable,
+                ErrorClass::TemporarilyUnavailable,
+                ErrorClass::TemporarilyUnavailable,
+                ErrorClass::TemporarilyUnavailable,
+                ErrorClass::TemporarilyUnavailable,
+                ErrorClass::Unsupported,
+                ErrorClass::Unsupported,
+                ErrorClass::Conflict,
             ]
         );
     }

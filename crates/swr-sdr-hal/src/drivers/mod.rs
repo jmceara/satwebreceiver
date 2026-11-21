@@ -16,9 +16,19 @@ use crate::registry::DriverId;
 mod airspy;
 #[cfg(feature = "driver-file")]
 pub(crate) mod file;
+// The network transport of the remote sources (ADR-034, task 279). The protocol drivers (tasks 281,
+// 282) add their features here; until then it is compiled for tests and the test support, which
+// exposes it to the crate's integration tests.
+#[cfg(any(feature = "test-support", test))]
+pub(crate) mod net;
 #[cfg(any(feature = "driver-plutosdr", test))]
 mod plutosdr;
-#[cfg(any(feature = "driver-airspy", feature = "driver-rtlsdr", test))]
+#[cfg(any(
+    feature = "driver-airspy",
+    feature = "driver-rtlsdr",
+    feature = "test-support",
+    test
+))]
 mod ring;
 #[cfg(any(feature = "driver-rtlsdr", test))]
 mod rtlsdr;

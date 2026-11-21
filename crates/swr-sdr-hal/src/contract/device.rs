@@ -10,6 +10,7 @@ use crate::error::SdrHalError;
 use crate::registry::DriverId;
 
 use super::capabilities::Capabilities;
+use super::remote::{ConnectRemoteFn, RemoteEndpoint};
 use super::settings::{AgcSetting, DeviceSettings, GainMode};
 use super::status::DeviceStatus;
 use super::stream::StreamReader;
@@ -245,11 +246,27 @@ pub type ConnectFn = fn(&DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalErro
 /// command is checked against the capabilities before it reaches the driver
 /// (`docs/modules/swr-sdr-hal.md#capability-detection`). The registry hands out validated entry
 /// points only.
+///
+/// A **remote** entry point (`new_remote`, contract 1.2, ADR-034) opens a receiver served over the
+/// network from the [`RemoteEndpoint`] the device manager hands it: its Discovery returns nothing
+/// and its Connect by descriptor is `DeviceNotFound`.
 #[derive(Clone, Copy)]
 pub struct DriverEntryPoint {
     discover: DiscoverFn,
     connect: ConnectFn,
+    connect_remote: Option<ConnectRemoteFn>,
     validated: bool,
+}
+
+/// Discovery of a remote entry point: remote sources are configured, never discovered.
+#[allow(clippy::unnecessary_wraps)] // the signature of `DiscoverFn`
+fn no_units() -> Result<Vec<DeviceDescriptor>, SdrHalError> {
+    Ok(Vec::new())
+}
+
+/// Connect by descriptor of a remote entry point.
+fn not_a_unit(_: &DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError> {
+    Err(SdrHalError::DeviceNotFound)
 }
 
 impl DriverEntryPoint {
@@ -259,8 +276,27 @@ impl DriverEntryPoint {
         Self {
             discover,
             connect,
+            connect_remote: None,
             validated: false,
         }
+    }
+
+    /// The entry point of a network driver, from its remote Connect; not validated. Added in
+    /// contract 1.2.
+    #[must_use]
+    pub const fn new_remote(connect_remote: ConnectRemoteFn) -> Self {
+        Self {
+            discover: no_units,
+            connect: not_a_unit,
+            connect_remote: Some(connect_remote),
+            validated: false,
+        }
+    }
+
+    /// Whether the driver opens remote sources (`new_remote`).
+    #[must_use]
+    pub const fn is_remote(&self) -> bool {
+        self.connect_remote.is_some()
     }
 
     /// The same entry point with the capability validation of the HAL. Idempotent.
@@ -296,6 +332,29 @@ impl DriverEntryPoint {
     /// capability set of the unit fails the sanity check (the unit is closed again).
     pub fn connect(&self, descriptor: &DeviceDescriptor) -> Result<Box<dyn Device>, SdrHalError> {
         let device = (self.connect)(descriptor)?;
+        self.wrap(device)
+    }
+
+    /// Connect of a remote source: opens the receiver served at the endpoint, wrapped like
+    /// [`DriverEntryPoint::connect`] when validated.
+    ///
+    /// # Errors
+    ///
+    /// `DeviceNotFound` for an entry point that is not remote; otherwise the network codes of
+    /// ADR-034 (`NameUnresolved`, `HostUnreachable`, `ConnectionRefused`, `ConnectionTimeout`,
+    /// `DeviceBusy`, `ProtocolError`, `ProtocolVersion`, `Disconnected`) and those of `connect`.
+    pub fn connect_remote(
+        &self,
+        endpoint: &RemoteEndpoint,
+    ) -> Result<Box<dyn Device>, SdrHalError> {
+        let Some(connect_remote) = self.connect_remote else {
+            return Err(SdrHalError::DeviceNotFound);
+        };
+        let device = connect_remote(endpoint)?;
+        self.wrap(device)
+    }
+
+    fn wrap(&self, device: Box<dyn Device>) -> Result<Box<dyn Device>, SdrHalError> {
         if self.validated {
             ValidatedDevice::wrap(device)
         } else {
@@ -311,6 +370,10 @@ impl PartialEq for DriverEntryPoint {
     fn eq(&self, other: &Self) -> bool {
         std::ptr::fn_addr_eq(self.discover, other.discover)
             && std::ptr::fn_addr_eq(self.connect, other.connect)
+            && match (self.connect_remote, other.connect_remote) {
+                (Some(a), Some(b)) => std::ptr::fn_addr_eq(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
             && self.validated == other.validated
     }
 }
@@ -320,6 +383,7 @@ impl Eq for DriverEntryPoint {}
 impl fmt::Debug for DriverEntryPoint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DriverEntryPoint")
+            .field("remote", &self.is_remote())
             .field("validated", &self.validated)
             .finish_non_exhaustive()
     }
@@ -336,5 +400,39 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), 15);
         assert_eq!(Operation::SetAgc.to_string(), "set_agc");
+    }
+
+    fn refuse(_: &RemoteEndpoint) -> Result<Box<dyn Device>, SdrHalError> {
+        Err(SdrHalError::ConnectionRefused)
+    }
+
+    #[test]
+    fn a_remote_entry_point_discovers_nothing_and_connects_by_endpoint() {
+        let entry = DriverEntryPoint::new_remote(refuse).validated();
+        assert!(entry.is_remote() && entry.is_validated());
+        assert_eq!(entry.discover(), Ok(Vec::new()));
+        let endpoint = RemoteEndpoint::new("a", DriverId::Simulated, "127.0.0.1", 1);
+        assert!(matches!(
+            entry.connect(&endpoint.descriptor()),
+            Err(SdrHalError::DeviceNotFound)
+        ));
+        assert!(matches!(
+            entry.connect_remote(&endpoint),
+            Err(SdrHalError::ConnectionRefused)
+        ));
+        assert_ne!(entry, DriverEntryPoint::new_remote(refuse));
+        assert_eq!(entry, DriverEntryPoint::new_remote(refuse).validated());
+    }
+
+    #[test]
+    fn a_local_entry_point_is_not_remote() {
+        let entry = DriverEntryPoint::new(no_units, not_a_unit);
+        assert!(!entry.is_remote());
+        let endpoint = RemoteEndpoint::new("a", DriverId::Simulated, "127.0.0.1", 1);
+        assert!(matches!(
+            entry.connect_remote(&endpoint),
+            Err(SdrHalError::DeviceNotFound)
+        ));
+        assert_ne!(entry, DriverEntryPoint::new_remote(refuse));
     }
 }

@@ -3,7 +3,8 @@
 //! Device contract of the SDR-HAL, version [`CONTRACT_VERSION`].
 //!
 //! The 15 operations of `docs/requirements/sdr-hal.md`: Discovery and Connect through the
-//! [`DriverEntryPoint`] of a driver; Disconnect, Configure, the setters, `StartStream`,
+//! [`DriverEntryPoint`] of a driver (a remote source through `connect_remote` and a
+//! [`RemoteEndpoint`], contract 1.2); Disconnect, Configure, the setters, `StartStream`,
 //! `StopStream`, `GetCapabilities` and `GetDeviceStatus` on a [`Device`]; `ReadSamples` on its
 //! [`StreamReader`].
 //! Semantics, concurrency rules and versioning: `docs/modules/swr-sdr-hal.md#device-contract`.
@@ -49,6 +50,7 @@
 
 mod capabilities;
 mod device;
+mod remote;
 mod settings;
 mod status;
 mod stream;
@@ -60,6 +62,9 @@ pub use capabilities::{
     SettingKind, StreamFormat, StreamingChanges,
 };
 pub use device::{ConnectFn, Device, DeviceDescriptor, DiscoverFn, DriverEntryPoint, Operation};
+#[cfg(any(feature = "test-support", test))]
+pub(crate) use remote::bare_host;
+pub use remote::{ConnectRemoteFn, RemoteEndpoint};
 pub use settings::{
     AgcSetting, DeviceSetting, DeviceSettings, GainLevel, GainMode, SettingValue, StageGain,
 };
@@ -78,4 +83,4 @@ pub use validation::{
 
 /// Version of the device contract (`major.minor`). The major changes with any incompatible change
 /// of a trait or type of this module; the minor with a compatible addition.
-pub const CONTRACT_VERSION: &str = "1.1";
+pub const CONTRACT_VERSION: &str = "1.2";

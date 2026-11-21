@@ -91,7 +91,7 @@ Rules:
 - Every thread is named (`swr-acq-<n>`, `swr-sig-<pipeline>`, `swr-dec-<pipeline>`, `swr-plc-<pipeline>`
   (supervisor), `swr-u<n>-<pipeline>` (one unit per stage, diagnostics),
   `swr-fft-<device>`, `swr-rec-<device>`, `swr-discovery`, `swr-disc-<driver>`, `swr-dev-<n>`,
-  `swr-dev-startup`, `swr-storage`, `swr-db-write`, `swr-db-read-<n>`, `swr-db-connect` (retries an unreachable server),
+  `swr-dev-startup`, `swr-net-<n>` (reader of a remote source's socket), `swr-resolve` (bounded name lookup of a remote source), `swr-storage`, `swr-db-write`, `swr-db-read-<n>`, `swr-db-connect` (retries an unreachable server),
   `swr-img-<n>`, `swr-log`, `swr-tokio-<n>`) so that monitoring and diagnostics can attribute CPU time.
 
 ## Tokio runtime
