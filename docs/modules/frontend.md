@@ -482,8 +482,8 @@ retune, pause, phone width). The end-to-end support can write the configuration 
 
 **Waterfall (task 050).** The waterfall is a card of the same screen, fed by the one spectrum subscription:
 `useSpectrumStream` takes an optional `onFrame` listener (kept in a ref, so changing it never resubscribes) that
-`AnalyzerCard` uses to push every frame into a `WaterfallHistory`. The `/waterfall` menu entry (`available`) opens the
-same page with the title Waterfall: a second page with its own subscription would be refused (one per connection).
+`AnalyzerCard` uses to push every frame into a `WaterfallHistory`. Since task 271 there is no `/waterfall` menu entry: the
+route redirects to the analyzer, which already shows the waterfall (a second page with its own subscription would be refused, one per connection).
 Component and rules: [../frontend/components.md](../frontend/components.md#waterfall-task-050). Translation keys
 `spectrum.waterfall.*`. Tests: `src/components/waterfallPlot.test.ts` (color maps, history bound and row rate,
 zoom mapping, painting), the waterfall block of `src/modules/spectrum/spectrum.test.tsx` (shared subscription,
@@ -500,7 +500,7 @@ guesses). **Browser geolocation** is an explicit action (*Use this device's loca
 browser without the service is said in words. The page takes its location service as a property so tests use a fake one. Tests: `dms.test.ts`, `stationPage.test.tsx` (model, save, wrong values, removal,
 conflict, geolocation, Brazilian Portuguese, `axe` in both themes).
 
-**Signal page (task 114).** `SignalPage` (mounted only while its tab is shown, so nothing is read once it is left): the receiver and band selection (`BandCard`: the downlink of the selected profile or a typed
+**Signal page (task 114).** `SignalPage` (mounted only while its tab is shown, so nothing is read once it is left): the receiver and band selection (`BandCard`: the downlink of the selected profile or a typed Task 271: `BandCard` reads the pipelines (`usePipelines`) and, while one runs on the receiver, selects once the downlink of its satellite profile (`runningBandOf` in `runningBand.ts`: the first transmission at its effective frequency, 100 kHz wide, because a profile names the frequency and not the width) and shows no form; with no reception running the choice lists the downlinks of every real profile (`allProfileMarkers`) and the typed frequency, and a spectrum estimate that has no value shows a standard state (`Initializing`, `Stopped` or `Not Implemented`) with the reason.
 frequency and width, through `PUT /api/v1/sdr/devices/{id}/signal-quality`), the readout (`Readout`: the SNR of the spectrum estimate with its level, trend, best value of the session and channel power, labelled
 *Calculated estimate*; the decoder values labelled *Estimate*, with a synchronization state from the growth of the frame counter between two different monitor samples of it: `lockAfter` keeps the verdict over readings that repeat a sample, because the page polls faster than the monitor samples the pipeline metrics, task 264), the history chart of the SNR and the opt-in tone (`alignmentTone.ts`, a sine
 oscillator started by the switch itself, 200 to 1 200 Hz over 0 to 30 dB, silence for no value). `useAlignmentSignal` reads `GET /api/v1/antenna/alignment/signal` at the interval the answer names, stops when the

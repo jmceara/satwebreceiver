@@ -43,10 +43,9 @@ async function pictureLoaded(page: Page, name: RegExp): Promise<[number, number]
 }
 
 test.describe('Image Enhancement served by the real binary', () => {
-  test('says no image was chosen and an unknown one was not found', async ({ page }) => {
+  test('opens the gallery when no image was chosen (task 271) and says an unknown one was not found', async ({ page }) => {
     await page.goto('/image-enhancement');
-    await expect(page.getByRole('heading', { level: 1, name: 'Image Enhancement' })).toBeVisible();
-    await expect(page.getByText('No image chosen')).toBeVisible();
+    await expect(page).toHaveURL(/\/image-gallery$/);
     await page.goto(`/image-enhancement?product=${'0'.repeat(32)}&page=1&size=48`);
     await expect(page.getByText('Image not found')).toBeVisible();
     await page.getByRole('link', { name: 'Back to the gallery' }).first().click();

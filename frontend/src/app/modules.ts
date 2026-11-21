@@ -22,7 +22,6 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
-  Waves,
   Workflow,
 } from 'lucide-react';
 
@@ -119,7 +118,6 @@ const MODULE_PERMISSIONS: Record<ModuleId, Permission> = {
   dashboard: 'dashboard.view',
   'sdr-manager': 'sdr.view',
   'spectrum-analyzer': 'spectrum.view',
-  waterfall: 'spectrum.view',
   'antenna-alignment': 'antenna.view',
   'reception-history': 'receptions.view',
   'reception-quality': 'receptions.view',
@@ -144,19 +142,18 @@ export const MODULES: readonly ModuleEntry[] = [
   { ...entry('dashboard', '/', 'modules.dashboard', LayoutDashboard, 'top', 1), state: 'available' },
   // Delivered (task 160): the detected devices, their capabilities, status and the controls the driver supports.
   { ...entry('sdr-manager', '/sdr-manager', 'modules.sdrManager', Radio, 'reception', 1), state: 'available' },
-  // Delivered (task 049): the live spectrum of a connected receiver; with no receiver it says so.
+  // Delivered (tasks 049 and 050): the live spectrum of a connected receiver and, on the same screen, its waterfall (one
+  // subscription feeds both; task 271 left one menu entry, `/waterfall` redirects here); with no receiver it says so.
   {
     ...entry('spectrum-analyzer', '/spectrum-analyzer', 'modules.spectrumAnalyzer', AudioWaveform, 'reception', 2),
     state: 'available',
   },
-  // Delivered (task 050): the waterfall shares the screen of the analyzer (one subscription feeds both).
-  { ...entry('waterfall', '/waterfall', 'modules.waterfall', Waves, 'reception', 3), state: 'available' },
   // Delivered (task 107): the Station page; the other pages of the module say they are not delivered.
-  { ...entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 4), state: 'available' },
+  { ...entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 3), state: 'available' },
   // Delivered (task 170): the receptions the station recorded, with their statistics and products.
-  { ...entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 5), state: 'available' },
+  { ...entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 4), state: 'available' },
   // Delivered (task 227): charts of the reception quality from the history and the live monitor.
-  { ...entry('reception-quality', '/reception-quality', 'modules.receptionQuality', ChartLine, 'reception', 6), state: 'available' },
+  { ...entry('reception-quality', '/reception-quality', 'modules.receptionQuality', ChartLine, 'reception', 5), state: 'available' },
   // Delivered (task 165): it lists only the profiles the server loaded, and says so when there are none.
   {
     ...entry('satellite-manager', '/satellite-manager', 'modules.satelliteManager', Satellite, 'processing', 1),
@@ -185,7 +182,9 @@ export const MODULES: readonly ModuleEntry[] = [
   // Delivered (task 218): what each channel and product kind is, with the counts of the index.
   { ...entry('product-catalog', '/product-catalog', 'modules.productCatalog', BookOpen, 'images', 6), state: 'available' },
   // Delivered (task 096): a chain of operations on one image, with a preview, stored as a derived version; the original is never changed.
-  { ...entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 7), state: 'available' },
+  // It works on one image, reached from the viewer, so it has no menu item of its own (task 271); the address without a
+  // product redirects to the gallery.
+  { ...entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 7), state: 'available', inMenu: false },
   // Delivered (task 157): every measurement of the monitor with its recent history.
   { ...entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1), state: 'available' },
   // Delivered (task 156): the log followed live and read back from its files, with filters, search, export and the diagnostic bundle.

@@ -74,12 +74,9 @@ function DeviceSection({
  */
 export function SpectrumPage({
   services = APPLICATION_SERVICES,
-  title = 'spectrum',
   profileMarkers,
 }: {
   readonly services?: SpectrumServices;
-  /** The menu entry that opened the page: the spectrum and the waterfall share one screen (one subscription). */
-  readonly title?: 'spectrum' | 'waterfall';
   /** The downlink of the selected satellite profile, as named markers; by default they come from the profile selected in the Satellite Manager. */
   readonly profileMarkers?: readonly NamedMarker[];
 }) {
@@ -87,7 +84,7 @@ export function SpectrumPage({
   const devices = useSdrDevices(services);
   const [chosen, setChosen] = useState<string | null>(null);
 
-  const header = <PageHeader title={t(title === 'waterfall' ? 'modules.waterfall' : 'modules.spectrumAnalyzer')} subtitle={t('spectrum.intro')} />;
+  const header = <PageHeader title={t('modules.spectrumAnalyzer')} subtitle={t('spectrum.intro')} />;
   if (devices.status !== 'ready') {
     return (
       <>

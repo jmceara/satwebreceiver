@@ -50,7 +50,6 @@ describe('names that are the same in every language (ADR-001)', () => {
     'Dashboard',
     'SDR Manager',
     'Spectrum Analyzer',
-    'Waterfall',
     'Antenna Alignment',
     'Reception History',
     'Reception Quality',

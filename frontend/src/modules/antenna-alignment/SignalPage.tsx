@@ -7,9 +7,9 @@ import { api, socket } from '../../api';
 import type { ApiClient } from '../../api/client';
 import { presentApiError } from '../../api/present';
 import type { SocketClient } from '../../api/socket';
-import type { AlignmentSignal, SdrDevice, SatelliteList } from '../../api/types';
+import type { AlignmentSignal, SdrDevice, SatelliteList, StandardStateName } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
-import { Can } from '../../app/permissions';
+import { Can, useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge, type Tone } from '../../components/Badge';
 import { Button } from '../../components/Button';
@@ -23,18 +23,21 @@ import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { Select } from '../../components/Select';
+import { StateBadge } from '../../components/StateBadge';
 import { Switch } from '../../components/Switch';
 import type { ChartSeries } from '../../components/TimeSeriesChart';
 import { MISSING_VALUE } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
+import { usePipelines } from '../pipeline-manager/usePipelines';
 import { DeviceStateBadge, deviceTitle } from '../sdr/SdrDeviceList';
 import { useSdrDevices } from '../sdr/useSdrDevices';
-import { profileMarkersOf } from '../spectrum/markers';
+import { allProfileMarkers } from '../spectrum/markers';
 import { DEFAULT_BAND_WIDTH_HZ, bandAround, parseNumber, widthAccepted } from '../spectrum/quality';
 import { useCommand } from '../spectrum/useCommand';
 import { AlignmentLog } from './AlignmentLog';
 import { browserTonePlayer, type TonePlayer, type TonePlayerFactory } from './alignmentTone';
 import { FieldSignal, ReceiverPanel, type FieldDevice } from './FieldSignal';
+import { runningBandOf } from './runningBand';
 import { bestOf, toneFor, trendOf, type Trend } from './signal';
 import { useAlignmentSignal } from './useAlignmentSignal';
 
@@ -51,6 +54,7 @@ export interface SignalServices {
     | 'getSdrCapabilities'
     | 'probeSdrDevice'
     | 'getSatellites'
+    | 'getPipelines'
     | 'getSignalQuality'
     | 'setQualityBand'
     | 'clearQualityBand'
@@ -67,6 +71,14 @@ export interface SignalServices {
 const APPLICATION_SERVICES: SignalServices = { api, socket };
 
 const LEVEL_TONES: Record<string, Tone | undefined> = { none: undefined, weak: 'attention', usable: 'info', good: 'success' };
+
+/** The standard state shown for a spectrum estimate that has no value (task 271), with the reason beside it. */
+const SPECTRUM_STATES: Readonly<Record<Exclude<AlignmentSignal['spectrum']['state'], 'measuring'>, Exclude<StandardStateName, 'Warning' | 'Error'>>> = {
+  waiting: 'Initializing',
+  noBand: 'Stopped',
+  noDevice: 'Stopped',
+  notImplemented: 'Not Implemented',
+};
 
 const TREND_ICONS = { rising: ArrowUp, falling: ArrowDown, steady: Minus, unknown: Minus } as const;
 
@@ -327,7 +339,11 @@ function Readout({ signal, trend, best, synchronized, failed, onResetBest }: Rea
             <Badge tone={LEVEL_TONES[spectrum.level]}>{t(`spectrum.quality.levels.${spectrum.level}`)}</Badge>
           )}
         </div>
-        {spectrum.state !== 'measuring' && <p className="alignment-note">{t(`antennaAlignment.signal.spectrumState.${spectrum.state}`)}</p>}
+        {spectrum.state !== 'measuring' && (
+          <p className="alignment-note">
+            <StateBadge state={SPECTRUM_STATES[spectrum.state]} /> {t(`antennaAlignment.signal.spectrumState.${spectrum.state}`)}
+          </p>
+        )}
         {measuring && (
           <ul className="alignment-facts">
             <li>
@@ -424,7 +440,11 @@ function BandCard({
   const info = useRequest(loadBand);
   const loadProfiles = useCallback((signal: AbortSignal) => client.getSatellites({ signal }), [client]);
   const profiles = useRequest<SatelliteList>(loadProfiles);
-  const markers = profileMarkersOf(profiles.data);
+  const markers = allProfileMarkers(profiles.data);
+  // While a pipeline reads from the receiver, its satellite names the band (task 271).
+  const pipelines = usePipelines({ api: client, socket: services.socket });
+  const running = runningBandOf(pipelines.status === 'ready' ? pipelines.list : null, profiles.data, deviceId);
+  const mayControl = useCan('spectrum.control');
   const [source, setSource] = useState('custom');
   const [centerText, setCenterText] = useState('');
   const [widthText, setWidthText] = useState(String(DEFAULT_BAND_WIDTH_HZ / 1000));
@@ -438,6 +458,52 @@ function BandCard({
   const widthHz = typedWidth === null ? null : typedWidth * 1000;
   const band = widthAccepted(widthHz) ? bandAround(centerHz, widthHz) : null;
   const band_ = info.data?.band ?? null;
+
+  // The band of the running reception is selected once, as soon as it is known; a band already selected is kept.
+  const selected = useRef<string | null>(null);
+  const { run: selectBand } = select;
+  const { reload: reloadBand } = info;
+  const bandRead = info.status === 'success';
+  const followCenter = running?.centerHz ?? null;
+  const followWidth = running?.bandwidthHz ?? null;
+  const currentCenter = band_?.centerHz ?? null;
+  useEffect(() => {
+    if (followCenter === null || followWidth === null || !mayControl || !bandRead) return;
+    const key = `${deviceId}:${String(followCenter)}:${String(followWidth)}`;
+    if (currentCenter !== null && Math.abs(currentCenter - followCenter) < 1) {
+      selected.current = key;
+      return;
+    }
+    if (selected.current === key) return;
+    selected.current = key;
+    void selectBand({ centerHz: followCenter, bandwidthHz: followWidth }).then((answer) => {
+      if (answer !== null) {
+        reloadBand();
+        onChanged();
+      }
+    });
+  }, [deviceId, followCenter, followWidth, mayControl, bandRead, currentCenter, selectBand, reloadBand, onChanged]);
+
+  if (running !== null && mayControl) {
+    const following = band_ !== null && Math.abs(band_.centerHz - running.centerHz) < 1;
+    return (
+      <div className="alignment-band">
+        <p className="alignment-note">
+          {t(following ? 'antennaAlignment.signal.bandRunning' : 'antennaAlignment.signal.bandRunningWaiting', {
+            reception: running.reception,
+            satellite: running.satellite,
+            center: formatNumber(running.centerHz / 1_000_000, { maximumFractionDigits: 6 }),
+            width: formatNumber(running.bandwidthHz / 1000, { maximumFractionDigits: 1 }),
+          })}
+        </p>
+        {select.error !== null && (
+          <Alert tone="error" title={t('antennaAlignment.signal.bandRefused')}>
+            {presentApiError(select.error, i18n).message}
+          </Alert>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="alignment-band">

@@ -18,7 +18,6 @@ export const MODULE_MODES = {
   dashboard: 'simple',
   'sdr-manager': 'advanced',
   'spectrum-analyzer': 'advanced',
-  waterfall: 'advanced',
   'antenna-alignment': 'simple',
   'reception-history': 'advanced',
   'reception-quality': 'advanced',

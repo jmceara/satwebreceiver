@@ -57,13 +57,13 @@ describe('menu', () => {
     expect(within(menu()).queryByRole('button', { name: 'Processing' })).toBeNull();
   });
 
-  it('shows the twenty modules in the five groupings', async () => {
+  it('shows the seventeen modules with a menu item in the five groupings', async () => {
     const user = userEvent.setup();
     renderAt('/sdr-manager');
     for (const group of ['Processing', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
-    expect(within(menu()).getAllByRole('link')).toHaveLength(19);
+    expect(within(menu()).getAllByRole('link')).toHaveLength(17);
     expect(within(menu()).getByRole('button', { name: 'Reception' })).toBeInTheDocument();
   });
 
@@ -85,9 +85,9 @@ describe('menu', () => {
     const user = userEvent.setup();
     const { router } = renderAt('/logs');
     await user.click(within(menu()).getByRole('button', { name: 'Reception' }));
-    expect(within(menu()).getByRole('link', { name: 'Waterfall' })).toBeInTheDocument();
+    expect(within(menu()).getByRole('link', { name: 'Spectrum Analyzer' })).toBeInTheDocument();
     await user.click(within(menu()).getByRole('button', { name: 'Reception' }));
-    expect(within(menu()).queryByRole('link', { name: 'Waterfall' })).toBeNull();
+    expect(within(menu()).queryByRole('link', { name: 'Spectrum Analyzer' })).toBeNull();
     await user.click(within(menu()).getByRole('button', { name: 'Processing' }));
     await user.click(within(menu()).getByRole('link', { name: 'Plugin Manager' }));
     expect(router.state.location.pathname).toBe('/plugin-manager');
@@ -153,7 +153,7 @@ describe('collapse', () => {
   it('keeps every item reachable while collapsed', () => {
     window.localStorage.setItem(MENU_STORAGE_KEY, 'collapsed');
     renderAt('/');
-    expect(within(menu()).getAllByRole('link')).toHaveLength(19);
+    expect(within(menu()).getAllByRole('link')).toHaveLength(17);
   });
 
   it('is ignored in the drawer, which is always expanded and has no collapse button', async () => {
@@ -177,7 +177,7 @@ describe('permissions', () => {
     for (const group of ['Processing', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
-    expect(within(menu()).getAllByRole('link')).toHaveLength(19);
+    expect(within(menu()).getAllByRole('link')).toHaveLength(17);
   });
 
   it('shows only the permitted modules and hides a group with none', async () => {

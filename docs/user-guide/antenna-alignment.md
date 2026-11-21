@@ -115,8 +115,8 @@ Open the **Signal** tab, pick the receiver and the band to measure, and move the
 the signal several times a second **only while it is open**; the exact rate depends on the computer and on the load, and the page says what it is.
 The receiver must be connected and configured in the SDR Manager; the page says so when it is not, and shows nothing for a receiver that is not receiving.
 
-- **Band.** Choose the downlink of the selected satellite profile, or type a center frequency in megahertz and a width in kilohertz, then press **Measure this band**.
-  Without a band the estimate has nothing to measure and says so.
+- **Band.** While a reception is running on the receiver, the page measures the downlink of its satellite by itself (the frequency in effect and a width of 100 kHz) and there is nothing to choose. When none is running, choose the downlink of any satellite profile, or type a center frequency in megahertz and a width in kilohertz, then press **Measure this band**.
+  Without a band the estimate has nothing to measure and says why (a *Stopped* state, with the reason).
 - **Spectrum estimate** (badge *Calculated estimate*). The large value is the signal-to-noise ratio of the band in decibels, with its level (none, weak, usable, good),
   the **trend** (rising, falling or steady, from the latest readings against the ones before), the **best value of this session** (with *Reset*) and the channel power.
   It is calculated from the spectrum the receiver sees: it is not a hardware measurement and not a promise that a decoder will lock.

@@ -120,6 +120,7 @@ function harness(options: Options = {}) {
     getSdrCapabilities: vi.fn(() => Promise.resolve(answer)),
     probeSdrDevice: vi.fn(),
     getSatellites: vi.fn(() => Promise.resolve(NO_SATELLITES)),
+    getPipelines: vi.fn(() => Promise.resolve({ instances: [] })),
     getSignalQuality: vi.fn(() => Promise.resolve(QUALITY)),
     setQualityBand: vi.fn(),
     clearQualityBand: vi.fn(),

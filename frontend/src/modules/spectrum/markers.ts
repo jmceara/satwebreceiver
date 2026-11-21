@@ -35,6 +35,21 @@ export function profileMarkersOf(list: SatelliteList | null): NamedMarker[] {
   }));
 }
 
+/**
+ * The downlinks of every loaded profile that describes a real satellite, one marker per transmission at its effective
+ * frequency (task 271): what the operator can choose to measure when no reception is running.
+ */
+export function allProfileMarkers(list: SatelliteList | null): NamedMarker[] {
+  return (list?.profiles ?? [])
+    .filter((view) => !view.profile.synthetic)
+    .flatMap((view) =>
+      view.effectiveTransmissions.map((tx) => ({
+        name: view.effectiveTransmissions.length > 1 ? `${view.profile.name} ${tx.id}` : view.profile.name,
+        frequencyHz: tx.frequencyHz,
+      })),
+    );
+}
+
 /** What is needed of a frame to place and read markers. */
 export type MarkerGeometry = Pick<SpectrumFrame, 'centerHz' | 'spanHz' | 'fftBins'> & { readonly bins: { readonly length: number } };
 

@@ -80,7 +80,6 @@
     "dashboard": "Dashboard",
     "sdrManager": "SDR Manager",
     "spectrumAnalyzer": "Spectrum Analyzer",
-    "waterfall": "Waterfall",
     "antennaAlignment": "Antenna Alignment",
     "receptionHistory": "Reception History",
     "receptionQuality": "Reception Quality",
@@ -4393,7 +4392,9 @@
       "widthOut": "The width is from 1 kHz to 20 000 kHz.",
       "measure": "Measure this band",
       "stop": "Stop measuring",
-      "noBand": "No band is selected, so the spectrum estimate has nothing to measure. Choose a band and press Measure.",
+      "noBand": "No reception is running on this receiver and no band is chosen, so the spectrum estimate has nothing to measure. Choose a band and press Measure this band.",
+      "bandRunning": "Following the reception {reception} ({satellite}): measuring {center} MHz, {width} kHz wide. Nothing to choose while it runs.",
+      "bandRunningWaiting": "The reception {reception} ({satellite}) is running. Its band, {center} MHz, {width} kHz wide, is being selected.",
       "bandNow": "Measuring {center} MHz, {width} kHz wide.",
       "bandRefused": "The band was not changed",
       "readoutTitle": "Signal",
@@ -4404,7 +4405,7 @@
       "estimate": "Estimate",
       "spectrumState": {
         "waiting": "A band is selected but no measurement arrived yet. It starts when the receiver streams.",
-        "noBand": "No band is selected: choose one above.",
+        "noBand": "No reception is running on this receiver and no band is chosen: choose a band above.",
         "noDevice": "No receiver is chosen.",
         "notImplemented": "This station does not offer the spectrum estimate."
       },

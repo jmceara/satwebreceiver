@@ -33,8 +33,8 @@ beforeEach(() => {
 });
 
 describe('module registry', () => {
-  it('has exactly twenty-one modules with route, icon, label, group and order', () => {
-    expect(MODULES).toHaveLength(21);
+  it('has exactly twenty modules with route, icon, label, group and order', () => {
+    expect(MODULES).toHaveLength(20);
     for (const module of MODULES) {
       expect(module.path.startsWith('/')).toBe(true);
       expect(module.icon, module.id).toBeDefined();
@@ -45,9 +45,9 @@ describe('module registry', () => {
   });
 
   it('has unique ids, routes and icons, and lowercase hyphenated paths', () => {
-    expect(new Set(MODULES.map((m) => m.id)).size).toBe(21);
-    expect(new Set(MODULES.map((m) => m.path)).size).toBe(21);
-    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(21);
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(20);
+    expect(new Set(MODULES.map((m) => m.path)).size).toBe(20);
+    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(20);
     for (const module of MODULES) expect(module.path).toMatch(/^\/([a-z]+(-[a-z]+)*)?$/);
   });
 
@@ -61,7 +61,7 @@ describe('module registry', () => {
     ]);
     expect(summary).toEqual([
       ['top', 'info', ['dashboard']],
-      ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'waterfall', 'antenna-alignment', 'reception-history', 'reception-quality']],
+      ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'antenna-alignment', 'reception-history', 'reception-quality']],
       ['processing', 'attention', ['satellite-manager', 'plugin-manager', 'pipeline-manager']],
       ['images', 'info', ['latest-images', 'image-gallery', 'image-viewer', 'image-comparison', 'image-animation', 'product-catalog', 'image-enhancement']],
       ['system', 'identity', ['system-monitor', 'logs', 'configuration', 'administration']],
@@ -73,7 +73,6 @@ describe('module registry', () => {
       ['dashboard', 'available'],
       ['sdr-manager', 'available'],
       ['spectrum-analyzer', 'available'],
-      ['waterfall', 'available'],
       ['antenna-alignment', 'available'],
       ['reception-history', 'available'],
       ['reception-quality', 'available'],
@@ -124,9 +123,11 @@ describe('permission filtering', () => {
   });
 
   it('leaves out entries without a menu item', () => {
-    // The image viewer is reached from the gallery and has no menu item (task 090).
-    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(19);
+    // The image viewer is reached from the gallery and has no menu item (task 090); nor has Image Enhancement, which
+    // works on one image reached from the viewer (task 271).
+    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(17);
     expect(visibleModules(MODULES, ALL, 'advanced').map((m) => m.id)).not.toContain('image-viewer');
+    expect(visibleModules(MODULES, ALL, 'advanced').map((m) => m.id)).not.toContain('image-enhancement');
     expect(visibleModules([hidden], ALL, 'advanced')).toEqual([]);
   });
 
@@ -165,7 +166,7 @@ describe('interface mode', () => {
       // Task 173: securing the station and its users is not an advanced task.
       'administration',
     ]);
-    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(19);
+    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(17);
   });
 
   function renderIn(path: string, mode: InterfaceMode) {
@@ -221,7 +222,36 @@ describe('routes', () => {
   it('are generated from the registry: one per module plus the account page and the not found route, nothing else', () => {
     const children = routes[0]?.children ?? [];
     const paths = children.map((c) => (c.index === true ? '/' : `/${c.path ?? ''}`));
-    expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/account', '/*'].sort());
+    // The old address of the waterfall redirects to the analyzer (task 271).
+    expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/account', '/*', '/waterfall'].sort());
+  });
+
+  it('keeps the old addresses working: the waterfall opens the spectrum analyzer, an enhancement of no image opens the gallery (task 271)', () => {
+    const waterfall = createMemoryRouter(routes, { initialEntries: ['/waterfall'] });
+    render(
+      <TestProviders mode="advanced">
+        <RouterProvider router={waterfall} />
+      </TestProviders>,
+    );
+    expect(waterfall.state.location.pathname).toBe('/spectrum-analyzer');
+    cleanup();
+    const bare = createMemoryRouter(routes, { initialEntries: ['/image-enhancement?page=2'] });
+    render(
+      <TestProviders mode="advanced">
+        <RouterProvider router={bare} />
+      </TestProviders>,
+    );
+    expect(bare.state.location.pathname).toBe('/image-gallery');
+    expect(bare.state.location.search).toBe('?page=2');
+    cleanup();
+    // An enhancement of an image stays where it is.
+    const image = createMemoryRouter(routes, { initialEntries: [`/image-enhancement?product=${'a'.repeat(32)}`] });
+    render(
+      <TestProviders mode="advanced">
+        <RouterProvider router={image} />
+      </TestProviders>,
+    );
+    expect(image.state.location.pathname).toBe('/image-enhancement');
   });
 
   it('shows the Not Implemented screen of a module that has no delivered screen', () => {

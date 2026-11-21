@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ReactElement } from 'react';
-import { useSearchParams, type RouteObject } from 'react-router';
+import { Navigate, useSearchParams, type RouteObject } from 'react-router';
 
 import type { RouteHandle } from '../layout/pageMeta';
 import { AppLayout } from './AppLayout';
@@ -16,8 +16,10 @@ import { ImageAnimationPage } from '../modules/image-animation/ImageAnimationPag
 import { ImageGalleryPage } from '../modules/image-gallery/ImageGalleryPage';
 import { LatestImagesPage } from '../modules/latest-images/LatestImagesPage';
 import { ImageComparisonPage } from '../modules/image-comparison/ImageComparisonPage';
+import { IDENTIFIER } from '../modules/image-enhancement/address';
 import { ImageEnhancementPage } from '../modules/image-enhancement/ImageEnhancementPage';
-import { ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
+import { galleryParams } from '../modules/image-gallery/galleryView';
+import { GALLERY_PATH, ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { ProductCatalogPage } from '../modules/product-catalog/ProductCatalogPage';
@@ -68,7 +70,17 @@ function ConfigurationRoute() {
   );
 }
 
-const WATERFALL_VIEW = 'waterfall';
+/**
+ * Image Enhancement works on one image (`?product=<id>`) and has no menu item (task 271): an address without a valid
+ * product, such as a bookmark of the old menu entry, opens the gallery, keeping the gallery parameters.
+ */
+function EnhancementRoute() {
+  const [params] = useSearchParams();
+  const product = params.get('product');
+  if (product !== null && IDENTIFIER.test(product)) return <ImageEnhancementPage />;
+  const back = galleryParams(params).toString();
+  return <Navigate to={back === '' ? GALLERY_PATH : `${GALLERY_PATH}?${back}`} replace />;
+}
 
 /** The delivered screen of a module, by registry id; a module absent here shows the `Not Implemented` page. */
 const SCREENS: Readonly<Record<string, () => ReactElement>> = {
@@ -83,7 +95,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'image-gallery': () => <ImageGalleryPage />,
   'image-viewer': () => <ImageViewerPage />,
   'image-comparison': () => <ImageComparisonPage />,
-  'image-enhancement': () => <ImageEnhancementPage />,
+  'image-enhancement': () => <EnhancementRoute />,
   'image-animation': () => <ImageAnimationPage />,
   'product-catalog': () => <ProductCatalogPage />,
   'reception-history': () => <ReceptionHistoryPage />,
@@ -91,9 +103,8 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'system-monitor': () => <SystemMonitorPage />,
   logs: () => <LogsPage />,
   'sdr-manager': () => <SdrManagerPage />,
+  // The waterfall is fed by the same single subscription: it is on the screen of the analyzer.
   'spectrum-analyzer': () => <SpectrumPage />,
-  // The waterfall is fed by the same single subscription: it shares the screen of the analyzer.
-  waterfall: () => <SpectrumPage title={WATERFALL_VIEW} />,
 };
 
 function moduleRoute(module: ModuleEntry): RouteObject {
@@ -136,6 +147,8 @@ export const routes: RouteObject[] = [
     element: <AppLayout />,
     children: [
       ...MODULES.map(moduleRoute),
+      // The old menu entry of the waterfall (task 271): the same screen as the analyzer, so bookmarks keep working.
+      { path: 'waterfall', element: <Navigate to="/spectrum-analyzer" replace /> },
       { path: 'account', element: <AccountPage />, handle: accountHandle },
       { path: '*', element: <NotFoundPage />, handle: notFoundHandle }],
   },

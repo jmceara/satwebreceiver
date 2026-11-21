@@ -10,6 +10,7 @@ import type {
   AlignmentEntryRequest,
   AlignmentLog as AlignmentLogBody,
   AlignmentSignal,
+  PipelineList,
   SatelliteList,
   SdrDevice,
   SdrDeviceList,
@@ -71,6 +72,39 @@ const QUALITY: SignalQualityInfo = {
 
 const NO_SATELLITES: SatelliteList = { revision: 'r', profiles: [], skipped: [], ignoredOverrides: [], selections: [], suggestion: null };
 
+/** Two profiles with a downlink each, none selected for a pipeline (task 271). */
+const PROFILES = {
+  ...NO_SATELLITES,
+  profiles: [
+    { profile: { id: 'goes-19', name: 'GOES-19', synthetic: false }, effectiveTransmissions: [{ id: 'hrit', frequencyHz: 1_694_100_000, profileFrequencyHz: 1_694_100_000, overridden: false }] },
+    { profile: { id: 'noaa-15', name: 'NOAA 15', synthetic: false }, effectiveTransmissions: [{ id: 'apt', frequencyHz: 137_620_000, profileFrequencyHz: 137_620_000, overridden: false }] },
+  ],
+} as unknown as SatelliteList;
+
+/** The signal of a receiver with no band to measure. */
+function noBandSignal(): AlignmentSignal {
+  const signal = signalOf(null, null);
+  signal.spectrum.state = 'noBand';
+  return signal;
+}
+
+function pipelinesOf(state: 'Running' | 'Stopped', source = DEVICE_ID): PipelineList {
+  return {
+    instances: [
+      {
+        name: 'goes19-hrit',
+        plugin: 'goes-hrit',
+        pipeline: 'hrit',
+        source,
+        satellite: 'goes-19',
+        autostart: false,
+        state: { name: state, reason: null, since: '2026-11-21T12:00:00.000Z' },
+        lastError: null,
+      },
+    ],
+  };
+}
+
 function entry(id: number, extra: Partial<AlignmentEntry> = {}): AlignmentEntry {
   return {
     id,
@@ -96,8 +130,8 @@ interface Harness {
   setLog: (entries: AlignmentEntry[]) => void;
 }
 
-function harness(options: { list?: SdrDeviceList; signal?: AlignmentSignal; log?: AlignmentEntry[]; band?: boolean } = {}): Harness {
-  const state = { signal: options.signal ?? signalOf(10, 12), log: options.log ?? [], band: options.band ?? true };
+function harness(options: { list?: SdrDeviceList; signal?: AlignmentSignal; log?: AlignmentEntry[]; band?: boolean; pipelines?: PipelineList; satellites?: SatelliteList } = {}): Harness {
+  const state = { signal: options.signal ?? signalOf(10, 12), log: options.log ?? [], band: options.band ?? true, chosen: null as { centerHz: number; bandwidthHz: number } | null };
   const logBody = (): AlignmentLogBody => ({ limit: 1000, entries: state.log });
   const api = {
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
@@ -105,11 +139,13 @@ function harness(options: { list?: SdrDeviceList; signal?: AlignmentSignal; log?
     // The receiver panel of task 262 reads the device; these tests are about the signal, not the receiver.
     getSdrCapabilities: vi.fn(() => Promise.reject(new Error('not read in these tests'))),
     probeSdrDevice: vi.fn(),
-    getSatellites: vi.fn(() => Promise.resolve(NO_SATELLITES)),
-    getSignalQuality: vi.fn(() => Promise.resolve({ ...QUALITY, band: state.band ? QUALITY.band : null })),
-    setQualityBand: vi.fn(() => {
+    getSatellites: vi.fn(() => Promise.resolve(options.satellites ?? NO_SATELLITES)),
+    getPipelines: vi.fn(() => Promise.resolve(options.pipelines ?? { instances: [] })),
+    getSignalQuality: vi.fn(() => Promise.resolve({ ...QUALITY, band: state.band ? (state.chosen ?? QUALITY.band) : null })),
+    setQualityBand: vi.fn((_device: string, band: { centerHz: number; bandwidthHz: number }) => {
       state.band = true;
-      return Promise.resolve(QUALITY);
+      state.chosen = band;
+      return Promise.resolve({ ...QUALITY, band });
     }),
     clearQualityBand: vi.fn(() => {
       state.band = false;
@@ -188,7 +224,61 @@ describe('the alignment signal readout', () => {
     expect(await screen.findByText('A band is selected but no measurement arrived yet. It starts when the receiver streams.')).toBeInTheDocument();
     expect(screen.getByTestId('alignment-snr')).toHaveTextContent('—');
     expect(screen.getByText(/No running pipeline publishes decoder metrics/)).toBeInTheDocument();
-    expect(screen.getByText(/No band is selected, so the spectrum estimate has nothing to measure/)).toBeInTheDocument();
+    expect(screen.getByText(/No reception is running on this receiver and no band is chosen, so the spectrum estimate has nothing to measure/)).toBeInTheDocument();
+  });
+
+  it('measures the downlink of the satellite of the running reception without asking for a band (task 271)', async () => {
+    const h = harness({ band: false, pipelines: pipelinesOf('Running'), satellites: PROFILES });
+    renderPage(h);
+    await waitFor(() => {
+      expect(h.api.setQualityBand).toHaveBeenCalledTimes(1);
+    });
+    expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 1_694_100_000, bandwidthHz: 100_000 });
+    expect(await screen.findByText(/Following the reception goes19-hrit \(GOES-19\)/)).toBeInTheDocument();
+    // Nothing is left to choose while it runs, and the value arrives.
+    expect(screen.queryByRole('textbox', { name: /Center frequency/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Measure this band' })).toBeNull();
+    expect(screen.queryByText(/choose a band/i)).toBeNull();
+    expect(screen.getByTestId('alignment-snr')).toHaveTextContent('12 dB');
+    // The band is selected once, not on every refresh.
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(h.api.setQualityBand).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the band that is already measured when it is the one of the running reception', async () => {
+    const h = harness({ band: true, pipelines: pipelinesOf('Running'), satellites: PROFILES });
+    h.api.getSignalQuality.mockResolvedValue({ ...QUALITY, band: { centerHz: 1_694_100_000, bandwidthHz: 100_000 } });
+    renderPage(h);
+    expect(await screen.findByText(/Following the reception goes19-hrit/)).toBeInTheDocument();
+    expect(h.api.setQualityBand).not.toHaveBeenCalled();
+  });
+
+  it('lets the operator choose a band, among the downlinks of every profile, when no reception runs (task 271)', async () => {
+    for (const pipelines of [pipelinesOf('Stopped'), pipelinesOf('Running', 'other:device'), { instances: [] }]) {
+      const h = harness({ band: false, signal: noBandSignal(), pipelines, satellites: PROFILES });
+      const { unmount } = renderPage(h);
+      const choice = await screen.findByRole('combobox', { name: 'Band from' });
+      expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual([
+        'A frequency I type',
+        'GOES-19 (1,694.1 MHz)',
+        'NOAA 15 (137.62 MHz)',
+      ]);
+      fireEvent.change(choice, { target: { value: 'profile:1' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Measure this band' }));
+      await waitFor(() => {
+        expect(h.api.setQualityBand).toHaveBeenCalledWith(DEVICE_ID, { centerHz: 137_620_000, bandwidthHz: 100_000 });
+      });
+      expect(screen.getByText(/No reception is running on this receiver and no band is chosen: choose a band above/)).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('says why in a standard state, in both languages, when there is no band to measure', async () => {
+    renderPage(harness({ band: false, signal: noBandSignal() }), () => null, 'pt-BR');
+    expect(await screen.findByText(/Nenhuma recepção está em andamento neste receptor e nenhuma faixa foi escolhida: escolha uma faixa acima/)).toBeInTheDocument();
+    expect(screen.getAllByText('Stopped').length).toBeGreaterThan(0);
   });
 
   it('says the receiver is not connected and reads nothing for it', async () => {

@@ -80,7 +80,6 @@
     "dashboard": "Dashboard",
     "sdrManager": "SDR Manager",
     "spectrumAnalyzer": "Spectrum Analyzer",
-    "waterfall": "Waterfall",
     "antennaAlignment": "Antenna Alignment",
     "receptionHistory": "Reception History",
     "receptionQuality": "Reception Quality",
@@ -4393,7 +4392,9 @@
       "widthOut": "A largura vai de 1 kHz a 20 000 kHz.",
       "measure": "Medir esta faixa",
       "stop": "Parar de medir",
-      "noBand": "Nenhuma faixa está selecionada, então a estimativa do espectro não tem o que medir. Escolha uma faixa e pressione Medir.",
+      "noBand": "Nenhuma recepção está em andamento neste receptor e nenhuma faixa foi escolhida, então a estimativa do espectro não tem o que medir. Escolha uma faixa e pressione Medir esta faixa.",
+      "bandRunning": "Acompanhando a recepção {reception} ({satellite}): medindo {center} MHz, com {width} kHz de largura. Não há o que escolher enquanto ela roda.",
+      "bandRunningWaiting": "A recepção {reception} ({satellite}) está em andamento. Sua faixa, {center} MHz, com {width} kHz de largura, está sendo selecionada.",
       "bandNow": "Medindo {center} MHz, com {width} kHz de largura.",
       "bandRefused": "A faixa não foi alterada",
       "readoutTitle": "Sinal",
@@ -4404,7 +4405,7 @@
       "estimate": "Estimativa",
       "spectrumState": {
         "waiting": "Há uma faixa selecionada, mas ainda não chegou uma medição. Ela começa quando o receptor transmite.",
-        "noBand": "Nenhuma faixa está selecionada: escolha uma acima.",
+        "noBand": "Nenhuma recepção está em andamento neste receptor e nenhuma faixa foi escolhida: escolha uma faixa acima.",
         "noDevice": "Nenhum receptor foi escolhido.",
         "notImplemented": "Esta estação não oferece a estimativa do espectro."
       },

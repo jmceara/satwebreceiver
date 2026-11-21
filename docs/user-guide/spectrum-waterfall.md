@@ -171,7 +171,7 @@ signal that comes and goes is a dashed line; a signal that drifts is a slanted l
 **Pause** freezes both the plot and the waterfall and **keeps the history**; **Resume** continues the waterfall
 with new rows at the top, next to the last row before the pause (nothing is made up for the time that passed; the clock times show the gap). Retuning the receiver does not clear
 the waterfall: rows received at another center stay at their own frequencies. The waterfall is drawn on this
-screen only; it is not recorded to a file. The Waterfall menu entry opens this same screen.
+screen only; it is not recorded to a file. The old Waterfall address opens this same screen (there is no separate menu entry).
 
 ## When something is wrong
 
