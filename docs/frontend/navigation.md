@@ -34,7 +34,7 @@ and is updated by the task that delivers the module.
 
 | Group | Color | Module | Route | Phase | State |
 |---|---|---|---|---|---|
-| (top) | info | Dashboard | `/` | 2 | Available (task 023): general information is real; the System resources, SDR and Processing blocks are `Not Implemented` |
+| (top) | info | Dashboard | `/` | 2 | Available (task 023): general information, system resources, SDR (task 162) and processing are real; the SDR RSSI is `Not Implemented` |
 | Reception | success | SDR Manager | `/sdr-manager` | 4 | Available (task 160): the detected devices with Connect, Disconnect and Details, the status and capabilities of the chosen one, and settings generated from its capabilities (frequency, sample rate, bandwidth, gain, AGC, Bias-T with a confirmation); a feature the receiver lacks is shown as `Unsupported`; while a pipeline receives only the gain, AGC and Bias-T the station allows stay enabled (task 262) |
 | Reception | success | Spectrum Analyzer | `/spectrum-analyzer` | 5 | Available (task 049): the live spectrum of a connected receiver from the binary `spectrum.frames` channel, with the frequency, FFT and display controls, pause and a possible-overload warning; it connects and first-configures a receiver when needed, and with no receiver it says so. Waterfall, peak hold, average, markers, gain and quality indicators follow in tasks 050–055 |
 | Reception | success | Waterfall | `/waterfall` | 5 | Available (task 050): the same screen as the Spectrum Analyzer (one spectrum subscription feeds both), titled Waterfall; it shows the live spectrum and, below it, the waterfall with its scales, zoom, level range, color map, history and row rate |

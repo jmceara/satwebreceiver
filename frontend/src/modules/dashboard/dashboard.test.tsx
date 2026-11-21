@@ -19,6 +19,7 @@ import { fakeSocketClient, TestProviders, type FakeSocketClient } from '../../te
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { DashboardPage } from './DashboardPage';
 import type { ProcessingServices } from './ProcessingBlock';
+import type { SdrBlockServices } from './SdrBlock';
 import type { MonitorServices } from './useMonitor';
 import { UPTIME_TICK_MS, type DashboardServices } from './useSystemOverview';
 
@@ -44,6 +45,18 @@ const NO_PROCESSING: ProcessingServices = {
     socket: { subscribe: () => () => undefined },
   },
   monitor: NO_MONITOR,
+};
+
+const NO_SDR: SdrBlockServices = {
+  api: {
+    getSdrDevices: () => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 3, devices: [], drivers: [] }),
+    rescanSdrDevices: () => Promise.reject(new Error('unused')),
+    getSdrCapabilities: () => Promise.reject(new Error('unused')),
+    probeSdrDevice: () => Promise.reject(new Error('unused')),
+    getSdrDeviceStatus: () => Promise.reject(new Error('unused')),
+    getSignalQuality: () => Promise.reject(new Error('unused')),
+  },
+  socket: { subscribe: () => () => undefined },
 };
 
 interface Harness {
@@ -87,7 +100,7 @@ function renderDashboard(h: Harness, language?: 'en' | 'pt-BR') {
   return render(
     <TestProviders socketClient={h.client} language={language}>
       <MemoryRouter>
-        <DashboardPage services={h.services} monitorServices={NO_MONITOR} processingServices={NO_PROCESSING} />
+        <DashboardPage services={h.services} monitorServices={NO_MONITOR} sdrServices={NO_SDR} processingServices={NO_PROCESSING} />
       </MemoryRouter>
     </TestProviders>,
   );
@@ -148,17 +161,14 @@ describe('Dashboard', () => {
     expect(tile('Operating system')).toHaveTextContent(/^Operating systemWindows$/);
   });
 
-  it('shows the SDR block as Not Implemented, with no field values', async () => {
+  it('shows the SDR block with its own content, never Not Implemented', async () => {
     const h = harness(() => Promise.resolve(SAMPLE));
     renderDashboard(h);
     await settle();
-    for (const title of ['SDR']) {
-      const card = screen.getByRole('heading', { level: 2, name: title }).closest('section');
-      expect(card).not.toBeNull();
-      expect(within(card as HTMLElement).getByText('Not Implemented')).toHaveClass('badge', 'dashed');
-      expect(card?.querySelectorAll('.stat, .value, .meter, canvas, svg:not(.icon)')).toHaveLength(0);
-      expect(card?.textContent).not.toMatch(/—|\d/);
-    }
+    const card = screen.getByRole('heading', { level: 2, name: 'SDR' }).closest('section');
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByText(/No SDR device was detected/)).toBeInTheDocument();
+    expect(within(card as HTMLElement).queryByText('Not Implemented')).toBeNull();
   });
 
   it('shows the loading pattern, then an error with a retry that asks again', async () => {
@@ -168,8 +178,8 @@ describe('Dashboard', () => {
     ];
     const h = harness(() => (answers.shift() as () => Promise<SystemInfo>)());
     renderDashboard(h);
-    // The general information card and the resources card are loading.
-    expect(screen.getAllByRole('status', { busy: true })).toHaveLength(3);
+    // The general information, resources, SDR and processing cards are loading.
+    expect(screen.getAllByRole('status', { busy: true })).toHaveLength(4);
     await settle();
     expect(screen.getByText('The data could not be loaded')).toBeInTheDocument();
     expect(screen.getByText('Request ID: REQ-9')).toBeInTheDocument();
@@ -283,7 +293,7 @@ describe('Dashboard', () => {
     expect(tile('Estado do sistema')).toHaveTextContent('Running');
     expect(screen.getByText('Tempo de atividade')).toBeInTheDocument();
     expect(screen.getByText('Recursos do sistema')).toBeInTheDocument();
-    expect(screen.getAllByText('Not Implemented')).toHaveLength(1);
+    expect(screen.queryByText('Not Implemented')).toBeNull();
   });
 
   it('has texts for every key in both languages', () => {

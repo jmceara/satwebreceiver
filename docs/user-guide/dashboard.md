@@ -78,10 +78,21 @@ estimate, the frames decoded, the octets Reed-Solomon corrected, the EMWIN produ
 received and the products stored ([GOES HRIT reception](goes-hrit-reception.md)). A link opens the Pipeline
 Manager.
 
+## SDR
+
+The SDR block shows the receiver the station uses: the first one that is open, otherwise the first listed
+(a selector appears when there are several). It lists the model, manufacturer, reception state, frequency,
+sample rate, gain, AGC, Bias-T and sample loss, read from the device status and kept current by the
+`sdr.status` channel. A value the receiver does not report is "—", and a feature it lacks is `Unsupported`;
+a receiver that is not open shows no settings. While it is open, the block also shows the signal quality
+and the SNR of the band selected in the Spectrum Analyzer. Both are calculated from the spectrum, not
+measured by the receiver, and say so; with no band selected they are "—". The RSSI has no source yet and
+is `Not Implemented`. A Bias-T state that was only commanded is marked as such. A link opens the SDR Manager.
+
 ## Information that is not available yet
 
-The SDR block shows its name, the state `Not Implemented` and one sentence, and nothing else. It will
-show the connected receiver and its settings in a later version.
+No block of the dashboard is in the `Not Implemented` state any more; a single value without a source
+(the RSSI) is marked on its own.
 
 ## Related
 

@@ -30,7 +30,7 @@ describe('application', () => {
   it('shows the layout with the Dashboard as the index page', () => {
     renderApplication();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('Not Implemented');
+    expect(screen.getByRole('main')).toHaveTextContent('SDR');
     expect(document.title).toBe('Dashboard · SatWebReceiver');
   });
 
