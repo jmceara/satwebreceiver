@@ -656,7 +656,14 @@ impl Scanner {
         for entry in merged {
             let in_use = usage.contains_key(&entry.id);
             match previous_by_id.get(&entry.id) {
-                // An open device keeps the entry the manager has.
+                // An open device keeps the entry the manager has, except the listing of a remote
+                // source: its reachability changes while it is open (a reconnection that
+                // succeeds clears it) and is built from the configuration, never from the unit.
+                Some(old) if in_use && entry.remote.is_some() && old.remote != entry.remote => {
+                    let mut kept = DeviceEntry::clone(old);
+                    kept.remote = entry.remote;
+                    devices.push(Arc::new(kept));
+                }
                 Some(old) if in_use => devices.push(Arc::clone(old)),
                 Some(old) if ***old == entry => devices.push(Arc::clone(old)),
                 _ => devices.push(Arc::new(entry)),

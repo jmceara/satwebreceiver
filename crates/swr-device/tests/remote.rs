@@ -704,11 +704,26 @@ fn a_server_stopped_while_streaming_returns_on_the_same_lease_and_subscription()
     assert_eq!(reason.code(), "sdr.device_disconnected");
     let (_, failure, _) = rig.attempt(&id, Duration::from_secs(1));
     assert!(unreachable(&failure.unwrap()));
+    let listed = |rig: &Rig| {
+        rig.manager.devices().scan_now();
+        rig.manager
+            .devices()
+            .list()
+            .device(&id)
+            .unwrap()
+            .remote
+            .clone()
+            .unwrap()
+            .unreachable
+    };
+    assert!(listed(&rig).is_some_and(|r| unreachable(r.code())));
 
     server.restart().unwrap();
     let (attempt, failure, _) = rig.attempt(&id, Duration::from_secs(2));
     assert_eq!((attempt, failure), (2, None));
     rig.wait_state(&id, Lifecycle::Streaming);
+    // The list no longer shows the failure of the earlier attempt while the source streams.
+    assert_eq!(listed(&rig), None);
     // The same subscription receives again, after a discontinuity.
     let deadline = Instant::now() + WAIT;
     loop {

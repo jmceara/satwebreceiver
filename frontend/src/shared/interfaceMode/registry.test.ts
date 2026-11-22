@@ -74,6 +74,9 @@ describe('the mode registry', () => {
     expect(fieldShown('simple', 'images.jpegQuality')).toBe(false);
     expect(fieldShown('advanced', 'images.jpegQuality')).toBe(true);
     expect(sectionShown('simple', 'sdr')).toBe(true);
+    // The remote sources have no other place in the Simple mode (task 283 follow-up).
+    expect(fieldShown('simple', 'sdr.remoteSources')).toBe(true);
+    expect(fieldShown('simple', 'sdr.devices')).toBe(false);
     expect(fieldShown('simple', 'network.trustedProxies')).toBe(true);
     expect(fieldShown('simple', 'network.https')).toBe(false);
     expect(sectionShown('simple', 'reception')).toBe(true);

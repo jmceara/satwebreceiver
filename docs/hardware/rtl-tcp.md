@@ -12,7 +12,7 @@ library behaviour): [rtl-sdr.md](rtl-sdr.md).
 |---|---|
 | Driver | Implemented (task 281); in the default build, no native library |
 | Tests without hardware | Protocol bytes, capabilities per greeting, device against the scriptable test server on loopback (commands on the wire, stream, busy, wrong greeting, closure, refusal, silence), contract suite for five kinds of greeting |
-| Real server | **Not tested**: `hw_rtltcp_*` pending a run against the Pi 4 test board ([real-hardware tests](#real-hardware-tests)). No server version is declared compatible |
+| Real server | **Tested** (task 287): RTL-SDR Blog V1.4.0 `rtl_tcp` with an RTL-SDR Blog V3 on a Pi 4, wired gigabit ([real-hardware tests](#real-hardware-tests)) |
 
 ## Protocol
 
@@ -142,3 +142,5 @@ Record (server version, hosts, network, date, throughput, result):
 |---|---|---|---|---|
 | — | rtl_tcp on the Pi 4 test board | Windows x86_64 station | — | Pending: not run in task 281 (unattended session, no server started on the board) |
 | — | rtl_tcp on one Pi test board, SpyServer on the other, two receptions at once, one board power-cycled during a pass (task 284) | Windows x86_64 station | — | Pending: not run in task 284 (unattended session, no server on the boards); the loopback test `crates/app/tests/remote_sources.rs` passed |
+| 2026-11-22 | RTL-SDR Blog V1.4.0 `rtl_tcp -T` (Bias-T on at the server), RTL-SDR Blog V3 (R820T), Pi 4 `pi-server-1` | Windows x86_64 station, wired gigabit | `hw_rtltcp_contract_suite`, `hw_rtltcp_streams_at_2048_ksps` | Passed: 162 checks, 0 violations; 1.955 MS/s (31.3 Mbit/s), 0 lost (task 287) |
+| 2026-11-22 | Same server, plus SpyServer/Airspy Mini on `pi-station` (Wi-Fi), two GOES HRIT receptions at once | Windows x86_64 release station | Interface: add, save, test; servers killed (`kill -9`) and restarted | Passed: both reconnected without a command and resumed; no carrier lock (no antenna). `SIGTERM` does not stop `rtl_tcp`: it drops the client and keeps listening. With `rtltcp.biasTeeFork` the Bias-T was commanded on, off and on (`commanded`, not measured) (task 287) |

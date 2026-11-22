@@ -12,7 +12,7 @@ structure and rules: [swr-sdr-hal.md](../modules/swr-sdr-hal.md#spyserver-driver
 |---|---|
 | Driver | Implemented (task 282); in the default build, no native library |
 | Tests without hardware | Protocol bytes and parsing with every range check, the reader side (framing, gaps, malformed messages, hand-over, `PING`), the device against a loopback stand-in (`testing::spyserver_server`): stream selection, commands, `cs16` and `cu8`, read-only mode and hand-over, gaps, keep-alive, refusals; contract suite for an RTL-SDR (`cs16`, `cu8`) and an Airspy |
-| Real server | **Not tested**: `hw_spyserver_*` pending a run against the Pi 3 or Pi 4 test board ([real-hardware tests](#real-hardware-tests)). No SpyServer version is declared compatible |
+| Real server | **Tested** (task 287): SpyServer 2.0.1922 arm64 with an Airspy Mini on a Pi 4 ([real-hardware tests](#real-hardware-tests)). Its RTL-SDR backend hung after repeated open/close (see the record) |
 
 ## Protocol
 
@@ -154,4 +154,7 @@ Record (date, SpyServer version, hosts, network, throughput per decimation, resu
 | Date | Server and receiver | Station and network | Tests | Result |
 |---|---|---|---|---|
 | — | SpyServer with an RTL-SDR on the Pi 3 or Pi 4 test board | Windows x86_64 station | — | Pending: not run in task 282 (unattended session, no server on the boards) |
-| — | Two hosts at once with rtl_tcp (task 284) | Windows x86_64 station | — | Pending: see [rtl-tcp.md](rtl-tcp.md#real-hardware-tests) |
+| — | Two hosts at once with rtl_tcp (task 284) | Windows x86_64 station | — | Passed in task 287: see [rtl-tcp.md](rtl-tcp.md#real-hardware-tests) |
+| 2026-11-22 | SpyServer 2.0.1922 arm64, Airspy Mini, Pi 4 `pi-station` (`enable_bias_tee = 1`) | Windows x86_64 station, board on Wi-Fi (~100 Mbit/s) | `hw_spyserver_contract_suite`, `hw_spyserver_throughput_per_decimation` | Contract passed: 160 checks, 0 violations. Throughput failed at 6 MS/s: 3.2 MS/s received (102 Mbit/s, the Wi-Fi limit). Use decimation or `cu8` over Wi-Fi (task 287) |
+| 2026-11-22 | SpyServer 2.0.1922 arm64, RTL-SDR Blog V3, Pi 4 `pi-server-1` | Windows x86_64 station, wired gigabit | `hw_spyserver_contract_suite` | Failed: 156 checks, 2 violations (`sdr.device_busy`): the server stops accepting after a few quick open/close cycles (CLOSE-WAIT, needs `kill -9`). Server-side; the client did not hang (task 287) |
+| — | Second client read-only | — | `hw_spyserver_second_client_is_read_only` | Pending: needs SDR# or SDR++ connected first |

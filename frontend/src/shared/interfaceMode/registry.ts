@@ -119,8 +119,9 @@ export const FIELD_MODES: {
     maxConnectedDevices: 'advanced',
     devices: 'advanced',
     playbackFiles: 'advanced',
-    // The remote SDR sources (task 283) are an advanced setup like the device entries.
-    remoteSources: 'advanced',
+    // The remote SDR sources (task 283) are shown in the Simple mode: the simple Reception setup has no other
+    // place to declare an rtl_tcp or SpyServer receiver, and a source on the network needs no tuning to be added.
+    remoteSources: 'simple',
   },
   // Which satellites to receive is needed to run the station; the frequency corrections are tuning.
   satellites: { selection: 'simple', frequencyOverrides: 'advanced' },
