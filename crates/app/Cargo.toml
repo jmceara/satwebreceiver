@@ -47,8 +47,9 @@ driver-spyserver = ["swr-sdr-hal/driver-spyserver"]
 serde_json.workspace = true
 # SHA-256 of the reference data sets (tests/reference_data.rs, task 077).
 sha2.workspace = true
-# The simulated driver for the end-to-end recording test (tests/recording.rs).
-swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file"] }
+# The simulated driver for the end-to-end recording test (tests/recording.rs); the network
+# drivers and their loopback test servers for the multi-source test (tests/remote_sources.rs).
+swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file", "driver-rtltcp", "driver-spyserver", "test-support"] }
 # The test stages of the pipeline tests (src/pipelines.rs, tests/pipeline.rs).
 swr-plugin = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

@@ -302,7 +302,11 @@ arriving) and marks it, its restart takes the saved value, and a saved instance 
 Errors added to `ERROR_CODES`: `pipeline.unknown_instance`, `pipeline.instance_invalid`,
 `pipeline.instance_exists`, `pipeline.too_many_instances`, `pipeline.source_not_ready`,
 `pipeline.parameters_not_saved`, and with task 168 `pipeline.hardware_insufficient`, `pipeline.satellite_invalid`
-and `pipeline.tuning_failed` (the last two are raised by the source preparer of the composition root). Tests: `tests/instances.rs` (invalid definitions kept in `Error`, start waiting
+and `pipeline.tuning_failed` (the last two are raised by the source preparer of the composition root), and with
+task 284 `pipeline.source_read_only` (raised by the same preparer for a source another client controls,
+[app.md](app.md#reception)). `InstanceManager::revalidate_source(name)` (task 284) runs the source preparer again
+for a running instance; a refusal stops it, leaves it in `Error` with the refusal and returns it (`None` when it
+does not run, there is no preparer or it accepts). Tests: `tests/instances.rs` (invalid definitions kept in `Error`, start waiting
 for the source, stop and restart, the source owner named, parameters checked first, applied live or at the next
 start and stored, the buses, the autostart list; a source below the plugin's requirement refused as
 `Unsupported` with nothing built; the source preparer called before the build with the instance and the

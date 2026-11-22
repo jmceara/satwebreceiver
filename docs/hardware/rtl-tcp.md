@@ -120,7 +120,7 @@ therefore reported busy, not as a protocol error.
 
 The whole band as 8-bit IQ, 2 bytes per sample: 1.024 MS/s ≈ 16.4 Mbit/s, 2.048 MS/s ≈ 32.8 Mbit/s,
 2.4 MS/s ≈ 38.4 Mbit/s, 3.2 MS/s ≈ 51.2 Mbit/s (ADR-034 decision 8). The protocol has no compression.
-Measurement on the test boards: task 284.
+Measurement on the test boards: pending (task 284 did not run it; [operator guide](../operations/remote-receivers.md#tests-and-figures)).
 
 ## Real-hardware tests
 
@@ -141,3 +141,4 @@ Record (server version, hosts, network, date, throughput, result):
 | Date | Server and dongle | Station and network | Tests | Result |
 |---|---|---|---|---|
 | — | rtl_tcp on the Pi 4 test board | Windows x86_64 station | — | Pending: not run in task 281 (unattended session, no server started on the board) |
+| — | rtl_tcp on one Pi test board, SpyServer on the other, two receptions at once, one board power-cycled during a pass (task 284) | Windows x86_64 station | — | Pending: not run in task 284 (unattended session, no server on the boards); the loopback test `crates/app/tests/remote_sources.rs` passed |

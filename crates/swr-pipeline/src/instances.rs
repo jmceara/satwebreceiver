@@ -989,6 +989,28 @@ impl InstanceManager {
         self.start(name)
     }
 
+    /// Runs the source preparer again for instance `name` while it runs (task 284): the
+    /// composition root calls it when the settings of a source the station does not control
+    /// changed. A refusal stops the instance and leaves it in `Error` with the refusal, which is
+    /// returned. `None` when the instance does not run, there is no preparer, or it accepts.
+    #[must_use]
+    pub fn revalidate_source(&self, name: &str) -> Option<InstanceError> {
+        let prepare = self.shared.prepare.as_ref()?;
+        let spec = {
+            let entries = lock(&self.shared.entries);
+            let entry = entries.get(name)?;
+            entry.controller.as_ref()?;
+            entry.spec.clone()
+        };
+        let (plugin, _) = self.plugin(&spec).ok()?;
+        let error = prepare(&spec, &plugin).err()?;
+        // The stop's own outcome does not change what is recorded: the refusal.
+        let _ = self.stop_inner(name);
+        self.record_failure(name, &error);
+        self.publish(name);
+        Some(error)
+    }
+
     /// Changes parameter values of instance `name`: every value is checked against its descriptor
     /// first and nothing changes when one is refused. A running instance takes only the values of
     /// live parameters (the others need a restart); a stopped one takes them at its next start.

@@ -718,6 +718,7 @@ words, protocol identifier, control allowed, initial gain and centre, samples pe
 answers `HELLO` with `DEVICE_INFO` and `CLIENT_SYNC`, follows `SET_SETTING`, answers `PING` with `PONG` and
 streams numbered IQ messages at the decimated rate. A test plays the controlling client (`set_sync`),
 drops messages (`skip_messages`) and reads the commands, `HELLO` bodies, pings and IQ messages counted.
+`start_at(address, script)` (task 284) starts it on the port of a stopped one: the host switched off and on.
 
 ## Contract suite
 

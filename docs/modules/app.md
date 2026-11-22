@@ -103,6 +103,11 @@ Task 168. What the composition root injects into the pipeline instances
   4. the receiver is tuned (`ConnectionManager::set_frequency`) when its frequency differs, and the change is
      logged (`Pipeline` category); a failure is `pipeline.tuning_failed`. An instance with no satellite keeps
      the receiver's frequency, and says so in the log.
+  5. a source another client controls (`DeviceStatus::read_only`, a `SpyServer`, task 284, ADR-034 decision 5 a)
+     is never tuned: when its rate differs from the rate stored for the device (`sdr.devices.<id>.settings`, what
+     the station would set) or its frequency differs from the satellite's by more than the step of its frequency
+     range (1 Hz for a continuous one), the start is refused with `pipeline.source_read_only` (class temporarily
+     unavailable, both values in the message; `read_only_mismatch`).
 
   Nothing in this module names a satellite or a frequency.
 - **Source connection on demand** (`source_connector` in `crates/app/src/instances.rs`, task 234): before the rate of a
@@ -113,6 +118,14 @@ Task 168. What the composition root injects into the pipeline instances
   starts without a restart. A remote source (task 280) whose server does not answer is the exception: the device
   manager keeps it `Reconnecting` and retries it itself (`connect_automatic`), so the instance waits with the reason
   in the source's state and starts or resumes when the server answers.
+- **Read-only sources** (`AutostartService::with_read_only_watch` in `crates/app/src/instances.rs`, task 284): an
+  instance refused with `pipeline.source_read_only` waits without a deadline and is started again every 2 s
+  (`READ_ONLY_RETRY`) while it stays in `Error` with that code. The service follows `ConnectionEvent::SettingsChanged`
+  (a lost event: every connected device); for a read-only device it runs the preparer again on each instance of that
+  source (`InstanceManager::revalidate_source`): a controller that retuned or changed the rate stops the instance with
+  the same code, and it waits as above. A gain change passes. Several remote sources at once, a host off and on, and
+  this behaviour are tested in `tests/remote_sources.rs`
+  ([operator guide](../operations/remote-receivers.md#tests-and-figures)).
 - **Remote SDR sources** (`crates/app/src/remote_sources.rs`, task 280): the device manager reads
   `sdr.remoteSources` from the configuration at each scan and connection (`ConfigDeviceStore` as its
   `RemoteSourceProvider`; a source whose protocol has no driver in the build is logged once at startup), and the

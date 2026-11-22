@@ -8,6 +8,12 @@
 //! start is logged with its reason and leaves the instance in `Error`; it never stops the
 //! application. A saved `pipelines.instances` is applied without a restart (task 232): the same
 //! service follows the configuration changes and reconciles the manager with the saved list.
+//!
+//! A source another client controls (a read-only `SpyServer`, ADR-034 decision 5 a, task 284): an
+//! instance refused with `pipeline.source_read_only` keeps waiting and is tried again every
+//! [`READ_ONLY_RETRY`]; when that client retunes or changes the rate of a source an instance runs
+//! on, the service runs the source preparer again and the refused instance stops with that code,
+//! then waits the same way.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -18,7 +24,7 @@ use swr_config::{ConfigError, ConfigManager, PipelineInstance, PipelineParameter
 use swr_core::{
     ConfigurationChanged, PerformanceProfile, Service, ServiceError, ShutdownSignal, Subscription,
 };
-use swr_device::{ConnectionManager, DeviceId, Lifecycle};
+use swr_device::{ConnectionEvent, ConnectionManager, DeviceId, Lifecycle};
 use swr_pipeline::{
     InstanceManager, InstanceSpec, Pipelines, RateProbe, SinkFactory, SourceConnector,
     SourcePreparer, StageRegistry, StageValues, ValuesSink,
@@ -34,6 +40,13 @@ const SAVE_ATTEMPTS: usize = 5;
 /// Configuration changes waiting to be read; only "something changed" matters, the document is
 /// read from the current snapshot.
 const CHANGE_QUEUE: usize = 8;
+/// Refusal of a source another client controls: the instance waits for it (ADR-034 decision 5 a).
+const SOURCE_READ_ONLY: &str = "pipeline.source_read_only";
+/// Interval of the new attempts of an instance waiting for a read-only source.
+const READ_ONLY_RETRY: Duration = Duration::from_secs(2);
+/// Connection events waiting to be read by the read-only watch; a lost one means "check every
+/// connected device".
+const EVENT_QUEUE: usize = 64;
 
 fn value_of(parameter: &PipelineParameter) -> ParameterValue {
     match parameter {
@@ -296,7 +309,15 @@ pub struct AutostartService {
     configuration: Arc<ConfigManager>,
     /// Taken when the service is created, so that no save is missed before it starts.
     changes: Option<Subscription<ConfigurationChanged>>,
+    /// The connection manager and its events, for the sources another client controls.
+    watch: Option<Watch>,
     thread: Option<JoinHandle<()>>,
+}
+
+/// The read-only watch of the service.
+struct Watch {
+    connections: ConnectionManager,
+    events: Subscription<ConnectionEvent>,
 }
 
 impl AutostartService {
@@ -307,20 +328,40 @@ impl AutostartService {
             manager,
             configuration: Arc::clone(configuration),
             changes: Some(configuration.events().subscribe(CHANGE_QUEUE)),
+            watch: None,
             thread: None,
         }
     }
+
+    /// The same service watching the settings of the sources another client controls
+    /// (ADR-034 decision 5 a): a running instance they no longer suit is stopped with
+    /// `pipeline.source_read_only` and waits. Call before the service starts.
+    #[must_use]
+    pub fn with_read_only_watch(mut self, connections: &ConnectionManager) -> Self {
+        self.watch = Some(Watch {
+            events: connections.events().subscribe(EVENT_QUEUE),
+            connections: connections.clone(),
+        });
+        self
+    }
 }
 
-fn start_instance(manager: &InstanceManager, name: &str, when: &str) {
+/// Starts instance `name` and logs the outcome; the code of a refusal.
+fn start_instance(manager: &InstanceManager, name: &str, when: &str) -> Option<&'static str> {
     match manager.start(name) {
-        Ok(()) => swr_logging::pipeline!(info, instance = name, "pipeline instance started {when}"),
-        Err(error) => swr_logging::pipeline!(
-            warn,
-            instance = name,
-            code = error.code,
-            "the pipeline instance did not start {when}: {error}"
-        ),
+        Ok(()) => {
+            swr_logging::pipeline!(info, instance = name, "pipeline instance started {when}");
+            None
+        }
+        Err(error) => {
+            swr_logging::pipeline!(
+                warn,
+                instance = name,
+                code = error.code,
+                "the pipeline instance did not start {when}: {error}"
+            );
+            Some(error.code)
+        }
     }
 }
 
@@ -329,12 +370,127 @@ struct Waiting {
     name: String,
     deadline: Instant,
     when: &'static str,
+    /// Refused by a source another client controls: tried again at this time, with no deadline.
+    read_only_retry: Option<Instant>,
+}
+
+impl Waiting {
+    fn read_only(name: String, now: Instant) -> Self {
+        Self {
+            name,
+            deadline: now,
+            when: "once its read-only source suited it",
+            read_only_retry: Some(now + READ_ONLY_RETRY),
+        }
+    }
+}
+
+/// Whether instance `name` is still idle with the read-only refusal (the operator may have
+/// started, changed or removed it meanwhile).
+fn still_refused(manager: &InstanceManager, name: &str) -> bool {
+    manager.view(name).is_ok_and(|view| {
+        view.state.kind() == swr_pipeline::StateKind::Error
+            && view
+                .last_error
+                .is_some_and(|error| error.code == SOURCE_READ_ONLY)
+    })
+}
+
+/// One attempt for an instance waiting for a read-only source; whether it keeps waiting.
+fn retry_read_only(manager: &InstanceManager, waiting: &mut Waiting, now: Instant) -> bool {
+    let Some(due) = waiting.read_only_retry else {
+        return false;
+    };
+    if now < due {
+        return true;
+    }
+    if !still_refused(manager, &waiting.name) {
+        return false;
+    }
+    match manager.start(&waiting.name) {
+        Ok(()) => {
+            swr_logging::pipeline!(
+                info,
+                instance = waiting.name.as_str(),
+                "pipeline instance started {}",
+                waiting.when
+            );
+            false
+        }
+        Err(error) if error.code == SOURCE_READ_ONLY => {
+            waiting.read_only_retry = Some(now + READ_ONLY_RETRY);
+            true
+        }
+        Err(error) => {
+            swr_logging::pipeline!(
+                warn,
+                instance = waiting.name.as_str(),
+                code = error.code,
+                "the pipeline instance did not start {}: {error}",
+                waiting.when
+            );
+            false
+        }
+    }
+}
+
+/// The devices whose settings changed since the last check, or every connected one when an event
+/// was lost.
+fn changed_devices(watch: &Watch) -> Vec<DeviceId> {
+    let mut changed = Vec::new();
+    let mut lost = false;
+    while let Some(delivery) = watch.events.try_recv() {
+        lost |= delivery.dropped > 0;
+        if let ConnectionEvent::SettingsChanged { id, .. } = &delivery.event
+            && !changed.contains(id)
+        {
+            changed.push(id.clone());
+        }
+    }
+    if lost {
+        return watch.connections.connected();
+    }
+    changed
+}
+
+/// Runs the source preparer again for the running instances on a read-only source whose settings
+/// changed; each one refused is stopped by the manager and returned to wait.
+fn check_read_only(manager: &InstanceManager, watch: &Watch, now: Instant) -> Vec<Waiting> {
+    let mut refused = Vec::new();
+    for id in changed_devices(watch) {
+        if !watch
+            .connections
+            .device_status(&id)
+            .is_ok_and(|status| status.read_only)
+        {
+            continue;
+        }
+        for view in manager.views() {
+            if DeviceId::parse(&view.spec.source).as_ref() != Some(&id) {
+                continue;
+            }
+            let name = view.spec.name;
+            if let Some(error) = manager.revalidate_source(&name) {
+                swr_logging::pipeline!(
+                    warn,
+                    instance = name.as_str(),
+                    code = error.code,
+                    "the pipeline instance stopped: {error}"
+                );
+                if error.code == SOURCE_READ_ONLY {
+                    refused.push(Waiting::read_only(name, now));
+                }
+            }
+        }
+    }
+    refused
 }
 
 fn run_autostart(
     manager: &InstanceManager,
     configuration: &ConfigManager,
     changes: &Subscription<ConfigurationChanged>,
+    watch: Option<&Watch>,
     mut waiting: Vec<Waiting>,
     shutdown: &ShutdownSignal,
 ) {
@@ -354,19 +510,33 @@ fn run_autostart(
                     name,
                     deadline,
                     when: "after the configuration was saved",
+                    read_only_retry: None,
                 });
             }
         }
         let now = Instant::now();
-        waiting.retain(|w| {
+        if let Some(watch) = watch {
+            for refused in check_read_only(manager, watch, now) {
+                waiting.retain(|w| w.name != refused.name);
+                waiting.push(refused);
+            }
+        }
+        waiting.retain_mut(|w| {
             if shutdown.is_triggered() {
                 return true;
             }
+            if w.read_only_retry.is_some() {
+                return retry_read_only(manager, w, now);
+            }
             // A source that is listed and not connected is connected here (task 234); one that
             // is not listed yet is waited for. Past the deadline the start records why the
-            // instance cannot run: the source is not ready.
+            // instance cannot run: the source is not ready. A source another client controls
+            // that does not suit the instance makes it wait without a deadline.
             if manager.connect_source(&w.name) || now >= w.deadline {
-                start_instance(manager, &w.name, w.when);
+                if start_instance(manager, &w.name, w.when) == Some(SOURCE_READ_ONLY) {
+                    *w = Waiting::read_only(std::mem::take(&mut w.name), now);
+                    return true;
+                }
                 false
             } else {
                 true
@@ -391,6 +561,7 @@ impl Service for AutostartService {
                 name,
                 deadline,
                 when: "at startup",
+                read_only_retry: None,
             })
             .collect();
         let Some(changes) = self.changes.take() else {
@@ -398,9 +569,19 @@ impl Service for AutostartService {
         };
         let manager = self.manager.clone();
         let configuration = Arc::clone(&self.configuration);
+        let watch = self.watch.take();
         let handle = thread::Builder::new()
             .name("swr-pipeline-start".to_owned())
-            .spawn(move || run_autostart(&manager, &configuration, &changes, waiting, &shutdown))
+            .spawn(move || {
+                run_autostart(
+                    &manager,
+                    &configuration,
+                    &changes,
+                    watch.as_ref(),
+                    waiting,
+                    &shutdown,
+                );
+            })
             .map_err(|e| ServiceError::new(format!("pipeline startup thread: {e}")))?;
         self.thread = Some(handle);
         Ok(())

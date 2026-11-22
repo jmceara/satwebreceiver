@@ -80,6 +80,7 @@ pub const ERROR_CODES: &[&str] = &[
     "pipeline.hardware_insufficient",
     "pipeline.satellite_invalid",
     "pipeline.tuning_failed",
+    "pipeline.source_read_only",
     "pipeline.parameters_not_saved",
 ];
 

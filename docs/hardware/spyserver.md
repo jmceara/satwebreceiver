@@ -93,7 +93,8 @@ stream follows the controller; a change of IQ centre is a discontinuity. A valid
 kept; when a `CLIENT_SYNC` reports control allowed the station writes that decimation, frequency and gain
 and leaves read-only, and the device manager publishes the settings. The fallback of ADR-034 decision 5 b
 (reconnect at the reconnection interval when a real server never hands control over) is not implemented:
-it waits for the real-server test.
+it waits for the real-server test. A reception on a read-only source starts only while the server is on its
+frequency and rate, and stops when the controller retunes ([app.md](../modules/app.md#reception), task 284).
 
 ## Identity
 
@@ -153,3 +154,4 @@ Record (date, SpyServer version, hosts, network, throughput per decimation, resu
 | Date | Server and receiver | Station and network | Tests | Result |
 |---|---|---|---|---|
 | — | SpyServer with an RTL-SDR on the Pi 3 or Pi 4 test board | Windows x86_64 station | — | Pending: not run in task 282 (unattended session, no server on the boards) |
+| — | Two hosts at once with rtl_tcp (task 284) | Windows x86_64 station | — | Pending: see [rtl-tcp.md](rtl-tcp.md#real-hardware-tests) |

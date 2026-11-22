@@ -13,6 +13,7 @@
     clippy::cast_possible_truncation
 )]
 
+#[allow(dead_code)]
 #[path = "../src/instances.rs"]
 mod instances;
 

@@ -143,7 +143,17 @@ impl SpyServerHost {
     ///
     /// The error of `bind` or of the thread start.
     pub fn start(script: SpyServerScript) -> io::Result<Self> {
-        let listener = TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))?;
+        Self::start_at(SocketAddr::from(([127, 0, 0, 1], 0)), script)
+    }
+
+    /// Starts a server on `address`: the port of a stopped server, for a host switched off and
+    /// on again (task 284).
+    ///
+    /// # Errors
+    ///
+    /// The error of `bind` or of the thread start.
+    pub fn start_at(address: SocketAddr, script: SpyServerScript) -> io::Result<Self> {
+        let listener = TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
         let addr = listener.local_addr()?;
         let shared = Arc::new(Shared {

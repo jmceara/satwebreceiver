@@ -870,7 +870,10 @@ fn services(
         Box::new(ConnectionService::new(connections.clone())),
         Box::new(recording_service),
         Box::new(SpectrumService::new(spectrum.clone())),
-        Box::new(AutostartService::new(instances.clone(), configuration)),
+        Box::new(
+            AutostartService::new(instances.clone(), configuration)
+                .with_read_only_watch(&connections),
+        ),
     ]);
     services.extend(api_server(
             plan,
