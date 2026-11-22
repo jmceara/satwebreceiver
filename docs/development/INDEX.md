@@ -15,6 +15,7 @@ How to work on the project.
 | [documentation.md](documentation.md) | Writing rules for the documentation and the indexes | When creating or changing documents |
 | [roadmap.md](roadmap.md) | Phases, batches (L001–L185) and versions | When planning or creating tasks |
 | [release.md](release.md) | Version numbering, release requirements, procedure, release notes template | Before tagging a version |
+| remote-boards-ssh.md | SSH key login to the Raspberry Pi test boards: adding a board, restoring key access | Adding a board, or a board asks for a password |
 | traceability.md | Which tasks cover each part of the specification | Before creating a task; to find the tasks of an area |
 
 Related: global rules in ../../AGENTS.md; tasks in

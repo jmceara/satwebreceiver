@@ -67,6 +67,20 @@ Options:
                             Without it, a native build includes the SDR drivers whose
                             library is installed (driver-airspy, driver-rtlsdr); --features "" none
 
+Cargo features (crate app):
+  Always on by default (no native library):
+    driver-simulated   Simulated SDR for tests and demonstration
+    driver-file        IQ file source (SigMF and raw IQ playback)
+    driver-rtltcp      rtl_tcp client: RTL-SDR served over the network
+    driver-spyserver   SpyServer client: Airspy SpyServer receivers over the network
+  Hardware drivers (need the native library, found by pkg-config):
+    driver-rtlsdr      RTL-SDR (librtlsdr, RTL-SDR Blog build; libs: scripts/install-rtlsdr-blog.sh)
+    driver-airspy      Airspy and Airspy Mini (libairspy)
+    driver-soapysdr    Additional devices through SoapySDR
+
+Remote receivers need no feature beyond the defaults: add them in the web interface under
+Configuration > SDR > Remote SDR sources.
+
 Missing required dependencies are listed with the exact install command; each one runs only after
 you answer "yes". Without a terminal nothing is installed and the script fails with the list.
 EOF

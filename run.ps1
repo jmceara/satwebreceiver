@@ -34,7 +34,6 @@ Arguments passed to the application by the run command.
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('run', 'build', 'test', 'check', 'clean', 'version', 'help')]
     [string]$Command = 'run',
     [switch]$Release,
     [ValidateSet('', 'linux-x64', 'linux-arm64')]
@@ -485,9 +484,60 @@ if ($Target -and $Command -ne 'build' -and $Command -ne 'check') {
     Stop-WithError '-Target applies to the build and check commands only'
 }
 
+function Show-Help {
+    @'
+Usage: .\run.ps1 [command] [-Release] [-Target <linux-x64|linux-arm64>] [-Features <list>] [app arguments]
+       .\run.ps1 --help
+
+Commands:
+  run        Build if needed, then start the application (default)
+  build      Build the backend and the frontend
+  test       Run the same checks as CI: format, lint and tests
+  check      Check the dependencies only; installs nothing
+  clean      Remove build output (the local build counter .build/ is kept)
+  version    Print the version of the built application
+  help       Print this help (also --help, -h)
+
+Build options:
+  -Release                  Release profile (required for live reception)
+  -Target <linux-x64|linux-arm64>
+                            Cross-build for Linux through WSL (build and check only)
+  -Features <list>          Cargo features, comma separated, e.g. -Features driver-airspy,driver-rtlsdr
+                            Without it, a native build adds the hardware drivers whose library is
+                            installed (driver-airspy, driver-rtlsdr); -Features '' adds none.
+                            Features given replace the default driver choice, not the crate defaults.
+
+Cargo features (crate app):
+  Always on by default (no native library):
+    driver-simulated   Simulated SDR for tests and demonstration
+    driver-file        IQ file source (SigMF and raw IQ playback)
+    driver-rtltcp      rtl_tcp client: RTL-SDR served over the network
+    driver-spyserver   SpyServer client: Airspy SpyServer receivers over the network
+  Hardware drivers (need the native library; run.ps1 can download the first two):
+    driver-rtlsdr      RTL-SDR (librtlsdr, RTL-SDR Blog build)
+    driver-airspy      Airspy and Airspy Mini (libairspy)
+    driver-soapysdr    Additional devices through SoapySDR
+
+Remote receivers need no feature beyond the defaults: add them in the web interface under
+Configuration > SDR > Remote SDR sources.
+
+Application arguments: everything else is passed to the application by the run command.
+Documentation: docs/development/setup.md
+'@ | Write-Output
+}
+
+if ($Command -in @('--help', '-h', '-?', '/?') -or
+    ($AppArgs.Count -gt 0 -and $AppArgs[0] -in @('--help', '-h', '-?', '/?'))) {
+    Show-Help
+    exit 0
+}
+if ($Command -notin @('run', 'build', 'test', 'check', 'clean', 'version', 'help')) {
+    Stop-WithError "unknown command '$Command' (try .\run.ps1 --help)"
+}
+
 switch ($Command) {
     'help' {
-        Get-Help -Name (Join-Path $Root 'run.ps1') -Detailed
+        Show-Help
     }
     'check' {
         Test-Dependencies
