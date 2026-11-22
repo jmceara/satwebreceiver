@@ -361,6 +361,7 @@ impl Device for StubDevice {
 
     fn status(&self) -> DeviceStatus {
         DeviceStatus {
+            read_only: false,
             connection: if self.closed {
                 ConnectionState::Closed
             } else {
@@ -484,7 +485,7 @@ fn open() -> Box<dyn Device> {
 
 #[test]
 fn the_contract_has_a_version() {
-    assert_eq!(CONTRACT_VERSION, "1.2");
+    assert_eq!(CONTRACT_VERSION, "1.3");
 }
 
 #[test]

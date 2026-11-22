@@ -431,6 +431,7 @@ impl Device for SimulatedDevice {
             last_error = Some(SdrHalError::Disconnected);
         }
         DeviceStatus {
+            read_only: false,
             connection,
             stream: if streaming {
                 StreamState::Streaming

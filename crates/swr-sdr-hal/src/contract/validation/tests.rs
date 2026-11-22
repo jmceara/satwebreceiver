@@ -615,6 +615,7 @@ impl Device for Spy {
     fn status(&self) -> DeviceStatus {
         // Deliberately reports a temperature and a Bias-T state the unit cannot have.
         DeviceStatus {
+            read_only: false,
             connection: ConnectionState::Connected,
             stream: if self.streaming {
                 StreamState::Streaming

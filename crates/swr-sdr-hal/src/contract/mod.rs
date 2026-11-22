@@ -62,7 +62,12 @@ pub use capabilities::{
     SettingKind, StreamFormat, StreamingChanges,
 };
 pub use device::{ConnectFn, Device, DeviceDescriptor, DiscoverFn, DriverEntryPoint, Operation};
-#[cfg(any(feature = "driver-rtltcp", feature = "test-support", test))]
+#[cfg(any(
+    feature = "driver-rtltcp",
+    feature = "driver-spyserver",
+    feature = "test-support",
+    test
+))]
 pub(crate) use remote::bare_host;
 pub use remote::{ConnectRemoteFn, RemoteEndpoint};
 pub use settings::{
@@ -83,4 +88,4 @@ pub use validation::{
 
 /// Version of the device contract (`major.minor`). The major changes with any incompatible change
 /// of a trait or type of this module; the minor with a compatible addition.
-pub const CONTRACT_VERSION: &str = "1.2";
+pub const CONTRACT_VERSION: &str = "1.3";

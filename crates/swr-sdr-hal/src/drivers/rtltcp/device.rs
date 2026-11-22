@@ -574,6 +574,7 @@ impl Device for RtlTcpDevice {
             StreamState::Stopped
         };
         DeviceStatus {
+            read_only: false,
             connection,
             stream,
             applied: self.applied.clone(),

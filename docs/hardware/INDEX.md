@@ -9,6 +9,7 @@ SDR receivers, the particularities of each device and the record of tests with r
 | [airspy.md](airspy.md) | Airspy family over libairspy: library, thread safety, identification, capabilities with sources, sample type, loss, Bias-T, errors, real-hardware record (Airspy R0/R2 and Airspy Mini, with the comparison table) |
 | [rtl-sdr.md](rtl-sdr.md) | RTL2832U receivers (priority: RTL-SDR Blog V3) over the RTL-SDR Blog library: library variant, return values, thread safety, identification, capabilities with sources, sampling input, loss, Bias-T (raw, forced by EEPROM), errors, real-hardware record |
 | [rtl-tcp.md](rtl-tcp.md) | RTL-SDR served by `rtl_tcp` (remote source, ADR-034): protocol read from the osmocom and RTL-SDR Blog sources, command codes, server variants, capabilities from the greeting, identity, loss, errors, bandwidth, real-server record |
+| [spyserver.md](spyserver.md) | Receivers served by Airspy SpyServer (remote source, ADR-034): protocol 2.0.1700 read from public clients, handshake and validation, capabilities from `DEVICE_INFO`, read-only mode and hand-over, identity, loss, errors, bandwidth by decimation, real-server record |
 
 Planned for Phase 4:
 

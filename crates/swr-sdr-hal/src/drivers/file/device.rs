@@ -327,6 +327,7 @@ impl Device for FileDevice {
 
     fn status(&self) -> DeviceStatus {
         DeviceStatus {
+            read_only: false,
             connection: if self.closed {
                 ConnectionState::Closed
             } else {

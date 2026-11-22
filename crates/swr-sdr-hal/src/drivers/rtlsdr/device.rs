@@ -663,6 +663,7 @@ impl<L: RtlLibrary> Device for RtlDevice<L> {
             self.last_error.clone()
         };
         DeviceStatus {
+            read_only: false,
             connection,
             stream,
             applied: self.applied.clone(),

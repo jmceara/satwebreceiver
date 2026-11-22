@@ -317,7 +317,7 @@ or options, is refused by the API with `device.remote_source_in_use` (disconnect
 before a restart is used at the source's next connection. The settings, the Bias-T choice and
 `connectAtStartup` of a source stay in its [`sdr.devices`](#sdr-device-entries) entry. A source whose
 protocol has no driver in the running build is not listed and is logged once at startup (the `rtltcp` and
-`spyserver` drivers are tasks 281 and 282).
+`spyserver` drivers, tasks 281 and 282, are in the default build).
 
 ```json
 { "sdr": {

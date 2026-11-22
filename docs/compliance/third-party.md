@@ -24,6 +24,17 @@ carry the notice in their header.
 
 The React components, tests and the theme function are original to this project, as is `feedback.css`.
 
+## Protocols studied
+
+Network protocols implemented from a reading of other projects' sources, with nothing copied: the
+layout is restated as interface facts in the device document
+([licensing.md](licensing.md#procedure-for-reusing-code)).
+
+| Protocol | Sources read | License of the sources | Document | Task |
+|---|---|---|---|---|
+| rtl_tcp | osmocom `rtl-sdr` and RTL-SDR Blog `rtl-sdr-blog`: `src/rtl_tcp.c`, `src/librtlsdr.c`, `include/rtl-sdr.h` (2026-11-21) | GPL-2.0-or-later | [rtl-tcp.md](../hardware/rtl-tcp.md#protocol) | 281 |
+| SpyServer 2.0.1700 (server closed source) | SDR++ `source_modules/spyserver_source/src/spyserver_protocol.h`, `spyserver_client.cpp` (2026-11-21, 2026-11-22); gr-osmosdr `spyserver` and SDRangel `remotetcpinput` named by ADR-034 | GPL-3.0 (SDR++, SDRangel; gr-osmosdr not re-read) | [spyserver.md](../hardware/spyserver.md#protocol) | 282 |
+
 ## Native libraries (linked, Phase 4)
 
 | Component | Source verified | License | Linking | Distribution obligations |

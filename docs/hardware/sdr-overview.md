@@ -27,7 +27,7 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 | Simulated device (no hardware) | `simulated` | none | — | `driver-simulated` | task 046 | Not applicable |
 | IQ file source: SigMF recordings and raw IQ files (playback, no hardware) | `file` | none | — | `driver-file` | task 065 | Not applicable |
 | Remote RTL-SDR served by rtl_tcp ([ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md), [rtl-tcp.md](rtl-tcp.md)) | `rtltcp` | none (pure Rust, TCP; in the default build) | — | `driver-rtltcp` | task 281 | Not tested: no server version declared ([rtl-tcp.md](rtl-tcp.md#real-hardware-tests)) |
-| Remote receiver served by SpyServer (planned, ADR-034) | `spyserver` | none (pure Rust, TCP) | — | `driver-spyserver` | task 282 | Not tested |
+| Remote RTL-SDR, Airspy One or Airspy HF+ served by SpyServer ([ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md), [spyserver.md](spyserver.md)) | `spyserver` | none (pure Rust, TCP; in the default build) | — | `driver-spyserver` | task 282 | Not tested: no server version declared ([spyserver.md](spyserver.md#real-hardware-tests)) |
 | Remote receiver served by SoapyRemote (planned, ADR-034) | `soapysdr` (`remote` module) | SoapySDR, SoapyRemote | BSL-1.0 | `driver-soapysdr` | task 285 | Not tested |
 | Remote receiver served by SDR++ Server (optional, on hold, ADR-034) | `sdrpp` | none (pure Rust, TCP) | — | `driver-sdrpp` | task 286 | Not tested |
 
@@ -36,7 +36,8 @@ State today: the simulated driver (task 046; in the default build,
 [description](../modules/swr-sdr-hal.md#simulated-driver)), the Airspy driver (tasks 041 and 042: Airspy R0/R2
 and Airspy Mini, feature `driver-airspy`, [airspy.md](airspy.md)) and the RTL-SDR driver (task 040, feature
 `driver-rtlsdr`, [rtl-sdr.md](rtl-sdr.md)) and the rtl_tcp client (task 281, feature `driver-rtltcp`, in the default build,
-[rtl-tcp.md](rtl-tcp.md)) are implemented; the other native drivers are `Unsupported`
+[rtl-tcp.md](rtl-tcp.md)) and the SpyServer client (task 282, feature `driver-spyserver`, in the default build,
+[spyserver.md](spyserver.md)) are implemented; the other native drivers are `Unsupported`
 without their feature and `Not Implemented` with it. Compatibility is declared only after a level 2 test recorded in the
 device document ([../development/testing.md](../development/testing.md#hardware-two-levels)), and only for the platform
 of that run (the RTL-SDR Blog V3: Windows x86_64).
@@ -67,6 +68,7 @@ have, or lack, anything:
 | PlutoSDR | 043 | Not documented yet | Not documented yet | Not documented yet | Not tested |
 | Other (SoapySDR) | 161 | Per unit, from the module | Per unit | Per unit | Not tested |
 | RTL-SDR over rtl_tcp | 281 | Supported only when the source declares `rtltcp.biasTeeFork` (command `0x0e`, [rtl-tcp.md](rtl-tcp.md#protocol)); `Unsupported` otherwise | No (last commanded; the protocol never answers) | Not declared | Not tested |
+| Receiver over SpyServer | 282 | Unsupported: protocol 2.0.1700 has no Bias-T command ([spyserver.md](spyserver.md#capabilities)) | — | — | Not applicable |
 | Simulated | 046 | `Full`: supported; `Minimal`: unsupported | `Full`: yes | None: "Simulated: no power is delivered." | Not applicable |
 
 ## Device documents

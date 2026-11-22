@@ -100,6 +100,10 @@ pub struct DeviceStatus {
     pub bias_tee: Option<BiasTeeState>,
     /// Last error of a device operation, if any since the device was opened.
     pub last_error: Option<SdrHalError>,
+    /// Another client controls the receiver (a `SpyServer` source, ADR-034 decision 5, contract
+    /// 1.3): the stream follows that client's settings, `applied` holds the server's values and
+    /// every setting command is refused with `sdr.read_only`. `false` for every local unit.
+    pub read_only: bool,
 }
 
 /// A temperature reading and when it was taken.

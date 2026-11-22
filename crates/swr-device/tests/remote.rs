@@ -988,3 +988,64 @@ fn a_change_that_reaches_an_owned_source_is_refused() {
     assert_eq!(rig.manager.check_remote_sources(&current, &removed), Ok(()));
     rig.manager.shutdown(WAIT);
 }
+
+/// Advances the clock until the worker publishes settings that satisfy `want`.
+fn wait_settings(rig: &Rig, id: &DeviceId, want: impl Fn(&DeviceSettings) -> bool) {
+    let deadline = Instant::now() + WAIT;
+    while Instant::now() < deadline {
+        rig.clock.advance(Duration::from_secs(1));
+        thread::sleep(Duration::from_millis(5));
+        for event in rig.drain() {
+            if let ConnectionEvent::SettingsChanged { id: i, settings } = event
+                && &i == id
+                && want(&settings)
+            {
+                return;
+            }
+        }
+    }
+    panic!("timed out waiting for the settings of {id}");
+}
+
+#[test]
+fn a_spyserver_controlled_by_another_client_is_followed_then_handed_over() {
+    use swr_sdr_hal::testing::spyserver_server::{SpyServerHost, SpyServerScript};
+    let host = SpyServerHost::start(SpyServerScript {
+        can_control: false,
+        ..SpyServerScript::rtlsdr()
+    })
+    .unwrap();
+    let mut source = RemoteSource::new("spy", DriverId::SpyServer, "127.0.0.1", host.port());
+    source.endpoint.connect_timeout = Duration::from_secs(2);
+    let id = DeviceId::remote(DriverId::SpyServer, "spy");
+    let rig = rig(1, vec![source], MemoryStore::default());
+    rig.manager.connect(&id).unwrap();
+    // The controller retunes: the station follows and publishes, without storing.
+    host.set_sync(false, 20, 145_800_000);
+    wait_settings(&rig, &id, |s| s.frequency == Hertz(145_800_000));
+    assert!(!lock(&rig.store.settings).contains_key(&id));
+    let wanted = DeviceSettings {
+        frequency: Hertz(137_100_000),
+        sample_rate: SamplesPerSecond(1_200_000),
+        bandwidth: None,
+        gain: GainMode::Stages(vec![StageGain {
+            stage: "gain".to_owned(),
+            level: GainLevel::Index(12),
+        }]),
+        agc: AgcSetting::Off,
+        bias_tee: false,
+        format: SampleFormat::Cs16,
+        device_settings: Vec::new(),
+    };
+    assert_eq!(
+        rig.manager.configure(&id, &wanted),
+        Err(ConnectionError::Driver(SdrHalError::ReadOnly))
+    );
+    // The controller leaves: the station takes control and re-applies its settings.
+    host.set_sync(true, 20, 145_800_000);
+    wait_settings(&rig, &id, |s| {
+        s.frequency == Hertz(137_100_000) && s.sample_rate == SamplesPerSecond(1_200_000)
+    });
+    assert!(host.wait_until(WAIT, |h| h.commands().contains(&(101, 137_100_000))));
+    rig.manager.shutdown(WAIT);
+}

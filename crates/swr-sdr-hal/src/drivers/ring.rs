@@ -80,11 +80,13 @@ impl<T: Sample> Ring<T> {
     /// Producer: fills one block in place and queues it. `fill` writes samples at the start of the
     /// block's whole buffer and returns their count (at most the buffer length); it is not called
     /// when no block is free. `false` when no block is free or `fill` wrote nothing. Used by the
-    /// network transport, which decodes bytes straight into the block (task 279).
+    /// network transport, which decodes bytes straight into the block (task 279). The block is a
+    /// discontinuity when discontinuity is set or samples were lost before it.
     #[cfg_attr(not(any(feature = "test-support", test)), allow(dead_code))]
     pub(crate) fn push_with(
         &self,
         lost_before: u64,
+        discontinuity: bool,
         received_at: Instant,
         fill: impl FnOnce(&mut [T]) -> usize,
     ) -> bool {
@@ -98,7 +100,7 @@ impl<T: Sample> Ring<T> {
                 return false;
             }
             let metadata = writer.metadata_mut();
-            metadata.discontinuity = lost_before > 0;
+            metadata.discontinuity = discontinuity || lost_before > 0;
             metadata.monotonic_time = Some(received_at);
         }
         self.queue(block.freeze(), lost_before);
@@ -176,14 +178,14 @@ mod tests {
     fn a_block_filled_in_place_is_queued_with_its_length() {
         let ring = Ring::<Cu8>::new(1, 4).unwrap();
         let now = Instant::now();
-        assert!(!ring.push_with(0, now, |_| 0), "nothing written");
-        assert!(ring.push_with(3, now, |buffer| {
+        assert!(!ring.push_with(0, false, now, |_| 0), "nothing written");
+        assert!(ring.push_with(3, false, now, |buffer| {
             assert_eq!(buffer.len(), 4);
             buffer[0] = Cu8 { i: 7, q: 8 };
             1
         }));
         assert!(
-            !ring.push_with(0, now, |_| unreachable!("no free block")),
+            !ring.push_with(0, true, now, |_| unreachable!("no free block")),
             "a full ring does not call the filler"
         );
         let queued = ring.pop().unwrap();

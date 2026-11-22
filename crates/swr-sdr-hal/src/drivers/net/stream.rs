@@ -107,6 +107,8 @@ struct NetStream<T: Sample> {
     state: AtomicU8,
     /// Samples lost since the last queued block (producer only).
     pending_loss: AtomicU64,
+    /// The next queued block starts a discontinuity without a known loss (producer only).
+    pending_break: AtomicBool,
     /// Thread of the reader, woken by the producer.
     reader_thread: OnceLock<Thread>,
 }
@@ -194,6 +196,7 @@ impl<T: WireSample> StreamSlot<T> {
             ring,
             state: AtomicU8::new(RUNNING),
             pending_loss: AtomicU64::new(0),
+            pending_break: AtomicBool::new(false),
             reader_thread: OnceLock::new(),
         });
         let previous = self.lock().replace(Arc::clone(&stream));
@@ -281,17 +284,9 @@ impl<T: WireSample> SampleSink<T> {
     /// Decodes `bytes` (continuing a split sample) into blocks of the running stream; with no
     /// stream they are discarded. Never blocks and never allocates.
     pub fn push_bytes(&mut self, mut bytes: &[u8], received_at: Instant) {
-        let generation = self.slot.generation.load(Ordering::Acquire);
-        if generation != self.seen {
-            self.current.clone_from(&self.slot.lock());
-            self.seen = generation;
-        }
-        let stream = match &self.current {
-            Some(stream) if stream.is_running() => Arc::clone(stream),
-            _ => {
-                self.skip(bytes);
-                return;
-            }
+        let Some(stream) = self.running() else {
+            self.skip(bytes);
+            return;
         };
         let mut queued = false;
         loop {
@@ -300,11 +295,15 @@ impl<T: WireSample> SampleSink<T> {
                 break;
             }
             let lost_before = stream.pending_loss.load(Ordering::Relaxed);
-            let pushed = stream.ring.push_with(lost_before, received_at, |out| {
-                self.decode_into(&mut bytes, out)
-            });
+            let discontinuity = stream.pending_break.load(Ordering::Relaxed);
+            let pushed = stream
+                .ring
+                .push_with(lost_before, discontinuity, received_at, |out| {
+                    self.decode_into(&mut bytes, out)
+                });
             if pushed {
                 stream.pending_loss.store(0, Ordering::Relaxed);
+                stream.pending_break.store(false, Ordering::Relaxed);
                 queued = true;
             } else {
                 // No free block: every whole sample left is lost.
@@ -350,6 +349,37 @@ impl<T: WireSample> SampleSink<T> {
         }
         *bytes = &bytes[whole * T::BYTES..];
         written + whole
+    }
+
+    /// The running stream, if any; the slot's lock is taken only after a start or a stop.
+    fn running(&mut self) -> Option<Arc<NetStream<T>>> {
+        let generation = self.slot.generation.load(Ordering::Acquire);
+        if generation != self.seen {
+            self.current.clone_from(&self.slot.lock());
+            self.seen = generation;
+        }
+        self.current
+            .as_ref()
+            .filter(|stream| stream.is_running())
+            .map(Arc::clone)
+    }
+
+    /// `samples` were lost before the next bytes, upstream of the station (a gap the protocol
+    /// detected): the next block of the running stream carries the discontinuity and the count.
+    /// Nothing without a running stream. Never blocks and never allocates.
+    pub fn note_loss(&mut self, samples: u64) {
+        if let Some(stream) = self.running() {
+            stream.pending_loss.fetch_add(samples, Ordering::Relaxed);
+            stream.pending_break.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// The next bytes do not continue the previous ones (the server changed its frequency or
+    /// rate): the next block of the running stream is a discontinuity, with no loss counted.
+    pub fn note_discontinuity(&mut self) {
+        if let Some(stream) = self.running() {
+            stream.pending_break.store(true, Ordering::Relaxed);
+        }
     }
 
     /// Discards `bytes`, keeping the sample alignment.
@@ -408,6 +438,7 @@ pub struct NetReader<T: Sample> {
 impl<T: WireSample> NetReader<T> {
     fn fill(&mut self, out: &mut [T]) -> Option<ReadInfo> {
         let mut lost = 0;
+        let mut discontinuity = false;
         let mut received_at = None;
         if self
             .current
@@ -416,6 +447,7 @@ impl<T: WireSample> NetReader<T> {
         {
             let queued = self.stream.ring.pop()?;
             lost = queued.lost_before;
+            discontinuity = queued.block.metadata().discontinuity;
             received_at = queued.block.metadata().monotonic_time;
             self.current = Some(Current {
                 block: queued.block,
@@ -435,7 +467,7 @@ impl<T: WireSample> NetReader<T> {
         let info = ReadInfo {
             samples: count,
             sequence: self.sequence,
-            discontinuity: lost > 0,
+            discontinuity: discontinuity || lost > 0,
             samples_lost: (lost > 0).then_some(lost),
             received_at,
         };

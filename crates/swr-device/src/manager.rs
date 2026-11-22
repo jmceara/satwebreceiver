@@ -1751,6 +1751,18 @@ impl Worker {
         }
     }
 
+    /// A remote server whose settings changed outside the station's commands (a `SpyServer`
+    /// controlled by another client, or the hand-over of its control, ADR-034 decision 5):
+    /// records and publishes the settings its driver reports, without storing them as the
+    /// operator's.
+    fn follow_remote_settings(&mut self, status: &DeviceStatus) {
+        if !self.remote || status.applied.is_none() || status.applied == self.applied {
+            return;
+        }
+        self.applied.clone_from(&status.applied);
+        self.settings_changed(false);
+    }
+
     /// Publishes the settings applied and, when `persist`, stores them.
     fn settings_changed(&self, persist: bool) {
         let Some(applied) = &self.applied else {
@@ -1907,6 +1919,9 @@ impl Worker {
                 ));
             }
             let status = if self.device.is_some() { status } else { None };
+            if let Some(status) = &status {
+                self.follow_remote_settings(status);
+            }
             self.refresh_bias();
             self.publish_snapshot(now, status);
         }

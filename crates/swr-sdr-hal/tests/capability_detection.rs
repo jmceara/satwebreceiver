@@ -345,6 +345,7 @@ impl Device for Malformed {
     }
     fn status(&self) -> DeviceStatus {
         DeviceStatus {
+            read_only: false,
             connection: ConnectionState::Connected,
             stream: StreamState::Stopped,
             applied: None,

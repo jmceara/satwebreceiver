@@ -13,12 +13,14 @@
 //! ([`NetLoss::Closed`]), a failed read ([`NetLoss::Reset`]), no byte for the inactivity timeout
 //! ([`NetLoss::Silent`]), a fault of the sink, or [`Connection::close`]. On its way out it shuts the
 //! socket down and tells the sink, so the device's reader returns `Disconnected` and the server
-//! sees the closure; it never panics the caller and leaves nothing running.
+//! sees the closure; it never panics the caller and leaves nothing running. After each poll, when
+//! no command is being written (it tries the write lock, never waits on it), it asks the sink for
+//! a due keep-alive ([`StreamSink::keepalive`]) and writes it.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -60,6 +62,17 @@ pub trait StreamSink: Send + 'static {
 
     /// The connection ended: by a loss, or `None` when the station closed it. Called once, last.
     fn on_end(&mut self, loss: Option<NetLoss>);
+
+    /// A message to write to the server now, if one is due: a keep-alive of a protocol whose
+    /// server is silent while idle (`SpyServer` `PING`), or commands the protocol decides on the
+    /// reader thread (the `SpyServer` hand-over of control, task 282). Called by the reader thread
+    /// after each poll, at most every 20 ms, and only while no command is being written (it tries
+    /// the write lock, never waits on it), so what it returns is written at once, within the
+    /// write timeout; a failed write ends the connection with [`NetLoss::WriteFailed`]. The
+    /// default writes nothing.
+    fn keepalive(&mut self, _now: Instant) -> Option<&[u8]> {
+        None
+    }
 }
 
 /// Maps a failed connection attempt.
@@ -193,6 +206,7 @@ impl Link {
             stop: AtomicBool::new(false),
             loss: AtomicU8::new(0),
             inactivity_ms: AtomicU64::new(millis(self.inactivity_timeout)),
+            write: Mutex::new(()),
         });
         let read_side = self.stream.try_clone().map_err(|_| {
             let _ = self.stream.shutdown(Shutdown::Both);
@@ -236,6 +250,9 @@ struct Shared {
     /// The first loss (`NetLoss` as `u8`), 0 while none.
     loss: AtomicU8,
     inactivity_ms: AtomicU64,
+    /// Serialises the commands of the connection and the keep-alives of the reader thread, which
+    /// only tries it.
+    write: Mutex<()>,
 }
 
 impl Shared {
@@ -306,6 +323,12 @@ fn run<S: StreamSink>(mut socket: TcpStream, shared: &Shared, mut sink: S, chunk
             }
             break Some(loss);
         }
+        if let Ok(_writing) = shared.write.try_lock()
+            && let Some(message) = sink.keepalive(now)
+            && (&socket).write_all(message).is_err()
+        {
+            break Some(NetLoss::WriteFailed);
+        }
     };
     let _ = chunks;
     let loss = match loss {
@@ -354,7 +377,15 @@ impl Connection {
                 reason: "the connection is closed",
             });
         }
-        if self.stream.write_all(bytes).is_err() {
+        let written = {
+            let _writing = self
+                .shared
+                .write
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            self.stream.write_all(bytes)
+        };
+        if written.is_err() {
             let loss = self.shared.record(NetLoss::WriteFailed);
             let _ = self.stream.shutdown(Shutdown::Both);
             return Err(loss.error());
@@ -435,6 +466,7 @@ mod tests {
             stop: AtomicBool::new(false),
             loss: AtomicU8::new(0),
             inactivity_ms: AtomicU64::new(1),
+            write: Mutex::new(()),
         };
         assert_eq!(shared.loss(), None);
         assert_eq!(shared.record(NetLoss::WriteFailed), NetLoss::WriteFailed);

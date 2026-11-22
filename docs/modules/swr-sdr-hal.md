@@ -32,8 +32,9 @@ through; task 041 added the [Airspy driver](#airspy-driver); task 065 added the
 [IQ file source](#iq-file-source); task 040 added the [RTL-SDR driver](#rtl-sdr-driver); task 279 added
 contract 1.2 (remote sources) and the [network transport](#network-transport) of the rtl_tcp and
 SpyServer drivers (tasks 281, 282), with its test server; task 281 added the
-[rtl_tcp driver](#rtl_tcp-driver), the first remote driver, and the remote run of the contract suite. The
-simulated, Airspy, RTL-SDR, file and rtl_tcp drivers are `Available` in a build with their feature; the other
+[rtl_tcp driver](#rtl_tcp-driver), the first remote driver, and the remote run of the contract suite; task
+282 added contract 1.3 (`DeviceStatus::read_only`) and the [SpyServer driver](#spyserver-driver). The
+simulated, Airspy, RTL-SDR, file, rtl_tcp and SpyServer drivers are `Available` in a build with their feature; the other
 native drivers (tasks 043, 161) are `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
 feature.
 
@@ -55,8 +56,9 @@ feature.
 | `drivers/airspy/` | private | [Airspy driver](#airspy-driver): `mod.rs` (Discovery, Connect, open units, error mapping, entry point), `library.rs` (seam), `ffi.rs` (feature only), `mock.rs` and `tests.rs` (tests only), `model.rs`, `capabilities.rs`, `device.rs`, `stream.rs` | 041 |
 | `drivers/rtlsdr/` | private | [RTL-SDR driver](#rtl-sdr-driver): the same files as the Airspy driver | 040 |
 | `drivers/rtltcp/` | private | [rtl_tcp driver](#rtl_tcp-driver): `mod.rs` (remote Connect, open-source guard, descriptor, entry point), `protocol.rs` (greeting, commands, tuner codes), `capabilities.rs`, `device.rs`, `tests.rs` (tests only). Feature only | 281 |
+| `drivers/spyserver/` | private | [SpyServer driver](#spyserver-driver): `mod.rs` (remote Connect and handshake, open-source guard, descriptor, entry point), `protocol.rs` (commands, header, `DEVICE_INFO`, `CLIENT_SYNC`), `capabilities.rs`, `sink.rs` (reader-thread side: framing, gaps, hand-over, `PING`), `device.rs`, `tests.rs` (tests only). Feature only | 282 |
 | `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy and RTL-SDR drivers and the network transport (`push_with` fills a block in place, 279) | 041, moved here by 040 |
-| `drivers/net/` | private; re-exported as `testing::net` (feature `test-support`) | [Network transport](#network-transport): `mod.rs` (`Endpoint`, `NetLoss`), `resolve.rs` (`Resolver`), `link.rs` (`connect`, `Link`, `Connection`, `StreamSink`, reader thread), `stream.rs` (`StreamSlot`, `SampleSink`, `NetReader`, `WireSample`). Compiled with the protocol drivers' features (`driver-rtltcp`, task 281; task 282) and for tests | 279 |
+| `drivers/net/` | private; re-exported as `testing::net` (feature `test-support`) | [Network transport](#network-transport): `mod.rs` (`Endpoint`, `NetLoss`), `resolve.rs` (`Resolver`), `link.rs` (`connect`, `Link`, `Connection`, `StreamSink`, reader thread), `stream.rs` (`StreamSlot`, `SampleSink`, `NetReader`, `WireSample`). Compiled with the protocol drivers' features (`driver-rtltcp`, task 281; `driver-spyserver`, task 282) and for tests | 279 |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
 | `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039); `net_server.rs`, the [scriptable TCP test server](#test-server) (279); `net`, the transport for the integration tests (279) | 046, 039, 279 |
 
@@ -79,6 +81,7 @@ workspace root.
 | `driver-simulated` | `simulated` | Simulated device (no hardware) | none |
 | `driver-file` | `file` | SigMF recordings and raw IQ files (playback) | none |
 | `driver-rtltcp` | `rtltcp` | RTL-SDR served by `rtl_tcp` (configured remote sources) | none |
+| `driver-spyserver` | `spyserver` | RTL-SDR, Airspy One and Airspy HF+ served by Airspy SpyServer (configured remote sources) | none |
 
 Rules:
 
@@ -122,7 +125,7 @@ State of a driver (`DriverEntry::state`), which says nothing about connected dev
 
 Each driver module gives the registry exactly one item, `ENTRY_POINT: Option<DriverEntryPoint>`
 (Discovery and Connect of its devices), built with `DriverEntryPoint::new(discover, connect)` in
-`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today the simulated driver, the file source, the rtl_tcp driver (a remote entry point, `new_remote`) and, with their features, the Airspy and RTL-SDR drivers provide one.
+`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today the simulated driver, the file source, the rtl_tcp and SpyServer drivers (remote entry points, `new_remote`) and, with their features, the Airspy and RTL-SDR drivers provide one.
 
 ## FFI isolation rules
 
@@ -207,7 +210,10 @@ Decided once for every driver: **hand-written minimal declarations**.
 
 ## Device contract
 
-Task 036. **Contract version 1.2** (`contract::CONTRACT_VERSION`), `src/contract/`. Version 1.2
+Task 036. **Contract version 1.3** (`contract::CONTRACT_VERSION`), `src/contract/`. Version 1.3 (task
+282, ADR-034 decision 5): `DeviceStatus::read_only`, `true` while another client controls a remote
+receiver (every setting command then refused with `sdr.read_only`), `false` for every local unit; a
+crate that builds a `DeviceStatus` (test doubles) sets it. Version 1.2
 (task 279, compatible addition, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)
 decision 2): `contract/remote.rs` with `RemoteEndpoint` and `RemoteEndpoint::descriptor()` (built
 without I/O: manufacturer and model empty until connected, no serial, path `<host>:<port>` with an IPv6
@@ -267,7 +273,7 @@ promise that the change neither stops nor corrupts the stream.
 | `Capabilities` | `revision` (starts at 1, incremented when capabilities change after a setting), frequencies, sample rates, bandwidths (`None`: not settable), `GainModel` (named stages with a `GainScale` in decibels or as an index 0..max, overall range, presets), AGC modes (empty: no AGC), `BiasTeeSupport` (`Unsupported`, or `Supported` with readback, voltage, maximum current and limitations), temperature sensor, `StreamFormat`s (format and resolution bits; the first is preferred), `StreamingChanges`, `SettingDescriptor`s |
 | `SettingDescriptor` | Device-specific setting: key, label, `SettingKind` (`Bool`, `Integer { min, max, step }`, `Float { min, max }`, `Choice(list)`), default; `accepts(value)`. Everything particular to a model goes here, never into the contract |
 | `TemperatureSampler` | Rate limit of a temperature sensor in `GetDeviceStatus`: read at most once per `TEMPERATURE_INTERVAL` (2 s), the reading keeps its time; a failed read gives `None` |
-| `DeviceStatus` | `ConnectionState` (`Connected`, `Closed`, `Lost`), `StreamState`, applied settings (`None` before the first `configure`), capabilities revision, sample loss counters (`LossCounter`: origin `ReportedByLibrary`, `DetectedByDriver` or `NotObservable`, events and samples when known), temperature reading when available, Bias-T state with origin (`ReadBack`, `LastCommanded`; `None` without Bias-T), last error |
+| `DeviceStatus` | `ConnectionState` (`Connected`, `Closed`, `Lost`), `StreamState`, applied settings (`None` before the first `configure`), capabilities revision, sample loss counters (`LossCounter`: origin `ReportedByLibrary`, `DetectedByDriver` or `NotObservable`, events and samples when known), temperature reading when available, Bias-T state with origin (`ReadBack`, `LastCommanded`; `None` without Bias-T), last error, `read_only` (1.3) |
 | `SampleBuffer` | `Cu8`, `Cs16` or `Cf32` mutable slice; `From` each slice type. A buffer of another format than the stream is `StreamError::FormatMismatch` |
 | `StreamError` | `Timeout` (retry), `FormatMismatch`, `EmptyBuffer` (caller errors, nothing read), `Stopped`, `Disconnected`, `Fault` (the reader is finished). `Copy`, allocation-free; converts into `SdrHalError` outside the acquisition context |
 
@@ -626,6 +632,54 @@ command codes, server variants, capability facts, errors and real-server record:
 - **Stream.** The slot's reader; two loss counters, the server side `NotObservable` and the station's ring
   `DetectedByDriver`.
 
+## SpyServer driver
+
+Task 282. `src/drivers/spyserver/`, feature `driver-spyserver` (default set), pure Rust over the
+[network transport](#network-transport). Protocol 2.0.1700 as read from public clients, sources,
+capabilities, limits, bandwidth by decimation and real-server record:
+[../hardware/spyserver.md](../hardware/spyserver.md).
+
+- **Entry point and handshake.** `DriverEntryPoint::new_remote(connect_remote)`. Connect takes the source
+  in a process-wide set of open source identifiers (`sdr.device_busy` at once when already open), connects,
+  sends `HELLO` (version 2.0.1700, client name `SatWebReceiver`) and reads at most 16 messages until it
+  has `DEVICE_INFO` and `CLIENT_SYNC`, within the connect timeout; bodies are read through fixed buffers
+  (the server's size never drives an allocation). Silence, closure or a receiver type 0 is
+  `sdr.device_busy` (retried); a major version other than 2 (at most 15) on a known message type
+  `sdr.protocol_version`; another protocol on the port or a malformed field `sdr.protocol_error`; a
+  forced `int24` format `sdr.unsupported`. Then it sends `STREAMING_MODE` IQ only, `IQ_FORMAT` and
+  `IQ_DECIMATION` (the smallest the server allows) and starts the reader thread.
+- **Format.** `cs16` by default, `cu8` with the source option `spyserver.format` = `cu8`; a format the
+  server forces wins (`float` read as `cf32`). One format per connection: the device is `SpyDevice<T>`
+  for `Cu8`, `Cs16` or `Cf32`.
+- **Capabilities.** `capabilities.rs`: frequency range of `DEVICE_INFO`; sample rates the maximum rate
+  divided by 2 per stage from the minimum IQ decimation to the stage count (the pipeline picks the
+  least that suits it, the driver maps it to its decimation); one gain stage `gain` with indices
+  `0..=MaximumGainIndex` (none when the index is 0); no bandwidth, AGC or Bias-T (`Unsupported`: the
+  protocol carries none); resolution the lesser of the server's and the format's bits; frequency and
+  gain changeable while streaming, the rate not.
+- **Control.** In control, `Configure` sends `IQ_DECIMATION`, `IQ_FREQUENCY` and `GAIN`, each setter its
+  one setting; applied values are the last commanded. When `CLIENT_SYNC` says control is not allowed the
+  device is **read-only** (ADR-034 decision 5): `status().read_only` is `true`, the applied settings are
+  the server's (IQ centre and gain of the latest `CLIENT_SYNC`, the rate of this client's decimation),
+  every setting command is refused with `sdr.read_only` after validation (a feature the protocol lacks
+  stays `sdr.unsupported`), and the stream can start and follows the controller. A valid `Configure`
+  refused in read-only mode is remembered; when a later `CLIENT_SYNC` allows control the reader thread
+  writes its decimation, frequency and gain (through the transport's keep-alive slot), marks the next
+  block a discontinuity, and the device leaves read-only with those settings applied (without
+  remembered settings it reports the server's). `swr-device` publishes the change
+  ([swr-device.md](swr-device.md)).
+- **Reader side.** `sink.rs`, on the reader thread, with no allocation, lock wait or log: frames headers
+  and bodies (body bounded to 1 MiB; IQ bodies only of the connection's message type and whole samples,
+  otherwise `sdr.protocol_error`), hands IQ bodies to the `SampleSink`, counts a sequence-number gap as
+  the lost messages times the samples of the last IQ message (`DetectedByDriver`,
+  `SampleSink::note_loss`), marks a change of IQ centre a discontinuity (`note_discontinuity`), skips
+  other messages, and hands `CLIENT_SYNC` to the device through a sequence-counted set of atomics.
+  `PING` every 2 s; while the stream is off the silence limit is the inactivity timeout plus that
+  interval; `STREAMING_ENABLED` is sent at each start and stop of the stream.
+- **Identity.** Descriptor: manufacturer `SpyServer`, model the receiver type (`RTL-SDR`, `Airspy One`,
+  `Airspy HF+`), serial the `DEVICE_INFO` serial in hexadecimal, path `<host>:<port>`.
+- **Loss counters.** The server's sequence gaps, then the station's ring, both `DetectedByDriver`.
+
 ## Network transport
 
 Task 279, `src/drivers/net/`, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)
@@ -639,9 +693,9 @@ its protocol over it. `std::net` only, no `unsafe`, no new crate.
 | `connect` | Resolution and `TcpStream::connect_timeout` over every resolved address (IPv4, IPv6, `localhost` resolving to both) within the connect timeout overall; `TCP_NODELAY`, write timeout. `ConnectionRefused` when an address refused, otherwise the last failure: `ConnectionTimeout` (also when the time ran out) or `HostUnreachable` |
 | `Link` | The handshake before the stream: `read_exact(buffer, timeout)` (`NetLoss::Silent` on timeout, `Closed`, `Reset`) and `send` |
 | `Link::start(sink, chunk_bytes)` | Starts the reader thread `swr-net-<n>` and returns the `Connection` |
-| Reader thread | Reads into one byte buffer allocated at its start (at least 512 bytes), polling every 20 ms; hands a chunk to the protocol's `StreamSink` when the buffer is full or its oldest byte waited 20 ms. Ends on end of stream (`NetLoss::Closed`), a failed read (`Reset`), no byte for the inactivity timeout (`Silent`; `Connection::set_inactivity_timeout` changes it while connected), a sink fault (`Protocol`, `ProtocolVersion`) or `Connection::close`. On its way out it shuts the socket down (the server sees the closure) and calls `StreamSink::on_end` once. No allocation, lock or log per chunk |
+| Reader thread | Reads into one byte buffer allocated at its start (at least 512 bytes), polling every 20 ms; after each poll, when no command is being written (it tries the write lock), it writes what `StreamSink::keepalive` returns (a keep-alive or a protocol's own commands, task 282); hands a chunk to the protocol's `StreamSink` when the buffer is full or its oldest byte waited 20 ms. Ends on end of stream (`NetLoss::Closed`), a failed read (`Reset`), no byte for the inactivity timeout (`Silent`; `Connection::set_inactivity_timeout` changes it while connected), a sink fault (`Protocol`, `ProtocolVersion`) or `Connection::close`. On its way out it shuts the socket down (the server sees the closure) and calls `StreamSink::on_end` once. No allocation, lock or log per chunk |
 | `Connection` | `send` writes one command within the write timeout; a failed write records `NetLoss::WriteFailed`, shuts the socket down (the reader ends) and returns `sdr.device_disconnected`, never a panic; after a loss `send` returns the loss's error. `loss()`, `is_reading()`, `reader_name()`. `close()` (also on drop) stops and joins the reader within one poll |
-| `StreamSlot<T>`, `SampleSink<T>`, `NetReader<T>` | The sample path for `T` = `Cu8`, `Cs16` or `Cf32` (`WireSample`: little-endian on the wire). Each `start()` allocates the bounded ring (`drivers/ring.rs`) of a new stream and returns its `NetReader` (the device's `StreamReader`); `stop()` ends it (`Stopped`). The sink, on the reader thread, decodes bytes straight into pool blocks (`Ring::push_with`), keeps a sample split across reads, and discards bytes while no stream runs, keeping the alignment; it notices a start or stop by an atomic generation and only then takes the slot's lock. A full ring drops the whole samples left and counts them (`loss_counter()`, `DetectedByDriver`); the next block carries the discontinuity and the count. When the connection ends the reader returns the queued blocks, then `Disconnected`; a later `start()` returns the loss's error. A framing protocol calls `SampleSink::push_bytes` with each payload from its own sink |
+| `StreamSlot<T>`, `SampleSink<T>`, `NetReader<T>` | The sample path for `T` = `Cu8`, `Cs16` or `Cf32` (`WireSample`: little-endian on the wire). Each `start()` allocates the bounded ring (`drivers/ring.rs`) of a new stream and returns its `NetReader` (the device's `StreamReader`); `stop()` ends it (`Stopped`). The sink, on the reader thread, decodes bytes straight into pool blocks (`Ring::push_with`), keeps a sample split across reads, and discards bytes while no stream runs, keeping the alignment; a framing protocol marks the next block with a loss it detected upstream (`note_loss`) or a discontinuity without loss (`note_discontinuity`, task 282); it notices a start or stop by an atomic generation and only then takes the slot's lock. A full ring drops the whole samples left and counts them (`loss_counter()`, `DetectedByDriver`); the next block carries the discontinuity and the count. When the connection ends the reader returns the queued blocks, then `Disconnected`; a later `start()` returns the loss's error. A framing protocol calls `SampleSink::push_bytes` with each payload from its own sink |
 
 `NetLoss::error()` maps a loss to its code: closure, reset and failed write to `sdr.device_disconnected`,
 silence to `sdr.stream_silent`, protocol faults to `sdr.protocol_error` and `sdr.protocol_version`. The
@@ -657,6 +711,13 @@ server). Every byte received is recorded (`received()`). A test can `stall()` an
 without closing), `set_streaming`, `send` bytes between two stream writes, `close_client()`, `stop()` (the
 port then refuses) and `restart()` on the same port (a host switched off and on). `wait_until(limit,
 condition)` waits for a condition; `stop` (also on drop) joins every thread of the server (`swr-test-net`).
+
+`testing::spyserver_server::SpyServerHost` (task 282): a loopback stand-in for a SpyServer host with its
+own encoding of protocol 2.0.1700 and a `SpyServerScript` (`rtlsdr()`, `airspy()`: the 12 `DEVICE_INFO`
+words, protocol identifier, control allowed, initial gain and centre, samples per message, `refuse`). It
+answers `HELLO` with `DEVICE_INFO` and `CLIENT_SYNC`, follows `SET_SETTING`, answers `PING` with `PONG` and
+streams numbered IQ messages at the decimated rate. A test plays the controlling client (`set_sync`),
+drops messages (`skip_messages`) and reads the commands, `HELLO` bodies, pings and IQ messages counted.
 
 ## Contract suite
 
@@ -868,10 +929,21 @@ the broken-stub test still runs):
   `tests/contract_rtltcp.rs`: the contract suite (remote run) against the test server speaking rtl_tcp
   for an R820T (with and without a declared Bias-T), an E4000, a tuner without a known table and a
   server without a tuner. Level 2: `tests/hw_rtltcp.rs`;
+- SpyServer driver (task 282), unit tests (`drivers/spyserver/`): `HELLO`, `SET_SETTING` and `PING` bytes;
+  the header (oversized, major version, another protocol); `DEVICE_INFO` and `CLIENT_SYNC` parsing and every
+  range check; capabilities for an RTL-SDR and an Airspy; the reader side with messages split anywhere,
+  a sequence gap counted, malformed and unexpected messages ending the connection with their loss, a
+  large unknown message skipped, the hand-over writing the wanted settings once and the `PING` when due;
+  against the stand-in: `HELLO` and the stream selection, Configure and the setters, `cs16` and `cu8`
+  streams, read-only mode following the controller then taking control, gaps counted in the status,
+  `PING` keeping an idle connection, refusal, no receiver, version 3 and an rtl_tcp server, a source open
+  twice. `tests/contract_spyserver.rs`: the contract suite (remote run) for an RTL-SDR in `cs16` and `cu8`
+  and an Airspy. Level 2: `tests/hw_spyserver.rs` (contract, throughput per decimation, second client);
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the
-  registry, every thread of the network transport and of the rtl_tcp driver named.
+  registry, every thread of the network transport and of the rtl_tcp and SpyServer drivers named.
 
 Timing checks use generous tolerances and the unpaced mode wherever possible, for slow ARM64
 runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (tasks 041 and 042, both models),
-`tests/hw_rtlsdr.rs` (task 040), `tests/hw_rtltcp.rs` (task 281, a real `rtl_tcp` server).
+`tests/hw_rtlsdr.rs` (task 040), `tests/hw_rtltcp.rs` (task 281, a real `rtl_tcp` server),
+`tests/hw_spyserver.rs` (task 282, a real SpyServer).

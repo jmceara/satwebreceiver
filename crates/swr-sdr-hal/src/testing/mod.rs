@@ -28,6 +28,7 @@
 mod contract_suite;
 mod negative_cases;
 pub mod net_server;
+pub mod spyserver_server;
 
 /// The network transport of the remote sources (`drivers/net/`, task 279), exposed to the
 /// crate's integration tests: the protocol drivers are tested over it against

@@ -194,7 +194,7 @@ fn driver_features_match_the_registry() {
     assert_eq!(declared, expected);
 }
 
-/// The network transport (task 279) and the network drivers (task 281): `std::net` only, and
+/// The network transport (task 279) and the network drivers (tasks 281, 282): `std::net` only, and
 /// every thread they start is named (`swr-net-<n>`, `swr-resolve`), so none is started with the
 /// bare `thread::spawn`.
 #[test]
@@ -205,6 +205,9 @@ fn the_network_transport_names_its_threads() {
     let transport = files.len();
     rust_files(&Path::new(ROOT).join("src/drivers/rtltcp"), &mut files);
     assert!(files.len() >= transport + 4, "rtl_tcp driver not found");
+    let rtltcp = files.len();
+    rust_files(&Path::new(ROOT).join("src/drivers/spyserver"), &mut files);
+    assert!(files.len() >= rtltcp + 5, "SpyServer driver not found");
     for path in files {
         let text = fs::read_to_string(&path)
             .unwrap_or_else(|e| unreachable!("cannot read {}: {e}", path.display()));

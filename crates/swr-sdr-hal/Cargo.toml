@@ -12,9 +12,10 @@ publish.workspace = true
 # One feature per driver (docs/modules/swr-sdr-hal.md#build-features). Features are additive; a
 # build with none of them is valid and reports every driver as `Unsupported`. The binary crate
 # forwards each one under the same name. The simulated driver (task 046), the IQ file source
-# (task 065) and the rtl_tcp client (task 281) are in the default set: none needs a native library.
+# (task 065), the rtl_tcp client (task 281) and the SpyServer client (task 282) are in the default
+# set: none needs a native library.
 [features]
-default = ["driver-simulated", "driver-file", "driver-rtltcp"]
+default = ["driver-simulated", "driver-file", "driver-rtltcp", "driver-spyserver"]
 # RTL-SDR (librtlsdr).
 driver-rtlsdr = []
 # Airspy and Airspy Mini (libairspy, one library for both models).
@@ -29,6 +30,8 @@ driver-simulated = []
 driver-file = []
 # rtl_tcp client: RTL-SDR dongles served over the network (task 281, ADR-034; no native library).
 driver-rtltcp = []
+# SpyServer client: receivers served by Airspy SpyServer (task 282, ADR-034; no native library).
+driver-spyserver = []
 # The contract suite (`testing` module), for tests only; never forwarded by the binary crate.
 test-support = []
 
