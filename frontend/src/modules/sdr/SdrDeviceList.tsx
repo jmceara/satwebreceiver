@@ -85,6 +85,14 @@ interface SdrDeviceListProps {
   readonly lastScan: string | null;
   /** The actions of one card, for example Configure. */
   readonly actions?: ((device: SdrDevice) => ReactNode) | undefined;
+  /** What is shown under the actions of one card, for example the result of a test. */
+  readonly below?: ((device: SdrDevice) => ReactNode) | undefined;
+  /** The heading of the list; *Detected devices* by default. */
+  readonly title?: string | undefined;
+  /** More cards after the devices, for entries whose device is not listed (`<li className="sdr-card">`). */
+  readonly extraCards?: ReactNode;
+  /** Whether there is at least one extra card: the list is then not empty. */
+  readonly hasExtra?: boolean | undefined;
 }
 
 /**
@@ -92,13 +100,13 @@ interface SdrDeviceListProps {
  * progress indicator while it runs) and its result or refusal. Written for reuse: the SDR Manager
  * screen shows the same list with its own actions. With no device it says what to check.
  */
-export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastScan, actions }: SdrDeviceListProps) {
+export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastScan, actions, below, title, extraCards, hasExtra }: SdrDeviceListProps) {
   const { t } = useI18n();
   return (
     <section className="sdr-detected" aria-labelledby="sdr-detected-title">
       <div className="sdr-detected-head">
         <h3 id="sdr-detected-title" className="sdr-heading">
-          {t('sdr.detected.title')}
+          {title ?? t('sdr.detected.title')}
         </h3>
         <Can permission="sdr.control">
         <Button
@@ -118,7 +126,7 @@ export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastSca
         {lastScan === null ? t('sdr.detected.neverScanned') : t('sdr.detected.lastScan', { time: lastScan })}
       </p>
       <RescanResult outcome={outcome} />
-      {devices.length === 0 ? (
+      {devices.length === 0 && hasExtra !== true ? (
         <>
           <EmptyState icon={Usb} title={t('sdr.detected.emptyTitle')}>
             {t('sdr.detected.emptyText')}
@@ -128,7 +136,7 @@ export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastSca
       ) : (
         <ul className="sdr-cards">
           {devices.map((device) => (
-            <li key={device.id} className="sdr-card">
+            <li key={device.id} className="sdr-card" data-device={device.id}>
               <div className="sdr-card-head">
                 <span className="sdr-card-name">{deviceTitle(device, t('sdr.card.unknownModel'))}</span>
                 <RemoteBadge device={device} />
@@ -139,8 +147,10 @@ export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastSca
               <RemoteFacts device={device} />
               <DeviceStateBadge device={device} />
               {actions !== undefined && <div className="sdr-card-actions">{actions(device)}</div>}
+              {below?.(device)}
             </li>
           ))}
+          {extraCards}
         </ul>
       )}
     </section>

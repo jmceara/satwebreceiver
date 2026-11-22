@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 
+import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Field } from '../../components/Field';
@@ -10,9 +11,12 @@ import { FrequencyInput } from '../../components/FrequencyInput';
 import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { useI18n } from '../../i18n/useI18n';
+import { ItemDialog } from './ItemDialog';
+import type { SaveItem } from './itemSave';
 import {
   emptyRow,
   rowProblem,
+  rowsToJson,
   type PlaybackMetadata,
   type PlaybackOption,
   type PlaybackRow,
@@ -21,13 +25,16 @@ import {
 
 interface PlaybackFilesEditorProps {
   readonly rows: readonly PlaybackRow[];
-  readonly onChange: (rows: readonly PlaybackRow[]) => void;
   /** The formats and limits the server describes for the entries. */
   readonly metadata: PlaybackMetadata;
   /** Why a row was refused when saving was attempted, by row. */
   readonly rowErrors: Readonly<Record<number, string>>;
   /** The problems the server reported, by their path inside the field (`<name>.sampleRate`). */
   readonly problems: Readonly<Record<string, string>>;
+  /** The option name of the field in its section (`playbackFiles`). */
+  readonly option: string;
+  /** Saves the section with the files replaced (ADR-035: each file is saved from its dialog). */
+  readonly saveItem: SaveItem;
 }
 
 /** A whole number typed as text; `null` while the text is not one inside the accepted range. */
@@ -83,21 +90,22 @@ const REASON_KEYS = {
   missingFrequency: 'configuration.parse.missingFrequency',
 } as const satisfies Record<RowReason, string>;
 
-/** The form of one declared file. */
+/** The fields of one declared file, the body of its dialog. */
 function PlaybackForm({
   index,
   rows,
   metadata,
   problems,
+  checked,
   onChange,
-  onClose,
 }: {
   readonly index: number;
   readonly rows: readonly PlaybackRow[];
   readonly metadata: PlaybackMetadata;
   readonly problems: Readonly<Record<string, string>>;
+  /** Whether the missing values are shown (after a first Save). */
+  readonly checked: boolean;
   readonly onChange: (row: PlaybackRow) => void;
-  readonly onClose: () => void;
 }) {
   const { t, formatNumber, language } = useI18n();
   const row = rows[index] as PlaybackRow;
@@ -118,18 +126,12 @@ function PlaybackForm({
   const formats = metadata.format.values ?? [];
   // A name that is empty or used twice is shown at once; the other gaps wait for the save.
   const nameError =
-    server('') ?? (reason === 'duplicateName' ? t(REASON_KEYS.duplicateName) : undefined);
+    server('') ??
+    (reason === 'duplicateName' || (checked && reason === 'missingName') ? t(REASON_KEYS[reason]) : undefined);
+  const gap = (which: RowReason) => (checked && reason === which ? t(REASON_KEYS[which]) : undefined);
 
   return (
-    <section className="sdr-editor" aria-labelledby="playback-form-title">
-      <div className="sdr-editor-head">
-        <h3 id="playback-form-title" className="sdr-heading">
-          {row.name.trim() === ''
-            ? t('configuration.playback.newTitle')
-            : t('configuration.playback.formTitle', { name: row.name.trim() })}
-        </h3>
-        <Button onClick={onClose}>{t('configuration.playback.done')}</Button>
-      </div>
+    <>
       <FormGrid>
         <Field
           label={t('configuration.playback.name')}
@@ -151,7 +153,7 @@ function PlaybackForm({
         <Field
           label={t('configuration.playback.path')}
           help={t('configuration.playback.pathHelp')}
-          error={server('path')}
+          error={server('path') ?? gap('missingPath')}
           required
           wide
         >
@@ -189,7 +191,7 @@ function PlaybackForm({
         <Field
           label={t('configuration.playback.sampleRate')}
           help={`${t('configuration.playback.sampleRateHelp')} ${rateRange}`}
-          error={server('sampleRate')}
+          error={server('sampleRate') ?? gap('missingRate')}
           required
         >
           {(control) => (
@@ -209,7 +211,7 @@ function PlaybackForm({
         <Field
           label={t('configuration.playback.frequency')}
           help={t('configuration.playback.frequencyHelp')}
-          error={server('frequencyHz')}
+          error={server('frequencyHz') ?? gap('missingFrequency')}
           required
         >
           {(control) => (
@@ -227,7 +229,73 @@ function PlaybackForm({
           )}
         </Field>
       </FormGrid>
-    </section>
+    </>
+  );
+}
+
+/** The dialog of one file (ADR-035): a copy of the rows, saved with this file changed or added. */
+function PlaybackDialog({
+  index,
+  rows: savedRows,
+  metadata,
+  option,
+  saveItem,
+  onClose,
+}: {
+  /** The file being edited, or `null` for a new one. */
+  readonly index: number | null;
+  readonly rows: readonly PlaybackRow[];
+  readonly metadata: PlaybackMetadata;
+  readonly option: string;
+  readonly saveItem: SaveItem;
+  readonly onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const at = index ?? savedRows.length;
+  const [rows, setRows] = useState<readonly PlaybackRow[]>(() => (index === null ? [...savedRows, emptyRow(metadata)] : savedRows));
+  const [checked, setChecked] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
+  const row = rows[at] as PlaybackRow;
+
+  const save = async () => {
+    setChecked(true);
+    setError(null);
+    if (rowProblem(row, rows, at) !== null) return;
+    setSaving(true);
+    const result = await saveItem({ [option]: rowsToJson(rows) });
+    setSaving(false);
+    if (result.ok) {
+      onClose();
+      return;
+    }
+    if (result.cancelled) return;
+    const found = Object.values(result.details)[0] ?? {};
+    setProblems(found);
+    setError(result.message ?? (Object.keys(found).length > 0 ? null : t('configuration.saveFailed')));
+  };
+
+  return (
+    <ItemDialog
+      open
+      title={index === null ? t('configuration.playback.newTitle') : t('configuration.playback.formTitle', { name: savedRows[index]?.name ?? '' })}
+      onCancel={onClose}
+      onSave={() => void save()}
+      saving={saving}
+      error={error}
+    >
+      <PlaybackForm
+        index={at}
+        rows={rows}
+        metadata={metadata}
+        problems={problems}
+        checked={checked}
+        onChange={(next) => {
+          setRows(rows.map((current, position) => (position === at ? next : current)));
+        }}
+      />
+    </ItemDialog>
   );
 }
 
@@ -236,10 +304,12 @@ function PlaybackForm({
  * remove (confirmed), and a form for the one being edited. The formats and the limits come from the
  * metadata of the field; the rules are the server's, which answers with the problems by control.
  */
-export function PlaybackFilesEditor({ rows, onChange, metadata, rowErrors, problems }: PlaybackFilesEditorProps) {
+export function PlaybackFilesEditor({ rows, metadata, rowErrors, problems, option, saveItem }: PlaybackFilesEditorProps) {
   const { t, formatNumber } = useI18n();
-  const [editing, setEditing] = useState<number | null>(null);
+  // The file of the open dialog: an index, `'new'`, or none.
+  const [editing, setEditing] = useState<number | 'new' | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const full = metadata.maxItems !== null && rows.length >= metadata.maxItems;
 
   const cell = (value: number | null) => (value === null ? '—' : formatNumber(value));
@@ -309,8 +379,7 @@ export function PlaybackFilesEditor({ rows, onChange, metadata, rowErrors, probl
         <Button
           disabled={full}
           onClick={() => {
-            onChange([...rows, emptyRow(metadata)]);
-            setEditing(rows.length);
+            setEditing('new');
           }}
         >
           {t('configuration.playback.add')}
@@ -318,16 +387,20 @@ export function PlaybackFilesEditor({ rows, onChange, metadata, rowErrors, probl
         {full && <span className="field-help">{t('configuration.playback.full', { maximum: formatNumber(metadata.maxItems) })}</span>}
       </div>
 
-      {editing !== null && editing < rows.length && (
-        <PlaybackForm
+      {removeError !== null && (
+        <Alert tone="error" title={t('configuration.notSaved')}>
+          {removeError}
+        </Alert>
+      )}
+
+      {editing !== null && (editing === 'new' || editing < rows.length) && (
+        <PlaybackDialog
           key={editing}
-          index={editing}
+          index={editing === 'new' ? null : editing}
           rows={rows}
           metadata={metadata}
-          problems={problems}
-          onChange={(row) => {
-            onChange(rows.map((current, index) => (index === editing ? row : current)));
-          }}
+          option={option}
+          saveItem={saveItem}
           onClose={() => {
             setEditing(null);
           }}
@@ -345,11 +418,13 @@ export function PlaybackFilesEditor({ rows, onChange, metadata, rowErrors, probl
           setRemoving(null);
         }}
         onConfirm={() => {
-          if (removing !== null) {
-            onChange(rows.filter((_, index) => index !== removing));
-            setEditing((current) => (current === null || current === removing ? null : current > removing ? current - 1 : current));
-          }
+          const index = removing;
           setRemoving(null);
+          if (index === null) return;
+          setRemoveError(null);
+          void saveItem({ [option]: rowsToJson(rows.filter((_, at) => at !== index)) }).then((result) => {
+            if (!result.ok && !result.cancelled) setRemoveError(result.message ?? t('configuration.saveFailed'));
+          });
         }}
       />
     </div>

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import schemaSample from '../../../../tests/data/api/config-schema.json';
 import { ApiClientError } from '../../api/errors';
 import { isConfigSchema } from '../../api/guards';
-import type { ConfigDocument, ConfigField, ConfigSchema, SdrRemoteTest } from '../../api/types';
+import type { ConfigDocument, ConfigField, ConfigSchema, SdrCapabilities, SdrRemoteTest } from '../../api/types';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
 import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
@@ -30,6 +30,22 @@ beforeEach(() => {
 if (!isConfigSchema(schemaSample)) throw new Error('unexpected sample');
 /** The metadata the backend serves (`tests/data/api/config-schema.json`, checked by its contract test). */
 const REMOTE = schemaSample.fields.find((field) => field.key === 'sdr.remoteSources') as ConfigField;
+const DEVICES = schemaSample.fields.find((field) => field.key === 'sdr.devices') as ConfigField;
+
+/** What a SpyServer streaming 8-bit reports: the one format of its connection and its decimated rates. */
+const SPY_CAPS: SdrCapabilities = {
+  revision: 1,
+  frequencies: { kind: 'ranges', ranges: [{ min: 24_000_000, max: 1_800_000_000, step: null }] },
+  sampleRates: { kind: 'list', values: [1_200_000, 2_400_000] },
+  bandwidths: null,
+  gain: { stages: [], overall: { kind: 'list', values: [0, 10, 20] }, presets: [] },
+  agcModes: [],
+  biasTee: { supported: false, readback: null, voltageMv: null, maxCurrentMa: null, limitations: [] },
+  temperatureSensor: false,
+  formats: [{ format: 'cu8', resolutionBits: 8 }],
+  streamingChanges: { frequency: true, sampleRate: false, bandwidth: false, gain: true, agc: false, biasTee: false },
+  deviceSettings: [],
+};
 
 const STORED = [
   {
@@ -47,16 +63,20 @@ const STORED = [
 
 interface Options {
   readonly stored?: unknown;
+  /** `sdr.devices`: with it the schema has the device entries too (the Advanced editor of the receivers). */
+  readonly devices?: Record<string, unknown>;
+  readonly capabilities?: SdrCapabilities;
   readonly saved?: Error;
   readonly test?: () => Promise<SdrRemoteTest>;
 }
 
 function harness(options: Options = {}) {
-  const schema: ConfigSchema = { ...schemaSample, sections: ['sdr'], fields: [REMOTE] };
+  const withDevices = options.devices !== undefined;
+  const schema: ConfigSchema = { ...schemaSample, sections: ['sdr'], fields: withDevices ? [DEVICES, REMOTE] : [REMOTE] };
   const document: ConfigDocument = {
     revision: '00ab-1',
     restartPending: [],
-    settings: { sdr: { remoteSources: options.stored ?? [] } },
+    settings: { sdr: { remoteSources: options.stored ?? [], ...(withDevices ? { devices: options.devices } : {}) } },
   };
   const save = vi.fn<ConfigurationApi['saveConfigSection']>(() =>
     options.saved !== undefined
@@ -76,7 +96,10 @@ function harness(options: Options = {}) {
     getSatellites: unused,
     getSdrDevices: unused,
     rescanSdrDevices: unused,
-    getSdrCapabilities: unused,
+    getSdrCapabilities: (id) =>
+      options.capabilities === undefined
+        ? unused()
+        : Promise.resolve({ device: id, source: 'lastKnown' as const, observedAt: '2026-11-22T12:00:00.000Z', capabilities: options.capabilities }),
     probeSdrDevice: unused,
     testRemoteSource: test,
     getPlugins: unused,
@@ -115,11 +138,28 @@ const type = (label: string, value: string) => {
   fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
 };
 
-/** Saves the section; the options that affect the reception ask for a confirmation first. */
-async function save() {
-  await press('Save');
+/** Confirms a change that affects the reception, when the station asks. */
+async function confirmReception() {
   const confirm = screen.queryByRole('button', { name: 'Save the change' });
   if (confirm !== null) await press('Save the change');
+  await settle();
+}
+
+/** Saves the open receiver dialog (ADR-035): the options that affect the reception ask first. */
+async function saveDialog() {
+  const dialog = screen.getAllByRole('dialog').find((candidate) => within(candidate).queryByRole('button', { name: 'Save' }) !== null);
+  if (dialog === undefined) throw new Error('no dialog with a Save button');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await settle();
+  await settle();
+  await confirmReception();
+}
+
+/** The card of a receiver in the list. */
+function cardOf(id: string): HTMLElement {
+  const card = document.querySelector(`[data-device="${id}"]`);
+  if (!(card instanceof HTMLElement)) throw new Error(`no card for ${id}`);
+  return card;
 }
 
 /** The `remoteSources` value of the last save. */
@@ -180,31 +220,32 @@ describe('the remote sources model', () => {
   });
 });
 
-describe('the remote sources editor', () => {
-  it('lists the stored sources with their protocol and address, marks the estimate and passes the axe check', async () => {
+describe('the remote receivers (task 295: one list, one dialog each)', () => {
+  it('lists the stored sources with their protocol and address, edits one in a dialog and passes the axe check', async () => {
     await open({ stored: STORED });
-    expect(screen.getByText('Shed receiver')).toBeInTheDocument();
-    expect(screen.getByText('pi.lan:1234')).toBeInTheDocument();
-    expect(screen.getByText('rtl_tcp')).toBeInTheDocument();
-    await press('Edit the source Shed receiver');
-    expect(screen.getByRole('heading', { name: /^Estimated bandwidth/ })).toBeInTheDocument();
-    expect(screen.getByText('Estimate')).toBeInTheDocument();
-    expect(screen.getByText(/^About /)).toHaveTextContent('About 32.8 Mbit/s');
-    // The protocol's own option only.
-    expect(screen.getByRole('switch', { name: /RTL-SDR Blog fork/ })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Sample format/)).toBeNull();
+    const card = cardOf('rtltcp:net:shed');
+    expect(within(card).getByText('Shed receiver')).toBeInTheDocument();
+    expect(within(card).getByText('pi.lan:1234')).toBeInTheDocument();
+    expect(within(card).getByText('Remote · rtl_tcp')).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit' }));
+    await settle();
+    const dialog = screen.getByRole('dialog', { name: 'Settings of Shed receiver' });
+    // The protocol's own option only; no editor opens inside the page.
+    expect(within(dialog).getByRole('switch', { name: /RTL-SDR Blog fork/ })).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText(/^Format sent over the network/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
     expect(await accessibilityViolations(document.body)).toEqual([]);
   });
 
-  it('adds a source with the defaults of its protocol and saves it', async () => {
+  it('adds a source with the defaults of its protocol and saves it from its dialog', async () => {
     const h = await open();
     expect(screen.getByText('No remote source is configured.')).toBeInTheDocument();
-    await press('Add a remote source');
+    await press('Add a remote receiver');
+    expect(screen.getByRole('dialog', { name: 'New remote receiver' })).toBeInTheDocument();
     type('Name', 'Roof Pi');
     type('Identifier', 'roof');
     type('Host', '192.168.1.20');
-    await press('Done');
-    await save();
+    await saveDialog();
     expect(saved(h)).toEqual([
       {
         id: 'roof',
@@ -218,32 +259,27 @@ describe('the remote sources editor', () => {
         options: { 'rtltcp.biasTeeFork': false },
       },
     ]);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('shows the options of a SpyServer only, moves the default port and estimates per decimation', async () => {
+  it('shows the options of a SpyServer only, with one format sent over the network, and moves the default port', async () => {
     const h = await open();
-    await press('Add a remote source');
+    await press('Add a remote receiver');
     fireEvent.change(screen.getByLabelText(/^Protocol/), { target: { value: 'spyserver' } });
     expect(screen.getByLabelText(/^Port/)).toHaveValue('5555');
-    expect(screen.getByLabelText(/^Sample format/)).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/^Format sent over the network/)).toHaveLength(1);
     expect(screen.queryByRole('switch', { name: /RTL-SDR Blog fork/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText(/^Decimation/), { target: { value: '4' } });
-    fireEvent.change(screen.getByLabelText(/^Sample rate of the receiver/), { target: { value: '2400000' } });
-    // 2.4 Msps / 4 as 16-bit: 2.4e6 / 4 * 4 bytes * 8 bits.
-    expect(screen.getByText(/^About /)).toHaveTextContent('About 19.2 Mbit/s');
-    fireEvent.change(screen.getByLabelText(/^Sample format/), { target: { value: 'cu8' } });
-    expect(screen.getByText(/^About /)).toHaveTextContent('About 9.6 Mbit/s');
+    fireEvent.change(screen.getByLabelText(/^Format sent over the network/), { target: { value: 'cu8' } });
     type('Name', 'Garden');
     type('Host', 'spy.example.org');
-    await press('Done');
-    await save();
+    await saveDialog();
     const [source] = saved(h) as { protocol: string; port: number; options: Record<string, unknown> }[];
     expect(source?.protocol).toBe('spyserver');
     expect(source?.port).toBe(5555);
     expect(source?.options).toEqual({ 'spyserver.format': 'cu8' });
   });
 
-  it('refuses a row that is not complete before saving, and puts the problems of the server on their control', async () => {
+  it('refuses a source that is not complete, sends nothing on Cancel, and puts the problems of the server on their control', async () => {
     const problems = new ApiClientError({
       kind: 'api',
       code: 'config.invalid',
@@ -253,29 +289,35 @@ describe('the remote sources editor', () => {
       fields: [{ field: 'sdr.remoteSources.0.host', code: 'config.invalid_format', message: 'Host refused.' }],
     });
     const h = await open({ stored: STORED, saved: problems });
-    await press('Add a remote source');
-    await press('Done');
-    await save();
+    await press('Add a remote receiver');
+    await saveDialog();
     expect(h.save).not.toHaveBeenCalled();
     expect(screen.getAllByText('Give this source a name.').length).toBeGreaterThan(0);
-    await press('Remove the source source-2');
-    await press('Remove');
-    await save();
-    await press('Edit the source Shed receiver');
+    await press('Cancel');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(h.save).not.toHaveBeenCalled();
+    fireEvent.click(within(cardOf('rtltcp:net:shed')).getByRole('button', { name: 'Edit' }));
+    await settle();
+    await saveDialog();
+    expect(h.save).toHaveBeenCalledTimes(1);
+    // The dialog stays open with the problem on its control.
     expect(screen.getByLabelText(/^Host/)).toHaveAccessibleDescription(/does not have the required format/);
     expect(screen.getByLabelText(/^Host/)).toBeInvalid();
   });
 
-  it('fixes the identifier of a saved source and removes a source after a confirmation', async () => {
+  it('fixes the identifier of a saved source and removes a source after a confirmation, saved at once', async () => {
     const h = await open({ stored: STORED });
-    await press('Edit the source Shed receiver');
+    fireEvent.click(within(cardOf('rtltcp:net:shed')).getByRole('button', { name: 'Edit' }));
+    await settle();
     expect(screen.getByLabelText(/^Identifier/)).toHaveAttribute('readonly');
-    await press('Done');
-    await press('Remove the source Shed receiver');
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/is no longer configured/)).toBeInTheDocument();
-    await press('Remove');
-    await save();
+    await press('Cancel');
+    fireEvent.click(within(cardOf('rtltcp:net:shed')).getByRole('button', { name: 'Remove' }));
+    await settle();
+    const dialog = screen.getByRole('dialog', { name: 'Remove this receiver?' });
+    expect(within(dialog).getByText(/are removed from the station/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await settle();
+    await confirmReception();
     expect(saved(h)).toEqual([]);
   });
 
@@ -312,7 +354,7 @@ describe('the remote sources editor', () => {
     expect(screen.getByText('The server refused the connection: nothing listens on that port.')).toBeInTheDocument();
   });
 
-  it('says why a test was not made, and does not offer one for a source that is not saved yet', async () => {
+  it('says why a test was not made', async () => {
     const refused = new ApiClientError({
       kind: 'api',
       code: 'device.already_connected',
@@ -323,11 +365,40 @@ describe('the remote sources editor', () => {
     const h = await open({ stored: STORED, test: () => Promise.reject(refused) });
     await press('Test the connection to Shed receiver');
     expect(screen.getByText('The test was not made')).toBeInTheDocument();
-    // A source whose connection was edited is not the saved one: the test opens the saved source.
-    await press('Edit the source Shed receiver');
-    type('Host', 'other.lan');
-    await press('Done');
-    expect(screen.getByRole('button', { name: 'Test the connection to Shed receiver' })).toBeDisabled();
     expect(h.test).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds the connection and the receiver settings of a remote receiver in one dialog, with one sample format and the network use of the chosen rate', async () => {
+    const SPY = [{ ...STORED[0], id: 'roof', name: 'Roof', protocol: 'spyserver', port: 5555, options: { 'spyserver.format': 'cu8' } }];
+    const ID = 'spyserver:net:roof';
+    const h = await open({
+      stored: SPY,
+      devices: {
+        [ID]: {
+          connectAtStartup: false,
+          reconnect: { enabled: true, initialIntervalMs: 1000, maxIntervalMs: 30000 },
+          settings: { frequencyHz: 1_694_100_000, sampleRate: 2_400_000, bandwidthHz: null, gain: { mode: 'overall', db: 0 }, agc: null, format: 'cu8', deviceSettings: {} },
+          biasTee: false,
+          recordAtStartup: false,
+        },
+      },
+      capabilities: SPY_CAPS,
+    });
+    fireEvent.click(within(cardOf(ID)).getByRole('button', { name: 'Edit' }));
+    await settle();
+    const dialog = screen.getByRole('dialog', { name: 'Settings of Roof' });
+    expect(within(dialog).getByRole('group', { name: 'Connection' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('group', { name: 'Receiver settings' })).toBeInTheDocument();
+    // One format control: the network one. The receiver's is a fact set by the connection.
+    expect(within(dialog).getAllByRole('combobox', { name: /format/i })).toHaveLength(1);
+    expect(within(dialog).getByText('cu8 (8 bits)')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Set by the connection of this remote receiver/)).toBeInTheDocument();
+    // 2.4 MS/s as 8-bit: 2.4e6 × 2 bytes × 8 bits.
+    expect(within(dialog).getByText(/^About /)).toHaveTextContent('About 38.4 Mbit/s');
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'Sample rate' }), { target: { value: '1200000' } });
+    expect(within(dialog).getByText(/^About /)).toHaveTextContent('About 19.2 Mbit/s');
+    await saveDialog();
+    const values = h.save.mock.calls.at(-1)?.[1] as { devices: Record<string, { settings: { sampleRate: number } }> };
+    expect(values.devices[ID]?.settings.sampleRate).toBe(1_200_000);
   });
 });

@@ -268,10 +268,24 @@ const press = async (name: string | RegExp) => {
   await settle();
 };
 
+/** Confirms a change that affects the reception, when the station asks. */
+async function confirmReception() {
+  const confirm = screen.queryByRole('dialog', { name: 'Change an option that affects the reception?' });
+  if (confirm !== null) {
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Save the change' }));
+    await settle();
+    await settle();
+  }
+}
+
+/** Saves the receiver dialog (ADR-035: each receiver is saved from its own dialog). */
 async function save() {
-  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const dialog = screen.getAllByRole('dialog').find((candidate) => within(candidate).queryByRole('button', { name: 'Save' }) !== null);
+  if (dialog === undefined) throw new Error('no dialog with a Save button');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
   await settle();
   await settle();
+  await confirmReception();
 }
 
 /** The entry saved for a device, from the last call of the save. */
@@ -568,16 +582,16 @@ describe('the Bias-T', () => {
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     await settle();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Switch it on' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Power the antenna input?' })).getByRole('button', { name: 'Switch it on' }));
     await settle();
     expect(toggle).toBeChecked();
     // Switching off needs no confirmation.
     fireEvent.click(toggle);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Power the antenna input?' })).not.toBeInTheDocument();
     expect(toggle).not.toBeChecked();
     fireEvent.click(toggle);
     await settle();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Switch it on' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Power the antenna input?' })).getByRole('button', { name: 'Switch it on' }));
     await settle();
     await save();
     expect(savedEntry(h, AIRSPY)).toEqual({ ...DEFAULT_ENTRY, biasTee: true });
@@ -618,7 +632,7 @@ describe('devices that are not detected', () => {
     const card = document.querySelector(`[data-device="${AIRSPY}"]`) as HTMLElement;
     fireEvent.click(within(card).getByRole('button', { name: 'Remove' }));
     await settle();
-    const dialog = screen.getByRole('dialog', { name: 'Remove the settings of this device?' });
+    const dialog = screen.getByRole('dialog', { name: 'Remove this receiver?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await settle();
     expect(document.querySelector(`[data-device="${AIRSPY}"]`)).not.toBeNull();
@@ -626,9 +640,10 @@ describe('devices that are not detected', () => {
     await settle();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await settle();
-    expect(document.querySelector(`[data-device="${AIRSPY}"]`)).toBeNull();
-    await save();
+    await confirmReception();
+    // Removed and saved at once, without the page's Save.
     expect((h.save.mock.calls[0]?.[1] as { devices: unknown }).devices).toEqual({});
+    expect(document.querySelector(`[data-device="${AIRSPY}"]`)).toBeNull();
   });
 });
 
@@ -665,7 +680,8 @@ describe('the answers of the server', () => {
     // The message of the server is shown by its code, as everywhere in the Configuration module.
     expect(maxWait).toHaveAccessibleDescription(/outside the accepted range/);
     expect(screen.getByRole('textbox', { name: 'Sample rate' })).toHaveAccessibleDescription(/outside the accepted range/);
-    expect(screen.getByText('Has problems')).toBeInTheDocument();
+    // The dialog stays open with the problems, and nothing else was changed.
+    expect(screen.getByRole('dialog', { name: /Settings of/ })).toBeInTheDocument();
   });
 });
 

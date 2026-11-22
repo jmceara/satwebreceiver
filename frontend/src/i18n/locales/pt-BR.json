@@ -979,6 +979,22 @@
     },
     "noOptions": "Esta seção não tem opção editável nesta versão.",
     "save": "Salvar",
+    "itemSaving": "Salvando…",
+    "receivers": {
+      "title": "Receptores",
+      "intro": "Todos os receptores que a estação pode usar: os conectados a este computador e os servidos pela rede. Configurar ou Editar abre as configurações em uma janela; cada alteração é salva ali.",
+      "addRemote": "Adicionar receptor remoto",
+      "newRemoteTitle": "Novo receptor remoto",
+      "connection": "Conexão",
+      "moreConnection": "Mais opções de conexão",
+      "remoteBadge": "Remoto · {protocol}",
+      "removeTitle": "Remover este receptor?",
+      "removeText": "As configurações de {name} são removidas da estação. Uma recepção que o usa para de receber até que outro receptor seja escolhido.",
+      "saveFirst": "Salve a conexão primeiro: as configurações do receptor aparecem quando a estação tiver lido o que o receptor suporta.",
+      "protocolChanged": "O protocolo mudou: as configurações do receptor do protocolo antigo são removidas ao salvar, e as novas aparecem quando a estação tiver lido o receptor.",
+      "formatFromConnection": "Definido pela conexão deste receptor remoto (Conexão, Formato enviado pela rede).",
+      "estimateNeedsRate": "Escolha a taxa de amostragem acima para ver o uso da rede."
+    },
     "saved": "Configuração salva.",
     "notSaved": "A configuração não foi salva",
     "saveFailed": "Não foi possível salvar a configuração.",
@@ -1068,7 +1084,6 @@
       "removeText": "O arquivo {name} deixa de ser declarado para reprodução. O arquivo em si não é apagado, e um pipeline que o usa não poderá mais iniciar.",
       "newTitle": "Novo arquivo IQ bruto",
       "formTitle": "Arquivo {name}",
-      "done": "Concluir",
       "name": "Nome",
       "nameHelp": "Letras, dígitos, pontos, sublinhados e hifens, até {maximum} caracteres. O arquivo aparece como o receptor file:sn:<nome>.",
       "path": "Caminho",
@@ -1245,11 +1260,9 @@
       "images": "Imagens de satélite (sempre armazenadas)"
     },
     "remote": {
-      "intro": "Receptores servidos pela rede por rtl_tcp ou SpyServer. Cada um aparece no Gerenciador SDR como um dispositivo e reconecta sozinho quando o servidor volta. Teste a fonte depois de salvá-la.",
       "noSecurityTitle": "Sem senha e sem criptografia",
       "noSecurity": "Estes protocolos não têm nenhuma das duas. Fora da sua rede local, acesse o servidor por uma VPN ou um túnel SSH, e limite quem pode se conectar a ele com uma regra de firewall no servidor.",
       "empty": "Nenhuma fonte remota configurada.",
-      "caption": "Fontes SDR remotas configuradas",
       "name": "Nome",
       "nameHelp": "Como a fonte é chamada na interface, até 64 caracteres.",
       "id": "Identificador",
@@ -1273,7 +1286,7 @@
       "maxIntervalHelp": "Em segundos, de 0,5 a 3600, no mínimo a primeira espera.",
       "biasTeeFork": "O servidor é o fork RTL-SDR Blog (Bias-T)",
       "biasTeeForkHelp": "Ligue só se o servidor for a versão do rtl_tcp da RTL-SDR Blog, que pode alimentar o Bias-T. O rtl_tcp padrão não pode.",
-      "format": "Formato das amostras",
+      "format": "Formato enviado pela rede",
       "formatHelp": "O que o servidor envia. 8 bits usa metade da banda de 16 bits.",
       "formats": {
         "cs16": "16 bits (4 bytes por amostra)",
@@ -1283,31 +1296,20 @@
       "estimateBadge": "Estimativa",
       "estimateRtltcp": "O rtl_tcp envia a banda inteira em amostras de 8 bits: a taxa de amostragem vezes 2 bytes. É uma estimativa, não uma medição; a taxa medida aparece quando a fonte está conectada.",
       "estimateSpyserver": "O SpyServer envia a banda depois da decimação: a taxa dividida pela decimação, vezes os bytes do formato. É uma estimativa, não uma medição; a taxa medida aparece quando a fonte está conectada.",
-      "estimateRate": "Taxa de amostragem do receptor",
-      "estimateDecimation": "Decimação",
-      "noDecimation": "nenhuma",
       "estimateResult": "Cerca de {mbit} Mbit/s ({mbyte} MB/s)",
       "newTitle": "Nova fonte remota",
       "formTitle": "Fonte remota {name}",
-      "done": "Concluir",
       "address": "Endereço",
       "actions": "Ações",
-      "editSource": "Editar a fonte {name}",
       "testSource": "Testar a conexão com {name}",
-      "removeSource": "Remover a fonte {name}",
       "test": "Testar conexão",
       "testing": "Testando…",
-      "testSaveFirst": "Salve antes as alterações desta fonte: o teste abre a fonte salva.",
       "testRefused": "O teste não foi feito",
       "testOk": "O servidor respondeu em {ms} ms",
       "testNoReceiver": "Ele não informou qual receptor serve.",
       "testReceiver": "Receptor: {receiver} (série: {serial}).",
       "testFailed": "Não foi possível alcançar o servidor",
-      "add": "Adicionar uma fonte remota",
-      "full": "No máximo {maximum} fontes.",
-      "appliesWhenSaved": "Uma fonte salva é listada na hora, sem reiniciar a estação. Uma fonte conectada não pode mudar servidor, porta, protocolo ou opções: desconecte-a primeiro. O nome e a política de reconexão mudam na hora.",
-      "removeTitle": "Remover esta fonte?",
-      "removeText": "A fonte {name} deixa de estar configurada. Ela some do Gerenciador SDR ao salvar, a menos que esteja conectada. As recepções que a usam não poderão mais iniciar."
+      "full": "No máximo {maximum} fontes."
     }
   },
   "configLabel": {
@@ -1861,12 +1863,7 @@
       "device_limit_reached": "O limite de dispositivos conectados foi atingido, então não há lugar para testar."
     },
     "configured": {
-      "title": "Dispositivos configurados",
-      "empty": "Nenhum dispositivo tem configurações ainda. Escolha Configurar em um dispositivo detectado.",
-      "hasProblems": "Com problemas",
-      "remove": "Remover",
-      "removeTitle": "Remover as configurações deste dispositivo?",
-      "removeText": "As configurações de {name} (inicialização, reconexão, ajustes do receptor e escolha do Bias-T) são removidas ao salvar. O receptor em si não é alterado."
+      "remove": "Remover"
     },
     "units": {
       "hz": "{value} Hz",
@@ -1876,7 +1873,6 @@
     },
     "form": {
       "title": "Configurações de {name}",
-      "done": "Concluir",
       "retry": "Tentar de novo",
       "problemTitle": "A estação recusou estas configurações",
       "loadingCapabilities": "Lendo o que o receptor suporta…",
@@ -1913,6 +1909,7 @@
       "driverChoice": "Deixar o driver escolher",
       "format": "Formato das amostras",
       "formatHelp": "O primeiro da lista é o preferido.",
+      "formatFixed": "O único formato que este receptor envia.",
       "formatBits": "{format} ({bits} bits)",
       "choose": "Escolha…",
       "accepted": "Aceito: {values}.",

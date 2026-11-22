@@ -99,9 +99,15 @@ const type = (label: string, value: string) => {
   fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
 };
 
+/** Saves the open file dialog (ADR-035: each file is saved from its own dialog). */
 async function save() {
-  await press('Save');
+  const dialog = screen.getAllByRole('dialog').find((candidate) => within(candidate).queryByRole('button', { name: 'Save' }) !== null);
+  if (dialog === undefined) throw new Error('no dialog with a Save button');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
   await settle();
+  await settle();
+  const confirm = screen.queryByRole('button', { name: 'Save the change' });
+  if (confirm !== null) await press('Save the change');
 }
 
 /** The `playbackFiles` value of the last save. */
@@ -182,7 +188,6 @@ describe('the playback files editor', () => {
     type('Sample rate', '2048000');
     // The unit is megahertz at first: 137.1 MHz.
     type('Center frequency', '137.1');
-    await press('Done');
     await save();
     expect(saved(h)).toEqual({
       noaa19: { path: 'playback/noaa19.raw', format: 'cs16', sampleRate: 2_048_000, frequencyHz: 137_100_000 },
@@ -216,7 +221,6 @@ describe('the playback files editor', () => {
     type('Sample rate', '48000');
     fireEvent.change(screen.getByLabelText(/^Frequency unit/), { target: { value: 'kHz' } });
     type('Center frequency', '198.5');
-    await press('Done');
     await save();
     expect(saved(h)).toEqual({ lw: { path: 'playback/lw.raw', format: 'cu8', sampleRate: 48_000, frequencyHz: 198_500 } });
   });
@@ -249,7 +253,6 @@ describe('the playback files editor', () => {
     const h = await open({ stored: STORED });
     await press('Edit the file meteor');
     type('Path', 'playback/meteor-2.raw');
-    await press('Done');
     await save();
     expect(saved(h)).toEqual({ ...STORED, meteor: { ...STORED.meteor, path: 'playback/meteor-2.raw' } });
   });
@@ -264,9 +267,10 @@ describe('the playback files editor', () => {
     await press('Remove the file noaa19');
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await settle();
-    expect(screen.queryByText('noaa19')).not.toBeInTheDocument();
-    await save();
+    await settle();
+    // Removed and saved at once, without the page's Save.
     expect(saved(h)).toEqual({ meteor: STORED.meteor });
+    expect(screen.queryByText('noaa19')).not.toBeInTheDocument();
   });
 
   it('puts each problem of the server on the control that caused it', async () => {
@@ -282,8 +286,9 @@ describe('the playback files editor', () => {
       ],
     });
     await open({ stored: STORED, saved: problems });
-    await save();
     await press('Edit the file noaa19');
+    await save();
+    // The dialog stays open with the problems on their controls.
     // The message of the server is shown by its code, as everywhere in the Configuration module.
     const rate = screen.getByLabelText(/^Sample rate/);
     const path = screen.getByLabelText(/^Path/);

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type {
   SdrCapabilities,
@@ -56,6 +56,13 @@ interface SdrDeviceFormProps {
   readonly onRetry: () => void;
   /** The problem the server reported for a control, by its path inside the entry (`settings.gain`). */
   readonly problem: (path: string) => string | undefined;
+  /**
+   * Why the receiver offers one sample format only, shown under it (a remote receiver streams the
+   * format of its connection); a format the driver fixes is a fact, never a selector (ADR-035).
+   */
+  readonly formatNote?: string | undefined;
+  /** Shown under the receiver settings: the estimated network use of a remote receiver (task 295). */
+  readonly receiverFooter?: ReactNode | undefined;
 }
 
 const MIN_INTERVAL_MS = 100;
@@ -122,7 +129,7 @@ export function describeSet(set: SdrValueSet, show: (value: number) => string): 
 }
 
 /** The form of one device, generated from its capabilities and the entry being edited. */
-export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing, onRetry, problem }: SdrDeviceFormProps) {
+export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing, onRetry, problem, formatNote, receiverFooter }: SdrDeviceFormProps) {
   const { t, formatNumber, language } = useI18n();
   const [confirmBias, setConfirmBias] = useState(false);
   const caps = capabilities.status === 'ready' ? capabilities.answer.capabilities : null;
@@ -300,10 +307,17 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                 </Field>
                 <Field
                   label={t('sdr.form.format')}
-                  help={t('sdr.form.formatHelp')}
+                  help={caps.formats.length === 1 ? (formatNote ?? t('sdr.form.formatFixed')) : t('sdr.form.formatHelp')}
                   error={problem('settings.format') ?? (receiver.format === '' ? t('sdr.form.valueRequired') : undefined)}
                 >
-                  {(control) => (
+                  {(control) =>
+                    caps.formats.length === 1 && caps.formats[0] !== undefined ? (
+                      <p id={control.id} className="sdr-fixed-value">
+                        {caps.formats[0].resolutionBits === null
+                          ? caps.formats[0].format
+                          : t('sdr.form.formatBits', { format: caps.formats[0].format, bits: caps.formats[0].resolutionBits })}
+                      </p>
+                    ) : (
                     <Select
                       id={control.id}
                       aria-describedby={control['aria-describedby']}
@@ -320,7 +334,8 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                         </option>
                       ))}
                     </Select>
-                  )}
+                    )
+                  }
                 </Field>
                 <GainControls
                   gain={caps.gain}
@@ -352,6 +367,7 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                 ))}
               </FormGrid>
             )}
+            {receiverFooter}
           </>
         )}
       </fieldset>

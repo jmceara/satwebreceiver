@@ -52,3 +52,9 @@
 .advanced-banner p { margin: 0; }
 .advanced-hint { margin: 0 0 var(--space-3); }
 @media (max-width: 560px) { .simple-summary-row { grid-template-columns: 1fr; gap: var(--space-1); } }
+/* Task 295 (ADR-035): a value the driver fixes is a fact, and the rare options of a dialog are collapsed. */
+.sdr-fixed-value { margin: 0; padding: var(--space-2) 0; font-weight: 500; }
+.dialog-more { margin: var(--space-3) 0; }
+.dialog-more > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: var(--space-2) 0; }
+.dialog-more[open] > summary { margin-bottom: var(--space-2); }
+.modal-body .sdr-group + .sdr-group, .modal-body .sdr-group + .sdr-form, .modal-body .sdr-form .sdr-group + .sdr-group { margin-top: var(--space-4); }

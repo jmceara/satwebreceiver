@@ -66,20 +66,22 @@ test('adds, tests and connects a remote source, then follows the server through 
   try {
     // Adds the source in the Configuration screen.
     await page.goto('/configuration?section=sdr');
-    await expect(page.getByText('No remote source is configured.')).toBeVisible();
-    await page.getByRole('button', { name: 'Add a remote source' }).click();
-    await page.getByLabel(/^Name/).fill('Shed receiver');
-    await page.getByLabel(/^Identifier/).fill('shed');
-    await page.getByLabel(/^Host/).fill('127.0.0.1');
-    await page.getByLabel(/^Port/).fill(String(fake.port));
+    await expect(page.getByRole('heading', { name: 'Receivers' })).toBeVisible();
+    // The receiver is added in its own dialog (task 295, ADR-035), saved from there.
+    await page.getByRole('button', { name: 'Add a remote receiver' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New remote receiver' });
+    await dialog.getByLabel(/^Name/).fill('Shed receiver');
+    await dialog.getByLabel(/^Identifier/).fill('shed');
+    await dialog.getByLabel(/^Host/).fill('127.0.0.1');
+    await dialog.getByLabel(/^Port/).fill(String(fake.port));
     // A short first wait, so the test does not wait for the default two seconds twice.
-    await page.getByLabel(/^First wait between attempts/).fill('0.5');
-    await expect(page.getByText('Estimated bandwidth')).toBeVisible();
-    await page.getByRole('button', { name: 'Done' }).click();
-    // The new source is not the saved one: it cannot be tested yet.
-    await expect(page.getByRole('button', { name: 'Test the connection to Shed receiver' })).toBeDisabled();
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await dialog.getByText('More connection options').click();
+    await dialog.getByLabel(/^First wait between attempts/).fill('0.5');
+    // A source is tested once saved: there is no test button for it yet.
+    await expect(page.getByRole('button', { name: 'Test the connection to Shed receiver' })).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('button', { name: 'Save the change' }).click();
+    await expect(dialog).toBeHidden();
     await expect(page.getByText('Configuration saved.').first()).toBeVisible();
 
     // Tests the saved source: the server greets with its tuner.

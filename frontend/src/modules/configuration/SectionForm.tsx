@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import type { SocketClient } from '../../api/socket';
@@ -38,10 +38,10 @@ import { PipelineInstancesEditor, type InstanceApi } from './PipelineInstancesEd
 import type { InstanceRow } from './pipelineInstances';
 import { PlaybackFilesEditor } from './PlaybackFilesEditor';
 import { playbackMetadata, type PlaybackRow } from './playbackFiles';
-import { RemoteSourcesEditor } from './RemoteSourcesEditor';
-import { rowsFromJson as remotesFromJson, type RemoteSourceRow } from './remoteSources';
+import { CANCELLED, SAVED, refused, type ItemSaveResult, type SaveItem } from './itemSave';
+import { ReceiversEditor } from './ReceiversEditor';
+import { rowsFromJson as remotesFromJson } from './remoteSources';
 import type { EntriesJson } from './sdrEntry';
-import { SdrDevicesEditor } from './SdrDevicesEditor';
 import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
 
 export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> &
@@ -230,6 +230,93 @@ export function SectionForm({
     }
   };
 
+  /** The problems of the server as the details of the options a dialog edits, and the rest as one message. */
+  const itemProblems = (list: readonly { path: string; message: string }[]): ItemSaveResult => {
+    const details: Record<string, Record<string, string>> = {};
+    const other: string[] = [];
+    for (const problem of list) {
+      const detail = locateDetail(problem.path, fields);
+      if (detail === null) {
+        other.push(problem.message);
+        continue;
+      }
+      const option = (details[detail.field] ??= {});
+      option[detail.sub] ??= problem.message;
+    }
+    return { ok: false, cancelled: false, details, message: other.length > 0 ? other.join(' ') : null };
+  };
+
+  // The confirmation of an item save that affects the reception: the promise the dialog waits on.
+  const itemConfirm = useRef<((go: boolean) => void) | null>(null);
+  const [confirmingItem, setConfirmingItem] = useState(false);
+  const answerItem = (go: boolean) => {
+    setConfirmingItem(false);
+    const resolve = itemConfirm.current;
+    itemConfirm.current = null;
+    resolve?.(go);
+  };
+
+  /**
+   * Saves the section from a dialog (ADR-035): the options as stored, with `changes` replacing some of
+   * them, so an unsaved edit of the page form is not sent. Validated first; a change that affects the
+   * reception is confirmed; the problems come back to the dialog.
+   */
+  const saveItem: SaveItem = async (changes) => {
+    const values: Record<string, unknown> = Object.fromEntries(fields.map((field) => [optionOf(field), valueAt(settings, field)]));
+    Object.assign(values, changes);
+    try {
+      const report = await api.validateConfigSection(section, values);
+      const blocking = report.issues.filter((issue) => issue.severity === 'error');
+      if (blocking.length > 0) {
+        return itemProblems(blocking.map((issue) => ({ path: issue.path, message: issueMessage(issue, t) })));
+      }
+    } catch (error) {
+      return refused(isApiClientError(error) ? error.message : t('configuration.saveFailed'));
+    }
+    const affects = fields.some(
+      (field) =>
+        field.affectsReception &&
+        Object.hasOwn(changes, optionOf(field)) &&
+        !sameValue(changes[optionOf(field)], valueAt(settings, field)),
+    );
+    if (affects) {
+      const go = await new Promise<boolean>((resolve) => {
+        itemConfirm.current = resolve;
+        setConfirmingItem(true);
+      });
+      if (!go) return CANCELLED;
+    }
+    try {
+      const saved = await api.saveConfigSection(section, values, revision);
+      toasts.notify({ role: 'success', message: t('configuration.saved') });
+      onSaved(saved, values);
+      return SAVED;
+    } catch (error) {
+      if (isApiClientError(error) && error.errorClass === 'conflict') {
+        onConflict();
+        return refused(t('configuration.conflictTitle'));
+      }
+      if (isApiClientError(error) && error.fields.length > 0) {
+        return itemProblems(
+          error.fields.map((field) => ({ path: field.field, message: issueMessage({ code: field.code }, t, field.message) })),
+        );
+      }
+      return refused(isApiClientError(error) ? error.message : t('configuration.saveFailed'));
+    }
+  };
+
+  // The receivers of the SDR section are one list (task 295): the device entries and the remote
+  // sources are edited together, where the first of the two the mode shows would be.
+  const visible = (field: ConfigField) => shown === undefined || shown(field.key) || errors[field.key] !== undefined;
+  const devicesField = fields.find((field) => editorOf(field) === 'sdrDevices');
+  const remoteField = fields.find((field) => editorOf(field) === 'remoteSources');
+  const receiversAt =
+    devicesField !== undefined && visible(devicesField)
+      ? devicesField.key
+      : remoteField !== undefined && visible(remoteField)
+        ? remoteField.key
+        : null;
+
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     setFormError(null);
@@ -291,14 +378,17 @@ export function SectionForm({
           />
         );
       case 'sdrDevices':
+      case 'remoteSources':
         return (
-          <SdrDevicesEditor
-            value={typeof draft === 'object' && !Array.isArray(draft) ? (draft as EntriesJson) : {}}
-            onChange={(entries) => {
-              setDraft(field.key, entries);
-            }}
+          <ReceiversEditor
+            entries={devicesField === undefined ? {} : (valueAt(settings, devicesField) as EntriesJson | undefined) ?? {}}
+            remotes={remoteField === undefined ? [] : remotesFromJson(valueAt(settings, remoteField))}
+            showLocal={devicesField !== undefined && visible(devicesField)}
+            devicesOption={devicesField === undefined ? null : optionOf(devicesField)}
+            remoteOption={remoteField === undefined ? null : optionOf(remoteField)}
+            remoteMax={remoteField?.maxItems ?? null}
             services={{ api, socket }}
-            problems={errors[field.key]?.details ?? NO_DETAILS}
+            saveItem={saveItem}
           />
         );
       case 'playbackFiles': {
@@ -306,29 +396,14 @@ export function SectionForm({
         return metadata === null ? null : (
           <PlaybackFilesEditor
             rows={Array.isArray(draft) ? (draft as readonly PlaybackRow[]) : []}
-            onChange={(rows) => {
-              setDraft(field.key, rows);
-            }}
             metadata={metadata}
             rowErrors={rowErrors}
             problems={errors[field.key]?.details ?? NO_DETAILS}
+            option={optionOf(field)}
+            saveItem={saveItem}
           />
         );
       }
-      case 'remoteSources':
-        return (
-          <RemoteSourcesEditor
-            rows={Array.isArray(draft) ? (draft as readonly RemoteSourceRow[]) : []}
-            onChange={(rows) => {
-              setDraft(field.key, rows);
-            }}
-            saved={remotesFromJson(valueAt(settings, field))}
-            maxItems={field.maxItems}
-            rowErrors={rowErrors}
-            problems={errors[field.key]?.details ?? NO_DETAILS}
-            api={api}
-          />
-        );
       case 'pipelineInstances':
         return (
           <PipelineInstancesEditor
@@ -437,6 +512,14 @@ export function SectionForm({
               />
             );
           }
+          if (editorOf(field) === 'sdrDevices' || editorOf(field) === 'remoteSources') {
+            if (field.key !== receiversAt) return null;
+            return (
+              <div key="receivers" className="field field-full">
+                {control(field, `config-${field.key}`, { id: `config-${field.key}`, 'aria-describedby': undefined, 'aria-invalid': undefined, required: undefined })}
+              </div>
+            );
+          }
           const flag = field.affectsReception
             ? ({ kind: 'reception', text: t('configuration.affectsReception') } as const)
             : field.restartRequired
@@ -523,6 +606,21 @@ export function SectionForm({
           </Button>
         </FormActions>
       )}
+      <ConfirmDialog
+        open={confirmingItem}
+        tone="neutral"
+        title={t('configuration.confirmReceptionTitle')}
+        message={t('configuration.confirmReceptionText')}
+        confirmLabel={t('configuration.confirmSave')}
+        cancelLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
+        onCancel={() => {
+          answerItem(false);
+        }}
+        onConfirm={() => {
+          answerItem(true);
+        }}
+      />
       <ConfirmDialog
         open={pending !== null}
         tone="neutral"

@@ -185,12 +185,6 @@ export function sameConnectionAsSaved(row: RemoteSourceRow, saved: readonly Remo
   return stored !== undefined && connectionOf(stored) === connectionOf(row);
 }
 
-/** The sample rates the estimate offers, in samples per second. */
-export const ESTIMATE_RATES: readonly number[] = [250_000, 1_024_000, 2_048_000, 2_400_000, 3_200_000];
-
-/** The decimations of a SpyServer the estimate offers. */
-export const ESTIMATE_DECIMATIONS: readonly number[] = [1, 2, 4, 8, 16];
-
 /**
  * An estimate of the data a source sends, in bits per second (ADR-034 decision 8): rtl_tcp sends the whole band as
  * 8-bit I/Q, 2 bytes per sample; a SpyServer sends the decimated band, 2 bytes per sample as `cu8` or 4 as `cs16`.

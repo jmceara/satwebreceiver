@@ -979,6 +979,22 @@
     },
     "noOptions": "This section has no editable option in this version.",
     "save": "Save",
+    "itemSaving": "Saving…",
+    "receivers": {
+      "title": "Receivers",
+      "intro": "Every receiver the station can use: the ones plugged into this computer and the ones served over the network. Configure or Edit opens its settings in a window; each change is saved from there.",
+      "addRemote": "Add a remote receiver",
+      "newRemoteTitle": "New remote receiver",
+      "connection": "Connection",
+      "moreConnection": "More connection options",
+      "remoteBadge": "Remote · {protocol}",
+      "removeTitle": "Remove this receiver?",
+      "removeText": "The settings of {name} are removed from the station. A reception that uses it stops receiving until another receiver is chosen.",
+      "saveFirst": "Save the connection first: the receiver settings appear once the station has read what the receiver supports.",
+      "protocolChanged": "The protocol changed: the receiver settings of the old protocol are removed when you save, and the new ones appear once the station has read the receiver.",
+      "formatFromConnection": "Set by the connection of this remote receiver (Connection, Format sent over the network).",
+      "estimateNeedsRate": "Choose the sample rate above to see the network use."
+    },
     "saved": "Configuration saved.",
     "notSaved": "The configuration was not saved",
     "saveFailed": "The configuration could not be saved.",
@@ -1068,7 +1084,6 @@
       "removeText": "The file {name} is no longer declared for playback. The file itself is not deleted, and a pipeline that uses it can no longer start.",
       "newTitle": "New raw IQ file",
       "formTitle": "File {name}",
-      "done": "Done",
       "name": "Name",
       "nameHelp": "Letters, digits, dots, underscores and hyphens, up to {maximum} characters. The file appears as the receiver file:sn:<name>.",
       "path": "Path",
@@ -1245,11 +1260,9 @@
       "images": "Satellite images (always stored)"
     },
     "remote": {
-      "intro": "Receivers served over the network by rtl_tcp or SpyServer. Each one appears in the SDR Manager as a device and reconnects by itself when the server comes back. Test a source after saving it.",
       "noSecurityTitle": "No password and no encryption",
       "noSecurity": "These protocols have neither. Outside your local network, reach the server through a VPN or an SSH tunnel, and limit who can connect to it with a firewall rule on the server.",
       "empty": "No remote source is configured.",
-      "caption": "Configured remote SDR sources",
       "name": "Name",
       "nameHelp": "How the source is called in the interface, up to 64 characters.",
       "id": "Identifier",
@@ -1273,7 +1286,7 @@
       "maxIntervalHelp": "In seconds, from 0.5 to 3600, at least the first wait.",
       "biasTeeFork": "The server is the RTL-SDR Blog fork (Bias-T)",
       "biasTeeForkHelp": "Turn it on only if the server is the RTL-SDR Blog build of rtl_tcp, which can power the Bias-T. The standard rtl_tcp cannot.",
-      "format": "Sample format",
+      "format": "Format sent over the network",
       "formatHelp": "What the server sends. 8-bit uses half the bandwidth of 16-bit.",
       "formats": {
         "cs16": "16-bit (4 bytes per sample)",
@@ -1283,31 +1296,20 @@
       "estimateBadge": "Estimate",
       "estimateRtltcp": "rtl_tcp sends the whole band as 8-bit samples: the sample rate times 2 bytes. This is an estimate, not a measurement; the measured rate is shown once the source is connected.",
       "estimateSpyserver": "SpyServer sends the band after its decimation: the rate divided by the decimation, times the bytes of the format. This is an estimate, not a measurement; the measured rate is shown once the source is connected.",
-      "estimateRate": "Sample rate of the receiver",
-      "estimateDecimation": "Decimation",
-      "noDecimation": "none",
       "estimateResult": "About {mbit} Mbit/s ({mbyte} MB/s)",
       "newTitle": "New remote source",
       "formTitle": "Remote source {name}",
-      "done": "Done",
       "address": "Address",
       "actions": "Actions",
-      "editSource": "Edit the source {name}",
       "testSource": "Test the connection to {name}",
-      "removeSource": "Remove the source {name}",
       "test": "Test connection",
       "testing": "Testing…",
-      "testSaveFirst": "Save the changes of this source first: the test opens the saved source.",
       "testRefused": "The test was not made",
       "testOk": "The server answered in {ms} ms",
       "testNoReceiver": "It did not say which receiver it serves.",
       "testReceiver": "Receiver: {receiver} (serial: {serial}).",
       "testFailed": "The server could not be reached",
-      "add": "Add a remote source",
-      "full": "At most {maximum} sources.",
-      "appliesWhenSaved": "A saved source is listed at once, without restarting the station. A source that is connected cannot change its host, port, protocol or options: disconnect it first. Its name and reconnection policy change at once.",
-      "removeTitle": "Remove this source?",
-      "removeText": "The source {name} is no longer configured. It disappears from the SDR Manager when you save, unless it is connected. Receptions that use it can no longer start."
+      "full": "At most {maximum} sources."
     }
   },
   "configLabel": {
@@ -1861,12 +1863,7 @@
       "device_limit_reached": "The limit of connected devices is reached, so there is no place to test."
     },
     "configured": {
-      "title": "Configured devices",
-      "empty": "No device has settings yet. Choose Configure on a detected device.",
-      "hasProblems": "Has problems",
-      "remove": "Remove",
-      "removeTitle": "Remove the settings of this device?",
-      "removeText": "The settings of {name} (startup, reconnection, receiver settings and Bias-T choice) are removed when you save. The receiver itself is not touched."
+      "remove": "Remove"
     },
     "units": {
       "hz": "{value} Hz",
@@ -1876,7 +1873,6 @@
     },
     "form": {
       "title": "Settings of {name}",
-      "done": "Done",
       "retry": "Try again",
       "problemTitle": "The station refused these settings",
       "loadingCapabilities": "Reading what the receiver supports…",
@@ -1913,6 +1909,7 @@
       "driverChoice": "Let the driver choose",
       "format": "Sample format",
       "formatHelp": "The first one listed is the preferred one.",
+      "formatFixed": "The only format this receiver sends.",
       "formatBits": "{format} ({bits} bits)",
       "choose": "Choose…",
       "accepted": "Accepted: {values}.",

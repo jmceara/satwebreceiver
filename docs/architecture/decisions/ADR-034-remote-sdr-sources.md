@@ -128,6 +128,9 @@ operator writes, and a host that is off must be waited for. These are contract a
    8 (`float`) bytes; for example an RTL-SDR at 2.4 Msps decimated by 2 in `uint8` ≈ 19.2 Mbit/s, an Airspy Mini at
    6 Msps decimated by 4 in `int16` ≈ 48 Mbit/s. Protocol headers add under 1 %. A Raspberry Pi 3 (100 Mbit/s
    Ethernet on the USB bus) or a Wi-Fi link may not carry rtl_tcp at 2.4 Msps reliably; measured by task 284.
+   *Note of task 295 (2026-11-22, ADR-035):* the formula is unchanged; the interface takes the rate from the sample
+   rate chosen in the receiver settings (a SpyServer's capabilities list the rates after decimation, so the decimation
+   is 1) and the format from the connection, instead of separate estimate inputs.
 9. **Protocol survey** (2026-11-21, from the public sources named; each implementing task confirms the details
    against them and declares compatibility only after its test):
 
