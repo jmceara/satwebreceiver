@@ -12,7 +12,7 @@ Writing rules: [development/documentation.md](development/documentation.md).
 | [security/](security/INDEX.md) | Mandatory security controls | When exposing an API, handling files, credentials or network |
 | [compliance/](compliance/INDEX.md) | Licenses and reuse of third-party code | Before adding a dependency or porting code |
 | [hardware/](hardware/INDEX.md) | SDR receivers and their particularities | When working on the SDR-HAL and the drivers |
-| [protocols/](protocols/INDEX.md) | Transmission protocols (GOES HRIT, LRIT, EMWIN…) | When working on demodulation and decoding |
+| [protocols/](protocols/INDEX.md) | Transmission protocols (GOES HRIT, LRIT, EMWIN, Meteor LRPT…) | When working on demodulation and decoding |
 | [modules/](modules/INDEX.md) | Specific documentation of each implemented module | When changing an existing module |
 | [operations/](operations/INDEX.md) | Installation, configuration, backup, diagnostics | When changing installation or operation |
 | [user-guide/](user-guide/INDEX.md) | Instructions for the operator, no programming | When changing something visible to the operator |
