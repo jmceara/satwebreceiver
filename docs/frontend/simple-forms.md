@@ -74,7 +74,7 @@ The Simple mode opens the Configuration page on its first section, General.
 | SDR (task 269) | `remoteSources` (task 283, Simple since task 287; the simple *Reception* setup replaces the device editor but has no place for a network receiver) | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
 | Satellites (task 269) | `selection` | `frequencyOverrides` |
 | Antenna (task 269) | `station` | `antenna`, `pointing`, `orbitalData` |
-| Pipelines (task 269) | — (the simple *Reception* setup declares the receptions) | `instances` |
+| Pipelines (task 269) | — (the simple *Reception* setup declares the receptions; the section shows a button that opens it, task 293) | `instances` |
 | Processing (task 269) | — | `profileOverrides` |
 | Database (task 269) | — (SQLite is the only implemented backend) | every option |
 | Monitoring (task 269) | — | `qualityHistory` |

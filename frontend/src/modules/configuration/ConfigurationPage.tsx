@@ -235,6 +235,19 @@ export function ConfigurationPage({
                 <InterfaceModeSwitch />
               </AdvancedOnly>
             )}
+            {mode === 'simple' && (current === 'pipelines' || current === 'sdr') && (
+              <Alert tone="info" title={t('interfaceMode.receptionGuideTitle')}>
+                <p>{t('interfaceMode.receptionGuideText')}</p>
+                <Button
+                  onClick={() => {
+                    setOpenNew(false);
+                    setCurrent(RECEPTION_SECTION);
+                  }}
+                >
+                  {t('interfaceMode.receptionGuideAction')}
+                </Button>
+              </Alert>
+            )}
             {hiddenFields > 0 && (
               <p className="field-help advanced-hint">{t('interfaceMode.hiddenOptions', { count: hiddenFields })}</p>
             )}

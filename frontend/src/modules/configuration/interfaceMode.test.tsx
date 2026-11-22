@@ -326,6 +326,19 @@ describe('the Configuration page in the Simple mode', () => {
     });
   });
 
+  it('points Pipelines and SDR to the Reception setup, which the button opens (task 293)', async () => {
+    const h = harness();
+    await open(h);
+    await go('Pipelines');
+    expect(screen.getByText('Set up your reception here')).toBeInTheDocument();
+    await go('SDR');
+    expect(screen.getByText('Set up your reception here')).toBeInTheDocument();
+    await go('Open the Reception setup');
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Reception' })).toBeInTheDocument();
+    expect(screen.queryByText('Set up your reception here')).toBeNull();
+  });
+
   it('says how many options a section whose options are all advanced has, never an empty page (task 269)', async () => {
     const h = harness();
     await open(h);

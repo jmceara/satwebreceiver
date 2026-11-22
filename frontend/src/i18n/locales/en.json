@@ -113,6 +113,9 @@
     "turnOn": "Turn on Advanced mode",
     "hiddenOptions_one": "{count} more option of this section is shown in the Advanced mode (Configuration, General).",
     "hiddenOptions_other": "{count} more options of this section are shown in the Advanced mode (Configuration, General).",
+    "receptionGuideTitle": "Set up your reception here",
+    "receptionGuideText": "To receive images, choose your receiver, the satellite and the folder in the Reception setup. The pipeline is created for you; nothing else is needed.",
+    "receptionGuideAction": "Open the Reception setup",
     "retentionHint": "More retention rules (several satellites and types, ages from minutes to weeks, schedules, size and count limits) are edited in the Advanced mode (Configuration, General)."
   },
   "errors": {

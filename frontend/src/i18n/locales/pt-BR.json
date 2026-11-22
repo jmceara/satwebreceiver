@@ -113,6 +113,9 @@
     "turnOn": "Ligar o modo avançado",
     "hiddenOptions_one": "Mais {count} opção desta seção aparece no modo avançado (Configuração, Geral).",
     "hiddenOptions_other": "Mais {count} opções desta seção aparecem no modo avançado (Configuração, Geral).",
+    "receptionGuideTitle": "Configure sua recepção aqui",
+    "receptionGuideText": "Para receber imagens, escolha o receptor, o satélite e a pasta na configuração da Recepção. O pipeline é criado para você; nada mais é necessário.",
+    "receptionGuideAction": "Abrir a configuração da Recepção",
     "retentionHint": "Mais regras de retenção (vários satélites e tipos, idades de minutos a semanas, agendamentos, limites de tamanho e de quantidade) são editadas no modo avançado (Configuração, Geral)."
   },
   "errors": {
