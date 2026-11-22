@@ -10,6 +10,7 @@ import {
   isMagneticModelState,
   isOrbitalRefreshReport,
   isOrbitalUploadResult,
+  isPassPrediction,
   isPointing,
   isAnimationCapabilities,
   isAnimationExportCancelled,
@@ -82,6 +83,8 @@ import type {
   OrbitalRefreshReport,
   OrbitalUploadRequest,
   OrbitalUploadResult,
+  PassPrediction,
+  PassQuery,
   Pointing,
   PointingQuery,
   AnimationCapabilities,
@@ -230,6 +233,17 @@ export const RATE_LIMITED_CODE = 'api.rate_limited';
 export const MAX_RATE_LIMIT_WAIT_SECONDS = 60;
 
 /** The wait before the retry of a rate-limited read: the server's, spread by up to one second. */
+/** The query string of `GET /api/v1/antenna/passes` (with its `?`), empty when nothing is asked. */
+export function passQueryString(query: PassQuery | undefined): string {
+  const parts: string[] = [];
+  for (const id of query?.satellites ?? []) parts.push(`satellite=${encodeURIComponent(id)}`);
+  if (query?.from !== undefined) parts.push(`from=${encodeURIComponent(query.from)}`);
+  if (query?.hours !== undefined) parts.push(`hours=${String(query.hours)}`);
+  if (query?.minElevation !== undefined) parts.push(`minElevation=${String(query.minElevation)}`);
+  if (query?.frequencyHz !== undefined) parts.push(`frequencyHz=${String(query.frequencyHz)}`);
+  return parts.length === 0 ? '' : `?${parts.join('&')}`;
+}
+
 export function rateLimitWaitMs(retryAfterSeconds: number | null, random: () => number = Math.random): number {
   const seconds = Math.min(Math.max(retryAfterSeconds ?? 1, 1), MAX_RATE_LIMIT_WAIT_SECONDS);
   return seconds * 1000 + Math.floor(random() * 1000);
@@ -603,6 +617,8 @@ export interface ApiClient {
   ) => Promise<OrbitalPosition>;
   /** `GET /api/v1/antenna/pointing`: the azimuth, elevation, range and skew to point the registered antenna at a satellite (task 113). */
   getPointing: (query?: PointingQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<Pointing>;
+  /** `GET /api/v1/antenna/passes`: the predicted passes of the tracked satellites over the registered station (task 208). */
+  getPasses: (query?: PassQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PassPrediction>;
   /** `GET /api/v1/sdr/devices/{id}/signal-quality`: the selected band, the thresholds and the latest measurement. */
   getSignalQuality: (
     id: string,
@@ -1039,6 +1055,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         requestOptions,
       );
     },
+    getPasses: (query, requestOptions) => request(`/api/v1/antenna/passes${passQueryString(query)}`, isPassPrediction, requestOptions),
     getSignalQuality: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/signal-quality`, isSignalQualityInfo, requestOptions),
     setQualityBand: (id, band, requestOptions) =>

@@ -839,6 +839,31 @@ Tests: `crates/swr-api/tests/pointing.rs`.
 **Declination.** `magneticDeclination` is the operator's (`antenna.pointing.magneticDeclinationDeg`, source `magneticDeclinationSource` or `operator input`) when configured; otherwise the declination
 of the station's position, height and `time` from the [magnetic model](#magnetic-model) valid at `time`, with the source `<model name> (model)`; otherwise `null` and no magnetic azimuth.
 
+### Pass prediction
+
+Task 208 (`crates/swr-api/src/passes.rs`). The passes of the tracked satellites over the registered station in a window. Contract version: `/api/v1`, additive.
+Permission `antenna.view`.
+
+| Resource | Answer |
+|---|---|
+| `GET /api/v1/antenna/passes?satellite=<id>&from=<UTC time>&hours=<n>&minElevation=<deg>&frequencyHz=<hz>` | `estimate` (always `true`), `from`, `to`, `hours`, `minElevationDeg`, `horizonMask` (`azimuthDeg`, `elevationDeg`), `refraction`, `frequencyHz`, `satellites`, `passes`, `truncated` |
+
+`satellite` may be repeated (up to 32 tracked identifiers; every tracked satellite without it). `from` defaults to now, `hours` (1 to 168) to
+`antenna.pointing.passWindowHours` (48), `minElevation` (0 to 90) to `antenna.pointing.passMinElevationDeg` (else `elevationMaskDeg`); the
+horizon mask and the refraction come from `antenna.pointing`. `frequencyHz` (up to 100 GHz) adds `dopplerHz` to every point; nothing is tuned.
+
+Each of `satellites`: `id`, `name`, `kind`, `orbit`, `noradId`, `status` (`predicted`; `alwaysVisible` or `neverVisible` for a geostationary
+satellite, nominal or with geosynchronous elements, judged at `from` against the minimum and the mask, with its `elevationDeg`; `noElements` for a
+satellite in another orbit with none stored; `failed` when the stored elements cannot be read or the window is more than 400 days from their
+epoch), `positionSource` (`nominal`, `orbital` or `null`), `elements` (`noradId`, `epoch`, `ageSeconds` **from now**, `ageState`,
+`warnAfterDays`, `source`, `fetchedAt`), `passCount` and `warnings` (`passes.elements_old`). Each of `passes` (all satellites, rise order, at most
+300; `truncated` when more were found): `satelliteId`, `rise`, `culmination` and `set` (`time`, `azimuthDeg` or `null` at the zenith,
+`elevationDeg`, `rangeKm`, `rangeRateKmS`, `dopplerHz`), `maxElevationDeg`, `durationSeconds`, `direction` (`northbound`/`southbound`),
+`startsBeforeWindow`, `endsAfterWindow` and `path` (25 points). The calculation ([swr-satellite.md](swr-satellite.md#pass-prediction)) runs
+on the blocking pool. The location of the station is **never part of the answer**. Errors: `409 passes.station_not_registered`,
+`404 passes.unknown_satellite`, `400 passes.invalid_query` (unknown or repeated parameter, value out of range), `501 api.not_implemented`
+without the configuration. Tests: `crates/swr-api/tests/passes.rs`.
+
 ### Magnetic model
 
 Owner review 2026-11-21 (`crates/swr-api/src/magnetic.rs`, [ADR-033](../architecture/decisions/ADR-033-world-magnetic-model.md)). The World Magnetic Model kept in `<data>/magnetic/WMM.COF`

@@ -2,6 +2,7 @@
 
 import type {
   MagneticModelState,
+  PassPrediction,
   Pointing,
   PointingElements,
   OrbitalAgeState,
@@ -2394,6 +2395,74 @@ function isPointingSkew(value: unknown): boolean {
     isTextOrNull(value['reason']) &&
     isNumberOrNull(value['deg']) &&
     (value['polarization'] === null || POINTING_POLARIZATIONS.includes(value['polarization']))
+  );
+}
+
+const PASS_STATUSES: readonly unknown[] = ['predicted', 'alwaysVisible', 'neverVisible', 'noElements', 'failed'];
+
+function isPassSatellite(value: unknown): boolean {
+  return (
+    isPointingSatellite(value) &&
+    isObject(value) &&
+    PASS_STATUSES.includes(value['status']) &&
+    (value['positionSource'] === null || value['positionSource'] === 'nominal' || value['positionSource'] === 'orbital') &&
+    (value['elements'] === null || isPointingElements(value['elements'])) &&
+    isCount(value['passCount']) &&
+    isNumberOrNull(value['elevationDeg']) &&
+    isTextList(value['warnings'])
+  );
+}
+
+function isPassPoint(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isText(value['time']) &&
+    isNumberOrNull(value['azimuthDeg']) &&
+    isFiniteNumber(value['elevationDeg']) &&
+    isFiniteNumber(value['rangeKm']) &&
+    isFiniteNumber(value['rangeRateKmS']) &&
+    isNumberOrNull(value['dopplerHz'])
+  );
+}
+
+function isPass(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isText(value['satelliteId']) &&
+    isPassPoint(value['rise']) &&
+    isPassPoint(value['culmination']) &&
+    isPassPoint(value['set']) &&
+    isFiniteNumber(value['maxElevationDeg']) &&
+    isFiniteNumber(value['durationSeconds']) &&
+    (value['direction'] === 'northbound' || value['direction'] === 'southbound') &&
+    typeof value['startsBeforeWindow'] === 'boolean' &&
+    typeof value['endsAfterWindow'] === 'boolean' &&
+    Array.isArray(value['path']) &&
+    value['path'].every(isPassPoint)
+  );
+}
+
+/** Whether a parsed body is `GET /api/v1/antenna/passes`. */
+export function isPassPrediction(value: unknown): value is PassPrediction {
+  if (!isObject(value)) return false;
+  const mask = value['horizonMask'];
+  const satellites = value['satellites'];
+  const passes = value['passes'];
+  return (
+    value['estimate'] === true &&
+    isText(value['from']) &&
+    isText(value['to']) &&
+    isCount(value['hours']) &&
+    isFiniteNumber(value['minElevationDeg']) &&
+    Array.isArray(mask) &&
+    mask.every((point) => isObject(point) && isFiniteNumber(point['azimuthDeg']) && isFiniteNumber(point['elevationDeg'])) &&
+    typeof value['refraction'] === 'boolean' &&
+    isNumberOrNull(value['frequencyHz']) &&
+    Array.isArray(satellites) &&
+    satellites.every(isPassSatellite) &&
+    Array.isArray(passes) &&
+    passes.every(isPass) &&
+    typeof value['truncated'] === 'boolean'
   );
 }
 

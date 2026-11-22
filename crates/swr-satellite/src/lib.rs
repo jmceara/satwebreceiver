@@ -38,9 +38,11 @@ pub use overrides::{
     ignored_overrides,
 };
 pub use pointing::{
-    GEO_RADIUS_KM, LOW_ELEVATION_WARNING_DEG, Topocentric, Visibility, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km,
-    is_low, magnetic_azimuth_deg, normalize_degrees, refraction_deg, skew_deg, topocentric,
-    visibility,
+    Direction, GEO_RADIUS_KM, HorizonMask, LOW_ELEVATION_WARNING_DEG, MAX_HORIZON_POINTS, Pass,
+    PassOptions, PassPoint, SCAN_STEP_S, SPEED_OF_LIGHT_KM_S, TIME_TOLERANCE_S, Topocentric,
+    Visibility, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km, is_low,
+    magnetic_azimuth_deg, normalize_degrees, predict_passes, refraction_deg, skew_deg,
+    topocentric, visibility,
 };
 pub use profile::{
     MAX_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_PROFILE_BYTES, MAX_TEXT_CHARS, MAX_TRANSMISSIONS,

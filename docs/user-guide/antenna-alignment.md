@@ -98,6 +98,21 @@ which it calculates the declination of its own position and date), `elevationMas
 elevation includes the bending of the signal by the atmosphere, an approximation for standard weather). The skew is positive counter-clockwise seen from behind the dish looking at the satellite.
 No obstruction (trees, buildings) is modelled.
 
+## Passes page
+
+The **Passes** tab lists when the satellites that are not geostationary (NOAA, Meteor and the operator satellites with orbital elements) pass over
+your station in the next 48 hours: the **rise** time (in the local time of your browser), the **highest elevation**, the **duration**, the
+azimuths of rise and set and the direction (northbound or southbound). A **countdown** says when the next one rises, or when the one passing now
+sets. *Show* draws the **sky path** of a pass on a round plot (the centre is straight overhead, the edge the horizon, north up), with the rise,
+the highest point, the set and your horizon mask. Everything there is an **estimate** from the orbital elements stored on the *Orbit* tab, and
+each satellite says how old its elements are; old ones are marked *Warning*. Geostationary satellites have no passes: they are shown as always or
+never in view. You can pick one satellite, type a minimum elevation for this view, and a frequency to see the expected **Doppler shift**
+(nothing is tuned).
+
+In the configuration file, `antenna.pointing` takes `passWindowHours` (1 to 168, default 48), `passMinElevationDeg` (0 to 60, default your
+elevation mask) and `horizonMask`, a list of up to 36 points `{ "azimuthDeg": 120, "elevationDeg": 15 }` giving the height of trees and
+buildings around you, joined by straight lines: a pass must clear them. The same data is served by `GET /api/v1/antenna/passes`.
+
 ## Choosing the satellite
 
 Open the **Satellite** tab. It lists the built-in satellites with the data that was checked against a technical source (longitude,

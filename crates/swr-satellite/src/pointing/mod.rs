@@ -11,6 +11,7 @@
 
 mod elevation;
 mod geodesy;
+mod passes;
 mod skew;
 mod topocentric;
 
@@ -19,5 +20,9 @@ pub use elevation::{
     visibility,
 };
 pub use geodesy::{GEO_RADIUS_KM, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km};
+pub use passes::{
+    Direction, HorizonMask, MAX_HORIZON_POINTS, Pass, PassOptions, PassPoint, SCAN_STEP_S,
+    SPEED_OF_LIGHT_KM_S, TIME_TOLERANCE_S, predict_passes,
+};
 pub use skew::skew_deg;
 pub use topocentric::{Topocentric, magnetic_azimuth_deg, normalize_degrees, topocentric};

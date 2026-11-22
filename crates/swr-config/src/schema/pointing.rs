@@ -27,6 +27,26 @@ pub const MAX_DECLINATION_DEG: f64 = 180.0;
 pub const MAX_ELEVATION_MASK_DEG: f64 = 60.0;
 /// Largest NORAD catalog number (nine digits).
 pub const MAX_POINTING_NORAD_ID: u64 = 999_999_999;
+/// Default window of the pass prediction, hours (task 208).
+pub const DEFAULT_PASS_WINDOW_HOURS: u64 = 48;
+/// Shortest window of the pass prediction, hours.
+pub const MIN_PASS_WINDOW_HOURS: u64 = 1;
+/// Longest window of the pass prediction, hours (seven days: orbital elements age quickly).
+pub const MAX_PASS_WINDOW_HOURS: u64 = 168;
+/// Most points of the horizon mask.
+pub const MAX_HORIZON_MASK_POINTS: usize = 36;
+/// Highest elevation of a horizon mask point, degrees.
+pub const MAX_HORIZON_MASK_ELEVATION_DEG: f64 = 60.0;
+
+/// One point of the horizon mask: the elevation of the obstructions in one direction.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HorizonMaskPoint {
+    /// True azimuth, degrees from 0 (inclusive) to 360 (exclusive).
+    pub azimuth_deg: Real,
+    /// Elevation of the obstruction, degrees from 0 to 60.
+    pub elevation_deg: Real,
+}
 
 /// A satellite the operator defines for pointing only: it has no reception plugin.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -73,6 +93,17 @@ pub struct Pointing {
     /// Whether the atmospheric refraction is added to the elevation (default: no).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub refraction: Option<bool>,
+    /// Window of the pass prediction, hours from 1 to 168 (task 208); absent means 48.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pass_window_hours: Option<u64>,
+    /// Elevation a predicted pass must clear, degrees from 0 to 60; absent means the elevation
+    /// mask.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pass_min_elevation_deg: Option<Real>,
+    /// The obstructions around the station, up to 36 points joined by straight lines around the
+    /// circle; empty means none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub horizon_mask: Vec<HorizonMaskPoint>,
 }
 
 impl Pointing {
@@ -86,6 +117,20 @@ impl Pointing {
     #[must_use]
     pub fn refraction_enabled(&self) -> bool {
         self.refraction.unwrap_or(false)
+    }
+
+    /// The window of the pass prediction in force, hours.
+    #[must_use]
+    pub fn pass_window(&self) -> u64 {
+        self.pass_window_hours.unwrap_or(DEFAULT_PASS_WINDOW_HOURS)
+    }
+
+    /// The minimum elevation of a predicted pass in force, degrees: its own value, else the
+    /// elevation mask.
+    #[must_use]
+    pub fn pass_min_elevation(&self) -> f64 {
+        self.pass_min_elevation_deg
+            .map_or_else(|| self.elevation_mask(), |value| value.0)
     }
 }
 
@@ -143,6 +188,28 @@ pub(crate) fn pointing_from_value(value: &Value) -> Option<Pointing> {
         None => None,
         Some(v) => Some(v.as_bool()?),
     };
+    let pass_window_hours = match object.get("passWindowHours") {
+        None => None,
+        Some(v) => Some(v.as_u64()?),
+    };
+    let pass_min_elevation_deg = match object.get("passMinElevationDeg") {
+        None => None,
+        Some(v) => Some(Real(v.as_f64()?)),
+    };
+    let horizon_mask = match object.get("horizonMask") {
+        None => Vec::new(),
+        Some(list) => list
+            .as_array()?
+            .iter()
+            .map(|item| {
+                let item = item.as_object()?;
+                Some(HorizonMaskPoint {
+                    azimuth_deg: Real(item.get("azimuthDeg")?.as_f64()?),
+                    elevation_deg: Real(item.get("elevationDeg")?.as_f64()?),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?,
+    };
     Some(Pointing {
         target,
         satellites,
@@ -150,6 +217,9 @@ pub(crate) fn pointing_from_value(value: &Value) -> Option<Pointing> {
         magnetic_declination_source,
         elevation_mask_deg,
         refraction,
+        pass_window_hours,
+        pass_min_elevation_deg,
+        horizon_mask,
     })
 }
 
@@ -196,6 +266,31 @@ mod tests {
         assert!(!none.refraction_enabled());
         assert!(pointing_from_value(&serde_json::json!({ "refraction": "yes" })).is_none());
         assert!(pointing_from_value(&serde_json::json!({ "elevationMaskDeg": "5" })).is_none());
+    }
+
+    #[test]
+    fn the_pass_settings_are_read_written_and_default() {
+        let value = serde_json::json!({
+            "passWindowHours": 72,
+            "passMinElevationDeg": 10.0,
+            "horizonMask": [
+                { "azimuthDeg": 0.0, "elevationDeg": 5.0 },
+                { "azimuthDeg": 90.0, "elevationDeg": 20.0 }
+            ]
+        });
+        let pointing = pointing_from_value(&value).unwrap();
+        assert_eq!(pointing.pass_window(), 72);
+        assert_eq!(pointing.pass_min_elevation(), 10.0);
+        assert_eq!(pointing.horizon_mask.len(), 2);
+        assert_eq!(serde_json::to_value(&pointing).unwrap(), value);
+        let masked = pointing_from_value(&serde_json::json!({ "elevationMaskDeg": 7.0 })).unwrap();
+        assert_eq!(masked.pass_window(), DEFAULT_PASS_WINDOW_HOURS);
+        assert_eq!(masked.pass_min_elevation(), 7.0);
+        assert!(
+            pointing_from_value(&serde_json::json!({ "horizonMask": [{ "azimuthDeg": 1 }] }))
+                .is_none()
+        );
+        assert!(pointing_from_value(&serde_json::json!({ "passWindowHours": 1.5 })).is_none());
     }
 
     #[test]

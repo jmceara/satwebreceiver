@@ -238,7 +238,39 @@ Against the **closed form for a spherical Earth** (`A = 180 - atan(tan d / sin p
 east and `360 -` it west in the southern hemisphere, with `d` the satellite longitude minus the station longitude) for nine station and satellite pairs in both hemispheres, east and west of the satellite: within
 **0.25 degrees** (the flattening of the ellipsoid moves the angle by under 0.1 degree). `cargo test -p swr-satellite`.
 
+## Pass prediction
+
+Task 208 (`src/pointing/passes.rs`). **Pure**: the satellite position is a function of time given by the caller (in the station, the SGP4
+propagator of [Orbital data](#orbital-data) turned to the Earth-fixed frame), the window is given, no clock, file or network is read. The HTTP
+resource is [swr-api.md](swr-api.md#pass-prediction).
+
+`predict_passes(position, station, PassOptions)` returns the passes in rise order. `PassOptions`: the window (`start_unix`, `end_unix`), the
+minimum elevation, an optional `HorizonMask`, the refraction switch (the elevation is the apparent one when it is on, as in [pointing](#pointing-geometry)),
+the number of points of the sky path and an optional frequency for the Doppler shift.
+
+- **Clearance.** `elevation - max(minimum, mask(azimuth))`. `HorizonMask` joins its (azimuth, elevation) points by straight lines around the full
+  circle (through north), is constant with one point and zero with none; at the zenith (no azimuth) only the minimum applies.
+- **Search.** The clearance is sampled every `SCAN_STEP_S` = 30 s; each change of sign is a rise or a set, refined by bisection to
+  `TIME_TOLERANCE_S` = 0.05 s. A grazing pass positive only between two samples is caught at the sampled local maximum (all three samples at or
+  under zero): golden-section search for the maximum; when it clears, both crossings are found around it. A pass already up at the start or still
+  up at the end of the window is cut there and flagged (`starts_before_window`, `ends_after_window`).
+- **Pass.** The culmination is the maximum elevation between rise and set: 24 samples to bracket it, then golden section to 0.005 s (near the
+  zenith the elevation peaks sharply: 0.005 s is about 0.003°). Each point (`PassPoint`) has the time, the azimuth (`None` at the zenith), the
+  elevation, the range, the range rate (central difference over ±0.5 s) and, with a frequency, the first-order Doppler shift `-f · rate / c`
+  (`SPEED_OF_LIGHT_KM_S`); positive while the satellite approaches. `Direction` is `Northbound` (ascending) or `Southbound` (descending), from
+  the sign of the change of the Earth-fixed `z` around the culmination. The path is evenly spaced in time from rise to set.
+
+**Tolerances and tests** (`cargo test -p swr-satellite passes`). The reference is an **independent scan of the same orbit every second** (no
+root finding; the maximum sampled again every 0.01 s around the highest second) over 48 h for a sun-synchronous orbit like NOAA's (fixed TLE,
+epoch 2026-11-16T12:00Z) from Sao Paulo and Greenwich: the same passes, every rise and set within the second of the scan (bisection to 0.05 s),
+the maximum elevation within **0.01°** (0.1° when the highest point is a masked end, where the elevation changes by up to 0.05° a second).
+Also: a 20° minimum (fewer passes, ends at 20°), a horizon mask with a hill (the ends lie on the mask at their azimuth), the mask
+interpolation through north, an orbit inclined 5° never seen from 70° N but seen from the equator, a pass straight over the station
+(above 89°, the azimuth turns by 180°), the window cutting a pass at either edge and an empty window, the Doppler shift at 137.1 MHz
+(positive at rise, about zero at the culmination, negative at set, under 3.5 kHz, decreasing along the path), and the refraction
+lengthening every pass. The SGP4 positions themselves are checked against the official verification vectors ([Orbital data](#orbital-data)).
+**No third-party pass predictor (Gpredict, Skyfield, PREDICT) was available to compare with**: that comparison is pending (task 208 log).
+
 ## Not delivered
 
-Pipelines that consume the selection (Phase 7); the display of the angles (task 113); the pass prediction (task 208), which reads the
-orbital data above; the protocol parameters, which belong to the plugins.
+Pipelines that consume the selection (Phase 7); the display of the angles (task 113); the protocol parameters, which belong to the plugins.

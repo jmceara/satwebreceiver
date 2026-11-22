@@ -117,6 +117,10 @@ propagation failure now answers a fixed safe message; the propagator's text goes
 Magnetic model (owner review 2026-11-21, ADR-033): no body and no parameter; the update downloads only the fixed NOAA
 address, bounded (60 s, 1 MiB archive, 256 KiB file), checks the file before it replaces the kept one, and writes it
 under a fixed name in the data directory; one update at a time (`409`).
+Pass prediction (`src/passes.rs`, task 208): every parameter typed and bounded (`satellite` up to 32 known
+identifiers, `from` in UTC with `Z`, `hours` 1–168, `minElevation` 0–90, `frequencyHz` up to 100 GHz), unknown or
+repeated parameters refused; the work is bounded by the window and runs on the blocking pool; at most 300 passes are
+returned; the answer never carries the station location; a propagation failure is a status, its text goes to the log.
 
 ### SDR devices, spectrum and recordings
 
@@ -265,6 +269,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `PUT` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` | — | [Antenna](#antenna) |
 | `DELETE` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/antenna/pointing` | `antenna.view` | — | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/passes` | `antenna.view` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/quality/measurements` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/quality/series` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/receptions` | `receptions.view` | — | [Receptions](#receptions) |

@@ -2358,6 +2358,87 @@ export interface PointingQuery {
   source?: PointingSourceChoice;
 }
 
+/** The status of one satellite in a pass prediction (task 208). */
+export type PassSatelliteStatus = 'predicted' | 'alwaysVisible' | 'neverVisible' | 'noElements' | 'failed';
+
+/** One satellite of `GET /api/v1/antenna/passes`. */
+export interface PassSatellite {
+  id: string;
+  name: string;
+  kind: 'builtin' | 'operator';
+  orbit: 'geostationary' | 'other';
+  noradId: number | null;
+  status: PassSatelliteStatus;
+  /** Where its position came from; `null` without one. */
+  positionSource: 'nominal' | 'orbital' | null;
+  /** The elements used, with their age from now; `null` for a nominal or missing position. */
+  elements: PointingElements | null;
+  passCount: number;
+  /** The elevation at the start of the window, for a geostationary satellite. */
+  elevationDeg: number | null;
+  /** Codes: `passes.elements_old`. */
+  warnings: string[];
+}
+
+/** A satellite seen from the station at one instant of a pass. */
+export interface PassPoint {
+  /** RFC 3339, UTC. */
+  time: string;
+  /** True azimuth, degrees; `null` at the zenith. */
+  azimuthDeg: number | null;
+  elevationDeg: number;
+  rangeKm: number;
+  /** Negative while the satellite approaches. */
+  rangeRateKmS: number;
+  /** Doppler shift of the requested frequency, hertz; `null` without one. */
+  dopplerHz: number | null;
+}
+
+/** One predicted pass. */
+export interface Pass {
+  satelliteId: string;
+  rise: PassPoint;
+  culmination: PassPoint;
+  set: PassPoint;
+  maxElevationDeg: number;
+  durationSeconds: number;
+  direction: 'northbound' | 'southbound';
+  startsBeforeWindow: boolean;
+  endsAfterWindow: boolean;
+  /** The sky path, evenly spaced in time from rise to set. */
+  path: PassPoint[];
+}
+
+/** `GET /api/v1/antenna/passes`: the passes of the tracked satellites over the station (task 208). Every value is an estimate. */
+export interface PassPrediction {
+  estimate: true;
+  from: string;
+  to: string;
+  hours: number;
+  minElevationDeg: number;
+  horizonMask: { azimuthDeg: number; elevationDeg: number }[];
+  refraction: boolean;
+  frequencyHz: number | null;
+  satellites: PassSatellite[];
+  passes: Pass[];
+  /** More passes were found than the answer holds. */
+  truncated: boolean;
+}
+
+/** Query of `GET /api/v1/antenna/passes`. */
+export interface PassQuery {
+  /** Tracked satellites; every one when empty or absent. */
+  satellites?: readonly string[];
+  /** UTC, `YYYY-MM-DDTHH:MM:SSZ`; now when absent. */
+  from?: string;
+  /** 1 to 168; `antenna.pointing.passWindowHours` (48) when absent. */
+  hours?: number;
+  /** 0 to 90; the configured minimum when absent. */
+  minElevation?: number;
+  /** Frequency whose Doppler shift is given, hertz. */
+  frequencyHz?: number;
+}
+
 /** Role of a user (`docs/security/authentication.md`); its permissions: `docs/security/authorization.md`. */
 export type UserRole = 'viewer' | 'operator' | 'admin';
 

@@ -618,6 +618,12 @@ page keeps it as it is. Tests: `schema/orbital.rs` and `validation/orbital.rs`.
 Since task 111 the record also holds `magneticDeclinationDeg` (a number from -180 to 180, east positive) and `magneticDeclinationSource` (up to 100 characters, the text of where the operator read it): the
 declination used for the magnetic azimuth, `elevationMaskDeg` (0 to 60 degrees, default 0, the horizon) and `refraction` (boolean, default false, task 112): the elevation under which a satellite is not counted as visible and whether the atmospheric refraction is added to the elevation. No declination model is built in; the Satellite page keeps both when it saves the target and the operator satellites.
 
+Since task 208 it also holds the settings of the [pass prediction](swr-satellite.md#pass-prediction): `passWindowHours` (integer, 1 to 168,
+default 48), `passMinElevationDeg` (0 to 60; absent means `elevationMaskDeg`) and `horizonMask` (up to 36 points `{ "azimuthDeg": 0 to <360,
+"elevationDeg": 0 to 60 }`, no azimuth twice; joined by straight lines around the circle; absent or empty means no obstruction). Read through
+`Pointing::pass_window()` and `Pointing::pass_min_elevation()`. Every problem is reported at its path (`antenna.pointing.horizonMask.2.azimuthDeg`).
+No page edits them yet: they are set in the configuration file; the Satellite page keeps them when it saves.
+
 
 `antenna.pointing` (`Pointing`, `src/schema/pointing.rs`; rules in `src/validation/pointing.rs`; `FieldKind::Pointing`, a map kind edited as a whole by the Satellite page): an object whose keys are optional
 (the default is `{}`): `target` (the identifier of the satellite to point at: a built-in profile or an operator satellite; whether it exists is decided by the page, so a target that disappeared is shown as no longer

@@ -43,6 +43,7 @@ use crate::products;
 use crate::alignment;
 use crate::orbital;
 use crate::magnetic;
+use crate::passes;
 use crate::pointing;
 use crate::quality;
 use crate::receptions;
@@ -166,6 +167,7 @@ pub fn api_routes() -> Routes {
         .put(alignment::ALIGNMENT_ASSISTANT_PATH, P::AntennaManage, alignment::assistant_put)
         .delete(alignment::ALIGNMENT_ASSISTANT_PATH, P::AntennaManage, alignment::assistant_clear)
         .get(pointing::POINTING_PATH, P::AntennaView, pointing::current)
+        .get(passes::PASSES_PATH, P::AntennaView, passes::list)
         .get(quality::QUALITY_MEASUREMENTS_PATH, P::ReceptionsView, quality::measurements)
         .get(quality::QUALITY_SERIES_PATH, P::ReceptionsView, quality::series)
         .get(receptions::RECEPTIONS_PATH, P::ReceptionsView, receptions::list)

@@ -13,18 +13,23 @@ use super::sdr::{child, object};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
     MAX_DECLINATION_DEG, MAX_DECLINATION_SOURCE_CHARS, MAX_ELEVATION_MASK_DEG, MAX_POINTING_NAME_CHARS,
-    MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_POINTING_SATELLITES, POINTING_ORBITS,
-    is_identifier,
+    MAX_HORIZON_MASK_ELEVATION_DEG, MAX_HORIZON_MASK_POINTS, MAX_PASS_WINDOW_HOURS,
+    MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_POINTING_SATELLITES, MIN_PASS_WINDOW_HOURS,
+    POINTING_ORBITS, is_identifier,
 };
 
-const KEYS: [&str; 6] = [
+const KEYS: [&str; 9] = [
     "target",
     "satellites",
     "magneticDeclinationDeg",
     "magneticDeclinationSource",
     "elevationMaskDeg",
     "refraction",
+    "passWindowHours",
+    "passMinElevationDeg",
+    "horizonMask",
 ];
+const MASK_POINT_KEYS: [&str; 2] = ["azimuthDeg", "elevationDeg"];
 const SATELLITE_KEYS: [&str; 6] = [
     "id",
     "name",
@@ -67,6 +72,15 @@ pub(crate) fn check_pointing(
         && !refraction.is_boolean()
     {
         report.push(wrong_type(&child(path, "refraction"), "boolean", refraction));
+    }
+    if let Some(hours) = entry.get("passWindowHours") {
+        check_window(&child(path, "passWindowHours"), hours, report);
+    }
+    if let Some(minimum) = entry.get("passMinElevationDeg") {
+        check_mask(&child(path, "passMinElevationDeg"), minimum, report);
+    }
+    if let Some(mask) = entry.get("horizonMask") {
+        check_horizon_mask(&child(path, "horizonMask"), mask, report);
     }
     let Some(list) = entry.get("satellites") else {
         return;
@@ -238,6 +252,78 @@ fn check_mask(path: &str, value: &Value, report: &mut ValidationReport) {
     }
 }
 
+fn check_window(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Some(hours) = value.as_u64() else {
+        report.push(wrong_type(path, "integer", value));
+        return;
+    };
+    if !(MIN_PASS_WINDOW_HOURS..=MAX_PASS_WINDOW_HOURS).contains(&hours) {
+        report.push(
+            ValidationIssue::error(path, code::OUT_OF_RANGE)
+                .with("minimum", MIN_PASS_WINDOW_HOURS)
+                .with("maximum", MAX_PASS_WINDOW_HOURS),
+        );
+    }
+}
+
+/// `horizonMask` (task 208): up to 36 points, each an azimuth in [0, 360) and an elevation from 0
+/// to 60 degrees, no azimuth twice.
+fn check_horizon_mask(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Some(items) = value.as_array() else {
+        report.push(wrong_type(path, "array", value));
+        return;
+    };
+    if items.len() > MAX_HORIZON_MASK_POINTS {
+        report.push(
+            ValidationIssue::error(path, code::TOO_MANY_ITEMS)
+                .with("maxItems", MAX_HORIZON_MASK_POINTS),
+        );
+        return;
+    }
+    let mut seen: Vec<f64> = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let at = format!("{path}.{index}");
+        let Some(point) = object(&at, item, &MASK_POINT_KEYS, report) else {
+            continue;
+        };
+        let azimuth_at = child(&at, "azimuthDeg");
+        match point.get("azimuthDeg") {
+            None => report.push(ValidationIssue::error(azimuth_at, code::REQUIRED)),
+            Some(v) => match v.as_f64().filter(|_| v.is_number()) {
+                None => report.push(wrong_type(&azimuth_at, "number", v)),
+                Some(azimuth) if !(0.0..360.0).contains(&azimuth) => report.push(
+                    ValidationIssue::error(azimuth_at, code::OUT_OF_RANGE)
+                        .with("minimum", 0)
+                        .with("exclusiveMaximum", 360),
+                ),
+                Some(azimuth) => {
+                    if seen.contains(&azimuth) {
+                        report.push(ValidationIssue::error(azimuth_at, code::DUPLICATE_ENTRY));
+                    }
+                    seen.push(azimuth);
+                }
+            },
+        }
+        let elevation_at = child(&at, "elevationDeg");
+        match point.get("elevationDeg") {
+            None => report.push(ValidationIssue::error(elevation_at, code::REQUIRED)),
+            Some(v) => match v.as_f64().filter(|_| v.is_number()) {
+                None => report.push(wrong_type(&elevation_at, "number", v)),
+                Some(elevation)
+                    if !(0.0..=MAX_HORIZON_MASK_ELEVATION_DEG).contains(&elevation) =>
+                {
+                    report.push(
+                        ValidationIssue::error(elevation_at, code::OUT_OF_RANGE)
+                            .with("minimum", 0)
+                            .with("maximum", MAX_HORIZON_MASK_ELEVATION_DEG),
+                    );
+                }
+                Some(_) => {}
+            },
+        }
+    }
+}
+
 fn check_norad(path: &str, value: &Value, report: &mut ValidationReport) {
     let Some(number) = value.as_u64() else {
         report.push(wrong_type(path, "integer", value));
@@ -341,6 +427,64 @@ mod tests {
                 ("antenna.pointing.elevationMaskDeg".to_owned(), code::INVALID_TYPE),
                 ("antenna.pointing.refraction".to_owned(), code::INVALID_TYPE),
             ]
+        );
+    }
+
+    #[test]
+    fn the_pass_settings_are_bounded() {
+        let none: Vec<(String, &str)> = Vec::new();
+        assert_eq!(
+            issues(&json!({
+                "passWindowHours": 48,
+                "passMinElevationDeg": 10,
+                "horizonMask": [
+                    { "azimuthDeg": 0, "elevationDeg": 5 },
+                    { "azimuthDeg": 359.5, "elevationDeg": 60 }
+                ]
+            })),
+            none
+        );
+        assert_eq!(
+            issues(&json!({ "passWindowHours": 0, "passMinElevationDeg": 61 })),
+            vec![
+                ("antenna.pointing.passWindowHours".to_owned(), code::OUT_OF_RANGE),
+                ("antenna.pointing.passMinElevationDeg".to_owned(), code::OUT_OF_RANGE),
+            ]
+        );
+        assert_eq!(
+            issues(&json!({ "passWindowHours": 169 }))[0].1,
+            code::OUT_OF_RANGE
+        );
+        assert_eq!(
+            issues(&json!({ "passWindowHours": 2.5 }))[0].1,
+            code::INVALID_TYPE
+        );
+        assert_eq!(
+            issues(&json!({ "horizonMask": [
+                { "azimuthDeg": 360, "elevationDeg": 5 },
+                { "azimuthDeg": 10, "elevationDeg": -1 },
+                { "azimuthDeg": 10, "elevationDeg": 5 },
+                { "elevationDeg": 5 },
+                { "azimuthDeg": 20, "elevationDeg": 5, "height": 2 }
+            ] })),
+            vec![
+                ("antenna.pointing.horizonMask.0.azimuthDeg".to_owned(), code::OUT_OF_RANGE),
+                ("antenna.pointing.horizonMask.1.elevationDeg".to_owned(), code::OUT_OF_RANGE),
+                ("antenna.pointing.horizonMask.2.azimuthDeg".to_owned(), code::DUPLICATE_ENTRY),
+                ("antenna.pointing.horizonMask.3.azimuthDeg".to_owned(), code::REQUIRED),
+                ("antenna.pointing.horizonMask.4.height".to_owned(), code::UNKNOWN_KEY),
+            ]
+        );
+        let many: Vec<Value> = (0..=MAX_HORIZON_MASK_POINTS)
+            .map(|i| json!({ "azimuthDeg": i, "elevationDeg": 1 }))
+            .collect();
+        assert_eq!(
+            issues(&json!({ "horizonMask": many }))[0].1,
+            code::TOO_MANY_ITEMS
+        );
+        assert_eq!(
+            issues(&json!({ "horizonMask": {} }))[0].1,
+            code::INVALID_TYPE
         );
     }
 

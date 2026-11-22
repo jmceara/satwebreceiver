@@ -769,6 +769,15 @@ and green (`--acc-error`, `--acc-attention`, `--acc-success` and their `-fg` tex
 Space), `aria-disabled` with a dashed border at a limit or when locked, the message under them says why; the current value has `aria-live="polite"` and a range marker between the min and max labels.
 Styles: `styles/components/alignment.css` (`.field-*`). Behaviour: [modules/frontend.md](../modules/frontend.md#antenna-alignment-module-task-107).
 
+## Pass sky plot (task 208)
+
+`PassSkyPlot` (`src/modules/antenna-alignment/PassSkyPlot.tsx`): the polar sky plot of one pass, the zenith in the centre, the horizon on the outer
+circle, rings at 30° and 60°, north up and east to the right. The path is a solid line, the rise a hollow circle, the set a hollow square, the
+highest point a filled diamond and the horizon mask the dashed line of the indicators. Same rules as the pointing indicators: plain values in, an
+SVG with a `viewBox`, `role="img"` with the pass in words, tokens only (`styles/components/alignment.css`, `.pass-sky-*`), a text legend; shape
+and dash carry the meaning. The geometry (`skyPoint`, `skyPath`, `maskPath`, `maskElevationAt`, the same interpolation as the server) is in
+`passesModel.ts`. Tests: `passesPage.test.tsx`.
+
 ## Phone heading dial and tilt gauge (task 259)
 
 Two more indicators in `components/`, reusable by the alignment assistant (task 115) and the rotator integration (task 184). Same rules as the pointing indicators: plain numbers in, an SVG with a `viewBox`,

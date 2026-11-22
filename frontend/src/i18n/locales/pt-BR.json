@@ -261,6 +261,12 @@
       "no_orbital_elements": "Nenhum elemento orbital está armazenado para este satélite. Carregue-os na aba Órbita.",
       "invalid_query": "A solicitação não é válida. Confira o horário: ele deve estar em UTC, como 2026-11-19T12:00:00Z."
     },
+    "passes": {
+      "station_not_registered": "A estação ainda não está cadastrada, e as passagens dependem de onde ela fica. Cadastre-a na aba Estação.",
+      "unknown_satellite": "Esse satélite não é conhecido. Escolha outro.",
+      "invalid_query": "O pedido não é válido. A elevação mínima deve ser de 0 a 90 graus e a janela de 1 a 168 horas.",
+      "prediction_failed": "A previsão não pôde ser concluída. Tente de novo."
+    },
     "auth": {
       "sign_in_failed": "O nome de usuário ou a senha não está correto.",
       "invalid_request": "Verifique o nome de usuário e a senha e tente novamente.",
@@ -4107,6 +4113,7 @@
       "satellite": "Satélite",
       "orbit": "Órbita",
       "pointing": "Apontamento",
+      "passes": "Passagens",
       "signal": "Sinal",
       "assistant": "Assistente de alinhamento",
       "phone": "Celular"
@@ -4592,6 +4599,81 @@
         "copy": "Copiar como texto",
         "copied": "O resumo foi copiado para a área de transferência.",
         "copyUnavailable": "A área de transferência não está disponível neste navegador ou nesta página. Selecione o resumo na tela e copie você mesmo."
+      }
+    },
+    "passes": {
+      "title": "Próximas passagens",
+      "intro": "Quando os satélites que não são geoestacionários passam sobre a estação cadastrada: nascimento, ponto mais alto e ocaso, calculados a partir dos elementos orbitais armazenados. Todo valor aqui é uma estimativa, nunca uma medição, e a localização da estação nunca é mostrada.",
+      "refresh": "Atualizar",
+      "refreshing": "Atualizando…",
+      "satelliteLabel": "Satélite",
+      "satelliteAll": "Todos os satélites",
+      "minElevationLabel": "Elevação mínima (graus, opcional)",
+      "minElevationHelp": "Vazio usa a mínima salva para a estação (a máscara de elevação quando não houver). De 0 a 90.",
+      "minElevationInvalid": "Digite um número de graus de 0 a 90.",
+      "frequencyLabel": "Frequência para o desvio Doppler (MHz, opcional)",
+      "frequencyHelp": "Mostra o desvio esperado desta frequência no nascimento, no ponto mais alto e no ocaso. Nada é sintonizado.",
+      "frequencyInvalid": "Digite uma frequência positiva em MHz, como 137.1.",
+      "failedTitle": "Não é possível prever as passagens",
+      "nextTitle": "Próxima passagem",
+      "estimateNote": "Estimativas a partir de elementos orbitais de {from} a {to}, acima de {min}° e livres da máscara de horizonte. Os horários estão na hora local deste navegador.",
+      "noneInWindow": "Nenhuma passagem nesta janela.",
+      "countdownNext": "{name} nasce em {time}.",
+      "countdownNow": "{name} está passando agora e se põe em {time}.",
+      "truncated": "Só as primeiras {count} passagens são listadas. Escolha um satélite para ver as demais.",
+      "satellitesTitle": "Satélites",
+      "tableTitle": "Passagens",
+      "emptyTitle": "Nenhuma passagem prevista",
+      "emptyText": "Nenhum satélite passa da elevação mínima nesta janela, ou não há elementos orbitais armazenados. Carregue-os na aba Órbita.",
+      "columns": {
+        "satellite": "Satélite",
+        "status": "Situação",
+        "dataAge": "Dados orbitais",
+        "rise": "Nascimento (hora local)",
+        "maxElevation": "Maior elevação",
+        "duration": "Duração",
+        "azimuths": "Azimute nascimento → ocaso",
+        "direction": "Sentido",
+        "show": "Trajetória no céu"
+      },
+      "status": {
+        "predicted_one": "{count} passagem",
+        "predicted_other": "{count} passagens",
+        "alwaysVisible": "Geoestacionário: sempre visível, sem passagens",
+        "neverVisible": "Geoestacionário: nunca visível da estação",
+        "noElements": "Sem elementos orbitais: carregue-os na aba Órbita",
+        "failed": "Os elementos armazenados não servem para esta janela"
+      },
+      "age": "Estimativa com elementos de {age}",
+      "ageOld": "Os elementos orbitais têm {age}, mais de {days} dias: atualize-os na aba Órbita",
+      "noElementsAge": "Nenhum",
+      "alreadyUp": "(já no céu)",
+      "degrees": "{value}°",
+      "zenith": "zênite",
+      "duration": "{minutes} min {seconds} s",
+      "azimuthRange": "{rise} → {set}",
+      "direction": {
+        "northbound": "Rumo ao norte (ascendente)",
+        "southbound": "Rumo ao sul (descendente)"
+      },
+      "show": "Mostrar",
+      "showLabel": "Mostrar a trajetória no céu da passagem de {name} às {time}",
+      "plotTitle": "Trajetória no céu de {name}, {time}",
+      "estimate": "Estimativa",
+      "plot": {
+        "label": "Gráfico do céu, estimativa: {name} nasce no azimute {rise}, sobe até {max}° no azimute {at} e se põe no azimute {set}. O norte fica em cima; o centro é o zênite e o círculo externo, o horizonte.",
+        "path": "Trajetória no céu",
+        "ends": "Nascimento (círculo) e ocaso (quadrado)",
+        "top": "Ponto mais alto",
+        "mask": "Máscara de horizonte",
+        "note": "Visto da estação olhando para cima: o centro fica bem acima, anéis a 30° e 60° de elevação."
+      },
+      "facts": {
+        "rise": "Nascimento",
+        "culmination": "Ponto mais alto",
+        "set": "Ocaso",
+        "point": "{time}, azimute {azimuth}, elevação {elevation}",
+        "doppler": "Doppler {value} Hz"
       }
     },
     "signal": {

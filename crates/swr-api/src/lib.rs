@@ -39,6 +39,7 @@ mod authorization;
 mod certificate;
 mod magnetic;
 mod orbital;
+mod passes;
 mod pointing;
 mod quality;
 mod rate_limit;
@@ -106,6 +107,7 @@ pub use products::{
     PRODUCTS_FACETS_PATH, PRODUCTS_LATEST_PATH, PRODUCTS_SERIES_PATH, PRODUCTS_STATUS_PATH,
 };
 pub use alignment::{ALIGNMENT_ASSISTANT_PATH, ALIGNMENT_LOG_ENTRY_PATH, ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH};
+pub use passes::{MAX_PASSES, PASSES_PATH};
 pub use pointing::POINTING_PATH;
 pub use magnetic::{MAGNETIC_MODEL_FILE, MAGNETIC_MODEL_PATH, MAGNETIC_MODEL_UPDATE_PATH, MagneticServices};
 pub use orbital::{

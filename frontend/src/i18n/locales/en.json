@@ -261,6 +261,12 @@
       "no_orbital_elements": "No orbital elements are stored for this satellite. Load them on the Orbit tab.",
       "invalid_query": "The request is not valid. Check the time: it must be in UTC, like 2026-11-19T12:00:00Z."
     },
+    "passes": {
+      "station_not_registered": "The station is not registered yet, and the passes depend on where it is. Register it on the Station tab.",
+      "unknown_satellite": "That satellite is not known. Choose another one.",
+      "invalid_query": "The request is not valid. The minimum elevation must be from 0 to 90 degrees and the window from 1 to 168 hours.",
+      "prediction_failed": "The prediction could not be completed. Try again."
+    },
     "auth": {
       "sign_in_failed": "The user name or password is not correct.",
       "invalid_request": "Check the user name and password and try again.",
@@ -4107,6 +4113,7 @@
       "satellite": "Satellite",
       "orbit": "Orbit",
       "pointing": "Pointing",
+      "passes": "Passes",
       "signal": "Signal",
       "assistant": "Alignment assistant",
       "phone": "Phone"
@@ -4592,6 +4599,81 @@
         "copy": "Copy as text",
         "copied": "The summary was copied to the clipboard.",
         "copyUnavailable": "The clipboard is not available in this browser or page. Select the summary on screen and copy it yourself."
+      }
+    },
+    "passes": {
+      "title": "Upcoming passes",
+      "intro": "When the satellites that are not geostationary pass over the registered station: rise, highest point and set, calculated from the stored orbital elements. Every value here is an estimate, never a measurement, and the station location is never shown.",
+      "refresh": "Refresh",
+      "refreshing": "Refreshing…",
+      "satelliteLabel": "Satellite",
+      "satelliteAll": "All satellites",
+      "minElevationLabel": "Minimum elevation (degrees, optional)",
+      "minElevationHelp": "Empty uses the minimum saved for the station (the elevation mask when none). From 0 to 90.",
+      "minElevationInvalid": "Type a number of degrees from 0 to 90.",
+      "frequencyLabel": "Frequency for the Doppler shift (MHz, optional)",
+      "frequencyHelp": "Shows the expected shift of this frequency at rise, highest point and set. Nothing is tuned.",
+      "frequencyInvalid": "Type a positive frequency in MHz, like 137.1.",
+      "failedTitle": "The passes cannot be predicted",
+      "nextTitle": "Next pass",
+      "estimateNote": "Estimates from orbital elements for {from} to {to}, above {min}° and clear of the horizon mask. Times are in the local time of this browser.",
+      "noneInWindow": "No pass in this window.",
+      "countdownNext": "{name} rises in {time}.",
+      "countdownNow": "{name} is passing now and sets in {time}.",
+      "truncated": "Only the first {count} passes are listed. Choose one satellite to see the rest.",
+      "satellitesTitle": "Satellites",
+      "tableTitle": "Passes",
+      "emptyTitle": "No pass predicted",
+      "emptyText": "No satellite clears the minimum elevation in this window, or no orbital elements are stored. Load them on the Orbit tab.",
+      "columns": {
+        "satellite": "Satellite",
+        "status": "Status",
+        "dataAge": "Orbital data",
+        "rise": "Rise (local time)",
+        "maxElevation": "Highest elevation",
+        "duration": "Duration",
+        "azimuths": "Azimuth rise → set",
+        "direction": "Direction",
+        "show": "Sky path"
+      },
+      "status": {
+        "predicted_one": "{count} pass",
+        "predicted_other": "{count} passes",
+        "alwaysVisible": "Geostationary: always in view, no passes",
+        "neverVisible": "Geostationary: never in view from the station",
+        "noElements": "No orbital elements: load them on the Orbit tab",
+        "failed": "The stored elements cannot be used for this window"
+      },
+      "age": "Estimate from elements {age} old",
+      "ageOld": "The orbital elements are {age} old, more than {days} days: refresh them on the Orbit tab",
+      "noElementsAge": "None",
+      "alreadyUp": "(already up)",
+      "degrees": "{value}°",
+      "zenith": "zenith",
+      "duration": "{minutes} min {seconds} s",
+      "azimuthRange": "{rise} → {set}",
+      "direction": {
+        "northbound": "Northbound (ascending)",
+        "southbound": "Southbound (descending)"
+      },
+      "show": "Show",
+      "showLabel": "Show the sky path of the {name} pass at {time}",
+      "plotTitle": "Sky path of {name}, {time}",
+      "estimate": "Estimate",
+      "plot": {
+        "label": "Sky plot, estimate: {name} rises at azimuth {rise}, climbs to {max}° at azimuth {at} and sets at azimuth {set}. North is up; the centre is the zenith and the outer circle the horizon.",
+        "path": "Path across the sky",
+        "ends": "Rise (circle) and set (square)",
+        "top": "Highest point",
+        "mask": "Horizon mask",
+        "note": "Seen from the station looking up: centre is straight overhead, rings at 30° and 60° of elevation."
+      },
+      "facts": {
+        "rise": "Rise",
+        "culmination": "Highest point",
+        "set": "Set",
+        "point": "{time}, azimuth {azimuth}, elevation {elevation}",
+        "doppler": "Doppler {value} Hz"
       }
     },
     "signal": {
