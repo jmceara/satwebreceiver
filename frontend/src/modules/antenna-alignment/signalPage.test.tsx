@@ -445,6 +445,7 @@ describe('the alignment log', () => {
     const user = userEvent.setup();
     const h = harness();
     renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Record a reading' }));
     await user.type(await screen.findByLabelText('Azimuth'), '231,5');
     await user.type(screen.getByLabelText('Elevation'), '41');
     await user.type(screen.getByLabelText('Notes'), 'after tightening');
@@ -456,8 +457,9 @@ describe('the alignment log', () => {
     expect(sent).toEqual({ device: DEVICE_ID, azimuthDeg: 231.5, elevationDeg: 41, notes: 'after tightening' });
     // The skew was left out: it is not sent as zero.
     expect('skewDeg' in sent).toBe(false);
+    // Recorded: the dialog closes, and the next one starts empty.
     await waitFor(() => {
-      expect(screen.getByLabelText('Azimuth')).toHaveValue('');
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(await screen.findByText('after tightening')).toBeInTheDocument();
   });
@@ -466,6 +468,7 @@ describe('the alignment log', () => {
     const user = userEvent.setup();
     const h = harness();
     renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Record a reading' }));
     const record = await screen.findByRole('button', { name: 'Record this reading' });
     expect(record).toBeDisabled();
     await user.type(screen.getByLabelText('Azimuth'), '400');
@@ -525,6 +528,7 @@ describe('the alignment log', () => {
       new ApiClientError({ kind: 'api', code: 'alignment.log_full', message: 'full', status: 409, errorClass: 'conflict', requestId: 'r' }),
     );
     renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Record a reading' }));
     await user.type(await screen.findByLabelText('Azimuth'), '200');
     await user.click(screen.getByRole('button', { name: 'Record this reading' }));
     expect(await screen.findByText('The log was not changed')).toBeInTheDocument();
@@ -544,6 +548,7 @@ describe('the signal page for everybody', () => {
     renderPage(harness(), () => null, 'pt-BR');
     expect(await screen.findByText('Estimativa do espectro')).toBeInTheDocument();
     expect(screen.getByText('Estimativa calculada')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Registrar esta leitura' })).toBeInTheDocument();
+    // The reading is entered in a dialog (task 297).
+    expect(screen.getByRole('button', { name: 'Registrar uma leitura' })).toBeInTheDocument();
   });
 });

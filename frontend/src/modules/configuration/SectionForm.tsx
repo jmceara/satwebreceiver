@@ -415,9 +415,8 @@ export function SectionForm({
         return (
           <PipelineInstancesEditor
             rows={Array.isArray(draft) ? (draft as readonly InstanceRow[]) : []}
-            onChange={(rows) => {
-              setDraft(field.key, rows);
-            }}
+            option={optionOf(field)}
+            saveItem={saveItem}
             maxItems={field.maxItems}
             nameMaxLength={field.maxLength}
             rowErrors={rowErrors}

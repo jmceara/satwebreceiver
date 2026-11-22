@@ -68,10 +68,12 @@ test.describe('Antenna alignment signal on the simulated receiver', () => {
     await expect(page.locator('.ts-chart[data-points]:not([data-points="0"])')).toBeVisible({ timeout: 15_000 });
 
     // Two readings are recorded with the positions entered, and carry the spectrum reading of the server.
+    await page.getByRole('button', { name: 'Record a reading' }).click();
     await page.getByLabel('Azimuth').fill('231.5');
     await page.getByLabel('Elevation').fill('41');
     await page.getByRole('button', { name: 'Record this reading' }).click();
     await expect(page.getByRole('table', { name: 'Alignment log' })).toBeVisible();
+    await page.getByRole('button', { name: 'Record a reading' }).click();
     await page.getByLabel('Azimuth').fill('233');
     await page.getByRole('button', { name: 'Record this reading' }).click();
     const rows = page.getByRole('table', { name: 'Alignment log' }).getByRole('row');

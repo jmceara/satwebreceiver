@@ -69,10 +69,12 @@ async function open(h: ReturnType<typeof harness>, language?: 'pt-BR') {
 }
 
 /** The form of an operator satellite: the Station tab is mounted too and has fields with the same labels. */
-const formScope = () => {
-  const element = document.querySelector<HTMLElement>('[aria-labelledby="satellite-form-title"]');
-  if (element === null) throw new Error('the satellite form is not shown');
-  return within(element);
+/** The satellite dialog (task 297, ADR-035). */
+const formScope = () => within(screen.getByRole('dialog'));
+
+/** Opens the dialog of a new satellite. */
+const openNew = () => {
+  fireEvent.click(screen.getByRole('button', { name: en('antennaAlignment.satellite.formTitleNew') }));
 };
 
 const type = (label: string, value: string) => {
@@ -247,6 +249,7 @@ describe('the Satellite page', () => {
   it('adds an operator satellite, marked as pointing only', async () => {
     const h = harness();
     await open(h);
+    openNew();
     type(en('antennaAlignment.satellite.id'), 'my-sat');
     type(en('antennaAlignment.satellite.name'), 'My satellite');
     type(en('antennaAlignment.satellite.formLongitude'), '-63.5');
@@ -266,6 +269,7 @@ describe('the Satellite page', () => {
   it('refuses an identifier a built-in satellite already has, before any request', async () => {
     const h = harness();
     await open(h);
+    openNew();
     type(en('antennaAlignment.satellite.id'), 'silent-1');
     type(en('antennaAlignment.satellite.name'), 'Other');
     type(en('antennaAlignment.satellite.formLongitude'), '10');
@@ -278,6 +282,7 @@ describe('the Satellite page', () => {
   it('needs the catalog number for another orbit', async () => {
     const h = harness();
     await open(h);
+    openNew();
     type(en('antennaAlignment.satellite.id'), 'leo-1');
     type(en('antennaAlignment.satellite.name'), 'Leo');
     fireEvent.change(formScope().getByLabelText(en('antennaAlignment.satellite.orbit')), { target: { value: 'other' } });

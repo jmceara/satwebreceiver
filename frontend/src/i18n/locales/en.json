@@ -1121,7 +1121,7 @@
       "duplicateInstance": "Duplicate the reception {name}",
       "removeInstance": "Remove the reception {name}",
       "removeTitle": "Remove this reception?",
-      "removeText": "The reception {name} is no longer declared. It disappears from the Pipeline Manager when you save. Products already received are not deleted.",
+      "removeText": "The reception {name} is no longer declared. It disappears from the Pipeline Manager. Products already received are not deleted.",
       "removeRefusedTitle": "The reception is running",
       "removeRefused": "The reception {name} is running or starting. Stop it in the Pipeline Manager, then remove it.",
       "newTitle": "New reception",
@@ -4799,7 +4799,8 @@
       "comparison": "Comparison",
       "value": "Value",
       "difference": "Difference",
-      "sourceNote": "The second reading minus the first. A value a reading did not have is shown as a dash and is not compared."
+      "sourceNote": "The second reading minus the first. A value a reading did not have is shown as a dash and is not compared.",
+      "open": "Record a reading"
     },
     "field": {
       "open": "Field mode",

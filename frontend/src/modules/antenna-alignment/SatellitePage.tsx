@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useState, type SyntheticEvent } from 'react';
+import { useCallback, useState } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
@@ -18,6 +18,7 @@ import { Field } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
 import { Input } from '../../components/Input';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
+import { Modal } from '../../components/Modal';
 import { Select } from '../../components/Select';
 import { Textarea } from '../../components/Textarea';
 import type { TranslationKey } from '../../i18n/catalog';
@@ -95,6 +96,8 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
   const [section, setSection] = useState(initialSection);
   const [form, setForm] = useState<PointingForm>(EMPTY_POINTING_FORM);
   const [editing, setEditing] = useState<string | null>(null);
+  // The satellite form is a dialog (task 297, ADR-035): open to add one or to edit `editing`.
+  const [open, setOpen] = useState(false);
   const [problems, setProblems] = useState<Partial<Record<PointingField, string>>>({});
   const [message, setMessage] = useState<Notice | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -157,13 +160,23 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
   };
 
   const edit = (candidate: PointingCandidate) => {
+    setOpen(true);
     setEditing(candidate.id);
     setForm(formFromCandidate(candidate));
     setProblems({});
     setMessage(null);
   };
 
+  const add = () => {
+    setOpen(true);
+    setEditing(null);
+    setForm(EMPTY_POINTING_FORM);
+    setProblems({});
+    setMessage(null);
+  };
+
   function cancelEdit() {
+    setOpen(false);
     setEditing(null);
     setForm(EMPTY_POINTING_FORM);
     setProblems({});
@@ -175,8 +188,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
     setMessage(null);
   };
 
-  const submit = async (event: SyntheticEvent) => {
-    event.preventDefault();
+  const submit = async () => {
     if (editing === null && operatorCount >= POINTING_LIMITS.satellites) {
       setProblems({ list: t('antennaAlignment.satellite.problems.tooMany') });
       setMessage({ tone: 'error', text: t('antennaAlignment.satellite.saveFailed') });
@@ -267,7 +279,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
             {t('antennaAlignment.satellite.shadowed', { id })}
           </Alert>
         ))}
-        {message !== null && <Alert tone={message.tone}>{message.text}</Alert>}
+        {message !== null && !open && <Alert tone={message.tone}>{message.text}</Alert>}
         {problems.list !== undefined && <Alert tone="error">{problems.list}</Alert>}
 
         {list.length === 0 ? (
@@ -374,15 +386,38 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
         )}
         <p className="field-note">{t('antennaAlignment.satellite.visibilityNote')}</p>
 
-        <section aria-labelledby="satellite-form-title">
-          <h3 id="satellite-form-title">
-            {editing === null
+        <Can permission="config.change">
+          <div className="form-actions">
+            <Button onClick={add}>{t('antennaAlignment.satellite.formTitleNew')}</Button>
+          </div>
+        </Can>
+        <Modal
+          open={open}
+          title={
+            editing === null
               ? t('antennaAlignment.satellite.formTitleNew')
-              : t('antennaAlignment.satellite.formTitleEdit', { name: form.name || editing })}
-          </h3>
+              : t('antennaAlignment.satellite.formTitleEdit', { name: form.name || editing })
+          }
+          closeLabel={t('common.close')}
+          onClose={cancelEdit}
+          size="large"
+          footer={
+            <>
+              <Button type="button" disabled={saving} onClick={cancelEdit}>
+                {t('antennaAlignment.satellite.cancelEdit')}
+              </Button>
+              <Button variant="primary" disabled={saving} onClick={() => void submit()}>
+                {saving
+                  ? t('antennaAlignment.satellite.saving')
+                  : editing === null
+                    ? t('antennaAlignment.satellite.add')
+                    : t('antennaAlignment.satellite.update')}
+              </Button>
+            </>
+          }
+        >
           <p className="field-note">{t('antennaAlignment.satellite.formHelp')}</p>
-          <Can permission="config.change">
-          <form onSubmit={(event) => void submit(event)} noValidate>
+          {message !== null && message.tone === 'error' && <Alert tone="error">{message.text}</Alert>}
             <FormGrid>
               <Field label={t('antennaAlignment.satellite.id')} help={t('antennaAlignment.satellite.idHelp')} error={problems.id}>
                 {(control) => (
@@ -424,23 +459,7 @@ function SatelliteEditor({ api, revision: initialRevision, section: initialSecti
                 )}
               </Field>
             </FormGrid>
-            <div className="form-actions">
-              <Button variant="primary" type="submit" disabled={saving}>
-                {saving
-                  ? t('antennaAlignment.satellite.saving')
-                  : editing === null
-                    ? t('antennaAlignment.satellite.add')
-                    : t('antennaAlignment.satellite.update')}
-              </Button>
-              {editing !== null && (
-                <Button variant="secondary" type="button" disabled={saving} onClick={cancelEdit}>
-                  {t('antennaAlignment.satellite.cancelEdit')}
-                </Button>
-              )}
-            </div>
-          </form>
-          </Can>
-        </section>
+        </Modal>
       </CardBody>
     </Card>
   );

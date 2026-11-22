@@ -22,6 +22,7 @@ import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { Input } from '../../components/Input';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
+import { Modal } from '../../components/Modal';
 import { Textarea } from '../../components/Textarea';
 import { MISSING_VALUE } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
@@ -97,6 +98,8 @@ export function AlignmentLog({ services, device, defaultSatellite = '' }: Alignm
   const log = useRequest(load);
   const emptyDraft: Draft = { ...EMPTY_DRAFT, satellite: defaultSatellite };
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  // The new reading is entered in a dialog (task 297, ADR-035).
+  const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<readonly number[]>([]);
   const [removing, setRemoving] = useState<AlignmentEntry | null>(null);
   const canManage = useCan('antenna.manage');
@@ -130,13 +133,55 @@ export function AlignmentLog({ services, device, defaultSatellite = '' }: Alignm
         <div className="alignment-log">
           <p className="alignment-note">{t('antennaAlignment.log.help')}</p>
           {canManage && (
+          <div className="alignment-actions">
+            <Button
+              variant="primary"
+              onClick={() => {
+                setOpen(true);
+              }}
+            >
+              {t('antennaAlignment.log.open')}
+            </Button>
+          </div>
+          )}
+          {canManage && (
+          <Modal
+            open={open}
+            title={t('antennaAlignment.log.open')}
+            closeLabel={t('common.close')}
+            onClose={() => {
+              setOpen(false);
+            }}
+            size="large"
+            footer={
+              <>
+                <Button
+                  onClick={() => {
+                    setOpen(false);
+                  }}
+                >
+                  {t('common.cancel')}
+                </Button>
+                <Button type="submit" form="alignment-log-form" variant="primary" disabled={!valid || record.pending || !hasPosition}>
+                  {record.pending ? t('antennaAlignment.log.recording') : t('antennaAlignment.log.record')}
+                </Button>
+              </>
+            }
+          >
+          {failure !== null && (
+            <Alert tone="error" title={t('antennaAlignment.log.refused')}>
+              {presentApiError(failure, i18n).message}
+            </Alert>
+          )}
           <form
+            id="alignment-log-form"
             onSubmit={(event) => {
               event.preventDefault();
               if (!valid) return;
               void record.run(requestOf(draft, device)).then((answer) => {
                 if (answer !== null) {
                   setDraft(emptyDraft);
+                  setOpen(false);
                   log.reload();
                 }
               });
@@ -188,14 +233,10 @@ export function AlignmentLog({ services, device, defaultSatellite = '' }: Alignm
                 )}
               </Field>
             </FormGrid>
-            <div className="alignment-actions">
-              <Button type="submit" variant="primary" disabled={!valid || record.pending || !hasPosition}>
-                {record.pending ? t('antennaAlignment.log.recording') : t('antennaAlignment.log.record')}
-              </Button>
-            </div>
           </form>
+          </Modal>
           )}
-          {failure !== null && (
+          {failure !== null && !open && (
             <Alert tone="error" title={t('antennaAlignment.log.refused')}>
               {presentApiError(failure, i18n).message}
             </Alert>

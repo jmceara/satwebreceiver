@@ -38,6 +38,13 @@ other screens with inline item forms move to dialogs in task 297. Each dialog ne
 keyboard and accessibility tests. Saving per item means two operators editing two items both reach
 the revision check, as for any save.
 
+## Applied
+
+Task 295: Configuration → SDR (receivers of every driver, raw IQ files). Task 297 (audit of 2026-11-22): Configuration →
+Pipelines (receptions), Antenna Alignment → Satellite (satellites defined for pointing) and the alignment log (a new
+reading, also on the assistant's step 6). Already dialogs before: retention policies, enhanced products rules, users. Not
+item forms: the orbital data upload (an action) and the key-value rows of the structured editors (decision 5).
+
 ## Alternatives considered
 
 - **Keep inline forms, remove the duplicates.** Fixes the repeated field but not the long page, the

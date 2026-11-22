@@ -409,6 +409,7 @@ describe('recording, comparing and the best alignment', () => {
     const h = harness({ entries });
     await open(h);
     await goTo(h, 6);
+    await click(en('antennaAlignment.log.open'));
     expect(screen.getByLabelText<HTMLInputElement>(en('antennaAlignment.log.satellite')).value).toBe(SAT);
     fireEvent.change(screen.getByLabelText(en('antennaAlignment.log.azimuth')), { target: { value: '231.5' } });
     await click(en('antennaAlignment.log.record'));

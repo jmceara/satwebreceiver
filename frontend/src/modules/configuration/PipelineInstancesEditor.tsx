@@ -16,8 +16,19 @@ import { useI18n } from '../../i18n/useI18n';
 import { isActive } from '../pipeline-manager/parameters';
 import { PipelineStateBadge } from '../pipeline-manager/PipelineState';
 import { usePipelines } from '../pipeline-manager/usePipelines';
-import { PipelineInstanceForm, type InstanceLimits } from './PipelineInstanceForm';
-import { DEFAULT_NAME_LENGTH, duplicateRow, emptyRow, type InstanceRow } from './pipelineInstances';
+import { ItemDialog } from './ItemDialog';
+import type { SaveItem } from './itemSave';
+import { PipelineInstanceForm, type InstanceChoices, type InstanceLimits } from './PipelineInstanceForm';
+import {
+  DEFAULT_NAME_LENGTH,
+  duplicateRow,
+  emptyRow,
+  rowProblem,
+  rowsToJson,
+  type InstanceRow,
+  type RowReason,
+} from './pipelineInstances';
+import type { TranslationKey } from '../../i18n/catalog';
 
 /** The endpoints the editor reads its choices from. */
 export type InstanceApi = Pick<
@@ -27,7 +38,10 @@ export type InstanceApi = Pick<
 
 interface PipelineInstancesEditorProps {
   readonly rows: readonly InstanceRow[];
-  readonly onChange: (rows: readonly InstanceRow[]) => void;
+  /** The option name of the field in its section (`instances`). */
+  readonly option: string;
+  /** Saves the section with the instances replaced (ADR-035: each reception is saved from its dialog). */
+  readonly saveItem: SaveItem;
   /** The most instances the server accepts, and the longest name. */
   readonly maxItems: number | null;
   readonly nameMaxLength: number | null;
@@ -52,7 +66,8 @@ interface PipelineInstancesEditorProps {
  */
 export function PipelineInstancesEditor({
   rows,
-  onChange,
+  option,
+  saveItem,
   maxItems,
   nameMaxLength,
   rowErrors,
@@ -71,8 +86,10 @@ export function PipelineInstancesEditor({
   const satellites = useRequest(loadSatellites);
   const running = usePipelines({ api, socket });
 
-  const [editing, setEditing] = useState<number | null>(null);
+  // The open dialog: an instance by index, or a new row (added, duplicated, or "New reception").
+  const [editing, setEditing] = useState<{ readonly index: number } | { readonly fresh: InstanceRow } | null>(null);
   const [removing, setRemoving] = useState<number | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
 
@@ -84,10 +101,7 @@ export function PipelineInstancesEditor({
     plugins.status === 'success' && devices.status === 'success' && satellites.status === 'success' && running.status === 'ready';
   if (startNew === true && ready && !opened) {
     setOpened(true);
-    if (!full) {
-      onChange([...rows, emptyRow()]);
-      setEditing(rows.length);
-    }
+    if (!full) setEditing({ fresh: emptyRow() });
   }
 
   const failed = [plugins, devices, satellites, running].find((request) => request.status === 'error');
@@ -168,7 +182,7 @@ export function PipelineInstancesEditor({
                         <Button
                           aria-label={t('configuration.instances.editInstance', { name: row.name })}
                           onClick={() => {
-                            setEditing(index);
+                            setEditing({ index });
                           }}
                         >
                           {t('sdr.card.edit')}
@@ -177,8 +191,7 @@ export function PipelineInstancesEditor({
                           disabled={full}
                           aria-label={t('configuration.instances.duplicateInstance', { name: row.name })}
                           onClick={() => {
-                            onChange([...rows, duplicateRow(row, rows, limits.nameMaxLength)]);
-                            setEditing(rows.length);
+                            setEditing({ fresh: duplicateRow(row, rows, limits.nameMaxLength) });
                           }}
                         >
                           {t('configuration.instances.duplicate')}
@@ -205,8 +218,7 @@ export function PipelineInstancesEditor({
         <Button
           disabled={full}
           onClick={() => {
-            onChange([...rows, emptyRow()]);
-            setEditing(rows.length);
+            setEditing({ fresh: emptyRow() });
           }}
         >
           {t('configuration.instances.add')}
@@ -214,11 +226,17 @@ export function PipelineInstancesEditor({
         {full && <span className="field-help">{t('configuration.instances.full', { maximum: formatNumber(maxItems) })}</span>}
       </div>
 
-      {editing !== null && editing < rows.length && (
-        <PipelineInstanceForm
-          key={editing}
-          index={editing}
-          rows={rows}
+      {removeError !== null && (
+        <Alert tone="error" title={t('configuration.notSaved')}>
+          {removeError}
+        </Alert>
+      )}
+
+      {editing !== null && ('fresh' in editing || editing.index < rows.length) && (
+        <InstanceDialog
+          initial={'fresh' in editing ? [...rows, editing.fresh] : rows}
+          index={'fresh' in editing ? rows.length : editing.index}
+          isNew={'fresh' in editing}
           limits={limits}
           choices={{
             plugins: plugins.data.plugins,
@@ -227,10 +245,8 @@ export function PipelineInstancesEditor({
             playbackNames,
           }}
           api={api}
-          problems={problems}
-          onChange={(row) => {
-            onChange(rows.map((current, index) => (index === editing ? row : current)));
-          }}
+          option={option}
+          saveItem={saveItem}
           onClose={() => {
             setEditing(null);
           }}
@@ -248,13 +264,96 @@ export function PipelineInstancesEditor({
           setRemoving(null);
         }}
         onConfirm={() => {
-          if (removing !== null) {
-            onChange(rows.filter((_, index) => index !== removing));
-            setEditing((current) => (current === null || current === removing ? null : current > removing ? current - 1 : current));
-          }
+          const index = removing;
           setRemoving(null);
+          if (index === null) return;
+          setRemoveError(null);
+          void saveItem({ [option]: rowsToJson(rows.filter((_, at) => at !== index)) }).then((result) => {
+            if (!result.ok && !result.cancelled) setRemoveError(result.message ?? t('configuration.saveFailed'));
+          });
         }}
       />
     </div>
+  );
+}
+
+const REASON_KEYS = {
+  missingName: 'configuration.parse.missingInstanceName',
+  duplicateName: 'configuration.parse.duplicateInstanceName',
+  missingPlugin: 'configuration.parse.missingPlugin',
+  missingPipeline: 'configuration.parse.missingPipeline',
+  missingSource: 'configuration.parse.missingSource',
+  badParameter: 'configuration.parse.badParameter',
+} as const satisfies Record<RowReason, TranslationKey>;
+
+/**
+ * The dialog of one reception (task 297, ADR-035): a copy of the instances with this one at `index`,
+ * saved with this one changed or added; the server's problems come back to its controls.
+ */
+function InstanceDialog({
+  initial,
+  index,
+  isNew,
+  limits,
+  choices,
+  api,
+  option,
+  saveItem,
+  onClose,
+}: {
+  readonly initial: readonly InstanceRow[];
+  readonly index: number;
+  readonly isNew: boolean;
+  readonly limits: InstanceLimits;
+  readonly choices: InstanceChoices;
+  readonly api: InstanceApi;
+  readonly option: string;
+  readonly saveItem: SaveItem;
+  readonly onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const [rows, setRows] = useState<readonly InstanceRow[]>(initial);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
+  const row = rows[index] as InstanceRow;
+  const title = isNew
+    ? t('configuration.instances.newTitle')
+    : t('configuration.instances.formTitle', { name: (initial[index] as InstanceRow).name.trim() });
+
+  const save = async () => {
+    setError(null);
+    const reason = rowProblem(row, rows, index);
+    if (reason !== null) {
+      setError(t(REASON_KEYS[reason]));
+      return;
+    }
+    setSaving(true);
+    const result = await saveItem({ [option]: rowsToJson(rows) });
+    setSaving(false);
+    if (result.ok) {
+      onClose();
+      return;
+    }
+    if (result.cancelled) return;
+    const found = Object.values(result.details)[0] ?? {};
+    setProblems(found);
+    setError(result.message ?? (Object.keys(found).length > 0 ? null : t('configuration.saveFailed')));
+  };
+
+  return (
+    <ItemDialog open title={title} onCancel={onClose} onSave={() => void save()} saving={saving} error={error}>
+      <PipelineInstanceForm
+        index={index}
+        rows={rows}
+        limits={limits}
+        choices={choices}
+        api={api}
+        problems={problems}
+        onChange={(next) => {
+          setRows(rows.map((current, at) => (at === index ? next : current)));
+        }}
+      />
+    </ItemDialog>
   );
 }

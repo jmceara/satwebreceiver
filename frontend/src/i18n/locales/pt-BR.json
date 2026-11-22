@@ -1121,7 +1121,7 @@
       "duplicateInstance": "Duplicar a recepção {name}",
       "removeInstance": "Remover a recepção {name}",
       "removeTitle": "Remover esta recepção?",
-      "removeText": "A recepção {name} deixa de ser declarada. Ela some do Gerenciador de Pipelines ao salvar. Os produtos já recebidos não são apagados.",
+      "removeText": "A recepção {name} deixa de ser declarada. Ela some do Gerenciador de Pipelines. Os produtos já recebidos não são apagados.",
       "removeRefusedTitle": "A recepção está em execução",
       "removeRefused": "A recepção {name} está em execução ou iniciando. Pare-a no Gerenciador de Pipelines e depois remova.",
       "newTitle": "Nova recepção",
@@ -4799,7 +4799,8 @@
       "comparison": "Comparação",
       "value": "Valor",
       "difference": "Diferença",
-      "sourceNote": "A segunda leitura menos a primeira. Um valor que uma leitura não teve aparece como um traço e não é comparado."
+      "sourceNote": "A segunda leitura menos a primeira. Um valor que uma leitura não teve aparece como um traço e não é comparado.",
+      "open": "Registrar uma leitura"
     },
     "field": {
       "open": "Modo campo",

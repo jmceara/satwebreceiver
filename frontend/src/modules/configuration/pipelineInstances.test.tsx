@@ -261,11 +261,22 @@ const choose = async (label: string, value: string) => {
 };
 
 /** Saves; the instances affect the reception, so the change is confirmed. */
-async function save() {
-  await press('Save');
-  const dialog = screen.queryByRole('dialog');
-  if (dialog !== null) fireEvent.click(within(dialog).getByRole('button', { name: 'Save the change' }));
+/** Confirms a change that affects the reception, when the station asks. */
+async function confirmReception() {
+  const confirm = screen.queryByRole('button', { name: 'Save the change' });
+  if (confirm !== null) fireEvent.click(confirm);
   await settle();
+  await settle();
+}
+
+/** Saves the open reception dialog (ADR-035: each reception is saved from its own dialog). */
+async function save() {
+  const dialog = screen.getAllByRole('dialog').find((candidate) => within(candidate).queryByRole('button', { name: 'Save' }) !== null);
+  if (dialog === undefined) throw new Error('no dialog with a Save button');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await settle();
+  await settle();
+  await confirmReception();
 }
 
 /** The `instances` value of the last save. */
@@ -434,7 +445,6 @@ describe('the pipeline instances editor', () => {
     // The parameters come from the descriptors of the plugin.
     type('symbol_rate', '1000000');
     fireEvent.change(screen.getByLabelText(/^mode/), { target: { value: 'slow' } });
-    await press('Done');
     await save();
     expect(h.save).toHaveBeenCalledTimes(1);
     expect(saved(h)).toEqual({
@@ -456,7 +466,6 @@ describe('the pipeline instances editor', () => {
     await choose('Plugin', 'goes-hrit');
     await choose('Pipeline', 'goes-hrit-reception');
     await choose('Source', 'file:goes.raw');
-    await press('Done');
     await save();
     expect(saved(h)).toEqual({
       replay: { plugin: 'goes-hrit', pipeline: 'goes-hrit-reception', source: { file: 'goes.raw' }, satellite: null, parameters: {}, autostart: false },
@@ -475,7 +484,6 @@ describe('the pipeline instances editor', () => {
     expect(within(screen.getByLabelText(/^Satellite/)).getAllByRole('option').map((o) => o.textContent)).toEqual(['none', 'NOAA 19']);
     expect(screen.queryByLabelText(/^symbol_rate/)).toBeNull();
     // Saving needs the pipeline again.
-    await press('Done');
     await save();
     expect(h.save).not.toHaveBeenCalled();
     expect(screen.getAllByText('Choose the pipeline of this reception.').length).toBeGreaterThan(0);
@@ -496,9 +504,8 @@ describe('the pipeline instances editor', () => {
     await choose('Plugin', 'goes-hrit');
     await choose('Pipeline', 'goes-hrit-reception');
     await choose('Source', `device:${DEVICE_ID}`);
-    await press('Done');
     await save();
-    await press('Edit the reception TestStation');
+    // The dialog stays open with the problem on its control.
     const name = screen.getByLabelText(/^Name/);
     expect(name).toBeInvalid();
     expect(name).toHaveAccessibleDescription(/does not have the required format/);
@@ -517,11 +524,9 @@ describe('the pipeline instances editor', () => {
     type('symbol_rate', '5');
     expect(screen.getByText('Enter a value from 1,000 to 2,000,000.')).toBeInTheDocument();
     expect(screen.getByLabelText(/^symbol_rate/)).toBeInvalid();
-    await press('Done');
     await save();
     expect(h.save).not.toHaveBeenCalled();
     expect(screen.getAllByText('Correct the marked parameters.').length).toBeGreaterThan(0);
-    await press('Edit the reception main');
     type('symbol_rate', '');
     expect(screen.getByText('Enter a number.')).toBeInTheDocument();
     type('symbol_rate', '927000');
@@ -534,7 +539,6 @@ describe('the pipeline instances editor', () => {
     await press('Reset symbol_rate to its default');
     expect(screen.getByLabelText(/^symbol_rate/)).toHaveValue(927_000);
     expect(screen.queryByRole('button', { name: 'Reset symbol_rate to its default' })).toBeNull();
-    await press('Done');
     await save();
     expect((saved(h) as typeof STORED).main.parameters).toEqual({});
   });
@@ -543,7 +547,6 @@ describe('the pipeline instances editor', () => {
     const h = await open({ stored: { x: { plugin: 'other', pipeline: 'other-chain', source: { file: 'goes.raw' }, satellite: null, parameters: { mystery: { k: 1 } }, autostart: false } } });
     await press('Edit the reception x');
     expect(screen.getByText('Parameters of stage mystery are not known')).toBeInTheDocument();
-    await press('Done');
     await save();
     // What the file had stays as it was.
     expect((saved(h) as Record<string, { parameters: unknown }>)['x']?.parameters).toEqual({ mystery: { k: 1 } });
@@ -562,13 +565,14 @@ describe('the pipeline instances editor', () => {
     await press('Remove the reception replay');
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText(/The reception replay is no longer declared/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/disappears from the Pipeline Manager when you save/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/disappears from the Pipeline Manager/)).toBeInTheDocument();
     await press('Cancel');
     expect(screen.getByText('replay')).toBeInTheDocument();
     await press('Remove the reception replay');
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
     await settle();
-    await save();
+    await confirmReception();
+    // Removed and saved at once, without the page's Save.
     expect(saved(h)).toEqual({ main: STORED.main });
   });
 
@@ -577,7 +581,6 @@ describe('the pipeline instances editor', () => {
     await press('Duplicate the reception main');
     expect(screen.getByLabelText(/^Name/)).toHaveValue('main-copy');
     expect(screen.getByRole('switch', { name: /Start with the application/ })).not.toBeChecked();
-    await press('Done');
     await save();
     expect(saved(h)).toEqual({ ...STORED, 'main-copy': { ...STORED.main, autostart: false } });
   });
@@ -601,8 +604,9 @@ describe('the pipeline instances editor', () => {
       ],
     });
     await open({ stored: STORED, saved: problems });
-    await save();
     await press('Edit the reception main');
+    await save();
+    // The dialog stays open with the problems on their controls.
     expect(screen.getByLabelText(/^Source/)).toBeInvalid();
     expect(screen.getByLabelText(/^Plugin/)).toBeInvalid();
     expect(screen.getByLabelText(/^Pipeline/)).not.toBeInvalid();

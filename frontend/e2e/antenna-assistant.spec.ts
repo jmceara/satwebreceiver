@@ -84,11 +84,13 @@ test.describe('Antenna alignment assistant on the simulated receiver', () => {
     await expect(page.getByText('Step 6 of 8')).toBeVisible();
 
     // 6. Two positions are recorded with the satellite filled in.
+    await page.getByRole('button', { name: 'Record a reading' }).click();
     await expect(page.getByLabel('Satellite (optional)')).toHaveValue('goes-19');
     await page.getByLabel('Azimuth').fill('231.5');
     await page.getByLabel('Elevation').fill('41');
     await page.getByRole('button', { name: 'Record this reading' }).click();
     await expect(page.getByRole('table', { name: 'Alignment log' })).toBeVisible();
+    await page.getByRole('button', { name: 'Record a reading' }).click();
     await page.getByLabel('Azimuth').fill('233');
     await page.getByRole('button', { name: 'Record this reading' }).click();
     await expect(page.getByRole('table', { name: 'Alignment log' }).getByRole('row')).toHaveCount(3);

@@ -6,7 +6,6 @@ import type { ApiClient } from '../../api/client';
 import type { PluginDetail, PluginSummary, SatelliteList, SdrDevice, SdrDeviceList } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
-import { Button } from '../../components/Button';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { Field } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
@@ -55,7 +54,6 @@ interface PipelineInstanceFormProps {
   /** The problems the server reported, by their path inside the field (`<name>.source.device`). */
   readonly problems: Readonly<Record<string, string>>;
   readonly onChange: (row: InstanceRow) => void;
-  readonly onClose: () => void;
 }
 
 const REASON_KEYS = {
@@ -93,7 +91,6 @@ export function PipelineInstanceForm({
   api,
   problems,
   onChange,
-  onClose,
 }: PipelineInstanceFormProps) {
   const { t, formatNumber } = useI18n();
   const row = rows[index] as InstanceRow;
@@ -135,13 +132,7 @@ export function PipelineInstanceForm({
   const nameError = server('') ?? (reason === 'duplicateName' ? t(REASON_KEYS.duplicateName) : undefined);
 
   return (
-    <section className="sdr-editor" aria-labelledby="instance-form-title">
-      <div className="sdr-editor-head">
-        <h3 id="instance-form-title" className="sdr-heading">
-          {name === '' ? t('configuration.instances.newTitle') : t('configuration.instances.formTitle', { name })}
-        </h3>
-        <Button onClick={onClose}>{t('configuration.instances.done')}</Button>
-      </div>
+    <div className="instance-form">
       <p className="field-help">{t('configuration.instances.appliesWhenSaved')}</p>
       <FormGrid>
         <Field
@@ -322,7 +313,7 @@ export function PipelineInstanceForm({
 
       {pipeline !== null && (
         <div className="instance-parameters">
-          <h4 className="sdr-heading">{t('configuration.instances.parameters')}</h4>
+          <h3 className="sdr-heading">{t('configuration.instances.parameters')}</h3>
           {stages.every((stage) => stage.parameters.length === 0) && !pipeline.stages.some((stage) => stage.parameters === null) && (
             <p className="field-help">{t('configuration.instances.noParameters')}</p>
           )}
@@ -338,7 +329,7 @@ export function PipelineInstanceForm({
             if (stage.parameters.length === 0) return null;
             return (
               <section key={stage.id} aria-label={t('pipelines.parametersOf', { stage: stage.id })}>
-                <h5 className="sdr-heading">{t('pipelines.parametersOf', { stage: stage.id })}</h5>
+                <h4 className="sdr-heading">{t('pipelines.parametersOf', { stage: stage.id })}</h4>
                 <ParameterFields
                   stage={stage}
                   state="Stopped"
@@ -363,7 +354,7 @@ export function PipelineInstanceForm({
           })}
         </div>
       )}
-    </section>
+    </div>
   );
 }
 

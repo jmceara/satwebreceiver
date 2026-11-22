@@ -123,8 +123,9 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   gain changes while streaming, and adds the clipping suggestion.
 - **`PipelineInstancesEditor` and `PipelineInstanceForm`** (task 207) — the `pipelines.instances` option as a table
   (name, plugin / pipeline, source, satellite, autostart, state) with *Add a reception*, *Edit*, *Duplicate* and
-  *Remove* (confirmed; refused with the reason while the instance runs or starts), and the guided form of the
-  reception being edited: name (an empty or repeated name is refused at once), plugin `Select`, pipeline `Select` of the
+  *Remove* (confirmed; refused with the reason while the instance runs or starts; saved at once), and the guided form
+  of the reception in its dialog (task 297, ADR-035: `InstanceDialog` with `ItemDialog`, saved from there through
+  `saveItem`; *Add*, *Duplicate* and *New reception* open it with a new row): name (an empty or repeated name is refused at once), plugin `Select`, pipeline `Select` of the
   chosen plugin, source `Select` grouped into configured receivers (with their state) and declared playback files,
   satellite `Select` limited to what the plugin supports, an autostart `Switch` and the parameters of every stage.
   Every list is read from an endpoint (`GET /api/v1/plugins`, `/plugins/{id}`, `/sdr/devices`, `/satellites`,
