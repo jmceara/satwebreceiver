@@ -24,7 +24,7 @@ use swr_core::{
 };
 use swr_sdr_hal::contract::{
     AgcSetting, Capabilities, ConnectionState, DeviceSettings, DeviceStatus, GainMode, Hertz,
-    Operation, SamplesPerSecond, StreamError,
+    Operation, SamplesPerSecond, StreamError, validate_settings,
 };
 use swr_sdr_hal::{Device, SdrHalError};
 
@@ -35,11 +35,18 @@ use crate::acquisition::{
 use crate::bias_tee::{self, BiasTeePolicy, BiasTeeRefusal, BiasTeeStatus, ChangeOrigin};
 use crate::clock::{Clock, SystemClock};
 use crate::discovery::{DeviceManager, Usage};
-use crate::error::{ABSENT_CODE, AMBIGUOUS_CODE, ConnectionError, NOT_RESPONDING_CODE};
+use crate::error::{
+    ABSENT_CODE, AMBIGUOUS_CODE, ConnectionError, IDENTITY_CHANGED_CODE,
+    IDENTITY_INCOMPATIBLE_CODE, NOT_RESPONDING_CODE,
+};
 use crate::events::{ConnectionEvent, StatusSnapshot};
 use crate::identity::{DeviceEntry, DeviceId};
 use crate::lifecycle::{DeviceState, Lifecycle};
-use crate::reconnect::{self, Backoff, Candidate, ReconnectPolicy};
+use crate::reconnect::{self, Backoff, Candidate, MAX_INTERVAL, ReconnectPolicy};
+use crate::remote::{
+    MAX_REMOTE_INTERVAL, REMOTE_OPEN_MARGIN, RemoteIdentity, RemoteSource, Retry,
+    retry_of_reason,
+};
 use crate::stream::{LeaseShared, StreamLease, StreamStats};
 
 macro_rules! sdr_log {
@@ -174,6 +181,19 @@ pub trait DeviceStore: Send + Sync + std::fmt::Debug {
     /// Records the operator's Bias-T choice of a device, after a command of the operator changed
     /// it. Failures are logged by the store; the device keeps working.
     fn save_bias_tee(&self, id: &DeviceId, enabled: bool);
+
+    /// The server identity last seen on a remote source (ADR-034 decision 3); `None` before its
+    /// first connection. A store without remote sources has none.
+    fn remote_identity(&self, id: &DeviceId) -> Option<RemoteIdentity> {
+        let _ = id;
+        None
+    }
+
+    /// Records the server identity of a remote source; called only when it changed. Failures are
+    /// logged by the store; the device keeps working.
+    fn save_remote_identity(&self, id: &DeviceId, identity: &RemoteIdentity) {
+        let _ = (id, identity);
+    }
 }
 
 type Reply<T> = SyncSender<Result<T, ConnectionError>>;
@@ -570,9 +590,26 @@ impl ConnectionManager {
     /// `NotListed`, `AlreadyConnected` (a second connect), `LimitReached`, `ShuttingDown`,
     /// `NotResponding` (the open did not finish in time; the device becomes `Connected` when it
     /// does), or the driver's error (`sdr.device_busy`, `sdr.permission_denied`, …), which also
-    /// leaves the device `Failed` with that reason. No automatic retry follows a failed open.
+    /// leaves the device `Failed` with that reason. No automatic retry follows a failed open of a
+    /// device found by Discovery.
+    ///
+    /// A remote source (task 280) whose open meets a network failure keeps its worker and its
+    /// slot and becomes `Reconnecting`, retried by its policy: `ReconnectingAfter` carries the
+    /// cause. Its final failures (protocol, driver not compiled) leave it `Failed`.
     pub fn connect(&self, id: &DeviceId) -> Result<(), ConnectionError> {
-        self.connect_with(id, false)
+        self.connect_with(id, false, false)
+    }
+
+    /// [`connect`](Self::connect) made by the station itself (start-up, the source connector of
+    /// an instance), not by the operator: a remote source whose server now serves a receiver
+    /// that refuses the stored settings is not accepted, it is retried (ADR-034 decision 3).
+    /// For a device found by Discovery it is the same as `connect`.
+    ///
+    /// # Errors
+    ///
+    /// As [`connect`](Self::connect).
+    pub fn connect_automatic(&self, id: &DeviceId) -> Result<(), ConnectionError> {
+        self.connect_with(id, false, true)
     }
 
     /// `Connect` for a device that is listed and not owned (`Detected`), and nothing for a device in
@@ -589,13 +626,19 @@ impl ConnectionManager {
             .state(id)
             .is_some_and(|state| state.lifecycle == Lifecycle::Detected)
         {
-            self.connect(id).map(|()| true)
+            self.connect_automatic(id).map(|()| true)
         } else {
             Ok(false)
         }
     }
 
-    fn connect_with(&self, id: &DeviceId, probe: bool) -> Result<(), ConnectionError> {
+    #[allow(clippy::too_many_lines)] // one sequence under the table lock: check, build, spawn, insert
+    fn connect_with(
+        &self,
+        id: &DeviceId,
+        probe: bool,
+        automatic: bool,
+    ) -> Result<(), ConnectionError> {
         let inner = &self.inner;
         if inner.closing.load(Ordering::Acquire) {
             return Err(ConnectionError::ShuttingDown);
@@ -608,6 +651,16 @@ impl ConnectionManager {
             .then(|| inner.store.as_ref().and_then(|s| s.device(id)))
             .flatten();
         let bias_choice = stored.as_ref().is_some_and(|s| s.bias_tee);
+        // A remote source: its policy and its open wait come from its entry (ADR-034).
+        let remote = entry.is_remote().then(|| inner.devices.remote_source(id)).flatten();
+        let open_timeout = remote.as_ref().map_or(inner.settings.open_timeout, |source| {
+            source.endpoint.connect_timeout.saturating_add(REMOTE_OPEN_MARGIN)
+        });
+        let policy = match (&remote, &stored) {
+            (Some(source), _) => source.policy,
+            (None, Some(stored)) => stored.reconnect.bounded(),
+            (None, None) => inner.settings.reconnect,
+        };
         let (opened, shared) = {
             let mut table = lock(&inner.table);
             if table.get(id).is_some_and(|slot| slot.worker.is_some()) {
@@ -649,9 +702,16 @@ impl ConnectionManager {
                 applied: None,
                 bias: BiasTeePolicy::new(bias_choice),
                 stored_settings: stored.as_ref().and_then(|s| s.settings.clone()),
-                policy: stored
-                    .as_ref()
-                    .map_or(inner.settings.reconnect, |s| s.reconnect.bounded()),
+                policy,
+                limit: if entry.is_remote() {
+                    MAX_REMOTE_INTERVAL
+                } else {
+                    MAX_INTERVAL
+                },
+                remote: entry.is_remote(),
+                automatic,
+                warning: None,
+                opened_once: false,
                 backoff: None,
                 next_snapshot: Duration::ZERO,
                 last_rate: None,
@@ -688,7 +748,7 @@ impl ConnectionManager {
             );
             (opened, shared)
         };
-        match opened.recv_timeout(inner.settings.open_timeout) {
+        match opened.recv_timeout(open_timeout) {
             Ok(result) => result,
             Err(RecvTimeoutError::Timeout) => {
                 not_responding(inner, id, &shared, Operation::Connect);
@@ -698,6 +758,36 @@ impl ConnectionManager {
             }
             Err(RecvTimeoutError::Disconnected) => Err(ConnectionError::NotConnected),
         }
+    }
+
+    /// The check the configuration facade runs before it saves `sdr.remoteSources` (ADR-034
+    /// decision 1): a source nobody owns may change or go; an owned source may change its name
+    /// and its reconnection policy (applied at once); removing it or changing its host, port,
+    /// protocol, timeouts or options is refused until the operator disconnects it.
+    ///
+    /// # Errors
+    ///
+    /// `RemoteSourceInUse` (`device.remote_source_in_use`, class conflict) naming the first
+    /// owned source the change reaches.
+    pub fn check_remote_sources(&self, current: &Sdr, candidate: &Sdr) -> Result<(), ConnectionError> {
+        let after = RemoteSource::all_from_config(candidate);
+        let table = lock(&self.inner.table);
+        for source in RemoteSource::all_from_config(current) {
+            let id = source.device_id();
+            if table.get(&id).is_none_or(|slot| slot.worker.is_none()) {
+                continue;
+            }
+            let kept = after
+                .iter()
+                .find(|other| other.device_id() == id)
+                .is_some_and(|other| !source.connection_differs(other));
+            if !kept {
+                return Err(ConnectionError::RemoteSourceInUse {
+                    device: id.as_str().to_owned(),
+                });
+            }
+        }
+        Ok(())
     }
 
     /// `Disconnect`: stops the stream, releases the device and cancels a reconnection in
@@ -907,7 +997,7 @@ impl ConnectionManager {
     /// `NotListed`, `AlreadyConnected`, `LimitReached`, `ShuttingDown`, `NotResponding`, or the
     /// driver's error (`sdr.device_busy`, `sdr.permission_denied`, …).
     pub fn probe_capabilities(&self, id: &DeviceId) -> Result<CachedCapabilities, ConnectionError> {
-        self.connect_with(id, true)?;
+        self.connect_with(id, true, false)?;
         let read = self.cached_capabilities(id);
         if let Err(error) = self.disconnect(id) {
             sdr_log!(
@@ -1077,6 +1167,15 @@ fn reason_of(error: &SdrHalError) -> StateReason {
     StateReason::new(error.code(), error.to_string())
 }
 
+/// The state reason of a failed open.
+fn failure_reason(error: &ConnectionError) -> StateReason {
+    match error {
+        ConnectionError::Driver(e) => reason_of(e),
+        ConnectionError::ReconnectingAfter(reason) => reason.clone(),
+        other => StateReason::new(other.code(), other.to_string()),
+    }
+}
+
 /// How a worker ends.
 enum Exit {
     /// Disconnected by the operator, or shutdown: the device is `Detected`.
@@ -1095,6 +1194,7 @@ struct ActiveStream {
 }
 
 /// The worker of one device: the only thread that calls its control operations.
+#[allow(clippy::struct_excessive_bools)] // independent facts of one connection, not a state machine
 struct Worker {
     inner: Arc<Inner>,
     id: DeviceId,
@@ -1110,6 +1210,17 @@ struct Worker {
     bias: BiasTeePolicy,
     stored_settings: Option<DeviceSettings>,
     policy: ReconnectPolicy,
+    /// Longest reconnection interval: one hour for a remote source, ten minutes otherwise.
+    limit: Duration,
+    /// Whether the device is a remote source (task 280).
+    remote: bool,
+    /// Whether the connection was made by the station (start-up, source connector), not by the
+    /// operator: an incompatible receiver is then retried instead of accepted.
+    automatic: bool,
+    /// A warning kept while connected until the operator disconnects (`device.identity_changed`).
+    warning: Option<StateReason>,
+    /// Whether the device was opened at least once by this worker.
+    opened_once: bool,
     backoff: Option<Backoff>,
     next_snapshot: Duration,
     last_rate: Option<(Duration, u64)>,
@@ -1178,16 +1289,142 @@ impl Worker {
                 self.finish();
             }
             Err(error) => {
-                let reason = match &error {
-                    ConnectionError::Driver(e) => reason_of(e),
-                    other => StateReason::new(other.code(), other.to_string()),
-                };
-                self.exit = Some(Exit::OpenFailed(reason));
-                self.finish();
-                let _ = opened.try_send(Err(error));
+                let reason = failure_reason(&error);
+                if self.retries(&reason) {
+                    // A remote source whose server does not answer: owned, `Reconnecting`, and
+                    // retried by its policy; the caller learns why (ADR-034 decision 4).
+                    self.inner
+                        .devices
+                        .set_reachability(&self.id, Some(reason.clone()));
+                    self.start_reconnecting(reason.clone());
+                    let _ = opened.try_send(Err(ConnectionError::ReconnectingAfter(reason)));
+                    self.serve();
+                    self.finish();
+                } else {
+                    if self.remote {
+                        self.inner
+                            .devices
+                            .set_reachability(&self.id, Some(reason.clone()));
+                    }
+                    self.exit = Some(Exit::OpenFailed(reason));
+                    self.finish();
+                    let _ = opened.try_send(Err(error));
+                }
             }
         }
         done.set();
+    }
+
+    /// Whether a failure of this device is retried: a remote source with reconnection on, a
+    /// failure that is not final ([`crate::retry_of`]) and the application not stopping.
+    fn retries(&self, reason: &StateReason) -> bool {
+        self.remote
+            && self.policy.enabled
+            && retry_of_reason(reason) == Retry::Reconnect
+            && !self.inner.closing.load(Ordering::Acquire)
+    }
+
+    /// Waits for the device: `Reconnecting` with `reason`, the first attempt after the initial
+    /// interval.
+    fn start_reconnecting(&mut self, reason: StateReason) {
+        self.backoff = Some(Backoff::start_within(self.policy, self.now(), self.limit));
+        lock(&self.shared.state).attempts = 0;
+        self.set(&DeviceState::with_reason(Lifecycle::Reconnecting, reason));
+    }
+
+    /// The policy of a remote source as configured now: its name and policy apply at once to an
+    /// owned source (ADR-034 decision 1).
+    fn refresh_policy(&mut self) {
+        if !self.remote {
+            return;
+        }
+        if let Some(source) = self.inner.devices.remote_source(&self.id) {
+            self.policy = source.policy;
+            if let Some(backoff) = self.backoff.as_mut() {
+                backoff.set_policy(source.policy, self.limit);
+            }
+        }
+    }
+
+    /// A state of the open device, with the warning it keeps while connected.
+    fn state_of(&self, lifecycle: Lifecycle) -> DeviceState {
+        match (&self.warning, lifecycle) {
+            (Some(warning), Lifecycle::Connected | Lifecycle::Streaming) => {
+                DeviceState::with_reason(lifecycle, warning.clone())
+            }
+            _ => DeviceState::new(lifecycle),
+        }
+    }
+
+    /// The identity check of a remote source at each connection (ADR-034 decision 3). Returns
+    /// whether the stored settings may be applied. A changed receiver that the settings suit is
+    /// accepted with the warning `device.identity_changed`; one they do not suit is refused when
+    /// the connection is automatic (`device.identity_incompatible`, retried; the stored identity
+    /// is kept) and accepted with its defaults when the operator connects.
+    fn check_identity(
+        &mut self,
+        device: &mut Box<dyn Device>,
+        settings: Option<&DeviceSettings>,
+        automatic: bool,
+    ) -> Result<bool, ConnectionError> {
+        if !self.remote || self.probe {
+            return Ok(true);
+        }
+        let Some(store) = self.inner.store.clone() else {
+            return Ok(true);
+        };
+        let current = RemoteIdentity::of(device.descriptor());
+        let previous = match store.remote_identity(&self.id) {
+            None => {
+                store.save_remote_identity(&self.id, &current);
+                return Ok(true);
+            }
+            Some(previous) if previous == current => return Ok(true),
+            Some(previous) => previous,
+        };
+        let refusal = settings.and_then(|settings| {
+            let settings = reapplied(settings);
+            validate_settings(&device.capabilities_for(&settings), &settings).err()
+        });
+        if let Some(refusal) = &refusal
+            && automatic
+        {
+            let _ = device.disconnect();
+            return Err(ConnectionError::ReconnectingAfter(StateReason::new(
+                IDENTITY_INCOMPATIBLE_CODE,
+                format!(
+                    "The server now serves another receiver ({current}) that refuses a stored \
+                     setting: {refusal}"
+                ),
+            )));
+        }
+        store.save_remote_identity(&self.id, &current);
+        sdr_log!(
+            warn,
+            device = self.id.as_str(),
+            code = IDENTITY_CHANGED_CODE,
+            previous = %previous,
+            current = %current,
+            "the remote source now serves another receiver"
+        );
+        if let Some(refusal) = &refusal {
+            sdr_log!(
+                warn,
+                device = self.id.as_str(),
+                code = refusal.code(),
+                "the stored settings were not applied: {refusal}"
+            );
+        }
+        self.warning = Some(StateReason::new(
+            IDENTITY_CHANGED_CODE,
+            format!("The server now serves another receiver: {current} (was {previous})."),
+        ));
+        self.inner.events.publish(ConnectionEvent::IdentityChanged {
+            id: self.id.clone(),
+            previous,
+            current,
+        });
+        Ok(refusal.is_none())
     }
 
     fn now(&self) -> Duration {
@@ -1209,6 +1446,17 @@ impl Worker {
     }
 
     fn open(&self, entry: &DeviceEntry) -> Result<Box<dyn Device>, ConnectionError> {
+        if entry.is_remote() {
+            // The endpoint configured now: a change made since the device was owned is used at
+            // its next connection (ADR-034 decision 1).
+            let source = self
+                .inner
+                .devices
+                .remote_source(&self.id)
+                .ok_or(ConnectionError::NotListed)?;
+            let connect = self.inner.devices.remote_connector(source.driver)?;
+            return Ok(connect(&source.endpoint)?);
+        }
         let connect = self
             .inner
             .devices
@@ -1218,9 +1466,23 @@ impl Worker {
     }
 
     fn open_first(&mut self) -> Result<(), ConnectionError> {
+        let automatic = self.automatic;
+        self.open_initial(automatic)
+    }
+
+    /// The first open of the device (also when a remote source's first open is retried): the
+    /// stored settings, then the Bias-T choice.
+    fn open_initial(&mut self, automatic: bool) -> Result<(), ConnectionError> {
         let mut device = self.open(&self.entry.clone())?;
+        let stored = self.stored_settings.clone();
+        let apply = self.check_identity(&mut device, stored.as_ref(), automatic)?;
         self.inner.devices.set_usage(&self.id, Usage::Open);
-        if let Some(settings) = self.stored_settings.take() {
+        if self.remote {
+            self.inner.devices.set_reachability(&self.id, None);
+        }
+        self.opened_once = true;
+        let stored = self.stored_settings.take().filter(|_| apply);
+        if let Some(settings) = stored {
             match device.configure(&reapplied(&settings)) {
                 Ok(applied) => self.applied = Some(applied),
                 Err(error) => sdr_log!(
@@ -1237,7 +1499,7 @@ impl Worker {
         self.device = Some(device);
         self.refresh_bias();
         self.next_snapshot = self.now();
-        self.set(&DeviceState::new(Lifecycle::Connected));
+        self.set(&self.state_of(Lifecycle::Connected));
         self.settings_changed(false);
         self.capabilities_changed();
         Ok(())
@@ -1290,7 +1552,7 @@ impl Worker {
                 .as_ref()
                 .is_some_and(|r| r.code() == NOT_RESPONDING_CODE)
         {
-            self.set(&DeviceState::new(self.actual()));
+            self.set(&self.state_of(self.actual()));
         }
     }
 
@@ -1437,6 +1699,11 @@ impl Worker {
                 self.lost(reason_of(&SdrHalError::Disconnected));
                 Err(ConnectionError::Driver(SdrHalError::Disconnected))
             }
+            // A remote source whose server went silent is lost like a unit unplugged.
+            Err(SdrHalError::StreamSilent) if self.remote => {
+                self.lost(reason_of(&SdrHalError::StreamSilent));
+                Err(ConnectionError::Driver(SdrHalError::StreamSilent))
+            }
             Err(error) => Err(ConnectionError::Driver(error)),
         }
     }
@@ -1547,7 +1814,7 @@ impl Worker {
             acquisition,
         });
         self.inner.devices.set_usage(&self.id, Usage::Streaming);
-        self.set(&DeviceState::new(Lifecycle::Streaming));
+        self.set(&self.state_of(Lifecycle::Streaming));
         Ok(handed)
     }
 
@@ -1572,7 +1839,7 @@ impl Worker {
             self.join_acquisition(&thread);
         }
         if self.device.is_some() {
-            self.set(&DeviceState::new(Lifecycle::Connected));
+            self.set(&self.state_of(Lifecycle::Connected));
         }
     }
 
@@ -1687,10 +1954,12 @@ impl Worker {
         // The unit cannot be reached: its Bias-T state is unknown until it is connected again.
         self.refresh_bias();
         let _ = self.inner.devices.request_rescan();
-        if self.policy.enabled {
-            self.backoff = Some(Backoff::start(self.policy, self.now()));
-            lock(&self.shared.state).attempts = 0;
-            self.set(&DeviceState::with_reason(Lifecycle::Reconnecting, reason));
+        self.refresh_policy();
+        if self.remote && retry_of_reason(&reason) == Retry::Final {
+            // Another protocol on the port, an unsupported version: the operator decides.
+            self.exit = Some(Exit::OpenFailed(reason));
+        } else if self.policy.enabled {
+            self.start_reconnecting(reason);
         } else {
             self.exit = Some(Exit::Lost(reason));
         }
@@ -1703,6 +1972,10 @@ impl Worker {
         };
         let attempt = backoff.attempted();
         lock(&self.shared.state).attempts = attempt;
+        if self.remote {
+            self.attempt_remote(now, backoff, attempt);
+            return;
+        }
         let failure = match reconnect::find(&self.entry, &self.inner.devices.list()) {
             Candidate::Absent => Some(StateReason::new(
                 ABSENT_CODE,
@@ -1713,7 +1986,7 @@ impl Worker {
                 "A device is present but it cannot be told apart from another one.",
             )),
             Candidate::Found(entry) => {
-                let result = self.reopen(entry);
+                let result = self.reopen(*entry);
                 self.capabilities_changed();
                 result.err().map(|e| match e {
                     ConnectionError::Driver(error) => reason_of(&error),
@@ -1733,7 +2006,7 @@ impl Worker {
                         next_in: None,
                     });
                 self.refresh_bias();
-                self.set(&DeviceState::new(self.actual()));
+                self.set(&self.state_of(self.actual()));
                 self.settings_changed(false);
             }
             Some(reason) => {
@@ -1762,13 +2035,102 @@ impl Worker {
         }
     }
 
+    /// One attempt of a remote source: its server at the endpoint configured now. A first open
+    /// that never succeeded runs as the first open (stored settings); a later one as a reopen. An
+    /// attempt that fails with a final failure leaves the device `Failed`.
+    fn attempt_remote(&mut self, now: Duration, mut backoff: Backoff, attempt: u32) {
+        let reopened = self.opened_once;
+        let result = if reopened {
+            let entry = self.entry.clone();
+            let result = self.reopen(entry);
+            self.capabilities_changed();
+            result
+        } else {
+            self.open_initial(true)
+        };
+        let failure = result.err().map(|error| failure_reason(&error));
+        self.inner.devices.set_reachability(&self.id, failure.clone());
+        let Some(reason) = failure else {
+            self.backoff = None;
+            self.inner
+                .events
+                .publish(ConnectionEvent::ReconnectAttempt {
+                    id: self.id.clone(),
+                    attempt,
+                    failure: None,
+                    next_in: None,
+                });
+            self.refresh_bias();
+            self.set(&self.state_of(self.actual()));
+            // A first open published its settings already.
+            if reopened {
+                self.settings_changed(false);
+            }
+            return;
+        };
+        if retry_of_reason(&reason) == Retry::Final {
+            self.inner
+                .events
+                .publish(ConnectionEvent::ReconnectAttempt {
+                    id: self.id.clone(),
+                    attempt,
+                    failure: Some(reason.clone()),
+                    next_in: None,
+                });
+            self.exit = Some(Exit::OpenFailed(reason));
+            return;
+        }
+        self.refresh_policy_of(&mut backoff);
+        let next = backoff.failed(now);
+        self.backoff = Some(backoff);
+        if attempt == 1 || attempt.is_power_of_two() {
+            sdr_log!(
+                info,
+                device = self.id.as_str(),
+                attempt,
+                code = reason.code(),
+                next_in_ms = u64::try_from(next.as_millis()).unwrap_or(u64::MAX),
+                "reconnection attempt failed"
+            );
+        }
+        // The reason of the state follows the last failure.
+        self.set_reason(&reason);
+        self.inner
+            .events
+            .publish(ConnectionEvent::ReconnectAttempt {
+                id: self.id.clone(),
+                attempt,
+                failure: Some(reason),
+                next_in: Some(next),
+            });
+    }
+
+    /// [`Self::refresh_policy`] for a backoff taken out of the worker during an attempt.
+    fn refresh_policy_of(&mut self, backoff: &mut Backoff) {
+        if let Some(source) = self.inner.devices.remote_source(&self.id) {
+            self.policy = source.policy;
+            backoff.set_policy(source.policy, self.limit);
+        }
+    }
+
+    /// Replaces the reason of the `Reconnecting` state without a transition.
+    fn set_reason(&self, reason: &StateReason) {
+        let mut current = lock(&self.shared.state);
+        if current.state.lifecycle == Lifecycle::Reconnecting {
+            current.state.reason = Some(reason.clone());
+        }
+    }
+
     /// Opens the device again, re-applies the last settings and the operator's Bias-T choice (off
     /// unless chosen otherwise), and resumes the stream when it was running. The Bias-T is applied
     /// before the stream starts, as a unit may refuse the change while streaming.
     fn reopen(&mut self, entry: DeviceEntry) -> Result<(), ConnectionError> {
         let mut device = self.open(&entry)?;
-        if let Some(settings) = &self.applied {
-            self.applied = Some(device.configure(&reapplied(settings))?);
+        // A reconnection is automatic: an incompatible receiver is refused and retried.
+        let applied = self.applied.clone();
+        let apply = self.check_identity(&mut device, applied.as_ref(), true)?;
+        if let Some(settings) = applied.filter(|_| apply) {
+            self.applied = Some(device.configure(&reapplied(&settings))?);
         }
         self.bias
             .apply_choice(&self.id, device.as_mut(), ChangeOrigin::Reconnect);

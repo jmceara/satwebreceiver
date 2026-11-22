@@ -1234,7 +1234,8 @@
       "simulatedDevicesEnabled": "Show simulated devices",
       "maxConnectedDevices": "Connected devices at most",
       "devices": "Device entries",
-      "playbackFiles": "Raw IQ files for playback"
+      "playbackFiles": "Raw IQ files for playback",
+      "remoteSources": "Remote SDR sources"
     },
     "network": {
       "listenAddress": "Listen address",
@@ -1329,7 +1330,8 @@
       "simulatedDevicesEnabled": "Lists the simulated receiver for demonstration and tests. Its data is always marked as simulated.",
       "maxConnectedDevices": "How many receivers may be connected at the same time.",
       "devices": "One entry per receiver: detected devices appear above, and Configure adds the receiver you choose. Each entry holds the startup and reconnection options, the receiver settings and the Bias-T choice.",
-      "playbackFiles": "Third-party raw IQ files, by name: path (inside the data directory's recordings or playback folder), format (cu8, cs16 or cf32), sample rate and center frequency in hertz. Read at startup."
+      "playbackFiles": "Third-party raw IQ files, by name: path (inside the data directory's recordings or playback folder), format (cu8, cs16 or cf32), sample rate and center frequency in hertz. Read at startup.",
+      "remoteSources": "Receivers served over the network (rtl_tcp, SpyServer), at most 16: identifier, name, protocol, host, port, timeouts, reconnection policy and protocol options. Edited in the configuration file until the remote sources editor is available."
     },
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",

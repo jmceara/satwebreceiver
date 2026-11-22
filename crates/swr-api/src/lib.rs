@@ -76,7 +76,7 @@ pub use assets::{Asset, AssetSource, EmbeddedAssets};
 pub use catalog::CATALOG_PATH;
 pub use config::{
     CONFIG_PATH, CONFIG_SCHEMA_PATH, CONFIG_SECTION_PATH, CONFIG_VALIDATE_PATH, ConfigServices,
-    RestartControl, SYSTEM_RESTART_PATH, mask_secrets,
+    RestartControl, SYSTEM_RESTART_PATH, SaveCheck, mask_secrets,
 };
 pub use error::{ApiError, ERROR_CODES, status_for_class};
 pub use export::{PRODUCT_DOWNLOAD_PATH, PRODUCT_EXPORTS_PATH, PRODUCT_VERSION_DOWNLOAD_PATH};

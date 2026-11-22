@@ -638,6 +638,8 @@ fn services(
         DiscoverySettings::from_config(&configuration.startup().sdr),
         EventBus::new(),
     );
+    // Remote SDR sources (task 280): listed from the configuration at each scan.
+    crate::remote_sources::configure(&devices, configuration);
     // Connection events and snapshots have no subscriber until the Web API exposes them (task
     // 159); state changes reach the log. Stopped before discovery (reverse order), so every
     // device is released while the list still exists.
@@ -1203,7 +1205,11 @@ fn api_server(
     .with_spectrum(resources.spectrum)
     // No service manager is integrated yet (packaging, milestone 10), so no restart control:
     // the restart resource answers `unsupported` and the interface says so.
-    .with_config(ConfigServices::new(Arc::clone(configuration), None))
+    .with_config(
+        ConfigServices::new(Arc::clone(configuration), None).with_save_check(Arc::new(
+            crate::remote_sources::RemoteSourcesCheck::new(resources.devices.clone()),
+        )),
+    )
     .with_satellites(resources.satellites)
     .with_catalogs(resources.catalogs)
     .with_plugins(resources.plugins)

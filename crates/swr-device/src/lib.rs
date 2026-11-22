@@ -19,6 +19,8 @@
 //! - [`StreamLease`]: the single right to read a device's stream.
 //! - [`DriverSource`]: a driver as discovery sees it (from the registry, or a stub in tests).
 //! - [`DeviceEvent`], [`DeviceEntry`], [`DeviceId`]: what the list and its events carry.
+//! - [`RemoteSource`]: a receiver served over the network, configured in `sdr.remoteSources`,
+//!   listed whether its host answers or not and reconnected without an operator (task 280).
 
 mod acquisition;
 mod bias_tee;
@@ -31,6 +33,7 @@ mod lifecycle;
 mod manager;
 mod persist;
 mod reconnect;
+mod remote;
 mod service;
 mod source;
 mod stream;
@@ -54,10 +57,11 @@ pub use discovery::{
 };
 pub use error::{
     ABSENT_CODE, AMBIGUOUS_CODE, CONSUMER_OVERLOADED_CODE, ConnectionError, ERROR_CODES,
-    NOT_RESPONDING_CODE, STREAM_FAILED_CODE,
+    IDENTITY_CHANGED_CODE, IDENTITY_INCOMPATIBLE_CODE, NOT_RESPONDING_CODE,
+    REMOTE_SOURCE_IN_USE_CODE, STREAM_FAILED_CODE,
 };
 pub use events::{ConnectionEvent, DeviceEvent, StatusSnapshot};
-pub use identity::{DeviceEntry, DeviceId};
+pub use identity::{DeviceEntry, DeviceId, RemoteListing};
 pub use lifecycle::{DeviceState, Lifecycle, RECONNECTING_CODE};
 pub use manager::{
     CachedCapabilities, ConnectionManager, ConnectionSettings, DEFAULT_COMMAND_QUEUE,
@@ -68,6 +72,10 @@ pub use manager::{
 pub use persist::ConfigDeviceStore;
 pub use reconnect::{
     DEFAULT_INITIAL_INTERVAL, DEFAULT_MAX_INTERVAL, MAX_INTERVAL, MIN_INTERVAL, ReconnectPolicy,
+};
+pub use remote::{
+    MAX_REMOTE_INTERVAL, REMOTE_OPEN_MARGIN, RemoteIdentity, RemoteSource, RemoteSourceProvider,
+    Retry, StaticRemoteSources, retry_of, retry_of_error, retry_of_reason,
 };
 pub use service::{
     ConnectionService, DiscoveryService, RELEASE_TIMEOUT, STARTUP_THREAD_NAME, THREAD_NAME,

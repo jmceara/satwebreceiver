@@ -373,6 +373,17 @@ schema version stays 1. Shape and limits for the operator:
 [configuration.md](../operations/configuration.md#sdr-device-entries). The device manager writes the entries
 through `ConfigManager::apply` ([swr-device.md](swr-device.md#persistence)).
 
+Task 280 adds `sdr.remoteSources` (`Vec<SdrRemoteSource>`, at most `MAX_REMOTE_SOURCES` = 16, default `[]`,
+`restartRequired: false`, `affectsReception: true`; descriptor kind `sdrRemoteSources`, a list of entries; schema
+`src/schema/remote_sources.rs`, rules `src/validation/remote_sources.rs`): `SdrRemoteSource { id, name, protocol,
+host, port, connect_timeout_ms, inactivity_timeout_ms, reconnect, options }` with the limits and defaults of
+ADR-034 decision 1 (`REMOTE_PROTOCOLS`, `REMOTE_OPTIONS`, `is_host`: a DNS name or an IP literal and nothing else).
+`SdrDevice` gains `remote_identity` (`remoteIdentity`, written only when present), and the entry of a remote
+identifier (`<protocol>:net:<id>`) is written without `reconnect` and refuses one. `ConfigManager::candidate_settings`
+gives the typed document of a valid candidate, for the check the configuration facade runs before a save. Additive:
+the schema version stays. Shape and limits for the operator:
+[configuration.md](../operations/configuration.md#remote-sdr-sources).
+
 Task 198 adds `sdr.playbackFiles` (`BTreeMap<String, SdrPlaybackFile>`, at most `MAX_PLAYBACK_FILES` = 64,
 default `{}`, `restartRequired`, no reception effect): third-party raw IQ files for the IQ file source,
 `SdrPlaybackFile { path, format, sample_rate, frequency_hz }`. Descriptor kind `sdrPlaybackFiles` (a map

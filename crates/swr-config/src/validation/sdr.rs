@@ -28,7 +28,8 @@ pub(super) fn child(path: &str, key: &str) -> String {
 
 /// Whether `text` has the form of a device identifier: `<driver>:sn:<value>` or
 /// `<driver>:path:<value>`, the driver in lowercase letters and digits, the value in letters,
-/// digits, `.`, `_`, `-` and `%` (the identifier's own encoding).
+/// digits, `.`, `_`, `-` and `%` (the identifier's own encoding); or, for a remote source,
+/// `<driver>:net:<source id>` with a source identifier (task 280).
 #[must_use]
 pub(crate) fn is_device_id(text: &str) -> bool {
     let mut parts = text.splitn(3, ':');
@@ -40,7 +41,9 @@ pub(crate) fn is_device_id(text: &str) -> bool {
         && driver
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        && matches!(kind, "sn" | "path")
+        && (matches!(kind, "sn" | "path")
+            || (kind == crate::schema::REMOTE_ID_KIND
+                && crate::schema::is_remote_source_id(value)))
         && !value.is_empty()
         && value
             .bytes()
@@ -156,7 +159,7 @@ pub(crate) fn check_devices(field: &FieldDescriptor, value: &Value, report: &mut
                     .with("format", "device_identifier"),
             );
         }
-        check_entry(&path, entry, report);
+        check_entry(&path, entry, crate::schema::is_remote_device_id(id), report);
     }
 }
 
@@ -249,7 +252,7 @@ fn check_playback_entry(path: &str, value: &Value, report: &mut ValidationReport
     }
 }
 
-fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
+fn check_entry(path: &str, value: &Value, remote: bool, report: &mut ValidationReport) {
     let Some(entry) = object(
         path,
         value,
@@ -259,11 +262,27 @@ fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
             "settings",
             "biasTee",
             "recordAtStartup",
+            "remoteIdentity",
         ],
         report,
     ) else {
         return;
     };
+    // The reconnection policy of a remote source lives only in `sdr.remoteSources` (ADR-034).
+    if remote && entry.contains_key("reconnect") {
+        report.push(
+            ValidationIssue::error(child(path, "reconnect"), code::NOT_ALLOWED_VALUE)
+                .with("reason", "remote_source_policy"),
+        );
+    }
+    match entry.get("remoteIdentity") {
+        None | Some(Value::Null) => {}
+        Some(_) if !remote => report.push(ValidationIssue::error(
+            child(path, "remoteIdentity"),
+            code::UNKNOWN_KEY,
+        )),
+        Some(identity) => check_identity(&child(path, "remoteIdentity"), identity, report),
+    }
     boolean(
         &child(path, "connectAtStartup"),
         entry.get("connectAtStartup"),
@@ -281,6 +300,29 @@ fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
     match entry.get("settings") {
         None | Some(Value::Null) => {}
         Some(settings) => check_settings(&child(path, "settings"), settings, report),
+    }
+}
+
+fn check_identity(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Some(map) = object(path, value, &["manufacturer", "model", "serial"], report) else {
+        return;
+    };
+    for key in ["manufacturer", "model", "serial"] {
+        let at = child(path, key);
+        match map.get(key) {
+            None | Some(Value::Null) if key == "serial" => {}
+            None => report.push(wrong_type(&at, "string", &Value::Null)),
+            Some(v) => match v.as_str() {
+                Some(text) if text.len() > crate::schema::MAX_REMOTE_IDENTITY_BYTES => report.push(
+                    ValidationIssue::error(at, code::TOO_LONG)
+                        .with("maxLength", crate::schema::MAX_REMOTE_IDENTITY_BYTES),
+                ),
+                Some(text) if text.chars().any(char::is_control) => report
+                    .push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "text")),
+                Some(_) => {}
+                None => report.push(wrong_type(&at, "string", v)),
+            },
+        }
     }
 }
 

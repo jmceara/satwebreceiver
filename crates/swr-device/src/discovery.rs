@@ -18,8 +18,11 @@ use swr_core::{EventBus, StandardState, StateReason};
 use swr_sdr_hal::{DeviceDescriptor, DriverId, SdrHalError};
 
 use crate::events::DeviceEvent;
-use crate::identity::{DeviceEntry, DeviceId, identify, merge_alternatives};
-use crate::source::{ConnectFn, DiscoveryResult, DriverSource, Worker, WorkerReply};
+use crate::identity::{DeviceEntry, DeviceId, RemoteListing, identify, merge_alternatives};
+use crate::remote::{RemoteSource, RemoteSourceProvider};
+use crate::source::{
+    ConnectFn, ConnectRemoteFn, DiscoveryResult, DriverSource, Worker, WorkerReply,
+};
 
 /// Time limit of one scan when none is configured.
 pub const DEFAULT_SCAN_TIMEOUT: Duration = Duration::from_secs(10);
@@ -159,6 +162,20 @@ struct Inner {
     events: EventBus<DeviceEvent>,
     commands: Mutex<Option<SyncSender<Command>>>,
     connectors: HashMap<DriverId, ConnectFn>,
+    /// Remote Connect of the drivers that open remote sources.
+    remote_connectors: HashMap<DriverId, ConnectRemoteFn>,
+    /// Registry state of each driver, for the remote sources of a driver that cannot open them.
+    driver_states: HashMap<DriverId, StandardState>,
+    /// The configured remote sources and their reachability.
+    remote: Mutex<RemoteState>,
+}
+
+/// The remote sources as discovery knows them.
+#[derive(Debug, Default)]
+struct RemoteState {
+    provider: Option<Arc<dyn RemoteSourceProvider>>,
+    /// Why the last attempt of each source failed, by device; absent after one that answered.
+    unreachable: HashMap<DeviceId, StateReason>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -178,6 +195,14 @@ impl DeviceManager {
             .iter()
             .filter_map(|source| Some((source.id(), source.connector()?)))
             .collect();
+        let remote_connectors = sources
+            .iter()
+            .filter_map(|source| Some((source.id(), source.remote_connector()?)))
+            .collect();
+        let driver_states = sources
+            .iter()
+            .map(|source| (source.id(), source.registry_state().clone()))
+            .collect();
         let scanner = Scanner::new(sources, settings);
         let list = DeviceList {
             revision: 0,
@@ -195,6 +220,9 @@ impl DeviceManager {
                 events,
                 commands: Mutex::new(None),
                 connectors,
+                remote_connectors,
+                driver_states,
+                remote: Mutex::new(RemoteState::default()),
             }),
         }
     }
@@ -203,6 +231,91 @@ impl DeviceManager {
     #[must_use]
     pub fn with_registry(settings: DiscoverySettings, events: EventBus<DeviceEvent>) -> Self {
         Self::new(DriverSource::registry(), settings, events)
+    }
+
+    /// Where the configured remote sources are read (task 280): at each scan, which lists every
+    /// source whether its host answers or not, and at each connection of a source. Requests a
+    /// scan, so that the sources are listed at once when the discovery thread runs.
+    pub fn set_remote_sources(&self, provider: Arc<dyn RemoteSourceProvider>) {
+        lock(&self.inner.remote).provider = Some(provider);
+        let _ = self.request_rescan();
+    }
+
+    /// The remote sources configured now.
+    #[must_use]
+    pub fn remote_sources(&self) -> Vec<RemoteSource> {
+        let provider = lock(&self.inner.remote).provider.clone();
+        provider.map(|p| p.remote_sources()).unwrap_or_default()
+    }
+
+    /// The configured remote source of a device, as configured now.
+    #[must_use]
+    pub fn remote_source(&self, id: &DeviceId) -> Option<RemoteSource> {
+        self.remote_sources()
+            .into_iter()
+            .find(|source| &source.device_id() == id)
+    }
+
+    /// Records the result of the last attempt of a remote source: `None` when it answered. A
+    /// change is listed at the next scan, which is requested.
+    pub(crate) fn set_reachability(&self, id: &DeviceId, failure: Option<StateReason>) {
+        let changed = {
+            let mut remote = lock(&self.inner.remote);
+            match failure {
+                Some(reason) => remote.unreachable.insert(id.clone(), reason.clone()) != Some(reason),
+                None => remote.unreachable.remove(id).is_some(),
+            }
+        };
+        if changed {
+            let _ = self.request_rescan();
+        }
+    }
+
+    /// Remote Connect of a driver, or why the driver cannot open a remote source: not compiled
+    /// (`sdr.driver_not_compiled`) or without a remote entry point
+    /// (`sdr.driver_not_implemented`).
+    pub(crate) fn remote_connector(&self, driver: DriverId) -> Result<ConnectRemoteFn, SdrHalError> {
+        if let Some(connect) = self.inner.remote_connectors.get(&driver) {
+            return Ok(Arc::clone(connect));
+        }
+        Err(match self.inner.driver_states.get(&driver) {
+            Some(StandardState::Unsupported) => SdrHalError::DriverNotCompiled,
+            _ => SdrHalError::DriverNotImplemented,
+        })
+    }
+
+    /// The list entries of the configured remote sources, built without I/O.
+    fn remote_entries(&self) -> Vec<DeviceEntry> {
+        let sources = self.remote_sources();
+        let remote = lock(&self.inner.remote);
+        let mut entries: Vec<DeviceEntry> = Vec::with_capacity(sources.len());
+        for source in sources {
+            let id = source.device_id();
+            if entries.iter().any(|e| e.id == id) {
+                continue;
+            }
+            let driver_state = if self.inner.remote_connectors.contains_key(&source.driver) {
+                StandardState::Available
+            } else {
+                match self.inner.driver_states.get(&source.driver) {
+                    Some(StandardState::Unsupported) => StandardState::Unsupported,
+                    _ => StandardState::NotImplemented,
+                }
+            };
+            entries.push(DeviceEntry {
+                descriptor: source.descriptor(),
+                stable_identifier: true,
+                alternative_drivers: Vec::new(),
+                remote: Some(RemoteListing {
+                    source_id: source.source_id.clone(),
+                    name: source.name.clone(),
+                    driver_state,
+                    unreachable: remote.unreachable.get(&id).cloned(),
+                }),
+                id,
+            });
+        }
+        entries
     }
 
     /// The current list. Never waits for a scan.
@@ -253,7 +366,8 @@ impl DeviceManager {
         let mut scanner = lock(&self.inner.scanner);
         let usage = lock(&self.inner.usage).clone();
         let previous = self.list();
-        let outcome = scanner.scan(&previous, &usage);
+        let remote = self.remote_entries();
+        let outcome = scanner.scan(&previous, &usage, remote);
         {
             let mut missing = lock(&self.inner.missing);
             for (id, reported) in &outcome.open_reported {
@@ -437,7 +551,12 @@ impl Scanner {
             .collect()
     }
 
-    fn scan(&mut self, previous: &DeviceList, usage: &HashMap<DeviceId, Usage>) -> Outcome {
+    fn scan(
+        &mut self,
+        previous: &DeviceList,
+        usage: &HashMap<DeviceId, Usage>,
+        remote: Vec<DeviceEntry>,
+    ) -> Outcome {
         self.scan += 1;
         let scan = self.scan;
         // Replies of enumerations abandoned by earlier scans: the worker is free again, the
@@ -461,7 +580,7 @@ impl Scanner {
         for (slot, step) in self.slots.iter_mut().zip(steps) {
             apply(slot, step, &self.settings);
         }
-        self.assemble(previous, usage)
+        self.assemble(previous, usage, remote)
     }
 
     /// Waits for the requested enumerations until the scan time limit.
@@ -487,8 +606,14 @@ impl Scanner {
         }
     }
 
-    /// The new list from the drivers' known units, the open devices and the previous list.
-    fn assemble(&mut self, previous: &DeviceList, usage: &HashMap<DeviceId, Usage>) -> Outcome {
+    /// The new list from the drivers' known units, the configured remote sources, the open
+    /// devices and the previous list.
+    fn assemble(
+        &mut self,
+        previous: &DeviceList,
+        usage: &HashMap<DeviceId, Usage>,
+        remote: Vec<DeviceEntry>,
+    ) -> Outcome {
         let alternatives: HashSet<DriverId> = self
             .slots
             .iter()
@@ -500,19 +625,30 @@ impl Scanner {
             .iter()
             .flat_map(|s| s.known.iter().cloned())
             .collect();
-        let merged = merge_alternatives(all, |d| alternatives.contains(&d));
+        let mut merged = merge_alternatives(all, |d| alternatives.contains(&d));
         let enumerated: HashSet<DriverId> = self
             .slots
             .iter()
             .filter(|s| s.enumerated)
             .map(|s| s.source.id())
             .collect();
+        // A remote source is configured, never reported by a Discovery: the loss rule "absent
+        // from two scans" does not apply to it (ADR-034 decision 3).
         let open_reported: Vec<(DeviceId, bool)> = previous
             .devices
             .iter()
-            .filter(|d| usage.contains_key(&d.id) && enumerated.contains(&d.descriptor.driver))
+            .filter(|d| {
+                !d.is_remote()
+                    && usage.contains_key(&d.id)
+                    && enumerated.contains(&d.descriptor.driver)
+            })
             .map(|d| (d.id.clone(), merged.iter().any(|m| m.id == d.id)))
             .collect();
+        for entry in remote {
+            if !merged.iter().any(|m| m.id == entry.id) {
+                merged.push(entry);
+            }
+        }
 
         let previous_by_id: HashMap<&DeviceId, &Arc<DeviceEntry>> =
             previous.devices.iter().map(|d| (&d.id, d)).collect();
@@ -622,7 +758,7 @@ fn driver_rank(id: DriverId) -> usize {
 /// alternative drivers that also reach it.
 fn streaming_drivers(previous: &DeviceList, usage: &HashMap<DeviceId, Usage>) -> HashSet<DriverId> {
     let mut drivers = HashSet::new();
-    for device in &previous.devices {
+    for device in previous.devices.iter().filter(|d| !d.is_remote()) {
         if usage.get(&device.id) == Some(&Usage::Streaming) {
             drivers.insert(device.descriptor.driver);
             drivers.extend(device.alternative_drivers.iter().copied());

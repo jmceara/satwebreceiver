@@ -90,6 +90,7 @@ path, simulated flag, as reported by the driver), `stable_identifier`, `alternat
 |---|---|---|
 | Serial present and reported by no other unit of the same driver | `<driver>:sn:<serial>` | yes: the device keeps it on any port |
 | Serial missing, blank or repeated within the driver | `<driver>:path:<connection path>` | no: it changes when the unit moves to another port |
+| A configured remote source (task 280) | `<driver>:net:<source id>` | yes: kept when its host or port change ([remote sources](#remote-sources)) |
 
 The serial is trimmed. Bytes outside `[A-Za-z0-9._-]` are percent-encoded, so an identifier is safe in a URL
 path segment. When a second unit with the same serial is plugged, both take path identifiers: the first
@@ -186,8 +187,8 @@ unexpected disconnection, centralized management without concurrent access
 |---|---|---|
 | `Detected` | `Available` | Listed, not owned: never connected, disconnected by the operator, or a reconnection cancelled |
 | `Connecting` | `Initializing` | Being opened by its worker |
-| `Connected` | `Stopped` | Open; its stream is not running |
-| `Streaming` | `Running` | Open, the stream lease is held |
+| `Connected` | `Stopped`, or `Warning` (reason) with a warning | Open; its stream is not running |
+| `Streaming` | `Running`, or `Warning` (reason) with a warning | Open, the stream lease is held |
 | `Reconnecting` | `Warning` (reason) | Lost; waiting for the same device to come back |
 | `Lost` | `Error` (reason) | Lost with automatic reconnection off; the operator connects it again |
 | `Failed` | `Error` (reason) | The open failed, or a driver call did not return in time |
@@ -195,14 +196,18 @@ unexpected disconnection, centralized management without concurrent access
 `DeviceState { lifecycle, reason }`; `standard()` gives the standard state, and `Warning` and `Error` always
 carry a reason (the driver's code such as `sdr.device_busy`, `sdr.permission_denied`,
 `sdr.device_disconnected`, or `device.absent`, `device.not_responding`, `device.stream_failed`).
-`Lifecycle::can_become` lists the transitions; a test checks every published change against it.
+`Lifecycle::can_become` lists the transitions; a test checks every published change against it. A connected
+device carries a reason only for a warning it keeps until the operator disconnects it
+(`device.identity_changed`, [remote sources](#remote-sources)); `Connecting` may become `Reconnecting` only for a
+remote source whose first open met a network failure.
 
 ### Busy devices
 
 A device open in another program (`sdr.device_busy`) or without permission (`sdr.permission_denied`) fails
 to connect with that error; the device becomes `Failed` with the reason and no worker remains. Nothing
 retries it: the operator connects again once the cause is gone. Disconnect forgets a failed device
-(`Detected`). Other devices are not affected.
+(`Detected`). Other devices are not affected. A remote source is different: a server that is off, busy or
+unreachable is retried ([remote sources](#remote-sources)).
 
 ### Unexpected disconnection
 
@@ -218,7 +223,8 @@ list, keeps the stream lease (its holder has read `Interrupted`) and reconnects,
 ### Automatic reconnection
 
 `src/reconnect.rs`. `ReconnectPolicy { enabled, initial_interval, max_interval }` from the device's entry,
-or the default (on, 1 s, 30 s); intervals are kept within 100 ms and 600 s. The first attempt is due after
+or the default (on, 1 s, 30 s); intervals are kept within 100 ms and 600 s (`bounded`), 3600 s for a remote
+source (`bounded_to(MAX_REMOTE_INTERVAL)`), whose policy comes from its source entry. The first attempt is due after
 the initial interval; each failure doubles the wait up to the maximum. Each attempt is counted and published
 (`ReconnectAttempt { attempt, failure, next_in }`); the clock is the injectable `Clock`, so tests advance a
 `ManualClock` instead of waiting. An attempt reconnects only the same identity:
@@ -231,6 +237,30 @@ the initial interval; each failure doubles the wait up to the maximum. Each atte
 On success the last applied settings are re-applied (Bias-T off), then the operator's Bias-T choice
 ([policy](#bias-t-policy)), the stream resumes on the same lease if it was running, and the holder's first read is marked as a discontinuity. Disconnect cancels a
 reconnection; StopStream while reconnecting means the stream does not resume.
+
+### Remote sources
+
+Task 280, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md) decisions 1, 3, 4 and 5;
+`src/remote.rs`. A remote source is a receiver served over the network (`rtl_tcp`, `SpyServer`), configured in
+[`sdr.remoteSources`](../operations/configuration.md#remote-sdr-sources). Everything else (settings, Bias-T,
+stream, lease, acquisition, events) is the path of every device.
+
+| Item | Rule |
+|---|---|
+| Configuration | `RemoteSourceProvider`, given to `DeviceManager::set_remote_sources`, is read at each scan and at each connection: the composition root gives `ConfigDeviceStore` (the current configuration document), tests `StaticRemoteSources`. `RemoteSource { source_id, name, driver, endpoint, policy }`; the protocol name is the driver's identifier, and a protocol without a driver in the registry is not listed (the composition root logs it once) |
+| Listing | Every configured source is listed at each scan, whether its host answers or not, without a connection: `DeviceEntry.remote` (`RemoteListing { source_id, name, driver_state, unreachable }`). `unreachable` is `None` before any attempt and after one that answered, the reason of the last failed attempt otherwise. A source whose driver is not compiled or has no remote entry point is listed with that driver state and its Connect is `Failed` with the driver's code. The loss rule "absent from two scans" and the postponed scan while streaming do not apply |
+| Endpoint hand-over | At each open the worker reads the source as configured now and calls the driver's `connect_remote` (contract 1.2) with its `RemoteEndpoint`. The open wait of `connect` is the source's connect timeout plus 5 s (`REMOTE_OPEN_MARGIN`) |
+| Retry rule | `retry_of(code)`, the only place that decides it: `sdr.name_unresolved`, `sdr.host_unreachable`, `sdr.connection_refused`, `sdr.connection_timeout`, `sdr.device_busy`, `sdr.stream_silent`, `sdr.device_disconnected` and `device.identity_incompatible` are retried; every other failure (`sdr.protocol_error`, `sdr.protocol_version`, a driver not compiled or not implemented, …) is final (`Failed`) |
+| Network failure at Connect | With reconnection on, the worker and its slot stay, the device becomes `Reconnecting` with the reason and `connect` returns `ConnectionError::ReconnectingAfter(reason)` (code `device.reconnecting`, class temporarily unavailable). The same at start-up (`ConnectionService` calls `connect_automatic`) and from an instance's source connector (`connect_if_detected`). A first open retried later applies the stored settings as a first open does |
+| Loss | A loss whose reason is final makes the device `Failed`; otherwise as for every device (`Reconnecting`, or `Lost` with reconnection off). Each attempt is a `ReconnectAttempt` with its failure and next wait; the reason of the `Reconnecting` state follows the last failure. Disconnect cancels |
+| Policy | From the source entry, bounded to 3600 s; the name and the policy of an owned source apply at once (read again at each loss and attempt) |
+| Identity | At every connection the identity the connected driver reports (`RemoteIdentity`: manufacturer, model, serial of its descriptor) is compared with `sdr.devices.<id>.remoteIdentity`. First connection: recorded. Changed and the stored settings validate against the new receiver (`validate_settings` on `capabilities_for`): accepted, stored, `ConnectionEvent::IdentityChanged { id, previous, current }`, logged once at `Warning`, and the state carries `device.identity_changed` (standard `Warning`) until the operator disconnects. Changed and refused by the settings, met by an automatic connection (reconnection, start-up, source connector): closed, nothing applied, identity kept, `Reconnecting` with `device.identity_incompatible`, retried. Met by the operator's own `connect`: accepted with the unit's defaults (the refused setting logged) and the warning |
+| Limit | A remote source counts in `sdr.maxConnectedDevices` with the USB devices; a reconnecting source keeps its slot; a source nobody connected takes none |
+| Configuration changes | `ConnectionManager::check_remote_sources(current, candidate)`, run by the configuration facade before each save (`swr_api::SaveCheck`, given by the composition root): removing an owned source or changing its host, port, protocol, timeouts or options is refused with `ConnectionError::RemoteSourceInUse` (`device.remote_source_in_use`, conflict); the name and the policy pass. After a save a rescan is requested, so an added source is listed at once |
+
+The device of a remote source is never merged with a unit found by Discovery. An instance on a remote source
+keeps its acquisition subscription across a reconnection (the subscription lasts while the device is owned):
+it waits while the source is `Reconnecting` and receives again, after a discontinuity, when samples flow.
 
 ### Stream lease
 
@@ -247,7 +277,8 @@ reader.
 
 `ConnectionEvent::StateChanged { id, previous, current }` (with the reason), `SettingsChanged { id,
 settings }` (the complete settings applied, after a command or a reconnection), `CapabilitiesChanged { id,
-capabilities }` and `ReconnectAttempt`, and `StreamEnded { id }` (task 065: a finite source such as an IQ file delivered its
+capabilities }`, `ReconnectAttempt`, `IdentityChanged { id, previous, current }` (task 280, a remote
+source serving another compatible receiver) and `StreamEnded { id }` (task 065: a finite source such as an IQ file delivered its
 last sample; the stream is stopped, the device stays `Connected`, nothing is reconnected), on `events()`. `CapabilitiesChanged` (task 039) is published when the
 capabilities of an owned device differ from the ones last seen: a new revision after a setting (for example
 the bandwidths after the sample rate), or other capabilities reported by the unit opened again after a loss.
@@ -290,7 +321,9 @@ after each applied setting, writes the settings without the Bias-T into `sdr.dev
 write runs on the device worker after the reply. The operator's Bias-T choice is written to
 `sdr.devices.<id>.biasTee` the same way, only when an operator command changed it
 (`DeviceStore::save_bias_tee`). Gains are written as the shortest decimal text of their
-`f32` value.
+`f32` value. For a remote source the server identity is read and written in
+`sdr.devices.<id>.remoteIdentity` (`DeviceStore::remote_identity`, `save_remote_identity`, only when it
+changed), and the entry is written without `reconnect` (the policy is the source's).
 
 ### Startup and shutdown
 
@@ -467,7 +500,8 @@ shutdown.
 
 `sdr.scanIntervalSeconds` (1–60, default 3), `sdr.simulatedDevicesEnabled` (default `false`) and
 `sdr.maxConnectedDevices` (1–8, default 1), read at startup; `sdr.devices`, read when a device connects
-and written as settings are applied ([configuration.md](../operations/configuration.md#options)). The
+and written as settings are applied; `sdr.remoteSources`, read at each scan and connection
+([remote sources](#remote-sources)) ([configuration.md](../operations/configuration.md#options)). The
 composition root creates both managers from the startup settings, with the acquisition sized by the
 performance profile (`blockSizeSamples`, `poolBlockCount`) and the application's `ThreadManager` (whose
 events it logs: a refused priority once, a panic or failure as an error), and starts `DiscoveryService`,
@@ -498,6 +532,18 @@ startup; shutdown releases every device; a capability revision change published 
 capabilities and an out-of-range error passed unchanged with its accepted values; a generated property test of random operations (valid
 transitions, reasons, never two owners, released when not owned). Unplug and replug while streaming on real
 devices: driver tasks and task 045.
+
+Remote sources (task 280), unit tests: `retry_of` case by case, the 3600 s bound and a policy changed while
+reconnecting, the endpoint from a configuration entry. `tests/remote.rs`: a minimal stub protocol (a 5-byte
+greeting, then the samples of a simulated unit while the connection lives) over the transport of task 279 and
+its loopback test server, every wait on a `ManualClock`: listing without a connection, driver not compiled,
+reachability, removal; a host off at start-up connected without a command when it answers; `connect` to a host
+that is off returns `ReconnectingAfter`; a server stopped while streaming reconnected with the same
+subscription and a discontinuity; silence lost within the inactivity timeout and the lease resumed; a busy
+server retried and a policy applied at once; Disconnect cancels; reconnection off gives `Lost`; another
+protocol on the port is final; a changed compatible receiver accepted with the warning, an incompatible one
+refused and retried, then accepted with its defaults by the operator; the connection limit shared with a
+USB device; the configuration change check. The real protocols: tasks 281, 282 and 284.
 
 Capability probe (`tests/capability_probe.rs`, simulated driver, no hardware): nothing cached before a read; a probe of the `Full` and `Minimal` profiles gives different capabilities, equal to those a connection reads, and releases the device; the cache stays after the release; a probe never touches an owned device; a probe waits for a free place like a connection; a probe applies and stores nothing and never powers the Bias-T although the store holds it on; an unlisted device is refused.
 

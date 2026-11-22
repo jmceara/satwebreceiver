@@ -23,7 +23,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 swr-device = { path = ".", features = ["test-support"] }
-swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file"] }
+swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file", "test-support"] }
 
 [lints]
 workspace = true

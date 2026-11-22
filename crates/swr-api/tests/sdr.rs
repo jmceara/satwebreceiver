@@ -121,6 +121,7 @@ fn config_with(ids: &[&str]) -> ConfigServices {
                 settings: None,
                 bias_tee: false,
                 record_at_startup: false,
+                remote_identity: None,
             },
         );
     }

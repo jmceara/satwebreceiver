@@ -20,6 +20,7 @@ use swr_sdr_hal::contract::{
 use crate::identity::DeviceId;
 use crate::manager::{DeviceStore, StoredDevice};
 use crate::reconnect::ReconnectPolicy;
+use crate::remote::{RemoteIdentity, RemoteSource, RemoteSourceProvider};
 
 /// Attempts to store settings when the document changed meanwhile (stale revision).
 const SAVE_ATTEMPTS: usize = 3;
@@ -79,6 +80,31 @@ impl DeviceStore for ConfigDeviceStore {
             entry.bias_tee = enabled;
             changed
         });
+    }
+
+    fn remote_identity(&self, id: &DeviceId) -> Option<RemoteIdentity> {
+        let snapshot = self.config.snapshot();
+        let entry = snapshot.settings().sdr.devices.get(id.as_str())?;
+        entry.remote_identity.as_ref().map(RemoteIdentity::from_config)
+    }
+
+    fn save_remote_identity(&self, id: &DeviceId, identity: &RemoteIdentity) {
+        let stored = identity.to_config();
+        self.update(id, "the server identity", |entry| {
+            if entry.remote_identity.as_ref() == Some(&stored) {
+                return false;
+            }
+            entry.remote_identity = Some(stored.clone());
+            true
+        });
+    }
+}
+
+/// The remote sources of the current configuration: a saved change is read at the next scan and
+/// the next connection, without a restart (ADR-034 decision 1).
+impl RemoteSourceProvider for ConfigDeviceStore {
+    fn remote_sources(&self) -> Vec<RemoteSource> {
+        RemoteSource::all_from_config(&self.config.snapshot().settings().sdr)
     }
 }
 

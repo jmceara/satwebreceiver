@@ -66,6 +66,10 @@ pub enum FieldKind {
     /// whose values are objects (`path`, `format`, `sampleRate`, `frequencyHz`); shape and limits
     /// in `docs/operations/configuration.md`.
     SdrPlaybackFiles,
+    /// Remote SDR sources (task 280, ADR-034): a list of at most 16 objects (`id`, `name`,
+    /// `protocol`, `host`, `port`, `connectTimeoutMs`, `inactivityTimeoutMs`, `reconnect`,
+    /// `options`); shape and limits in `docs/operations/configuration.md`.
+    SdrRemoteSources,
     /// Pipeline instances (task 074): an object whose keys are instance names and whose values
     /// are objects (`plugin`, `pipeline`, `source`, `satellite`, `parameters`, `autostart`); shape
     /// and limits in `docs/operations/configuration.md`.
@@ -110,7 +114,10 @@ impl FieldKind {
     /// Whether the value is a list of items.
     #[must_use]
     pub const fn is_list(self) -> bool {
-        matches!(self, Self::NetworkList | Self::HostNameList)
+        matches!(
+            self,
+            Self::NetworkList | Self::HostNameList | Self::SdrRemoteSources
+        )
     }
 
     /// Whether the value is an object edited as a whole (its keys are data, not options).
@@ -663,6 +670,20 @@ const SPECS: &[Spec] = &[
         // Settings and reconnection policy of the receivers.
         affects_reception: true,
         ..Spec::new("sdr.devices", FieldKind::SdrDevices, "config.sdr.devices")
+    },
+    Spec {
+        // Applied without a restart (ADR-034 decision 1): the device manager reads the list at
+        // each scan and at each connection; the API refuses a change that reaches an owned source.
+        restart_required: false,
+        max_items: Some(crate::MAX_REMOTE_SOURCES),
+        items: Some(list(ENTRY)),
+        // A source a reception reads from is a receiver.
+        affects_reception: true,
+        ..Spec::new(
+            "sdr.remoteSources",
+            FieldKind::SdrRemoteSources,
+            "config.sdr.remoteSources",
+        )
     },
     Spec {
         // Applied when saved (task 232, ADR-023): the instance manager registers the added

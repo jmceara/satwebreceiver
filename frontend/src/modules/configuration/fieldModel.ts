@@ -133,6 +133,9 @@ export function keptHidden(field: ConfigField): boolean {
  * version 1), or the playback files without the entry options, is `unavailable`.
  */
 export function editorOf(field: ConfigField): Editor {
+  // The remote SDR sources (task 280) get their editor with task 283; until then the form keeps
+  // them as they are and the configuration file is where they are changed.
+  if (field.kind.type === 'sdrRemoteSources') return 'retention';
   if (LIST_KINDS.includes(field.kind.type)) return 'list';
   if (field.kind.type === 'sdrDevices') return 'sdrDevices';
   if (field.kind.type === 'sdrPlaybackFiles') return playbackMetadata(field) === null ? 'unavailable' : 'playbackFiles';

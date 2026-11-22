@@ -1234,7 +1234,8 @@
       "simulatedDevicesEnabled": "Mostrar dispositivos simulados",
       "maxConnectedDevices": "Máximo de dispositivos conectados",
       "devices": "Entradas de dispositivos",
-      "playbackFiles": "Arquivos IQ brutos para reprodução"
+      "playbackFiles": "Arquivos IQ brutos para reprodução",
+      "remoteSources": "Fontes SDR remotas"
     },
     "network": {
       "listenAddress": "Endereço de escuta",
@@ -1329,7 +1330,8 @@
       "simulatedDevicesEnabled": "Lista o receptor simulado para demonstração e testes. Seus dados são sempre marcados como simulados.",
       "maxConnectedDevices": "Quantos receptores podem estar conectados ao mesmo tempo.",
       "devices": "Uma entrada por receptor: os dispositivos detectados aparecem acima e Configurar adiciona o receptor escolhido. Cada entrada guarda as opções de inicialização e reconexão, os ajustes do receptor e a escolha do Bias-T.",
-      "playbackFiles": "Arquivos IQ brutos de terceiros, por nome: caminho (dentro das pastas recordings ou playback do diretório de dados), formato (cu8, cs16 ou cf32), taxa de amostragem e frequência central em hertz. Lidos na inicialização."
+      "playbackFiles": "Arquivos IQ brutos de terceiros, por nome: caminho (dentro das pastas recordings ou playback do diretório de dados), formato (cu8, cs16 ou cf32), taxa de amostragem e frequência central em hertz. Lidos na inicialização.",
+      "remoteSources": "Receptores servidos pela rede (rtl_tcp, SpyServer), no máximo 16: identificador, nome, protocolo, host, porta, tempos limite, política de reconexão e opções do protocolo. Editados no arquivo de configuração até que o editor de fontes remotas esteja disponível."
     },
     "network": {
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",

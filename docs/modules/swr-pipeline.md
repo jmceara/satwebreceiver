@@ -226,7 +226,9 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
   cannot, the start is `pipeline.source_not_ready` as before. `connect_source(name)` does the same for the
   autostart, which calls it at each poll while an instance waits for its source. The application connects a device
   that is listed and not connected, with its stored settings ([app.md](app.md#reception)); the manager still knows no
-  device.
+  device. A remote source that is `Reconnecting` (task 280) is not ready: the instance waits, and a running one keeps
+  its acquisition subscription and continues after a discontinuity when the source answers again
+  ([swr-device.md](swr-device.md#remote-sources)).
 - **Hardware requirements (task 168).** Before anything is built, the rate of the source is compared with the
   plugin's `hardwareRequirements.min_sample_rate`: a slower source is refused with
   `pipeline.hardware_insufficient` (class `unsupported`, the message gives both rates) and the instance is

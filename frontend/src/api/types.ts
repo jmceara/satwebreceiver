@@ -180,6 +180,7 @@ export type ConfigFieldKind =
         | 'satelliteFrequencyOverrides'
         | 'sdrDevices'
         | 'sdrPlaybackFiles'
+        | 'sdrRemoteSources'
         | 'pipelineInstances'
         | 'retentionPolicies'
         | 'enhancementRules'

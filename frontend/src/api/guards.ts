@@ -356,6 +356,7 @@ const CONFIG_KIND_TYPES = [
   'satelliteFrequencyOverrides',
   'sdrDevices',
   'sdrPlaybackFiles',
+  'sdrRemoteSources',
   'pipelineInstances',
   'retentionPolicies',
   'enhancementRules',

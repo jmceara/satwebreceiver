@@ -21,6 +21,7 @@ mod pointing;
 mod monitoring;
 mod pipelines;
 mod registry;
+mod remote_sources;
 mod retention;
 mod sdr;
 mod structural;

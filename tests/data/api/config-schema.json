@@ -540,6 +540,34 @@
     },
     {
       "affectsReception": true,
+      "default": [],
+      "descriptionKey": "config.sdr.remoteSources",
+      "environment": null,
+      "items": {
+        "key": null,
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "sdr.remoteSources",
+      "kind": {
+        "type": "sdrRemoteSources"
+      },
+      "maxItems": 16,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": true,
       "default": {},
       "descriptionKey": "config.pipelines.instances",
       "environment": null,

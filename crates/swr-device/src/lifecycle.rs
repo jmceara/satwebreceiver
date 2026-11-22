@@ -73,7 +73,9 @@ impl Lifecycle {
         use Lifecycle::{Connected, Connecting, Detected, Failed, Lost, Reconnecting, Streaming};
         let allowed = match self {
             Detected | Lost => matches!(to, Connecting | Detected),
-            Connecting => matches!(to, Connected | Failed | Detected),
+            // A remote source whose first open meets a network failure waits for its server
+            // (task 280, ADR-034 decision 4).
+            Connecting => matches!(to, Connected | Failed | Detected | Reconnecting),
             Connected => matches!(to, Streaming | Detected | Reconnecting | Lost | Failed),
             Streaming => matches!(to, Connected | Detected | Reconnecting | Lost | Failed),
             Reconnecting => matches!(to, Connected | Streaming | Detected | Failed),
@@ -127,8 +129,8 @@ impl DeviceState {
     /// |---|---|
     /// | `Detected` | `Available` |
     /// | `Connecting` | `Initializing` |
-    /// | `Connected` | `Stopped` |
-    /// | `Streaming` | `Running` |
+    /// | `Connected` | `Stopped`; `Warning` (reason) with a warning |
+    /// | `Streaming` | `Running`; `Warning` (reason) with a warning |
     /// | `Reconnecting` | `Warning` (reason) |
     /// | `Lost`, `Failed` | `Error` (reason) |
     #[must_use]
@@ -144,6 +146,11 @@ impl DeviceState {
         match self.lifecycle {
             Lifecycle::Detected => StandardState::Available,
             Lifecycle::Connecting => StandardState::Initializing,
+            // A connected device has a reason only for a warning it keeps until the operator
+            // disconnects it (a remote source whose receiver changed, task 280).
+            Lifecycle::Connected | Lifecycle::Streaming if self.reason.is_some() => {
+                StandardState::Warning(reason())
+            }
             Lifecycle::Connected => StandardState::Stopped,
             Lifecycle::Streaming => StandardState::Running,
             Lifecycle::Reconnecting => {
@@ -210,6 +217,16 @@ mod tests {
         assert!(!Lifecycle::Detected.can_become(Lifecycle::Streaming));
         assert!(!Lifecycle::Lost.can_become(Lifecycle::Streaming));
         assert!(Lifecycle::Reconnecting.can_become(Lifecycle::Streaming));
+        assert!(Lifecycle::Connecting.can_become(Lifecycle::Reconnecting));
+    }
+
+    #[test]
+    fn a_connected_device_with_a_warning_is_shown_as_a_warning() {
+        let changed = StateReason::new("device.identity_changed", "Another receiver.");
+        for lifecycle in [Lifecycle::Connected, Lifecycle::Streaming] {
+            let state = DeviceState::with_reason(lifecycle, changed.clone());
+            assert_eq!(state.standard(), StandardState::Warning(changed.clone()));
+        }
     }
 
     #[test]

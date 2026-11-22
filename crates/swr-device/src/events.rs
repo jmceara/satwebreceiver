@@ -13,6 +13,7 @@ use swr_sdr_hal::contract::{Capabilities, DeviceSettings, DeviceStatus};
 use crate::bias_tee::BiasTeeStatus;
 use crate::identity::{DeviceEntry, DeviceId};
 use crate::lifecycle::{DeviceState, Lifecycle};
+use crate::remote::RemoteIdentity;
 use crate::stream::StreamStats;
 
 /// A change of the device list. Every event carries the device identifier and its descriptor;
@@ -101,6 +102,16 @@ pub enum ConnectionEvent {
         /// Wait before the next attempt, after a failure.
         next_in: Option<Duration>,
     },
+    /// A remote source now serves another receiver, compatible with its stored settings, and was
+    /// accepted with the warning `device.identity_changed` (ADR-034 decision 3).
+    IdentityChanged {
+        /// The device.
+        id: DeviceId,
+        /// The identity stored before.
+        previous: RemoteIdentity,
+        /// The identity now served, stored.
+        current: RemoteIdentity,
+    },
     /// A finite source (an IQ file played back) delivered its last sample: the stream stopped,
     /// the device stays connected (task 065).
     StreamEnded {
@@ -118,12 +129,13 @@ impl ConnectionEvent {
             | Self::SettingsChanged { id, .. }
             | Self::CapabilitiesChanged { id, .. }
             | Self::ReconnectAttempt { id, .. }
+            | Self::IdentityChanged { id, .. }
             | Self::StreamEnded { id } => id,
         }
     }
 
     /// Stable name of the kind: `state_changed`, `settings_changed`, `capabilities_changed`,
-    /// `reconnect_attempt` or `stream_ended`.
+    /// `reconnect_attempt`, `identity_changed` or `stream_ended`.
     #[must_use]
     pub fn kind(&self) -> &'static str {
         match self {
@@ -131,6 +143,7 @@ impl ConnectionEvent {
             Self::SettingsChanged { .. } => "settings_changed",
             Self::CapabilitiesChanged { .. } => "capabilities_changed",
             Self::ReconnectAttempt { .. } => "reconnect_attempt",
+            Self::IdentityChanged { .. } => "identity_changed",
             Self::StreamEnded { .. } => "stream_ended",
         }
     }

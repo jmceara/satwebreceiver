@@ -93,6 +93,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::SatelliteFrequencyOverrides => check_frequency_overrides(field, value, report),
         FieldKind::SdrDevices => super::sdr::check_devices(field, value, report),
         FieldKind::SdrPlaybackFiles => super::sdr::check_playback_files(field, value, report),
+        FieldKind::SdrRemoteSources => super::remote_sources::check(field, value, report),
         FieldKind::PipelineInstances => super::pipelines::check_instances(field, value, report),
         FieldKind::RetentionPolicies => super::retention::check_policies(field, value, report),
         FieldKind::EnhancementRules => super::enhancement::check_rules(field, value, report),
@@ -603,6 +604,9 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     }
     if let Some(value) = lookup(document, "sdr.playbackFiles") {
         sdr.playback_files = crate::schema::playback_files_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "sdr.remoteSources") {
+        sdr.remote_sources = crate::schema::remote_sources_from_value(value)?;
     }
     let mut processing = Processing::default();
     if let Some(value) = lookup(document, "processing.profileOverrides") {

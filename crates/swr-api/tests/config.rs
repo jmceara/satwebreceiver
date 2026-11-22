@@ -15,8 +15,8 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    AccessPolicy, ApiContext, Asset, AssetSource, ConfigServices, RestartControl, SystemStatus,
-    router,
+    AccessPolicy, ApiContext, Asset, AssetSource, ConfigServices, RestartControl, SaveCheck,
+    SystemStatus, router,
 };
 use swr_config::{ConfigManager, Settings, Validator, open};
 use swr_core::{
@@ -166,6 +166,7 @@ async fn the_schema_describes_the_items_of_every_list_and_map_option() {
             "satelliteFrequencyOverrides",
             "sdrDevices",
             "sdrPlaybackFiles",
+            "sdrRemoteSources",
             "pipelineInstances",
             "retentionPolicies",
             "enhancementRules",
@@ -519,4 +520,68 @@ async fn the_restart_needs_the_confirmation_and_then_asks_the_platform() {
     .await;
     assert_eq!(accepted.status, StatusCode::ACCEPTED);
     assert!(flag.0.load(Ordering::SeqCst));
+}
+
+/// A check that refuses every save that changes the scan interval, as the device manager refuses
+/// a change reaching an owned remote source (task 280).
+#[derive(Default)]
+struct RefuseScanChange {
+    saved: AtomicBool,
+}
+
+impl SaveCheck for RefuseScanChange {
+    fn check(&self, current: &Settings, candidate: &Settings) -> Result<(), swr_core::Error> {
+        if current.sdr.scan_interval_seconds == candidate.sdr.scan_interval_seconds {
+            Ok(())
+        } else {
+            Err(swr_core::Error::new(
+                "device",
+                "device.remote_source_in_use",
+                swr_core::ErrorClass::Conflict,
+                "The remote source is connected.",
+            ))
+        }
+    }
+
+    fn saved(&self) {
+        self.saved.store(true, Ordering::SeqCst);
+    }
+}
+
+#[tokio::test]
+async fn a_save_check_refuses_a_change_before_anything_is_applied() {
+    let manager = manager();
+    let check = Arc::new(RefuseScanChange::default());
+    let app = router(context(
+        ConfigServices::new(Arc::clone(&manager), None)
+            .with_save_check(Arc::clone(&check) as Arc<dyn SaveCheck>),
+    ));
+    let read = get(&app, "/api/v1/config").await;
+    let mut sdr = read.body["settings"]["sdr"].clone();
+    sdr["scanIntervalSeconds"] = json!(9);
+    let reply = send(
+        &app,
+        Method::PUT,
+        "/api/v1/config/sections/sdr",
+        Some(&tag(&read)),
+        Some(sdr.clone()),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
+    assert_eq!(reply.body["error"]["code"], "device.remote_source_in_use");
+    assert_eq!(get(&app, "/api/v1/config").await.body["settings"]["sdr"]["scanIntervalSeconds"], 3);
+    assert!(!check.saved.load(Ordering::SeqCst));
+    // A change the check allows is saved, and the check hears of it.
+    sdr["scanIntervalSeconds"] = json!(3);
+    sdr["simulatedDevicesEnabled"] = json!(true);
+    let reply = send(
+        &app,
+        Method::PUT,
+        "/api/v1/config/sections/sdr",
+        Some(&tag(&read)),
+        Some(sdr),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    assert!(check.saved.load(Ordering::SeqCst));
 }

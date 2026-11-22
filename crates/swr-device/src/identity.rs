@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
+use swr_core::{StandardState, StateReason};
 use swr_sdr_hal::{DeviceDescriptor, DriverId};
 
 /// Identifier of a device in the list, unique in the list and safe in a URL path segment.
@@ -14,6 +15,9 @@ use swr_sdr_hal::{DeviceDescriptor, DriverId};
 ///   reports: stable, the device keeps it on any port.
 /// - `<driver>:path:<connection path>` otherwise (missing or repeated serial): not stable, it
 ///   changes when the unit is moved to another port.
+///
+/// - `<driver>:net:<source id>` for a remote source (task 280): stable, the source keeps it when
+///   its host or port change.
 ///
 /// Bytes other than ASCII letters, digits, `.`, `_` and `-` are percent-encoded.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -28,6 +32,23 @@ impl DeviceId {
         Self(format!("{}:path:{}", driver.as_str(), encode(path)))
     }
 
+    /// The identifier of the remote source `source_id` served by `driver`.
+    #[must_use]
+    pub fn remote(driver: DriverId, source_id: &str) -> Self {
+        Self(format!(
+            "{}:{}:{}",
+            driver.as_str(),
+            swr_config::REMOTE_ID_KIND,
+            encode(source_id)
+        ))
+    }
+
+    /// Whether the identifier names a remote source.
+    #[must_use]
+    pub fn is_remote(&self) -> bool {
+        crate::remote::is_remote_text(&self.0)
+    }
+
     /// The identifier as text.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -35,12 +56,15 @@ impl DeviceId {
     }
 
     /// An identifier read back from text (a configuration key, an API path): `None` unless it has
-    /// the form `<driver>:sn:<text>` or `<driver>:path:<text>` of a known driver, with only the
-    /// bytes an identifier contains.
+    /// the form `<driver>:sn:<text>`, `<driver>:path:<text>` or `<driver>:net:<source id>` of a
+    /// known driver, with only the bytes an identifier contains.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let (driver, rest) = text.split_once(':')?;
         DriverId::ALL.iter().find(|d| d.as_str() == driver)?;
+        if crate::remote::is_remote_text(text) {
+            return Some(Self(text.to_owned()));
+        }
         let (kind, value) = rest.split_once(':')?;
         let valid = matches!(kind, "sn" | "path")
             && !value.is_empty()
@@ -87,6 +111,32 @@ pub struct DeviceEntry {
     pub stable_identifier: bool,
     /// Alternative drivers that also reported the unit; the entry's own driver handles it.
     pub alternative_drivers: Vec<DriverId>,
+    /// For a remote source (task 280): the source and its reachability; `None` for a unit found
+    /// by Discovery.
+    pub remote: Option<RemoteListing>,
+}
+
+/// What the list says of a remote source (ADR-034 decision 3). Listing never opens a connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemoteListing {
+    /// Identifier of the source in `sdr.remoteSources`.
+    pub source_id: String,
+    /// Name of the source.
+    pub name: String,
+    /// State of the source's driver: `Available`, or `Unsupported` / `Not Implemented` when this
+    /// build cannot open it (its Connect is then refused with the driver's code).
+    pub driver_state: StandardState,
+    /// `None` before any attempt and after one that answered; otherwise why the last attempt
+    /// failed.
+    pub unreachable: Option<StateReason>,
+}
+
+impl DeviceEntry {
+    /// Whether the entry is a remote source.
+    #[must_use]
+    pub fn is_remote(&self) -> bool {
+        self.remote.is_some()
+    }
 }
 
 /// The serial as used for identity: trimmed, `None` when absent or blank.
@@ -125,6 +175,7 @@ pub(crate) fn identify(driver: DriverId, descriptors: Vec<DeviceDescriptor>) -> 
             descriptor,
             stable_identifier: stable,
             alternative_drivers: Vec::new(),
+            remote: None,
         });
     }
     entries

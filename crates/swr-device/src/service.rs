@@ -194,7 +194,8 @@ fn connect_at_startup(
             if list.device(id).is_none() {
                 return true;
             }
-            if let Err(error) = manager.connect(id) {
+            // A remote source whose server is off is `Reconnecting` from here (ADR-034).
+            if let Err(error) = manager.connect_automatic(id) {
                 tracing::warn!(
                     category = "SDR",
                     device = id.as_str(),

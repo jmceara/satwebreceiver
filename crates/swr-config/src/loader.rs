@@ -836,6 +836,9 @@ fn load_sdr(
     let playback_files = section
         .and_then(|s| s.get("playbackFiles"))
         .and_then(crate::schema::playback_files_from_value);
+    let remote_sources = section
+        .and_then(|s| s.get("remoteSources"))
+        .and_then(crate::schema::remote_sources_from_value);
     let origin = |present: bool| {
         if present {
             Origin::File
@@ -843,6 +846,7 @@ fn load_sdr(
             Origin::Default
         }
     };
+    origins.push(("sdr.remoteSources", origin(remote_sources.is_some())));
     origins.push(("sdr.scanIntervalSeconds", origin(interval.is_some())));
     origins.push(("sdr.simulatedDevicesEnabled", origin(simulated.is_some())));
     origins.push(("sdr.maxConnectedDevices", origin(max_connected.is_some())));
@@ -854,6 +858,7 @@ fn load_sdr(
         simulated_devices_enabled: simulated.unwrap_or(defaults.simulated_devices_enabled),
         max_connected_devices: max_connected.unwrap_or(defaults.max_connected_devices),
         devices: devices.unwrap_or_default(),
+        remote_sources: remote_sources.unwrap_or_default(),
     }
 }
 

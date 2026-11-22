@@ -23,6 +23,7 @@ mod quality_history;
 mod reception_history;
 mod reception_metrics;
 mod recording;
+mod remote_sources;
 mod retention;
 mod run;
 mod signals;

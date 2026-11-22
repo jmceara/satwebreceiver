@@ -20,6 +20,7 @@ mod plugins;
 mod processing;
 mod retention;
 mod satellites;
+mod remote_sources;
 mod sdr;
 mod security;
 mod storage;
@@ -105,6 +106,18 @@ pub use sdr::{
     SdrPlaybackFile, SdrReconnect, SdrSettingValue, SdrStageGain,
 };
 pub(crate) use sdr::{devices_from_value, playback_files_from_value};
+pub use remote_sources::{
+    DEFAULT_REMOTE_CONNECT_TIMEOUT_MS, DEFAULT_REMOTE_INACTIVITY_TIMEOUT_MS,
+    DEFAULT_REMOTE_RECONNECT_INITIAL_MS, DEFAULT_REMOTE_RECONNECT_MAX_MS,
+    MAX_REMOTE_CONNECT_TIMEOUT_MS, MAX_REMOTE_HOST_BYTES, MAX_REMOTE_IDENTITY_BYTES,
+    MAX_REMOTE_INACTIVITY_TIMEOUT_MS, MAX_REMOTE_RECONNECT_INTERVAL_MS, MAX_REMOTE_SOURCES,
+    MAX_REMOTE_SOURCE_ID_BYTES, MAX_REMOTE_SOURCE_NAME_CHARS, MIN_REMOTE_CONNECT_TIMEOUT_MS,
+    MIN_REMOTE_INACTIVITY_TIMEOUT_MS, MIN_REMOTE_RECONNECT_INTERVAL_MS, REMOTE_ID_KIND,
+    REMOTE_OPTIONS, REMOTE_PROTOCOLS, RemoteOption, RemoteOptionKind, SdrRemoteIdentity,
+    SdrRemoteSource, default_remote_reconnect, is_remote_device_id, is_remote_source_id,
+    remote_option,
+};
+pub(crate) use remote_sources::remote_sources_from_value;
 pub use retention::{
     CRITERION_KEYS, DEFAULT_RETENTION_INTERVAL_MINUTES, MAX_POLICY_NAME_BYTES,
     MAX_PRODUCT_TYPE_BYTES, MAX_RETENTION_AGE_DAYS, MAX_RETENTION_FILES,
@@ -395,7 +408,8 @@ mod tests {
                     "simulatedDevicesEnabled": false,
                     "maxConnectedDevices": 1,
                     "devices": {},
-                    "playbackFiles": {}
+                    "playbackFiles": {},
+                    "remoteSources": []
                 })
             } else {
                 serde_json::json!({})

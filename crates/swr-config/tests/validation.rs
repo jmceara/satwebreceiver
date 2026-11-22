@@ -990,7 +990,8 @@ fn sdr_options_are_typed_and_their_limits_reported() {
                     "path": "playback/noaa19.raw", "format": "cs16",
                     "sampleRate": 2_048_000, "frequencyHz": 137_100_000_u64
                 }
-            }
+            },
+            "remoteSources": []
         }
     });
     let valid = validator().validate(&document).unwrap();
@@ -1993,3 +1994,141 @@ fn trusted_proxies_are_networks_and_never_every_address() {
     }
 }
 
+
+// ---- remote SDR sources (task 280) ---------------------------------------------------------
+
+fn remote_source(id: &str, protocol: &str, host: &str) -> Value {
+    json!({ "id": id, "name": format!("Source {id}"), "protocol": protocol, "host": host, "port": 1234 })
+}
+
+#[test]
+fn remote_sources_take_their_defaults_and_round_trip() {
+    let document = json!({
+        "schemaVersion": 2,
+        "sdr": {
+            "remoteSources": [
+                remote_source("roof", "rtltcp", "pi.lan"),
+                {
+                    "id": "mast-2", "name": "Mast", "protocol": "spyserver", "host": "[::1]",
+                    "port": 5555, "connectTimeoutMs": 30_000, "inactivityTimeoutMs": 1_000,
+                    "reconnect": { "enabled": false, "initialIntervalMs": 500, "maxIntervalMs": 3_600_000 },
+                    "options": { "spyserver.format": "cu8" }
+                }
+            ],
+            "devices": {
+                "rtltcp:net:roof": {
+                    "connectAtStartup": true,
+                    "remoteIdentity": { "manufacturer": "", "model": "R820T", "serial": "gains-29" }
+                }
+            }
+        }
+    });
+    let valid = validator().validate(&document).unwrap();
+    let sources = &valid.settings.sdr.remote_sources;
+    assert_eq!(sources.len(), 2);
+    assert_eq!(
+        sources[0],
+        swr_config::SdrRemoteSource::new("roof", "Source roof", "rtltcp", "pi.lan", 1234)
+    );
+    assert_eq!(sources[0].connect_timeout_ms, 5_000);
+    assert_eq!(sources[0].inactivity_timeout_ms, 5_000);
+    assert_eq!(
+        (
+            sources[0].reconnect.enabled,
+            sources[0].reconnect.initial_interval_ms,
+            sources[0].reconnect.max_interval_ms
+        ),
+        (true, 2_000, 60_000)
+    );
+    assert_eq!(sources[1].reconnect.max_interval_ms, 3_600_000);
+    assert_eq!(sources[1].device_id(), "spyserver:net:mast-2");
+    let entry = &valid.settings.sdr.devices["rtltcp:net:roof"];
+    assert_eq!(entry.remote_identity.as_ref().unwrap().model, "R820T");
+
+    // Written and read back unchanged; a remote entry is written without `reconnect`.
+    let text = valid.settings.to_json().unwrap();
+    let written: Value = serde_json::from_str(&text).unwrap();
+    assert!(written["sdr"]["devices"]["rtltcp:net:roof"].get("reconnect").is_none());
+    let again = validator().validate(&written).unwrap();
+    assert_eq!(again.settings, valid.settings);
+    let empty = validator().validate(&json!({ "schemaVersion": 2 })).unwrap();
+    assert_eq!(empty.settings.to_value().unwrap()["sdr"]["remoteSources"], json!([]));
+}
+
+#[test]
+fn invalid_remote_sources_are_refused_with_their_path() {
+    let report = report_of(&json!({
+        "sdr": {
+            "remoteSources": [
+                remote_source("Bad_Id", "rtltcp", "pi.lan"),
+                remote_source("a", "soapyremote", "pi.lan"),
+                remote_source("b", "rtltcp", "http://pi.lan"),
+                remote_source("c", "rtltcp", "pi.lan:1234"),
+                { "id": "d", "name": "", "protocol": "rtltcp", "host": "pi", "port": 0 },
+                { "id": "e", "name": "E", "protocol": "rtltcp", "host": "pi", "port": 65_536 },
+                {
+                    "id": "f", "name": "F", "protocol": "rtltcp", "host": "pi", "port": 1,
+                    "connectTimeoutMs": 999, "inactivityTimeoutMs": 60_001,
+                    "reconnect": { "initialIntervalMs": 400, "maxIntervalMs": 3_600_001 }
+                },
+                {
+                    "id": "g", "name": "G", "protocol": "rtltcp", "host": "pi", "port": 1,
+                    "reconnect": { "initialIntervalMs": 5_000, "maxIntervalMs": 1_000 },
+                    "options": { "spyserver.format": "cu8", "rtltcp.biasTeeFork": "yes" }
+                },
+                {
+                    "id": "h", "name": "H", "protocol": "spyserver", "host": "pi", "port": 1,
+                    "options": { "spyserver.format": "float" }, "user": "x"
+                },
+                remote_source("a", "rtltcp", "10.0.0.1"),
+                { "id": "i", "name": "I", "protocol": "rtltcp", "port": 1 }
+            ],
+            "devices": {
+                "rtltcp:net:a": { "reconnect": { "enabled": false } },
+                "rtlsdr:sn:1": { "remoteIdentity": { "manufacturer": "", "model": "" } }
+            }
+        }
+    }));
+    let at = |path: &str| code_at(&report, &format!("sdr.remoteSources.{path}"));
+    assert_eq!(at("0.id"), issue_code::INVALID_FORMAT);
+    assert_eq!(at("1.protocol"), issue_code::NOT_ALLOWED_VALUE);
+    assert_eq!(at("2.host"), issue_code::INVALID_FORMAT);
+    assert_eq!(at("3.host"), issue_code::INVALID_FORMAT);
+    assert_eq!(at("4.name"), issue_code::INVALID_FORMAT);
+    assert_eq!(at("4.port"), issue_code::OUT_OF_RANGE);
+    assert_eq!(at("5.port"), issue_code::OUT_OF_RANGE);
+    assert_eq!(at("6.connectTimeoutMs"), issue_code::OUT_OF_RANGE);
+    assert_eq!(at("6.inactivityTimeoutMs"), issue_code::OUT_OF_RANGE);
+    assert_eq!(at("6.reconnect.initialIntervalMs"), issue_code::OUT_OF_RANGE);
+    assert_eq!(at("6.reconnect.maxIntervalMs"), issue_code::OUT_OF_RANGE);
+    assert_eq!(at("7.reconnect.maxIntervalMs"), issue_code::OUT_OF_RANGE);
+    assert_eq!(at("7.options.spyserver.format"), issue_code::UNKNOWN_KEY);
+    assert_eq!(at("7.options.rtltcp.biasTeeFork"), issue_code::INVALID_TYPE);
+    assert_eq!(at("8.options.spyserver.format"), issue_code::NOT_ALLOWED_VALUE);
+    assert_eq!(at("8.user"), issue_code::UNKNOWN_KEY);
+    assert_eq!(at("9.id"), issue_code::DUPLICATE_ENTRY);
+    assert_eq!(at("10.host"), issue_code::REQUIRED);
+    // The policy of a remote source lives only in its entry.
+    assert_eq!(
+        code_at(&report, "sdr.devices.rtltcp:net:a.reconnect"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
+    assert_eq!(
+        code_at(&report, "sdr.devices.rtlsdr:sn:1.remoteIdentity"),
+        issue_code::UNKNOWN_KEY
+    );
+
+    let many: Vec<Value> = (0..=swr_config::MAX_REMOTE_SOURCES)
+        .map(|i| remote_source(&format!("s{i}"), "rtltcp", "pi"))
+        .collect();
+    let report = report_of(&json!({ "sdr": { "remoteSources": many } }));
+    assert_eq!(
+        code_at(&report, "sdr.remoteSources"),
+        issue_code::TOO_MANY_ITEMS
+    );
+    let report = report_of(&json!({ "sdr": { "remoteSources": {} } }));
+    assert_eq!(
+        code_at(&report, "sdr.remoteSources"),
+        issue_code::INVALID_TYPE
+    );
+}

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use swr_config::{
     Applied, ConfigError, ConfigManager, FieldDescriptor, METADATA_VERSION, Revision,
-    SCHEMA_VERSION, Section, ValidationIssue, fields,
+    SCHEMA_VERSION, Section, Settings, ValidationIssue, fields,
 };
 
 use crate::error::ApiError;
@@ -42,11 +42,31 @@ pub trait RestartControl: Send + Sync {
     fn request(&self);
 }
 
+/// A check the composition root adds to every save of a section through the API: a module that
+/// owns something the document describes refuses a change it cannot apply now (task 280: a
+/// change of `sdr.remoteSources` that reaches a remote source the device manager owns is refused
+/// with `device.remote_source_in_use`).
+pub trait SaveCheck: Send + Sync {
+    /// Called before the save with the current document and the candidate, when the candidate
+    /// passes validation (an invalid one is refused by the validation). An error refuses the
+    /// save; nothing is applied.
+    ///
+    /// # Errors
+    ///
+    /// The refusal, with its code and class.
+    fn check(&self, current: &Settings, candidate: &Settings) -> Result<(), swr_core::Error>;
+
+    /// Called after a save that changed the document (for example to list added sources at
+    /// once).
+    fn saved(&self) {}
+}
+
 /// The configuration manager and the restart control the handlers use.
 #[derive(Clone, Default)]
 pub struct ConfigServices {
     pub(crate) manager: Option<Arc<ConfigManager>>,
     pub(crate) restart: Option<Arc<dyn RestartControl>>,
+    pub(crate) save_check: Option<Arc<dyn SaveCheck>>,
 }
 
 impl ConfigServices {
@@ -56,7 +76,15 @@ impl ConfigServices {
         Self {
             manager: Some(manager),
             restart,
+            save_check: None,
         }
+    }
+
+    /// The same with a check run before each save of a section (task 280).
+    #[must_use]
+    pub fn with_save_check(mut self, check: Arc<dyn SaveCheck>) -> Self {
+        self.save_check = Some(check);
+        self
     }
 }
 
@@ -232,9 +260,20 @@ pub(crate) async fn put_section(
     // A retention policy is created disabled and enabled only by its command (task 171).
     crate::retention::check_section_save(manager, &section, &values)?;
     let document = candidate(manager, &section, values)?;
+    let check = context.config().save_check.clone();
+    if let Some(check) = &check
+        && let Some(settings) = manager.candidate_settings(&document)
+    {
+        check
+            .check(manager.snapshot().settings(), &settings)
+            .map_err(ApiFailure::from)?;
+    }
     let applied = manager
         .apply_document(expected, &document)
         .map_err(|error: ConfigError| ApiFailure::from(swr_core::Error::from(error)))?;
+    if let (Some(check), Applied::Changed { .. }) = (&check, &applied) {
+        check.saved();
+    }
     let (revision, changed, warnings) = match applied {
         Applied::Unchanged(revision) => (revision, Vec::new(), Vec::new()),
         Applied::Changed {

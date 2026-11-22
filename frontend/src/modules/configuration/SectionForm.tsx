@@ -366,6 +366,7 @@ export function SectionForm({
       case 'satelliteFrequencyOverrides':
       case 'sdrDevices':
       case 'sdrPlaybackFiles':
+      case 'sdrRemoteSources':
       case 'pipelineInstances':
       case 'retentionPolicies':
       case 'enhancementRules':

@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use swr_core::ErrorClass;
+use swr_core::{ErrorClass, StateReason};
 use swr_sdr_hal::SdrHalError;
 use swr_sdr_hal::contract::Operation;
 
@@ -32,6 +32,9 @@ pub const ERROR_CODES: &[&str] = &[
     "device.subscriber_limit",
     "device.invalid_subscription",
     "device.consumer_overloaded",
+    "device.identity_changed",
+    "device.identity_incompatible",
+    "device.remote_source_in_use",
 ];
 
 /// Code of the state reason of a device absent from discovery while reconnecting, or found
@@ -45,6 +48,15 @@ pub const NOT_RESPONDING_CODE: &str = "device.not_responding";
 pub const STREAM_FAILED_CODE: &str = "device.stream_failed";
 /// Code of the state reason of a processing or recording consumer that drops reception data.
 pub const CONSUMER_OVERLOADED_CODE: &str = "device.consumer_overloaded";
+
+/// Code of the warning of a remote source whose server now serves another, compatible receiver
+/// (ADR-034 decision 3); kept until the operator disconnects it.
+pub const IDENTITY_CHANGED_CODE: &str = "device.identity_changed";
+/// Code of the reason of a remote source whose server serves a receiver the stored settings do
+/// not suit, met by an automatic connection: it is retried (ADR-034 decision 3).
+pub const IDENTITY_INCOMPATIBLE_CODE: &str = "device.identity_incompatible";
+/// Code of a configuration change refused because it reaches a remote source the manager owns.
+pub const REMOTE_SOURCE_IN_USE_CODE: &str = "device.remote_source_in_use";
 
 /// An error of a connection-management command.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,6 +84,14 @@ pub enum ConnectionError {
     },
     /// The device is waiting for automatic reconnection; only Disconnect and the status work.
     Reconnecting,
+    /// A Connect of a remote source met a network failure: the device is owned and
+    /// `Reconnecting` with this reason, retried by its policy (ADR-034 decision 4).
+    ReconnectingAfter(StateReason),
+    /// A configuration change reaches a remote source the manager owns: disconnect it first.
+    RemoteSourceInUse {
+        /// The device of the source.
+        device: String,
+    },
     /// The application is stopping.
     ShuttingDown,
     /// The Bias-T policy refused a command: no Bias-T, device not open, or not connected.
@@ -99,7 +119,8 @@ impl ConnectionError {
             Self::StreamBusy => "device.stream_busy",
             Self::QueueFull => "device.queue_full",
             Self::NotResponding { .. } => NOT_RESPONDING_CODE,
-            Self::Reconnecting => "device.reconnecting",
+            Self::Reconnecting | Self::ReconnectingAfter(_) => "device.reconnecting",
+            Self::RemoteSourceInUse { .. } => REMOTE_SOURCE_IN_USE_CODE,
             Self::ShuttingDown => "device.shutting_down",
             Self::BiasTee(refusal) => refusal.code(),
             Self::SubscriberLimit { .. } => "device.subscriber_limit",
@@ -116,10 +137,12 @@ impl ConnectionError {
             Self::AlreadyConnected
             | Self::LimitReached { .. }
             | Self::NotConnected
-            | Self::StreamBusy => ErrorClass::Conflict,
+            | Self::StreamBusy
+            | Self::RemoteSourceInUse { .. } => ErrorClass::Conflict,
             Self::QueueFull
             | Self::NotResponding { .. }
             | Self::Reconnecting
+            | Self::ReconnectingAfter(_)
             | Self::ShuttingDown => ErrorClass::TemporarilyUnavailable,
             Self::BiasTee(refusal) => refusal.class(),
             Self::SubscriberLimit { .. } => ErrorClass::ResourceLimitExceeded,
@@ -140,6 +163,14 @@ impl ConnectionError {
             Self::QueueFull => "The SDR device has too many pending commands.".to_owned(),
             Self::NotResponding { .. } => "The SDR device did not respond in time.".to_owned(),
             Self::Reconnecting => "The SDR device is being reconnected.".to_owned(),
+            Self::ReconnectingAfter(reason) => format!(
+                "The SDR device could not be reached and is being reconnected: {}",
+                reason.message()
+            ),
+            Self::RemoteSourceInUse { device } => format!(
+                "The remote source {device} is connected: disconnect it before removing it or \
+                 changing its host, port, protocol, timeouts or options."
+            ),
             Self::ShuttingDown => "The application is stopping.".to_owned(),
             Self::BiasTee(refusal) => refusal.message().to_owned(),
             Self::SubscriberLimit { limit } => {
@@ -171,6 +202,13 @@ impl From<ConnectionError> for swr_core::Error {
     fn from(error: ConnectionError) -> Self {
         match error {
             ConnectionError::Driver(error) => error.into(),
+            ConnectionError::ReconnectingAfter(reason) => swr_core::Error::new(
+                "device",
+                "device.reconnecting",
+                ErrorClass::TemporarilyUnavailable,
+                "The SDR device could not be reached and is being reconnected.",
+            )
+            .with_detail(format!("cause {}", reason.code())),
             ConnectionError::NotResponding { operation } => swr_core::Error::new(
                 "device",
                 NOT_RESPONDING_CODE,
@@ -207,12 +245,18 @@ mod tests {
             ConnectionError::BiasTee(BiasTeeRefusal::NotConnected),
             ConnectionError::SubscriberLimit { limit: 8 },
             ConnectionError::InvalidSubscription,
+            ConnectionError::ReconnectingAfter(StateReason::new("sdr.connection_refused", "x")),
+            ConnectionError::RemoteSourceInUse {
+                device: "rtltcp:net:a".to_owned(),
+            },
         ]
     }
 
     #[test]
     fn every_own_code_is_listed_and_namespaced() {
         assert!(ERROR_CODES.contains(&CONSUMER_OVERLOADED_CODE));
+        assert!(ERROR_CODES.contains(&IDENTITY_CHANGED_CODE));
+        assert!(ERROR_CODES.contains(&IDENTITY_INCOMPATIBLE_CODE));
         for error in own() {
             assert!(ERROR_CODES.contains(&error.code()), "{}", error.code());
             assert!(swr_core::is_valid_code("device", error.code()));

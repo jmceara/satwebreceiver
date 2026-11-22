@@ -34,8 +34,16 @@ impl ReconnectPolicy {
     /// not below the initial one.
     #[must_use]
     pub fn bounded(self) -> Self {
-        let initial = self.initial_interval.clamp(MIN_INTERVAL, MAX_INTERVAL);
-        let max = self.max_interval.clamp(initial, MAX_INTERVAL);
+        self.bounded_to(MAX_INTERVAL)
+    }
+
+    /// The policy with both intervals inside [`MIN_INTERVAL`]..=`limit` and the maximum not below
+    /// the initial one. A remote source is bounded to [`crate::MAX_REMOTE_INTERVAL`] (ADR-034).
+    #[must_use]
+    pub fn bounded_to(self, limit: Duration) -> Self {
+        let limit = limit.max(MIN_INTERVAL);
+        let initial = self.initial_interval.clamp(MIN_INTERVAL, limit);
+        let max = self.max_interval.clamp(initial, limit);
         Self {
             enabled: self.enabled,
             initial_interval: initial,
@@ -65,8 +73,14 @@ pub(crate) struct Backoff {
 
 impl Backoff {
     /// A backoff started at `now`: the first attempt is due after the initial interval.
+    #[cfg(test)]
     pub(crate) fn start(policy: ReconnectPolicy, now: Duration) -> Self {
-        let policy = policy.bounded();
+        Self::start_within(policy, now, MAX_INTERVAL)
+    }
+
+    /// The same with the intervals bounded to `limit` (a remote source: one hour).
+    pub(crate) fn start_within(policy: ReconnectPolicy, now: Duration, limit: Duration) -> Self {
+        let policy = policy.bounded_to(limit);
         Self {
             policy,
             interval: policy.initial_interval,
@@ -78,6 +92,15 @@ impl Backoff {
     /// Whether an attempt is due at `now`.
     pub(crate) fn is_due(&self, now: Duration) -> bool {
         now >= self.due
+    }
+
+    /// A policy changed while reconnecting (ADR-034: the policy of an owned remote source applies
+    /// at once): the next waits follow it; the attempt already due keeps its time.
+    pub(crate) fn set_policy(&mut self, policy: ReconnectPolicy, limit: Duration) {
+        self.policy = policy.bounded_to(limit);
+        self.interval = self
+            .interval
+            .clamp(self.policy.initial_interval, self.policy.max_interval);
     }
 
     /// Time of the next attempt.
@@ -107,7 +130,7 @@ impl Backoff {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Candidate {
     /// The device is listed again, unambiguously: reconnect with this entry.
-    Found(DeviceEntry),
+    Found(Box<DeviceEntry>),
     /// Not listed.
     Absent,
     /// Listed under its identifier, but the match is not certain (unstable identifier): not
@@ -126,7 +149,7 @@ pub(crate) fn find(lost: &DeviceEntry, listed: &DeviceList) -> Candidate {
         return Candidate::Absent;
     };
     if lost.stable_identifier {
-        return Candidate::Found((**entry).clone());
+        return Candidate::Found(Box::new((**entry).clone()));
     }
     let same_unit = |e: &DeviceEntry| {
         e.descriptor.driver == lost.descriptor.driver
@@ -136,7 +159,7 @@ pub(crate) fn find(lost: &DeviceEntry, listed: &DeviceList) -> Candidate {
     };
     let lookalikes = listed.devices.iter().filter(|e| same_unit(e)).count();
     if same_unit(entry) && lookalikes == 1 {
-        Candidate::Found((**entry).clone())
+        Candidate::Found(Box::new((**entry).clone()))
     } else {
         Candidate::Ambiguous
     }
@@ -172,6 +195,20 @@ mod tests {
             .collect();
         assert_eq!(waits, [2000, 4000, 5000, 5000, 5000]);
         assert_eq!(backoff.attempted(), 6);
+    }
+
+    #[test]
+    fn a_remote_source_may_wait_up_to_an_hour() {
+        let hour = Duration::from_secs(3600);
+        let p = policy(2000, 10_000_000);
+        assert_eq!(p.bounded().max_interval, MAX_INTERVAL);
+        assert_eq!(p.bounded_to(hour).max_interval, hour);
+        let mut backoff = Backoff::start_within(policy(2_000_000, 3_600_000), Duration::ZERO, hour);
+        backoff.attempted();
+        assert_eq!(backoff.failed(backoff.due()), hour);
+        backoff.set_policy(policy(500, 2000), hour);
+        backoff.attempted();
+        assert_eq!(backoff.failed(backoff.due()), Duration::from_secs(2));
     }
 
     #[test]

@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 use serde::{Serialize, Serializer};
 use serde_json::{Map, Value};
 
+use super::remote_sources::{
+    SdrRemoteIdentity, SdrRemoteSource, is_remote_device_id, remote_identity_from_value,
+};
+
 /// Default interval between two automatic device scans, in seconds.
 pub const DEFAULT_SCAN_INTERVAL_SECONDS: u64 = 3;
 /// Shortest accepted scan interval, in seconds.
@@ -60,11 +64,65 @@ pub struct Sdr {
     pub simulated_devices_enabled: bool,
     /// Limit of simultaneously connected devices (1 to [`MAX_CONNECTED_DEVICES`]).
     pub max_connected_devices: u64,
-    /// One entry per device identifier (`<driver>:sn:<serial>` or `<driver>:path:<path>`).
+    /// One entry per device identifier (`<driver>:sn:<serial>`, `<driver>:path:<path>` or, for a
+    /// remote source, `<driver>:net:<source id>`). A remote identifier's entry is written without
+    /// `reconnect`: its policy lives in [`Sdr::remote_sources`].
+    #[serde(serialize_with = "serialize_devices")]
     pub devices: BTreeMap<String, SdrDevice>,
     /// Third-party raw IQ files (no `SigMF` metadata) offered to the IQ file source, by name
     /// (`docs/user-guide/iq-recording.md`, task 198). Read at startup.
     pub playback_files: BTreeMap<String, SdrPlaybackFile>,
+    /// Receivers served over the network (task 280, ADR-034), at most
+    /// [`super::MAX_REMOTE_SOURCES`].
+    pub remote_sources: Vec<SdrRemoteSource>,
+}
+
+/// Writes `sdr.devices`, leaving `reconnect` out of the entries of remote identifiers.
+fn serialize_devices<S: Serializer>(
+    devices: &BTreeMap<String, SdrDevice>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(Some(devices.len()))?;
+    for (id, entry) in devices {
+        map.serialize_entry(
+            id,
+            &DeviceView {
+                entry,
+                remote: is_remote_device_id(id),
+            },
+        )?;
+    }
+    map.end()
+}
+
+/// One entry of `sdr.devices` as written.
+struct DeviceView<'a> {
+    entry: &'a SdrDevice,
+    remote: bool,
+}
+
+impl Serialize for DeviceView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let e = self.entry;
+        let mut out = serializer.serialize_struct("SdrDevice", 6)?;
+        out.serialize_field("connectAtStartup", &e.connect_at_startup)?;
+        if self.remote {
+            out.skip_field("reconnect")?;
+        } else {
+            out.serialize_field("reconnect", &e.reconnect)?;
+        }
+        out.serialize_field("settings", &e.settings)?;
+        out.serialize_field("biasTee", &e.bias_tee)?;
+        out.serialize_field("recordAtStartup", &e.record_at_startup)?;
+        if let Some(identity) = &e.remote_identity {
+            out.serialize_field("remoteIdentity", identity)?;
+        } else {
+            out.skip_field("remoteIdentity")?;
+        }
+        out.end()
+    }
 }
 
 /// A raw interleaved IQ file declared for playback.
@@ -90,6 +148,7 @@ impl Default for Sdr {
             max_connected_devices: DEFAULT_MAX_CONNECTED_DEVICES,
             devices: BTreeMap::new(),
             playback_files: BTreeMap::new(),
+            remote_sources: Vec::new(),
         }
     }
 }
@@ -113,6 +172,10 @@ pub struct SdrDevice {
     /// Start an IQ recording of the device when the application starts, once it is connected
     /// (task 064, `docs/user-guide/iq-recording.md`). `false` by default.
     pub record_at_startup: bool,
+    /// For a remote source: the last server identity seen, written only when it changes
+    /// (ADR-034 decision 3). Absent for a device on USB.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_identity: Option<SdrRemoteIdentity>,
 }
 
 /// Reconnection policy of one device.
@@ -299,6 +362,10 @@ fn device_from_value(entry: &Map<String, Value>) -> Option<SdrDevice> {
             None => false,
             Some(v) => v.as_bool()?,
         },
+        remote_identity: match entry.get("remoteIdentity") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(remote_identity_from_value(v)?),
+        },
     })
 }
 
@@ -383,7 +450,8 @@ mod tests {
                 "simulatedDevicesEnabled": false,
                 "maxConnectedDevices": 1,
                 "devices": {},
-                "playbackFiles": {}
+                "playbackFiles": {},
+                "remoteSources": []
             })
         );
         assert!(
@@ -399,6 +467,7 @@ mod tests {
             reconnect: SdrReconnect::default(),
             bias_tee: true,
             record_at_startup: true,
+            remote_identity: None,
             settings: Some(SdrDeviceSettings {
                 frequency_hz: 1_694_100_000,
                 sample_rate: 3_000_000,

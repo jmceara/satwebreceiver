@@ -110,7 +110,15 @@ Task 168. What the composition root injects into the pipeline instances
   `ConnectionManager::connect_if_detected`, which applies the settings stored for it with the Bias-T as the operator chose
   (off unless chosen). Any other life-cycle state is left alone and a failed open is logged, not retried. The autostart
   service calls it at each poll while an instance waits for its source, so a reception saved from the interface
-  starts without a restart.
+  starts without a restart. A remote source (task 280) whose server does not answer is the exception: the device
+  manager keeps it `Reconnecting` and retries it itself (`connect_automatic`), so the instance waits with the reason
+  in the source's state and starts or resumes when the server answers.
+- **Remote SDR sources** (`crates/app/src/remote_sources.rs`, task 280): the device manager reads
+  `sdr.remoteSources` from the configuration at each scan and connection (`ConfigDeviceStore` as its
+  `RemoteSourceProvider`; a source whose protocol has no driver in the build is logged once at startup), and the
+  configuration facade runs `RemoteSourcesCheck` before each save (`ConfigServices::with_save_check`): a change
+  that reaches a connected remote source is refused with `device.remote_source_in_use`, and a save requests a rescan
+  ([swr-device.md](swr-device.md#remote-sources)).
 
 ### Image index
 

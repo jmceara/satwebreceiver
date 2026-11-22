@@ -137,6 +137,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `monitoring.qualityHistory` | `{ "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30 }` | none (only the file; the Configuration page keeps it as it is) | Object with the keys `enabled` (`true` or `false`), `prefixes` (1 to 16 distinct texts of 1 to 64 printable ASCII characters: a monitor measurement is recorded when its name starts with one of them) and `keepDays` (integer 1 to 365: days the per-minute aggregates are kept). A missing key takes its default. A change applies from the next minute ([quality history](../modules/app.md#quality-history), [sizes](storage.md#reception-quality-history)) | no | no |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. **Compatibility alias since task 255** of the choices `storage.keepOriginalImageFiles`, `storage.keepDcsFiles` and `storage.keepOtherFiles`: it gives their value when the file does not set them (files written before those choices), and is not read otherwise. `storage.keepOnlyImages` on wins over it. Before task 255 it stored or dropped the original image files and the DCS and other files, and EMWIN products and text messages were always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
+| `sdr.remoteSources` | `[]` (none) | none (the file; the editor of the Configuration page is task 283) | List of at most 16 receivers served over the network: see [Remote SDR sources](#remote-sdr-sources). Applied without a restart; a change that reaches a connected source is refused | no | yes |
 | `sdr.devices` | `{}` (no entry) | none (the file, or the device editor of the Configuration page: no JSON typed) | Object `{ "<device identifier>": { … } }`, one entry per receiver, at most 64: see [SDR device entries](#sdr-device-entries). Written by the device manager as settings are applied; read when a device connects | no | yes |
 | `satellites.selection` | `{}` (nothing selected) | none (only the file, or the Satellite Manager) | Object `{ "<pipeline id>": "<profile id>" }`: the satellite profile of each pipeline. Identifiers are lowercase letters, digits and hyphens, 1 to 64 characters; at most 64 entries. Until pipelines exist the only pipeline identifier is `default`. A profile that is not loaded is reported by the Satellite Manager and ignored. Applies without a restart | no | yes |
 | `satellites.frequencyOverrides` | `{}` (every frequency as verified) | none (only the file, or the Configuration page) | Object `{ "<profile id>/<transmission id>": <hertz> }`: replaces the verified frequency of one transmission, shown as an operator override. Integer 1000000 to 40000000000; at most 64 entries. An entry that matches no loaded profile or transmission is reported and not applied. Applies without a restart | no | yes |
@@ -145,9 +146,10 @@ option are also available to the program as field descriptors ([swr-config](../m
 ### SDR device entries
 
 The key of an entry is the device identifier shown by the device manager: `<driver>:sn:<serial>`
-for a unit with a unique serial (it keeps it on any USB port) or `<driver>:path:<connection path>`
-otherwise (at most 256 bytes; letters, digits, `.`, `_`, `-` and `%` after the second `:`). Every option
-of an entry is optional:
+for a unit with a unique serial (it keeps it on any USB port), `<driver>:path:<connection path>`
+otherwise (at most 256 bytes; letters, digits, `.`, `_`, `-` and `%` after the second `:`), or
+`<protocol>:net:<source id>` for a [remote source](#remote-sdr-sources). Every option of an entry is
+optional:
 
 | Option | Default | Accepted values |
 |---|---|---|
@@ -157,6 +159,7 @@ of an entry is optional:
 | `reconnect.maxIntervalMs` | `30000` | Integer 100 to 600000, not below `initialIntervalMs`: longest wait between two attempts |
 | `settings` | `null` | The last settings applied (below), re-applied when the device opens; `null` until the first one |
 | `biasTee` | `false` | `true` or `false`: whether the Bias-T of the device is switched on when it connects and reconnects (on a unit that has one). Written only after the operator switched the Bias-T on or off. **Read the [safety note](../user-guide/sdr-configuration.md#bias-t-safety) before setting it to `true`** |
+| `remoteIdentity` | absent | Remote sources only: `{ "manufacturer", "model", "serial" }` (texts of at most 128 bytes, `serial` optional), the receiver the server served last, written by the device manager only when it changes ([identity](../modules/swr-device.md#remote-sources)). Refused in the entry of a device on USB |
 | `recordAtStartup` | `false` | `true` or `false`: start an IQ recording of the device when the application starts, once the device is connected (with `connectAtStartup`), with the default limits ([IQ recording](../user-guide/iq-recording.md)). Read at startup |
 
 `settings`: `frequencyHz` (integer 1 to 40000000000, required), `sampleRate` (integer 1 to 1000000000,
@@ -169,6 +172,9 @@ each `true`/`false`, a number or a text of at most 64 bytes). Names are at most 
 suits the device is decided when it is applied: a refused value is logged and the device opens with its
 defaults. The Bias-T is not part of `settings`: it is off after every connection unless `biasTee` is `true`
 ([policy](../modules/swr-device.md#bias-t-policy)).
+
+The entry of a remote source has no `reconnect`: its policy is the source's own, in `sdr.remoteSources`,
+and a `reconnect` block there is refused (`config.not_allowed_value`).
 
 ```json
 { "sdr": { "devices": { "airspy:sn:A74068C82F6B6D5F": {
@@ -278,6 +284,52 @@ for the source to be connected and configured, then builds and starts the instan
 (`Pipeline` category) and in `GET /api/v1/pipelines`. One source feeds one instance at a time: a second
 instance on the same source is refused with the first one's name. A pipeline that ends at the product sink
 needs the product storage of the images milestone and is refused (`pipeline.sink_missing`) until then.
+
+### Remote SDR sources
+
+`sdr.remoteSources` (task 280, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)) lists
+receivers served over the network. Each one is a device of the device manager, identified
+`<protocol>:net:<id>` (for example `rtltcp:net:roof`), listed whether its host is on or not, and kept
+connected without an operator ([swr-device.md](../modules/swr-device.md#remote-sources)). Nothing secret is
+stored; the protocols have neither authentication nor encryption (a VPN or an SSH tunnel for a host outside
+the local network). A list of at most 16 objects:
+
+| Option | Default | Accepted values |
+|---|---|---|
+| `id` | required | `[a-z0-9][a-z0-9-]{0,31}`, unique in the list. Kept when host or port change |
+| `name` | required | 1 to 64 characters, no control character: the name shown to the operator |
+| `protocol` | required | `rtltcp` or `spyserver`. Another value is refused. Changing it makes another device |
+| `host` | required | A DNS name (labels of letters, digits and hyphens, at most 253 bytes), an IPv4 literal or an IPv6 literal with or without brackets. No scheme, path, user or port |
+| `port` | required | Integer 1 to 65535 (rtl_tcp usually 1234, SpyServer 5555) |
+| `connectTimeoutMs` | `5000` | Integer 1000 to 30000: name resolution and connection together |
+| `inactivityTimeoutMs` | `5000` | Integer 1000 to 60000: silence after which a connected source is lost |
+| `reconnect.enabled` | `true` | `true` or `false`. Off, a network failure at Connect is `Failed` and a loss `Lost` |
+| `reconnect.initialIntervalMs` | `2000` | Integer 500 to 3600000: wait before the first attempt, doubled after each failure |
+| `reconnect.maxIntervalMs` | `60000` | Integer 500 to 3600000, not below `initialIntervalMs` |
+| `options` | `{}` | Only the keys the protocol declares: `rtltcp.biasTeeFork` (`true`/`false`: the server is the RTL-SDR Blog fork that powers the Bias-T, task 281), `spyserver.format` (`cu8` or `cs16`, task 282) |
+
+Every invalid entry is refused with its path (for example `sdr.remoteSources.0.host`).
+**Live changes:** the list is read again at each scan and at each connection, so an added source is
+listed at once after a save from the API (a rescan is requested) and within one scan interval after a file
+reload; a source nobody owns may be edited or removed at once; the name and the reconnection policy of a
+connected source apply at once. Removing a connected source, or changing its host, port, protocol, timeouts
+or options, is refused by the API with `device.remote_source_in_use` (disconnect it first); a file edited
+before a restart is used at the source's next connection. The settings, the Bias-T choice and
+`connectAtStartup` of a source stay in its [`sdr.devices`](#sdr-device-entries) entry. A source whose
+protocol has no driver in the running build is not listed and is logged once at startup (the `rtltcp` and
+`spyserver` drivers are tasks 281 and 282).
+
+```json
+{ "sdr": {
+  "remoteSources": [
+    { "id": "roof", "name": "Roof dish", "protocol": "rtltcp", "host": "station.lan", "port": 1234 },
+    { "id": "mast", "name": "Mast", "protocol": "spyserver", "host": "192.168.1.40", "port": 5555,
+      "reconnect": { "enabled": true, "initialIntervalMs": 2000, "maxIntervalMs": 600000 },
+      "options": { "spyserver.format": "cs16" } }
+  ],
+  "devices": { "rtltcp:net:roof": { "connectAtStartup": true } }
+} }
+```
 
 ### Raw playback files
 
