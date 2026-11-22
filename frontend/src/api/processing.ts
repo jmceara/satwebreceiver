@@ -117,3 +117,11 @@ export function deleteDerivedVersion(client: Requester, id: string, version: str
     method: 'DELETE',
   });
 }
+
+/**
+ * `DELETE /api/v1/products/{id}` (task 294): deletes the stored image, the versions made from it, its files and its
+ * caches: `204`. An image still being received is `409 image.in_progress`.
+ */
+export function deleteProduct(client: Requester, id: string, options?: Options): Promise<null> {
+  return client.request(productPath(id), isNothing, { ...options, method: 'DELETE' });
+}

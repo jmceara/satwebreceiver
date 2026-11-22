@@ -229,6 +229,7 @@ fn image_routes() -> Routes {
         .class(RateClass::Heavy)
         .post(products::PRODUCTS_REINDEX_CANCEL_PATH, P::StorageManage, products::reindex_cancel)
         .get(products::PRODUCT_PATH, P::ImagesView, products::detail)
+        .delete(products::PRODUCT_PATH, P::StorageManage, products::delete_product)
         .get(products::PRODUCT_NEIGHBORS_PATH, P::ImagesView, products::neighbors)
         .get(products::PRODUCT_METADATA_PATH, P::ImagesView, products::metadata)
         .get(products::PRODUCT_COVERAGE_PATH, P::ImagesView, products::coverage)

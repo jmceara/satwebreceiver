@@ -447,6 +447,14 @@
   "viewer": {
     "intro": "Uma imagem armazenada com as informações do produto. A imagem e cada valor vêm do produto armazenado.",
     "back": "Voltar à galeria",
+    "delete": {
+      "button": "Apagar imagem",
+      "title": "Apagar esta imagem?",
+      "message": "A imagem será apagada desta estação definitivamente: o arquivo, as versões feitas a partir dela (realçadas, compostas e coloridas) e as miniaturas. Esta ação não pode ser desfeita.",
+      "confirm": "Apagar imagem",
+      "done": "A imagem foi apagada.",
+      "failed": "Não foi possível apagar a imagem."
+    },
     "regionLabel": "Visualizador de imagens",
     "fullScreen": "Tela cheia",
     "exitFullScreen": "Sair da tela cheia",

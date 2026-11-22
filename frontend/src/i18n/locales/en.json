@@ -447,6 +447,14 @@
   "viewer": {
     "intro": "One stored image with its product information. The picture and every value come from the stored product.",
     "back": "Back to the gallery",
+    "delete": {
+      "button": "Delete image",
+      "title": "Delete this image?",
+      "message": "The image will be deleted from this station for good: its file, the versions made from it (enhanced, composed and colour versions) and its thumbnails. This cannot be undone.",
+      "confirm": "Delete image",
+      "done": "The image was deleted.",
+      "failed": "The image could not be deleted."
+    },
     "regionLabel": "Image viewer",
     "fullScreen": "Full screen",
     "exitFullScreen": "Exit full screen",

@@ -268,6 +268,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `POST` | `/api/v1/products/reindex` | `storage.manage` |
 | `POST` | `/api/v1/products/reindex/cancel` | `storage.manage` |
 | `GET` | `/api/v1/products/{id}` | `images.view` |
+| `DELETE` | `/api/v1/products/{id}` | `storage.manage` |
 | `GET` | `/api/v1/products/{id}/neighbors` | `images.view` |
 | `GET` | `/api/v1/products/{id}/metadata` | `images.view` |
 | `GET` | `/api/v1/products/{id}/coverage` | `images.view` |

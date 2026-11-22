@@ -65,7 +65,7 @@ sanitized names, the time the date comes from, and whether that is the reception
 **Contract surface.** `offer`, `status`, `state`, `events`, `stored_events`, `directory`, `set_directory`,
 `set_min_free_bytes` and `shutdown`: there is **no operation that updates, overwrites, moves or deletes a stored
 file**, and none takes a path. `products/` grows through the store only; the retention ([Retention](#retention)) is the
-only deleter, a separate operation that needs an enabled policy.
+only deleter, a separate operation that needs an enabled policy, or the operator's deletion of one image (`Retention::delete_product_blocking`, task 294), recorded in the history as a manual run.
 
 **Rules.**
 

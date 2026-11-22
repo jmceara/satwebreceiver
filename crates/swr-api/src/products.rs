@@ -23,6 +23,7 @@ use swr_image::{
     ThumbnailLookup,
 };
 use swr_storage::StorageError;
+use swr_storage::retention::DeleteProductError;
 use swr_storage::db::{Database, DbError};
 use swr_storage::index::{
     self, GroupKey, IndexEntry, IndexQuery, IndexedProduct, MAX_FILTER_BYTES, MAX_FILTER_VALUES, MAX_PAGE, Media,
@@ -1080,6 +1081,55 @@ pub(crate) async fn find(
                 "There is no product with this identifier.",
             ))
         })
+}
+
+/// `DELETE /api/v1/products/{id}` (task 294): deletes the stored image the operator chose, with the
+/// versions made from it, its files, its index rows and its caches. `204`. An image still being
+/// received is `409 image.in_progress`; a file that could not be removed is `500
+/// image.not_removed` and the image keeps its reference. The deletion is recorded in the retention
+/// history as a manual run.
+pub(crate) async fn delete_product(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiFailure> {
+    let product = find(&context, &id).await?;
+    let retention = context
+        .retention()
+        .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))?
+        .clone();
+    if product.entry.status == ReceptionStatus::InProgress {
+        return Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.in_progress",
+            ErrorClass::Conflict,
+            "The image is still being received; delete it when the reception ends.",
+        )));
+    }
+    let owned = id.clone();
+    let result = tokio::task::spawn_blocking(move || retention.delete_product_blocking(&owned))
+        .await
+        .map_err(|_| ApiFailure::api(ApiError::Internal))?;
+    match result {
+        Ok(deleted) => {
+            swr_logging::image!(info, product = id, files = deleted.files, "an image was deleted by the operator");
+            let mut response = Response::new(axum::body::Body::empty());
+            *response.status_mut() = StatusCode::NO_CONTENT;
+            Ok(response)
+        }
+        Err(DeleteProductError::NotFound) => Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.product_not_found",
+            ErrorClass::NotFound,
+            "There is no product with this identifier.",
+        ))),
+        Err(DeleteProductError::NotRemoved) => Err(ApiFailure::from(swr_core::Error::new(
+            "image",
+            "image.not_removed",
+            ErrorClass::Internal,
+            "The image could not be removed completely; it is still listed.",
+        ))),
+        Err(DeleteProductError::Database(error)) => Err(database_failure(error)),
+    }
 }
 
 /// `GET /api/v1/products/{id}`.

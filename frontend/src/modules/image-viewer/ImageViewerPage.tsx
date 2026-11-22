@@ -5,8 +5,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api, socket } from '../../api';
+import { DeleteImageButton, type DeleteProductApi } from './DeleteImageButton';
 import { getEnhancements, getImageOperations, getLegend, saveEnhancement } from '../../api/enhancement';
-import { deleteDerivedVersion, getProcessingHistory, reapplyProcessing } from '../../api/processing';
+import { deleteDerivedVersion, deleteProduct, getProcessingHistory, reapplyProcessing } from '../../api/processing';
 import { ProcessingHistory, type ProcessingHistoryApi } from '../image-enhancement/ProcessingHistory';
 import { isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
@@ -76,6 +77,8 @@ export interface ViewerServices {
       readonly reapplyProcessing?: ProcessingHistoryApi['reapplyProcessing'] | undefined;
       readonly deleteDerivedVersion?: ProcessingHistoryApi['deleteDerivedVersion'] | undefined;
       readonly getImageOperations?: ProcessingHistoryApi['getImageOperations'] | undefined;
+      /** Deletes the image with its versions (task 294); without it the viewer offers no deletion. */
+      readonly deleteProduct?: DeleteProductApi | undefined;
     };
   /** The channel of the index changes: an image in reception is refreshed when its notice arrives (task 094). */
   readonly socket?: Pick<SocketClient, 'subscribe'> | undefined;
@@ -97,6 +100,7 @@ const APPLICATION_SERVICES: ViewerServices = { api: {
     reapplyProcessing: (id, version) => reapplyProcessing(api, id, version),
     deleteDerivedVersion: (id, version) => deleteDerivedVersion(api, id, version),
     getImageOperations: (options) => getImageOperations(api, options),
+    deleteProduct: (id) => deleteProduct(api, id),
   },
   socket,
 };
@@ -617,10 +621,21 @@ export function ImageViewerPage({ services = APPLICATION_SERVICES }: { readonly 
       title={t('modules.imageViewer')}
       subtitle={t('viewer.intro')}
       actions={
-        <Link className="button button-secondary button-small" to={back}>
-          <Icon icon={ArrowLeft} />
-          {t('viewer.back')}
-        </Link>
+        <>
+          {valid && services.api.deleteProduct !== undefined && (
+            <DeleteImageButton
+              id={id}
+              remove={services.api.deleteProduct}
+              onDeleted={() => {
+                void navigate(back);
+              }}
+            />
+          )}
+          <Link className="button button-secondary button-small" to={back}>
+            <Icon icon={ArrowLeft} />
+            {t('viewer.back')}
+          </Link>
+        </>
       }
     />
   );

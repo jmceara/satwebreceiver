@@ -122,13 +122,13 @@ fn image(name: &str, minute: u64, satellite: &str, channel: &str, region: &str, 
 }
 
 struct Station {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     threads: ThreadManager,
     store: ProductStore,
     index: ImageIndex,
     database: Database,
     app: Router,
-    _removed: EventBus<ProductRemoved>,
+    removed: EventBus<ProductRemoved>,
 }
 
 fn station() -> Station {
@@ -178,13 +178,13 @@ fn station() -> Station {
     .unwrap();
     let app = router(context().with_images(index.clone(), database.clone()));
     Station {
-        _dir: dir,
+        dir,
         threads,
         store,
         index,
         database,
         app,
-        _removed: removed,
+        removed,
     }
 }
 
@@ -1586,7 +1586,7 @@ async fn ranged(app: &Router, path: &str, range: &str) -> axum::response::Respon
 async fn file_of(station: &Station, id: &str) -> std::path::PathBuf {
     let (_, metadata) = get(&station.app, &format!("{PRODUCTS_PATH}/{id}/metadata")).await;
     let path = metadata["file"]["path"].as_str().unwrap();
-    station._dir.path().join("products").join(path.strip_prefix("products/").unwrap())
+    station.dir.path().join("products").join(path.strip_prefix("products/").unwrap())
 }
 
 async fn first_id(station: &Station) -> String {
@@ -1605,7 +1605,7 @@ fn history_kinds(station: &Station, id: &str) -> Vec<String> {
 #[allow(clippy::used_underscore_binding)]
 /// Records a derived file under the data root for the original `parent`; returns its identifier.
 fn derive(station: &Station, parent: &str, relative: &str, kind: &str, bytes: &[u8]) -> String {
-    let root = station._dir.path().join("products");
+    let root = station.dir.path().join("products");
     let target = root.join(relative);
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
     std::fs::write(&target, bytes).unwrap();
@@ -2114,4 +2114,61 @@ async fn a_pixel_off_the_disk_has_no_ground_point_and_a_plain_image_no_location(
     station.stop();
     // Without navigation the answer has no location at all (checked with its keys by the test of
     // task 244 above).
+}
+
+#[tokio::test]
+async fn an_image_is_deleted_by_the_operator_with_its_files_and_the_deletion_is_recorded() {
+    use swr_storage::retention::{PolicySet, Retention, RetentionOptions};
+
+    let station = station();
+    station.fill();
+    let root = station.dir.path().to_path_buf();
+    let products = root.join("products");
+    let cache = root.join("cache");
+    let retention = Retention::new(
+        station.database.clone(),
+        RetentionOptions {
+            directories: Arc::new(move |area| {
+                if area == swr_storage::Area::Cache { cache.clone() } else { products.clone() }
+            }),
+            policies: Arc::new(|| PolicySet::from_storage(&swr_config::Storage::default())),
+            busy: Arc::new(|| false),
+            removed: station.removed.clone(),
+            events: EventBus::new(),
+            compactor: None,
+        },
+    );
+    let app = router(
+        context()
+            .with_images(station.index.clone(), station.database.clone())
+            .with_retention(retention),
+    );
+    let (_, body) = get(&app, PRODUCTS_PATH).await;
+    let id = body["items"][0]["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/v1/products/{id}");
+
+    let (status, _, _) = send(&app, Method::DELETE, &path).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, body) = get(&app, &path).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (_, body) = get(&app, PRODUCTS_PATH).await;
+    assert_eq!(body["total"], 3);
+    // The history says who: a manual run of the manual-deletion policy.
+    let runs = swr_storage::retention::runs_blocking(&station.database, 10).unwrap();
+    assert!(runs.iter().any(|run| run.policy_id == "manual-deletion" && run.files_removed >= 1));
+    // Deleting it again, and an identifier that is not valid.
+    let (status, body, _) = send(&app, Method::DELETE, &path).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    let (status, _, _) = send(&app, Method::DELETE, "/api/v1/products/not-valid!").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Without the retention service the resource is not implemented.
+    let bare = router(context().with_images(station.index.clone(), station.database.clone()));
+    let other = body_id(&get(&bare, PRODUCTS_PATH).await.1);
+    let (status, _, _) = send(&bare, Method::DELETE, &format!("/api/v1/products/{other}")).await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    station.stop();
+}
+
+fn body_id(body: &Value) -> String {
+    body["items"][0]["id"].as_str().unwrap().to_owned()
 }

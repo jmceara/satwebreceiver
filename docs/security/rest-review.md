@@ -310,6 +310,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `POST` | `/api/v1/products/reindex` | `storage.manage` | — | [Products and images](#products-and-images) |
 | `POST` | `/api/v1/products/reindex/cancel` | `storage.manage` | — | [Products and images](#products-and-images) |
 | `GET` | `/api/v1/products/{id}` | `images.view` | `id` | [Products and images](#products-and-images) |
+| `DELETE` | `/api/v1/products/{id}` | `storage.manage` | `id` | [Products and images](#products-and-images) |
 | `GET` | `/api/v1/products/{id}/neighbors` | `images.view` | `id` | [Products and images](#products-and-images) |
 | `GET` | `/api/v1/products/{id}/metadata` | `images.view` | `id` | [Products and images](#products-and-images) |
 | `GET` | `/api/v1/products/{id}/coverage` | `images.view` | `id` | [Products and images](#products-and-images) |

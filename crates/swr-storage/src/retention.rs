@@ -894,6 +894,33 @@ impl From<RetentionError> for swr_core::Error {
     }
 }
 
+/// The policy identifier of the history for the deletion of one image by the operator.
+pub const MANUAL_DELETION_POLICY: &str = "manual-deletion";
+const MANUAL_DELETION_CRITERION: &str = "manual";
+
+/// What the deletion of one image removed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProductDeletion {
+    /// Files removed: the image and its derived versions.
+    pub files: u64,
+    /// Octets released.
+    pub bytes: u64,
+}
+
+/// Why an image was not deleted.
+#[derive(Debug, thiserror::Error)]
+pub enum DeleteProductError {
+    /// No stored image has this identifier.
+    #[error("there is no stored image with this identifier")]
+    NotFound,
+    /// A file could not be removed: the image keeps its reference.
+    #[error("the image could not be removed completely")]
+    NotRemoved,
+    /// The database failed.
+    #[error(transparent)]
+    Database(#[from] DbError),
+}
+
 /// State reason of a run that failed.
 pub const RETENTION_FAILED: &str = "storage.retention_failed";
 
@@ -1160,6 +1187,74 @@ impl Retention {
             return Err(RetentionError::PolicyDisabled);
         }
         Ok(run_policy(&self.shared, id, policy, trigger, stop))
+    }
+
+    /// Deletes one stored image the operator chose, with the derived versions made from it, its
+    /// files, its index rows and its caches, and records the deletion in the history as a manual
+    /// run of the policy `manual-deletion`. Nothing is selected by a policy: the identifier is the
+    /// only input; refusing an image still being received is the caller's rule.
+    ///
+    /// # Errors
+    ///
+    /// [`DeleteProductError`]: unknown image, a file that could not be removed
+    /// (it keeps its reference) or the database.
+    pub fn delete_product_blocking(&self, id: &str) -> Result<ProductDeletion, DeleteProductError> {
+        let shared = &self.shared;
+        let Some(current) = current_reference(&shared.database, id)? else {
+            return Err(DeleteProductError::NotFound);
+        };
+        let started = SystemTime::now();
+        let run_id = format!(
+            "{:016x}-{}",
+            micros_from_time(started),
+            shared.sequence.fetch_add(1, Ordering::Relaxed)
+        );
+        let mut record = RunRecord {
+            id: run_id.clone(),
+            policy_id: MANUAL_DELETION_POLICY.to_owned(),
+            policy_name: "Manual deletion".to_owned(),
+            action: RetentionAction::Delete.name().to_owned(),
+            criterion: MANUAL_DELETION_CRITERION.to_owned(),
+            trigger: Trigger::Manual.name().to_owned(),
+            started_at: started,
+            ended_at: None,
+            outcome: None,
+            outcome_detail: None,
+            files_removed: 0,
+            bytes_released: 0,
+            errors: 0,
+            files_skipped: 0,
+        };
+        // Without its record nothing is removed: the audit comes first.
+        open_run(&shared.database, &record)?;
+        let mut seq = 0_u64;
+        let result = remove_tree(
+            shared,
+            &run_id,
+            &mut seq,
+            MANUAL_DELETION_POLICY,
+            MANUAL_DELETION_CRITERION,
+            &current,
+            None,
+            0,
+        );
+        record.ended_at = Some(SystemTime::now());
+        let outcome = match result {
+            Ok((files, bytes)) => {
+                record.files_removed = files;
+                record.bytes_released = bytes;
+                record.outcome = Some(Outcome::Completed);
+                Ok(ProductDeletion { files, bytes })
+            }
+            Err(errors) => {
+                record.errors = errors;
+                record.outcome = Some(Outcome::Error);
+                record.outcome_detail = Some("a file could not be removed".to_owned());
+                Err(DeleteProductError::NotRemoved)
+            }
+        };
+        let _ = close_run(&shared.database, &record);
+        outcome
     }
 
     /// Stops the scheduler thread; a run in progress ends at its next batch boundary.
@@ -1652,13 +1747,14 @@ fn remove(
     policy: &RetentionPolicy,
     candidate: &Candidate,
 ) -> Result<Option<(u64, u64)>, u64> {
+    let criterion = policy.criterion.describe();
     let Ok(current) = current_reference(&shared.database, &candidate.id) else {
         return Err(1);
     };
     let Some(current) = current else {
         return Ok(None);
     };
-    remove_tree(shared, run, seq, policy_id, policy, &current, None, 0).map(Some)
+    remove_tree(shared, run, seq, policy_id, &criterion, &current, None, 0).map(Some)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1667,7 +1763,7 @@ fn remove_tree(
     run: &str,
     seq: &mut u64,
     policy_id: &str,
-    policy: &RetentionPolicy,
+    criterion: &str,
     file: &Current,
     dependant_of: Option<&str>,
     depth: u32,
@@ -1684,7 +1780,7 @@ fn remove_tree(
                     run,
                     seq,
                     policy_id,
-                    policy,
+                    criterion,
                     dependant,
                     Some(&file.id),
                     depth + 1,
@@ -1737,7 +1833,7 @@ fn remove_tree(
     let _ = crate::cache::remove_thumbnails(&cache, &file.id);
     shared.options.events.publish(RetentionEvent::Removed {
         policy: policy_id.to_owned(),
-        criterion: policy.criterion.describe(),
+        criterion: criterion.to_owned(),
         area: file.area.name(),
         path: file.path.clone(),
         size: file.size,

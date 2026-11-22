@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { PermissionsProvider } from '../../app/permissions';
 import { routes } from '../../app/routes';
 import { ApiClientError } from '../../api/errors';
 import { isProductDetail } from '../../api/guards';
@@ -389,5 +390,58 @@ describe('the Image Viewer in the application', () => {
     expect(within(trail).getByRole('link', { name: 'Image Gallery' })).toHaveAttribute('href', '/image-gallery?page=3&size=48');
     expect(within(trail).getByText('Image Viewer')).toHaveAttribute('aria-current', 'page');
     expect(document.title).toBe('Image Viewer · SatWebReceiver');
+  });
+});
+
+describe('deleting the image (task 294)', () => {
+  const address = `/image-viewer?product=${ID}`;
+
+  it('asks first, deletes only after the confirmation and returns to the gallery', async () => {
+    const h = harness(product());
+    const deleteProduct = vi.fn<NonNullable<ViewerServices['api']['deleteProduct']>>(() => Promise.resolve(null));
+    const { router } = await open({ ...h, services: { ...h.services, api: { ...h.services.api, deleteProduct } } }, address);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete image' }));
+    await settle();
+    expect(screen.getByText('Delete this image?')).toBeInTheDocument();
+    expect(deleteProduct).not.toHaveBeenCalled();
+    // Cancel: nothing is deleted.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await settle();
+    expect(deleteProduct).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete image' }));
+    await settle();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete image' }));
+    await settle();
+    expect(deleteProduct).toHaveBeenCalledWith(ID);
+    expect(router.state.location.pathname).toBe('/image-gallery');
+  });
+
+  it('keeps the image and says why when the server refuses', async () => {
+    const h = harness(product());
+    const deleteProduct = vi.fn<NonNullable<ViewerServices['api']['deleteProduct']>>(() =>
+      Promise.reject(new ApiClientError({ kind: 'api', code: 'image.in_progress', message: 'The image is still being received.', status: 409 })),
+    );
+    const { router } = await open({ ...h, services: { ...h.services, api: { ...h.services.api, deleteProduct } } }, address);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete image' }));
+    await settle();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete image' }));
+    await settle();
+    expect(router.state.location.pathname).toBe('/image-viewer');
+    expect(screen.getByText('The image is still being received.')).toBeInTheDocument();
+  });
+
+  it('does not offer the deletion to who may not manage the storage', async () => {
+    const h = harness(product());
+    const services: ViewerServices = { ...h.services, api: { ...h.services.api, deleteProduct: () => Promise.resolve(null) } };
+    const router = createMemoryRouter([{ path: '/image-viewer', element: <ImageViewerPage services={services} /> }], { initialEntries: [address] });
+    render(
+      <TestProviders>
+        <PermissionsProvider granted={new Set(['images.view'])}>
+          <RouterProvider router={router} />
+        </PermissionsProvider>
+      </TestProviders>,
+    );
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Delete image' })).toBeNull();
   });
 });
