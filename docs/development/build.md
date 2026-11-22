@@ -69,7 +69,7 @@ clean release build about 4 s, binary 126,976 bytes; dev binary 141,824 bytes. A
 
 - One Cargo feature per SDR driver, declared in `swr-sdr-hal` and forwarded under the same name by
   `crates/app` (task 035): `driver-rtlsdr`, `driver-airspy` (Airspy and Airspy Mini share one
-  library), `driver-plutosdr`, `driver-soapysdr`, `driver-simulated`. Table and rules:
+  library), `driver-soapysdr`, `driver-simulated`. Table and rules:
   [../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md#build-features).
 - Names are lowercase, hyphen-separated and prefixed by the kind: `driver-<name>`.
 - Features are additive and never change the behavior of another feature. A build with no driver

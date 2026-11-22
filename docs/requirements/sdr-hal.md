@@ -7,7 +7,7 @@ manufacturer or model.
 
 ## Priority devices
 
-1. Airspy Mini · 2. Airspy · 3. RTL-SDR Blog V3 · 4. PlutoSDR.
+1. Airspy Mini · 2. Airspy · 3. RTL-SDR Blog V3. (PlutoSDR support was removed on 2026-11-22 by decision of the project owner (no Bias-T); task 043 was withdrawn; SoapySDR can still reach one.)
 
 Libraries to evaluate: libairspy, librtlsdr, libiio, SoapySDR, and other specific ones when
 necessary. Direction: native drivers for the main devices and SoapySDR as an alternative for

@@ -49,7 +49,7 @@ export const AIRSPY_DEVICE = device(AIRSPY_ID, 'airspy', 'Airspy Mini');
 export const DRIVERS: SdrDriverStatus[] = [
   { id: 'rtlsdr', state: 'Available', reason: null, devices: 1, scanPostponed: false },
   { id: 'airspy', state: 'Available', reason: null, devices: 1, scanPostponed: false },
-  { id: 'plutosdr', state: 'Unsupported', reason: null, devices: 0, scanPostponed: false },
+  { id: 'soapysdr', state: 'Unsupported', reason: null, devices: 0, scanPostponed: false },
 ];
 
 const bias = (supported: boolean): SdrCapabilities['biasTee'] => ({

@@ -35,7 +35,7 @@ and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendat
 | M2 | 0.2 | Signal visible and tunable in the browser | Phase 5; SDR control API |
 | M3 | 0.3 | Products browsed, searched, viewed, animated and exported from the browser, on desktop and phone; reception quality history | Phase 9; SQLite metadata |
 | M4 | 0.4 | Remote, secure operation: configuration, monitoring, logs, backup, administration | Phase 3 remainder; authentication, authorization, sessions, REST security, network hardening, administration |
-| M5 | 0.5 | Every priority SDR managed from the interface | RTL-SDR, PlutoSDR, SoapySDR drivers; hardware campaign; SDR Manager; dashboard SDR block |
+| M5 | 0.5 | Every priority SDR managed from the interface | RTL-SDR, SoapySDR drivers (PlutoSDR removed 2026-11-22); hardware campaign; SDR Manager; dashboard SDR block |
 | M6 | 0.6 | Image enhancement | Phase 10 |
 | M7 | 0.7 | Antenna alignment tools | Phase 11 |
 | M8 | 0.8 | Security hardening complete | Phase 12 remainder |
@@ -90,7 +90,7 @@ as the default engine; added 2026-11-15 by decision of the project owner).
 
 L025 SDR-HAL architecture · L026 Device contracts · L027 Discovery · L028 Connection management ·
 L029 Capability detection · L030 RTL-SDR driver · L031 Airspy driver · L032 Airspy Mini driver ·
-L033 PlutoSDR driver · L034 Bias-T management · L035 Hardware tests · L036 Simulated tests.
+L033 PlutoSDR driver (withdrawn 2026-11-22) · L034 Bias-T management · L035 Hardware tests · L036 Simulated tests.
 **Additional batches:** L149 SDR control API · L150 SDR Manager screen · L151 SoapySDR optional driver · L152
 Dashboard SDR block · L187 Device discovery and capability API (M1) · L188 SDR device configuration
 screen (M1) · L230–L238 Remote receivers: decision, network transport, configuration and unattended

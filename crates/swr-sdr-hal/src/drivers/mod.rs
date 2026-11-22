@@ -26,8 +26,6 @@ pub(crate) mod file;
     test
 ))]
 pub(crate) mod net;
-#[cfg(any(feature = "driver-plutosdr", test))]
-mod plutosdr;
 #[cfg(any(
     feature = "driver-airspy",
     feature = "driver-rtlsdr",
@@ -53,7 +51,6 @@ pub(crate) fn compiled(id: DriverId) -> bool {
     match id {
         DriverId::RtlSdr => cfg!(feature = "driver-rtlsdr"),
         DriverId::Airspy => cfg!(feature = "driver-airspy"),
-        DriverId::PlutoSdr => cfg!(feature = "driver-plutosdr"),
         DriverId::SoapySdr => cfg!(feature = "driver-soapysdr"),
         DriverId::Simulated => cfg!(feature = "driver-simulated"),
         DriverId::File => cfg!(feature = "driver-file"),
@@ -70,8 +67,6 @@ pub(crate) fn entry_point(id: DriverId) -> Option<DriverEntryPoint> {
         DriverId::RtlSdr => rtlsdr::ENTRY_POINT,
         #[cfg(feature = "driver-airspy")]
         DriverId::Airspy => airspy::ENTRY_POINT,
-        #[cfg(feature = "driver-plutosdr")]
-        DriverId::PlutoSdr => plutosdr::ENTRY_POINT,
         #[cfg(feature = "driver-soapysdr")]
         DriverId::SoapySdr => soapysdr::ENTRY_POINT,
         #[cfg(feature = "driver-simulated")]

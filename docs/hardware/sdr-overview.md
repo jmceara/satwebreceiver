@@ -22,7 +22,6 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 | RTL-SDR Blog V3 | `rtlsdr` | librtlsdr (RTL-SDR Blog library V1.4.0) | GPL-2.0-or-later | `driver-rtlsdr` | task 040 | Passed on Windows x86_64, 2026-11-14 ([rtl-sdr.md](rtl-sdr.md#real-hardware-tests)); Linux not tested |
 | Airspy | `airspy` | libairspy | BSD-3-Clause | `driver-airspy` | task 041 | Not tested |
 | Airspy Mini | `airspy` | libairspy | BSD-3-Clause | `driver-airspy` | task 042 | Not tested |
-| PlutoSDR | `plutosdr` | libiio | LGPL-2.1-or-later (always dynamic) | `driver-plutosdr` | task 043 | Not tested |
 | Other devices with a SoapySDR module (optional) | `soapysdr` | SoapySDR | BSL-1.0 (device modules: own licenses) | `driver-soapysdr` | task 161 | Not tested |
 | Simulated device (no hardware) | `simulated` | none | — | `driver-simulated` | task 046 | Not applicable |
 | IQ file source: SigMF recordings and raw IQ files (playback, no hardware) | `file` | none | — | `driver-file` | task 065 | Not applicable |
@@ -65,7 +64,6 @@ have, or lack, anything:
 | RTL-SDR Blog V3 | 040 | Supported: raw control of GPIO 0 for every RTL2832U unit ([rtl-sdr.md](rtl-sdr.md#bias-t)); refused off when the EEPROM forces it on | No (last commanded) | Not declared (the unit cannot tell its board); the V3 datasheet documents 4.5 V, about 180 mA | `hw_bias_tee` on a V3 (Windows, 2026-11-14): 5.045 V open circuit on, 0 V off and after shutdown |
 | Airspy (R0/R2) | 041 | Supported ([airspy.md](airspy.md#bias-t)) | No (last commanded) | 4.5 V; current not documented | Not tested |
 | Airspy Mini | 042 | Supported ([airspy.md](airspy.md#airspy-mini)) | No (last commanded) | 4.5 V; current not documented | Not tested (`hw_bias_tee` of `swr-device` and `hw_airspy_*`, pending a unit on the test machine) |
-| PlutoSDR | 043 | Not documented yet | Not documented yet | Not documented yet | Not tested |
 | Other (SoapySDR) | 161 | Per unit, from the module | Per unit | Per unit | Not tested |
 | RTL-SDR over rtl_tcp | 281 | Supported only when the source declares `rtltcp.biasTeeFork` (command `0x0e`, [rtl-tcp.md](rtl-tcp.md#protocol)); `Unsupported` otherwise | No (last commanded; the protocol never answers) | Not declared | Not tested |
 | Receiver over SpyServer | 282 | Unsupported: protocol 2.0.1700 has no Bias-T command ([spyserver.md](spyserver.md#capabilities)) | — | — | Not applicable |

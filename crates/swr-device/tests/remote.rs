@@ -47,7 +47,7 @@ use swr_sdr_hal::{DriverId, SdrHalError};
 const WAIT: Duration = Duration::from_secs(60);
 /// The driver the stub protocol stands in for: none of the registry's drivers opens remote
 /// sources before tasks 281 and 282, so a driver id is borrowed for the stub.
-const STUB: DriverId = DriverId::PlutoSdr;
+const STUB: DriverId = DriverId::Airspy;
 /// A driver listed as not compiled, for a source this build cannot open.
 const NOT_COMPILED: DriverId = DriverId::SoapySdr;
 
@@ -517,7 +517,7 @@ fn every_configured_source_is_listed_without_opening_a_connection() {
     thread::sleep(Duration::from_millis(50));
     assert_eq!(server.accepted(), 0);
     assert_eq!(
-        DeviceId::parse("plutosdr:net:lst"),
+        DeviceId::parse("airspy:net:lst"),
         Some(id_of("lst")),
         "the identifier reads back"
     );

@@ -20,8 +20,6 @@ pub enum DriverId {
     RtlSdr,
     /// Airspy and Airspy Mini (libairspy).
     Airspy,
-    /// `PlutoSDR` (libiio).
-    PlutoSdr,
     /// Optional `SoapySDR` driver for additional devices.
     SoapySdr,
     /// Simulated driver (no hardware).
@@ -36,10 +34,9 @@ pub enum DriverId {
 
 impl DriverId {
     /// Every known driver, in registry order.
-    pub const ALL: [DriverId; 8] = [
+    pub const ALL: [DriverId; 7] = [
         Self::RtlSdr,
         Self::Airspy,
-        Self::PlutoSdr,
         Self::SoapySdr,
         Self::Simulated,
         Self::File,
@@ -65,7 +62,6 @@ impl DriverId {
         match self {
             Self::RtlSdr => &RTLSDR,
             Self::Airspy => &AIRSPY,
-            Self::PlutoSdr => &PLUTOSDR,
             Self::SoapySdr => &SOAPYSDR,
             Self::Simulated => &SIMULATED,
             Self::File => &FILE,
@@ -114,16 +110,6 @@ static AIRSPY: DriverInfo = DriverInfo {
     devices: &["Airspy", "Airspy Mini"],
     feature: "driver-airspy",
     library: Some("libairspy"),
-    discovery_while_streaming: false,
-    alternative: false,
-};
-
-static PLUTOSDR: DriverInfo = DriverInfo {
-    id: "plutosdr",
-    display_name: "PlutoSDR",
-    devices: &["PlutoSDR"],
-    feature: "driver-plutosdr",
-    library: Some("libiio"),
     discovery_while_streaming: false,
     alternative: false,
 };
@@ -241,7 +227,7 @@ impl DriverEntry {
 
 /// Every known driver, in registry order, compiled or not.
 #[must_use]
-pub fn known_drivers() -> [DriverEntry; 8] {
+pub fn known_drivers() -> [DriverEntry; 7] {
     DriverId::ALL.map(DriverEntry::of)
 }
 
@@ -263,7 +249,6 @@ mod tests {
         match feature {
             "driver-rtlsdr" => cfg!(feature = "driver-rtlsdr"),
             "driver-airspy" => cfg!(feature = "driver-airspy"),
-            "driver-plutosdr" => cfg!(feature = "driver-plutosdr"),
             "driver-soapysdr" => cfg!(feature = "driver-soapysdr"),
             "driver-simulated" => cfg!(feature = "driver-simulated"),
             "driver-file" => cfg!(feature = "driver-file"),
@@ -281,7 +266,6 @@ mod tests {
             [
                 "rtlsdr",
                 "airspy",
-                "plutosdr",
                 "soapysdr",
                 "simulated",
                 "file",
@@ -290,7 +274,7 @@ mod tests {
             ]
         );
         let features: BTreeSet<_> = known_drivers().iter().map(|d| d.info().feature).collect();
-        assert_eq!(features.len(), 8);
+        assert_eq!(features.len(), 7);
     }
 
     #[test]

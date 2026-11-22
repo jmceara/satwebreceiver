@@ -21,7 +21,7 @@ Progress: tasks/INDEX.md. Phase and version plan:
 - First complete pipeline: GOES-R HRIT (functionality of `goesrecv`, `goeslrit` and `goesproc`).
 - Modular architecture for new satellites, protocols and receivers.
 - 64-bit platforms: Raspberry Pi 3/4/5 (Linux ARM64), Linux x86_64 and Windows x86_64.
-- Priority receivers: Airspy Mini, Airspy, RTL-SDR Blog V3 and PlutoSDR.
+- Priority receivers: Airspy Mini, Airspy and RTL-SDR Blog V3.
 
 ## Technologies
 

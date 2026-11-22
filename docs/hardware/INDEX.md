@@ -15,7 +15,6 @@ Planned for Phase 4:
 
 | Document | Purpose | Created in |
 |---|---|---|
-| `plutosdr.md` | PlutoSDR: capabilities, limits, tests performed | L033 |
 
 Each document records the tests with real hardware (equipment, platform, date, result);
 compatibility is declared only with that record.

@@ -24,7 +24,6 @@ AUTO_INSTALL=0                         # 1 after the user chose to install every
 SDR_LIBS=(
     "driver-airspy|libairspy|libairspy-dev"
     "driver-rtlsdr|librtlsdr|librtlsdr-dev"
-    "driver-plutosdr|libiio|libiio-dev"
     "driver-soapysdr|SoapySDR|libsoapysdr-dev"
 )
 # ---------------------------------------------------------------------------------------------

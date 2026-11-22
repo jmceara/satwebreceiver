@@ -62,9 +62,7 @@ Access is granted to the service user by a device rule, never by running as root
   |---|---|---|
   | Airspy, Airspy Mini | `1d50:60a1` | `airspy/airspyone_host`, `airspy-tools/52-airspy.rules` |
   | RTL-SDR | `0bda:2838`, `0bda:2832` | `osmocom/rtl-sdr`, `rtl-sdr.rules` |
-  | PlutoSDR | `0456:b673`, `2fa2:5a02` (DFU: `0456:b674`, `2fa2:5a32`) | `analogdevicesinc/plutosdr-fw`, `scripts/53-adi-plutosdr-usb.rules` |
-- **Windows:** the device uses the WinUSB driver (installed with Zadig for RTL-SDR and Airspy;
-  PlutoSDR with its own driver package). No elevated rights are needed after installation.
+- **Windows:** the device uses the WinUSB driver (installed with Zadig for RTL-SDR and Airspy). No elevated rights are needed after installation.
 - The Device Manager holds an exclusive claim on each opened device (no concurrent access from two
   sessions of the application).
 

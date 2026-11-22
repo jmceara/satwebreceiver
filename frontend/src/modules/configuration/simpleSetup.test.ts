@@ -271,10 +271,10 @@ describe('the starting gain', () => {
 
 describe('the receiver list', () => {
   it('blocks a receiver whose driver is not built in, with its standard state', () => {
-    const pluto = device('plutosdr:sn:1', 'plutosdr', 'PlutoSDR');
-    expect(receiverBlock(pluto, DRIVERS)).toEqual({ kind: 'driver', state: 'Unsupported' });
+    const soapy = device('soapysdr:sn:1', 'soapysdr', 'HackRF One');
+    expect(receiverBlock(soapy, DRIVERS)).toEqual({ kind: 'driver', state: 'Unsupported' });
     expect(receiverBlock(RTL_DEVICE, DRIVERS)).toBeNull();
-    expect(unsupportedDrivers(DRIVERS).map((driver) => driver.id)).toEqual(['plutosdr']);
+    expect(unsupportedDrivers(DRIVERS).map((driver) => driver.id)).toEqual(['soapysdr']);
   });
 
   it('blocks a receiver that is not detected, failed or in use, and names the reception that owns it', () => {

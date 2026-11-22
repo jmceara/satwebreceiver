@@ -20,8 +20,6 @@ default = ["driver-simulated", "driver-file", "driver-rtltcp", "driver-spyserver
 driver-rtlsdr = []
 # Airspy and Airspy Mini (libairspy, one library for both models).
 driver-airspy = []
-# PlutoSDR (libiio).
-driver-plutosdr = []
 # Optional SoapySDR driver for additional devices.
 driver-soapysdr = []
 # Simulated driver for tests and demonstration (no native library).

@@ -398,8 +398,8 @@ describe('the simple flow', () => {
   });
 
   it('does not let a receiver whose driver is not built in be chosen, and says which drivers are missing', async () => {
-    await open({ devices: [device('plutosdr:sn:7', 'plutosdr', 'PlutoSDR'), RTL_DEVICE] });
-    expect(screen.getByRole('button', { name: 'Use PlutoSDR as the receiver' })).toBeDisabled();
+    await open({ devices: [device('soapysdr:sn:7', 'soapysdr', 'HackRF One'), RTL_DEVICE] });
+    expect(screen.getByRole('button', { name: 'Use HackRF One as the receiver' })).toBeDisabled();
     expect(screen.getByText(/driver of this receiver is not built into this station/)).toBeInTheDocument();
     expect(screen.getByText('Drivers not built into this station')).toBeInTheDocument();
     expect(screen.getAllByText('Unsupported').length).toBeGreaterThan(0);

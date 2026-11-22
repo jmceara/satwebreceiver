@@ -62,7 +62,7 @@ feature.
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
 | `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039); `net_server.rs`, the [scriptable TCP test server](#test-server) (279); `net`, the transport for the integration tests (279) | 046, 039, 279 |
 
-Driver modules: `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`, `file`, `rtltcp`. The IQ file source of task
+Driver modules: `rtlsdr`, `airspy`, `soapysdr`, `simulated`, `file`, `rtltcp`. The IQ file source of task
 065 is added the same way when that task defines it. `build.rs` (crate root, task 041) passes the
 `SWR_<LIB>_LIB_DIR` search directories ([linking policy](#linking-policy)).
 
@@ -76,7 +76,6 @@ workspace root.
 |---|---|---|---|
 | `driver-rtlsdr` | `rtlsdr` | RTL-SDR Blog V3 | librtlsdr |
 | `driver-airspy` | `airspy` | Airspy, Airspy Mini (one library, one feature) | libairspy |
-| `driver-plutosdr` | `plutosdr` | PlutoSDR | libiio |
 | `driver-soapysdr` | `soapysdr` | Devices with an installed SoapySDR module | SoapySDR |
 | `driver-simulated` | `simulated` | Simulated device (no hardware) | none |
 | `driver-file` | `file` | SigMF recordings and raw IQ files (playback) | none |
@@ -109,7 +108,7 @@ does no I/O. There is no dynamic loading of drivers.
 
 | Item | Meaning |
 |---|---|
-| `DriverId` | `RtlSdr`, `Airspy`, `PlutoSdr`, `SoapySdr`, `Simulated`, `File`, `RtlTcp`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`, `file`, `rtltcp` (the protocol name of `sdr.remoteSources`) |
+| `DriverId` | `RtlSdr`, `Airspy`, `SoapySdr`, `Simulated`, `File`, `RtlTcp`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `soapysdr`, `simulated`, `file`, `rtltcp` (the protocol name of `sdr.remoteSources`) |
 | `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver), `discovery_while_streaming` (Discovery may run while one of its units streams; `true` for the simulated driver, the file source and `rtltcp`, which touch no USB device, until each native driver task verifies its library) and `alternative` (an alternative path to units of native drivers; `SoapySDR` only). No numeric device specification |
 | `DriverEntry` | A driver as seen by this binary: `is_compiled()`, `state()`, `entry_point()` (always the **validated** entry point, [capability detection](#validation-layer)) |
 | `known_drivers()` | Every known driver, compiled or not; never filtered |

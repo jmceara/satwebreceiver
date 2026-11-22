@@ -36,7 +36,6 @@ ureq.workspace = true
 default = ["driver-simulated", "driver-file", "driver-rtltcp", "driver-spyserver"]
 driver-rtlsdr = ["swr-sdr-hal/driver-rtlsdr"]
 driver-airspy = ["swr-sdr-hal/driver-airspy"]
-driver-plutosdr = ["swr-sdr-hal/driver-plutosdr"]
 driver-soapysdr = ["swr-sdr-hal/driver-soapysdr"]
 driver-simulated = ["swr-sdr-hal/driver-simulated"]
 driver-file = ["swr-sdr-hal/driver-file"]
