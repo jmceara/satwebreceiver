@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Access to the GOES HRIT reference data sets (`tests/data/goes-hrit`, task 077) for the tests
-//! that use them: the manifests, file hashes, the location of the external files and the replay
+//! Access to the reference data sets (`tests/data/goes-hrit`, task 077; `tests/data/meteor-lrpt`,
+//! task 288) for the tests that use them: the manifests, file hashes, the location of the external files and the replay
 //! of an IQ recording through the IQ file source of the SDR-HAL.
 
 #![allow(clippy::unwrap_used)]
@@ -24,6 +24,21 @@ use swr_sdr_hal::file::{self, FileSources, LOOP_KEY, PACING_KEY, SigmfSummary};
 /// The folder of the GOES HRIT sets.
 pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data/goes-hrit")
+}
+
+/// The folders of every protocol's sets, each with its catalogue `README.md`.
+pub fn protocol_roots() -> [PathBuf; 2] {
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data");
+    [data.join("goes-hrit"), data.join("meteor-lrpt")]
+}
+
+/// The folder of the set `id`, in whichever protocol folder holds its manifest.
+pub fn set_dir(id: &str) -> PathBuf {
+    protocol_roots()
+        .into_iter()
+        .map(|r| r.join(id))
+        .find(|d| d.join("manifest.json").is_file())
+        .unwrap_or_else(|| root().join(id))
 }
 
 /// The manifest of the set in `dir`.
@@ -55,7 +70,7 @@ pub fn sha256_of(path: &Path) -> (u64, String) {
 /// The directory holding the external files of a set.
 pub fn external_root(id: &str) -> PathBuf {
     std::env::var_os("SWR_REFERENCE_DATA")
-        .map_or_else(|| root().join(id), |d| PathBuf::from(d).join(id))
+        .map_or_else(|| set_dir(id), |d| PathBuf::from(d).join(id))
 }
 
 /// The IQ file source is configured process-wide: one replay at a time.
@@ -78,7 +93,7 @@ pub fn metric(m: &Value, name: &str) -> (Option<u64>, Option<u64>) {
 /// The external input of `id` whose path ends with `suffix`, checked against the size and
 /// SHA-256 of the manifest. Fails with "Not executed" when the file is absent.
 pub fn external_input(id: &str, suffix: &str) -> PathBuf {
-    let m = manifest(&root().join(id));
+    let m = manifest(&set_dir(id));
     let input = m["inputs"]
         .as_array()
         .unwrap()
@@ -113,7 +128,7 @@ pub fn external_input(id: &str, suffix: &str) -> PathBuf {
 /// marked it as following a discontinuity. Returns the manifest.
 pub fn stream_recording(id: &str, sink: &mut dyn FnMut(&[Cs16], bool)) -> Value {
     let _serial = serial();
-    let set = root().join(id);
+    let set = set_dir(id);
     let m = manifest(&set);
     let inputs = m["inputs"].as_array().unwrap();
     let meta = inputs

@@ -1,0 +1,51 @@
+{
+  "format_version": 1,
+  "id": "meteor-m2-lrpt-iq-72k-third-party",
+  "description": "Meteor LRPT, 105 s of IQ, QPSK 72 000 sym/s (the Meteor-M N2 mode), third-party recording of unknown station and date",
+  "category": "nominal",
+  "satellite": "Meteor-M N2 (inferred from the modulation; not stated by the source)",
+  "signal": {
+    "sample_rate": 187500,
+    "format": "WAV, 16-bit signed PCM, 2 channels (I, Q), little-endian; 44-octet header before the samples; centre frequency not stated (baseband)"
+  },
+  "origin": {
+    "kind": "third-party",
+    "source": "https://github.com/lar-tech/satellite-decoder/blob/1dfb732bc65343a5a81e5c32bc77101d8ac1ffda/data/meteor_m2_72k.wav (TU Berlin student project, commit of 2025-11-14)",
+    "license": "MIT as stated in the README of the repository; the repository has no licence file and does not say who recorded the file. Used by decision of the project owner on 2026-11-22",
+    "tools": [
+      "tools/analyse-iq.py"
+    ]
+  },
+  "redistribution": "not-redistributable",
+  "tasks": [
+    "288",
+    "289",
+    "290"
+  ],
+  "inputs": [
+    {
+      "path": "external/meteor_m2_72k.wav",
+      "size": 79036460,
+      "sha256": "c8be339e69db2b192f852c8ab5d2cb7c7b547552bab41fadd584e0296df0cdf8",
+      "location": "https://raw.githubusercontent.com/lar-tech/satellite-decoder/1dfb732bc65343a5a81e5c32bc77101d8ac1ffda/data/meteor_m2_72k.wav (Git blob cb6f5dc293fc33c41bb06564dcc0cd31678b698d); downloaded 2026-11-22"
+    }
+  ],
+  "expected": [
+    {
+      "metric": "iq_samples",
+      "kind": "bounds",
+      "min": 19759104,
+      "max": 19759104,
+      "note": "complex samples of the data chunk (79 036 416 octets / 4)"
+    },
+    {
+      "metric": "symbol_rate_hz",
+      "kind": "bounds",
+      "min": 71990,
+      "max": 72010,
+      "reference_value": 72000,
+      "note": "tools/analyse-iq.py measured 71 998.7 to 71 999.4 Hz (|x|^2 line, three windows), 2026-11-22"
+    }
+  ],
+  "notes": "tools/analyse-iq.py (2026-11-22): a single strong 4th-power line (880 to 1921 times the median) shows plain QPSK, not the OQPSK of Meteor-M N2-3 and N2-4 (meteor-lrpt.md LRPT-MOD-01); carrier offset +1720.5 Hz at 13.2 s, +922.5 Hz at 52.7 s, -193.5 Hz at 92.2 s, a Doppler-like drift of about -24 Hz/s. The source project decodes it with QPSK, RRC roll-off 0.35, K = 7 Viterbi (171, 133), the CCSDS pseudo-random sequence and RS(255,223) depth 4 (src/getConfig.m), and shows images of APIDs 64, 65 and 68 (data/plots, not downloaded). Frames and images expected from an independent decoder are not stored yet: task 289 records frames_ok against a reference decoder."
+}

@@ -74,7 +74,7 @@ tests/data/<protocol>/      one folder per protocol (goes-hrit), with the catalo
 ```
 
 Catalogues: [GOES HRIT](../../tests/data/goes-hrit/README.md) (tasks 077 and 200),
-[Meteor-M LRPT](../../tests/data/meteor-lrpt/README.md) (task 288; no set yet, the reason is in the catalogue).
+[Meteor-M LRPT](../../tests/data/meteor-lrpt/README.md) (task 288).
 
 `manifest.json` (`format_version` 1):
 
@@ -117,7 +117,7 @@ Catalogues: [GOES HRIT](../../tests/data/goes-hrit/README.md) (tasks 077 and 200
 Minimum content of a set: manifest, at least one input, at least one expected result, origin and
 redistribution. A set is never modified in place once used by a test: a correction creates a new set
 id, so earlier results stay comparable. `crates/app/tests/reference_data.rs` checks every manifest,
-the files kept in Git and the catalogue on every test run.
+the files kept in Git and the catalogue of every protocol folder on every test run.
 
 ## Large files
 

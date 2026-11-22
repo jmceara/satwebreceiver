@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The GOES HRIT reference data sets (task 077, `tests/data/goes-hrit/README.md`).
+//! The reference data sets: GOES HRIT (task 077, `tests/data/goes-hrit/README.md`) and Meteor LRPT
+//! (task 288, `tests/data/meteor-lrpt/README.md`).
 //!
 //! Always run (no hardware, no external file): every `manifest.json` follows the format of
 //! `docs/development/reference-data.md`, every file kept in the repository matches the size and
@@ -8,7 +9,8 @@
 //!
 //! External data (`ext_` tests, ignored by default): each IQ recording is checked against its
 //! manifest and replayed through the IQ file source, which must deliver exactly the recorded
-//! number of samples. The recordings are looked up in `tests/data/goes-hrit/<set>/external/` or,
+//! number of samples (a WAV recording is checked against its header instead). The recordings are
+//! looked up in `tests/data/<protocol>/<set>/external/` or,
 //! when `SWR_REFERENCE_DATA` is set, in `$SWR_REFERENCE_DATA/<set>/external/`:
 //!
 //! ```text
@@ -31,16 +33,16 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
-use common::reference_sets::{self, manifest, root, sha256_of};
+use common::reference_sets::{self, manifest, protocol_roots, sha256_of};
 use serde_json::Value;
 
 const CATEGORIES: [&str; 4] = ["nominal", "degraded", "incomplete", "error-case"];
 const ORIGINS: [&str; 4] = ["recorded", "synthetic", "third-party", "derived"];
 const STORED: [&str; 2] = ["input/", "expected/"];
 
-/// The set directories: every folder of the root that holds a manifest.
-fn sets() -> Vec<(String, PathBuf)> {
-    let mut sets: Vec<_> = std::fs::read_dir(root())
+/// The set directories of one protocol folder: every folder that holds a manifest.
+fn sets_in(root: &Path) -> Vec<(String, PathBuf)> {
+    let mut sets: Vec<_> = std::fs::read_dir(root)
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.join("manifest.json").is_file())
@@ -48,6 +50,11 @@ fn sets() -> Vec<(String, PathBuf)> {
         .collect();
     sets.sort();
     sets
+}
+
+/// The set directories of every protocol folder.
+fn sets() -> Vec<(String, PathBuf)> {
+    protocol_roots().iter().flat_map(|r| sets_in(r)).collect()
 }
 
 fn is_sha256(value: &Value) -> bool {
@@ -266,13 +273,16 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
 
 #[test]
 fn every_manifest_follows_the_format_and_matches_its_stored_files() {
+    for root in protocol_roots() {
+        assert!(
+            !sets_in(&root).is_empty(),
+            "no reference data set found under {}",
+            root.display()
+        );
+    }
     let sets = sets();
-    assert!(
-        !sets.is_empty(),
-        "no reference data set found under {}",
-        root().display()
-    );
     let ids: BTreeSet<String> = sets.iter().map(|(id, _)| id.clone()).collect();
+    assert_eq!(ids.len(), sets.len(), "a set id is used by two protocols");
     let problems: Vec<String> = sets
         .iter()
         .flat_map(|(id, dir)| check_set(id, dir, &ids))
@@ -324,8 +334,14 @@ fn the_validator_reports_a_broken_set() {
 
 #[test]
 fn the_catalogue_lists_every_set_and_only_existing_ones() {
-    let catalogue = std::fs::read_to_string(root().join("README.md")).unwrap();
-    let ids: BTreeSet<String> = sets().into_iter().map(|(id, _)| id).collect();
+    for root in protocol_roots() {
+        check_catalogue(&root);
+    }
+}
+
+fn check_catalogue(root: &Path) {
+    let catalogue = std::fs::read_to_string(root.join("README.md")).unwrap();
+    let ids: BTreeSet<String> = sets_in(root).into_iter().map(|(id, _)| id).collect();
     for id in &ids {
         assert!(
             catalogue.contains(&format!("[{id}]({id}/manifest.json)")),
@@ -354,7 +370,8 @@ fn derivation_tools_named_by_the_manifests_exist() {
             .flatten()
         {
             let tool = tool.as_str().unwrap();
-            assert!(root().join(tool).is_file(), "{id}: {tool} is absent");
+            let protocol = dir.parent().unwrap();
+            assert!(protocol.join(tool).is_file(), "{id}: {tool} is absent");
         }
     }
 }
@@ -399,4 +416,69 @@ fn ext_goes19_hrit_iq_noise_replays_every_sample() {
 #[ignore = "external-data: goes19-hrit-iq-nominal-awgn25"]
 fn ext_goes19_hrit_iq_nominal_awgn25_replays_every_sample() {
     replay("goes19-hrit-iq-nominal-awgn25");
+}
+
+/// Checks the external WAV recording of `id` against its manifest and its header: 16-bit stereo
+/// PCM (I, Q) at the manifest's rate, holding exactly the `iq_samples` metric.
+fn check_wav(id: &str) {
+    let path = reference_sets::external_input(id, ".wav");
+    let m = manifest(&reference_sets::set_dir(id));
+    let bytes = std::fs::read(&path).unwrap();
+    let u16_at = |i: usize| u16::from_le_bytes([bytes[i], bytes[i + 1]]);
+    let u32_at =
+        |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+    assert_eq!(
+        (&bytes[0..4], &bytes[8..12]),
+        (&b"RIFF"[..], &b"WAVE"[..]),
+        "{id}: RIFF/WAVE"
+    );
+    let mut at = 12;
+    let mut format = None;
+    let mut samples = None;
+    while at + 8 <= bytes.len() {
+        let size = u32_at(at + 4) as usize;
+        match &bytes[at..at + 4] {
+            b"fmt " => {
+                format = Some((
+                    u16_at(at + 8),
+                    u16_at(at + 10),
+                    u32_at(at + 12),
+                    u16_at(at + 22),
+                ));
+            }
+            b"data" => {
+                assert_eq!(
+                    at + 8 + size,
+                    bytes.len(),
+                    "{id}: the data chunk ends the file"
+                );
+                samples = Some(size as u64 / 4);
+                break;
+            }
+            _ => {}
+        }
+        at += 8 + size + (size & 1);
+    }
+    let rate = m["signal"]["sample_rate"]
+        .as_u64()
+        .map(|r| u32::try_from(r).unwrap());
+    assert_eq!(
+        format,
+        Some((1, 2, rate.unwrap(), 16)),
+        "{id}: PCM, 2 channels, rate, 16 bits"
+    );
+    let (min, max) = reference_sets::metric(&m, "iq_samples");
+    println!(
+        "{id}: {} complex samples at {} S/s",
+        samples.unwrap(),
+        rate.unwrap()
+    );
+    assert_eq!(samples, min, "{id}: samples");
+    assert_eq!(samples, max, "{id}: samples");
+}
+
+#[test]
+#[ignore = "external-data: meteor-m2-lrpt-iq-72k-third-party"]
+fn ext_meteor_m2_lrpt_iq_72k_third_party_matches_its_manifest() {
+    check_wav("meteor-m2-lrpt-iq-72k-third-party");
 }

@@ -142,4 +142,8 @@ Stages of [swr-decoder](../modules/swr-decoder.md) against the rows above.
 
 ## Reference data
 
-Catalogue and state: [../../tests/data/meteor-lrpt/README.md](../../tests/data/meteor-lrpt/README.md).
+Catalogue: [../../tests/data/meteor-lrpt/README.md](../../tests/data/meteor-lrpt/README.md). One set:
+`meteor-m2-lrpt-iq-72k-third-party`, a third-party recording of the **Meteor-M N2 mode** (plain QPSK
+72 000 sym/s, measured on 2026-11-22: a single 4th-power line, symbol-rate line at 71 999 Hz), used by
+decision of the project owner. It exercises every stage after demodulation; the OQPSK mode of N2-3 and
+N2-4 has no recording yet (needs the station's own 137 MHz antenna).

@@ -181,7 +181,12 @@ libcorrect and libaec must be traced to the upstream file and notice before use.
 | Goestools `80ece1a` (BSD-2-Clause) | Built outside the repository to produce the expected results | BSD-2-Clause | Not incorporated, not linked into the application, binaries not committed. Its outputs (soft bits, VCDUs, LRIT files, products) are data recorded with the commit, configuration and platform |
 | nanomsg (MIT), through the Goestools build tree | Linked statically only into `tests/data/goes-hrit/tools/swr-iqfeed.c` and `swr-nnsub.c`, own code compiled locally to drive goesrecv | MIT | Not distributed; nothing of it is in the repository |
 
-No public sample was used, so no third-party license applies to the data.
+No public sample was used for GOES HRIT, so no third-party license applies to those data.
+
+| Item | Origin | License | How it enters |
+|---|---|---|---|
+| Meteor LRPT IQ recording `meteor_m2_72k.wav` (`tests/data/meteor-lrpt/meteor-m2-lrpt-iq-72k-third-party`, task 288) | `lar-tech/satellite-decoder` (TU Berlin student project), commit `1dfb732`; recorder not stated | "MIT License" stated in the README; the repository has no licence file. Used by decision of the project owner on 2026-11-22 | External only (never committed, `not-redistributable` in the manifest); source and checksum in the manifest |
+| SatDump `9fee079` (GPL-3.0), Meteor LRPT pipeline and decoder | Read for [meteor-lrpt.md](../protocols/meteor-lrpt.md) (2026-11-22) | GPL-3.0 | Nothing copied; parameters restated with their source |
 
 ## Open items for the project owner
 
