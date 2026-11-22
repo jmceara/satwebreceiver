@@ -45,6 +45,8 @@ const FIELD_NAMES = new Set(FIELDS.map(([name]) => name));
  */
 const SKIPPED_PREFIX = 'pipeline.products_skipped.';
 const VCDUS_SKIPPED = 'pipeline.vcdus_skipped';
+/** Spacecraft identifier of the frames: GOES HRIT sends 0, so it tells nothing; it stays in the API and the logs only. */
+const SPACECRAFT_ID = 'pipeline.spacecraft_id';
 /** Images discarded for arriving incomplete (task 256, `images.discardIncomplete`): not a failure. */
 const IMAGES_DISCARDED_INCOMPLETE = 'pipeline.images_discarded_incomplete';
 
@@ -97,6 +99,7 @@ export function ProcessingBlock({ services }: { readonly services: ProcessingSer
       m.name !== 'pipeline.running' &&
       !m.name.startsWith(SKIPPED_PREFIX) &&
       m.name !== VCDUS_SKIPPED &&
+      m.name !== SPACECRAFT_ID &&
       m.name !== IMAGES_DISCARDED_INCOMPLETE,
   );
 

@@ -105,6 +105,11 @@ describe('Processing block', () => {
     expect(screen.getByRole('link', { name: 'Quality history' })).toHaveAttribute('href', '/reception-quality');
   });
 
+  it('does not show the spacecraft identifier, which GOES HRIT always sends as 0', async () => {
+    await show(services([instance('main', 'Running')], [...RUNNING, m('pipeline.spacecraft_id', 'id', 0)]));
+    expect(screen.queryByText('Spacecraft id')).not.toBeInTheDocument();
+  });
+
   it('shows the time of the last reception once a product was stored, and "—" before', async () => {
     const last: Measurement = { ...m('pipeline.last_reception', 'text', null), value: '2026-11-13T12:00:00Z', provenance: 'measured' };
     await show(services([instance('main', 'Running')], [...RUNNING, last]));
