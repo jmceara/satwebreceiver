@@ -411,6 +411,7 @@ pub fn read_all(value: &Value) -> Vec<(Rule, Result<Prepared, RuleError>)> {
 mod tests {
     use super::*;
 
+    #[allow(clippy::needless_pass_by_value)] // Called with `json!` literals.
     fn rule(value: Value) -> Rule {
         Rule::from_value("r", &value).unwrap()
     }

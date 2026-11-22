@@ -6,6 +6,8 @@
 //! and the cancelling of a job, and the originals left as they were. No test needs `ffmpeg`.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::too_many_lines, clippy::similar_names)]
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};

@@ -15,7 +15,7 @@
 //! forward-secret AEAD suites only, no renegotiation, no compression. No client certificate.
 //! Private keys are written readable by their owner only.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::fs;
 use std::io;
 use std::net::{IpAddr, SocketAddr, UdpSocket};
@@ -267,7 +267,7 @@ pub fn fingerprint(der: &[u8]) -> String {
         if index > 0 {
             text.push(':');
         }
-        text.push_str(&format!("{byte:02X}"));
+        let _ = write!(text, "{byte:02X}");
     }
     text
 }
@@ -307,6 +307,7 @@ fn io_error(what: &str, path: &Path, error: &io::Error) -> TlsError {
     TlsError::new(format!("cannot {what} {}: {error}", path.display()))
 }
 
+#[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
 fn generated(directory: &Path, requested: &[String]) -> Result<Tls, TlsError> {
     let names = certificate_names(requested);
     if names.is_empty() {
@@ -333,29 +334,26 @@ fn generated(directory: &Path, requested: &[String]) -> Result<Tls, TlsError> {
             Some((cert, key))
         });
     let (authority_pem, authority_key, authority_not_after, renewed_authority) =
-        match kept_authority {
-            Some((pem, key)) => (
-                pem,
-                key,
-                state.as_ref().map_or(0, |s| s.authority_not_after),
-                false,
-            ),
-            None => {
-                let key = KeyPair::generate().map_err(|e| generation_error(&e))?;
-                let mut params = authority_params();
-                params.not_before = now - time::Duration::days(1);
-                params.not_after = now + time::Duration::days(AUTHORITY_DAYS);
-                let not_after = params.not_after.unix_timestamp();
-                let cert = params.self_signed(&key).map_err(|e| generation_error(&e))?;
-                let pem = cert.pem();
-                write_file(&directory.join(AUTHORITY_CERT_FILE), pem.as_bytes(), false)?;
-                write_file(
-                    &directory.join(AUTHORITY_KEY_FILE),
-                    key.serialize_pem().as_bytes(),
-                    true,
-                )?;
-                (pem, key, not_after, true)
-            }
+        if let Some((pem, key)) = kept_authority { (
+            pem,
+            key,
+            state.as_ref().map_or(0, |s| s.authority_not_after),
+            false,
+        ) } else {
+            let key = KeyPair::generate().map_err(|e| generation_error(&e))?;
+            let mut params = authority_params();
+            params.not_before = now - time::Duration::days(1);
+            params.not_after = now + time::Duration::days(AUTHORITY_DAYS);
+            let not_after = params.not_after.unix_timestamp();
+            let cert = params.self_signed(&key).map_err(|e| generation_error(&e))?;
+            let pem = cert.pem();
+            write_file(&directory.join(AUTHORITY_CERT_FILE), pem.as_bytes(), false)?;
+            write_file(
+                &directory.join(AUTHORITY_KEY_FILE),
+                key.serialize_pem().as_bytes(),
+                true,
+            )?;
+            (pem, key, not_after, true)
         };
 
     // The server certificate: kept while the names are the same and it is not about to expire.
@@ -379,38 +377,35 @@ fn generated(directory: &Path, requested: &[String]) -> Result<Tls, TlsError> {
         let config = server_config(chain.clone(), key).ok()?;
         Some((chain, config, not_after))
     });
-    let (chain, config, leaf_not_after) = match leaf {
-        Some(found) => found,
-        None => {
-            let key = KeyPair::generate().map_err(|e| generation_error(&e))?;
-            let mut params =
-                CertificateParams::new(names.clone()).map_err(|e| generation_error(&e))?;
-            params.distinguished_name = distinguished_name("SatWebReceiver station");
-            params.is_ca = IsCa::NoCa;
-            params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-            params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-            params.use_authority_key_identifier_extension = true;
-            params.not_before = now - time::Duration::days(1);
-            params.not_after = now + time::Duration::days(LEAF_DAYS);
-            let not_after = params.not_after.unix_timestamp();
-            let issuer = Issuer::new(authority_params(), &authority_key);
-            let cert = params
-                .signed_by(&key, &issuer)
-                .map_err(|e| generation_error(&e))?;
-            let cert_pem = cert.pem();
-            write_file(
-                &directory.join(SERVER_CERT_FILE),
-                cert_pem.as_bytes(),
-                false,
-            )?;
-            let key_pem = key.serialize_pem();
-            write_file(&directory.join(SERVER_KEY_FILE), key_pem.as_bytes(), true)?;
-            let chain = chain_from_pem(&cert_pem, &authority_pem)?;
-            let key_der = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).map_err(|e| {
-                TlsError::new(format!("the generated key cannot be read back: {e}"))
-            })?;
-            (chain.clone(), server_config(chain, key_der)?, not_after)
-        }
+    let (chain, config, leaf_not_after) = if let Some(found) = leaf { found } else {
+        let key = KeyPair::generate().map_err(|e| generation_error(&e))?;
+        let mut params =
+            CertificateParams::new(names.clone()).map_err(|e| generation_error(&e))?;
+        params.distinguished_name = distinguished_name("SatWebReceiver station");
+        params.is_ca = IsCa::NoCa;
+        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
+        params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
+        params.use_authority_key_identifier_extension = true;
+        params.not_before = now - time::Duration::days(1);
+        params.not_after = now + time::Duration::days(LEAF_DAYS);
+        let not_after = params.not_after.unix_timestamp();
+        let issuer = Issuer::new(authority_params(), &authority_key);
+        let cert = params
+            .signed_by(&key, &issuer)
+            .map_err(|e| generation_error(&e))?;
+        let cert_pem = cert.pem();
+        write_file(
+            &directory.join(SERVER_CERT_FILE),
+            cert_pem.as_bytes(),
+            false,
+        )?;
+        let key_pem = key.serialize_pem();
+        write_file(&directory.join(SERVER_KEY_FILE), key_pem.as_bytes(), true)?;
+        let chain = chain_from_pem(&cert_pem, &authority_pem)?;
+        let key_der = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).map_err(|e| {
+            TlsError::new(format!("the generated key cannot be read back: {e}"))
+        })?;
+        (chain.clone(), server_config(chain, key_der)?, not_after)
     };
     let new_state = State {
         names: names.clone(),

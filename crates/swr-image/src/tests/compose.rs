@@ -1064,7 +1064,7 @@ fn a_parent_that_was_removed_is_reported_and_the_version_stays_whole() {
         .unwrap();
     assert_eq!(green.id, products[1].entry.id);
     assert!(!green.available);
-    assert!(described.parents.iter().filter(|p| p.available).count() == 2);
+    assert_eq!(described.parents.iter().filter(|p| p.available).count(), 2);
     assert!(described.recipe.is_some());
     // The file and its record are still there.
     let file = station
@@ -1302,9 +1302,9 @@ fn a_false_colour_recipe_looks_up_two_channels_and_never_decodes_the_blue_source
     .unwrap();
     assert_eq!(stored.samples, expected.samples());
     // A pixel by hand: the row is the curve of channel 02, the column channel 13.
-    let (x, y) = (5, 3);
-    let [r, g, b] = table.at(curve.get(u8::try_from(plane(0, x, y)).unwrap()), u8::try_from(plane(1, x, y)).unwrap());
-    let at = (y * 40 + x) * 3;
+    let (col, row) = (5, 3);
+    let [r, g, b] = table.at(curve.get(u8::try_from(plane(0, col, row)).unwrap()), u8::try_from(plane(1, col, row)).unwrap());
+    let at = (row * 40 + col) * 3;
     let got: Vec<u32> = stored.samples[at..at + 3].iter().map(|&v| u32::from(v)).collect();
     assert_eq!(got, [u32::from(r), u32::from(g), u32::from(b)]);
 }

@@ -44,7 +44,7 @@ const FAST: HashParams = HashParams {
     iterations: 1,
     parallelism: 1,
 };
-const IDLE: Duration = Duration::from_secs(900);
+const IDLE: Duration = Duration::from_mins(15);
 
 struct NoAssets;
 
@@ -115,7 +115,7 @@ impl Station {
             AuthOptions {
                 sessions: SessionPolicy {
                     idle: IDLE,
-                    lifetime: Duration::from_secs(86_400),
+                    lifetime: Duration::from_hours(24),
                     max_per_user: 16,
                 },
                 clock: clock.clone(),

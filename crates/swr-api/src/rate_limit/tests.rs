@@ -153,7 +153,7 @@ fn a_flood_of_distinct_addresses_keeps_the_tables_at_their_bound() {
     let now = 1_000 * SECOND;
     for n in 0..200_000_u32 {
         let [a, b, c, d] = n.to_be_bytes();
-        let key = address_key(Some(IpAddr::from([10 ^ a, b, c, d])));
+        let key = address_key(Some(IpAddr::from([0x0a ^ a, b, c, d])));
         limiter.check(key, RateClass::Read, now);
     }
     let per_shard = 256_usize.div_ceil(SHARDS);

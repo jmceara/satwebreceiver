@@ -423,7 +423,7 @@ mod tests {
     use crate::enhance::png;
     use swr_image_proc::Image;
 
-    fn request<'a>(kind: Kind, format: Format, bytes: &'a [u8]) -> Request<'a> {
+    fn request(kind: Kind, format: Format, bytes: &[u8]) -> Request<'_> {
         Request {
             kind,
             format,
@@ -603,7 +603,8 @@ mod tests {
         // A gradient whose text does not fit in a chain is refused, not truncated.
         let many: String = (0..400)
             .map(|n| format!("stop {n}.125 #aabbcc{}", char::from(10)))
-            .collect();
+            .collect::<Vec<_>>()
+            .concat();
         assert_eq!(
             import(&request(Kind::Gradient, Format::Text, many.as_bytes())),
             Err(ImportError::TooLarge)

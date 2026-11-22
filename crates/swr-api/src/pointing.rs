@@ -220,6 +220,7 @@ struct PointingBody {
 }
 
 /// `GET /api/v1/antenna/pointing`.
+#[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
 pub(crate) async fn current(
     State(context): State<ApiContext>,
     RawQuery(raw): RawQuery,

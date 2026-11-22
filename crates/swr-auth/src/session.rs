@@ -355,8 +355,8 @@ mod tests {
     }
 
     const POLICY: SessionPolicy = SessionPolicy {
-        idle: Duration::from_secs(900),
-        lifetime: Duration::from_secs(86_400),
+        idle: Duration::from_mins(15),
+        lifetime: Duration::from_hours(24),
         max_per_user: 4,
     };
 
@@ -376,10 +376,10 @@ mod tests {
             SessionPolicy::from_config(&swr_config::Security::default()),
             SessionPolicy::DEFAULT
         );
-        assert_eq!(SessionPolicy::DEFAULT.idle, Duration::from_secs(8 * 3600));
+        assert_eq!(SessionPolicy::DEFAULT.idle, Duration::from_hours(8));
         assert_eq!(
             SessionPolicy::DEFAULT.lifetime,
-            Duration::from_secs(7 * 86_400)
+            Duration::from_hours(168)
         );
     }
 

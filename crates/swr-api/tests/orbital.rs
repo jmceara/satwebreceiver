@@ -9,6 +9,8 @@
 //! `api.not_implemented` without their store.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};

@@ -26,7 +26,7 @@ use swr_storage::retention::{
     self, Outcome, PolicySet, Retention, RetentionEvent, RetentionOptions, Trigger,
 };
 
-const DAY: Duration = Duration::from_secs(86_400);
+const DAY: Duration = Duration::from_hours(24);
 
 struct Station {
     _dir: tempfile::TempDir,
@@ -96,6 +96,7 @@ impl Station {
 
     /// A stored file: its content on disk (read-only, with its record for an original) and its
     /// reference, `age_days` old, stored a day ago.
+    #[allow(clippy::needless_pass_by_value)]
     fn put(&self, file: File) -> String {
         let path = self.directory(file.area).join(&file.path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -144,7 +145,7 @@ impl Station {
             if page.is_empty() {
                 return ids;
             }
-            after = page.last().unwrap().0.clone();
+            after.clone_from(&page.last().unwrap().0);
             ids.extend(page.into_iter().map(|(id, _, _)| id));
         }
     }

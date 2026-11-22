@@ -779,7 +779,7 @@ impl Runner {
                             return self.wait_for(prepared, product, &item.channel, live);
                         }
                         Resolution::Refused(mismatch) => {
-                            return self.not_combined(&prepared.rule.id, &mismatch.reason);
+                            return self.not_combined(&prepared.rule.id, mismatch.reason);
                         }
                     }
                 }
@@ -818,7 +818,7 @@ impl Runner {
                     if let Some(refusal) = &item.refusal
                         && refusal.reason != MismatchReason::Incomplete
                     {
-                        return self.not_combined(&prepared.rule.id, &refusal.reason);
+                        return self.not_combined(&prepared.rule.id, refusal.reason);
                     }
                     match item.resolution {
                         Resolution::Found { product: found, .. } => parts.push((item.slot, found)),
@@ -965,7 +965,7 @@ impl Runner {
         Outcome::Failed
     }
 
-    fn not_combined(&self, rule: &str, reason: &MismatchReason) -> Outcome {
+    fn not_combined(&self, rule: &str, reason: MismatchReason) -> Outcome {
         self.events.publish(ProductEvent::NotCombined {
             rule: rule.to_owned(),
             reason: format!("the scan cannot be combined ({reason:?})"),

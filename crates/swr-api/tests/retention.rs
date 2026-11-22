@@ -7,6 +7,8 @@
 //! nothing.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::too_many_lines)]
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -168,7 +170,7 @@ impl Station {
             product_type: "image".to_owned(),
             product_time: now - Duration::from_secs(86_400 * age_days),
             time_from_reception: false,
-            stored_at: now - Duration::from_secs(86_400),
+            stored_at: now - Duration::from_hours(24),
             reception: None,
             parent_id: None,
         };

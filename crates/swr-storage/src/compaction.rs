@@ -925,9 +925,9 @@ mod tests {
                 satellite: Some("goes-19".to_owned()),
                 plugin: "goes-hrit".to_owned(),
                 product_type: "image-abi".to_owned(),
-                product_time: now - Duration::from_secs(86_400 * 40),
+                product_time: now - Duration::from_hours(960),
                 time_from_reception: false,
-                stored_at: now - Duration::from_secs(86_400),
+                stored_at: now - Duration::from_hours(24),
                 reception: None,
                 parent_id: None,
             };
@@ -1036,6 +1036,7 @@ mod tests {
             journal_blocking(&self.database, "run").unwrap()
         }
 
+        #[allow(clippy::unused_self)]
         fn unlock(&self, path: &Path) {
             let mut permissions = fs::metadata(path).unwrap().permissions();
             #[allow(clippy::permissions_set_readonly_false)]

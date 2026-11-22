@@ -6,6 +6,8 @@
 //! recipes, and every refusal with its stable code. The originals are compared byte for byte.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::too_many_lines, clippy::cast_possible_truncation)]
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -1098,7 +1100,7 @@ async fn an_invalid_recipe_is_refused_with_the_member_at_fault_by_every_resource
         ),
         (
             Box::new(|r| {
-                r["finish"] = json!([{"id": "invert"}, {"id": "gamma", "parameters": {"gamma": 5}}])
+                r["finish"] = json!([{"id": "invert"}, {"id": "gamma", "parameters": {"gamma": 5}}]);
             }),
             "finish[1].parameters.gamma",
             "parameter",
@@ -1226,8 +1228,7 @@ async fn sources_that_do_not_belong_together_are_refused_by_the_preview_and_the_
         ),
     ];
     let before = std::fs::read_dir(station.dir.path().join("derived"))
-        .map(|d| d.count())
-        .unwrap_or(0);
+        .map_or(0, std::iter::Iterator::count);
     for (ids, field, code) in &cases {
         let body = json!({"recipe": standard(), "sources": {"red": ids[0], "green": ids[1], "blue": ids[2]}});
         for path in [PREVIEW, COMPOSITIONS] {
@@ -1252,8 +1253,7 @@ async fn sources_that_do_not_belong_together_are_refused_by_the_preview_and_the_
     }
     assert_eq!(
         std::fs::read_dir(station.dir.path().join("derived"))
-            .map(|d| d.count())
-            .unwrap_or(0),
+            .map_or(0, std::iter::Iterator::count),
         before
     );
     station.stop();
@@ -1301,7 +1301,7 @@ async fn a_composition_is_stored_with_all_its_parents_and_listed_under_each_of_t
     assert_eq!(version["available"], true);
     assert_eq!(version["recipe"], saved["version"]["recipe"]);
     assert_eq!(version["recipe"]["name"], "Test composition");
-    assert!(version["recipeDigest"].as_str().unwrap().len() == 8);
+    assert_eq!(version["recipeDigest"].as_str().unwrap().len(), 8);
     assert_ne!(
         version["recipeDigest"], version["digest"],
         "the file digest covers the sources too"

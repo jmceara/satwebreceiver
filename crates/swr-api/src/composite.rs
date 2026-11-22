@@ -449,7 +449,7 @@ fn resolved_body(resolved: &Resolved) -> ResolvedBody {
     ResolvedBody {
         slot: slot.label(),
         part: slot.part.to_string(),
-        role: slot.role.map(|role| role.id()),
+        role: slot.role.map(swr_image_proc::Role::id),
         channel: slot.channel.clone(),
         status,
         product,

@@ -33,7 +33,7 @@ const STOP_DEADLINE: Duration = Duration::from_secs(5);
 /// Capacity of the subscription that carries the ended sessions to the log.
 const SESSION_EVENT_QUEUE: usize = 256;
 /// Interval of the purge of ended and expired sessions.
-pub const PURGE_INTERVAL: Duration = Duration::from_secs(15 * 60);
+pub const PURGE_INTERVAL: Duration = Duration::from_mins(15);
 
 /// Opens the credential store of the configuration read at startup: one reader is enough for a
 /// handful of users and their sessions.

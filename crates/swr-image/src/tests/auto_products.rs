@@ -569,6 +569,8 @@ fn a_rule_that_cannot_run_is_reported_once_and_never_run() {
 
 #[test]
 fn a_backfill_counts_makes_and_reports_its_progress() {
+    use crate::auto_products::BackfillRefused;
+
     // The master switch is off: nothing is made on arrival, and the back-fill works anyway.
     let fine = chain_rule("fine", &json!([{"id": "invert"}]));
     let auto = Auto::new(ProductSettings {
@@ -623,7 +625,6 @@ fn a_backfill_counts_makes_and_reports_its_progress() {
     });
     assert_eq!(auto.runner.backfill().unwrap().made, 1);
     // Refusals.
-    use crate::auto_products::BackfillRefused;
     assert_eq!(
         auto.runner.start_backfill("nothing", from, to),
         Err(BackfillRefused::UnknownRule)

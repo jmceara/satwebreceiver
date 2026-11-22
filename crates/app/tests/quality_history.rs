@@ -65,6 +65,7 @@ fn snapshot(second: u64, measurements: Vec<MeasurementSnapshot>) -> Snapshot {
     }
 }
 
+#[allow(clippy::unnecessary_wraps)] // Fills `Option` fields of the snapshot.
 fn number(v: f64) -> Option<MonitorValue> {
     Some(MonitorValue::Number(v))
 }

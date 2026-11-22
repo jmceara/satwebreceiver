@@ -40,7 +40,7 @@ fn reference(path: &str) -> FileReference {
         product_type: "abi-image".to_owned(),
         product_time: UNIX_EPOCH + Duration::from_secs(1_700_000_000),
         time_from_reception: false,
-        stored_at: UNIX_EPOCH + Duration::from_secs(1_700_000_100),
+        stored_at: UNIX_EPOCH + Duration::from_mins(28_333_335),
         reception: None,
         parent_id: None,
     }

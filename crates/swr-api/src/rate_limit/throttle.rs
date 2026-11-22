@@ -26,9 +26,9 @@ pub const FREE_FAILURES: u32 = 5;
 /// The delay after the first failure beyond [`FREE_FAILURES`]; it doubles with each further one.
 pub const BASE_DELAY: Duration = Duration::from_secs(1);
 /// The longest delay.
-pub const MAX_DELAY: Duration = Duration::from_secs(15 * 60);
+pub const MAX_DELAY: Duration = Duration::from_mins(15);
 /// A key with no failure for this long starts again from zero.
-pub const FORGET_AFTER: Duration = Duration::from_secs(60 * 60);
+pub const FORGET_AFTER: Duration = Duration::from_hours(1);
 
 #[derive(Debug, Clone, Copy)]
 struct Failures {

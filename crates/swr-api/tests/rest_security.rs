@@ -337,9 +337,10 @@ async fn every_answer_carries_the_security_headers_and_no_cors_grant() {
                 "no content type on {method} {path}"
             );
         }
-        if path.starts_with("/api/") && !reply.headers.contains_key(header::CACHE_CONTROL) {
-            panic!("no Cache-Control on {method} {path}");
-        }
+        assert!(
+            !path.starts_with("/api/") || reply.headers.contains_key(header::CACHE_CONTROL),
+            "no Cache-Control on {method} {path}"
+        );
         // Errors are the safe format only: no source text, no path of the server.
         if reply.status.is_client_error() || reply.status.is_server_error() {
             for leak in ["panicked", "/home/", "C:\\", "serde", "sql\x69te", "at line"] {

@@ -9,6 +9,8 @@
 
 // The measurement prints its figures: it is run by hand, alone.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
+// Pixel values of synthetic test images and percentages of file sizes.
+#![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::too_many_lines)]
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
@@ -240,7 +242,7 @@ use swr_storage::retention::{
 use swr_storage::{ProductRemoved, ProductStored};
 
 const PATIENCE: Duration = Duration::from_secs(60);
-const DAY: Duration = Duration::from_secs(86_400);
+const DAY: Duration = Duration::from_hours(24);
 const RELATIVE: &str = "goes-19/2023/11/14/image-abi/GOES19_FD_CH13.png";
 
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
@@ -549,7 +551,13 @@ fn a_real_image_is_compacted_with_identical_pixels_and_every_reader_follows() {
         export.checksum.as_deref(),
         Some(compacted.checksum.as_str())
     );
-    assert!(export.file_name.ends_with(".webp"), "{}", export.file_name);
+    assert!(
+        std::path::Path::new(&export.file_name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("webp")),
+        "{}",
+        export.file_name
+    );
 
     // Re-indexing accepts the compacted file: nothing is reported damaged, nothing changes.
     let report = station.reindex();

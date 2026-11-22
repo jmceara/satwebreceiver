@@ -7,6 +7,8 @@
 //! absent under the satellite; a satellite with no position says so.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;

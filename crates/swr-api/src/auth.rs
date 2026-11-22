@@ -638,7 +638,7 @@ mod tests {
     #[test]
     fn the_cookie_attributes_follow_the_transport() {
         let token = SessionToken::parse(&"cd".repeat(32)).unwrap();
-        let week = Duration::from_secs(7 * 86_400);
+        let week = Duration::from_hours(168);
         let plain = set_cookie(&token, false, week).unwrap();
         let plain = plain.to_str().unwrap();
         assert!(plain.starts_with("swr_session="));

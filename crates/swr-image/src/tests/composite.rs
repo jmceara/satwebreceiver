@@ -365,6 +365,7 @@ fn a_day_night_merge_follows_the_sun_elevation_from_the_navigation() {
             .map(|i| i % SIDE as usize)
             .collect()
     };
+    #[allow(clippy::cast_precision_loss)] // Small pixel counts.
     let mean = |v: &[usize]| v.iter().sum::<usize>() as f64 / v.len() as f64;
     assert!(
         mean(&columns_of(true)) < mean(&columns_of(false)),

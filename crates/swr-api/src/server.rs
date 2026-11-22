@@ -88,6 +88,7 @@ impl Service for ApiServer {
         "swr-api"
     }
 
+    #[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
     fn start(&mut self, shutdown: ShutdownSignal) -> Result<(), ServiceError> {
         if self.running.is_some() {
             return Err(ServiceError::new("the Web API is already started"));

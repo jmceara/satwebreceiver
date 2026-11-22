@@ -505,7 +505,7 @@ fn save(
     let slots: Vec<(String, String)> = sources
         .parts
         .iter()
-        .map(|(slot, product)| (slot.label().to_owned(), product.entry.id.clone()))
+        .map(|(slot, product)| (slot.label().clone(), product.entry.id.clone()))
         .collect();
     let recorded = output.recorded(recipe.to_json());
     crate::processing::record_recipe(shared, COMPOSITE, &recorded, &slots, &stored.id, now)?;

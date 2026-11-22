@@ -7,6 +7,8 @@
 //! counted, run to its end and refused; the listing of the outputs with their rule.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::too_many_lines)]
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};

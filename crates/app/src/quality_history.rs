@@ -235,6 +235,7 @@ impl Folder {
 
     /// The prefixes in force.
     #[cfg(test)]
+    #[allow(dead_code)] // Used by tests/quality_history.rs, which includes this module.
     #[must_use]
     pub fn prefixes(&self) -> &[String] {
         &self.prefixes
@@ -403,6 +404,7 @@ impl MinuteQueue {
 
     /// How many minutes wait.
     #[cfg(test)]
+    #[allow(dead_code)] // Used by tests/quality_history.rs, which includes this module.
     #[must_use]
     pub fn len(&self) -> usize {
         lock(&self.items).len()
@@ -410,6 +412,7 @@ impl MinuteQueue {
 
     /// Whether no minute waits.
     #[cfg(test)]
+    #[allow(dead_code)] // Used by tests/quality_history.rs, which includes this module.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         lock(&self.items).is_empty()

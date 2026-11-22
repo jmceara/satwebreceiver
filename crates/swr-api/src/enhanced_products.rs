@@ -503,42 +503,39 @@ pub(crate) async fn preview(
     let rule = Rule::from_value("preview", &request.rule).map_err(|e| invalid_rule(&e))?;
     let prepared = rule.prepare().map_err(|e| invalid_rule(&e))?;
     let side = request.max_side.unwrap_or(DEFAULT_PREVIEW_SIDE);
-    let product = match &request.product_id {
-        Some(id) => {
-            if !is_valid_id(id) {
-                return Err(ApiFailure::from(failure(
-                    "image.invalid_identifier",
-                    ErrorClass::InvalidInput,
-                    "A product identifier is 32 hexadecimal characters.",
-                )));
-            }
-            find(&context, id).await?
+    let product = if let Some(id) = &request.product_id {
+        if !is_valid_id(id) {
+            return Err(ApiFailure::from(failure(
+                "image.invalid_identifier",
+                ErrorClass::InvalidInput,
+                "A product identifier is 32 hexadecimal characters.",
+            )));
         }
-        None => {
-            let query = IndexQuery {
-                media: Some(Media::Image),
-                from: SystemTime::now().checked_sub(PREVIEW_LOOKBACK),
-                sort: SortKey::Time,
-                descending: true,
-                limit: PREVIEW_CANDIDATES,
-                ..IndexQuery::default()
-            };
-            let page = swr_storage::index::list(&services.database, &query)
-                .await
-                .map_err(database_failure)?;
-            let index = services.index.clone();
-            let chosen = prepared.clone();
-            tokio::task::spawn_blocking(move || recent_product(&index, &chosen, page.items))
-                .await
-                .map_err(blocking_failed)?
-                .ok_or_else(|| {
-                    ApiFailure::from(failure(
-                        "image.product_not_found",
-                        ErrorClass::NotFound,
-                        "No product of the last seven days is selected by this rule.",
-                    ))
-                })?
-        }
+        find(&context, id).await?
+    } else {
+        let query = IndexQuery {
+            media: Some(Media::Image),
+            from: SystemTime::now().checked_sub(PREVIEW_LOOKBACK),
+            sort: SortKey::Time,
+            descending: true,
+            limit: PREVIEW_CANDIDATES,
+            ..IndexQuery::default()
+        };
+        let page = swr_storage::index::list(&services.database, &query)
+            .await
+            .map_err(database_failure)?;
+        let index = services.index.clone();
+        let chosen = prepared.clone();
+        tokio::task::spawn_blocking(move || recent_product(&index, &chosen, page.items))
+            .await
+            .map_err(blocking_failed)?
+            .ok_or_else(|| {
+                ApiFailure::from(failure(
+                    "image.product_not_found",
+                    ErrorClass::NotFound,
+                    "No product of the last seven days is selected by this rule.",
+                ))
+            })?
     };
     let index = services.index.clone();
     let product_id = product.entry.id.clone();

@@ -2033,11 +2033,11 @@ mod tests {
         let start = UNIX_EPOCH + Duration::from_secs(1_000_000);
         let mut table = Timetable::default();
         assert!(table.due(&on, start).is_empty());
-        assert!(table.due(&off, start + Duration::from_secs(900)).is_empty());
+        assert!(table.due(&off, start + Duration::from_mins(15)).is_empty());
         assert_eq!(table.next(&off), None);
         // Enabled again long after the first count: it must wait its own interval.
-        assert!(table.due(&on, start + Duration::from_secs(1200)).is_empty());
-        assert_eq!(table.due(&on, start + Duration::from_secs(1800)), ["p"]);
+        assert!(table.due(&on, start + Duration::from_mins(20)).is_empty());
+        assert_eq!(table.due(&on, start + Duration::from_mins(30)), ["p"]);
     }
 
     #[test]

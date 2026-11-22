@@ -20,7 +20,7 @@
 //!   method and path, or channel), at most [`DENIAL_LOG_LIMIT`] per [`DENIAL_LOG_WINDOW`]; the
 //!   rest are counted and reported once when the window ends.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -89,7 +89,7 @@ pub struct RouteDecl {
 pub struct RouteTable {
     entries: Vec<RouteDecl>,
     index: HashMap<(&'static str, &'static str), (Access, RateClass)>,
-    paths: HashMap<&'static str, ()>,
+    paths: HashSet<&'static str>,
 }
 
 impl RouteTable {
@@ -98,7 +98,7 @@ impl RouteTable {
             .index
             .insert((decl.method, decl.path), (decl.access, decl.class));
         assert!(previous.is_none(), "{} {} declared twice", decl.method, decl.path);
-        self.paths.insert(decl.path, ());
+        self.paths.insert(decl.path);
         self.entries.push(decl);
     }
 
@@ -123,8 +123,8 @@ impl RouteTable {
     fn declaration(&self, method: &Method, path: &str) -> Option<(Access, RateClass)> {
         let method = if method == Method::HEAD { "GET" } else { method.as_str() };
         self.paths
-            .get_key_value(path)
-            .and_then(|(path, ())| self.index.get(&(method, *path)).copied())
+            .get(path)
+            .and_then(|path| self.index.get(&(method, *path)).copied())
     }
 
     fn set_last_class(&mut self, class: RateClass) {
@@ -139,7 +139,7 @@ impl RouteTable {
     }
 
     fn declares_path(&self, path: &str) -> bool {
-        self.paths.contains_key(path)
+        self.paths.contains(path)
     }
 }
 

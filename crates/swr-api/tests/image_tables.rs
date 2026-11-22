@@ -6,6 +6,8 @@
 //! function.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::format_push_string)]
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};

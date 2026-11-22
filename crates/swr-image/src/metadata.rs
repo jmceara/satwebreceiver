@@ -120,7 +120,10 @@ mod tests {
 
     #[test]
     fn only_the_first_fields_up_to_the_limit_are_kept() {
-        let lines: String = (0..MAX_FIELDS + 20).map(|n| format!("k{n}=v\n")).collect();
+        let lines: String = (0..MAX_FIELDS + 20)
+            .map(|n| format!("k{n}=v\n"))
+            .collect::<Vec<_>>()
+            .concat();
         let fields = capture(Some(&record(&lines)));
         assert_eq!(fields.len(), MAX_FIELDS);
         assert_eq!(fields[MAX_FIELDS - 1].name, format!("k{}", MAX_FIELDS - 1));

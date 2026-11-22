@@ -144,6 +144,7 @@ impl Propagator {
 }
 
 /// Geodetic coordinates of an ECEF position in kilometers (iterative, WGS84).
+#[allow(clippy::many_single_char_names)] // The names of the geodesy formulas.
 fn geodetic(ecef: [f64; 3]) -> Geodetic {
     let [x, y, z] = ecef;
     let e2 = WGS84_F * (2.0 - WGS84_F);
@@ -347,7 +348,7 @@ mod tests {
         let propagator = Propagator::new(&geo).unwrap();
         let a = propagator.at(epoch).unwrap().geodetic;
         let b = propagator
-            .at(epoch + Duration::from_secs(6 * 3600))
+            .at(epoch + Duration::from_hours(6))
             .unwrap()
             .geodetic;
         assert!(a.latitude_deg.abs() < 0.1, "{a:?}");

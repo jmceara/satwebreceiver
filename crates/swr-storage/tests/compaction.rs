@@ -32,7 +32,7 @@ use swr_storage::retention::{
     RetentionOptions, Trigger,
 };
 
-const DAY: Duration = Duration::from_secs(86_400);
+const DAY: Duration = Duration::from_hours(24);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mode {
@@ -167,6 +167,7 @@ impl Station {
         self.root.join("products")
     }
 
+    #[allow(clippy::unused_self)]
     fn fake(&self, mode: Mode) -> Arc<Fake> {
         Arc::new(Fake {
             mode,

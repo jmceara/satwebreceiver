@@ -152,8 +152,8 @@ struct TestBody {
     ok: bool,
     /// Milliseconds the attempt took.
     elapsed_ms: u64,
-    /// The receiver behind the server (`ok` only): for rtl_tcp the tuner type and gain count of
-    /// the greeting, for SpyServer the device type and serial.
+    /// The receiver behind the server (`ok` only): for `rtl_tcp` the tuner type and gain count of
+    /// the greeting, for `SpyServer` the device type and serial.
     server: Option<ServerBody>,
     /// Why the attempt failed (`ok: false` only); the code is the driver's.
     reason: Option<ReasonBody>,

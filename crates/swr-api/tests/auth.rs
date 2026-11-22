@@ -729,12 +729,9 @@ async fn every_route_enforces_its_declared_access() {
         let path = concrete(decl.path);
         let body = (method != Method::GET && method != Method::DELETE).then(|| json!({}));
         let anonymous = send(&f.app, method.clone(), &path, body.clone(), None).await;
-        match decl.access {
-            Access::Public(_) => assert!(!is_auth_refusal(&anonymous) || decl.path == AUTH_SIGN_IN_PATH),
-            _ => {
-                assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED, "{} {}", decl.method, decl.path);
-                assert!(anonymous.text.contains("auth.not_authenticated"));
-            }
+        if let Access::Public(_) = decl.access { assert!(!is_auth_refusal(&anonymous) || decl.path == AUTH_SIGN_IN_PATH) } else {
+            assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED, "{} {}", decl.method, decl.path);
+            assert!(anonymous.text.contains("auth.not_authenticated"));
         }
         for (name, role, cookie) in &subjects {
             let reply = send(&f.app, method.clone(), &path, body.clone(), Some(cookie)).await;

@@ -61,7 +61,7 @@ pub const MAX_REQUESTS: usize = 40;
 /// Pause between two requests of a refresh.
 const REQUEST_PAUSE: Duration = Duration::from_millis(500);
 /// How far from the epoch a position is calculated.
-const MAX_OFFSET: Duration = Duration::from_secs(400 * 86_400);
+const MAX_OFFSET: Duration = Duration::from_hours(9600);
 /// Most rejected entries a report lists.
 const MAX_REPORTED_REJECTIONS: usize = 20;
 /// Wait before the next scheduled attempt after a refresh that stored nothing and had errors.
@@ -486,6 +486,7 @@ pub(crate) async fn remove(
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_field_names)] // The JSON names of the API contract.
 struct Vector3 {
     x_km: f64,
     y_km: f64,
@@ -870,6 +871,7 @@ impl ApiContext {
         serde_json::to_value(&report).map_err(|_| ApiFailure::api(ApiError::MalformedBody))
     }
 
+    #[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
     async fn refresh_inner(&self, trigger: &'static str) -> Result<RefreshReport, ApiFailure> {
         let services = services(self)?.clone();
         let settings = settings_of(self);

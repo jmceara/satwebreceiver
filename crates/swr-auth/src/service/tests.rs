@@ -447,7 +447,7 @@ impl Clock for ManualClock {
     }
 }
 
-const IDLE: Duration = Duration::from_secs(900);
+const IDLE: Duration = Duration::from_mins(15);
 const LIFETIME: Duration = Duration::from_secs(3_600);
 
 const POLICY: SessionPolicy = SessionPolicy {
@@ -520,19 +520,19 @@ fn inactivity_expires_at_its_boundary_and_activity_extends_only_it() {
     s.admin("admin");
     let events = s.auth.session_events().subscribe(16);
     let one = s.sign_in("admin", PASSWORD).unwrap();
-    clock.advance(IDLE - Duration::from_secs(1));
+    clock.advance(IDLE.checked_sub(Duration::from_secs(1)).unwrap());
     assert!(
         is_valid(&s.check(&one.token)),
         "one second before the timeout"
     );
     // Each use restarts the inactivity window, but never the absolute one.
-    let mut used = IDLE - Duration::from_secs(1);
-    while used + IDLE - Duration::from_secs(1) < LIFETIME {
-        clock.advance(IDLE - Duration::from_secs(1));
-        used += IDLE - Duration::from_secs(1);
+    let mut used = IDLE.checked_sub(Duration::from_secs(1)).unwrap();
+    while (used + IDLE).checked_sub(Duration::from_secs(1)).unwrap() < LIFETIME {
+        clock.advance(IDLE.checked_sub(Duration::from_secs(1)).unwrap());
+        used += IDLE.checked_sub(Duration::from_secs(1)).unwrap();
         assert!(is_valid(&s.check(&one.token)), "used at {used:?}");
     }
-    clock.advance(LIFETIME - used - Duration::from_secs(1));
+    clock.advance(LIFETIME.checked_sub(used + Duration::from_secs(1)).unwrap());
     assert!(
         is_valid(&s.check(&one.token)),
         "one second before the lifetime"
@@ -712,7 +712,7 @@ fn sessions_survive_a_restart_with_their_ages() {
         &s.rt.block_on(restarted.validate(&signed.token)).unwrap()
     ));
     // The age read from the store still counts toward the lifetime.
-    clock.advance(LIFETIME - Duration::from_secs(120));
+    clock.advance(LIFETIME.checked_sub(Duration::from_secs(120)).unwrap());
     let again = s.restarted(&clock);
     assert_eq!(
         s.rt.block_on(again.validate(&signed.token)).unwrap(),
@@ -727,10 +727,10 @@ fn a_wall_clock_jump_neither_ends_nor_extends_a_session_within_a_run() {
     let (s, clock) = timed_station();
     s.admin("admin");
     let signed = s.sign_in("admin", PASSWORD).unwrap();
-    clock.jump_wall(true, Duration::from_secs(30 * 86_400));
+    clock.jump_wall(true, Duration::from_hours(720));
     clock.advance(Duration::from_secs(1));
     assert!(is_valid(&s.check(&signed.token)), "forward jump");
-    clock.jump_wall(false, Duration::from_secs(60 * 86_400));
+    clock.jump_wall(false, Duration::from_hours(1440));
     clock.advance(Duration::from_secs(1));
     assert!(is_valid(&s.check(&signed.token)), "backward jump");
     // The monotonic ages still end it on time.
@@ -746,7 +746,7 @@ fn a_session_read_after_a_backward_jump_fails_safe() {
     let (s, clock) = timed_station();
     s.admin("admin");
     let signed = s.sign_in("admin", PASSWORD).unwrap();
-    clock.jump_wall(false, Duration::from_secs(86_400));
+    clock.jump_wall(false, Duration::from_hours(24));
     let restarted = s.restarted(&clock);
     assert_eq!(
         s.rt.block_on(restarted.validate(&signed.token)).unwrap(),
@@ -772,7 +772,7 @@ fn the_memory_sweep_ends_due_sessions_only_and_records_no_activity() {
     let idle = s.sign_in("admin", PASSWORD).unwrap();
     let used = s.sign_in("admin", PASSWORD).unwrap();
     assert!(s.auth.is_live(idle.principal.session_id));
-    clock.advance(IDLE - Duration::from_secs(1));
+    clock.advance(IDLE.checked_sub(Duration::from_secs(1)).unwrap());
     assert!(is_valid(&s.check(&used.token)));
     assert_eq!(s.rt.block_on(s.auth.expire_due()).unwrap(), 0, "nothing is due yet");
     assert!(s.auth.is_live(idle.principal.session_id), "asking records no activity");
@@ -806,7 +806,7 @@ fn the_purge_ends_unseen_expired_sessions_and_removes_ended_ones() {
             .unwrap();
     assert!(restarted.shutdown(Duration::from_secs(5)));
     drain(&events);
-    clock.advance(IDLE - Duration::from_secs(1));
+    clock.advance(IDLE.checked_sub(Duration::from_secs(1)).unwrap());
     assert!(is_valid(&s.check(&used.token)));
     clock.advance(Duration::from_secs(1));
     let report = s.rt.block_on(s.auth.purge()).unwrap();
@@ -916,7 +916,7 @@ fn setup_from_elsewhere_needs_the_code_and_uses_it_up() {
 fn the_setup_code_expires_and_is_replaced() {
     let (s, clock) = timed_station();
     let code = s.auth.issue_setup_code().unwrap().unwrap();
-    clock.advance(crate::setup::SETUP_CODE_VALIDITY - Duration::from_secs(1));
+    clock.advance(crate::setup::SETUP_CODE_VALIDITY.checked_sub(Duration::from_secs(1)).unwrap());
     assert!(s.auth.issue_setup_code().unwrap().is_none());
     clock.advance(Duration::from_secs(1));
     assert_eq!(

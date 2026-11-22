@@ -48,7 +48,7 @@ const DEFAULT_CHANGES_LIMIT: u32 = 500;
 /// The default range of the setting changes, ending at `to`.
 const DEFAULT_CHANGES_RANGE: Duration = Duration::from_secs(3_600);
 /// The longest range of the setting changes (the longest range of the Reception Quality charts).
-const MAX_CHANGES_RANGE: Duration = Duration::from_secs(31 * 86_400);
+const MAX_CHANGES_RANGE: Duration = Duration::from_hours(744);
 
 /// Page size when the request names none.
 const DEFAULT_LIMIT: u32 = 50;
@@ -112,6 +112,7 @@ fn is_valid_id(id: &str) -> bool {
 }
 
 /// The query a request describes.
+#[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
 fn parse_query(raw: Option<&str>) -> Result<ReceptionQuery, ApiFailure> {
     let mut query = ReceptionQuery {
         limit: DEFAULT_LIMIT,
@@ -790,7 +791,7 @@ mod tests {
 
     #[test]
     fn a_setting_changes_query_has_defaults_and_bounds() {
-        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        let now = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
         let q = parse_changes_query(None, now).unwrap();
         assert_eq!(q.to, now);
         assert_eq!(q.from, now - Duration::from_secs(3_600));

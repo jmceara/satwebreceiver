@@ -179,7 +179,7 @@ mod tests {
         ];
         for (latitude, longitude, satellite) in cases {
             let mut delta = (satellite - longitude + 180.0_f64).rem_euclid(360.0) - 180.0;
-            if delta == -180.0 {
+            if delta <= -180.0 {
                 delta = 180.0;
             }
             let phi = f64::to_radians(latitude);

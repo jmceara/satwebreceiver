@@ -20,7 +20,7 @@ use swr_core::Sensitive;
 use crate::error::AuthError;
 
 /// How long a setup code can be used.
-pub const SETUP_CODE_VALIDITY: Duration = Duration::from_secs(60 * 60);
+pub const SETUP_CODE_VALIDITY: Duration = Duration::from_hours(1);
 /// Wrong codes after which the code is withdrawn.
 pub const MAX_CODE_FAILURES: u32 = 5;
 /// Characters of a setup code, without separators.
@@ -198,7 +198,7 @@ mod tests {
         let now = Instant::now();
         let mut gate = SetupGate::default();
         let code = gate.issue(now).unwrap();
-        let almost = now + SETUP_CODE_VALIDITY - Duration::from_secs(1);
+        let almost = (now + SETUP_CODE_VALIDITY).checked_sub(Duration::from_secs(1)).unwrap();
         assert!(!gate.needs_code(almost));
         assert_eq!(gate.check(code.expose(), almost), Ok(()));
         let late = now + SETUP_CODE_VALIDITY;

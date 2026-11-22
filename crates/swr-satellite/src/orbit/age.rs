@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn the_threshold_is_exclusive() {
-        let day = Duration::from_secs(86_400);
+        let day = Duration::from_hours(24);
         assert_eq!(age_state(day * 7, 7), AgeState::Fresh);
         assert_eq!(
             age_state(day * 7 + Duration::from_secs(1), 7),

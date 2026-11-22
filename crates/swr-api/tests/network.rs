@@ -7,6 +7,8 @@
 //! HTTPS, the session cookie over HTTPS and the WebSocket through a proxy and over TLS.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+// Scenario tests read top to bottom; fixtures build text and numbers directly.
+#![allow(clippy::format_push_string)]
 
 use std::collections::HashMap;
 use std::net::SocketAddr;

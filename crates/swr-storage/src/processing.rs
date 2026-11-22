@@ -454,7 +454,7 @@ mod tests {
             chain: "[{\"id\":\"invert\",\"version\":1,\"parameters\":{}}]",
             recipe: None,
             parents,
-            created_at: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_100),
+            created_at: SystemTime::UNIX_EPOCH + Duration::from_mins(28_333_335),
             software_version: "0.1.0",
         }
     }
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(record.software_version, "0.1.0");
         assert_eq!(
             record.created_at,
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_100)
+            SystemTime::UNIX_EPOCH + Duration::from_mins(28_333_335)
         );
         assert_eq!(record.parents, [Parent { role: String::new(), id: parent.clone() }]);
         // Writing again keeps the first record.

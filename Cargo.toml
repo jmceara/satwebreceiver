@@ -111,6 +111,9 @@ todo = "deny"
 print_stdout = "warn"
 module_name_repetitions = "allow"
 missing_errors_doc = "allow"
+# Added to pedantic in clippy 1.100: its suggestion (`assert_eq!(x, [] as [T; 0])`) reads worse than
+# `assert!(x.is_empty())`, the idiom of the test suites.
+assert_is_empty = "allow"
 
 # Panic strategy stays "unwind" in every profile: a failure in a later stage must be isolated
 # without bringing down acquisition (docs/architecture/data-flow.md, rule 8).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Parsing and validation of orbital elements: the TLE text (two lines, or three with a name) and
-//! OMM in JSON (one object or a list, the form CelesTrak serves). OMM in XML is not read: it
+//! OMM in JSON (one object or a list, the form `CelesTrak` serves). OMM in XML is not read: it
 //! carries the same fields as the JSON form, and an XML parser would be a new dependency for no
 //! data that cannot be had in JSON.
 //!
@@ -23,7 +23,7 @@ const MAX_NAME_CHARS: usize = 64;
 /// Largest NORAD catalog number accepted (nine digits).
 const MAX_NORAD_ID: u64 = 999_999_999;
 /// How far after `now` an epoch may be (clock differences between the source and the station).
-const EPOCH_FUTURE_TOLERANCE: Duration = Duration::from_secs(86_400);
+const EPOCH_FUTURE_TOLERANCE: Duration = Duration::from_hours(24);
 /// The first artificial satellite (Sputnik 1, 1957-10-04), as Unix seconds: no element set can
 /// describe an instant before it.
 const FIRST_SATELLITE_UNIX: i64 = -386_380_800;
@@ -477,7 +477,7 @@ fn validate(
 mod tests {
     use super::*;
 
-    /// GOES-16 element set (CelesTrak, a historical 2026 epoch used only as test data).
+    /// GOES-16 element set (`CelesTrak`, a historical 2026 epoch used only as test data).
     const GEO_NAME: &str = "GOES 16";
     const GEO_1: &str = "1 41866U 16071A   26322.50000000  .00000100  00000-0  00000+0 0  9998";
     const GEO_2: &str = "2 41866   0.0200 270.0000 0001000  90.0000 270.0000  1.00271000 10000";

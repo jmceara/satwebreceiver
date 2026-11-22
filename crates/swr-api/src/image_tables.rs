@@ -270,6 +270,7 @@ fn imported_body(stored: Stored) -> ImportedBody {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_field_names)] // The JSON names of the API contract.
 struct Limits {
     /// Largest file an import reads, in octets.
     max_bytes: usize,
@@ -401,6 +402,7 @@ struct ImportedBodies {
 /// under the identifier made of the name (a Goestools file with several gradients stores one table
 /// per block, named `<name>-<block>`). `201` with the stored tables; `400 image.invalid_table`
 /// names what is wrong, `409 image.table_exists` for a name taken, `429` when the library is full.
+#[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
 pub(crate) async fn import(
     State(context): State<ApiContext>,
     JsonBody(body): JsonBody<ImportRequest>,

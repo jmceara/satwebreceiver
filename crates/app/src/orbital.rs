@@ -132,16 +132,13 @@ fn run(context: &ApiContext, runtime: &tokio::runtime::Handle, stop: &StopToken)
         if !runtime.block_on(context.orbital_refresh_due()) {
             continue;
         }
-        match runtime.block_on(context.refresh_orbital_data("scheduled")) {
-            Ok(report) => swr_logging::network!(
-                info,
-                requests = report["requests"].as_u64().unwrap_or(0),
-                stored = report["stored"].as_array().map_or(0, Vec::len),
-                errors = report["errors"].as_array().map_or(0, Vec::len),
-                "orbital data refreshed"
-            ),
-            Err(_) => swr_logging::network!(warn, "the scheduled orbital data refresh did not run"),
-        }
+        if let Ok(report) = runtime.block_on(context.refresh_orbital_data("scheduled")) { swr_logging::network!(
+            info,
+            requests = report["requests"].as_u64().unwrap_or(0),
+            stored = report["stored"].as_array().map_or(0, Vec::len),
+            errors = report["errors"].as_array().map_or(0, Vec::len),
+            "orbital data refreshed"
+        ); } else { swr_logging::network!(warn, "the scheduled orbital data refresh did not run") }
     }
 }
 
@@ -339,7 +336,7 @@ mod tests {
         }
     }
 
-    /// One real HTTPS request to the documented default source (CelesTrak, the elements of
+    /// One real HTTPS request to the documented default source (`CelesTrak`, the elements of
     /// GOES-19): the TLS handshake, the certificate check against the compiled-in roots and the
     /// answer through the parser. Needs the network, so it is not part of the normal run:
     /// `cargo test -p satwebreceiver -- --ignored real_https`.

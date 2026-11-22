@@ -72,6 +72,7 @@ impl TrustedProxies {
 
 /// How one request reached the server: set on every request by the outermost layer.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // Independent facts about one request.
 pub struct RequestRoute {
     peer: Option<IpAddr>,
     client: Option<IpAddr>,
@@ -356,6 +357,7 @@ mod tests {
         crate::plan(&network).access().clone()
     }
 
+    #[allow(clippy::unnecessary_wraps)] // The resolver takes an optional peer.
     fn peer(text: &str) -> Option<SocketAddr> {
         Some(format!("{text}:50000").parse().unwrap())
     }
@@ -432,7 +434,7 @@ mod tests {
             &headers(&[("forwarded", value)]),
         );
         assert_eq!(route.client_text(), "2001:db8::17");
-        let value = r#"for=198.51.100.4:5000"#;
+        let value = r"for=198.51.100.4:5000";
         let route = RequestRoute::resolve(
             &policy,
             peer("127.0.0.1"),
