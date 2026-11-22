@@ -28,17 +28,20 @@ pub enum DriverId {
     Simulated,
     /// IQ file source: plays recordings (task 065).
     File,
+    /// `rtl_tcp` client: an RTL-SDR served over the network (task 281, ADR-034).
+    RtlTcp,
 }
 
 impl DriverId {
     /// Every known driver, in registry order.
-    pub const ALL: [DriverId; 6] = [
+    pub const ALL: [DriverId; 7] = [
         Self::RtlSdr,
         Self::Airspy,
         Self::PlutoSdr,
         Self::SoapySdr,
         Self::Simulated,
         Self::File,
+        Self::RtlTcp,
     ];
 
     /// Stable identifier used by the configuration and the API.
@@ -63,6 +66,7 @@ impl DriverId {
             Self::SoapySdr => &SOAPYSDR,
             Self::Simulated => &SIMULATED,
             Self::File => &FILE,
+            Self::RtlTcp => &RTLTCP,
         }
     }
 }
@@ -150,6 +154,17 @@ static FILE: DriverInfo = DriverInfo {
     alternative: false,
 };
 
+static RTLTCP: DriverInfo = DriverInfo {
+    id: "rtltcp",
+    display_name: "rtl_tcp",
+    devices: &["RTL-SDR served by rtl_tcp (configured remote sources)"],
+    feature: "driver-rtltcp",
+    library: None,
+    // Discovery of a remote driver lists nothing and opens no connection (ADR-034 decision 3).
+    discovery_while_streaming: true,
+    alternative: false,
+};
+
 /// A known driver as seen by this binary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DriverEntry {
@@ -211,7 +226,7 @@ impl DriverEntry {
 
 /// Every known driver, in registry order, compiled or not.
 #[must_use]
-pub fn known_drivers() -> [DriverEntry; 6] {
+pub fn known_drivers() -> [DriverEntry; 7] {
     DriverId::ALL.map(DriverEntry::of)
 }
 
@@ -237,6 +252,7 @@ mod tests {
             "driver-soapysdr" => cfg!(feature = "driver-soapysdr"),
             "driver-simulated" => cfg!(feature = "driver-simulated"),
             "driver-file" => cfg!(feature = "driver-file"),
+            "driver-rtltcp" => cfg!(feature = "driver-rtltcp"),
             other => unreachable!("unknown feature {other}"),
         }
     }
@@ -252,22 +268,32 @@ mod tests {
                 "plutosdr",
                 "soapysdr",
                 "simulated",
-                "file"
+                "file",
+                "rtltcp"
             ]
         );
         let features: BTreeSet<_> = known_drivers().iter().map(|d| d.info().feature).collect();
-        assert_eq!(features.len(), 6);
+        assert_eq!(features.len(), 7);
     }
 
     #[test]
-    fn only_soapysdr_is_alternative_and_only_the_simulated_and_file_drivers_scan_while_streaming() {
+    fn only_soapysdr_is_alternative_and_only_drivers_without_usb_units_scan_while_streaming() {
         for id in DriverId::ALL {
             assert_eq!(id.info().alternative, id == DriverId::SoapySdr);
-            // Neither touches a USB device: listing never disturbs a stream.
+            // None touches a USB device: listing never disturbs a stream.
             assert_eq!(
                 id.info().discovery_while_streaming,
-                matches!(id, DriverId::Simulated | DriverId::File)
+                matches!(id, DriverId::Simulated | DriverId::File | DriverId::RtlTcp)
             );
+        }
+    }
+
+    #[test]
+    fn only_the_rtl_tcp_driver_is_remote() {
+        for entry in known_drivers() {
+            if let Ok(point) = entry.entry_point() {
+                assert_eq!(point.is_remote(), entry.id() == DriverId::RtlTcp);
+            }
         }
     }
 
@@ -287,11 +313,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_simulated_and_file_drivers_have_no_native_library() {
+    fn only_the_simulated_file_and_network_drivers_have_no_native_library() {
         for id in DriverId::ALL {
             assert_eq!(
                 id.info().library.is_none(),
-                matches!(id, DriverId::Simulated | DriverId::File)
+                matches!(id, DriverId::Simulated | DriverId::File | DriverId::RtlTcp)
             );
         }
     }
@@ -311,12 +337,16 @@ mod tests {
     #[test]
     fn a_compiled_driver_is_available_only_with_an_entry_point() {
         // The simulated driver (task 046), the Airspy driver (task 041), the RTL-SDR driver (task
-        // 040) and the IQ file source (task 065) provide an entry point; the other native drivers
-        // are tasks 043 and 161.
+        // 040), the IQ file source (task 065) and the rtl_tcp client (task 281) provide an entry
+        // point; the other native drivers are tasks 043 and 161.
         for entry in known_drivers().iter().filter(|d| d.is_compiled()) {
             if matches!(
                 entry.id(),
-                DriverId::Simulated | DriverId::Airspy | DriverId::RtlSdr | DriverId::File
+                DriverId::Simulated
+                    | DriverId::Airspy
+                    | DriverId::RtlSdr
+                    | DriverId::File
+                    | DriverId::RtlTcp
             ) {
                 assert_eq!(entry.state(), StandardState::Available);
                 assert!(entry.entry_point().is_ok());
@@ -367,5 +397,6 @@ mod tests {
     fn find_reports_unknown_drivers() {
         assert_eq!(find("airspy").map(|d| d.id()), Ok(DriverId::Airspy));
         assert_eq!(find("hackrf"), Err(SdrHalError::UnknownDriver));
+        assert_eq!(find("rtltcp").map(|d| d.id()), Ok(DriverId::RtlTcp));
     }
 }

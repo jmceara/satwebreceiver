@@ -63,7 +63,7 @@ impl RemoteSource {
     }
 
     /// The source of a configuration entry; `None` when its protocol has no driver in this build's
-    /// registry (the drivers `rtltcp` and `spyserver` are added by tasks 281 and 282).
+    /// registry (`rtltcp` since task 281; `spyserver` is added by task 282).
     #[must_use]
     pub fn from_config(entry: &SdrRemoteSource) -> Option<Self> {
         let driver = DriverId::parse(&entry.protocol)?;

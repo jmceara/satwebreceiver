@@ -14,7 +14,7 @@ use super::negative_cases::{CaseCommand, Expected, negative_cases};
 use crate::contract::{
     AgcSetting, Capabilities, ConnectionState, Device, DeviceDescriptor, DeviceSetting,
     DeviceSettings, DriverEntryPoint, GainLevel, GainMode, GainScale, Hertz, LossOrigin,
-    SampleBuffer, SamplesPerSecond, StageGain, StreamError, StreamReader, StreamState, ValueSet,
+    RemoteEndpoint, SampleBuffer, SamplesPerSecond, StageGain, StreamError, StreamReader, StreamState, ValueSet,
     check_capabilities,
 };
 use crate::error::SdrHalError;
@@ -30,8 +30,12 @@ pub struct ContractTarget {
     pub name: String,
     /// The driver's entry point: the device factory of the suite.
     pub entry_point: DriverEntryPoint,
-    /// The unit to open; Discovery must report it.
+    /// The unit to open; Discovery must report it (a local unit).
     pub unit: DeviceDescriptor,
+    /// The endpoint of a remote source (contract 1.2): the suite then opens it with
+    /// `connect_remote`, and expects Discovery to report nothing and Connect by descriptor to be
+    /// `DeviceNotFound`.
+    pub remote: Option<RemoteEndpoint>,
     /// Whether a second Connect of the same unit can be attempted (it must then be busy).
     pub exclusive_open_testable: bool,
     /// Timeout of each read.
@@ -51,10 +55,28 @@ impl ContractTarget {
             name: name.to_owned(),
             entry_point,
             unit: unit.clone(),
+            remote: None,
             exclusive_open_testable: true,
             read_timeout: Duration::from_secs(2),
             reads_per_stream: 8,
             block_samples: 4_096,
+        }
+    }
+
+    /// A target for a remote source (contract 1.2, task 281): the unit is the endpoint's
+    /// descriptor; the other defaults are those of [`ContractTarget::new`].
+    #[must_use]
+    pub fn remote(name: &str, entry_point: DriverEntryPoint, endpoint: &RemoteEndpoint) -> Self {
+        Self {
+            remote: Some(endpoint.clone()),
+            ..Self::new(name, entry_point, &endpoint.descriptor())
+        }
+    }
+
+    fn connect(&self) -> Result<Box<dyn Device>, SdrHalError> {
+        match &self.remote {
+            Some(endpoint) => self.entry_point.connect_remote(endpoint),
+            None => self.entry_point.connect(&self.unit),
         }
     }
 }
@@ -318,7 +340,7 @@ impl Suite<'_> {
     }
 
     fn open(&mut self, check: &'static str) -> Option<Box<dyn Device>> {
-        match self.target.entry_point.connect(&self.target.unit) {
+        match self.target.connect() {
             Ok(device) => {
                 self.report.checks += 1;
                 Some(device)
@@ -354,6 +376,19 @@ impl Suite<'_> {
             Ok(found) => found,
             Err(error) => return self.violation("discovery", format!("failed: {error:?}")),
         };
+        if self.target.remote.is_some() {
+            // Remote sources are configured, never discovered (ADR-034 decision 3).
+            self.expect("discovery", found.is_empty(), || {
+                format!("a remote driver discovered {found:?}")
+            });
+            let by_descriptor = self.target.entry_point.connect(&self.target.unit).map(|_| ());
+            self.expect(
+                "discovery",
+                matches!(by_descriptor, Err(SdrHalError::DeviceNotFound)),
+                || format!("Connect by descriptor of a remote source gave {by_descriptor:?}"),
+            );
+            return;
+        }
         let unit = &self.target.unit;
         self.expect(
             "discovery",
@@ -494,7 +529,7 @@ impl Suite<'_> {
         let Some(first) = self.open("exclusive_open") else {
             return;
         };
-        let second = self.target.entry_point.connect(&self.target.unit);
+        let second = self.target.connect();
         self.expect(
             "exclusive_open",
             matches!(second, Err(SdrHalError::DeviceBusy)),

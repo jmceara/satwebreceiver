@@ -73,6 +73,8 @@ impl Resolver {
     ///
     /// `NameUnresolved` when the name has no address, the lookup fails, it does not finish within
     /// `timeout`, or a lookup of the same `key` is still in flight.
+    // By reference, as the test support exports it; the lint fires only in a build without it.
+    #[allow(clippy::trivially_copy_pass_by_ref)]
     pub fn resolve(
         &self,
         key: &str,

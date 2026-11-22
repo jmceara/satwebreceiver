@@ -33,13 +33,14 @@ ureq.workspace = true
 # SDR drivers, forwarded unchanged to swr-sdr-hal (docs/modules/swr-sdr-hal.md#build-features).
 # A build with none of them is valid: every driver is then reported as `Unsupported`.
 [features]
-default = ["driver-simulated", "driver-file"]
+default = ["driver-simulated", "driver-file", "driver-rtltcp"]
 driver-rtlsdr = ["swr-sdr-hal/driver-rtlsdr"]
 driver-airspy = ["swr-sdr-hal/driver-airspy"]
 driver-plutosdr = ["swr-sdr-hal/driver-plutosdr"]
 driver-soapysdr = ["swr-sdr-hal/driver-soapysdr"]
 driver-simulated = ["swr-sdr-hal/driver-simulated"]
 driver-file = ["swr-sdr-hal/driver-file"]
+driver-rtltcp = ["swr-sdr-hal/driver-rtltcp"]
 
 [dev-dependencies]
 serde_json.workspace = true

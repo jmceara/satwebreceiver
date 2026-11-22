@@ -31,8 +31,9 @@ below; task 036 defined the [device contract](#device-contract); task 046 added 
 through; task 041 added the [Airspy driver](#airspy-driver); task 065 added the
 [IQ file source](#iq-file-source); task 040 added the [RTL-SDR driver](#rtl-sdr-driver); task 279 added
 contract 1.2 (remote sources) and the [network transport](#network-transport) of the rtl_tcp and
-SpyServer drivers (tasks 281, 282), with its test server. The
-simulated, Airspy, RTL-SDR and file drivers are `Available` in a build with their feature; the other
+SpyServer drivers (tasks 281, 282), with its test server; task 281 added the
+[rtl_tcp driver](#rtl_tcp-driver), the first remote driver, and the remote run of the contract suite. The
+simulated, Airspy, RTL-SDR, file and rtl_tcp drivers are `Available` in a build with their feature; the other
 native drivers (tasks 043, 161) are `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
 feature.
 
@@ -53,12 +54,13 @@ feature.
 | `drivers/<name>/mock.rs` | private, `#[cfg(test)]` | Mock implementation of the seam | driver task |
 | `drivers/airspy/` | private | [Airspy driver](#airspy-driver): `mod.rs` (Discovery, Connect, open units, error mapping, entry point), `library.rs` (seam), `ffi.rs` (feature only), `mock.rs` and `tests.rs` (tests only), `model.rs`, `capabilities.rs`, `device.rs`, `stream.rs` | 041 |
 | `drivers/rtlsdr/` | private | [RTL-SDR driver](#rtl-sdr-driver): the same files as the Airspy driver | 040 |
+| `drivers/rtltcp/` | private | [rtl_tcp driver](#rtl_tcp-driver): `mod.rs` (remote Connect, open-source guard, descriptor, entry point), `protocol.rs` (greeting, commands, tuner codes), `capabilities.rs`, `device.rs`, `tests.rs` (tests only). Feature only | 281 |
 | `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy and RTL-SDR drivers and the network transport (`push_with` fills a block in place, 279) | 041, moved here by 040 |
-| `drivers/net/` | private; re-exported as `testing::net` (feature `test-support`) | [Network transport](#network-transport): `mod.rs` (`Endpoint`, `NetLoss`), `resolve.rs` (`Resolver`), `link.rs` (`connect`, `Link`, `Connection`, `StreamSink`, reader thread), `stream.rs` (`StreamSlot`, `SampleSink`, `NetReader`, `WireSample`). Compiled with the protocol drivers' features (tasks 281, 282) and for tests | 279 |
+| `drivers/net/` | private; re-exported as `testing::net` (feature `test-support`) | [Network transport](#network-transport): `mod.rs` (`Endpoint`, `NetLoss`), `resolve.rs` (`Resolver`), `link.rs` (`connect`, `Link`, `Connection`, `StreamSink`, reader thread), `stream.rs` (`StreamSlot`, `SampleSink`, `NetReader`, `WireSample`). Compiled with the protocol drivers' features (`driver-rtltcp`, task 281; task 282) and for tests | 279 |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
 | `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039); `net_server.rs`, the [scriptable TCP test server](#test-server) (279); `net`, the transport for the integration tests (279) | 046, 039, 279 |
 
-Driver modules: `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`. The IQ file source of task
+Driver modules: `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`, `file`, `rtltcp`. The IQ file source of task
 065 is added the same way when that task defines it. `build.rs` (crate root, task 041) passes the
 `SWR_<LIB>_LIB_DIR` search directories ([linking policy](#linking-policy)).
 
@@ -76,13 +78,16 @@ workspace root.
 | `driver-soapysdr` | `soapysdr` | Devices with an installed SoapySDR module | SoapySDR |
 | `driver-simulated` | `simulated` | Simulated device (no hardware) | none |
 | `driver-file` | `file` | SigMF recordings and raw IQ files (playback) | none |
+| `driver-rtltcp` | `rtltcp` | RTL-SDR served by `rtl_tcp` (configured remote sources) | none |
 
 Rules:
 
 - Features are additive and never change the behavior of another driver. A build with no driver
-  feature is valid. The default set is `driver-simulated` and `driver-file`, in this crate and in
-  the binary crate (tasks 046 and 065): a default build has a device to demonstrate and test with and needs no native
-  library. The simulated device is always flagged and named as simulated.
+  feature is valid. The default set is `driver-simulated`, `driver-file` and `driver-rtltcp`, in this
+  crate and in the binary crate (tasks 046, 065 and 281): a default build has a device to demonstrate and
+  test with and needs no native library. `driver-rtltcp` joins it (task 281's reading of ADR-034
+  decision 2: pure Rust, no library) because it opens nothing until the administrator writes a source in
+  `sdr.remoteSources`, which is empty by default (rule NET-9). The simulated device is always flagged and named as simulated.
 - `test-support` (not a driver feature) compiles the `testing` module. Only this crate's
   `[dev-dependencies]` enable it, so it never reaches the binary; a later crate that runs the
   suite (for example `swr-device`) enables it in its own `[dev-dependencies]`.
@@ -101,8 +106,8 @@ does no I/O. There is no dynamic loading of drivers.
 
 | Item | Meaning |
 |---|---|
-| `DriverId` | `RtlSdr`, `Airspy`, `PlutoSdr`, `SoapySdr`, `Simulated`, `File`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`, `file` |
-| `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver), `discovery_while_streaming` (Discovery may run while one of its units streams; `true` for the simulated driver and the file source, which touch no USB device, until each native driver task verifies its library) and `alternative` (an alternative path to units of native drivers; `SoapySDR` only). No numeric device specification |
+| `DriverId` | `RtlSdr`, `Airspy`, `PlutoSdr`, `SoapySdr`, `Simulated`, `File`, `RtlTcp`; `ALL` in registry order; `as_str()` / `parse()` with the stable identifiers `rtlsdr`, `airspy`, `plutosdr`, `soapysdr`, `simulated`, `file`, `rtltcp` (the protocol name of `sdr.remoteSources`) |
+| `DriverInfo` | Static description: identifier, display name, devices covered, feature, native library (`None` for a pure Rust driver), `discovery_while_streaming` (Discovery may run while one of its units streams; `true` for the simulated driver, the file source and `rtltcp`, which touch no USB device, until each native driver task verifies its library) and `alternative` (an alternative path to units of native drivers; `SoapySDR` only). No numeric device specification |
 | `DriverEntry` | A driver as seen by this binary: `is_compiled()`, `state()`, `entry_point()` (always the **validated** entry point, [capability detection](#validation-layer)) |
 | `known_drivers()` | Every known driver, compiled or not; never filtered |
 | `find(id)` | One driver by identifier, or `sdr.unknown_driver` |
@@ -117,7 +122,7 @@ State of a driver (`DriverEntry::state`), which says nothing about connected dev
 
 Each driver module gives the registry exactly one item, `ENTRY_POINT: Option<DriverEntryPoint>`
 (Discovery and Connect of its devices), built with `DriverEntryPoint::new(discover, connect)` in
-`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today the simulated driver, the file source and, with their features, the Airspy and RTL-SDR drivers provide one.
+`contract/`. Enumeration across drivers is done by the device manager ([swr-device.md](swr-device.md), task 037), the only caller of Discovery. Today the simulated driver, the file source, the rtl_tcp driver (a remote entry point, `new_remote`) and, with their features, the Airspy and RTL-SDR drivers provide one.
 
 ## FFI isolation rules
 
@@ -591,6 +596,36 @@ Task 040. `src/drivers/rtlsdr/`, feature `driver-rtlsdr`, over librtlsdr in its 
   loss counter (`DetectedByDriver`) and the library side as `NotObservable`; a read loop that ends on
   its own ends the reader with `Disconnected`.
 
+## rtl_tcp driver
+
+Task 281. `src/drivers/rtltcp/`, feature `driver-rtltcp` (default set), pure Rust over the
+[network transport](#network-transport). Protocol (read from the osmocom and RTL-SDR Blog sources),
+command codes, server variants, capability facts, errors and real-server record:
+[../hardware/rtl-tcp.md](../hardware/rtl-tcp.md).
+
+- **Entry point.** `DriverEntryPoint::new_remote(connect_remote)`: Discovery returns nothing, Connect by
+  descriptor is `DeviceNotFound`. `connect_remote(&RemoteEndpoint)` takes the source in a process-wide
+  set of open source identifiers (`sdr.device_busy` at once when already open), connects through the
+  transport, reads the 12-byte greeting within the connect timeout (silence: `sdr.device_busy`; no
+  `RTL0`: `sdr.protocol_error`; closure: `sdr.device_disconnected`), then starts the reader thread with a
+  `StreamSlot<Cu8>` sink (64 blocks of 32 768 samples, 64 KiB reads).
+- **Protocol.** `protocol.rs`: `Greeting::parse`, `Tuner` (codes 0 – 6 of `rtl-sdr.h`, any other value
+  kept as `Other`), `Command::encode` (code and big-endian parameter, two's complement for the gain and
+  the correction). Commands go only through `Connection::send`; nothing is read back.
+- **Capabilities.** `capabilities.rs`: built from the greeting (tuner, gain count), the option
+  `rtltcp.biasTeeFork` and the librtlsdr facts: the tuner's gain table when its length matches the gain
+  count, otherwise a stage `tuner` with indices (command `0x0d`), or no gain; no bandwidth; Bias-T
+  `Supported` with no read-back only when declared; the sampling input changes the frequency range and the
+  revision, as in the RTL-SDR driver (same device-setting keys).
+- **Device.** `device.rs`: Connect puts the server in a known state (test mode and RTL AGC off, manual gain
+  at the lowest value or index 0, Bias-T off when declared); each operation sends its commands and keeps
+  the values as applied (`LastCommanded`). A loss of the connection makes the status `Lost` with the
+  loss's code as last error, and every later operation returns that code.
+- **Identity.** Descriptor: manufacturer `rtl_tcp`, model `<tuner>, <count> gain values`, no serial, path
+  `<host>:<port>`: the server identity of ADR-034 decision 3, as `swr-device` reads it from the descriptor.
+- **Stream.** The slot's reader; two loss counters, the server side `NotObservable` and the station's ring
+  `DetectedByDriver`.
+
 ## Network transport
 
 Task 279, `src/drivers/net/`, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md)
@@ -631,7 +666,10 @@ Task 046. `src/testing/contract_suite.rs`, feature `test-support`. Policy:
 `run_contract_suite(&ContractTarget) -> ContractReport` checks one unit. The target is the device
 factory and a small declaration: the driver's `entry_point`, the `unit` descriptor to open,
 `exclusive_open_testable` (whether a second Connect may be attempted), `read_timeout`,
-`reads_per_stream` and `block_samples` (`ContractTarget::new` gives 2 s, 8 and 4096). The suite holds
+`reads_per_stream` and `block_samples` (`ContractTarget::new` gives 2 s, 8 and 4096). A remote source
+(contract 1.2, task 281) is a target built with `ContractTarget::remote(name, entry_point, &endpoint)`:
+its `remote` endpoint is opened with `connect_remote`, its unit is the endpoint's descriptor, and the
+`discovery` check expects Discovery to report nothing and Connect by descriptor to be `DeviceNotFound`. The suite holds
 no knowledge of any driver: everything else comes from `GetCapabilities`. It collects violations
 (`Violation { check, detail }`) instead of panicking; `passed()` and `violated(check)` read the
 report, and its `Display` lists every violation.
@@ -819,10 +857,21 @@ the broken-stub test still runs):
   no allocation between its 100th and 2100th chunk with a slow consumer and a full ring (counting
   allocator, `testing::net::set_chunk_hook`). `testing/net_server.rs` unit test: greeting, stream,
   records, closure seen, refused when stopped, restarted on its port;
+- rtl_tcp driver (task 281), unit tests (`drivers/rtltcp/`): the greeting (valid, wrong magic, tuner
+  codes), the bytes of every command; capabilities per tuner (each table with a matching gain count),
+  indices only for an unknown table or a count that differs, no gain for placeholder tables, frequencies
+  per tuner and input, Bias-T only when declared; against the test server: Connect reads the greeting
+  and sends the known state, Configure and the setters send their commands in order, a server without a
+  known table takes indices, the stream carries the server bytes as `cu8`, a silent server is busy, a
+  wrong greeting a protocol error, a closing server disconnected, a stopped one refused, a source open
+  twice busy until closed, a stalled server reported `Lost` with `sdr.stream_silent`.
+  `tests/contract_rtltcp.rs`: the contract suite (remote run) against the test server speaking rtl_tcp
+  for an R820T (with and without a declared Bias-T), an E4000, a tuner without a known table and a
+  server without a tuner. Level 2: `tests/hw_rtltcp.rs`;
 - `tests/structure.rs`: FFI-only items outside `drivers/<name>/ffi`, `unsafe` without `// SAFETY:`
   (with a test of the checker itself), dependencies limited to `swr-core`, features matching the
-  registry, every thread of the network transport named.
+  registry, every thread of the network transport and of the rtl_tcp driver named.
 
 Timing checks use generous tolerances and the unpaced mode wherever possible, for slow ARM64
 runners. Level 2 tests come with each driver: `tests/hw_airspy.rs` (tasks 041 and 042, both models),
-`tests/hw_rtlsdr.rs` (task 040).
+`tests/hw_rtlsdr.rs` (task 040), `tests/hw_rtltcp.rs` (task 281, a real `rtl_tcp` server).

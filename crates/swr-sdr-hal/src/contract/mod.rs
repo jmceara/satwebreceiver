@@ -62,7 +62,7 @@ pub use capabilities::{
     SettingKind, StreamFormat, StreamingChanges,
 };
 pub use device::{ConnectFn, Device, DeviceDescriptor, DiscoverFn, DriverEntryPoint, Operation};
-#[cfg(any(feature = "test-support", test))]
+#[cfg(any(feature = "driver-rtltcp", feature = "test-support", test))]
 pub(crate) use remote::bare_host;
 pub use remote::{ConnectRemoteFn, RemoteEndpoint};
 pub use settings::{

@@ -79,6 +79,8 @@ fn connect_error(kind: ErrorKind) -> SdrHalError {
 /// `NameUnresolved`; `ConnectionRefused` when an address refused (the host is up, no server on
 /// the port); otherwise the failure of the last address tried: `ConnectionTimeout` (also when the
 /// time ran out) or `HostUnreachable`.
+// By reference, as the test support exports it; the lint fires only in a build without it.
+#[allow(clippy::trivially_copy_pass_by_ref)]
 pub fn connect(endpoint: &Endpoint, resolver: &Resolver) -> Result<Link, SdrHalError> {
     let deadline = Instant::now() + endpoint.connect_timeout;
     let addresses = resolver.resolve(

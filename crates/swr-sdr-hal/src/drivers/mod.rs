@@ -16,22 +16,25 @@ use crate::registry::DriverId;
 mod airspy;
 #[cfg(feature = "driver-file")]
 pub(crate) mod file;
-// The network transport of the remote sources (ADR-034, task 279). The protocol drivers (tasks 281,
-// 282) add their features here; until then it is compiled for tests and the test support, which
-// exposes it to the crate's integration tests.
-#[cfg(any(feature = "test-support", test))]
+// The network transport of the remote sources (ADR-034, task 279): compiled with each protocol
+// driver (tasks 281, 282), for tests and for the test support, which exposes it to the crate's
+// integration tests.
+#[cfg(any(feature = "driver-rtltcp", feature = "test-support", test))]
 pub(crate) mod net;
 #[cfg(any(feature = "driver-plutosdr", test))]
 mod plutosdr;
 #[cfg(any(
     feature = "driver-airspy",
     feature = "driver-rtlsdr",
+    feature = "driver-rtltcp",
     feature = "test-support",
     test
 ))]
 mod ring;
 #[cfg(any(feature = "driver-rtlsdr", test))]
 mod rtlsdr;
+#[cfg(feature = "driver-rtltcp")]
+mod rtltcp;
 #[cfg(feature = "driver-simulated")]
 pub(crate) mod simulated;
 #[cfg(any(feature = "driver-soapysdr", test))]
@@ -46,6 +49,7 @@ pub(crate) fn compiled(id: DriverId) -> bool {
         DriverId::SoapySdr => cfg!(feature = "driver-soapysdr"),
         DriverId::Simulated => cfg!(feature = "driver-simulated"),
         DriverId::File => cfg!(feature = "driver-file"),
+        DriverId::RtlTcp => cfg!(feature = "driver-rtltcp"),
     }
 }
 
@@ -65,6 +69,8 @@ pub(crate) fn entry_point(id: DriverId) -> Option<DriverEntryPoint> {
         DriverId::Simulated => simulated::ENTRY_POINT,
         #[cfg(feature = "driver-file")]
         DriverId::File => file::ENTRY_POINT,
+        #[cfg(feature = "driver-rtltcp")]
+        DriverId::RtlTcp => rtltcp::ENTRY_POINT,
         _ => None,
     }
 }

@@ -20,6 +20,13 @@
 //! once and then takes no lock, makes no allocation and writes no log per block; every wait is
 //! bounded. Nothing here uses `unsafe` or a crate beyond `std`.
 
+// Without the test support, the pieces only the tests and the framing protocol (SpyServer, task
+// 282) use are unused by the rtl_tcp driver alone.
+#![cfg_attr(
+    not(any(feature = "test-support", test)),
+    allow(dead_code, unused_imports)
+)]
+
 mod link;
 mod resolve;
 mod stream;
