@@ -20,6 +20,7 @@ pub mod file_reconstruction;
 pub mod frame_decoding;
 pub mod frame_sync;
 pub mod image;
+mod image_encoder;
 pub mod lrit;
 pub mod packet_reconstruction;
 pub mod plugin;

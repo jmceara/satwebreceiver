@@ -252,12 +252,14 @@ core** (working rate 24, gain control 13.5, carrier 15.8, matched filter 11, tim
 per-stage figures and the changes in [swr-dsp.md](swr-dsp.md#simd-kernels). The live comparison with
 Goestools on the same station is recorded in [../hardware/airspy.md](../hardware/airspy.md).
 
-**Image encoding and the decode queue.** An ABI image is encoded to PNG in the decode unit when it
-closes; on a Raspberry Pi 4 a full-disk image takes several seconds. With the profile's
-`decodeQueueCapacity` (16 blocks, about 0.2 s of soft symbols at 3 MS/s) the link filled, the signal
-unit was held and acquisition dropped blocks each time an image closed (task 238). Raising
-`decodeQueueCapacity` to 1024 in `processing.profileOverrides` (about 11 s of soft symbols, a few MiB)
-removed those drops. Moving the encoding off the decode unit is a follow-up.
+**Image encoding and the decode queue.** An ABI image is encoded to PNG when it closes; on a Raspberry Pi 4 a
+full-disk image takes 5–6 s. Done in the decode unit, the link from the signal unit filled, the processing queue
+reached 100 % and acquisition dropped blocks each time an image closed (task 238, then measured again on a Pi 4
+fed by SpyServer, task 298); every dropped block left a segment missing, and the full-disk images (so the false
+colour product, which needs channels 2 and 13 complete) were discarded as incomplete. Since task 298 the encoding
+runs on its own thread (`swr-img-encode`, see the image handler below); the decode unit only hands the
+samples over. Raising `decodeQueueCapacity` in `processing.profileOverrides` stays a valid margin for other
+stalls.
 
 ## Frame synchronization
 
@@ -888,9 +890,12 @@ Raspberry Pi 3), plus, while one image is closed, its encoded output (sized for 
 compressor (under 1 MiB). Measured on the GOES-19 full disk (`tests/image_memory.rs`, counting allocator, release
 build, Windows x86_64): **peak 46 349 074 octets (44.2 MiB)** above the input files while its 16 segments are
 assembled, encoded (8 466 863 octets of PNG) and delivered; 2.1 s for all of it on the development machine (Intel
-Core i7-7700). The handler runs inside the file reconstruction stage, behind the processing queue: while it encodes,
-the stages before it wait (backpressure between stages, [data-flow.md](../architecture/data-flow.md) rule 4),
-never the receiver; the time on a Raspberry Pi is **not measured**. Worst case (task 229, `tests/image_memory.rs`, the
+Core i7-7700). The handler runs inside the file reconstruction stage; the encoding itself runs on the `swr-img-encode` thread
+(task 298): a closed image moves, without a copy, through a queue of two images, the thread encodes it, and the
+handler delivers the product from `handle`, `tick` or `flush` (`pending()` stays true while an image is encoding,
+and `flush` waits for it). With the queue full, or without the thread, the image is encoded inline, as before.
+Up to three more images of samples are therefore alive besides the `max_open` in assembly. On a Raspberry Pi 4 the
+encoding of a full-disk image takes 5–6 s (measured, task 298). Worst case (task 229, `tests/image_memory.rs`, the
 incompressible 5 424 × 5 424 image): **peak 75 884 626 octets (72.4 MiB)**: the samples, the encoder output grown from
 half the samples to the 29.4 MB PNG (counted as a moving reallocation) and one forwarded segment; 1.4 s in release.
 
@@ -909,8 +914,8 @@ a handler still holds products, so the engine drains and calls again), `images_r
 text message for its rendition; 0 for a handler whose units are no larger than their file). Every method has a
 default that holds nothing, so the handlers of tasks 084 and 169 are unchanged; the trait is internal to the plugin
 crate (no REST, WebSocket, JSON or SQLite change). The stage's `max_outputs_per_input` adds each handler's
-`max_outputs` for its tick. The image handler writes at most 7 units per file: the original, and three images with
-their records (one superseded, one evicted, its own).
+`max_outputs` for its tick. The image handler writes at most 9 units per file or tick: the original, three images with
+their records (one superseded, one evicted, its own) and one image finished by the encoder thread.
 
 **Validation** (`tests/image.rs`; reference pixels from `tests/data/goes-hrit/tools/image-pixel-reference.py`:
 goesproc of Goestools `80ece1a`, PNG output without map overlay, decoded, checked equal to the transmitted pixels

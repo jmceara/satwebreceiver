@@ -37,7 +37,8 @@ use crate::lrit::{
     FILL_OCTET, ProductHandler, ProductKind, ReconstructedFile, SegmentIdentification, noaa_header,
     segment_identification,
 };
-use crate::png::{encode_gray, png_depth, sample_octets};
+use crate::image_encoder::{Done, Encoder, Job, Meta};
+use crate::png::{png_depth, sample_octets};
 use crate::product::{Product, ProductRecord, ProductStatus, push_product, stem};
 use crate::selection::{Selection, StoredKind};
 use crate::report::Published;
@@ -691,6 +692,10 @@ pub struct ImageHandler {
     incomplete_floor: Option<u8>,
     /// Where the discarded images are noted for the log.
     notes: Arc<DiscardNotes>,
+    /// The PNG encoder thread (task 298), started at the first image to close.
+    encoder: Option<Encoder>,
+    /// Whether starting the thread was tried (and failed, when `encoder` is `None`).
+    encoder_tried: bool,
 }
 
 impl ImageHandler {
@@ -713,6 +718,8 @@ impl ImageHandler {
             originals: true,
             incomplete_floor: None,
             notes: Arc::new(DiscardNotes::new()),
+            encoder: None,
+            encoder_tried: false,
         }
     }
 
@@ -1069,33 +1076,80 @@ impl ImageHandler {
             return 0;
         }
         let g = image.geometry;
-        let encoded = encode_gray(
-            &image.pixels,
-            g.width,
-            g.height,
-            g.bits,
-            self.limits.max_encoded_octets,
-        );
-        // The samples are not needed any more: freed before the product is copied out.
-        image.pixels = Vec::new();
-        let Ok(bytes) = encoded else {
-            self.status.encoding_failures += 1;
-            return 0;
-        };
-        let (record, status, reason_text) = closed_record(&image, reason);
+        let (record, status, reason) = closed_record(&image, reason);
         let name = format!(
             "{}.png",
             image.description.name().unwrap_or(image.first_stem)
         );
-        let product = Product::build(
-            name,
-            image.family.unit_kind().to_owned(),
-            bytes,
-            status,
-            reason_text,
-            record,
-        );
+        let job = Job {
+            // The samples move to the encoder: no copy, and freed once encoded.
+            pixels: std::mem::take(&mut image.pixels),
+            width: g.width,
+            height: g.height,
+            bits: g.bits,
+            max_octets: self.limits.max_encoded_octets,
+            meta: Meta {
+                name,
+                kind: image.family.unit_kind().to_owned(),
+                status,
+                reason,
+                record,
+            },
+        };
+        match self.submit(job) {
+            Ok(()) => 0,
+            // No thread, or its queue is full: encoded here, as before task 298.
+            Err(job) => self.finish(job.run(), output),
+        }
+    }
+
+    /// Queues `job` for the encoder thread (started on first use).
+    fn submit(&mut self, job: Job) -> Result<(), Box<Job>> {
+        if self.encoder.is_none() && !self.encoder_tried {
+            self.encoder_tried = true;
+            self.encoder = Encoder::start();
+        }
+        match self.encoder.as_mut() {
+            Some(encoder) => encoder.submit(job),
+            None => Err(Box::new(job)),
+        }
+    }
+
+    /// Builds the product of an encoded image and delivers it.
+    fn finish(&mut self, done: Done, output: &mut Output) -> usize {
+        let Ok(bytes) = done.bytes else {
+            self.status.encoding_failures += 1;
+            return 0;
+        };
+        let m = done.meta;
+        let product = Product::build(m.name, m.kind, bytes, m.status, m.reason, m.record);
         self.deliver(&product, output)
+    }
+
+    /// Waits for every image still encoding and delivers it, as far as `output` has room
+    /// (tests, which look at the output right after a call; the pipeline never waits).
+    #[cfg(feature = "test-support")]
+    pub fn settle(&mut self, output: &mut Output) -> usize {
+        let mut written = 0;
+        while output.room() >= 2 {
+            let Some(done) = self.encoder.as_mut().and_then(Encoder::wait) else {
+                break;
+            };
+            written += self.finish(done, output);
+        }
+        self.publish();
+        written
+    }
+
+    /// Delivers one finished image if the output has room for it; returns the units written.
+    fn deliver_encoded(&mut self, output: &mut Output) -> usize {
+        if output.room() < 2 {
+            return 0;
+        }
+        let Some(done) = self.encoder.as_mut().and_then(Encoder::try_take) else {
+            return 0;
+        };
+        self.finish(done, output)
     }
 
     /// Whether the image that closed is discarded by choice (task 256): counted, noted for the
@@ -1298,7 +1352,7 @@ impl ProductHandler for ImageHandler {
         // The original file, then up to three images with their records: those it supersedes or
         // evicts (one each at most: a new image opens only one slot and supersedes the one image of
         // its product) and its own.
-        1 + 2 * 3
+        1 + 2 * 3 + 2
     }
 
     fn max_unit(&self) -> usize {
@@ -1320,19 +1374,22 @@ impl ProductHandler for ImageHandler {
         self.status.files += 1;
         let mut written = self.forward(file, output);
         written += self.take(file, output);
+        written += self.deliver_encoded(output);
         self.publish();
         written
     }
 
     fn tick(&mut self, now: Duration, output: &mut Output) -> usize {
-        if output.room() < 2 {
-            return 0;
-        }
-        let Some((i, reason)) = self.due(Some(now)) else {
-            return 0;
+        let mut written = self.deliver_encoded(output);
+        let due = if output.room() >= 2 {
+            self.due(Some(now))
+        } else {
+            None
         };
-        let image = self.open.remove(i);
-        let written = self.close(image, reason, output);
+        if let Some((i, reason)) = due {
+            let image = self.open.remove(i);
+            written += self.close(image, reason, output);
+        }
         self.publish();
         written
     }
@@ -1352,12 +1409,19 @@ impl ProductHandler for ImageHandler {
             let image = self.open.remove(i);
             written += self.close(image, reason, output);
         }
+        // The images still encoding: waited for, as far as the output has room.
+        while output.room() >= 2 {
+            let Some(done) = self.encoder.as_mut().and_then(Encoder::wait) else {
+                break;
+            };
+            written += self.finish(done, output);
+        }
         self.publish();
         written
     }
 
     fn pending(&self) -> bool {
-        !self.open.is_empty()
+        !self.open.is_empty() || self.encoder.as_ref().is_some_and(|e| e.in_flight() > 0)
     }
 
     fn images_received(&self) -> Option<u64> {
@@ -1366,6 +1430,9 @@ impl ProductHandler for ImageHandler {
 
     fn reset(&mut self) {
         self.open.clear();
+        // The thread ends with its queue; images still encoding are dropped with it.
+        self.encoder = None;
+        self.encoder_tried = false;
         self.status = ImageStatus::default();
         self.sequence = 0;
         self.touched = 0;

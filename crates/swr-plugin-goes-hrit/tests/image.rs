@@ -965,6 +965,7 @@ fn more_open_images_than_the_limit_evict_the_least_recently_updated() {
     // A third image while two are open: the least recently updated (channel 7) is evicted.
     let mut o = Output::with_capacity(h.max_outputs());
     h.handle(&sets[2][0].file(), &mut o);
+    h.settle(&mut o);
     out.extend(units(&mut o));
     let found = images(&out);
     assert_eq!(found.len(), 1);
@@ -1036,7 +1037,7 @@ fn an_image_without_segments_for_the_timeout_is_closed_incomplete() {
         "within the timeout"
     );
     assert!(h.pending());
-    let written = h.tick(Duration::from_secs(161), &mut o);
+    let written = h.tick(Duration::from_secs(161), &mut o) + h.settle(&mut o);
     assert_eq!(written, 2);
     let found = images(&units(&mut o));
     assert_eq!(found[0].1["image.closed"], Closed::TimedOut.name());
@@ -1637,6 +1638,7 @@ fn an_image_still_being_received_is_never_discarded_before_it_is_finished() {
         &segments(&pattern(64, 64, 9), 64, 64, 16, 256, T1)[15].file(),
         &mut output,
     );
+    h.settle(&mut output);
     let delivered = units(&mut output);
     assert_eq!(images(&delivered).len(), 1);
     assert_eq!(report.snapshot().unwrap().discarded_incomplete, 0);
