@@ -40,6 +40,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-032](ADR-032-native-https-and-trusted-proxies.md) | Native HTTPS (`off`, `files`, `generated`: a local authority and a server certificate), one TLS stack (rustls, ring), HSTS rules, trusted reverse proxies and the request route; HTTPS that cannot be served stops the start | Accepted within task 124 |
 | [ADR-033](ADR-033-world-magnetic-model.md) | World Magnetic Model: the station evaluates the declination; the coefficients are downloaded from one fixed NOAA address only when an operator asks, checked and kept in the data directory; the operator's declination wins | Accepted (2026-11-21) |
 | [ADR-034](ADR-034-remote-sdr-sources.md) | Remote SDR sources: `sdr.remoteSources` (16 at most), one pure Rust driver per protocol (rtl_tcp, SpyServer) over a shared transport, contract 1.2 hands the endpoint at each connection, always listed, network failures retried without an operator, changed compatible receiver a warning, read-only SpyServer, one device limit, NET-9 extended to the configured hosts | Accepted within task 278, pending the owner's review |
+| [ADR-035](ADR-035-sub-records-edited-in-dialogs.md) | Sub-records and the settings of a record are edited in dialogs that save themselves; a page lists, one dialog per item, a setting appears once, a value the driver fixes is a fact | Accepted (2026-11-22) |
 
 ## How to create an ADR
 
