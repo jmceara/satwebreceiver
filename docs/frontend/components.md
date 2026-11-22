@@ -105,7 +105,15 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   (one mode) or a select, the model's own settings from their descriptors, and the Bias-T switch with a confirmation
   dialog. Every option the receiver does not have shows an `Unsupported` badge. A **sample format the receiver fixes**
   (its capabilities list one) is shown as a fact, never as a select (`formatNote`: a remote receiver streams the
-  format of its connection); `receiverFooter` shows the network use of a remote receiver under its settings. A value the receiver does not accept
+  format of its connection); `receiverFooter` shows the network use of a remote receiver under its settings.
+  **Help and recommendations** (task 296, `receiverAdvice.ts`): every receiver field says what it is (frequency,
+  sample rate, bandwidth, format, gain, Bias-T). Given `needs` (Configuration → SDR only), the sample rate shows what
+  the receptions that use the receiver need (the largest `hardwareRequirements.minSampleRate` of their plugins,
+  `pipelines.instances` by `source.device`), the **suggested** rate (the smallest the receiver accepts at or above it,
+  marked *(suggested)* in the list, with *Use the suggested value*), a warning below the need or when no accepted rate
+  meets it, and *No reception uses this receiver yet* otherwise; the bandwidth adds `minBandwidthHz`. Nothing is
+  suggested without a declared requirement. The network format of a remote receiver gives the Mbit/s of 8-bit and
+  16-bit at the chosen rate, and the estimate the advice to choose the lowest rate and format that meet the receptions. A value the receiver does not accept
   is held as unreadable and blocks the save (`incompleteDevice`); the problems of the server are placed on the control
   by their path (`<id>.settings.gain`, `<id>.reconnect.maxIntervalMs`).
 - **`GainControls` and `AgcControl`** (exported by `SdrDeviceForm`, reused by the `GainCard` of the Spectrum Analyzer,

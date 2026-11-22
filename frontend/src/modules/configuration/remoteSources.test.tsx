@@ -7,6 +7,7 @@ import schemaSample from '../../../../tests/data/api/config-schema.json';
 import { ApiClientError } from '../../api/errors';
 import { isConfigSchema } from '../../api/guards';
 import type { ConfigDocument, ConfigField, ConfigSchema, SdrCapabilities, SdrRemoteTest } from '../../api/types';
+import { GOES_PLUGIN } from '../../test/simpleSetupFixtures';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
 import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
@@ -66,6 +67,8 @@ interface Options {
   /** `sdr.devices`: with it the schema has the device entries too (the Advanced editor of the receivers). */
   readonly devices?: Record<string, unknown>;
   readonly capabilities?: SdrCapabilities;
+  /** `pipelines.instances`: the receptions that use the receivers (task 296). */
+  readonly instances?: Record<string, unknown>;
   readonly saved?: Error;
   readonly test?: () => Promise<SdrRemoteTest>;
 }
@@ -76,7 +79,10 @@ function harness(options: Options = {}) {
   const document: ConfigDocument = {
     revision: '00ab-1',
     restartPending: [],
-    settings: { sdr: { remoteSources: options.stored ?? [], ...(withDevices ? { devices: options.devices } : {}) } },
+    settings: {
+      sdr: { remoteSources: options.stored ?? [], ...(withDevices ? { devices: options.devices } : {}) },
+      ...(options.instances === undefined ? {} : { pipelines: { instances: options.instances } }),
+    },
   };
   const save = vi.fn<ConfigurationApi['saveConfigSection']>(() =>
     options.saved !== undefined
@@ -102,8 +108,13 @@ function harness(options: Options = {}) {
         : Promise.resolve({ device: id, source: 'lastKnown' as const, observedAt: '2026-11-22T12:00:00.000Z', capabilities: options.capabilities }),
     probeSdrDevice: unused,
     testRemoteSource: test,
-    getPlugins: unused,
-    getPlugin: unused,
+    getPlugins: () =>
+      Promise.resolve({
+        contract: '1.0',
+        plugins: [{ position: 0, id: 'goes-hrit', name: 'GOES-R HRIT', protocol: 'goes-hrit', version: '0.1.0', state: 'available' as const, reasons: [] }],
+      }),
+    getPlugin: (id) =>
+      Promise.resolve({ position: 0, id, name: 'GOES-R HRIT', protocol: 'goes-hrit', version: '0.1.0', state: 'available' as const, reasons: [], metadata: GOES_PLUGIN }),
     getPipelines: unused,
     commandPipeline: unused,
   };
@@ -400,5 +411,76 @@ describe('the remote receivers (task 295: one list, one dialog each)', () => {
     await saveDialog();
     const values = h.save.mock.calls.at(-1)?.[1] as { devices: Record<string, { settings: { sampleRate: number } }> };
     expect(values.devices[ID]?.settings.sampleRate).toBe(1_200_000);
+  });
+});
+
+describe('the help and the recommendations of the receiver dialog (task 296)', () => {
+  const SPY = [{ ...STORED[0], id: 'roof', name: 'Roof', protocol: 'spyserver', port: 5555, options: { 'spyserver.format': 'cs16' } }];
+  const ID = 'spyserver:net:roof';
+  const entry = (sampleRate: number) => ({
+    connectAtStartup: false,
+    reconnect: { enabled: true, initialIntervalMs: 1000, maxIntervalMs: 30000 },
+    settings: { frequencyHz: 1_694_100_000, sampleRate, bandwidthHz: null, gain: { mode: 'overall', db: 0 }, agc: null, format: 'cu8', deviceSettings: {} },
+    biasTee: false,
+    recordAtStartup: false,
+  });
+  const CAPS: SdrCapabilities = { ...SPY_CAPS, sampleRates: { kind: 'list', values: [937_500, 1_875_000, 3_750_000] } };
+
+  async function openDialog(options: Options) {
+    const h = await open(options);
+    fireEvent.click(within(cardOf(ID)).getByRole('button', { name: 'Edit' }));
+    await settle();
+    await settle();
+    return { h, dialog: screen.getByRole('dialog', { name: 'Settings of Roof' }) };
+  }
+
+  it('says what the receptions of the receiver need, suggests the smallest rate that meets it and warns below it', async () => {
+    const { h, dialog } = await openDialog({
+      stored: SPY,
+      devices: { [ID]: entry(937_500) },
+      capabilities: CAPS,
+      instances: { 'goes-19': { plugin: 'goes-hrit', source: { device: ID } } },
+    });
+    // GOES-R HRIT declares 1.854 MS/s: the smallest accepted rate at or above it is 1.875 MS/s.
+    expect(within(dialog).getByText('Your receptions on this receiver (goes-19) need at least 1.854 MS/s.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Suggested: 1.875 MS\/s/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('option', { name: '1,875,000 S/s (suggested)' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/below the 1.854 MS\/s your receptions need/)).toBeInTheDocument();
+    // Every receiver field says what it is.
+    expect(within(dialog).getByRole('combobox', { name: 'Sample rate' })).toHaveAccessibleDescription(/how wide a slice of the spectrum/);
+    expect(within(dialog).getByText(/Start low and raise it until the signal quality stops improving/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/sends power through the antenna cable/)).toBeInTheDocument();
+    // The network format gives the use of each format at the chosen rate, and the advice.
+    expect(within(dialog).getByLabelText(/^Format sent over the network/)).toHaveAccessibleDescription(/8-bit about 15 Mbit\/s, 16-bit about 30 Mbit\/s/);
+    for (const theme of ['light', 'dark']) {
+      document.documentElement.dataset['theme'] = theme;
+      expect(await accessibilityViolations(document.body), theme).toEqual([]);
+    }
+    delete document.documentElement.dataset['theme'];
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Use the suggested value' }));
+    await settle();
+    expect(within(dialog).getByRole('combobox', { name: 'Sample rate' })).toHaveValue('1875000');
+    expect(within(dialog).queryByText(/below the 1.854 MS\/s/)).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Use the suggested value' })).toBeNull();
+    await saveDialog();
+    const values = h.save.mock.calls.at(-1)?.[1] as { devices: Record<string, { settings: { sampleRate: number } }> };
+    expect(values.devices[ID]?.settings.sampleRate).toBe(1_875_000);
+  });
+
+  it('says so when no reception uses the receiver, and invents no recommendation', async () => {
+    const { dialog } = await openDialog({ stored: SPY, devices: { [ID]: entry(937_500) }, capabilities: CAPS, instances: {} });
+    expect(within(dialog).getByText(/No reception uses this receiver yet/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Suggested:/)).toBeNull();
+    expect(within(dialog).queryByRole('option', { name: /suggested/ })).toBeNull();
+  });
+
+  it('warns when the receiver accepts no rate the receptions need', async () => {
+    const { dialog } = await openDialog({
+      stored: SPY,
+      devices: { [ID]: entry(937_500) },
+      capabilities: { ...CAPS, sampleRates: { kind: 'list', values: [937_500] } },
+      instances: { 'goes-19': { plugin: 'goes-hrit', source: { device: ID } } },
+    });
+    expect(within(dialog).getByText(/This receiver accepts no sample rate of at least 1.854 MS\/s/)).toBeInTheDocument();
   });
 });

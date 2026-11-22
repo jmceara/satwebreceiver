@@ -1986,6 +1986,30 @@
       "readOnlyTitle": "Another client controls this receiver",
       "readOnlyText": "The settings shown are the server's. This station follows them and cannot change them until control is handed over.",
       "readOnlyControls": "The controls are disabled: the values are the server's, set by the client that controls the receiver."
+    },
+    "advice": {
+      "msps": "{value} MS/s",
+      "mhz": "{value} MHz",
+      "frequency": "The frequency the receiver listens at. A reception sets the frequency of its satellite by itself; change it here only to listen somewhere else when the receiver connects.",
+      "sampleRate": "How many samples per second the receiver captures: it decides how wide a slice of the spectrum reaches the station. A higher rate uses more processor and, for a remote receiver, more network; it does not make the images better.",
+      "reading": "Reading what the receptions of this receiver need…",
+      "noReception": "No reception uses this receiver yet. Once one does, this field says the smallest sample rate its satellite needs.",
+      "noRequirement": "The receptions that use this receiver ({receptions}) declare no minimum sample rate.",
+      "need": "Your receptions on this receiver ({receptions}) need at least {value}.",
+      "suggested": "Suggested: {value}, the smallest rate this receiver accepts that meets them.",
+      "suggestedOption": "{value} (suggested)",
+      "useSuggested": "Use the suggested value",
+      "noRateMeets": "This receiver accepts no sample rate of at least {value}: it cannot serve these receptions.",
+      "below": "The chosen rate is below the {value} your receptions need: the signal will not be decoded.",
+      "unknownPlugins": "The needs of {plugins} are not known: the plugin is not available now.",
+      "bandwidth": "The width of the receiver filter. Let the driver choose unless a reception needs a given width.",
+      "bandwidthNeed": "Your receptions need at least {value}.",
+      "format": "How each sample is written: more bits keep weaker signals apart from noise but take more memory and network.",
+      "formatUse": "At the chosen sample rate: 8-bit about {small} Mbit/s, 16-bit about {large} Mbit/s.",
+      "formatChoice": "Choose the smallest your link carries comfortably: 8-bit halves the network use but can lose weak signals when the gain is not set well; 16-bit keeps more detail when the link allows.",
+      "gain": "Gain amplifies the signal before it is digitised. Start low and raise it until the signal quality stops improving: too much gain saturates the receiver and adds noise.",
+      "biasTee": "The Bias-T sends power through the antenna cable to an amplifier (LNA) at the antenna. Turn it on only when such an amplifier is connected and needs it.",
+      "network": "This is what the link must carry all the time. Choose the lowest sample rate and format that meet your receptions: a Raspberry Pi 3 (100 Mbit/s Ethernet) or a Wi-Fi link may not carry about 38 Mbit/s reliably."
     }
   },
   "constellation": {

@@ -1986,6 +1986,30 @@
       "readOnlyTitle": "Outro cliente controla este receptor",
       "readOnlyText": "As configurações mostradas são as do servidor. Esta estação as acompanha e não pode alterá-las até que o controle seja cedido.",
       "readOnlyControls": "Os controles estão desativados: os valores são os do servidor, definidos pelo cliente que controla o receptor."
+    },
+    "advice": {
+      "msps": "{value} MS/s",
+      "mhz": "{value} MHz",
+      "frequency": "A frequência que o receptor escuta. Uma recepção ajusta sozinha a frequência do seu satélite; altere aqui só para escutar outra frequência quando o receptor conectar.",
+      "sampleRate": "Quantas amostras por segundo o receptor captura: define a largura do trecho do espectro que chega à estação. Uma taxa maior usa mais processador e, num receptor remoto, mais rede; não melhora as imagens.",
+      "reading": "Lendo o que as recepções deste receptor precisam…",
+      "noReception": "Nenhuma recepção usa este receptor ainda. Quando uma usar, este campo mostra a menor taxa de amostragem que o satélite dela precisa.",
+      "noRequirement": "As recepções que usam este receptor ({receptions}) não declaram taxa de amostragem mínima.",
+      "need": "Suas recepções neste receptor ({receptions}) precisam de pelo menos {value}.",
+      "suggested": "Sugerida: {value}, a menor taxa que este receptor aceita e que as atende.",
+      "suggestedOption": "{value} (sugerida)",
+      "useSuggested": "Usar o valor sugerido",
+      "noRateMeets": "Este receptor não aceita taxa de amostragem de pelo menos {value}: ele não atende estas recepções.",
+      "below": "A taxa escolhida está abaixo dos {value} que suas recepções precisam: o sinal não será decodificado.",
+      "unknownPlugins": "As necessidades de {plugins} não são conhecidas: o plugin não está disponível agora.",
+      "bandwidth": "A largura do filtro do receptor. Deixe o driver escolher, a menos que uma recepção precise de uma largura definida.",
+      "bandwidthNeed": "Suas recepções precisam de pelo menos {value}.",
+      "format": "Como cada amostra é escrita: mais bits separam melhor sinais fracos do ruído, mas ocupam mais memória e rede.",
+      "formatUse": "Na taxa escolhida: 8 bits cerca de {small} Mbit/s, 16 bits cerca de {large} Mbit/s.",
+      "formatChoice": "Escolha o menor que sua conexão suporta com folga: 8 bits usa metade da rede, mas pode perder sinais fracos se o ganho não estiver bem ajustado; 16 bits guarda mais detalhe quando a conexão permite.",
+      "gain": "O ganho amplifica o sinal antes de digitalizá-lo. Comece baixo e aumente até a qualidade do sinal parar de melhorar: ganho demais satura o receptor e acrescenta ruído.",
+      "biasTee": "O Bias-T envia energia pelo cabo da antena para um amplificador (LNA) junto à antena. Ligue só quando esse amplificador estiver conectado e precisar dela.",
+      "network": "É o que a conexão precisa transportar o tempo todo. Escolha a menor taxa de amostragem e o menor formato que atendem suas recepções: um Raspberry Pi 3 (Ethernet de 100 Mbit/s) ou uma conexão Wi-Fi pode não transportar cerca de 38 Mbit/s com confiabilidade."
     }
   },
   "constellation": {

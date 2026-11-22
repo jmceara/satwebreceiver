@@ -81,7 +81,7 @@ function sectionOf(settings: Record<string, unknown>, name: string): Record<stri
 }
 
 /** The plugins that can run, with the metadata each declares. */
-function usePluginMetadata(api: Pick<ApiClient, 'getPlugins' | 'getPlugin'>) {
+export function usePluginMetadata(api: Pick<ApiClient, 'getPlugins' | 'getPlugin'>) {
   const load = useCallback(
     async (signal: AbortSignal): Promise<PluginMetadata[]> => {
       const list = await api.getPlugins({ signal });

@@ -118,6 +118,12 @@ function playbackFilesOf(settings: Record<string, unknown>): Record<string, unkn
 }
 const NO_DETAILS: Readonly<Record<string, string>> = {};
 
+/** `pipelines.instances` of the document: the receptions that use each receiver (task 296). */
+function pipelineInstancesOf(settings: Record<string, unknown>): unknown {
+  const pipelines = settings['pipelines'];
+  return typeof pipelines === 'object' && pipelines !== null ? (pipelines as Record<string, unknown>)['instances'] : undefined;
+}
+
 /**
  * The form of one section, generated from the metadata the server sends: a control by field kind,
  * the unit, the range, the default with a reset, and the flags that tell what a change costs. The
@@ -389,6 +395,7 @@ export function SectionForm({
             remoteMax={remoteField?.maxItems ?? null}
             services={{ api, socket }}
             saveItem={saveItem}
+            instances={pipelineInstancesOf(settings)}
           />
         );
       case 'playbackFiles': {

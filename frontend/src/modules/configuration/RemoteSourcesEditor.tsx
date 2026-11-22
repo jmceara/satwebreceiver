@@ -23,6 +23,7 @@ import {
   type RemoteRowReason,
   type RemoteSourceRow,
 } from './remoteSources';
+import { streamBitsPerSecond } from './receiverAdvice';
 
 export type RemoteSourcesApi = Pick<ApiClient, 'testRemoteSource'>;
 
@@ -56,6 +57,7 @@ export function RemoteConnectionFields({
   rows,
   problems,
   checked,
+  rate = null,
   onChange,
 }: {
   readonly index: number;
@@ -64,11 +66,21 @@ export function RemoteConnectionFields({
   readonly problems: Readonly<Record<string, string>>;
   /** Whether the shape of the row is checked (after a first Save). */
   readonly checked: boolean;
+  /** The sample rate chosen in the receiver settings: the help gives the network use of each format at it (task 296). */
+  readonly rate?: number | null | undefined;
   readonly onChange: (row: RemoteSourceRow) => void;
 }) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
   const reasonText = useRowReasonText();
   const row = rows[index] as RemoteSourceRow;
+  const mbit = (format: string) => formatNumber((streamBitsPerSecond(rate ?? 0, format) ?? 0) / 1e6, { maximumFractionDigits: 1 });
+  const formatHelp = [
+    t('configuration.remote.formatHelp'),
+    rate === null ? null : t('sdr.advice.formatUse', { small: mbit('cu8'), large: mbit('cs16') }),
+    t('sdr.advice.formatChoice'),
+  ]
+    .filter((part) => part !== null)
+    .join(' ');
   const reason = checked ? rowProblem(row, rows, index) : null;
   const server = (path: string) => problems[path];
   const set = (change: Partial<RemoteSourceRow>) => {
@@ -183,7 +195,7 @@ export function RemoteConnectionFields({
           )}
         </Field>
         {row.protocol === 'spyserver' && (
-          <Field label={t('configuration.remote.format')} help={t('configuration.remote.formatHelp')} error={server('options.spyserver.format')}>
+          <Field label={t('configuration.remote.format')} help={formatHelp} error={server('options.spyserver.format')}>
             {(control) => (
               <Select
                 {...control}

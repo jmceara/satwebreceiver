@@ -506,7 +506,7 @@ describe('the form generated from the capabilities', () => {
   it('shows a select for a list of gains, a number for continuous rates, the bandwidth list and the model settings', async () => {
     const h = await configure(RTL, OVERALL);
     expect(screen.getByRole('combobox', { name: 'Overall gain' })).toBeInTheDocument();
-    expect(screen.getByText('Accepted: 225,001 S/s–300,000 S/s; 900,001 S/s–3,200,000 S/s.')).toBeInTheDocument();
+    expect(screen.getByText(/Accepted: 225,001 S\/s–300,000 S\/s; 900,001 S\/s–3,200,000 S\/s\./)).toBeInTheDocument();
     // The rate starts at the nearest accepted value to 3 MS/s.
     expect(screen.getByRole('textbox', { name: 'Sample rate' })).toHaveValue('3000000');
     fireEvent.change(screen.getByRole('textbox', { name: 'Sample rate' }), { target: { value: '500000' } });
@@ -535,7 +535,7 @@ describe('the form generated from the capabilities', () => {
 
   it('shows Unsupported for each option the receiver does not have, and never hides or simulates it', async () => {
     await configure(MINIMAL, MINIMAL_CAPS);
-    expect(screen.getByText('This receiver does not let the station set the bandwidth.')).toBeInTheDocument();
+    expect(screen.getByText(/This receiver does not let the station set the bandwidth\./)).toBeInTheDocument();
     expect(screen.getByText('This receiver has no gain the station can set.')).toBeInTheDocument();
     expect(screen.getByText('This receiver has no automatic gain control.')).toBeInTheDocument();
     expect(screen.getByText('This receiver has no Bias-T that the station can control.')).toBeInTheDocument();

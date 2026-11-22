@@ -23,7 +23,10 @@ import {
   type RemoteSourcesApi,
 } from './RemoteSourcesEditor';
 import { emptyRow, estimateBitsPerSecond, rowProblem, rowsToJson, type RemoteSourceRow } from './remoteSources';
+import type { ApiClient } from '../../api/client';
+import { receiverNeeds } from './receiverAdvice';
 import { SdrDeviceForm } from './SdrDeviceForm';
+import { usePluginMetadata } from './SimpleReceptionSetup';
 import { problemFor, useCapabilities } from './SdrDevicesEditor';
 import { entryFromJson, entryIsComplete, entryToJson, type EntriesJson, type EntryDraft } from './sdrEntry';
 
@@ -43,9 +46,15 @@ interface ReceiversEditorProps {
   readonly devicesOption: string | null;
   readonly remoteOption: string | null;
   readonly remoteMax: number | null;
-  readonly services: SdrDeviceServices & { readonly api: SdrDeviceServices['api'] & RemoteSourcesApi };
+  readonly services: ReceiverServices;
   readonly saveItem: SaveItem;
+  /** `pipelines.instances` as stored: the receptions that use a receiver decide what it needs (task 296). */
+  readonly instances: unknown;
 }
+
+type ReceiverServices = SdrDeviceServices & {
+  readonly api: SdrDeviceServices['api'] & RemoteSourcesApi & Pick<ApiClient, 'getPlugins' | 'getPlugin'>;
+};
 
 /** What the open dialog edits: a device by identifier (with its remote source, if any), or a new remote source. */
 type Editing = { readonly kind: 'device'; readonly id: string } | { readonly kind: 'newRemote' };
@@ -56,7 +65,7 @@ type Editing = { readonly kind: 'device'; readonly id: string } | { readonly kin
  * connection of a remote one and its receiver settings), *Remove* asks first, and every change is
  * saved from its dialog. The list follows the device channel; no editor opens inside the page.
  */
-export function ReceiversEditor({ entries, remotes, showLocal, devicesOption, remoteOption, remoteMax, services, saveItem }: ReceiversEditorProps) {
+export function ReceiversEditor({ entries, remotes, showLocal, devicesOption, remoteOption, remoteMax, services, saveItem, instances }: ReceiversEditorProps) {
   const { t, formatDateTime, formatNumber } = useI18n();
   const devices = useSdrDevices(services);
   const mayTest = useCan('config.change');
@@ -229,6 +238,7 @@ export function ReceiversEditor({ entries, remotes, showLocal, devicesOption, re
           remoteOption={remoteOption}
           services={services}
           saveItem={saveItem}
+          instances={instances}
           onClose={() => {
             setEditing(null);
           }}
@@ -267,8 +277,9 @@ interface ReceiverDialogProps {
   readonly showLocal: boolean;
   readonly devicesOption: string | null;
   readonly remoteOption: string | null;
-  readonly services: SdrDeviceServices & { readonly api: SdrDeviceServices['api'] & RemoteSourcesApi };
+  readonly services: ReceiverServices;
   readonly saveItem: SaveItem;
+  readonly instances: unknown;
   readonly onClose: () => void;
 }
 
@@ -289,6 +300,7 @@ function ReceiverDialog({
   remoteOption,
   services,
   saveItem,
+  instances,
   onClose,
 }: ReceiverDialogProps) {
   const { t, formatNumber } = useI18n();
@@ -319,6 +331,17 @@ function ReceiverDialog({
   const showReceiver = showLocal && deviceId !== null && !protocolChanged;
   const canProbe = mayControl && device !== null && device.detected && device.availability.state === 'free';
   const capabilities = useCapabilities(services.api, deviceId ?? '', canProbe && showReceiver);
+  // The requirements of the plugins of the receptions that use this receiver (task 296); a failure
+  // to read them leaves the form without a recommendation, never with an invented one.
+  const plugins = usePluginMetadata(services.api);
+  const needs =
+    deviceId === null
+      ? null
+      : plugins.status === 'success'
+        ? receiverNeeds(instances, deviceId, plugins.data)
+        : plugins.status === 'error'
+          ? receiverNeeds(instances, deviceId, [])
+          : null;
 
   const save = async () => {
     setChecked(true);
@@ -367,9 +390,9 @@ function ReceiverDialog({
   const estimate =
     row === undefined ? null : (
       <section className="remote-estimate" aria-labelledby="remote-estimate-title">
-        <h4 id="remote-estimate-title" className="sdr-heading">
+        <h3 id="remote-estimate-title" className="sdr-heading">
           {t('configuration.remote.estimateTitle')} <Badge tone="attention" dot={false}>{t('configuration.remote.estimateBadge')}</Badge>
-        </h4>
+        </h3>
         <p className="sdrm-note">{row.protocol === 'spyserver' ? t('configuration.remote.estimateSpyserver') : t('configuration.remote.estimateRtltcp')}</p>
         <p role="status" className="remote-estimate-result">
           {rate === null
@@ -379,6 +402,7 @@ function ReceiverDialog({
                 mbyte: formatNumber(estimateBitsPerSecond(row.protocol, rate, 1, row.format) / 8e6, { maximumFractionDigits: 1 }),
               })}
         </p>
+        <p className="field-help">{t('sdr.advice.network')}</p>
       </section>
     );
 
@@ -397,6 +421,7 @@ function ReceiverDialog({
             rows={rows}
             problems={problems.remote}
             checked={checked}
+            rate={entry.settings?.sampleRate ?? null}
             onChange={(next) => {
               setRows(rows.map((current, at) => (at === index ? next : current)));
             }}
@@ -416,6 +441,7 @@ function ReceiverDialog({
           onRetry={capabilities.reload}
           problem={(path) => problemFor(problems.devices, deviceId, path)}
           formatNote={row === undefined ? undefined : t('configuration.receivers.formatFromConnection')}
+          needs={needs}
           receiverFooter={estimate}
         />
       )}

@@ -22,6 +22,7 @@ import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
+import { suggestedRate, type ReceiverNeeds } from './receiverAdvice';
 import {
   defaultGain,
   defaultReceiver,
@@ -63,6 +64,11 @@ interface SdrDeviceFormProps {
   readonly formatNote?: string | undefined;
   /** Shown under the receiver settings: the estimated network use of a remote receiver (task 295). */
   readonly receiverFooter?: ReactNode | undefined;
+  /**
+   * What the receptions that use this receiver need (task 296); `null` while it is read. Absent: the
+   * form shows no recommendation (outside Configuration → SDR).
+   */
+  readonly needs?: ReceiverNeeds | null | undefined;
 }
 
 const MIN_INTERVAL_MS = 100;
@@ -129,7 +135,7 @@ export function describeSet(set: SdrValueSet, show: (value: number) => string): 
 }
 
 /** The form of one device, generated from its capabilities and the entry being edited. */
-export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing, onRetry, problem, formatNote, receiverFooter }: SdrDeviceFormProps) {
+export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing, onRetry, problem, formatNote, receiverFooter, needs }: SdrDeviceFormProps) {
   const { t, formatNumber, language } = useI18n();
   const [confirmBias, setConfirmBias] = useState(false);
   const caps = capabilities.status === 'ready' ? capabilities.answer.capabilities : null;
@@ -144,6 +150,11 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
   const hz = (value: number) => t('sdr.units.hz', { value: formatNumber(value) });
   const rate = (value: number) => t('sdr.units.sps', { value: formatNumber(value) });
   const db = (value: number) => t('sdr.units.db', { value: formatNumber(value) });
+  const megaRate = (value: number) => t('sdr.advice.msps', { value: formatNumber(value / 1e6, { maximumFractionDigits: 3 }) });
+  const megaHz = (value: number) => t('sdr.advice.mhz', { value: formatNumber(value / 1e6, { maximumFractionDigits: 3 }) });
+  const suggested = caps === null || needs == null ? null : suggestedRate(caps.sampleRates, needs.minSampleRate);
+  const belowNeed =
+    receiver !== null && receiver.sampleRate !== null && needs?.minSampleRate != null && receiver.sampleRate < needs.minSampleRate;
 
   return (
     <div className="sdr-form">
@@ -245,7 +256,7 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
               <FormGrid>
                 <Field
                   label={t('sdr.form.frequency')}
-                  help={t('sdr.form.accepted', { values: describeSet(caps.frequencies, hz) })}
+                  help={`${t('sdr.advice.frequency')} ${t('sdr.form.accepted', { values: describeSet(caps.frequencies, hz) })}`}
                   error={problem('settings.frequencyHz') ?? (receiver.frequencyHz === null ? t('sdr.form.valueRequired') : undefined)}
                 >
                   {(control) => (
@@ -264,7 +275,7 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                 </Field>
                 <Field
                   label={t('sdr.form.sampleRate')}
-                  help={t('sdr.form.accepted', { values: describeSet(caps.sampleRates, rate) })}
+                  help={`${t('sdr.advice.sampleRate')} ${t('sdr.form.accepted', { values: describeSet(caps.sampleRates, rate) })}`}
                   error={problem('settings.sampleRate') ?? (receiver.sampleRate === null ? t('sdr.form.valueRequired') : undefined)}
                 >
                   {(control) => (
@@ -272,7 +283,7 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                       id={control.id}
                       set={caps.sampleRates}
                       value={receiver.sampleRate}
-                      show={rate}
+                      show={(value) => (value === suggested ? t('sdr.advice.suggestedOption', { value: rate(value) }) : rate(value))}
                       describedBy={control['aria-describedby']}
                       invalid={control['aria-invalid'] === true}
                       onChange={(value) => {
@@ -281,9 +292,27 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                     />
                   )}
                 </Field>
+                {needs !== undefined && (
+                  <RateAdvice
+                    needs={needs}
+                    suggested={suggested}
+                    current={receiver.sampleRate}
+                    below={belowNeed}
+                    show={megaRate}
+                    onUse={(value) => {
+                      changeReceiver({ sampleRate: value });
+                    }}
+                  />
+                )}
                 <Field
                   label={t('sdr.form.bandwidth')}
-                  help={caps.bandwidths === null ? t('sdr.form.bandwidthUnsupported') : t('sdr.form.accepted', { values: describeSet(caps.bandwidths, hz) })}
+                  help={[
+                    t('sdr.advice.bandwidth'),
+                    needs?.minBandwidthHz == null ? null : t('sdr.advice.bandwidthNeed', { value: megaHz(needs.minBandwidthHz) }),
+                    caps.bandwidths === null ? t('sdr.form.bandwidthUnsupported') : t('sdr.form.accepted', { values: describeSet(caps.bandwidths, hz) }),
+                  ]
+                    .filter((part) => part !== null)
+                    .join(' ')}
                   error={problem('settings.bandwidthHz')}
                 >
                   {(control) =>
@@ -307,7 +336,7 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                 </Field>
                 <Field
                   label={t('sdr.form.format')}
-                  help={caps.formats.length === 1 ? (formatNote ?? t('sdr.form.formatFixed')) : t('sdr.form.formatHelp')}
+                  help={caps.formats.length === 1 ? (formatNote ?? t('sdr.form.formatFixed')) : `${t('sdr.advice.format')} ${t('sdr.form.formatHelp')}`}
                   error={problem('settings.format') ?? (receiver.format === '' ? t('sdr.form.valueRequired') : undefined)}
                 >
                   {(control) =>
@@ -337,6 +366,7 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
                     )
                   }
                 </Field>
+                <p className="field-help field-full">{t('sdr.advice.gain')}</p>
                 <GainControls
                   gain={caps.gain}
                   value={receiver.gain}
@@ -374,6 +404,7 @@ export function SdrDeviceForm({ entry, onChange, capabilities, onProbe, probing,
 
       <fieldset className="sdr-group">
         <legend>{t('sdr.form.biasTee')}</legend>
+        <p className="field-help">{t('sdr.advice.biasTee')}</p>
         <BiasTeeControl
           caps={caps}
           capabilitiesReady={capabilities.status === 'ready'}
@@ -947,5 +978,62 @@ function BiasTeeControl({
       </ul>
       {error !== undefined && <p className="field-error">{error}</p>}
     </>
+  );
+}
+
+/**
+ * The sample rate the receptions of this receiver need, the suggested one and a warning below the
+ * need (task 296). Every number comes from the plugins' requirements and the receiver's rates.
+ */
+function RateAdvice({
+  needs,
+  suggested,
+  current,
+  below,
+  show,
+  onUse,
+}: {
+  readonly needs: ReceiverNeeds | null;
+  readonly suggested: number | null;
+  readonly current: number | null;
+  readonly below: boolean;
+  readonly show: (value: number) => string;
+  readonly onUse: (value: number) => void;
+}) {
+  const { t } = useI18n();
+  if (needs === null) return <p className="field-help field-full">{t('sdr.advice.reading')}</p>;
+  if (needs.receptions.length === 0) return <p className="field-help field-full">{t('sdr.advice.noReception')}</p>;
+  const receptions = needs.receptions.join(', ');
+  return (
+    <div className="field-full receiver-advice" role="status">
+      {needs.minSampleRate === null ? (
+        <p className="field-help">{t('sdr.advice.noRequirement', { receptions })}</p>
+      ) : (
+        <>
+          <p className="field-help">{t('sdr.advice.need', { receptions, value: show(needs.minSampleRate) })}</p>
+          {suggested === null ? (
+            <Alert tone="attention">{t('sdr.advice.noRateMeets', { value: show(needs.minSampleRate) })}</Alert>
+          ) : (
+            <p className="field-help">
+              {t('sdr.advice.suggested', { value: show(suggested) })}{' '}
+              {current !== suggested && (
+                <Button
+                  size="small"
+                  onClick={() => {
+                    onUse(suggested);
+                  }}
+                >
+                  {t('sdr.advice.useSuggested')}
+                </Button>
+              )}
+            </p>
+          )}
+          {below && <Alert tone="attention">{t('sdr.advice.below', { value: show(needs.minSampleRate) })}</Alert>}
+        </>
+      )}
+      {needs.unknownPlugins.length > 0 && (
+        <p className="field-help">{t('sdr.advice.unknownPlugins', { plugins: needs.unknownPlugins.join(', ') })}</p>
+      )}
+    </div>
   );
 }
