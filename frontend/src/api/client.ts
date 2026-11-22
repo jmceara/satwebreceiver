@@ -32,6 +32,7 @@ import {
   isPipelineDetail,
   isPipelineList,
   isSdrCapabilitiesAnswer,
+  isSdrRemoteTest,
   isSdrDeviceDetail,
   isSdrDeviceStatus,
   isAlignmentDeleted,
@@ -106,6 +107,7 @@ import type {
   AlignmentLog,
   AlignmentSignal,
   SdrCapabilitiesAnswer,
+  SdrRemoteTest,
   SdrDeviceList,
   SdrRescan,
   SdrDeviceStatus,
@@ -513,6 +515,14 @@ export interface ApiClient {
     id: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<SdrCapabilitiesAnswer>;
+  /**
+   * `POST /api/v1/sdr/remote-sources/{id}/test`: opens a configured remote source once and reports what the server
+   * greets with, or why it cannot be reached (administrator only).
+   */
+  testRemoteSource: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<SdrRemoteTest>;
   /** `GET /api/v1/sdr/devices/{id}/status`: the state and the applied settings of a device. */
   getSdrDeviceStatus: (
     id: string,
@@ -946,6 +956,11 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getSdrDevices: (requestOptions) => request('/api/v1/sdr/devices', isSdrDeviceList, requestOptions),
     rescanSdrDevices: (requestOptions) =>
       request('/api/v1/sdr/devices/rescan', isSdrRescan, { ...requestOptions, method: 'POST' }),
+    testRemoteSource: (id, requestOptions) =>
+      request(`/api/v1/sdr/remote-sources/${encodeURIComponent(id)}/test`, isSdrRemoteTest, {
+        ...requestOptions,
+        method: 'POST',
+      }),
     getSdrDeviceStatus: (id, requestOptions) =>
       request(`/api/v1/sdr/devices/${encodeURIComponent(id)}/status`, isSdrDeviceStatus, requestOptions),
     connectSdrDevice: (id, requestOptions) =>

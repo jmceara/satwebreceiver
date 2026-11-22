@@ -119,6 +119,8 @@ export const FIELD_MODES: {
     maxConnectedDevices: 'advanced',
     devices: 'advanced',
     playbackFiles: 'advanced',
+    // The remote SDR sources (task 283) are an advanced setup like the device entries.
+    remoteSources: 'advanced',
   },
   // Which satellites to receive is needed to run the station; the frequency corrections are tuning.
   satellites: { selection: 'simple', frequencyOverrides: 'advanced' },

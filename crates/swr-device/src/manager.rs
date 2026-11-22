@@ -240,6 +240,8 @@ struct SharedState {
     state: DeviceState,
     settings: Option<DeviceSettings>,
     attempts: u32,
+    /// When the next reconnection attempt is due, on the manager's clock; `None` when none waits.
+    next_due: Option<Duration>,
     snapshot: Option<Arc<StatusSnapshot>>,
     /// Support, state and choice of the Bias-T, kept up to date by the worker.
     bias_tee: BiasTeeStatus,
@@ -283,6 +285,9 @@ pub struct CachedCapabilities {
     pub capabilities: Arc<Capabilities>,
     /// When they were read.
     pub observed_at: SystemTime,
+    /// What the server of a remote source reported about its receiver when they were read (a
+    /// probe included); `None` for a device on USB.
+    pub identity: Option<RemoteIdentity>,
 }
 
 #[derive(Debug)]
@@ -488,6 +493,15 @@ impl ConnectionManager {
         Some(snapshot)
     }
 
+    /// Time left until the next reconnection attempt of a device that is waiting for one; `None`
+    /// when the device is not reconnecting or an attempt is running. Never waits for the device.
+    #[must_use]
+    pub fn next_attempt_in(&self, id: &DeviceId) -> Option<Duration> {
+        let shared = Arc::clone(&lock(&self.inner.table).get(id)?.shared);
+        let due = lock(&shared.state).next_due?;
+        Some(due.saturating_sub(self.inner.clock.now()))
+    }
+
     /// Status of the acquisition stage of a device the manager knows (owned, lost or failed):
     /// state, native format, counters, block pool and subscribers. `None` when the manager does
     /// not know the device. Never waits for the device.
@@ -680,6 +694,7 @@ impl ConnectionManager {
                     state: DeviceState::new(Lifecycle::Connecting),
                     settings: None,
                     attempts: 0,
+                    next_due: None,
                     snapshot: None,
                     bias_tee: BiasTeeStatus::unknown(bias_choice),
                 }),
@@ -1319,6 +1334,7 @@ impl Worker {
     /// failure that is not final ([`crate::retry_of`]) and the application not stopping.
     fn retries(&self, reason: &StateReason) -> bool {
         self.remote
+            && !self.probe
             && self.policy.enabled
             && retry_of_reason(reason) == Retry::Reconnect
             && !self.inner.closing.load(Ordering::Acquire)
@@ -1329,7 +1345,13 @@ impl Worker {
     fn start_reconnecting(&mut self, reason: StateReason) {
         self.backoff = Some(Backoff::start_within(self.policy, self.now(), self.limit));
         lock(&self.shared.state).attempts = 0;
+        self.sync_due();
         self.set(&DeviceState::with_reason(Lifecycle::Reconnecting, reason));
+    }
+
+    /// Publishes when the next reconnection attempt is due, for the status of the device.
+    fn sync_due(&self) {
+        lock(&self.shared.state).next_due = self.backoff.as_ref().map(Backoff::due);
     }
 
     /// The policy of a remote source as configured now: its name and policy apply at once to an
@@ -1738,6 +1760,7 @@ impl Worker {
             CachedCapabilities {
                 capabilities: Arc::clone(&current),
                 observed_at: SystemTime::now(),
+                identity: self.remote.then(|| RemoteIdentity::of(device.descriptor())),
             },
         );
         let previous = self.capabilities.replace(Arc::clone(&current));
@@ -2012,6 +2035,7 @@ impl Worker {
         match failure {
             None => {
                 self.backoff = None;
+                self.sync_due();
                 self.inner
                     .events
                     .publish(ConnectionEvent::ReconnectAttempt {
@@ -2027,6 +2051,7 @@ impl Worker {
             Some(reason) => {
                 let next = backoff.failed(now);
                 self.backoff = Some(backoff);
+                self.sync_due();
                 if attempt == 1 || attempt.is_power_of_two() {
                     sdr_log!(
                         info,
@@ -2067,6 +2092,7 @@ impl Worker {
         self.inner.devices.set_reachability(&self.id, failure.clone());
         let Some(reason) = failure else {
             self.backoff = None;
+            self.sync_due();
             self.inner
                 .events
                 .publish(ConnectionEvent::ReconnectAttempt {
@@ -2098,6 +2124,7 @@ impl Worker {
         self.refresh_policy_of(&mut backoff);
         let next = backoff.failed(now);
         self.backoff = Some(backoff);
+        self.sync_due();
         if attempt == 1 || attempt.is_power_of_two() {
             sdr_log!(
                 info,

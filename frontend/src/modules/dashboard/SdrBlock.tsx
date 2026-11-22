@@ -12,6 +12,7 @@ import { Meter } from '../../components/Meter';
 import { StatGrid, StatTile } from '../../components/StatTile';
 import { Value } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
+import { ReceivedRate, RemoteBadge, RemoteFacts } from '../sdr/remote';
 import { DeviceStateBadge, deviceTitle } from '../sdr/SdrDeviceList';
 import { useSdrDevices, type SdrDeviceServices } from '../sdr/useSdrDevices';
 import { useDeviceStatus, type DeviceStatusServices } from '../spectrum/useDeviceStatus';
@@ -116,14 +117,25 @@ function DeviceTiles({ services, device }: { readonly services: SdrBlockServices
     <>
       <StatGrid>
         <StatTile label={t('dashboard.sdrDevice')} tone="info">
-          {device.model ?? deviceTitle(device, t('sdr.card.unknownModel'))}
+          {deviceTitle(device, t('sdr.card.unknownModel'))} <RemoteBadge device={device} />
         </StatTile>
         <StatTile label={t('dashboard.sdrManufacturer')} tone="info">
-          <Value value={device.manufacturer} />
+          <Value value={device.manufacturer === '' ? null : device.manufacturer} />
         </StatTile>
         <StatTile label={t('dashboard.sdrState')} tone="info">
           <DeviceStateBadge device={device} />
+          <RemoteFacts device={device} status={status.status === 'ready' ? status.value : null} />
         </StatTile>
+        {device.remote != null && open && status.status === 'ready' && (
+          <StatTile label={t('sdr.remote.throughput')} tone="info">
+            <ReceivedRate status={status.value} />
+          </StatTile>
+        )}
+        {status.status === 'ready' && status.value.readOnly === true && (
+          <StatTile label={t('sdr.remote.readOnlyBadge')} tone="attention">
+            <span title={t('sdr.remote.readOnlyText')}>{t('sdr.remote.readOnlyTitle')}</span>
+          </StatTile>
+        )}
         {status.status === 'loading' && (
           <StatTile label={t('dashboard.sdrSettings')} tone="info">
             <LoadingIndicator />

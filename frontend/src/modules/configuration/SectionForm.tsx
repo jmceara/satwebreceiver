@@ -38,12 +38,14 @@ import { PipelineInstancesEditor, type InstanceApi } from './PipelineInstancesEd
 import type { InstanceRow } from './pipelineInstances';
 import { PlaybackFilesEditor } from './PlaybackFilesEditor';
 import { playbackMetadata, type PlaybackRow } from './playbackFiles';
+import { RemoteSourcesEditor } from './RemoteSourcesEditor';
+import { rowsFromJson as remotesFromJson, type RemoteSourceRow } from './remoteSources';
 import type { EntriesJson } from './sdrEntry';
 import { SdrDevicesEditor } from './SdrDevicesEditor';
 import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
 
 export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> &
-  Pick<ApiClient, 'getSdrDevices' | 'rescanSdrDevices' | 'getSdrCapabilities' | 'probeSdrDevice'> &
+  Pick<ApiClient, 'getSdrDevices' | 'rescanSdrDevices' | 'getSdrCapabilities' | 'probeSdrDevice' | 'testRemoteSource'> &
   InstanceApi &
   ChoiceApi;
 
@@ -90,6 +92,12 @@ const PARSE_PROBLEMS = {
   missingPipeline: 'configuration.parse.missingPipeline',
   missingSource: 'configuration.parse.missingSource',
   badParameter: 'configuration.parse.badParameter',
+  missingSourceId: 'configuration.parse.missingSourceId',
+  duplicateSourceId: 'configuration.parse.duplicateSourceId',
+  missingSourceName: 'configuration.parse.missingSourceName',
+  missingHost: 'configuration.parse.missingHost',
+  badPort: 'configuration.parse.badPort',
+  badSeconds: 'configuration.parse.badSeconds',
 } as const satisfies Record<ParseReason, TranslationKey>;
 
 /** The problems of one field: of the whole field and of its rows (lists and maps). */
@@ -307,6 +315,20 @@ export function SectionForm({
           />
         );
       }
+      case 'remoteSources':
+        return (
+          <RemoteSourcesEditor
+            rows={Array.isArray(draft) ? (draft as readonly RemoteSourceRow[]) : []}
+            onChange={(rows) => {
+              setDraft(field.key, rows);
+            }}
+            saved={remotesFromJson(valueAt(settings, field))}
+            maxItems={field.maxItems}
+            rowErrors={rowErrors}
+            problems={errors[field.key]?.details ?? NO_DETAILS}
+            api={api}
+          />
+        );
       case 'pipelineInstances':
         return (
           <PipelineInstancesEditor
@@ -466,13 +488,17 @@ export function SectionForm({
                 editor === 'map' ||
                 editor === 'sdrDevices' ||
                 editor === 'playbackFiles' ||
+                editor === 'remoteSources' ||
                 editor === 'pipelineInstances'
               }
             >
               {(controlProps) => (
                 <>
                   {control(field, controlProps.id, controlProps)}
-                  {editor !== 'sdrDevices' && editor !== 'pipelineInstances' && editor !== 'unavailable' && (
+                  {editor !== 'sdrDevices' &&
+                    editor !== 'pipelineInstances' &&
+                    editor !== 'remoteSources' &&
+                    editor !== 'unavailable' && (
                     <ResetButton
                       field={field}
                       onReset={() => {

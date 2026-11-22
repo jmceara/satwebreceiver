@@ -81,6 +81,8 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
   const rate = (value: number) => t('sdr.units.sps', { value: formatNumber(value) });
   const db = (value: number) => t('sdr.units.db', { value: formatNumber(value) });
 
+  // Another client controls a SpyServer: its values are shown and none can be changed from here (ADR-034).
+  const readOnly = status.readOnly === true;
   const locked = owner !== null;
   // While a pipeline receives, the station lets only these change (ADR-029, task 262).
   const live: readonly string[] = owner?.liveSettings ?? [];
@@ -107,6 +109,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
       <CardBody>
         <div className="sdrm-controls">
           <p className="sdrm-note">{first ? t('sdrManager.controls.firstHelp') : t('sdrManager.controls.help')}</p>
+          {readOnly && <p className="sdrm-note">{t('sdr.remote.readOnlyControls')}</p>}
           {locked && (
             <Alert tone="attention" title={live.length > 0 ? t('sdrManager.controls.ownedLiveTitle') : t('sdrManager.controls.ownedTitle')}>
               {live.length > 0
@@ -124,7 +127,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
               }
             }}
           >
-            <fieldset className="sdrm-fieldset" aria-label={t('sdrManager.controls.group')} disabled={change.pending}>
+            <fieldset className="sdrm-fieldset" aria-label={t('sdrManager.controls.group')} disabled={change.pending || readOnly}>
               <FormGrid>
                 <Field
                   label={t('sdr.form.frequency')}
@@ -245,7 +248,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                   {change.pending ? t('sdrManager.controls.applying') : first ? t('sdrManager.controls.applyFirst') : t('sdrManager.controls.apply')}
                 </Button>
                 <Button
-                  disabled={change.pending}
+                  disabled={change.pending || readOnly}
                   onClick={() => {
                     setDraft(draftOf(applied, capabilities));
                   }}
@@ -285,7 +288,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
                   label={t('sdr.form.biasSwitch')}
                   help={t('sdrManager.bias.help')}
                   checked={status.biasTee?.enabled === true}
-                  disabled={ownerHolds('biasTee') || bias.pending || frozen(runtime.biasTee)}
+                  disabled={readOnly || ownerHolds('biasTee') || bias.pending || frozen(runtime.biasTee)}
                   onChange={(event) => {
                     if (event.target.checked) {
                       setConfirmBias(true);

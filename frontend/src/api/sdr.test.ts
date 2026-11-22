@@ -9,7 +9,9 @@ import { createApiClient } from './client';
 import {
   isSdrCapabilitiesAnswer,
   isSdrDeviceList,
+  isSdrDeviceStatus,
   isSdrDevicesChanged,
+  isSdrRemoteTest,
   isSdrRescan,
 } from './guards';
 import { SDR_DEVICES_CHANNEL } from './types';
@@ -113,5 +115,48 @@ describe('the client', () => {
     expect(probed.source).toBe('probed');
     expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/v1/sdr/devices/airspy%3Asn%3AA/probe');
     expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('POST');
+  });
+});
+
+describe('remote sources (task 283)', () => {
+  const remote = {
+    sourceId: 'shed',
+    name: 'Shed receiver',
+    protocol: 'rtltcp',
+    host: 'pi.lan',
+    port: 1234,
+    driverState: 'Available',
+    driverReason: null,
+    unreachable: null,
+    server: { manufacturer: 'rtl_tcp', model: 'R820T (29 gains)', serial: null },
+    attempt: 0,
+    nextAttemptInMs: null,
+  };
+
+  it('accepts a list entry with or without the remote part, and refuses a malformed one', () => {
+    const entry = structuredClone(devices.devices[0]);
+    expect(isSdrDeviceList({ ...devices, devices: [{ ...entry, remote }] })).toBe(true);
+    expect(isSdrDeviceList({ ...devices, devices: [{ ...entry, remote: null }] })).toBe(true);
+    expect(isSdrDeviceList({ ...devices, devices: [{ ...entry, remote: { ...remote, port: 'x' } }] })).toBe(false);
+    expect(isSdrDeviceList({ ...devices, devices: [{ ...entry, remote: { ...remote, driverState: 'Working' } }] })).toBe(false);
+  });
+
+  it('accepts the remote part of a status and the answer of the test', () => {
+    const base = { device: 'a', state: { lifecycle: 'streaming', standardState: 'Running', reason: null }, settings: null };
+    expect(isSdrDeviceStatus({ ...base, readOnly: true, remote: { nextAttemptInMs: null, receivedBytesPerSecond: 1.5 } })).toBe(true);
+    expect(isSdrDeviceStatus({ ...base, readOnly: 'yes' })).toBe(false);
+    expect(isSdrDeviceStatus({ ...base, remote: { nextAttemptInMs: 'soon', receivedBytesPerSecond: null } })).toBe(false);
+    const test = { sourceId: 'shed', protocol: 'rtltcp', host: 'pi.lan', port: 1234, ok: false, elapsedMs: 3, server: null, reason: { code: 'sdr.connection_refused', message: 'refused' } };
+    expect(isSdrRemoteTest(test)).toBe(true);
+    expect(isSdrRemoteTest({ ...test, ok: 'no' })).toBe(false);
+  });
+
+  it('tests a source with a POST on its identifier', async () => {
+    const answer = { sourceId: 'a b', protocol: 'rtltcp', host: 'pi.lan', port: 1234, ok: true, elapsedMs: 5, server: null, reason: null };
+    const { client, fetchMock } = clientAnswering(answer);
+    const result = await client.testRemoteSource('a b');
+    expect(result.ok).toBe(true);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/v1/sdr/remote-sources/a%20b/test');
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe('POST');
   });
 });

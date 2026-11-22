@@ -243,6 +243,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `POST` | `/api/v1/sdr/devices/rescan` | `sdr.control` | — | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
 | `GET` | `/api/v1/sdr/devices/{id}/capabilities` | `sdr.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
 | `POST` | `/api/v1/sdr/devices/{id}/probe` | `sdr.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
+| `POST` | `/api/v1/sdr/remote-sources/{id}/test` | `config.change` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
 | `GET` | `/api/v1/sdr/devices/{id}` | `sdr.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
 | `GET` | `/api/v1/sdr/devices/{id}/status` | `sdr.view` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |
 | `POST` | `/api/v1/sdr/devices/{id}/connect` | `sdr.control` | `id` | [SDR devices, spectrum and recordings](#sdr-devices-spectrum-and-recordings) |

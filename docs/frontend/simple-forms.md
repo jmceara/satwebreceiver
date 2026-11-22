@@ -71,7 +71,7 @@ The Simple mode opens the Configuration page on its first section, General.
 | Interface | `language` | — |
 | Security (task 269) | `sessionIdleMinutes`, `sessionLifetimeDays` | — |
 | Reception | the simple setup of task 234 (a section of its own, not a schema section) | — |
-| SDR (task 269) | — (the simple *Reception* setup replaces the device editor) | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
+| SDR (task 269) | — (the simple *Reception* setup replaces the device editor) | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles`, `remoteSources` (task 283) |
 | Satellites (task 269) | `selection` | `frequencyOverrides` |
 | Antenna (task 269) | `station` | `antenna`, `pointing`, `orbitalData` |
 | Pipelines (task 269) | — (the simple *Reception* setup declares the receptions) | `instances` |

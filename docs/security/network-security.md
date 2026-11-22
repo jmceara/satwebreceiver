@@ -131,7 +131,7 @@ nginx, Caddy or similar), on the same host or on another. This is a first-class 
 
 ## Outbound requests (task 110)
 
-Until task 110 the application made no outbound connection. It now has **one** kind: the refresh of the orbital elements ([ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). A second kind is decided and planned: TCP connections to the remote SDR sources the operator configured ([ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md) decision 7, tasks 279–284).
+Until task 110 the application made no outbound connection. It now has **one** kind: the refresh of the orbital elements ([ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). A second kind is decided and planned: TCP connections to the remote SDR sources the operator configured ([ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md) decision 7, tasks 279–284). Since task 283 the only way the interface makes the server open such a connection on request is the *Test connection* action of a **saved** source (`config.change`, rate class `Heavy`): it never carries an address, uses the source's own timeouts, holds one connection place while it lasts and echoes no byte the server sent.
 
 - **Off by default.** `antenna.orbitalData.enabled` is `false`; while it is, no request is made and the resource says `403 orbital.fetch_disabled`. Uploading a file needs no network.
 - **Only configured addresses.** The URL of every request is built by the API from a source in `antenna.orbitalData.sources` (an `http` or `https` URL with no credentials, at most 512 bytes) and the NORAD numbers of the satellites the

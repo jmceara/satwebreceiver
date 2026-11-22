@@ -148,6 +148,7 @@ function harness(options: Options = {}) {
       }),
     probeSdrDevice: (id) =>
       Promise.resolve({ device: id, source: 'probed', observedAt: SINCE, capabilities: capabilities[id] ?? null }),
+    testRemoteSource: () => Promise.reject(new Error('the remote sources are not tested by this test')),
     getPlugins: () =>
       Promise.resolve({
         contract: '1.0',

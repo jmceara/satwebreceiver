@@ -61,6 +61,7 @@ function harness(options: Options = {}) {
     rescanSdrDevices: unused,
     getSdrCapabilities: unused,
     probeSdrDevice: unused,
+    testRemoteSource: () => Promise.reject(new Error('the remote sources are not tested by this test')),
     getPlugins: () => Promise.reject(new Error('the plugins are not read by this test')),
     getPlugin: () => Promise.reject(new Error('the plugins are not read by this test')),
     getPipelines: () => Promise.reject(new Error('the pipelines are not read by this test')),

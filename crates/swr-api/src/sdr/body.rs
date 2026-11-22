@@ -102,6 +102,9 @@ pub(crate) struct DeviceBody {
     /// Where the capabilities of the device come from: `live` (the device is open), `lastKnown`
     /// (read earlier, since the application started) or `unknown` (never read).
     capabilities: &'static str,
+    /// Where a remote source is, its state and why it is not reachable (task 283); `null` for
+    /// every device that is not a remote source.
+    remote: Option<super::remote::RemoteBody>,
 }
 
 /// The state of one driver.
@@ -205,6 +208,7 @@ fn detected(sources: &ListSources<'_>, entry: &DeviceEntry) -> DeviceBody {
             }),
         },
         capabilities: capabilities_source(sources, id, open),
+        remote: super::remote::remote_body(sources, entry),
     }
 }
 
@@ -232,6 +236,7 @@ fn disconnected(sources: &ListSources<'_>, key: &str, id: &DeviceId) -> Option<D
             owner: None,
         },
         capabilities: capabilities_source(sources, id, false),
+        remote: None,
     })
 }
 

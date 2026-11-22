@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import { api, socket } from '../../api';
 import { useCan } from '../../app/permissions';
+import { isApiClientError } from '../../api/errors';
 import { presentApiError } from '../../api/present';
 import type { SdrDevice } from '../../api/types';
 import { Alert } from '../../components/Alert';
@@ -36,11 +37,16 @@ function DeviceActions({ services, device, selected, onSelect, onChanged }: Devi
   const connect = useCommand(() => services.api.connectSdrDevice(device.id));
   const disconnect = useCommand(() => services.api.disconnectSdrDevice(device.id));
   const open = isOpen(device);
+  // A remote source that is reconnecting is owned: Disconnect cancels the reconnection.
+  const held = open || device.availability.lifecycle === 'reconnecting' || device.availability.lifecycle === 'connecting';
   const owner = device.availability.owner;
   const busy = connect.pending || disconnect.pending;
   const canControl = useCan('sdr.control');
-  const failure = connect.error ?? disconnect.error;
-  const name = device.model ?? device.driver;
+  // A Connect to a remote source that does not answer is not a refusal: the source is now reconnecting and its card
+  // says why and when the next attempt is.
+  const asked = connect.error ?? disconnect.error;
+  const failure = isApiClientError(asked) && asked.code === 'device.reconnecting' ? null : asked;
+  const name = device.remote?.name ?? device.model ?? device.driver;
   return (
     <>
       <Button
@@ -51,20 +57,20 @@ function DeviceActions({ services, device, selected, onSelect, onChanged }: Devi
       >
         {t('sdrManager.actions.details')}
       </Button>
-      {canControl && device.detected && !open && (
+      {canControl && device.detected && !held && (
         <Button
           disabled={busy || owner !== null}
           aria-label={t('sdrManager.actions.connectOf', { name })}
           onClick={() => {
-            void connect.run().then((answer) => {
-              if (answer !== null) onChanged();
+            void connect.run().then(() => {
+              onChanged();
             });
           }}
         >
           {connect.pending ? t('sdrManager.actions.connecting') : t('sdrManager.actions.connect')}
         </Button>
       )}
-      {canControl && open && (
+      {canControl && held && (
         <Button
           disabled={busy || owner !== null}
           aria-label={t('sdrManager.actions.disconnectOf', { name })}

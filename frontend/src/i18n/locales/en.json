@@ -1004,7 +1004,13 @@
       "missingPlugin": "Choose the plugin of this reception.",
       "missingPipeline": "Choose the pipeline of this reception.",
       "missingSource": "Choose what feeds this reception.",
-      "badParameter": "Correct the marked parameters."
+      "badParameter": "Correct the marked parameters.",
+      "missingSourceId": "Give the source an identifier: lowercase letters, digits and hyphens, up to 32 characters.",
+      "duplicateSourceId": "Another source already uses this identifier.",
+      "missingSourceName": "Give this source a name.",
+      "missingHost": "Enter the host name or the IP address of the server.",
+      "badPort": "The port is a whole number from 1 to 65535.",
+      "badSeconds": "Times are numbers of seconds, for example 5 or 0.5."
     },
     "structured": {
       "add": "Add an entry",
@@ -1118,7 +1124,8 @@
       "parameters": "Parameters",
       "noParameters": "This pipeline has no parameter to set.",
       "parametersUnknownTitle": "Parameters of stage {stage} are not known",
-      "parametersUnknown": "The application has no description of what this stage accepts, so its parameters cannot be edited here. Its defaults apply."
+      "parametersUnknown": "The application has no description of what this stage accepts, so its parameters cannot be edited here. Its defaults apply.",
+      "remoteOption": "{name} · remote {protocol} {address} · {state}"
     },
     "simple": {
       "intro": "Choose the receiver, the satellite and the folder for the products. The station fills in the rest and shows it to you before you confirm.",
@@ -1219,6 +1226,71 @@
       "help": "Satellite images are always stored. The kinds not checked are dropped as they arrive, before they are decoded. Applies when a reception starts.",
       "imagesOnly": "Keep only images is on: only the satellite images are stored. Turn it off to choose the other kinds.",
       "images": "Satellite images (always stored)"
+    },
+    "remote": {
+      "intro": "Receivers served over the network by rtl_tcp or SpyServer. Each one appears in the SDR Manager as a device and reconnects by itself when the server comes back. Test a source after saving it.",
+      "noSecurityTitle": "No password and no encryption",
+      "noSecurity": "These protocols have neither. Outside your local network, reach the server through a VPN or an SSH tunnel, and limit who can connect to it with a firewall rule on the server.",
+      "empty": "No remote source is configured.",
+      "caption": "Configured remote SDR sources",
+      "name": "Name",
+      "nameHelp": "How the source is called in the interface, up to 64 characters.",
+      "id": "Identifier",
+      "idHelp": "Lowercase letters, digits and hyphens, up to 32 characters. It names the receiver (for example rtltcp:net:<identifier>) and cannot be changed once saved.",
+      "idFixed": "The identifier of a saved source cannot be changed. Remove the source and add it again to use another.",
+      "protocol": "Protocol",
+      "protocolHelp": "rtl_tcp serves one client the whole band as 8-bit samples. SpyServer serves several clients, one of which controls the receiver.",
+      "host": "Host",
+      "hostHelp": "A host name or an IP address, without a scheme, path, user or port.",
+      "port": "Port",
+      "portHelp": "From 1 to 65535. The default is 1234 for rtl_tcp and 5555 for SpyServer.",
+      "connectTimeout": "Connection time limit",
+      "connectTimeoutHelp": "In seconds, from 1 to 30: how long to wait for the server to answer and greet.",
+      "inactivityTimeout": "Silence time limit",
+      "inactivityTimeoutHelp": "In seconds, from 1 to 60: a connected server that sends nothing for this long is treated as lost.",
+      "reconnect": "Reconnect by itself",
+      "reconnectHelp": "When the server cannot be reached, keep trying without anyone pressing a button. Turn it off to try once.",
+      "initialInterval": "First wait between attempts",
+      "maxInterval": "Longest wait between attempts",
+      "intervalHelp": "In seconds, from 0.5 to 3600. The wait doubles after each failed attempt.",
+      "maxIntervalHelp": "In seconds, from 0.5 to 3600, at least the first wait.",
+      "biasTeeFork": "The server is the RTL-SDR Blog fork (Bias-T)",
+      "biasTeeForkHelp": "Turn it on only if the server is the RTL-SDR Blog build of rtl_tcp, which can power the Bias-T. The standard rtl_tcp cannot.",
+      "format": "Sample format",
+      "formatHelp": "What the server sends. 8-bit uses half the bandwidth of 16-bit.",
+      "formats": {
+        "cs16": "16-bit (4 bytes per sample)",
+        "cu8": "8-bit (2 bytes per sample)"
+      },
+      "estimateTitle": "Estimated bandwidth",
+      "estimateBadge": "Estimate",
+      "estimateRtltcp": "rtl_tcp sends the whole band as 8-bit samples: the sample rate times 2 bytes. This is an estimate, not a measurement; the measured rate is shown once the source is connected.",
+      "estimateSpyserver": "SpyServer sends the band after its decimation: the rate divided by the decimation, times the bytes of the format. This is an estimate, not a measurement; the measured rate is shown once the source is connected.",
+      "estimateRate": "Sample rate of the receiver",
+      "estimateDecimation": "Decimation",
+      "noDecimation": "none",
+      "estimateResult": "About {mbit} Mbit/s ({mbyte} MB/s)",
+      "newTitle": "New remote source",
+      "formTitle": "Remote source {name}",
+      "done": "Done",
+      "address": "Address",
+      "actions": "Actions",
+      "editSource": "Edit the source {name}",
+      "testSource": "Test the connection to {name}",
+      "removeSource": "Remove the source {name}",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "testSaveFirst": "Save the changes of this source first: the test opens the saved source.",
+      "testRefused": "The test was not made",
+      "testOk": "The server answered in {ms} ms",
+      "testNoReceiver": "It did not say which receiver it serves.",
+      "testReceiver": "Receiver: {receiver} (serial: {serial}).",
+      "testFailed": "The server could not be reached",
+      "add": "Add a remote source",
+      "full": "At most {maximum} sources.",
+      "appliesWhenSaved": "A saved source is listed at once, without restarting the station. A source that is connected cannot change its host, port, protocol or options: disconnect it first. Its name and reconnection policy change at once.",
+      "removeTitle": "Remove this source?",
+      "removeText": "The source {name} is no longer configured. It disappears from the SDR Manager when you save, unless it is connected. Receptions that use it can no longer start."
     }
   },
   "configLabel": {
@@ -1331,7 +1403,7 @@
       "maxConnectedDevices": "How many receivers may be connected at the same time.",
       "devices": "One entry per receiver: detected devices appear above, and Configure adds the receiver you choose. Each entry holds the startup and reconnection options, the receiver settings and the Bias-T choice.",
       "playbackFiles": "Third-party raw IQ files, by name: path (inside the data directory's recordings or playback folder), format (cu8, cs16 or cf32), sample rate and center frequency in hertz. Read at startup.",
-      "remoteSources": "Receivers served over the network (rtl_tcp, SpyServer), at most 16: identifier, name, protocol, host, port, timeouts, reconnection policy and protocol options. Edited in the configuration file until the remote sources editor is available."
+      "remoteSources": "Receivers served over the network (rtl_tcp, SpyServer), at most 16: identifier, name, protocol, host, port, timeouts, reconnection policy and protocol options. Add, edit, test and remove them in the editor below."
     },
     "network": {
       "listenAddress": "The address the web interface listens on. A local address keeps it private to this computer.",
@@ -1755,7 +1827,21 @@
       "device_not_responding": "The device did not respond in time.",
       "device_stream_failed": "The stream of the device failed.",
       "device_ambiguous_identity": "Several devices could be the one that was lost.",
-      "device_reconnecting": "Waiting for the device to come back."
+      "device_reconnecting": "Waiting for the device to come back.",
+      "sdr_name_unresolved": "The host name cannot be resolved.",
+      "sdr_host_unreachable": "The host cannot be reached.",
+      "sdr_connection_refused": "The server refused the connection: nothing listens on that port.",
+      "sdr_connection_timeout": "The server did not answer in time.",
+      "sdr_stream_silent": "The server stopped sending data.",
+      "sdr_protocol_error": "The server does not speak this protocol: check the protocol and the port.",
+      "sdr_protocol_version": "The server uses a protocol version this station does not support.",
+      "sdr_read_only": "Another client controls the receiver, so its settings cannot be changed from here.",
+      "sdr_driver_not_compiled": "This build does not include the driver of this protocol.",
+      "device_identity_changed": "The server now serves another receiver.",
+      "device_identity_incompatible": "The server now serves another receiver that does not suit the stored settings.",
+      "device_remote_source_in_use": "The source is connected: disconnect it first.",
+      "device_already_connected": "The source is connected, so it cannot be tested.",
+      "device_limit_reached": "The limit of connected devices is reached, so there is no place to test."
     },
     "configured": {
       "title": "Configured devices",
@@ -1768,7 +1854,8 @@
     "units": {
       "hz": "{value} Hz",
       "sps": "{value} S/s",
-      "db": "{value} dB"
+      "db": "{value} dB",
+      "mbps": "{value} Mbit/s"
     },
     "form": {
       "title": "Settings of {name}",
@@ -1850,6 +1937,41 @@
       "biasConfirmCheck": "Confirm that an LNA or other equipment that needs it is connected, and read its limits first. The Bias-T is applied each time the device connects, until you switch it off here.",
       "biasConfirmYes": "Switch it on",
       "capabilitiesRevision": "Capabilities revision {revision}."
+    },
+    "remote": {
+      "badge": "Remote · {protocol}",
+      "busy": "The server is busy with another client, or did not greet in time.",
+      "disconnected": "The connection to the server was lost.",
+      "address": "Address",
+      "cannotOpen": "This build cannot open {protocol} sources.",
+      "state": {
+        "connecting": "Connecting to the server.",
+        "connected": "Connected.",
+        "reconnecting": "Reconnecting: attempt {attempt}, next try in {seconds} s.",
+        "reconnectingNow": "Reconnecting: attempt {attempt}, trying now.",
+        "waiting": "Waiting: the last attempt did not reach the server.",
+        "failed": "Not connected: it will not retry by itself.",
+        "idle": "Not connected."
+      },
+      "stateShort": {
+        "cannotOpen": "cannot be opened",
+        "connecting": "connecting",
+        "connected": "connected",
+        "reconnecting": "reconnecting",
+        "waiting": "waiting",
+        "failed": "failed",
+        "idle": "not connected"
+      },
+      "lastFailure": "Last failure: {reason}",
+      "receiver": "Receiver behind the address: {receiver}",
+      "throughput": "Data received",
+      "identityChangedTitle": "The receiver behind this address changed",
+      "identityChanged": "The server now serves {receiver}. The stored settings fit it and were applied. Disconnect and connect again to clear this warning.",
+      "anotherReceiver": "another receiver",
+      "readOnlyBadge": "Read only",
+      "readOnlyTitle": "Another client controls this receiver",
+      "readOnlyText": "The settings shown are the server's. This station follows them and cannot change them until control is handed over.",
+      "readOnlyControls": "The controls are disabled: the values are the server's, set by the client that controls the receiver."
     }
   },
   "constellation": {

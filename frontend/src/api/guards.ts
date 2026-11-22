@@ -115,6 +115,7 @@ import type {
   SdrBiasTee,
   SdrCapabilities,
   SdrCapabilitiesAnswer,
+  SdrRemoteTest,
   SdrDevice,
   SdrDeviceList,
   SdrDeviceSetting,
@@ -1510,6 +1511,29 @@ function isLiveSettings(value: unknown): boolean {
   return value === undefined || (Array.isArray(value) && value.every((item) => isText(item) && LIVE_SETTINGS.includes(item)));
 }
 
+function isSdrRemoteServer(value: unknown): boolean {
+  return isObject(value) && isText(value['manufacturer']) && isText(value['model']) && isTextOrNull(value['serial']);
+}
+
+/** `remote` of a list entry: absent (an older server), `null`, or the description of a remote source. */
+function isRemoteSource(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  return (
+    isObject(value) &&
+    isText(value['sourceId']) &&
+    isText(value['name']) &&
+    isText(value['protocol']) &&
+    isText(value['host']) &&
+    isCount(value['port']) &&
+    isStandardState(value['driverState']) &&
+    (value['driverReason'] === null || isSdrReason(value['driverReason'])) &&
+    (value['unreachable'] === null || isSdrReason(value['unreachable'])) &&
+    (value['server'] === null || isSdrRemoteServer(value['server'])) &&
+    isCount(value['attempt']) &&
+    (value['nextAttemptInMs'] === null || isCount(value['nextAttemptInMs']))
+  );
+}
+
 function isSdrDevice(value: unknown): value is SdrDevice {
   return (
     isObject(value) &&
@@ -1525,7 +1549,8 @@ function isSdrDevice(value: unknown): value is SdrDevice {
     typeof value['configured'] === 'boolean' &&
     isSdrAvailability(value['availability']) &&
     isText(value['capabilities']) &&
-    CAPABILITY_STATES.includes(value['capabilities'])
+    CAPABILITY_STATES.includes(value['capabilities']) &&
+    isRemoteSource(value['remote'])
   );
 }
 
@@ -1696,7 +1721,30 @@ export function isSdrDeviceStatus(value: unknown): value is SdrDeviceStatus {
       isCount(settings['frequencyHz']) &&
       isCount(settings['sampleRateSps']) &&
       (settings['bandwidthHz'] === null || isCount(settings['bandwidthHz'])));
-  return isTextOrNull(state['lifecycle']) && isTextOrNull(state['standardState']) && settingsOk;
+  const remote = value['remote'];
+  const remoteOk =
+    remote === undefined ||
+    remote === null ||
+    (isObject(remote) &&
+      (remote['nextAttemptInMs'] === null || isCount(remote['nextAttemptInMs'])) &&
+      (remote['receivedBytesPerSecond'] === null || typeof remote['receivedBytesPerSecond'] === 'number'));
+  const readOnlyOk = value['readOnly'] === undefined || typeof value['readOnly'] === 'boolean';
+  return isTextOrNull(state['lifecycle']) && isTextOrNull(state['standardState']) && settingsOk && remoteOk && readOnlyOk;
+}
+
+/** Whether a parsed body is the answer of the connection test of a remote source. */
+export function isSdrRemoteTest(value: unknown): value is SdrRemoteTest {
+  return (
+    isObject(value) &&
+    isText(value['sourceId']) &&
+    isText(value['protocol']) &&
+    isText(value['host']) &&
+    isCount(value['port']) &&
+    typeof value['ok'] === 'boolean' &&
+    isCount(value['elapsedMs']) &&
+    (value['server'] === null || isSdrRemoteServer(value['server'])) &&
+    (value['reason'] === null || isSdrReason(value['reason']))
+  );
 }
 
 /** Whether a parsed body is the detail a command on an SDR device answers with: the device and its status. */

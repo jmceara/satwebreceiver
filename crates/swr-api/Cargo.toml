@@ -41,7 +41,7 @@ sha2.workspace = true
 # The test-only plugin of the conformance kit (task 164); never in the binary.
 swr-plugin = { workspace = true, features = ["test-support"] }
 # The simulated driver of the SDR resources' integration tests (task 204).
-swr-sdr-hal = { workspace = true, features = ["driver-simulated"] }
+swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-rtltcp", "test-support"] }
 # Frames injected without a device, for the tests of the spectrum channel (task 048).
 swr-dsp = { workspace = true, features = ["test-support"] }
 futures-util.workspace = true

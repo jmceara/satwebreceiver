@@ -183,6 +183,7 @@ interface Options {
   readonly saved?: Error;
   readonly plugins?: () => Promise<{ contract: string; plugins: PluginSummary[] }>;
   readonly newReception?: boolean;
+  readonly devices?: SdrDeviceList;
 }
 
 function harness(options: Options = {}) {
@@ -214,10 +215,11 @@ function harness(options: Options = {}) {
     requestRestart: () => Promise.resolve({ restarting: true }),
     getPlatform: unused,
     getSatellites: () => Promise.resolve(SATELLITES),
-    getSdrDevices: () => Promise.resolve(DEVICES),
+    getSdrDevices: () => Promise.resolve(options.devices ?? DEVICES),
     rescanSdrDevices: unused,
     getSdrCapabilities: unused,
     probeSdrDevice: unused,
+    testRemoteSource: () => Promise.reject(new Error('the remote sources are not tested by this test')),
     getPlugins: options.plugins ?? (() => Promise.resolve({ contract: '1.0', plugins: PLUGINS })),
     getPlugin,
     getPipelines: () => Promise.resolve({ instances: options.instances ?? [] }),
@@ -374,6 +376,36 @@ describe('the pipeline instances editor', () => {
     await open();
     expect(screen.getByText('No reception is declared.')).toBeInTheDocument();
     expect(document.querySelector('textarea')).toBeNull();
+  });
+
+  it('offers a remote source with its protocol, its address and its state, whether or not it has an entry of its own', async () => {
+    const remote = {
+      ...device('rtltcp:net:shed', '', false, 'owned'),
+      driver: 'rtltcp',
+      availability: { state: 'owned', lifecycle: 'reconnecting', standardState: 'Warning', reason: null, owner: null },
+      remote: {
+        sourceId: 'shed',
+        name: 'Shed receiver',
+        protocol: 'rtltcp',
+        host: 'pi.lan',
+        port: 1234,
+        driverState: 'Available',
+        driverReason: null,
+        unreachable: null,
+        server: null,
+        attempt: 1,
+        nextAttemptInMs: 2000,
+      },
+    };
+    const devices = { ...DEVICES, devices: [...DEVICES.devices, remote] } as unknown as SdrDeviceList;
+    await open({ devices });
+    await press('Add a reception');
+    await choose('Plugin', 'goes-hrit');
+    await choose('Pipeline', 'goes-hrit-reception');
+    const sources = within(screen.getByLabelText(/^Source/)).getAllByRole('option').map((o) => o.textContent);
+    expect(sources).toContain('Shed receiver · remote rtl_tcp pi.lan:1234 · reconnecting');
+    await choose('Source', 'device:rtltcp:net:shed');
+    expect(screen.getByLabelText(/^Source/)).toHaveValue('device:rtltcp:net:shed');
   });
 
   it('creates a GOES HRIT reception from lists, without typing JSON, and saves the expected shape', async () => {

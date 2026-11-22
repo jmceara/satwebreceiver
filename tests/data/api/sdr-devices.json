@@ -16,6 +16,7 @@
       "id": "simulated:sn:SIM-sample-owned",
       "manufacturer": "SatWebReceiver (simulated)",
       "model": "Simulated SDR, minimal profile",
+      "remote": null,
       "serial": "************wned",
       "simulated": true,
       "stableIdentifier": true
@@ -36,6 +37,7 @@
       "id": "simulated:sn:SIM-sample-probed",
       "manufacturer": "SatWebReceiver (simulated)",
       "model": "Simulated SDR, full profile",
+      "remote": null,
       "serial": "*************obed",
       "simulated": true,
       "stableIdentifier": true
@@ -56,6 +58,7 @@
       "id": "airspy:sn:A74068C82F6B6D5F",
       "manufacturer": null,
       "model": null,
+      "remote": null,
       "serial": "************6D5F",
       "simulated": false,
       "stableIdentifier": null

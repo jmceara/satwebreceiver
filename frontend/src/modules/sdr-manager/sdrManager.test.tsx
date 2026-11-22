@@ -468,3 +468,163 @@ describe('SDR Manager: permissions', () => {
     expect(await screen.findByRole('button', { name: 'Connect Simulated receiver' })).toBeInTheDocument();
   });
 });
+
+// ---- remote sources (task 283) --------------------------------------------------------------------
+
+const REMOTE_ID = 'rtltcp:net:shed';
+
+/** A remote source as the list describes it. */
+function remote(extra: Partial<NonNullable<SdrDevice['remote']>> = {}, device_: Partial<SdrDevice> = {}): SdrDevice {
+  return device({
+    id: REMOTE_ID,
+    driver: 'rtltcp',
+    manufacturer: '',
+    model: '',
+    serial: null,
+    simulated: false,
+    configured: false,
+    availability: { state: 'free', lifecycle: 'detected', standardState: 'Available', reason: null, owner: null },
+    capabilities: 'unknown',
+    remote: {
+      sourceId: 'shed',
+      name: 'Shed receiver',
+      protocol: 'rtltcp',
+      host: 'pi.lan',
+      port: 1234,
+      driverState: 'Available',
+      driverReason: null,
+      unreachable: null,
+      server: null,
+      attempt: 0,
+      nextAttemptInMs: null,
+      ...extra,
+    },
+    ...device_,
+  });
+}
+
+const reconnecting = (extra: Partial<NonNullable<SdrDevice['remote']>> = {}) =>
+  remote(
+    { attempt: 3, nextAttemptInMs: 8000, unreachable: { code: 'sdr.connection_refused', message: 'refused' }, ...extra },
+    {
+      availability: {
+        state: 'owned',
+        lifecycle: 'reconnecting',
+        standardState: 'Warning',
+        reason: { code: 'sdr.connection_refused', message: 'refused' },
+        owner: null,
+      },
+    },
+  );
+
+describe('SDR Manager: remote sources', () => {
+  it('shows where a remote source is, under the name its administrator gave it', async () => {
+    renderPage(harness({ list: listOf(remote()) }));
+    expect(await screen.findByText('Shed receiver')).toBeInTheDocument();
+    expect(screen.getByText('Remote · rtl_tcp')).toBeInTheDocument();
+    expect(screen.getByText('pi.lan:1234')).toBeInTheDocument();
+    expect(screen.getByText('Not connected.')).toBeInTheDocument();
+    // A remote source has no serial of its own to show.
+    expect(screen.queryByText(/^Serial:/)).toBeNull();
+    expect(await accessibilityViolations(document.body)).toEqual([]);
+  });
+
+  it('puts an IPv6 address in brackets', async () => {
+    renderPage(harness({ list: listOf(remote({ host: '2001:db8::7' })) }));
+    expect(await screen.findByText('[2001:db8::7]:1234')).toBeInTheDocument();
+  });
+
+  it('says a source is reconnecting with the attempt, the failure in plain words and a countdown, and offers Disconnect', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderPage(harness({ list: listOf(reconnecting()) }));
+      expect(await screen.findByText('Reconnecting: attempt 3, next try in 8 s.')).toBeInTheDocument();
+      expect(screen.getByText('Last failure: The server refused the connection: nothing listens on that port.')).toBeInTheDocument();
+      // Nothing to connect: the source is owned, and Disconnect cancels the reconnection.
+      expect(screen.queryByRole('button', { name: 'Connect Shed receiver' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Disconnect Shed receiver' })).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(screen.getByText('Reconnecting: attempt 3, next try in 3 s.')).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(screen.getByText('Reconnecting: attempt 3, trying now.')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a source whose driver this build cannot open with its standard state, never as working', async () => {
+    renderPage(
+      harness({
+        list: listOf(
+          remote({
+            protocol: 'spyserver',
+            driverState: 'Not Implemented',
+            driverReason: { code: 'sdr.driver_not_compiled', message: 'not compiled' },
+          }),
+        ),
+      }),
+    );
+    expect(await screen.findByText('Not Implemented')).toBeInTheDocument();
+    expect(screen.getByText('This build does not include the driver of this protocol.')).toBeInTheDocument();
+    expect(screen.queryByText('Connected.')).toBeNull();
+  });
+
+  it('warns when the receiver behind the address changed', async () => {
+    const changed = remote(
+      { server: { manufacturer: 'rtl_tcp', model: 'E4000 (14 gains)', serial: null } },
+      {
+        availability: {
+          state: 'owned',
+          lifecycle: 'connected',
+          standardState: 'Warning',
+          reason: { code: 'device.identity_changed', message: 'The server now serves another receiver' },
+          owner: null,
+        },
+      },
+    );
+    renderPage(harness({ list: listOf(changed) }));
+    expect(await screen.findByText('The receiver behind this address changed')).toBeInTheDocument();
+    expect(screen.getByText(/now serves rtl_tcp E4000 \(14 gains\)/)).toBeInTheDocument();
+  });
+
+  it('shows the data a connected source receives, and a read-only receiver with its controls disabled', async () => {
+    const user = userEvent.setup();
+    const connected = remote({}, { availability: { state: 'owned', lifecycle: 'connected', standardState: 'Available', reason: null, owner: null } });
+    const h = harness({
+      list: listOf(connected),
+      capabilities: SIMULATED,
+      status: status({
+        device: REMOTE_ID,
+        readOnly: true,
+        remote: { nextAttemptInMs: null, receivedBytesPerSecond: 4_096_000 },
+      }),
+    });
+    renderPage(h);
+    await openDetails(user, 'Shed receiver');
+    expect(await screen.findByText('Data received: 32.8 Mbit/s')).toBeInTheDocument();
+    expect(screen.getByText('Read only')).toBeInTheDocument();
+    expect(screen.getByText('Another client controls this receiver')).toBeInTheDocument();
+    // The server's values are shown and none can be changed from here.
+    expect(screen.getByRole('textbox', { name: 'Center frequency' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: /Bias-T/ })).toBeDisabled();
+  });
+
+  it('does not show a refusal for a Connect to a server that does not answer: the source is reconnecting', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(remote()) });
+    h.api.connectSdrDevice.mockRejectedValueOnce(
+      new ApiClientError({ kind: 'api', code: 'device.reconnecting', message: 'reconnecting', status: 503, errorClass: 'temporarily_unavailable', requestId: 'r' }),
+    );
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Connect Shed receiver' }));
+    await waitFor(() => {
+      expect(h.api.getSdrDevices).toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByText('The station refused the command')).toBeNull();
+  });
+});

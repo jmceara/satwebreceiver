@@ -13,6 +13,7 @@ import { Icon } from '../../components/Icon';
 import { StateBadge } from '../../components/StateBadge';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
+import { RemoteBadge, RemoteFacts, remoteReasonKey } from './remote';
 import type { RescanOutcome } from './useSdrDevices';
 
 /**
@@ -24,6 +25,8 @@ export function useDeviceReason(): (device: SdrDevice) => string | null {
   return (device) => {
     const reason = device.availability.reason;
     if (reason === null) return null;
+    const own = device.remote == null ? null : remoteReasonKey(reason.code);
+    if (own !== null) return t(own);
     const key = `sdr.reason.${reason.code.replace('.', '_')}`;
     return has(key) ? t(key as TranslationKey) : reason.message;
   };
@@ -45,6 +48,8 @@ export function DeviceStateBadge({ device }: { readonly device: SdrDevice }) {
 
 /** The name an operator knows the device by: its model, or its driver when the unit is not detected. */
 export function deviceTitle(device: SdrDevice, unknown: string): string {
+  // A remote source is known by the name its administrator gave it: its receiver is unknown until it answers.
+  if (device.remote != null) return device.remote.name;
   return device.model ?? `${device.driver} (${unknown})`;
 }
 
@@ -56,11 +61,13 @@ export function DeviceFacts({ device }: { readonly device: SdrDevice }) {
     <ul className="sdr-facts">
       <li>
         {t('sdr.card.driver')}: <code>{device.driver}</code>
-        {device.manufacturer !== null && <> · {device.manufacturer}</>}
+        {device.manufacturer !== null && device.manufacturer !== '' && <> · {device.manufacturer}</>}
       </li>
-      <li>
-        {t('sdr.card.serial')}: {device.serial === null ? t('sdr.card.noSerial') : <code>{device.serial}</code>}
-      </li>
+      {device.remote == null && (
+        <li>
+          {t('sdr.card.serial')}: {device.serial === null ? t('sdr.card.noSerial') : <code>{device.serial}</code>}
+        </li>
+      )}
       {availability.owner !== null && (
         <li>{t('sdr.card.owner', { pipeline: availability.owner.pipeline })}</li>
       )}
@@ -124,10 +131,12 @@ export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastSca
             <li key={device.id} className="sdr-card">
               <div className="sdr-card-head">
                 <span className="sdr-card-name">{deviceTitle(device, t('sdr.card.unknownModel'))}</span>
+                <RemoteBadge device={device} />
                 {device.simulated && <Badge tone="attention" dot={false}>{t('sdr.card.simulated')}</Badge>}
                 {device.configured && <Badge tone="info" dot={false}>{t('sdr.card.configured')}</Badge>}
               </div>
               <DeviceFacts device={device} />
+              <RemoteFacts device={device} />
               <DeviceStateBadge device={device} />
               {actions !== undefined && <div className="sdr-card-actions">{actions(device)}</div>}
             </li>

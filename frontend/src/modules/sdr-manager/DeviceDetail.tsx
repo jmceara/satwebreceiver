@@ -17,6 +17,7 @@ import { Value } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
 import { describeSet, UnsupportedValue } from '../configuration/SdrDeviceForm';
 import { gainModes } from '../configuration/sdrEntry';
+import { RemoteLive } from '../sdr/remote';
 import { DeviceStateBadge, deviceTitle } from '../sdr/SdrDeviceList';
 import { useCommand } from '../spectrum/useCommand';
 import { useDeviceStatus } from '../spectrum/useDeviceStatus';
@@ -115,6 +116,7 @@ function StatusCard({ device, status }: { readonly device: SdrDevice; readonly s
     <Card>
       <CardHeader title={t('sdrManager.status.title')} />
       <CardBody>
+        <RemoteLive device={device} status={status} />
         <dl className="sdrm-facts">
           <div>
             <dt>{t('sdrManager.status.state')}</dt>
@@ -124,7 +126,7 @@ function StatusCard({ device, status }: { readonly device: SdrDevice; readonly s
           </div>
           <div>
             <dt>{t('sdrManager.status.manufacturer')}</dt>
-            <dd>{device.manufacturer ?? <Value value={null} />}</dd>
+            <dd>{device.manufacturer === null || device.manufacturer === '' ? <Value value={null} /> : device.manufacturer}</dd>
           </div>
           <div>
             <dt>{t('sdrManager.status.serial')}</dt>

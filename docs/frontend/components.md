@@ -113,6 +113,18 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   (task 231).
 - **`ParameterFields`** (task 074; `onReset` since task 207) — the parameter form of a stage, rendered from its
   descriptors. Given `onReset`, a parameter that differs from its default offers *Reset to default*.
+- **`RemoteSourcesEditor`** (task 283) — the remote SDR sources of `sdr.remoteSources` as a table (name, protocol,
+  address) with *Edit*, *Test connection* (administrator, only for a row equal to the saved one) and *Remove* behind a
+  confirmation, and a form with the protocol's own options, the reconnection policy and the bandwidth estimate
+  (labelled *Estimate*). `remoteSources.ts` keeps the rows, the checks of shape and the estimate. The test result is
+  shown in a status region: what the server greets with, or the reason in plain words.
+- **`RemoteFacts`, `RemoteLive`, `RemoteBadge`** (`modules/sdr/remote.tsx`, task 283) — what a remote source shows
+  wherever a device is listed (the SDR Manager cards, the dashboard SDR block): the *Remote · protocol* badge, the
+  address (an IPv6 literal in brackets), the state (`Connected`, `Connecting`, *Reconnecting: attempt N, next try in S s*
+  with a countdown the interface runs on its own from the announced time, *Waiting*, *Not connected*, or the standard
+  state of a driver the build cannot open), the last failure in plain words, the receiver behind the address and the
+  warning when it changed; `RemoteLive` adds the measured data rate and the *Read only* notice of a SpyServer another
+  client controls (the controls are disabled and show the server's values).
 - **`PlaybackFilesEditor`** (task 206) — the declared raw IQ files of `sdr.playbackFiles` as a table (name, path,
   format, sample rate, frequency) with *Add a file*, *Edit* and *Remove* (behind a confirmation), and the form of
   the file being edited: name (an empty or repeated name is refused at once), path typed (inside the `recordings` or

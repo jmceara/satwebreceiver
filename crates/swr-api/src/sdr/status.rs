@@ -283,6 +283,12 @@ pub(crate) struct StatusBody {
     reconnect_attempts: u32,
     /// The last error of a device operation since it was opened.
     last_error: Option<ReasonBody>,
+    /// `true` while another client controls the receiver (a SpyServer): the settings shown are
+    /// the server's and every setting command is refused with `sdr.read_only`. Always `false`
+    /// for a unit on USB.
+    read_only: bool,
+    /// The remote part (task 283); `null` for a device that is not a remote source.
+    remote: Option<super::remote::RemoteStatusBody>,
 }
 
 /// The gain the open device reports as applied, as compact JSON in the form of `settings.gain`
@@ -344,7 +350,20 @@ pub(crate) fn status_body(connections: &ConnectionManager, id: &DeviceId) -> Sta
         last_error: driver
             .and_then(|d| d.last_error.as_ref())
             .map(|error| ReasonBody::new(error.code(), &error.to_string())),
+        read_only: driver.is_some_and(|d| d.read_only),
+        remote: super::remote::remote_status(connections, id, received_bytes(snapshot.as_ref())),
     }
+}
+
+/// Bytes per second a stream delivers: its samples per second times the bytes of a sample of the
+/// format the device applies; `None` while either is not known.
+fn received_bytes(snapshot: Option<&StatusSnapshot>) -> Option<f64> {
+    let snapshot = snapshot?;
+    let samples = snapshot.stream.throughput?;
+    let format = snapshot.settings.as_ref()?.format;
+    // `usize` to `f64` of a number of at most 8.
+    #[allow(clippy::cast_precision_loss)]
+    Some(samples * format.bytes_per_sample() as f64)
 }
 
 /// The data of `sdr.status`: the status of every device the manager owns.

@@ -560,6 +560,35 @@ export type SdrLiveSetting = 'gain' | 'agc' | 'biasTee';
 /** Where the capabilities of a device come from, as the list says it. */
 export type SdrCapabilitiesState = 'live' | 'lastKnown' | 'unknown';
 
+/** The receiver a remote server served the last time it answered (the serial is masked). */
+export interface SdrRemoteServer {
+  manufacturer: string;
+  model: string;
+  serial: string | null;
+}
+
+/** What the list says of a remote SDR source (task 283, ADR-034). */
+export interface SdrRemoteSource {
+  /** Identifier of the source in `sdr.remoteSources`. */
+  sourceId: string;
+  name: string;
+  /** `rtltcp` or `spyserver`. */
+  protocol: string;
+  host: string;
+  port: number;
+  /** State of the driver of the protocol in this build: `Unsupported` or `Not Implemented` means it cannot be opened. */
+  driverState: StandardStateName;
+  driverReason: SdrReason | null;
+  /** Why the last attempt to reach the server failed; `null` before any attempt and after one that answered. */
+  unreachable: SdrReason | null;
+  /** The receiver behind the address the last time the server answered; `null` before the first answer. */
+  server: SdrRemoteServer | null;
+  /** Reconnection attempts since the source was lost; 0 when it is not reconnecting. */
+  attempt: number;
+  /** Milliseconds until the next attempt when the answer was made; `null` when none is waited for. */
+  nextAttemptInMs: number | null;
+}
+
 /** One device of the list: detected, or configured and not detected. */
 export interface SdrDevice {
   /** Identifier, also the key of the entry in `sdr.devices`. */
@@ -579,6 +608,8 @@ export interface SdrDevice {
   configured: boolean;
   availability: SdrAvailability;
   capabilities: SdrCapabilitiesState;
+  /** Where a remote source is and how it is doing; `null` or absent for a device that is not one. */
+  remote?: SdrRemoteSource | null;
 }
 
 export interface SdrDriverStatus {
@@ -1603,6 +1634,32 @@ export interface SdrDeviceStatus {
   sampleLoss?: SdrSampleLoss[] | null;
   /** Last error of a device operation since it was opened; absent from an older server. */
   lastError?: string | null;
+  /** Reconnection attempts since the device was lost; absent from an older server. */
+  reconnectAttempts?: number;
+  /** `true` while another client controls the receiver (a SpyServer): the values are the server's; absent from an older server. */
+  readOnly?: boolean;
+  /** The remote part of the status (task 283); `null` or absent for a device that is not a remote source. */
+  remote?: SdrRemoteStatus | null;
+}
+
+/** What the status says of a remote source. */
+export interface SdrRemoteStatus {
+  /** Milliseconds until the next reconnection attempt when the answer was made; `null` when none is waited for. */
+  nextAttemptInMs: number | null;
+  /** Bytes per second received from the server; `null` while nothing is received or it is not yet measured. */
+  receivedBytesPerSecond: number | null;
+}
+
+/** Body of `POST /api/v1/sdr/remote-sources/{id}/test`: a server that cannot be reached is an answer, not an error. */
+export interface SdrRemoteTest {
+  sourceId: string;
+  protocol: string;
+  host: string;
+  port: number;
+  ok: boolean;
+  elapsedMs: number;
+  server: SdrRemoteServer | null;
+  reason: SdrReason | null;
 }
 
 /** Bias-T of the status: whether the unit supports it, its state and where the state comes from. */

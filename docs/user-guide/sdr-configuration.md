@@ -5,6 +5,8 @@ device identifier or any JSON: the station shows the receivers it detects, and t
 receiver reports it can do. Live control while receiving (frequency and gain of a running receiver) follows with the
 SDR screen (task 160).
 
+A receiver plugged into **another computer** (rtl_tcp or SpyServer) is a *remote source*: see [remote-sources.md](remote-sources.md).
+
 ## Detecting and configuring a receiver
 
 You do not need this page to receive a satellite: the simple setup (**Configuration → Reception**, see

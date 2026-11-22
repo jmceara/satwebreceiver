@@ -355,6 +355,7 @@ are task 159, [below](#sdr-device-control). Contract version: `/api/v1`; both ta
 | `GET /api/v1/sdr/devices/{id}/capabilities` | `device`, `source` (`live`: read now from the open device; `lastKnown`: read earlier since the application started; `unknown`), `observedAt` and `capabilities`, which is `null` for `unknown`: nothing is guessed from the model. Never opens a device |
 | `POST /api/v1/sdr/devices/{id}/probe` | Reads the capabilities of a detected device that nobody owns by opening it briefly ([probe](swr-device.md#capability-cache-and-probe)); answers as the capability resource, with `source: "probed"`. A device that is already open answers from the open device (`live`) and stays connected |
 | `POST /api/v1/sdr/devices/rescan` | Scans now and answers with the list after it plus `scan`: `added`, `removed`, `changed` and `postponedDrivers` (drivers whose scan was postponed because one of their units streams: their devices are shown as last seen) |
+| `POST /api/v1/sdr/remote-sources/{id}/test` | Task 283. The connection test of a configured [remote source](#remote-sdr-sources): opens it once, reads what the server greets with and closes it. Administrator only |
 
 `availability`: `state` is `free` (listed, nobody owns it), `owned` (connecting, connected, streaming or being
 reconnected), `error` (the last open failed, or the unit was lost: `reason` has the driver's code) or `disconnected`
@@ -375,6 +376,18 @@ dB, or `null`) and `presets` (`name`, `maxIndex`); `agcModes` (empty: no AGC); `
 `deviceSettings` (`key`, `label`, `kind` (`bool`, `integer`, `float` or `choice`), `min`, `max`, `step`, `choices`,
 `default`).
 
+Every entry also has `remote` (task 283, additive): `null` for a unit on USB, a file or the simulator, and for a
+remote source (ADR-034) `sourceId`, `name`, `protocol` (`rtltcp` or `spyserver`), `host`, `port`, `driverState` and
+`driverReason` (the standard state of the driver of the protocol in this build: `Unsupported` or `Not Implemented`
+means the source is listed but cannot be opened), `unreachable` (the reason the last attempt failed; `null` before any
+attempt and after one that answered), `server` (`manufacturer`, `model` and masked `serial` of the receiver the server
+served the last time it answered, from `sdr.devices.<id>.remoteIdentity`; `null` before the first answer), `attempt`
+(the reconnection attempts since the source was lost, 0 when it is not reconnecting) and `nextAttemptInMs` (the time
+left to the next attempt when the answer is made, from the clock of the device manager; `null` when none is awaited).
+A remote entry has no serial and empty `manufacturer` and `model` until a server answered. The list is published again
+at each state change and at each `ReconnectAttempt`, so the interface counts the seconds down on its own from
+`nextAttemptInMs`. A remote source is listed whether or not it has an entry in `sdr.devices` (`configured` says that).
+
 **Serial numbers.** `serial` shows at most the last four characters and never more than half of the serial, the rest
 replaced by `*` (`****************4567`). The identifier `id` still carries the whole serial (`<driver>:sn:<serial>`):
 it is the key of the device's entry in the configuration and the path segment of the resources, so the masking covers
@@ -391,6 +404,31 @@ Errors: `404 device.not_listed` (an identifier that is not well formed, or a dev
 configured; for the probe, one that is not detected), and the device's own for the probe: `sdr.device_busy`,
 `sdr.permission_denied`, `409 device.limit_reached` (the probe holds one of the `sdr.maxConnectedDevices` places while
 it lasts), `device.not_responding`.
+
+#### Remote SDR sources
+
+Task 283, [ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md); `src/sdr/remote.rs`.
+
+- **Configuration.** Read and written as `sdr.remoteSources` through the [configuration](#configuration) resources:
+  `PUT /api/v1/config/sections/sdr` with `config.change` (the administrator), every invalid entry refused with its path
+  (`sdr.remoteSources.0.host`). The `SaveCheck` of the composition root refuses removing or changing the host, port,
+  protocol, timeouts or options of a source that is connected with `409 device.remote_source_in_use`; a name or a
+  reconnection policy changes at once. A saved source is listed at once (a rescan is requested).
+- **Test connection.** `POST /api/v1/sdr/remote-sources/{id}/test` (`id` is the source's identifier in
+  `sdr.remoteSources`), permission `config.change`, rate class `Heavy`. It opens the **saved** source once with its own
+  timeouts through the capability probe of the device manager ([swr-device.md](swr-device.md#remote-sources)), reads the
+  server's identity and closes the connection; nothing stored for the source is applied and nothing is persisted. It
+  never connects to an address the request carries (rule NET-9), and one test runs at a time per source (a second one
+  meets the owned device). It holds one of the `sdr.maxConnectedDevices` places while it lasts and is bounded by the
+  source's connect timeout plus 5 s. Answer `200` `{sourceId, protocol, host, port, ok, elapsedMs, server, reason}`:
+  `ok: true` with `server` (`manufacturer`, `model`, masked `serial`: for rtl_tcp the tuner type and gain count of the
+  greeting, for SpyServer the device type and serial), or `ok: false` with `reason` (`code` of the driver, for example
+  `sdr.connection_refused`, `sdr.connection_timeout`, `sdr.name_unresolved`, `sdr.device_busy` for a server that did not
+  greet, `sdr.protocol_error`, `sdr.driver_not_compiled`, or `device.not_responding`): a server that cannot be reached is
+  an answer, never an error of the request, and no byte the server sent is echoed. Errors of the request: `404
+  device.not_listed` (no such source), `409 device.already_connected` (the source is in use), `409 device.limit_reached`
+  (no place for the test). A failed test leaves the device's last reason (`Failed`) and its reachability, like any
+  failed open, and never starts a reconnection.
 
 **Channel `sdr.devices`.** Data: `event` (`devicesChanged`), `detected` and `removed` (the identifiers that entered and
 left the list since the previous message) and the same JSON as `GET /api/v1/sdr/devices`. Drop policy `Latest` with a
@@ -429,7 +467,11 @@ cannot count; the whole field is `null` until the driver's status was read); `te
 has a sensor, `null` while its capabilities were never read; `valueC`: the last reading in degrees Celsius, `null`
 without a reading); `biasTee` (`support`: `supported`, `unsupported` or `unknown` (the device is not open); `enabled`;
 `provenance`: `read_back`, or `commanded` when the unit cannot report it and the last command is shown; `storedChoice`);
-`reconnectAttempts`; `lastError` (the last error of a device operation since it was opened; a device that was just
+`reconnectAttempts`; `readOnly` (task 282/283, additive: `true` while another client controls a SpyServer, so the
+settings shown are the server's and every setting command is refused with `sdr.read_only`; always `false` for a unit on
+USB); `remote` (task 283, additive; `null` for a device that is not a remote source): `nextAttemptInMs` (as in the list)
+and `receivedBytesPerSecond` (the samples per second of the stream times the bytes of a sample of the format applied,
+measured on the station's side; `null` while nothing is received or the rate is not yet measured); `lastError` (the last error of a device operation since it was opened; a device that was just
 connected may show the refusal of the Bias-T switch-off the manager sends before the first configuration). A value that
 is not known is `null`, never a guess; `unsupported` is the standard `Unsupported` state of a feature the unit does not
 have.

@@ -143,6 +143,8 @@ pub fn api_routes() -> Routes {
         .post(sdr::SDR_RESCAN_PATH, P::SdrControl, sdr::rescan)
         .get(sdr::SDR_CAPABILITIES_PATH, P::SdrView, sdr::capabilities)
         .post(sdr::SDR_PROBE_PATH, P::SdrControl, sdr::probe)
+        .post(sdr::SDR_REMOTE_TEST_PATH, P::ConfigChange, sdr::remote_test)
+        .class(RateClass::Heavy)
         .get(sdr::SDR_DEVICE_PATH, P::SdrView, sdr::detail)
         .get(sdr::SDR_STATUS_PATH, P::SdrView, sdr::status_get)
         .post(sdr::SDR_CONNECT_PATH, P::SdrControl, sdr::connect)

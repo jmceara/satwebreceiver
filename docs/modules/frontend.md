@@ -622,6 +622,36 @@ their failures, the parameter form for every kind, locked parameters, saving onl
 Portuguese, key parity, accessibility in both themes). User description:
 [../user-guide/pipeline-manager.md](../user-guide/pipeline-manager.md).
 
+## Remote SDR sources (task 283)
+
+[ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md). The server describes a remote source in the `remote`
+part of each device of `GET /api/v1/sdr/devices` and of its status (`SdrDevice.remote`, `SdrDeviceStatus.remote` and
+`readOnly`; the guards accept an older server that sends none). The screens hold no logic of the protocols.
+
+- **Editor.** `sdr.remoteSources` has its own editor in the SDR section (`RemoteSourcesEditor`, `remoteSources.ts`;
+  Advanced mode, [mode registry](../frontend/simple-forms.md)): the draft is one `RemoteSourceRow` per entry, times typed
+  in seconds, the options of the protocol only (`rtltcp.biasTeeFork`, `spyserver.format`; an option this version does
+  not know is kept), the identifier free only while the source is new. The row checks refuse only an empty or repeated
+  identifier, an empty name or host, a port or a time that is not a number; the problems of the server (`<row>.host`)
+  are put on their control. *Test connection* calls `POST /api/v1/sdr/remote-sources/{id}/test` and is offered to a
+  user with `config.change` for a row equal to the saved one (the test opens the saved source). The bandwidth estimate
+  (`estimateBitsPerSecond`) follows ADR-034 decision 8 and is labelled *Estimate*.
+- **States.** `modules/sdr/remote.tsx` derives the one line of state from the list entry (`remoteStateOf`): a driver the
+  build cannot open shows its standard state (`Not Implemented`, `Unsupported`), never *Connected*; `Reconnecting` shows
+  the attempt, the failure in plain words (`remoteReasonKey` gives a busy or silent server and a lost connection their
+  own texts, apart from a dongle open in another program) and a countdown. The countdown (`useCountdown`) runs on the
+  interface's clock from the time announced (`nextAttemptInMs`) and starts again when the server announces another.
+  The SDR Manager shows Disconnect for a reconnecting source (it cancels the reconnection) and treats the
+  `device.reconnecting` answer of a Connect as the new state, not as a refusal. `RemoteLive` adds the data rate and the
+  read-only notice to the detail; `ControlsCard` disables every control while `status.readOnly` and shows the server's values.
+- **Dashboard and receptions.** The SDR block names the source, shows `RemoteFacts` in the state tile, the data rate and
+  the read-only mark; the reception instance editor offers a remote source whether or not it has an entry in
+  `sdr.devices`, with its protocol, address and state.
+- **Tests.** `remoteSources.test.tsx` (model, editor, test action, axe), `sdrManager.test.tsx` and `dashboard/sdr.test.tsx`
+  (states, countdown with fake timers, identity warning, read only), `pipelineInstances.test.tsx`, `api/sdr.test.ts`, and the
+  browser test `e2e/remote-sources.spec.ts` (a Node stand-in for an rtl_tcp server: add, test, connect, stop, see
+  *Reconnecting*, start again, see *Connected* without a click).
+
 ## Dashboard
 
 Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in

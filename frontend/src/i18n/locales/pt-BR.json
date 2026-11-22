@@ -1004,7 +1004,13 @@
       "missingPlugin": "Escolha o plugin desta recepção.",
       "missingPipeline": "Escolha o pipeline desta recepção.",
       "missingSource": "Escolha o que alimenta esta recepção.",
-      "badParameter": "Corrija os parâmetros marcados."
+      "badParameter": "Corrija os parâmetros marcados.",
+      "missingSourceId": "Dê um identificador à fonte: letras minúsculas, dígitos e hífens, até 32 caracteres.",
+      "duplicateSourceId": "Outra fonte já usa este identificador.",
+      "missingSourceName": "Dê um nome a esta fonte.",
+      "missingHost": "Informe o nome ou o endereço IP do servidor.",
+      "badPort": "A porta é um número inteiro de 1 a 65535.",
+      "badSeconds": "Os tempos são números de segundos, por exemplo 5 ou 0,5."
     },
     "structured": {
       "add": "Adicionar uma entrada",
@@ -1118,7 +1124,8 @@
       "parameters": "Parâmetros",
       "noParameters": "Este pipeline não tem parâmetro a definir.",
       "parametersUnknownTitle": "Os parâmetros do estágio {stage} não são conhecidos",
-      "parametersUnknown": "O aplicativo não tem a descrição do que este estágio aceita, então seus parâmetros não podem ser editados aqui. Valem os padrões."
+      "parametersUnknown": "O aplicativo não tem a descrição do que este estágio aceita, então seus parâmetros não podem ser editados aqui. Valem os padrões.",
+      "remoteOption": "{name} · {protocol} remoto {address} · {state}"
     },
     "simple": {
       "intro": "Escolha o receptor, o satélite e a pasta dos produtos. A estação preenche o resto e mostra o resultado antes de você confirmar.",
@@ -1219,6 +1226,71 @@
       "help": "As imagens de satélite são sempre armazenadas. Os tipos não marcados são descartados ao chegar, antes de serem decodificados. Vale quando uma recepção começa.",
       "imagesOnly": "Manter apenas imagens está ligado: só as imagens de satélite são armazenadas. Desligue para escolher os outros tipos.",
       "images": "Imagens de satélite (sempre armazenadas)"
+    },
+    "remote": {
+      "intro": "Receptores servidos pela rede por rtl_tcp ou SpyServer. Cada um aparece no Gerenciador SDR como um dispositivo e reconecta sozinho quando o servidor volta. Teste a fonte depois de salvá-la.",
+      "noSecurityTitle": "Sem senha e sem criptografia",
+      "noSecurity": "Estes protocolos não têm nenhuma das duas. Fora da sua rede local, acesse o servidor por uma VPN ou um túnel SSH, e limite quem pode se conectar a ele com uma regra de firewall no servidor.",
+      "empty": "Nenhuma fonte remota configurada.",
+      "caption": "Fontes SDR remotas configuradas",
+      "name": "Nome",
+      "nameHelp": "Como a fonte é chamada na interface, até 64 caracteres.",
+      "id": "Identificador",
+      "idHelp": "Letras minúsculas, dígitos e hífens, até 32 caracteres. Ele nomeia o receptor (por exemplo rtltcp:net:<identificador>) e não pode ser alterado depois de salvo.",
+      "idFixed": "O identificador de uma fonte salva não pode ser alterado. Remova a fonte e adicione-a de novo para usar outro.",
+      "protocol": "Protocolo",
+      "protocolHelp": "O rtl_tcp serve um cliente com a banda inteira em amostras de 8 bits. O SpyServer serve vários clientes, um dos quais controla o receptor.",
+      "host": "Servidor",
+      "hostHelp": "Um nome de servidor ou um endereço IP, sem esquema, caminho, usuário ou porta.",
+      "port": "Porta",
+      "portHelp": "De 1 a 65535. O padrão é 1234 para rtl_tcp e 5555 para SpyServer.",
+      "connectTimeout": "Limite de tempo da conexão",
+      "connectTimeoutHelp": "Em segundos, de 1 a 30: quanto esperar o servidor responder e cumprimentar.",
+      "inactivityTimeout": "Limite de tempo de silêncio",
+      "inactivityTimeoutHelp": "Em segundos, de 1 a 60: um servidor conectado que não envia nada por esse tempo é tratado como perdido.",
+      "reconnect": "Reconectar sozinho",
+      "reconnectHelp": "Quando o servidor não pode ser alcançado, continuar tentando sem que ninguém aperte um botão. Desligue para tentar uma vez.",
+      "initialInterval": "Primeira espera entre tentativas",
+      "maxInterval": "Maior espera entre tentativas",
+      "intervalHelp": "Em segundos, de 0,5 a 3600. A espera dobra a cada tentativa que falha.",
+      "maxIntervalHelp": "Em segundos, de 0,5 a 3600, no mínimo a primeira espera.",
+      "biasTeeFork": "O servidor é o fork RTL-SDR Blog (Bias-T)",
+      "biasTeeForkHelp": "Ligue só se o servidor for a versão do rtl_tcp da RTL-SDR Blog, que pode alimentar o Bias-T. O rtl_tcp padrão não pode.",
+      "format": "Formato das amostras",
+      "formatHelp": "O que o servidor envia. 8 bits usa metade da banda de 16 bits.",
+      "formats": {
+        "cs16": "16 bits (4 bytes por amostra)",
+        "cu8": "8 bits (2 bytes por amostra)"
+      },
+      "estimateTitle": "Banda estimada",
+      "estimateBadge": "Estimativa",
+      "estimateRtltcp": "O rtl_tcp envia a banda inteira em amostras de 8 bits: a taxa de amostragem vezes 2 bytes. É uma estimativa, não uma medição; a taxa medida aparece quando a fonte está conectada.",
+      "estimateSpyserver": "O SpyServer envia a banda depois da decimação: a taxa dividida pela decimação, vezes os bytes do formato. É uma estimativa, não uma medição; a taxa medida aparece quando a fonte está conectada.",
+      "estimateRate": "Taxa de amostragem do receptor",
+      "estimateDecimation": "Decimação",
+      "noDecimation": "nenhuma",
+      "estimateResult": "Cerca de {mbit} Mbit/s ({mbyte} MB/s)",
+      "newTitle": "Nova fonte remota",
+      "formTitle": "Fonte remota {name}",
+      "done": "Concluir",
+      "address": "Endereço",
+      "actions": "Ações",
+      "editSource": "Editar a fonte {name}",
+      "testSource": "Testar a conexão com {name}",
+      "removeSource": "Remover a fonte {name}",
+      "test": "Testar conexão",
+      "testing": "Testando…",
+      "testSaveFirst": "Salve antes as alterações desta fonte: o teste abre a fonte salva.",
+      "testRefused": "O teste não foi feito",
+      "testOk": "O servidor respondeu em {ms} ms",
+      "testNoReceiver": "Ele não informou qual receptor serve.",
+      "testReceiver": "Receptor: {receiver} (série: {serial}).",
+      "testFailed": "Não foi possível alcançar o servidor",
+      "add": "Adicionar uma fonte remota",
+      "full": "No máximo {maximum} fontes.",
+      "appliesWhenSaved": "Uma fonte salva é listada na hora, sem reiniciar a estação. Uma fonte conectada não pode mudar servidor, porta, protocolo ou opções: desconecte-a primeiro. O nome e a política de reconexão mudam na hora.",
+      "removeTitle": "Remover esta fonte?",
+      "removeText": "A fonte {name} deixa de estar configurada. Ela some do Gerenciador SDR ao salvar, a menos que esteja conectada. As recepções que a usam não poderão mais iniciar."
     }
   },
   "configLabel": {
@@ -1331,7 +1403,7 @@
       "maxConnectedDevices": "Quantos receptores podem estar conectados ao mesmo tempo.",
       "devices": "Uma entrada por receptor: os dispositivos detectados aparecem acima e Configurar adiciona o receptor escolhido. Cada entrada guarda as opções de inicialização e reconexão, os ajustes do receptor e a escolha do Bias-T.",
       "playbackFiles": "Arquivos IQ brutos de terceiros, por nome: caminho (dentro das pastas recordings ou playback do diretório de dados), formato (cu8, cs16 ou cf32), taxa de amostragem e frequência central em hertz. Lidos na inicialização.",
-      "remoteSources": "Receptores servidos pela rede (rtl_tcp, SpyServer), no máximo 16: identificador, nome, protocolo, host, porta, tempos limite, política de reconexão e opções do protocolo. Editados no arquivo de configuração até que o editor de fontes remotas esteja disponível."
+      "remoteSources": "Receptores servidos pela rede (rtl_tcp, SpyServer), no máximo 16: identificador, nome, protocolo, servidor, porta, tempos, política de reconexão e opções do protocolo. Adicione, edite, teste e remova no editor abaixo."
     },
     "network": {
       "listenAddress": "O endereço em que a interface web escuta. Um endereço local a mantém restrita a este computador.",
@@ -1755,7 +1827,21 @@
       "device_not_responding": "O dispositivo não respondeu a tempo.",
       "device_stream_failed": "O fluxo do dispositivo falhou.",
       "device_ambiguous_identity": "Vários dispositivos podem ser o que foi perdido.",
-      "device_reconnecting": "Aguardando o dispositivo voltar."
+      "device_reconnecting": "Aguardando o dispositivo voltar.",
+      "sdr_name_unresolved": "O nome do servidor não pode ser resolvido.",
+      "sdr_host_unreachable": "O servidor não pode ser alcançado.",
+      "sdr_connection_refused": "O servidor recusou a conexão: nada escuta nessa porta.",
+      "sdr_connection_timeout": "O servidor não respondeu a tempo.",
+      "sdr_stream_silent": "O servidor parou de enviar dados.",
+      "sdr_protocol_error": "O servidor não fala este protocolo: confira o protocolo e a porta.",
+      "sdr_protocol_version": "O servidor usa uma versão do protocolo que esta estação não suporta.",
+      "sdr_read_only": "Outro cliente controla o receptor, então as configurações não podem ser alteradas daqui.",
+      "sdr_driver_not_compiled": "Esta versão não inclui o driver deste protocolo.",
+      "device_identity_changed": "O servidor agora oferece outro receptor.",
+      "device_identity_incompatible": "O servidor agora oferece outro receptor que não serve às configurações guardadas.",
+      "device_remote_source_in_use": "A fonte está conectada: desconecte-a primeiro.",
+      "device_already_connected": "A fonte está conectada, então não pode ser testada.",
+      "device_limit_reached": "O limite de dispositivos conectados foi atingido, então não há lugar para testar."
     },
     "configured": {
       "title": "Dispositivos configurados",
@@ -1768,7 +1854,8 @@
     "units": {
       "hz": "{value} Hz",
       "sps": "{value} S/s",
-      "db": "{value} dB"
+      "db": "{value} dB",
+      "mbps": "{value} Mbit/s"
     },
     "form": {
       "title": "Configurações de {name}",
@@ -1850,6 +1937,41 @@
       "biasConfirmCheck": "Confirme que há um LNA ou outro equipamento que precise dela conectado e leia antes os limites dele. O Bias-T é aplicado a cada conexão do dispositivo, até você desligá-lo aqui.",
       "biasConfirmYes": "Ligar",
       "capabilitiesRevision": "Revisão das capacidades {revision}."
+    },
+    "remote": {
+      "badge": "Remoto · {protocol}",
+      "busy": "O servidor está ocupado com outro cliente, ou não respondeu a tempo.",
+      "disconnected": "A conexão com o servidor foi perdida.",
+      "address": "Endereço",
+      "cannotOpen": "Esta versão não abre fontes {protocol}.",
+      "state": {
+        "connecting": "Conectando ao servidor.",
+        "connected": "Conectado.",
+        "reconnecting": "Reconectando: tentativa {attempt}, próxima em {seconds} s.",
+        "reconnectingNow": "Reconectando: tentativa {attempt}, tentando agora.",
+        "waiting": "Aguardando: a última tentativa não chegou ao servidor.",
+        "failed": "Não conectado: não tentará sozinho de novo.",
+        "idle": "Não conectado."
+      },
+      "stateShort": {
+        "cannotOpen": "não pode ser aberta",
+        "connecting": "conectando",
+        "connected": "conectada",
+        "reconnecting": "reconectando",
+        "waiting": "aguardando",
+        "failed": "falhou",
+        "idle": "não conectada"
+      },
+      "lastFailure": "Última falha: {reason}",
+      "receiver": "Receptor atrás do endereço: {receiver}",
+      "throughput": "Dados recebidos",
+      "identityChangedTitle": "O receptor atrás deste endereço mudou",
+      "identityChanged": "O servidor agora oferece {receiver}. As configurações guardadas servem a ele e foram aplicadas. Desconecte e conecte de novo para limpar este aviso.",
+      "anotherReceiver": "outro receptor",
+      "readOnlyBadge": "Somente leitura",
+      "readOnlyTitle": "Outro cliente controla este receptor",
+      "readOnlyText": "As configurações mostradas são as do servidor. Esta estação as acompanha e não pode alterá-las até que o controle seja cedido.",
+      "readOnlyControls": "Os controles estão desativados: os valores são os do servidor, definidos pelo cliente que controla o receptor."
     }
   },
   "constellation": {

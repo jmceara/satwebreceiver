@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -188,5 +188,87 @@ describe('Dashboard SDR block', () => {
     for (const key of CATALOGS.en.keys()) {
       if (key.startsWith('dashboard.sdr')) expect(CATALOGS['pt-BR'].has(key), key).toBe(true);
     }
+  });
+});
+
+describe('Dashboard SDR block: remote sources', () => {
+  const REMOTE = 'rtltcp:net:shed';
+  const remoteDevice = (lifecycle: string, extra: Partial<SdrDevice> = {}) =>
+    device(REMOTE, lifecycle, {
+      driver: 'rtltcp',
+      manufacturer: '',
+      model: '',
+      serial: null,
+      configured: false,
+      remote: {
+        sourceId: 'shed',
+        name: 'Shed receiver',
+        protocol: 'rtltcp',
+        host: 'pi.lan',
+        port: 1234,
+        driverState: 'Available',
+        driverReason: null,
+        unreachable: null,
+        server: null,
+        attempt: 0,
+        nextAttemptInMs: null,
+      },
+      ...extra,
+    });
+
+  it('names the source, says where it is and shows the measured data rate', async () => {
+    await show(
+      services(
+        [remoteDevice('streaming')],
+        { [REMOTE]: status(REMOTE, { remote: { nextAttemptInMs: null, receivedBytesPerSecond: 4_800_000 } }) },
+      ),
+    );
+    expect(within(tile('Device')).getByText('Shed receiver')).toBeInTheDocument();
+    expect(within(tile('Device')).getByText('Remote · rtl_tcp')).toBeInTheDocument();
+    expect(within(tile('Reception state')).getByText('pi.lan:1234', { exact: false })).toBeInTheDocument();
+    expect(within(tile('Data received')).getByText('38.4 Mbit/s')).toBeInTheDocument();
+  });
+
+  it('shows a source that is reconnecting with the attempt and why, and no data rate', async () => {
+    await show(
+      services(
+        [
+          remoteDevice('reconnecting', {
+            availability: {
+              state: 'owned',
+              lifecycle: 'reconnecting',
+              standardState: 'Warning',
+              reason: { code: 'sdr.connection_timeout', message: 'timeout' },
+              owner: null,
+            },
+            remote: {
+              sourceId: 'shed',
+              name: 'Shed receiver',
+              protocol: 'rtltcp',
+              host: 'pi.lan',
+              port: 1234,
+              driverState: 'Available',
+              driverReason: null,
+              unreachable: { code: 'sdr.connection_timeout', message: 'timeout' },
+              server: null,
+              attempt: 2,
+              nextAttemptInMs: 4000,
+            },
+          }),
+        ],
+        { [REMOTE]: status(REMOTE, { state: { lifecycle: 'reconnecting', standardState: 'Warning', reason: null }, settings: null }) },
+      ),
+    );
+    const state = tile('Reception state');
+    expect(within(state).getByText('Reconnecting: attempt 2, next try in 4 s.')).toBeInTheDocument();
+    expect(within(state).getByText('Last failure: The server did not answer in time.')).toBeInTheDocument();
+    expect(screen.queryByText('Data received')).toBeNull();
+  });
+
+  it('marks a read-only SpyServer', async () => {
+    await show(
+      services([remoteDevice('streaming')], { [REMOTE]: status(REMOTE, { readOnly: true }) }),
+    );
+    expect(screen.getByText('Read only')).toBeInTheDocument();
   });
 });

@@ -110,6 +110,7 @@ function harness(validation?: ConfigValidation) {
     rescanSdrDevices: unused,
     getSdrCapabilities: unused,
     probeSdrDevice: unused,
+    testRemoteSource: () => Promise.reject(new Error('the remote sources are not tested by this test')),
     getPlugins: unused,
     getPlugin: unused,
     getPipelines: unused,

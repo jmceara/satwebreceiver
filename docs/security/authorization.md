@@ -205,6 +205,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `POST` | `/api/v1/sdr/devices/rescan` | `sdr.control` |
 | `GET` | `/api/v1/sdr/devices/{id}/capabilities` | `sdr.view` |
 | `POST` | `/api/v1/sdr/devices/{id}/probe` | `sdr.control` |
+| `POST` | `/api/v1/sdr/remote-sources/{id}/test` | `config.change` |
 | `GET` | `/api/v1/sdr/devices/{id}` | `sdr.view` |
 | `GET` | `/api/v1/sdr/devices/{id}/status` | `sdr.view` |
 | `POST` | `/api/v1/sdr/devices/{id}/connect` | `sdr.control` |

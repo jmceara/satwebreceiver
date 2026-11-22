@@ -17,6 +17,7 @@ import { Switch } from '../../components/Switch';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { ParameterFields } from '../pipeline-manager/ParameterFields';
+import { addressOf, protocolName, remoteStateOf } from '../sdr/remote';
 import { draftKey } from '../pipeline-manager/parameters';
 import {
   parameterProblems,
@@ -123,7 +124,8 @@ export function PipelineInstanceForm({
   const listed = choices.plugins.filter((summary) => summary.id !== null);
   const stored = row.plugin !== '' && !listed.some((summary) => summary.id === row.plugin);
 
-  const devices = choices.devices.devices.filter((device) => device.configured);
+  // A remote source is offered whether or not it has an entry of its own in `sdr.devices`: it is configured by being listed.
+  const devices = choices.devices.devices.filter((device) => device.configured || device.remote != null);
   const storedSource = row.source !== null && !sourceKnown(row.source, devices, choices.playbackNames);
 
   const supported = new Set(metadata?.supportedSatellites ?? []);
@@ -249,11 +251,18 @@ export function PipelineInstanceForm({
                 <optgroup label={t('configuration.instances.receivers')}>
                   {devices.map((device) => (
                     <option key={device.id} value={`device:${device.id}`}>
-                      {t('configuration.instances.deviceOption', {
-                        name: device.model ?? device.driver,
-                        id: device.id,
-                        state: t(STATE_KEYS[device.availability.state]),
-                      })}
+                      {device.remote != null
+                        ? t('configuration.instances.remoteOption', {
+                            name: device.remote.name,
+                            protocol: protocolName(device.remote.protocol),
+                            address: addressOf(device.remote.host, device.remote.port),
+                            state: t(`sdr.remote.stateShort.${remoteStateOf(device) ?? 'idle'}`),
+                          })
+                        : t('configuration.instances.deviceOption', {
+                            name: device.model ?? device.driver,
+                            id: device.id,
+                            state: t(STATE_KEYS[device.availability.state]),
+                          })}
                     </option>
                   ))}
                 </optgroup>

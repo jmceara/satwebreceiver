@@ -8,6 +8,12 @@ import {
   type InstanceRow,
 } from './pipelineInstances';
 import { playbackMetadata, rowProblem, rowsFromJson, rowsToJson, type PlaybackRow } from './playbackFiles';
+import {
+  rowProblem as remoteProblem,
+  rowsFromJson as remotesFromJson,
+  rowsToJson as remotesToJson,
+  type RemoteSourceRow,
+} from './remoteSources';
 import { entriesAreComplete, type EntriesJson } from './sdrEntry';
 
 /** The value of one row of a map editor, as its control holds it. */
@@ -30,6 +36,7 @@ export type Draft =
   | readonly MapRow[]
   | readonly PlaybackRow[]
   | readonly InstanceRow[]
+  | readonly RemoteSourceRow[]
   | EntriesJson;
 
 /**
@@ -45,6 +52,7 @@ export type Editor =
   | 'sdrDevices'
   | 'playbackFiles'
   | 'pipelineInstances'
+  | 'remoteSources'
   | 'retention'
   | 'unavailable';
 
@@ -65,7 +73,13 @@ export type ParseReason =
   | 'missingPlugin'
   | 'missingPipeline'
   | 'missingSource'
-  | 'badParameter';
+  | 'badParameter'
+  | 'missingSourceId'
+  | 'duplicateSourceId'
+  | 'missingSourceName'
+  | 'missingHost'
+  | 'badPort'
+  | 'badSeconds';
 
 /** A problem of a draft: of the whole field (`row` is `null`) or of one row. */
 export interface ParseProblem {
@@ -133,9 +147,8 @@ export function keptHidden(field: ConfigField): boolean {
  * version 1), or the playback files without the entry options, is `unavailable`.
  */
 export function editorOf(field: ConfigField): Editor {
-  // The remote SDR sources (task 280) get their editor with task 283; until then the form keeps
-  // them as they are and the configuration file is where they are changed.
-  if (field.kind.type === 'sdrRemoteSources') return 'retention';
+  // The remote SDR sources (tasks 280 and 283): a table of sources with a form for the one being edited.
+  if (field.kind.type === 'sdrRemoteSources') return 'remoteSources';
   if (LIST_KINDS.includes(field.kind.type)) return 'list';
   if (field.kind.type === 'sdrDevices') return 'sdrDevices';
   if (field.kind.type === 'sdrPlaybackFiles') return playbackMetadata(field) === null ? 'unavailable' : 'playbackFiles';
@@ -200,6 +213,8 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
       return rowsFromJson(value);
     case 'pipelineInstances':
       return instancesFromJson(value);
+    case 'remoteSources':
+      return remotesFromJson(value);
     case 'retention':
     case 'unavailable':
       // Kept as the document has it, so saving the other options does not change it.
@@ -310,6 +325,15 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
     });
     return problems.length === 0 ? { ok: true, value: instancesToJson(rows) } : { ok: false, problems };
   }
+  if (editor === 'remoteSources') {
+    const rows = draft as readonly RemoteSourceRow[];
+    const problems: ParseProblem[] = [];
+    rows.forEach((row, index) => {
+      const reason = remoteProblem(row, rows, index);
+      if (reason !== null) problems.push({ row: index, reason });
+    });
+    return problems.length === 0 ? { ok: true, value: remotesToJson(rows) } : { ok: false, problems };
+  }
   if (editor === 'unavailable' || editor === 'retention') return { ok: true, value: draft };
   if (Array.isArray(draft)) {
     if (editor === 'list') return parseList(draft as readonly string[]);
@@ -368,7 +392,10 @@ export function locateDetail(
   fields: readonly ConfigField[],
 ): { readonly field: string; readonly sub: string } | null {
   for (const field of fields) {
-    if (['sdrDevices', 'playbackFiles', 'pipelineInstances'].includes(editorOf(field)) && path.startsWith(`${field.key}.`)) {
+    if (
+      ['sdrDevices', 'playbackFiles', 'pipelineInstances', 'remoteSources'].includes(editorOf(field)) &&
+      path.startsWith(`${field.key}.`)
+    ) {
       return { field: field.key, sub: path.slice(field.key.length + 1) };
     }
   }
