@@ -34,8 +34,8 @@ pub struct GeneralFacts {
     pub hardware_model: Option<String>,
     /// Architecture of the binary.
     pub architecture: &'static str,
-    /// Software version, `MAJOR.MINOR.PATCH`.
-    pub version: &'static str,
+    /// Software version with the build number, `MAJOR.MINOR.PATCH.BUILD`.
+    pub version: String,
 }
 
 /// Reads the current system state name; injected by the composition root.
@@ -113,7 +113,7 @@ impl MeasurementSource for GeneralSource {
                 GENERAL_ARCHITECTURE,
                 Value::Text(self.facts.architecture.to_owned()),
             ),
-            Reading::measured(GENERAL_VERSION, Value::Text(self.facts.version.to_owned())),
+            Reading::measured(GENERAL_VERSION, Value::Text(self.facts.version.clone())),
         ])
     }
 }
@@ -129,7 +129,7 @@ mod tests {
             os_version: os_version.map(str::to_owned),
             hardware_model: model.map(str::to_owned),
             architecture: "aarch64",
-            version: "0.1.0",
+            version: "0.1.0.7".to_owned(),
         }
     }
 

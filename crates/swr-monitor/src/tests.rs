@@ -291,7 +291,7 @@ fn measurements_without_history_have_an_empty_one() {
             os_version: None,
             hardware_model: None,
             architecture: "x86_64",
-            version: "0.1.0",
+            version: "0.1.0.7".to_owned(),
         },
         Arc::new(|| "Running".to_owned()),
         GeneralSource::uptime_since_now(),

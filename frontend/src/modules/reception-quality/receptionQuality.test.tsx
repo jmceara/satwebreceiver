@@ -52,6 +52,8 @@ function points(lasts: readonly number[]): QualityPoint[] {
 }
 
 const STORED: Record<string, QualityPoint[]> = {
+  'pipeline.locked': points([1, 1, 1]),
+  'pipeline.mer_db': points([8, 9, 10]),
   'pipeline.carrier_offset_hz': points([10, 11, 13]),
   'pipeline.channel_error_rate_percent': points([1, 2, 3]),
   'pipeline.rs_octets_corrected': points([100, 160, 280]),
@@ -174,15 +176,17 @@ afterEach(() => {
 });
 
 describe('the chart definitions', () => {
-  it('has a chart for each item of the requirement and no series for what is not published', () => {
+  it('has a chart for each item of the requirement, each with its published series', () => {
     expect(CHARTS.map((chart) => chart.id)).toEqual(['lock', 'carrier', 'viterbi', 'reedSolomon', 'frames', 'packetsLost', 'snr', 'sampleLoss']);
-    expect(CHARTS.filter((chart) => chart.names.length === 0).map((chart) => chart.id)).toEqual(['lock', 'snr']);
+    expect(CHARTS.filter((chart) => chart.names.length === 0)).toEqual([]);
     expect(namesOf(CHARTS)).toEqual([
+      'pipeline.locked',
       'pipeline.carrier_offset_hz',
       'pipeline.channel_error_rate_percent',
       'pipeline.rs_octets_corrected',
       'pipeline.frames_decoded',
       'pipeline.packets_lost',
+      'pipeline.mer_db',
       'reception.sample_loss',
       'reception.buffer_overruns',
     ]);
@@ -269,10 +273,9 @@ describe('the cards', () => {
       'Sample loss and buffer overruns',
       'Receiver setting changes',
     ]);
-    // Lock and SNR have nothing published: the standard state, no chart.
-    expect(screen.getAllByText('Not Implemented')).toHaveLength(2);
-    expect(screen.getByText(/does not expose the lock state/)).toBeInTheDocument();
-    expect(lastData()).toHaveLength(6);
+    // Every chart has a published series: no chart is left in the Not Implemented state.
+    expect(screen.queryByText('Not Implemented')).not.toBeInTheDocument();
+    expect(lastData()).toHaveLength(8);
     // The rate of the counter is the current value of the frames: (280 - 160) / 60 s = 2 per second.
     const frames = screen.getByRole('heading', { name: 'Valid frames per second' }).closest('section') as HTMLElement;
     expect(within(frames).getByText('2')).toBeInTheDocument();
@@ -288,7 +291,7 @@ describe('the cards', () => {
       Promise.resolve({ bucketMinutes: 1, series: query.names.map((name) => ({ name, unit: null, points: [] })) }),
     );
     await open(h);
-    expect(screen.getAllByText('No history is stored for this range yet.')).toHaveLength(6);
+    expect(screen.getAllByText('No history is stored for this range yet.')).toHaveLength(8);
     expect(plots).toHaveLength(0);
   });
 
@@ -310,12 +313,12 @@ describe('live mode', () => {
     const h = harness();
     await open(h);
     expect(h.subscribed()).toBe(1);
-    const before = (lastData()[0] ?? [[]])[0]?.length ?? 0;
+    const before = (lastData()[1] ?? [[]])[0]?.length ?? 0;
     act(() => {
       h.push(snapshot(stamp(NOW - 5_000), 20));
     });
     await settle();
-    const first = lastData()[0];
+    const first = lastData()[1];
     expect(first?.[0]?.length).toBe(before + 1);
     expect(first?.[1]?.at(-1)).toBe(20);
     // The same sample repeated by the monitor is taken once.
@@ -323,7 +326,7 @@ describe('live mode', () => {
       h.push(snapshot(stamp(NOW - 5_000), 20));
     });
     await settle();
-    expect(lastData()[0]?.[0]?.length).toBe(before + 1);
+    expect(lastData()[1]?.[0]?.length).toBe(before + 1);
     expect(h.getQualitySeries).toHaveBeenCalledTimes(1);
   });
 
@@ -336,7 +339,7 @@ describe('live mode', () => {
       }
     });
     await settle();
-    const data = lastData()[0];
+    const data = lastData()[1];
     expect(data?.[0]?.length).toBe(LIVE_BUFFER_POINTS);
     expect(data?.[1]?.at(-1)).toBe(LIVE_BUFFER_POINTS + 199);
     expect(data?.[1]?.[0]).toBe(200);

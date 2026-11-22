@@ -830,6 +830,9 @@
     "sdrQuality": "Signal quality",
     "sdrSnr": "SNR",
     "sdrCalculated": "Calculated from the spectrum of the selected band, not measured by the receiver.",
+    "sdrLevelEstimated": "Estimated: the mean input level of the running pipeline before gain control, in dBFS (not an RSSI of the receiver).",
+    "sdrLevelValue": "{value} dBFS",
+    "sdrCalculatedMer": "Calculated from the modulation error ratio of the running pipeline while it is locked.",
     "sdrNoBand": "No band is measured: select one in the Spectrum Analyzer.",
     "processingTitle": "Processing",
     "processingNone": "No pipeline instance is configured.",
@@ -2739,7 +2742,8 @@
       "lock": {
         "title": "Lock and pipeline state",
         "help": "Whether the receiver is locked on the signal.",
-        "note": "Not published: the station does not expose the lock state as a measurement. The synchronized-frame and sync-loss counters are the nearest figures."
+        "series": "Locked",
+        "note": "1 means the carrier and timing loops of the GOES pipeline are both locked, 0 means they are not. Each point is the mean of its interval, so a value between 0 and 1 means the lock changed inside it. Nothing is drawn while no GOES pipeline runs."
       },
       "carrier": {
         "title": "Carrier frequency offset",
@@ -2772,7 +2776,8 @@
       "snr": {
         "title": "Signal-to-noise ratio",
         "help": "Signal level above the noise, in decibels.",
-        "note": "Not published: no monitor measurement is an SNR yet (the spectrum band measurement of the SDR Manager is separate)."
+        "series": "SNR (MER)",
+        "note": "Calculated: the modulation error ratio of the constellation, which approximates the signal-to-noise ratio of the symbols. It exists only while the demodulator is locked."
       },
       "sampleLoss": {
         "title": "Sample loss and buffer overruns",

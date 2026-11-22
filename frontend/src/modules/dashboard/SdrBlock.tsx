@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
-import type { SdrAppliedGain, SdrDevice, SdrDeviceStatus, SignalQualityInfo } from '../../api/types';
+import type { MonitorSnapshot, SdrAppliedGain, SdrDevice, SdrDeviceStatus, SignalQualityInfo } from '../../api/types';
 import { Badge } from '../../components/Badge';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
@@ -19,12 +19,57 @@ import { useDeviceStatus, type DeviceStatusServices } from '../spectrum/useDevic
 
 /** What the block needs from the application. */
 export interface SdrBlockServices {
-  readonly api: SdrDeviceServices['api'] & DeviceStatusServices['api'] & Pick<ApiClient, 'getSignalQuality'>;
+  readonly api: SdrDeviceServices['api'] &
+    DeviceStatusServices['api'] &
+    Pick<ApiClient, 'getSignalQuality'> &
+    Partial<Pick<ApiClient, 'getMonitorSnapshot'>>;
   readonly socket: SdrDeviceServices['socket'];
 }
 
 /** How often the calculated signal quality is read again while a device is open (there is no channel for it). */
 export const QUALITY_POLL_MS = 5000;
+
+/** What the running pipeline measures of the signal: its input level and the MER of the constellation. */
+interface PipelineSignal {
+  /** Mean input level, dBFS; an estimate. */
+  readonly levelDbfs: number | null;
+  /** Modulation error ratio, dB; calculated, only while the demodulator is locked. */
+  readonly merDb: number | null;
+}
+
+function numberOf(snapshot: MonitorSnapshot, name: string): number | null {
+  const value = snapshot.measurements.find((measurement) => measurement.name === name)?.value;
+  return typeof value === 'number' ? value : null;
+}
+
+/** The signal figures of the monitor, read again while the device is open; `null` values when no pipeline publishes them. */
+function usePipelineSignal(services: SdrBlockServices, open: boolean): PipelineSignal {
+  const { getMonitorSnapshot } = services.api;
+  const [signal, setSignal] = useState<PipelineSignal>({ levelDbfs: null, merDb: null });
+  useEffect(() => {
+    if (!open || getMonitorSnapshot === undefined) return undefined;
+    const controller = new AbortController();
+    const read = () => {
+      getMonitorSnapshot({ signal: controller.signal }).then(
+        (snapshot) => {
+          if (controller.signal.aborted) return;
+          setSignal({
+            levelDbfs: numberOf(snapshot, 'pipeline.signal_level_dbfs'),
+            merDb: numberOf(snapshot, 'pipeline.mer_db'),
+          });
+        },
+        () => undefined,
+      );
+    };
+    read();
+    const timer = setInterval(read, QUALITY_POLL_MS);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [getMonitorSnapshot, open]);
+  return signal;
+}
 
 function isOpen(device: SdrDevice): boolean {
   const { lifecycle } = device.availability;
@@ -111,6 +156,8 @@ function DeviceTiles({ services, device }: { readonly services: SdrBlockServices
   const status = useDeviceStatus(services, device.id, device.availability.lifecycle);
   const quality = useSignalQuality(services, device.id, open);
   const measurement = quality?.measurement ?? null;
+  const pipeline = usePipelineSignal(services, open);
+  const snrDb = measurement?.snrDb ?? pipeline.merDb;
   const hz = (value: number) => t('sdr.units.hz', { value: formatNumber(value) });
 
   return (
@@ -152,7 +199,13 @@ function DeviceTiles({ services, device }: { readonly services: SdrBlockServices
         <div className="dashboard-meters">
           <StatGrid>
             <StatTile label={t('dashboard.sdrRssi')} tone="info">
-              <Badge dot={false}>{t('states.notImplemented')}</Badge>
+              {pipeline.levelDbfs === null ? (
+                <Badge dot={false}>{t('states.notImplemented')}</Badge>
+              ) : (
+                <span title={t('dashboard.sdrLevelEstimated')}>
+                  {t('dashboard.sdrLevelValue', { value: formatNumber(pipeline.levelDbfs) })}
+                </span>
+              )}
             </StatTile>
             <StatTile label={t('dashboard.sdrQuality')} tone="info">
               {measurement === null ? (
@@ -164,12 +217,18 @@ function DeviceTiles({ services, device }: { readonly services: SdrBlockServices
           </StatGrid>
           <Meter
             label={t('dashboard.sdrSnr')}
-            value={measurement === null ? null : measurement.snrDb}
+            value={snrDb}
             min={0}
             max={40}
             unit="dB"
             estimated
-            detail={measurement === null ? t('dashboard.sdrNoBand') : t('dashboard.sdrCalculated')}
+            detail={
+              measurement !== null
+                ? t('dashboard.sdrCalculated')
+                : pipeline.merDb !== null
+                  ? t('dashboard.sdrCalculatedMer')
+                  : t('dashboard.sdrNoBand')
+            }
           />
         </div>
       )}

@@ -47,7 +47,7 @@ export const CHARTS: readonly ChartDef[] = [
     titleKey: 'receptionQuality.charts.lock.title',
     helpKey: 'receptionQuality.charts.lock.help',
     unit: '',
-    series: [],
+    series: [{ name: 'pipeline.locked', labelKey: 'receptionQuality.charts.lock.series', color: '--acc-success', kind: 'line', field: 'mean' }],
     noteKey: 'receptionQuality.charts.lock.note',
     yRange: [0, 1],
   }),
@@ -120,7 +120,7 @@ export const CHARTS: readonly ChartDef[] = [
     titleKey: 'receptionQuality.charts.snr.title',
     helpKey: 'receptionQuality.charts.snr.help',
     unit: 'dB',
-    series: [],
+    series: [{ name: 'pipeline.mer_db', labelKey: 'receptionQuality.charts.snr.series', color: '--acc-info', kind: 'band' }],
     noteKey: 'receptionQuality.charts.snr.note',
   }),
   chart({

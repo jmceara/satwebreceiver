@@ -830,6 +830,9 @@
     "sdrQuality": "Qualidade do sinal",
     "sdrSnr": "SNR",
     "sdrCalculated": "Calculado a partir do espectro da faixa selecionada, não medido pelo receptor.",
+    "sdrLevelEstimated": "Estimado: o nível médio de entrada do pipeline em execução antes do controle de ganho, em dBFS (não é um RSSI do receptor).",
+    "sdrLevelValue": "{value} dBFS",
+    "sdrCalculatedMer": "Calculado a partir da razão de erro de modulação do pipeline em execução enquanto está travado.",
     "sdrNoBand": "Nenhuma faixa é medida: selecione uma no Analisador de Espectro.",
     "processingTitle": "Processamento",
     "processingNone": "Nenhuma instância de pipeline está configurada.",
@@ -2739,7 +2742,8 @@
       "lock": {
         "title": "Travamento e estado do pipeline",
         "help": "Se o receptor está travado no sinal.",
-        "note": "Não publicado: a estação não expõe o estado de travamento como medição. Os contadores de quadros sincronizados e de perdas de sincronismo são as grandezas mais próximas."
+        "series": "Travado",
+        "note": "1 significa que os laços de portadora e de temporização do pipeline GOES estão ambos travados; 0, que não estão. Cada ponto é a média do seu intervalo, então um valor entre 0 e 1 indica que o travamento mudou dentro dele. Nada é desenhado sem um pipeline GOES em execução."
       },
       "carrier": {
         "title": "Desvio de frequência da portadora",
@@ -2772,7 +2776,8 @@
       "snr": {
         "title": "Relação sinal-ruído",
         "help": "Nível do sinal acima do ruído, em decibéis.",
-        "note": "Não publicado: nenhuma medição do monitor é uma SNR ainda (a medição de banda do espectro no Gerenciador de SDR é separada)."
+        "series": "SNR (MER)",
+        "note": "Calculado: a razão de erro de modulação da constelação, que aproxima a relação sinal-ruído dos símbolos. Existe apenas com o demodulador travado."
       },
       "sampleLoss": {
         "title": "Perda de amostras e estouros de buffer",

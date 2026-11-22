@@ -281,7 +281,8 @@ published is shown as unavailable by task 227. Provenance is the one of the moni
 | Reed-Solomon uncorrectable | **not published** | | The plugin counts `frames_uncorrectable` per interval but no measurement exposes it |
 | Valid frames per second | `pipeline.frames_decoded` | measured | Cumulative count of valid frames (`frames_valid`); the rate is the difference between two points over the time between them, computed by the screen, never stored as a measurement |
 | Packets lost per virtual channel | `pipeline.packets_lost` | measured | Sum over the pipelines that declare it: **not per virtual channel**. The per-channel counters (`StreamCounters`) are not published |
-| SNR (when measured) | **not published** | | No monitor measurement is an SNR. The spectrum-based SNR of a band is served by `GET /api/v1/sdr/devices/{id}/signal-quality` (calculated estimate, task 055) and `pipeline.mer_db` (calculated, MER of the constellation) is not an SNR; `pipeline.signal_level_dbfs` (estimate) is a level |
+| SNR | `pipeline.mer_db` | calculated | The modulation error ratio of the constellation, an approximation of the symbol SNR; published only while the demodulator is locked. The spectrum-based SNR of a band is separate (`GET /api/v1/sdr/devices/{id}/signal-quality`, task 055) |
+| Lock state | `pipeline.locked` | measured | 1 when the carrier and timing loops of the GOES HRIT demodulator are both locked, 0 when not; unavailable until both loops reported or without a GOES pipeline (task 299) |
 | Sample loss | `reception.sample_loss` | measured | Samples lost before any consumer since the start; also `reception.buffer_overruns` and `reception.buffer_underruns` |
 
 The default prefixes (`pipeline.`, `reception.`) cover every published item of the table.

@@ -133,6 +133,28 @@ describe('Dashboard SDR block', () => {
     expect(screen.getAllByText(/Calculated from the spectrum/).length).toBeGreaterThan(0);
   });
 
+  it('shows the input level and the MER of the running pipeline when no band is measured', async () => {
+    const s = services([device('sdr0', 'streaming')], { sdr0: status('sdr0') }, null);
+    const measurement = (name: string, value: number) => ({ name, unit: '', value, provenance: 'calculated', sampledAt: null, thresholds: null });
+    const withMonitor: SdrBlockServices = {
+      ...s,
+      api: {
+        ...s.api,
+        getMonitorSnapshot: () =>
+          Promise.resolve({
+            sequence: 1,
+            time: '2026-11-22T12:00:00Z',
+            degradationLevel: 'normal',
+            measurements: [measurement('pipeline.signal_level_dbfs', -31.5), measurement('pipeline.mer_db', 9.5)],
+          } as never),
+      },
+    };
+    await show(withMonitor);
+    expect(tile('RSSI')).toHaveTextContent('-31.5 dBFS');
+    expect(screen.getByRole('meter', { name: /SNR/ })).toBeInTheDocument();
+    expect(screen.getByText(/modulation error ratio of the running pipeline/)).toBeInTheDocument();
+  });
+
   it('shows a dash for the quality and says no band is measured while nothing was measured', async () => {
     await show(services([device('sdr0', 'connected')], { sdr0: status('sdr0') }, null));
     expect(tile('Signal quality')).toHaveTextContent('—');

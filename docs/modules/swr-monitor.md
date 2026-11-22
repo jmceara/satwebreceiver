@@ -96,7 +96,7 @@ state name and a monotonic uptime):
 | `general.os` | text | `name version`, or the name alone; `unavailable` when unknown |
 | `general.hardware_model` | text | `unavailable` when the platform does not report it; never inferred |
 | `general.architecture` | text | `x86_64` or `aarch64` |
-| `general.version` | text | `MAJOR.MINOR.PATCH` |
+| `general.version` | text | `MAJOR.MINOR.PATCH.BUILD` (the build number of ADR-012, task 299) |
 
 The Dashboard general block keeps reading the same facts from `GET /api/v1/system/info` and
 `system.status` (task 023); the monitor publishes them as measurements for the System Monitor

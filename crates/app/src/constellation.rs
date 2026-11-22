@@ -22,6 +22,10 @@ use swr_plugin_goes_hrit::demod::{DemodulatorEstimates, Telemetry};
 /// **Calculated**: modulation error ratio of the last constellation frame, dB.
 pub const MER: &str = "pipeline.mer_db";
 
+/// Carrier and timing loops both locked: 1, otherwise 0; unavailable until the demodulator
+/// reported both loops or while no GOES HRIT pipeline runs.
+pub const LOCKED: &str = "pipeline.locked";
+
 /// Fewest points for a frame to give a MER.
 const MIN_POINTS: usize = 64;
 /// A frame older than this is no longer the constellation of the running pipeline.
@@ -195,6 +199,15 @@ impl MerSource {
     }
 }
 
+/// The lock reading of `frame`: 1 locked, 0 not locked, unavailable when the state is not known.
+#[must_use]
+pub fn lock_reading(frame: Option<&ConstellationFrame>) -> Reading {
+    frame.and_then(|f| f.locked).map_or_else(
+        || Reading::unavailable(LOCKED),
+        |locked| Reading::measured(LOCKED, Value::Number(if locked { 1.0 } else { 0.0 })),
+    )
+}
+
 /// The reading of `frame`: calculated while locked with a frame, unavailable otherwise.
 #[must_use]
 pub fn reading(frame: Option<&ConstellationFrame>) -> Reading {
@@ -214,11 +227,15 @@ impl MeasurementSource for MerSource {
     }
 
     fn specs(&self) -> Vec<MeasurementSpec> {
-        vec![MeasurementSpec::new(MER, "dB", true)]
+        vec![
+            MeasurementSpec::new(MER, "dB", true),
+            MeasurementSpec::new(LOCKED, "", true),
+        ]
     }
 
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
-        Ok(vec![reading(self.constellation.poll().as_deref())])
+        let frame = self.constellation.poll();
+        Ok(vec![reading(frame.as_deref()), lock_reading(frame.as_deref())])
     }
 }
 
@@ -306,6 +323,24 @@ mod tests {
         let r = reading(Some(&good));
         assert_eq!(r.provenance, Provenance::Calculated);
         assert!(swr_monitor::is_valid_name(MER));
+        assert!(swr_monitor::is_valid_name(LOCKED));
+    }
+
+    #[test]
+    fn the_lock_is_published_as_one_or_zero() {
+        let ring = bpsk(128, 1.0, 0.05, 4);
+        for (locked, expected) in [(Some(true), Some(1.0)), (Some(false), Some(0.0)), (None, None)] {
+            let f = frame("i".to_owned(), SystemTime::UNIX_EPOCH, locked, &ring);
+            let r = lock_reading(Some(&f));
+            match expected {
+                Some(v) => {
+                    assert_eq!(r.provenance, Provenance::Measured);
+                    assert_eq!(r.value, Some(Value::Number(v)));
+                }
+                None => assert_eq!(r.provenance, Provenance::Unavailable),
+            }
+        }
+        assert_eq!(lock_reading(None).provenance, Provenance::Unavailable);
     }
 
     #[test]

@@ -1128,7 +1128,7 @@ fn build_monitor(
             os_version: info.os_version().map(str::to_owned),
             hardware_model: info.hardware_model().map(str::to_owned),
             architecture: info.architecture(),
-            version: crate::version::BUILD.semver(),
+            version: crate::version::BUILD.version(),
         },
         Arc::new(move || state.get().0.name().to_owned()),
         GeneralSource::uptime_since_now(),
