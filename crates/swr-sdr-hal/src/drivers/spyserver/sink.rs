@@ -207,20 +207,23 @@ impl<T: WireSample> SpySink<T> {
             HeaderFault::Version => NetLoss::ProtocolVersion,
             HeaderFault::Oversized | HeaderFault::Foreign => NetLoss::Protocol,
         })?;
-        if let Some(last) = self.last_sequence {
-            let gap = header.sequence.wrapping_sub(last).wrapping_sub(1);
-            // A number that went backwards (a server restarting its count) is no loss.
-            if gap > 0 && gap < u32::MAX / 2 {
-                let samples = u64::from(gap).saturating_mul(self.last_iq_samples);
-                self.control.gap_events.fetch_add(1, Ordering::Relaxed);
-                self.control
-                    .gap_samples
-                    .fetch_add(samples, Ordering::Relaxed);
-                self.samples.note_loss(samples);
-            }
-        }
-        self.last_sequence = Some(header.sequence);
         let kind = if header.is_iq() {
+            // Only IQ messages are numbered as one series: the server's other messages (the
+            // `CLIENT_SYNC` it repeats, for example) carry their own numbers, often 0, and
+            // comparing them reported a gap of about one second of samples at each of them.
+            if let Some(last) = self.last_sequence {
+                let gap = header.sequence.wrapping_sub(last).wrapping_sub(1);
+                // A number that went backwards (a server restarting its count) is no loss.
+                if gap > 0 && gap < u32::MAX / 2 {
+                    let samples = u64::from(gap).saturating_mul(self.last_iq_samples);
+                    self.control.gap_events.fetch_add(1, Ordering::Relaxed);
+                    self.control
+                        .gap_samples
+                        .fetch_add(samples, Ordering::Relaxed);
+                    self.samples.note_loss(samples);
+                }
+            }
+            self.last_sequence = Some(header.sequence);
             let whole = usize::try_from(header.body).is_ok_and(|b| b % T::BYTES == 0);
             if header.kind != self.iq_kind || !whole {
                 // A format the station did not ask for, or a split sample.

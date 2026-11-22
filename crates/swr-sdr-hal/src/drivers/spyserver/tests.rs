@@ -233,6 +233,22 @@ fn read_all(reader: &mut dyn StreamReader) -> (Vec<Cs16>, Vec<(bool, Option<u64>
 }
 
 #[test]
+fn messages_other_than_iq_do_not_break_the_sequence_of_the_iq_messages() {
+    // The real server (2.0.1922) repeats `CLIENT_SYNC` with sequence number 0 between IQ
+    // messages; comparing it with the IQ numbers reported a gap at every one of them.
+    let (mut sink, control, slot) = new_sink(IqFormat::Int16);
+    let mut reader = slot.start().unwrap();
+    let now = Instant::now();
+    let mut bytes = iq_message(2, 16);
+    bytes.extend(header(PROTOCOL_VERSION, 0, 0, 0)); // a non-IQ message numbered 0
+    bytes.extend(iq_message(3, 16));
+    sink.on_bytes(&bytes, now).unwrap();
+    let (samples, _) = read_all(&mut reader);
+    assert_eq!(samples.len(), 32);
+    assert_eq!(control.gaps(), (0, 0));
+}
+
+#[test]
 fn iq_messages_split_anywhere_reach_the_stream_and_gaps_are_counted() {
     let (mut sink, control, slot) = new_sink(IqFormat::Int16);
     let mut reader = slot.start().unwrap();

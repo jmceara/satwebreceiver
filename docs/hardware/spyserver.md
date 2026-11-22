@@ -48,9 +48,9 @@ copied: the layout below is interface facts written from that reading
   `MaximumFFTCenterFrequency`.
 - **Several clients**: one controls the receiver (`CanControl`), the others receive its band.
 
-Not confirmed from the sources read: whether the sequence numbers run across every message of a client
-or only its IQ messages (the station counts across every message, so an interleaved `CLIENT_SYNC` is not a
-gap only if the server numbers every message); whether a client without control may choose its own
+Confirmed against SpyServer 2.0.1922 (2026-11-22): the IQ messages form their own numbered series and the
+server's other messages (the `CLIENT_SYNC` it repeats about once a second) carry number 0, so the station
+counts gaps across IQ messages only. Not confirmed from the sources read: whether a client without control may choose its own
 decimation and IQ frequency inside the controller's band; whether the server hands control to a connected
 client when the controller leaves (it sends a new `CLIENT_SYNC`, or not); and what a server with no room
 for another client does (closes, stays silent, or sends a `DEVICE_INFO` of type 0: all three are
@@ -157,4 +157,5 @@ Record (date, SpyServer version, hosts, network, throughput per decimation, resu
 | — | Two hosts at once with rtl_tcp (task 284) | Windows x86_64 station | — | Passed in task 287: see [rtl-tcp.md](rtl-tcp.md#real-hardware-tests) |
 | 2026-11-22 | SpyServer 2.0.1922 arm64, Airspy Mini, Pi 4 `pi-station` (`enable_bias_tee = 1`) | Windows x86_64 station, board on Wi-Fi (~100 Mbit/s) | `hw_spyserver_contract_suite`, `hw_spyserver_throughput_per_decimation` | Contract passed: 160 checks, 0 violations. Throughput failed at 6 MS/s: 3.2 MS/s received (102 Mbit/s, the Wi-Fi limit). Use decimation or `cu8` over Wi-Fi (task 287) |
 | 2026-11-22 | SpyServer 2.0.1922 arm64, RTL-SDR Blog V3, Pi 4 `pi-server-1` | Windows x86_64 station, wired gigabit | `hw_spyserver_contract_suite` | Failed: 156 checks, 2 violations (`sdr.device_busy`): the server stops accepting after a few quick open/close cycles (CLOSE-WAIT, needs `kill -9`). Server-side; the client did not hang (task 287) |
+| 2026-11-22 | SpyServer 2.0.1922 arm64 as a systemd service on `pi-station`, Airspy Mini at 6 MS/s, `maximum_bandwidth = 3000000`, `force_8bit = 1`, `enable_bias_tee = 1` | Windows x86_64 station, board on Wi-Fi | `hw_spyserver_contract_suite`, `hw_spyserver_throughput_per_decimation` (reads `cu8` when the server offers only 8-bit) | Passed: 160 checks, 0 violations; 2.99 MS/s (47.9 Mbit/s), 1.50, 0.75, 0.37 MS/s, **0 lost**. The earlier loss figures were a driver defect: the server numbers its other messages (repeated `CLIENT_SYNC`, number 0) apart from the IQ series, and the driver compared them; fixed (task 287 follow-up) |
 | — | Second client read-only | — | `hw_spyserver_second_client_is_read_only` | Pending: needs SDR# or SDR++ connected first |

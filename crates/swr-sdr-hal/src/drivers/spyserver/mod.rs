@@ -113,7 +113,6 @@ pub(crate) fn descriptor(endpoint: &RemoteEndpoint, info: &DeviceInfo) -> Device
 struct Handshake {
     info: DeviceInfo,
     sync: ClientSync,
-    last_sequence: u32,
 }
 
 /// Reads exactly `buffer.len()` bytes before `deadline`.
@@ -157,7 +156,6 @@ fn handshake(link: &mut Link, timeout: Duration) -> Result<Handshake, SdrHalErro
         let mut bytes = [0_u8; HEADER_BYTES];
         read_until(link, &mut bytes, deadline)?;
         let header = Header::parse(&bytes).map_err(protocol::HeaderFault::error)?;
-        let last_sequence = header.sequence;
         let len = usize::try_from(header.body).map_err(|_| SdrHalError::ProtocolError)?;
         let mut body = [0_u8; protocol::DEVICE_INFO_BYTES];
         let kept = read_body(link, len, &mut body, deadline)?;
@@ -173,7 +171,6 @@ fn handshake(link: &mut Link, timeout: Duration) -> Result<Handshake, SdrHalErro
             return Ok(Handshake {
                 info,
                 sync,
-                last_sequence,
             });
         }
     }
@@ -241,7 +238,8 @@ fn open<T: WireSample>(
         Arc::clone(&control),
         info,
         iq_kind,
-        Some(handshake.last_sequence),
+        // The handshake's messages are not IQ: the first IQ message starts the count.
+        None,
         PING_INTERVAL,
     );
     let connection = link.start(sink, CHUNK_BYTES)?;

@@ -28,7 +28,7 @@
 use std::time::{Duration, Instant};
 
 use swr_sdr_hal::contract::{
-    AgcSetting, Cs16, DeviceSettings, GainMode, Hertz, RemoteEndpoint, SampleBuffer, SampleFormat,
+    AgcSetting, Cs16, Cu8, DeviceSettings, GainMode, Hertz, RemoteEndpoint, SampleBuffer, SampleFormat,
     ValueSet,
 };
 use swr_sdr_hal::testing::{ContractTarget, run_contract_suite};
@@ -76,7 +76,11 @@ fn hw_spyserver_throughput_per_decimation() {
     let ValueSet::List(rates) = caps.sample_rates.clone() else {
         panic!("a list of rates")
     };
+    // A server with `force_8bit = 1` offers `cu8` only: read in the format it offers.
+    let eight_bit = !caps.formats.iter().any(|f| f.format == SampleFormat::Cs16);
+    let format = if eight_bit { SampleFormat::Cu8 } else { SampleFormat::Cs16 };
     let mut out = vec![Cs16::default(); 65_536];
+    let mut out8 = vec![Cu8::default(); 65_536];
     for rate in rates.iter().rev().take(4) {
         device
             .configure(&DeviceSettings {
@@ -86,7 +90,7 @@ fn hw_spyserver_throughput_per_decimation() {
                 gain: GainMode::Stages(Vec::new()),
                 agc: AgcSetting::Off,
                 bias_tee: false,
-                format: SampleFormat::Cs16,
+                format,
                 device_settings: Vec::new(),
             })
             .unwrap();
@@ -95,8 +99,12 @@ fn hw_spyserver_throughput_per_decimation() {
         let mut samples = 0_u64;
         let mut lost = 0_u64;
         while started.elapsed() < RUN {
-            if let Ok(info) = reader.read(SampleBuffer::from(&mut out[..]), Duration::from_secs(2))
-            {
+            let buffer = if eight_bit {
+                SampleBuffer::from(&mut out8[..])
+            } else {
+                SampleBuffer::from(&mut out[..])
+            };
+            if let Ok(info) = reader.read(buffer, Duration::from_secs(2)) {
                 samples += info.samples as u64;
                 lost += info.samples_lost.unwrap_or(0);
             }
@@ -107,7 +115,7 @@ fn hw_spyserver_throughput_per_decimation() {
             "rate {} S/s: {:.0} S/s received, {:.1} Mbit/s, {lost} samples lost, server gaps {:?}",
             rate.0,
             samples as f64 / seconds,
-            samples as f64 * 32.0 / seconds / 1e6,
+            samples as f64 * if eight_bit { 16.0 } else { 32.0 } / seconds / 1e6,
             status.sample_loss[0],
         );
         device.stop_stream().unwrap();
