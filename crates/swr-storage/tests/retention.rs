@@ -361,16 +361,16 @@ fn selectors_by_satellite_product_type_and_area_narrow_the_target() {
     let mut by_satellite = policy(RetentionArea::Products, RetentionCriterion::days(1));
     by_satellite.satellites = vec!["goes-18".to_owned()];
     station.set("p", by_satellite);
-    assert_eq!(preview_ids(&retention, "p"), [other.clone()]);
+    assert_eq!(preview_ids(&retention, "p"), std::slice::from_ref(&other));
     let mut by_type = policy(RetentionArea::Products, RetentionCriterion::days(1));
     by_type.product_types = vec!["emwin-text".to_owned()];
     station.set("p", by_type);
-    assert_eq!(preview_ids(&retention, "p"), [text.clone()]);
+    assert_eq!(preview_ids(&retention, "p"), std::slice::from_ref(&text));
     station.set(
         "p",
         policy(RetentionArea::Derived, RetentionCriterion::days(1)),
     );
-    assert_eq!(preview_ids(&retention, "p"), [derived.clone()]);
+    assert_eq!(preview_ids(&retention, "p"), std::slice::from_ref(&derived));
     station.set(
         "p",
         policy(RetentionArea::All, RetentionCriterion::days(1)),
@@ -379,7 +379,7 @@ fn selectors_by_satellite_product_type_and_area_narrow_the_target() {
     assert_eq!(all, BTreeSet::from([goes, other, text, derived]));
 }
 
-//// Task 257: a policy names several satellites and several product types (empty means all): it
+/// Task 257: a policy names several satellites and several product types (empty means all): it
 /// selects exactly the files of those sets, and a file of the same type for another satellite, or of
 /// the same satellite in another type, is left alone.
 #[test]
@@ -480,7 +480,7 @@ fn a_status_policy_selects_incomplete_images_and_never_an_in_progress_product() 
     let mut only_incomplete = policy(RetentionArea::Products, RetentionCriterion::days(1));
     only_incomplete.statuses = vec![RetentionStatus::Incomplete];
     station.set("p", only_incomplete);
-    assert_eq!(preview_ids(&retention, "p"), [incomplete.clone()]);
+    assert_eq!(preview_ids(&retention, "p"), std::slice::from_ref(&incomplete));
 
     // Both statuses: still not the product in progress, nor the file without a status.
     let mut both = policy(RetentionArea::Products, RetentionCriterion::days(1));
@@ -613,7 +613,7 @@ fn a_rule_selector_narrows_the_derived_versions_to_one_rule() {
     let mut by_rule = policy(RetentionArea::Derived, RetentionCriterion::days(1));
     by_rule.rule = Some("fc".to_owned());
     station.set("p", by_rule);
-    assert_eq!(preview_ids(&retention, "p"), [fc.clone()]);
+    assert_eq!(preview_ids(&retention, "p"), std::slice::from_ref(&fc));
     let digest = swr_storage::retention::policy_digest(
         "p",
         &policy(RetentionArea::Derived, RetentionCriterion::days(1)),
@@ -729,7 +729,7 @@ fn protected_files_are_never_candidates() {
         policy(RetentionArea::All, RetentionCriterion::days(1)),
     );
     let retention = station.retention();
-    assert_eq!(preview_ids(&retention, "age"), [old.clone()]);
+    assert_eq!(preview_ids(&retention, "age"), std::slice::from_ref(&old));
     let record = run(&retention, "age");
     assert_eq!(record.files_removed, 1);
     let left = station.references();

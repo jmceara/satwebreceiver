@@ -205,6 +205,7 @@ fn stretch(
 
 /// The coordinate on the other axis of the line `a`-`b` where the major axis is `at` (clamped to the
 /// segment, so beyond an end the pixels near the end are looked at).
+#[allow(clippy::many_single_char_names)]
 fn on_line(a: (f32, f32), b: (f32, f32), at: f32, along_x: bool) -> f32 {
     let (p, q) = if along_x { (a.0, b.0) } else { (a.1, b.1) };
     let (u, v) = if along_x { (a.1, b.1) } else { (a.0, b.0) };

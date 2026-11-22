@@ -97,7 +97,7 @@ mod tests {
     /// Counts 0..=255 stand for 100 K ... 355 K (1 K per count).
     fn image(counts: &[u16]) -> Image {
         let milli = (0..=255_i64).map(|c| Some((100 + c) * MILLI)).collect();
-        Image::new(counts.len() as u32, 1, 8, counts.to_vec())
+        Image::new(u32::try_from(counts.len()).unwrap(), 1, 8, counts.to_vec())
             .unwrap()
             .with_scale(Some(Arc::new(ValueScale::new("K", milli))))
     }

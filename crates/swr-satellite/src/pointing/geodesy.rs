@@ -69,8 +69,8 @@ mod tests {
 
     #[test]
     fn the_geostationary_radius_follows_from_the_sidereal_day() {
-        let mu = 398_600.4418_f64;
-        let period = 86_164.0905_f64;
+        let mu = 398_600.441_8_f64;
+        let period = 86_164.090_5_f64;
         let radius = (mu * period * period / (4.0 * std::f64::consts::PI.powi(2))).cbrt();
         assert!((radius - GEO_RADIUS_KM).abs() < 0.01, "{radius}");
     }

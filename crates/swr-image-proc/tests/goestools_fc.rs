@@ -8,6 +8,8 @@
 //! test checks the axes of the table, the use of channel 13, the enlargement and the side fill, and
 //! does **not** exercise the daylight rows of the table nor the channel 02 curve (recorded in the task).
 
+#![allow(clippy::unwrap_used, clippy::cast_precision_loss)]
+
 use swr_image_proc::Image;
 use swr_image_proc::false_colour::{curve, entry, lookup};
 

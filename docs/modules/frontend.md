@@ -713,6 +713,9 @@ scan in a real browser, where the contrast rule runs too. Files in `frontend/e2e
 - **The real binary, no mocks.** `e2e/support/server.ts` starts the application once per worker with a
   temporary data directory (deleted at the end) and a free local port (`SATWEBRECEIVER_NETWORK_PORT`), waits for
   `GET /api/v1/system/info`, and stops it. The fixture in `e2e/fixtures.ts` sets `baseURL` to it.
+  A worker, and so its server and data directory, is reused by the next spec file with the same options, so it keeps what the
+  files before it stored. A file that writes a store or expects an empty one declares `test.use({ serverTag: '<file>' })`
+  to get a server of its own.
 - **Order of a local run.** The interface is embedded in the binary at build time, so build it first:
 
   ```bash

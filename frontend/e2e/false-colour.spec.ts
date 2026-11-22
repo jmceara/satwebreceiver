@@ -6,6 +6,9 @@ import { expect, test } from './fixtures';
 import { colouredSamples } from './support/pictures';
 import { writeScanProduct } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'false-colour' });
+
 /**
  * False colour (task 105) through the real binary: the Goestools-style 2-D lookup of channels 02 and 13 is previewed as a
  * colour picture, labelled as a visual enhancement with its credit, stored as a version with its parents, and a table

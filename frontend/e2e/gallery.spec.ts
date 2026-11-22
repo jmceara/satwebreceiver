@@ -5,6 +5,9 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './fixtures';
 import { writeFixtureStore } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'gallery' });
+
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Image Gallery served by the real binary', () => {

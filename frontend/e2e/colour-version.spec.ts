@@ -9,6 +9,9 @@ import { expect, test } from './fixtures';
 import { colouredSamples, loaded } from './support/pictures';
 import { syntheticDataFunction, writeScanProduct } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'colour-version' });
+
 /**
  * Colour derived versions (task 251) through the real binary: a gradient or colour map result is stored, listed in the
  * gallery with a colour thumbnail, opened in the viewer with its preview and tiles, read as a colour under the cursor,

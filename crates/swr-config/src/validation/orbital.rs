@@ -169,6 +169,7 @@ mod tests {
         report.errors().map(|i| (i.path.clone(), i.code)).collect()
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     fn source(extra: Value) -> Value {
         let mut base = json!({
             "id": "a", "name": "A", "url": "https://example.org/gp?c={noradId}", "format": "tle"

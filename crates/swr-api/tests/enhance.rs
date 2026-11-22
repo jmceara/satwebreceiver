@@ -312,7 +312,7 @@ async fn a_preview_is_a_picture_of_the_chain_that_stores_nothing() {
     );
     let (width, height, pixels) = gray_of(&bytes_of(response).await);
     assert_eq!((width, height), (40, 30));
-    assert_eq!(u64::from(pixels[3 * 40 + 5]), 255 - (5 * 7 + 3 * 13) % 256);
+    assert_eq!(u64::from(pixels[3 * 40 + 5]), 255 - (5 * 7 + 3 * 13));
     // An image that fits the size is not reduced; nothing was stored.
     let response = raw(
         &station.app,

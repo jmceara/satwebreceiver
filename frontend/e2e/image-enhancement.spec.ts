@@ -9,6 +9,9 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { writeEightBitProduct } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'image-enhancement' });
+
 test.describe.configure({ mode: 'serial' });
 
 async function reindex(request: APIRequestContext, origin: string): Promise<void> {

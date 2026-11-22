@@ -53,7 +53,7 @@ test.describe('Antenna alignment signal on the simulated receiver', () => {
     await page.getByRole('tab', { name: 'Signal' }).click();
 
     // Without a band the estimate says so and shows nothing.
-    await expect(page.getByText(/No band is selected/).first()).toBeVisible();
+    await expect(page.getByText(/no band is chosen/).first()).toBeVisible();
     await page.getByLabel('Center frequency (MHz)').fill('137.125');
     await page.getByRole('button', { name: 'Measure this band' }).click();
 

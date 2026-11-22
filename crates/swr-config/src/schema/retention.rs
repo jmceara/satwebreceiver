@@ -591,7 +591,7 @@ mod tests {
         assert_eq!(policies["old-images"].satellites, ["goes-19"]);
         assert_eq!(policies["old-images"].product_types, ["image"]);
         assert_eq!(policies["old-images"].criterion, RetentionCriterion::days(30));
-        assert!(policies["cap"].satellites.is_empty());
+        assert_eq!(policies["cap"].satellites.len(), 0);
         let written = serde_json::to_value(&policies).unwrap();
         assert_eq!(written["old-images"]["satellites"], serde_json::json!(["goes-19"]));
         assert_eq!(

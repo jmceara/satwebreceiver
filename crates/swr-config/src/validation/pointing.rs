@@ -35,6 +35,7 @@ const SATELLITE_KEYS: [&str; 6] = [
 ];
 
 /// `antenna.pointing`.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn check_pointing(
     field: &FieldDescriptor,
     value: &Value,
@@ -264,6 +265,7 @@ mod tests {
         report.errors().map(|i| (i.path.clone(), i.code)).collect()
     }
 
+    #[allow(clippy::needless_pass_by_value)]
     fn geo(extra: Value) -> Value {
         let mut base =
             json!({ "id": "a", "name": "A", "orbit": "geostationary", "longitudeDegrees": -60 });

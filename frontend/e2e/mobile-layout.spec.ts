@@ -7,6 +7,9 @@ import { MODULES } from '../src/app/modules';
 import { expect, test } from './fixtures';
 import { syntheticDataFunction, writeFixtureStore, writeScanProduct } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'mobile-layout' });
+
 /**
  * Route audit on a 360 px wide touch screen (task 225): every route of the module registry, in both
  * themes, has no horizontal page scroll, touch targets of at least 44 x 44 px (or an entry in

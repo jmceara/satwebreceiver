@@ -227,7 +227,7 @@ mod tests {
         assert_eq!(data.refresh_interval_hours(), DEFAULT_REFRESH_HOURS);
         assert_eq!(data.warn_days(), DEFAULT_WARN_AFTER_DAYS);
         let none = orbital_data_from_value(&serde_json::json!({ "sources": [] })).unwrap();
-        assert!(none.effective_sources().is_empty());
+        assert_eq!(none.effective_sources().len(), 0);
     }
 
     #[test]

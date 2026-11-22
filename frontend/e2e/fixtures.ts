@@ -23,15 +23,22 @@ export const test = base.extend<
     server: RunningServer;
     serverConfig: Record<string, unknown> | undefined;
     serverFiles: Readonly<Record<string, Buffer>> | undefined;
+    serverTag: string;
   }
 >({
   /** Configuration file of the server's data directory; set with `test.use({ serverConfig })`. */
   serverConfig: [undefined, { option: true, scope: 'worker' }],
   /** Files written in the data directory before the server starts; set with `test.use({ serverFiles })`. */
   serverFiles: [undefined, { option: true, scope: 'worker' }],
+  /**
+   * A name that gives the spec file a server of its own, for the files that write a store or expect an empty
+   * one: a worker is reused by the next file with the same options, and its server keeps what the files before
+   * it stored. Set with `test.use({ serverTag: 'name' })`.
+   */
+  serverTag: ['', { option: true, scope: 'worker' }],
   server: [
-    async ({ serverConfig, serverFiles }, use) => {
-      const server = await startServer(serverConfig, serverFiles);
+    async ({ serverConfig, serverFiles, serverTag }, use) => {
+      const server = await startServer(serverConfig, serverFiles, serverTag);
       try {
         await use(server);
       } finally {

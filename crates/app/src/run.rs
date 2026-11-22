@@ -1164,6 +1164,7 @@ fn build_monitor(
 
 /// The Web API: last in the order, so that it stops first and no request arrives while the
 /// other services stop.
+#[allow(clippy::too_many_arguments)] // the composition root hands each service its part
 fn api_server(
     plan: ListenPlan,
     platform: Platform,

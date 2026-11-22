@@ -9,6 +9,9 @@ import type { APIRequestContext } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { writeEightBitProduct, writeFixtureStore, writeLevelTwoProduct, writeRelayedProduct } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'viewer' });
+
 test.describe.configure({ mode: 'serial' });
 
 const UNKNOWN = '0'.repeat(32);

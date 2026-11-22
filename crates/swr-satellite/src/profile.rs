@@ -293,12 +293,12 @@ pub fn validate(profile: &Profile) -> Vec<String> {
             reasons.push(format!("`noradId.value` must be from 1 to {MAX_NORAD_ID}"));
         }
     }
-    if let Some(notes) = &profile.pointing_notes {
-        if notes.chars().count() > MAX_POINTING_NOTES_CHARS {
-            reasons.push(format!(
-                "`pointingNotes` is longer than {MAX_POINTING_NOTES_CHARS} characters"
-            ));
-        }
+    if let Some(notes) = &profile.pointing_notes
+        && notes.chars().count() > MAX_POINTING_NOTES_CHARS
+    {
+        reasons.push(format!(
+            "`pointingNotes` is longer than {MAX_POINTING_NOTES_CHARS} characters"
+        ));
     }
     if profile.transmissions.is_empty() {
         reasons.push("`transmissions` needs at least one entry".to_owned());

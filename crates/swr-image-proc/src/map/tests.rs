@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Test arithmetic on small counts and coordinates: the casts are exact here.
+#![allow(clippy::cast_precision_loss)]
+
 use std::sync::Arc;
 
 use serde_json::json;
@@ -155,7 +158,7 @@ fn a_line_is_cut_at_the_limb_and_its_ends_are_on_it() {
     assert!(line.iter().all(|p| (f64::from(p.1) - 500.0).abs() < 1e-3));
     // A line wholly behind the Earth gives nothing; one that leaves and comes back gives two.
     let behind: Line = (100..=170).map(|lon| (lon * 1000, 0)).collect();
-    assert!(project(&g, &[behind]).is_empty());
+    assert_eq!(project(&g, &[behind]).len(), 0);
     let loop_line: Line = [-60, -100, -120, -100, -60, 0, 60]
         .into_iter()
         .map(|lon| (lon * 1000, 10_000))
@@ -201,10 +204,10 @@ fn projected_layers_are_cached_per_navigation() {
 #[test]
 fn simplification_keeps_the_shape_within_the_tolerance() {
     let line: Polyline = (0..=100).map(|i| (i as f32, ((i as f32) * 0.2).sin() * 0.05)).collect();
-    let out = simplify(&[line.clone()], 0.2);
+    let out = simplify(std::slice::from_ref(&line), 0.2);
     assert_eq!(out[0].len(), 2);
     let sharp: Polyline = vec![(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (20.0, 10.0)];
-    assert_eq!(simplify(&[sharp.clone()], 0.5)[0], sharp);
+    assert_eq!(simplify(std::slice::from_ref(&sharp), 0.5)[0], sharp);
     assert_eq!(simplify(&[vec![(1.0, 1.0)]], 1.0)[0], [(1.0, 1.0)]);
 }
 
@@ -218,7 +221,7 @@ fn clipping_to_the_view_keeps_what_is_in_it_and_the_edge_crossing() {
     assert_eq!(out[0][5].0, 250.0);
     // A line wholly outside gives nothing.
     let far: Polyline = vec![(1_000.0, 1_000.0), (1_100.0, 1_000.0)];
-    assert!(clip_to_view(&[far], 200.0, 100.0, 10.0).is_empty());
+    assert_eq!(clip_to_view(&[far], 200.0, 100.0, 10.0).len(), 0);
     // A run that enters from outside begins with the point before it.
     let enter: Polyline = vec![(-500.0, 10.0), (50.0, 10.0), (100.0, 10.0)];
     let out = clip_to_view(&[enter], 200.0, 100.0, 0.0);
@@ -256,14 +259,14 @@ fn a_one_pixel_line_on_a_pixel_row_is_that_row_at_full_ink() {
 fn a_line_between_two_rows_shares_its_ink_and_the_opacity_scales_it() {
     let mut samples = vec![0_u16; 8 * 8];
     let line: Polyline = vec![(0.0, 3.5), (7.0, 3.5)];
-    draw(&mut samples, (8, 8), &[line.clone()], 1.0, stroke(1.0, 200, 10_000), None);
+    draw(&mut samples, (8, 8), std::slice::from_ref(&line), 1.0, stroke(1.0, 200, 10_000), None);
     // Coverage 0.5 on each of the two rows.
     assert_eq!(samples[3 * 8 + 4], 100);
     assert_eq!(samples[4 * 8 + 4], 100);
     assert_eq!(samples[2 * 8 + 4], 0);
     // At half opacity the ink halves; at no opacity nothing is drawn.
     let mut half = vec![0_u16; 64];
-    draw(&mut half, (8, 8), &[line.clone()], 1.0, stroke(1.0, 200, 5_000), None);
+    draw(&mut half, (8, 8), std::slice::from_ref(&line), 1.0, stroke(1.0, 200, 5_000), None);
     assert_eq!(half[3 * 8 + 4], 50);
     let mut none = vec![7_u16; 64];
     draw(&mut none, (8, 8), &[line], 1.0, stroke(1.0, 200, 0), None);

@@ -446,7 +446,7 @@ pub(crate) async fn elements(
     let stored = orbital::get(&services.database, id)
         .await
         .map_err(database_failure)?
-        .ok_or_else(|| not_found())?;
+        .ok_or_else(not_found)?;
     let warn = settings_of(&context).warn_days();
     Ok(json_response(
         StatusCode::OK,
@@ -643,7 +643,7 @@ pub(crate) async fn position(
     let stored = orbital::get(&services.database, id)
         .await
         .map_err(database_failure)?
-        .ok_or_else(|| not_found())?;
+        .ok_or_else(not_found)?;
     let now = SystemTime::now();
     let loaded = propagate_stored(stored, at, now)?;
     let Loaded {

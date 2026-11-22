@@ -81,7 +81,10 @@ describe('the session gate', () => {
     const fetchMock = backend({ authenticationActive: false, user: null, permissions: [...PERMISSIONS] });
     const { connect } = renderApplication();
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' }, FIRST_SCREEN)).toBeInTheDocument();
-    expect(connect).toHaveBeenCalled();
+    // The connection starts in an effect that runs after the screen is committed: wait for it.
+    await waitFor(() => {
+      expect(connect).toHaveBeenCalled();
+    });
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(requestedPaths(fetchMock)[0]).toBe('/api/v1/auth/session');
   });
@@ -103,7 +106,10 @@ describe('the session gate', () => {
     await user.type(await screen.findByLabelText(/^User name/), 'ana');
     await user.type(screen.getByLabelText(/^Password/), 'correct horse battery{Enter}');
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' }, FIRST_SCREEN)).toBeInTheDocument();
-    expect(connect).toHaveBeenCalled();
+    // The connection starts in an effect that runs after the screen is committed: wait for it.
+    await waitFor(() => {
+      expect(connect).toHaveBeenCalled();
+    });
     const account = screen.getByRole('group', { name: 'Account' });
     expect(within(account).getByText('ana')).toBeInTheDocument();
     expect(within(account).getByText('Operator')).toBeInTheDocument();

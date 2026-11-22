@@ -54,6 +54,10 @@ pub trait SaveCheck: Send + Sync {
     /// # Errors
     ///
     /// The refusal, with its code and class.
+    #[allow(
+        clippy::result_large_err,
+        reason = "the one error type of the workspace; a refusal is rare and carries its code and class"
+    )]
     fn check(&self, current: &Settings, candidate: &Settings) -> Result<(), swr_core::Error>;
 
     /// Called after a save that changed the document (for example to list added sources at

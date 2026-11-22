@@ -407,10 +407,13 @@ impl LogBudget {
     }
 }
 
+/// One shard of the limiter: the slots by client key and route class.
+type Shard = Mutex<Lru<(Key, RateClass), Slot>>;
+
 /// The request rate limiter and the sign-in throttle of one server.
 pub struct RateLimiter {
     limits: RateLimits,
-    shards: Box<[Mutex<Lru<(Key, RateClass), Slot>>]>,
+    shards: Box<[Shard]>,
     hasher: RandomState,
     counters: Arc<RateCounters>,
     log: Mutex<LogBudget>,

@@ -80,9 +80,10 @@ async function waitUntilReady(url: string, process: ChildProcess): Promise<void>
 export async function startServer(
   config?: Record<string, unknown>,
   files?: Readonly<Record<string, Buffer>>,
+  tag = '',
 ): Promise<RunningServer> {
   const binary = process.env['SWR_E2E_BINARY'] ?? defaultBinary();
-  const dataDir = mkdtempSync(join(tmpdir(), 'swr-e2e-'));
+  const dataDir = mkdtempSync(join(tmpdir(), tag === '' ? 'swr-e2e-' : `swr-e2e-${tag}-`));
   const port = await freePort();
   const url = `http://127.0.0.1:${String(port)}`;
   if (config !== undefined) {

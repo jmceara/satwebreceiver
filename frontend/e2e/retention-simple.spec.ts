@@ -9,6 +9,9 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { IMAGES, writeFixtureStore } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'retention-simple' });
+
 /**
  * The Simple retention choices (task 257) against the real binary: *Delete files that are not
  * images* on a store holding images, EMWIN text and DCS shows what it would delete, deletes nothing
@@ -52,7 +55,8 @@ interface RunPage {
 }
 
 /** A switch as a person uses it: a click on its label (the knob covers the native checkbox). */
-const flip = (page: Page, name: string) => page.locator('label.switch', { hasText: name }).click();
+const flip = (page: Page, name: string) =>
+  page.locator('label.switch').filter({ has: page.getByRole('switch', { name, exact: true }) }).click();
 
 test('deletes only the files that are not images, after the preview and the confirmation', async ({ page, request, server }) => {
   writeFixtureStore(server.dataDir);

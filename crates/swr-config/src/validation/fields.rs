@@ -411,7 +411,7 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
         images.animation_max_frames = u32::try_from(value.as_u64()?).ok()?;
     }
     if let Some(value) = lookup(document, "images.animationFfmpegPath") {
-        images.animation_ffmpeg_path = value.as_str()?.to_owned();
+        value.as_str()?.clone_into(&mut images.animation_ffmpeg_path);
     }
     if let Some(value) = lookup(document, "images.animationMaxExportMib") {
         images.animation_max_export_mib = u32::try_from(value.as_u64()?).ok()?;

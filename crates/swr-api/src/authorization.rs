@@ -128,7 +128,10 @@ impl RouteTable {
     }
 
     fn set_last_class(&mut self, class: RateClass) {
-        let last = self.entries.last_mut().expect("a route was declared before its class");
+        let Some(last) = self.entries.last_mut() else {
+            debug_assert!(false, "a route is declared before its class");
+            return;
+        };
         last.class = class;
         if let Some(entry) = self.index.get_mut(&(last.method, last.path)) {
             entry.1 = class;

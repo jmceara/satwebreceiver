@@ -159,7 +159,7 @@ impl Service for OrbitalRefreshService {
             .spawn(
                 ThreadSpec::new("swr-orbital", ThreadRole::LowPriority),
                 move |stop| {
-                    run(&context, &runtime, &stop);
+                    run(&context, &runtime, stop);
                     Ok(())
                 },
             )
@@ -231,7 +231,7 @@ mod tests {
 
     #[test]
     fn the_request_is_a_plain_get_that_names_the_project_and_nothing_else() {
-        let base = serve(1, |line| ok(line));
+        let base = serve(1, ok);
         let text = HttpFetcher
             .get(&format!("{base}/path?x=1"), limits(10_000, 5))
             .unwrap();

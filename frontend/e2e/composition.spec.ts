@@ -9,6 +9,9 @@ import { expect, test } from './fixtures';
 import { colouredSamples, loaded } from './support/pictures';
 import { writeScanProduct } from './support/store';
 
+// A server of its own: these tests write a store or expect an empty one, and a server keeps what the files before it stored.
+test.use({ serverTag: 'composition' });
+
 /**
  * RGB composition (task 104) through the real binary: the roles of a recipe are resolved against the scan of an image,
  * the preview is a colour picture, a composition is stored with its three parents, listed under each of them and in the
