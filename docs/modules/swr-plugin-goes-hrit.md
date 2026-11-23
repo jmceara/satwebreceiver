@@ -1170,7 +1170,7 @@ monitoring side (`crates/app/src/goes_hrit.rs`), only while a pipeline of the pl
 | Measurement | Source | Provenance |
 |---|---|---|
 | `pipeline.signal_level_dbfs`, `pipeline.carrier_offset_hz` | `Telemetry` | **estimate** |
-| `pipeline.channel_error_rate_percent` | `CorrectionReport`, last interval | **estimate** |
+| `pipeline.channel_error_rate_percent` | `CorrectionReport`, last interval; unavailable once that interval is older than three reporting intervals (at least 10 s, `last_interval_age`), since no new interval is stored while no frame arrives (task 301) | **estimate** |
 | `pipeline.frames_decoded`, `pipeline.rs_octets_corrected` | `CorrectionReport` totals | measured |
 | `pipeline.files_unhandled` | `FileReport`, sum of `unhandled` (no handler; none since task 085), plus the files of the two `UnhandledReport` cells (DCS and other kinds delivered raw) | measured |
 | `pipeline.emwin_products` | `EmwinReport`, sum of `products` | measured |

@@ -4828,7 +4828,8 @@
       "noSource": "Ainda não há o que avaliar: nenhum decodificador está rodando e a estimativa do espectro não tem banda. Escolha uma banda na página completa.",
       "source": {
         "decoder": "Avaliado pelo decodificador: a estimativa da taxa de erro do canal.",
-        "spectrum": "Avaliado pela estimativa do espectro: a SNR da banda selecionada."
+        "spectrum": "Avaliado pela estimativa do espectro: a SNR da banda selecionada.",
+        "closed": "O receptor não está aberto: nada é recebido."
       },
       "indicator": "Um indicador para comparar posições, não uma medição calibrada.",
       "viterbi": "Viterbi por quadro (meta abaixo de {goal})",

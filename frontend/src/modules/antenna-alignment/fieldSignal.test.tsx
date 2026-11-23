@@ -36,7 +36,7 @@ const ID = 'simulated:sn:field';
 const STEPPED: SdrGainModel = { stages: [], overall: { kind: 'ranges', ranges: [{ min: 0, max: 45, step: 0.5 }] }, presets: [] };
 const LIST: SdrGainModel = { stages: [], overall: { kind: 'list', values: [0, 10, 20, 30, 40] }, presets: [] };
 
-function device(owner: { pipeline: string; liveSettings?: SdrLiveSetting[] } | null = null): SdrDevice {
+function device(owner: { pipeline: string; liveSettings?: SdrLiveSetting[] } | null = null, lifecycle: SdrDevice['availability']['lifecycle'] = 'streaming'): SdrDevice {
   return {
     id: ID,
     driver: 'simulated',
@@ -48,7 +48,7 @@ function device(owner: { pipeline: string; liveSettings?: SdrLiveSetting[] } | n
     stableIdentifier: true,
     detected: true,
     configured: true,
-    availability: { state: 'owned', lifecycle: 'streaming', standardState: 'Running', reason: null, owner },
+    availability: { state: 'owned', lifecycle, standardState: 'Running', reason: null, owner },
     capabilities: 'live',
   };
 }
@@ -87,6 +87,7 @@ interface Options {
   readonly applied?: SdrAppliedGain;
   readonly agc?: string | null;
   readonly owner?: { pipeline: string; liveSettings?: SdrLiveSetting[] } | null;
+  readonly lifecycle?: SdrDevice['availability']['lifecycle'];
   /** The receiver has a Bias-T (task 262). */
   readonly biasTee?: boolean;
   /** The AGC modes it declares; `['auto']` by default. */
@@ -115,7 +116,7 @@ function harness(options: Options = {}) {
     capabilities: capabilities(options.gain ?? STEPPED, options.gainWhileStreaming ?? true, options.biasTee ?? false, options.agcModes ?? ['auto']),
   };
   const api = {
-    getSdrDevices: vi.fn(() => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 3, devices: [device(options.owner ?? null)], drivers: [] })),
+    getSdrDevices: vi.fn(() => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 3, devices: [device(options.owner ?? null, options.lifecycle ?? 'streaming')], drivers: [] })),
     rescanSdrDevices: vi.fn(),
     getSdrCapabilities: vi.fn(() => Promise.resolve(answer)),
     probeSdrDevice: vi.fn(),
@@ -234,6 +235,16 @@ describe('the field quality readout', () => {
     expect(screen.getByText('Below the goal: good lock')).toBeInTheDocument();
     expect(screen.getByTestId('field-source')).toHaveTextContent(/decoder/);
     expect(screen.getByTestId('field-percent')).toHaveTextContent('88%');
+  });
+
+  it('scores 0 % and shows no Viterbi figure while the receiver is not open, whatever the decoder last held', async () => {
+    let frames = 10;
+    render(page(harness({ lifecycle: 'disconnected', signal: () => signalOf((frames += 5), 12) })));
+    await waitFor(() => {
+      expect(screen.getByTestId('field-percent')).toHaveTextContent('0%');
+    });
+    expect(screen.getByTestId('field-viterbi')).not.toHaveTextContent('328');
+    expect(screen.getByTestId('field-source')).toHaveTextContent('The receiver is not open: nothing is received.');
   });
 
   it('gives a steady score when the page reads faster than the monitor samples the decoder (task 264)', async () => {

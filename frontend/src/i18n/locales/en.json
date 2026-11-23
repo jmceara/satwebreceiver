@@ -4828,7 +4828,8 @@
       "noSource": "Nothing to score yet: no decoder is running and the spectrum estimate has no band. Choose a band on the full page.",
       "source": {
         "decoder": "Scored from the decoder: its channel error rate estimate.",
-        "spectrum": "Scored from the spectrum estimate: the SNR of the selected band."
+        "spectrum": "Scored from the spectrum estimate: the SNR of the selected band.",
+        "closed": "The receiver is not open: nothing is received."
       },
       "indicator": "An indicator to compare positions, not a calibrated measurement.",
       "viterbi": "Viterbi per frame (goal below {goal})",

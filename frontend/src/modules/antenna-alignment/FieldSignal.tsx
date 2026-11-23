@@ -30,7 +30,7 @@ import {
   type QualityThresholds,
   type QualityWord,
 } from './fieldQuality';
-import { CONTINUOUS_STEP_DB, nextValue, positionOf, type GainControl } from './liveGain';
+import { CONTINUOUS_STEP_DB, isOpen, nextValue, positionOf, type GainControl } from './liveGain';
 import type { LiveSwitch } from './liveSwitches';
 import { HISTORY_LIMIT, bestOf, trendOf, type Trend } from './signal';
 import { useLiveGain, type LiveGainServices, type LiveGainState } from './useLiveGain';
@@ -93,7 +93,9 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
   const [features] = useState<FieldDevice>(() => browser ?? browserDevice());
   const wake = useWakeLock(features.wakeLock);
   const [thresholds, setThresholds] = useState<QualityThresholds>(() => loadThresholds());
-  const score = qualityOf(signal, synchronized, thresholds);
+  // A chosen receiver that is not open receives nothing: no decoder figure is live.
+  const receiverOpen = device === null || isOpen(device.availability.lifecycle);
+  const score = qualityOf(signal, synchronized, thresholds, receiverOpen);
   const word = score === null ? null : wordOf(score.percent, thresholds);
 
   // The scores of this session, oldest first: the trend and the best follow them.
@@ -147,7 +149,7 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
     lastWord.current = word;
   }, [word, vibration, features]);
 
-  const viterbi = signal?.decoder.state === 'available' ? viterbiPerFrame(signal.decoder.channelErrorRatePercent.value) : null;
+  const viterbi = receiverOpen && signal?.decoder.state === 'available' ? viterbiPerFrame(signal.decoder.channelErrorRatePercent.value) : null;
   const snr = signal?.spectrum.state === 'measuring' ? signal.spectrum.snrDb : null;
 
   return (

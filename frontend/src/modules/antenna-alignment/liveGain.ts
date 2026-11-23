@@ -71,7 +71,8 @@ export const CONTINUOUS_STEP_DB = 1;
 /** Rounding tolerance of decibel values, as the HAL allows (1 mdB). */
 const EPSILON = 1e-3;
 
-function isOpen(lifecycle: string | null): boolean {
+/** Whether a device lifecycle is open (connected or streaming). */
+export function isOpen(lifecycle: string | null): boolean {
   return lifecycle === 'connected' || lifecycle === 'streaming';
 }
 

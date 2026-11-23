@@ -10,6 +10,7 @@
 //! by its stages when a pipeline instance is built.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use swr_config::{ConfigManager, KeptKinds};
 use swr_core::{Parameter, PerformanceProfile};
@@ -163,6 +164,21 @@ const NAMES: [&str; 15] = [
     VCDUS_SKIPPED,
 ];
 
+/// The shortest age after which the last error-correction interval is stale.
+const STALE_FLOOR: Duration = Duration::from_secs(10);
+
+/// Whether the last error-correction interval is recent: stored within three reporting intervals
+/// (at least [`STALE_FLOOR`]). An old one is kept by the stage while no frame arrives (receiver
+/// closed, stream stopped) and must not be shown as the live channel error rate.
+fn is_fresh(report: &swr_plugin_goes_hrit::error_correction::CorrectionReport) -> bool {
+    fresh(report.last_interval_age(), report.interval())
+}
+
+/// Whether an interval stored `age` ago is recent for a stage reporting every `interval`.
+fn fresh(age: Option<Duration>, interval: Duration) -> bool {
+    age.is_some_and(|age| age <= (interval * 3).max(STALE_FLOOR))
+}
+
 /// The readings of `reports`.
 #[must_use]
 pub fn readings(reports: &Reports) -> Vec<Reading> {
@@ -194,6 +210,7 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
             CHANNEL_ERROR_RATE,
             correction
                 .last_interval
+                .filter(|_| is_fresh(&reports.correction))
                 .and_then(|i| i.channel_error_rate_estimate)
                 .map(|rate| rate * 100.0),
         ),
@@ -327,11 +344,32 @@ impl MeasurementSource for GoesHritSource {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
 
     use swr_monitor::Provenance;
 
     use super::*;
+
+    #[test]
+    fn an_error_rate_interval_older_than_three_reports_is_stale() {
+        let second = Duration::from_secs(1);
+        assert!(!fresh(None, second));
+        assert!(fresh(Some(Duration::ZERO), second));
+        assert!(fresh(Some(STALE_FLOOR), second));
+        assert!(!fresh(Some(STALE_FLOOR + second), second));
+        let slow = Duration::from_secs(5);
+        assert!(fresh(Some(Duration::from_secs(15)), slow));
+        assert!(!fresh(Some(Duration::from_secs(16)), slow));
+    }
+
+    #[test]
+    fn no_error_rate_is_published_before_any_interval() {
+        let reports = Reports::new(Duration::from_secs(1));
+        let rate = readings(&reports)
+            .into_iter()
+            .find(|r| r.name == CHANNEL_ERROR_RATE)
+            .unwrap();
+        assert!(rate.value.is_none());
+    }
 
     #[test]
     fn every_stage_kind_of_the_plugin_enters_the_registry_once() {

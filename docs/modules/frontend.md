@@ -564,7 +564,8 @@ Not run on a real phone: the iOS heading, the Android absolute heading and the b
 HRIT frame, as Goestools counts it; goal below 500) and the spectrum SNR, each with its source; trend (threshold 2 points) and best of the session over the scores; *Record position* (the server stores the
 gain with the entry); opt-in tone (200 to 1 200 Hz over 0 to 100 %) and vibration (a pulse when the word improves), both off; the screen kept on with the Screen Wake Lock API (asked again when the page
 returns to the front, said in words when the browser cannot or refuses); thresholds of the words kept in this browser (`localStorage`, defaults 35, 65, 90). It reuses the readings of the page
-(`useAlignmentSignal`), so the field mode adds no polling.
+(`useAlignmentSignal`), so the field mode adds no polling. A chosen receiver that is not open (lifecycle other than `connected` or `streaming`) scores 0 % with the source
+*The receiver is not open* and shows no Viterbi figure, whatever the decoder last held (task 301).
 
 Score (`qualityOf`): with a decoder, 100 % at 100 Viterbi corrections per frame or fewer down to 0 % at 2 000, held below *fair* while the decoder does not synchronize; otherwise the spectrum SNR, 0 % at
 0 dB to 100 % at 15 dB; otherwise no score. It is an indicator, not a calibrated measurement, and the page says so and names the source.

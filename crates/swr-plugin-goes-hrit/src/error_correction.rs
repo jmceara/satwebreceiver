@@ -13,6 +13,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use swr_core::{FrameUnit, Unit, UnitKind};
 use swr_decoder::code::ConvolutionalCode;
@@ -112,29 +113,48 @@ const ABSENT: u64 = u64::MAX;
 /// atomics, no lock on the data path), read at any time.
 #[derive(Debug)]
 pub struct CorrectionReport {
-    interval: std::time::Duration,
+    interval: Duration,
     totals: [AtomicU64; 8],
     last: [AtomicU64; 6],
     has_interval: AtomicU64,
     locked: AtomicU64,
+    /// Origin of `stored_ms`.
+    created: Instant,
+    /// When the last interval was stored, milliseconds after `created`.
+    stored_ms: AtomicU64,
 }
 
 impl CorrectionReport {
     /// A cell updated every `interval` of signal (at least 10 ms).
     #[must_use]
-    pub fn new(interval: std::time::Duration) -> Self {
+    pub fn new(interval: Duration) -> Self {
         Self {
-            interval: interval.max(std::time::Duration::from_millis(10)),
+            interval: interval.max(Duration::from_millis(10)),
             totals: std::array::from_fn(|_| AtomicU64::new(0)),
             last: std::array::from_fn(|_| AtomicU64::new(0)),
             has_interval: AtomicU64::new(0),
             locked: AtomicU64::new(ABSENT),
+            created: Instant::now(),
+            stored_ms: AtomicU64::new(ABSENT),
         }
+    }
+
+    /// How long ago the last interval was stored, in wall-clock time; `None` before the first.
+    /// An interval is counted in frames of signal, so it is never replaced while no frame arrives
+    /// (receiver closed, stream stopped): its age tells a reader it is stale.
+    #[must_use]
+    pub fn last_interval_age(&self) -> Option<Duration> {
+        let stored = self.stored_ms.load(Ordering::Relaxed);
+        (stored != ABSENT).then(|| {
+            self.created
+                .elapsed()
+                .saturating_sub(Duration::from_millis(stored))
+        })
     }
 
     /// The reporting interval.
     #[must_use]
-    pub fn interval(&self) -> std::time::Duration {
+    pub fn interval(&self) -> Duration {
         self.interval
     }
 
@@ -211,13 +231,15 @@ impl CorrectionReport {
             slot.store(value, Ordering::Relaxed);
         }
         self.has_interval.store(1, Ordering::Relaxed);
+        let stored = u64::try_from(self.created.elapsed().as_millis()).unwrap_or(ABSENT - 1);
+        self.stored_ms.store(stored, Ordering::Relaxed);
     }
 }
 
 impl Default for CorrectionReport {
     /// Interval of 1 s.
     fn default() -> Self {
-        Self::new(std::time::Duration::from_secs(1))
+        Self::new(Duration::from_secs(1))
     }
 }
 

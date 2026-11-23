@@ -42,7 +42,8 @@ export interface QualityThresholds {
 export const DEFAULT_THRESHOLDS: QualityThresholds = { fair: 35, good: 65, excellent: 90 };
 
 export type QualityWord = 'weak' | 'fair' | 'good' | 'excellent';
-export type QualitySource = 'decoder' | 'spectrum';
+/** `closed`: the receiver is not open, nothing is received and the score is 0 %. */
+export type QualitySource = 'decoder' | 'spectrum' | 'closed';
 
 export interface QualityScore {
   /** 0 to 100, whole. */
@@ -72,13 +73,16 @@ export function viterbiPerFrame(errorRatePercent: number | null): number | null 
 
 /**
  * The score of a reading. `synchronized` is the decoder lock as the page derives it (`null` when it
- * cannot say); `thresholds` cap a decoder without lock below `fair`.
+ * cannot say); `thresholds` cap a decoder without lock below `fair`. A receiver that is not open
+ * scores 0 %: the decoder figures it still holds are from before it closed.
  */
 export function qualityOf(
   signal: AlignmentSignal | null,
   synchronized: boolean | null,
   thresholds: QualityThresholds = DEFAULT_THRESHOLDS,
+  receiverOpen = true,
 ): QualityScore | null {
+  if (!receiverOpen) return { percent: 0, source: 'closed' };
   if (signal === null) return null;
   const viterbi = viterbiPerFrame(signal.decoder.channelErrorRatePercent.value);
   if (signal.decoder.state === 'available' && viterbi !== null) {

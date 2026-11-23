@@ -337,3 +337,15 @@ fn the_interval_statistics_cover_one_interval() {
         "{rate}"
     );
 }
+
+#[test]
+fn the_age_of_the_last_interval_is_known_from_its_storage() {
+    let report = Arc::new(CorrectionReport::new(Duration::from_millis(20)));
+    assert_eq!(report.last_interval_age(), None);
+    let mut stage = build(&report);
+    let _ = run(stage.as_mut(), &reference_frames()[..3]);
+    let age = report.last_interval_age().unwrap();
+    assert!(age < Duration::from_secs(5), "{age:?}");
+    std::thread::sleep(Duration::from_millis(30));
+    assert!(report.last_interval_age().unwrap() >= age + Duration::from_millis(30));
+}
