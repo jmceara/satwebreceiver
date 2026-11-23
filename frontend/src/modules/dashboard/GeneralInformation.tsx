@@ -66,7 +66,7 @@ export function GeneralInformation({ info, state, uptimeSeconds, stale }: Genera
         <Value value={info.hardwareModel} />
       </StatTile>
       <StatTile label={t('dashboard.version')} tone="success">
-        <Value value={info.version} />
+        <Value value={`${info.version}.${info.build.number}`} />
       </StatTile>
     </StatGrid>
   );

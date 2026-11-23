@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Languages, Moon, Sun } from 'lucide-react';
-import { useId, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useState, type ChangeEvent } from 'react';
 
+import { api } from '../api';
 import { currentTheme, setTheme, type Theme } from '../app/theme';
 import { Icon } from '../components/Icon';
 import { isLanguage, LANGUAGE_NAMES, LANGUAGES } from '../i18n/language';
@@ -17,6 +18,17 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
   const { t, language, setLanguage } = useI18n();
   const selectId = useId();
   const [theme, setThemeState] = useState<Theme>(currentTheme);
+  // The build number comes from the running backend; until it answers (or when it cannot) only MAJOR.MINOR.PATCH shows.
+  const [build, setBuild] = useState<number | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api
+      .getSystemInfo({ signal: controller.signal })
+      .then((info) => setBuild(info.build.number))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   function onLanguage(event: ChangeEvent<HTMLSelectElement>) {
     if (isLanguage(event.target.value)) setLanguage(event.target.value);
@@ -56,7 +68,7 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
           <Icon icon={theme === 'dark' ? Moon : Sun} />
         </span>
       </button>
-      <div className="version-chip">{t('layout.version', { version: VERSION })}</div>
+      <div className="version-chip">{t('layout.version', { version: build === null ? VERSION : `${VERSION}.${build}` })}</div>
     </div>
   );
 }

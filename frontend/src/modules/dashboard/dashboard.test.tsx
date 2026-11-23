@@ -137,7 +137,7 @@ describe('Dashboard', () => {
     expect(tile('Uptime')).toHaveTextContent('01:02:05');
     expect(tile('Operating system')).toHaveTextContent('Debian GNU/Linux 12');
     expect(tile('Hardware model')).toHaveTextContent('Raspberry Pi 4 Model B Rev 1.4');
-    expect(tile('Software version')).toHaveTextContent('0.1.0');
+    expect(tile('Software version')).toHaveTextContent('0.1.0.137');
   });
 
   it('shows absent values as "—", and the reason of a Warning state', async () => {
