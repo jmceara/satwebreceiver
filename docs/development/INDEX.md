@@ -10,6 +10,7 @@ How to work on the project.
 | [build.md](build.md) | Build, verification and test commands | Before committing |
 | [dependencies.md](dependencies.md) | Pinned toolchain and libraries, with evaluation and verified platforms | Before adding or updating a dependency |
 | [testing.md](testing.md) | Testing policy, Rust and frontend conventions, hardware marking, SDR-HAL contract suite, report | When creating a feature, fixing a bug or writing tests |
+| public-repository.md | How `publisher/` keeps the publishable copy and guards pushes to the public repository | When publishing or changing what is published |
 | [reference-data.md](reference-data.md) | SigMF recordings, reference set manifest, large files outside Git | When recording IQ or creating a reference data set |
 | [ci.md](ci.md) | CI workflow jobs, platform matrix, report, main branch protection | When changing CI or the repository rules |
 | [documentation.md](documentation.md) | Writing rules for the documentation and the indexes | When creating or changing documents |

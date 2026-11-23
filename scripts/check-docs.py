@@ -22,7 +22,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
-SKIPPED_DIRS = {".git", "node_modules", "target", "dist", ".claude"}
+SKIPPED_DIRS = {".git", "node_modules", "target", "dist", ".claude", "publisher", ".publish-scratch"}
 EXTERNAL_PREFIXES = ("http://", "https://", "mailto:", "ftp://")
 
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
