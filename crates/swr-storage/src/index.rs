@@ -311,6 +311,20 @@ impl GroupKey {
     }
 }
 
+/// One kind of product a restricted listing may hold (task 274): every field that is set must
+/// match. A listing with selectors holds the products that match any of them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Selector {
+    /// The rule of automatic enhanced products that made it; `None`: made by no rule.
+    pub rule: Option<String>,
+    /// The channel; `None`: any.
+    pub channel: Option<String>,
+    /// The title; `None`: any.
+    pub title: Option<String>,
+    /// A product type the product must not have; `None`: any.
+    pub not_type: Option<String>,
+}
+
 /// A query of the index: any combination of the criteria, one sort, one page. A criterion with
 /// several values matches a product that has any of them; different criteria all apply.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -329,6 +343,8 @@ pub struct IndexQuery {
     pub status: Vec<ReceptionStatus>,
     /// Made by one of these rules of automatic enhanced products (task 249).
     pub rule: Vec<String>,
+    /// Matches one of these selectors (task 274); empty: no restriction.
+    pub selection: Vec<Selector>,
     /// Media equals.
     pub media: Option<Media>,
     /// Received by this reception (task 170).
@@ -363,6 +379,7 @@ impl Default for IndexQuery {
             format: Vec::new(),
             status: Vec::new(),
             rule: Vec::new(),
+            selection: Vec::new(),
             media: None,
             reception: None,
             from: None,
@@ -880,6 +897,35 @@ fn any_of(column: &str, values: Vec<DbValue>, clauses: &mut Vec<String>, params:
     params.extend(values);
 }
 
+/// The products that match one of `selection`: one fixed fragment per selector, joined by `OR`.
+fn selection_clause(selection: &[Selector], clauses: &mut Vec<String>, params: &mut Vec<DbValue>) {
+    let mut any = Vec::with_capacity(selection.len());
+    for selector in selection {
+        let mut all = Vec::with_capacity(4);
+        match &selector.rule {
+            Some(rule) => {
+                all.push("i.rule = ?");
+                params.push(DbValue::text(rule.clone()));
+            }
+            None => all.push("i.rule IS NULL"),
+        }
+        if let Some(channel) = &selector.channel {
+            all.push("i.channel = ?");
+            params.push(DbValue::text(channel.clone()));
+        }
+        if let Some(title) = &selector.title {
+            all.push("i.title = ?");
+            params.push(DbValue::text(title.clone()));
+        }
+        if let Some(not_type) = &selector.not_type {
+            all.push("i.product_type <> ?");
+            params.push(DbValue::text(not_type.clone()));
+        }
+        any.push(format!("({})", all.join(" AND ")));
+    }
+    clauses.push(format!("({})", any.join(" OR ")));
+}
+
 /// The `WHERE` clause and the values of `q`, leaving out the criterion `skip` (a facet counts the
 /// values of a criterion under every other filter); the clause is made of fixed fragments only.
 fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<DbValue>) {
@@ -908,6 +954,9 @@ fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<D
     }
     if wanted(Criterion::Rule) {
         any_of("i.rule", texts(&q.rule), &mut clauses, &mut params);
+    }
+    if !q.selection.is_empty() {
+        selection_clause(&q.selection, &mut clauses, &mut params);
     }
     if let Some(media) = q.media {
         clauses.push("i.media = ?".to_owned());

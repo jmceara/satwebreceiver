@@ -569,6 +569,13 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.images.minimum_complete_percent =
         floor.unwrap_or(defaults.images.minimum_complete_percent);
     origins.push(("images.minimumCompletePercent", origin(floor.is_some())));
+    // The public gallery (task 274): an older file has no key and loads with it off. Its shape was
+    // checked with the whole document.
+    let gallery = images
+        .and_then(|s| s.get("publicGallery"))
+        .and_then(crate::schema::public_gallery_from_value);
+    settings.images.public_gallery = gallery.clone().unwrap_or_default();
+    origins.push(("images.publicGallery", origin(gallery.is_some())));
     // The automatic enhanced products (task 249): without the keys, the master switch and the
     // default rules follow the switches of the easy mode of task 252, so an upgraded station keeps
     // making what it made. Their shape was checked with the whole document.

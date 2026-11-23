@@ -89,6 +89,12 @@ their callers.
 Task 021. Components in `src/layout/`, routes in `src/app/`; layout rules in
 [../frontend/navigation.md](../frontend/navigation.md#layout).
 
+- **Public gallery** (task 274): `src/main.tsx` renders the path `/public` (and below it) with its own root,
+  `src/public/PublicRoot.tsx`, loaded as a separate chunk: the language provider and `PublicGalleryApp` only — no
+  session, WebSocket, menu or error reporting. It talks only to `/api/v1/public/gallery` (`src/api/publicGallery.ts`)
+  and reuses `ImageViewer` with a `TileSource.tileUrl` of the public tiles. Styles in
+  `src/styles/components/public-gallery.css`; the always-dark image area uses the `--gallery-*` tokens, which the viewer
+  maps onto the interface tokens. Reference: `docs/frontend/mockups/public-gallery.html`.
 - **Router**: `react-router` 8.5.1 with path-based routes (the server falls back to `index.html`, task
   024). `src/app/routes.tsx` has one layout route (`AppLayout`) wrapping every page in the shell and,
   until task 022 adds the module routes, the index page, which only has a page header.

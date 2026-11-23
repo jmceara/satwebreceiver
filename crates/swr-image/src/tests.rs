@@ -16,7 +16,7 @@ use swr_core::{EventBus, StandardState, Subscription, ThreadManager};
 use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::files::{self, FileReference};
 use swr_storage::index::{
-    self, IndexEntry, IndexQuery, IndexedProduct, Media, ReceptionStatus, SortKey, Upsert,
+    self, IndexEntry, IndexQuery, IndexedProduct, Media, ReceptionStatus, Selector, SortKey, Upsert,
 };
 use swr_storage::{Area, ProductRemoved, ProductStore, StoreOptions, StoredProduct};
 
@@ -477,6 +477,39 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
         ),
         ("nothing", IndexQuery { channel: vec!["C99".into()], ..base.clone() }, ""),
         ("media", IndexQuery { media: Some(Media::Other), ..base.clone() }, ""),
+        // Task 274: a selection holds the products matching any selector.
+        (
+            "selection",
+            IndexQuery {
+                selection: vec![
+                    Selector { channel: Some("C02".into()), ..Selector::default() },
+                    Selector {
+                        channel: Some("C13".into()),
+                        not_type: Some("image-other".into()),
+                        ..Selector::default()
+                    },
+                ],
+                ..base.clone()
+            },
+            "ecba",
+        ),
+        (
+            "selection and a filter",
+            IndexQuery {
+                selection: vec![Selector { channel: Some("C13".into()), ..Selector::default() }],
+                region: vec!["Full Disk".into()],
+                ..base.clone()
+            },
+            "dc",
+        ),
+        (
+            "selection of a rule none of them has",
+            IndexQuery {
+                selection: vec![Selector { rule: Some("false-colour-fc".into()), ..Selector::default() }],
+                ..base.clone()
+            },
+            "",
+        ),
     ];
     for (what, query, expected) in cases {
         assert_eq!(names(&run(query)), expected, "{what}");

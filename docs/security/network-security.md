@@ -128,6 +128,10 @@ nginx, Caddy or similar), on the same host or on another. This is a first-class 
 - **The proxy** must overwrite, not append to, `X-Forwarded-Proto` and `X-Forwarded-Host`, and append
   to `X-Forwarded-For` (the right-to-left reading expects it). It must not remove the security headers
   of the station.
+- **Public gallery** (task 274, [ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md)).
+  Its images answer `Cache-Control: public, max-age=300`, so the proxy may cache them for five minutes; listings
+  are `no-store`. To expose only the gallery, forward `/public`, `/assets/` and `/api/v1/public/` and keep the rest
+  internal. Listing the proxy in `network.trustedProxies` gives each visitor its own request allowance.
 
 ## Outbound requests (task 110)
 

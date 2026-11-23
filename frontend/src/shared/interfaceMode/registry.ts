@@ -180,6 +180,8 @@ export const FIELD_MODES: {
     // the least share of segments in the Advanced.
     discardIncomplete: 'simple',
     minimumCompletePercent: 'advanced',
+    // The public gallery (task 274), edited by its panel in both modes.
+    publicGallery: 'simple',
   },
 };
 
@@ -195,6 +197,9 @@ export const PANEL_MODES = {
   /** The automatic enhanced products of task 249 (Configuration → Images): the state and the rules on or off; their
    * editor, the back-fill and the reset show in the Advanced mode only. */
   enhancedProducts: 'simple',
+  /** The public gallery of task 274 (Configuration → Images): on or off, the products shown, the title, the age window
+   * and the station position, in both modes. */
+  publicGallery: 'simple',
   /** The map layers of the Image Viewer (task 246): three switches, off by default. */
   mapLayers: 'simple',
   /** The graticule spacing of the map layers. */

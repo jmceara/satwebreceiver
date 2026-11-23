@@ -32,6 +32,7 @@ import {
 import type { EnhancedProductsApi } from '../../api/enhancedProducts';
 import { useCan } from '../../app/permissions';
 import { EnhancedProductsPanel } from './EnhancedProductsPanel';
+import { PublicGalleryPanel } from './PublicGalleryPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
 import { RetentionPanel } from './RetentionPanel';
@@ -48,7 +49,8 @@ function keepsOnlyImages(settings: Record<string, unknown>): boolean {
 
 export type ConfigurationApi = SectionApi &
   SimpleSetupApi &
-  Pick<ApiClient, 'getConfig' | 'getConfigSchema' | 'getRestartCapability' | 'requestRestart'>;
+  Pick<ApiClient, 'getConfig' | 'getConfigSchema' | 'getRestartCapability' | 'requestRestart'> &
+  Partial<Pick<ApiClient, 'getProductFacets'>>;
 
 /**
  * The Configuration module: one page per section of the schema. A section with no editable field
@@ -307,6 +309,22 @@ export function ConfigurationPage({
             {current === 'images' && (
               <AdvancedOnly panel="enhancedProducts">
                 <EnhancedProductsPanel api={enhancedProducts} onChanged={reload} />
+              </AdvancedOnly>
+            )}
+            {current === 'images' && (
+              <AdvancedOnly panel="publicGallery">
+                <PublicGalleryPanel
+                  key={document.revision}
+                  api={api}
+                  settings={document.settings}
+                  revision={document.revision}
+                  onSaved={(result, images) => {
+                    onSaved(result, images, 'images');
+                  }}
+                  onConflict={() => {
+                    setConflict(true);
+                  }}
+                />
               </AdvancedOnly>
             )}
             </ActionsHostContext.Provider>

@@ -185,6 +185,7 @@ export type ConfigFieldKind =
         | 'retentionPolicies'
         | 'enhancementRules'
         | 'qualityHistory'
+        | 'publicGallery'
         | 'station'
         | 'antennaUnit'
         | 'pointing'

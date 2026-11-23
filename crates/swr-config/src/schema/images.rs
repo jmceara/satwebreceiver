@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::enhancement::{EnhancementRule, default_rules, default_rules_following};
+use super::public_gallery::PublicGallery;
 
 /// Default length of the longer side of a thumbnail, in pixels.
 pub const DEFAULT_THUMBNAIL_SIZE: u32 = 256;
@@ -123,6 +124,8 @@ pub struct Images {
     /// Task 249: the rules of automatic enhanced products, by identifier
     /// (`schema::enhancement`). Without the key, the default set.
     pub enhancement_rules: BTreeMap<String, EnhancementRule>,
+    /// Task 274 (ADR-036): the public gallery, off by default.
+    pub public_gallery: PublicGallery,
 }
 
 impl Images {
@@ -178,6 +181,7 @@ impl Default for Images {
             minimum_complete_percent: DEFAULT_MINIMUM_COMPLETE_PERCENT,
             enhanced_products: false,
             enhancement_rules: default_rules(),
+            public_gallery: PublicGallery::default(),
         }
     }
 }
@@ -213,7 +217,14 @@ mod tests {
                 "colourWaitMinutes": 5,
                 "discardIncomplete": false,
                 "minimumCompletePercent": 100,
-                "enhancedProducts": false
+                "enhancedProducts": false,
+                "publicGallery": {
+                    "enabled": false,
+                    "title": "",
+                    "products": [],
+                    "maxAgeDays": 7,
+                    "showStationLocation": false
+                }
             })
         );
         assert!(

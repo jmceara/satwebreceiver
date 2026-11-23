@@ -40,6 +40,7 @@ use crate::satellites;
 use crate::sdr;
 use crate::export;
 use crate::products;
+use crate::public_gallery;
 use crate::alignment;
 use crate::orbital;
 use crate::magnetic;
@@ -191,8 +192,28 @@ pub fn api_routes() -> Routes {
             retention::product_types,
         )
         .merge(image_routes())
+        .merge(public_gallery_routes())
         .get(ws::WS_PATH, Access::Authenticated, ws::upgrade)
         .class(RateClass::WebSocket)
+}
+
+/// The public gallery (task 274, ADR-036): read-only, answered without a session, each route
+/// checks that the gallery is enabled and the product published.
+fn public_gallery_routes() -> Routes {
+    use public_gallery as pg;
+    let public = Access::Public(pg::PUBLIC_GALLERY_PUBLIC);
+    Routes::new()
+        .get(pg::PUBLIC_GALLERY_PATH, public, pg::describe)
+        .get(pg::PUBLIC_GALLERY_LATEST_PATH, public, pg::latest)
+        .get(pg::PUBLIC_GALLERY_PRODUCTS_PATH, public, pg::list)
+        .get(pg::PUBLIC_GALLERY_PRODUCT_PATH, public, pg::detail)
+        .get(pg::PUBLIC_GALLERY_THUMBNAIL_PATH, public, pg::thumbnail)
+        .get(pg::PUBLIC_GALLERY_PREVIEW_PATH, public, pg::preview)
+        .get(pg::PUBLIC_GALLERY_IMAGE_PATH, public, pg::image)
+        .get(pg::PUBLIC_GALLERY_TILES_PATH, public, pg::tiles)
+        .get(pg::PUBLIC_GALLERY_TILE_PATH, public, pg::tile)
+        .get(pg::PUBLIC_GALLERY_DOWNLOAD_PATH, public, pg::download)
+        .class(RateClass::Heavy)
 }
 
 /// The image, product and animation endpoints.

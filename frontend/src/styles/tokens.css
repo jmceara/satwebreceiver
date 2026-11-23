@@ -113,6 +113,24 @@
   --map-borders: #FFFFFF;
   --map-states: #FFD66B;
   --map-grid: #8FD3FF;
+
+  /*
+   * The image area of the public gallery (task 274): the viewer and the backdrop of the pictures are dark in both themes,
+   * since satellite pictures read best on black (approved mockup docs/frontend/mockups/public-gallery.html). The viewer maps
+   * the interface tokens onto these, so the components inside it keep their own rules.
+   */
+  --gallery-space: #000000;
+  --gallery-bg: #05070B;
+  --gallery-surface: #12161F;
+  --gallery-surface-2: #1B2130;
+  --gallery-surface-3: #232B3D;
+  --gallery-border: #262E3E;
+  --gallery-text: #E8EBF1;
+  --gallery-text-muted: #8B93A8;
+  --gallery-accent: #63A7DA;
+  --gallery-on-accent: #0A0D12;
+  --gallery-scrim: rgb(0 0 0 / .72);
+  --gallery-glass: rgb(8 10 16 / .58);
 }
 
 :root[data-theme="dark"] {

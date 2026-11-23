@@ -18,6 +18,7 @@ mod network;
 mod pipelines;
 mod plugins;
 mod processing;
+mod public_gallery;
 mod retention;
 mod satellites;
 mod remote_sources;
@@ -94,6 +95,12 @@ pub use monitoring::{
     QualityHistory, is_quality_prefix,
 };
 pub(crate) use monitoring::quality_history_from_value;
+pub use public_gallery::{
+    DEFAULT_PUBLIC_GALLERY_MAX_AGE_DAYS, MAX_PUBLIC_GALLERY_MAX_AGE_DAYS,
+    MAX_PUBLIC_GALLERY_PRODUCTS, MAX_PUBLIC_GALLERY_SELECTOR_BYTES, MAX_PUBLIC_GALLERY_TITLE_CHARS,
+    MIN_PUBLIC_GALLERY_MAX_AGE_DAYS, PUBLIC_SELECTOR_KINDS, PublicGallery, PublicSelector,
+};
+pub(crate) use public_gallery::public_gallery_from_value;
 pub use satellites::{
     MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ, Satellites,
     is_identifier, override_key, split_override_key,

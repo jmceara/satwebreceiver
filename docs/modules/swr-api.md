@@ -796,6 +796,28 @@ composition; `kind` is unchanged and is still the product type `enhanced`), and 
 under each (`.../{id}/enhancements/{version}/image`). `GET /api/v1/products/{id}` of a composition gains `derivedFromAll: [{role, id}]` (red, green, blue; `derivedFrom` keeps its meaning: the primary parent, the red source); it is
 absent for every other product and in the lists. The version is a product of the gallery (`productType` `enhanced`, `channel` absent: a composition is three), listed beside its red source.
 
+### Public gallery
+
+Task 274, [ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), `src/public_gallery.rs`.
+Read-only routes under `/api/v1/public/gallery`, declared `public`, answered without a session. Each reads
+`images.publicGallery` at the request: off (or no configuration), `404 public.not_found`. A product is served when it is
+an image, matches a published selector (`rule:<id>` — `i.rule`; `channel:<id>` and `title:<text>` — no rule and not the
+product type `enhanced`, so hand-made versions are never public), is not `in_progress` and is no older than `maxAgeDays`;
+any other identifier, valid or not, answers the same `404`. The listing goes through `IndexQuery::selection`
+(`swr-storage`, one `OR` of fixed fragments); an empty selection is answered empty without a query.
+
+| Route | Answer |
+|---|---|
+| `GET /api/v1/public/gallery` | `{title, maxAgeDays, products: [{selector, kind, value, name?}], station: {latitude, longitude} \| null}`; `station` rounded to 0.1° and only with `showStationLocation` |
+| `GET /api/v1/public/gallery/latest` | `{items}`: the newest product of each selector, in the order of the configuration |
+| `GET /api/v1/public/gallery/products` | `{items, total, nextCursor}`; `product` (repeated), `region` (repeated), `from` (narrows the window only), `to`, `limit` 1–100 (48), `cursor` |
+| `GET /api/v1/public/gallery/products/{id}` | One product |
+| `…/{id}/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}` | The private handlers after the check; `Cache-Control: public, max-age=300` |
+| `…/{id}/download` | The `/image` answer as an attachment named `<satellite>_<region>_<product>_<time>Z.<ext>`; class `heavy`; no history entry |
+
+A product body has `id`, `product` (the selector it matches), `satellite`, `channel`, `region`, `rule`, `title`, `status`,
+`time`, `widthPx`, `heightPx` — never the reception, plugin, checksum, path or metadata. Tests: `tests/public_gallery.rs`.
+
 ### Reception history
 
 Task 170 (`501 api.not_implemented` without the history). The receptions the station recorded: one for each run of a pipeline that reached `Running`

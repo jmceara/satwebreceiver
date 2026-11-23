@@ -26,6 +26,8 @@ export interface TileSource {
   readonly api: Pick<ApiClient, 'getTilesManifest'>;
   /** Replaces the loader of tiles (tests). */
   readonly loadTile?: TileLoader | undefined;
+  /** The address of a tile; the private route of the product by default (the public gallery, task 274, has its own). */
+  readonly tileUrl?: ((z: number, x: number, y: number) => string) | undefined;
 }
 
 /** The pyramid of a product as the viewer sees it. */
@@ -156,7 +158,7 @@ function createTileDrawer(canvas: HTMLCanvasElement, first: DrawInput): TileDraw
       const entry = cache.get(key);
       if (entry === undefined) {
         cache.set(key, { state: 'loading' });
-        load(tileUrl(source.id, tile.z, tile.x, tile.y)).then(
+        load(source.tileUrl?.(tile.z, tile.x, tile.y) ?? tileUrl(source.id, tile.z, tile.x, tile.y)).then(
           (image) => {
             if (disposed) return;
             // Kept even if the entry was evicted while loading: the tile is still the one asked for.

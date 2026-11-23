@@ -171,6 +171,7 @@ async fn the_schema_describes_the_items_of_every_list_and_map_option() {
             "retentionPolicies",
             "enhancementRules",
             "qualityHistory",
+            "publicGallery",
             "station",
             "antennaUnit",
             "pointing",

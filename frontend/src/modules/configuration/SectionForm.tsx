@@ -474,6 +474,7 @@ export function SectionForm({
       case 'retentionPolicies':
       case 'enhancementRules':
       case 'qualityHistory':
+      case 'publicGallery':
       case 'station':
       case 'antennaUnit':
       case 'pointing':

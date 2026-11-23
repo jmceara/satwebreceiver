@@ -82,8 +82,10 @@ const ID_LENGTH: usize = 32;
 /// Most parameters a query string can have (the known ones are fewer).
 const MAX_PARAMETERS: usize = 160;
 /// The parameters that may be repeated, once per value (a multi-select filter, task 092).
-const MULTI_VALUED: [&str; 9] = [
+const MULTI_VALUED: [&str; 10] = [
     "satellite", "channel", "region", "type", "format", "status", "pipeline", "end", "rule",
+    // The public gallery (task 274).
+    "product",
 ];
 
 /// The image index and its database, for the product resources.

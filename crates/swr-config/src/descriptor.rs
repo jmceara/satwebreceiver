@@ -90,6 +90,11 @@ pub enum FieldKind {
     /// The reception quality history (task 226): an object with the keys `enabled`, `prefixes`
     /// and `keepDays`; shape and limits in `docs/operations/configuration.md`.
     QualityHistory,
+    /// The public gallery (task 274, ADR-036): an object with the keys `enabled`, `title`,
+    /// `products` (selectors `rule:<id>`, `channel:<id>`, `title:<text>`), `maxAgeDays` and
+    /// `showStationLocation`; shape and limits in `docs/operations/configuration.md`. Edited by the
+    /// public gallery panel of Configuration, Images.
+    PublicGallery,
     /// The station record (task 107): an object with the optional keys `name`, `latitude`,
     /// `longitude`, `altitudeM`, `altitudeReference`, `timeZone` and `notes`; a station is
     /// registered when it has both coordinates. Edited by the Antenna Alignment module.
@@ -134,6 +139,7 @@ impl FieldKind {
                 | Self::RetentionPolicies
                 | Self::EnhancementRules
                 | Self::QualityHistory
+                | Self::PublicGallery
                 | Self::Station
                 | Self::AntennaUnit
                 | Self::Pointing
@@ -1011,6 +1017,19 @@ const SPECS: &[Spec] = &[
             "images.minimumCompletePercent",
             FieldKind::Integer,
             "config.images.minimumCompletePercent",
+        )
+    },
+    Spec {
+        // Read by the public gallery routes at each request (task 274): a change applies at once.
+        // The object is edited as a whole by its panel.
+        restart_required: false,
+        max_items: Some(5),
+        max_length: Some(crate::schema::MAX_PUBLIC_GALLERY_SELECTOR_BYTES),
+        items: Some(map(text(32), ENTRY)),
+        ..Spec::new(
+            "images.publicGallery",
+            FieldKind::PublicGallery,
+            "config.images.publicGallery",
         )
     },
     Spec {

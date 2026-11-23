@@ -33,6 +33,7 @@ mod processing;
 mod platform;
 mod plugins;
 mod products;
+mod public_gallery;
 mod alignment;
 mod auth;
 mod authorization;
@@ -101,6 +102,12 @@ pub use pipelines::{
     PIPELINE_STOP_PATH, PIPELINES_PATH,
 };
 pub use platform::PlatformBody;
+pub use public_gallery::{
+    PUBLIC_GALLERY_DOWNLOAD_PATH, PUBLIC_GALLERY_IMAGE_PATH, PUBLIC_GALLERY_LATEST_PATH,
+    PUBLIC_GALLERY_PATH, PUBLIC_GALLERY_PREVIEW_PATH, PUBLIC_GALLERY_PRODUCT_PATH,
+    PUBLIC_GALLERY_PRODUCTS_PATH, PUBLIC_GALLERY_THUMBNAIL_PATH, PUBLIC_GALLERY_TILE_PATH,
+    PUBLIC_GALLERY_TILES_PATH,
+};
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
 pub use products::{
     PRODUCT_PATH, PRODUCT_THUMBNAIL_PATH, PRODUCTS_PATH, PRODUCTS_REINDEX_CANCEL_PATH, PRODUCTS_REINDEX_PATH,

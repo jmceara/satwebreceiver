@@ -962,3 +962,26 @@ fn the_animation_export_options_come_from_the_file_or_their_defaults() {
     }
     assert!(from_file(r#"{ "images": { "animationMaxExportMib": 0 } }"#).is_err());
 }
+
+/// Task 274: the public gallery is read from the file, off by default, and an older file without
+/// the key loads with it off.
+#[test]
+fn the_public_gallery_comes_from_the_file_and_is_off_by_default() {
+    let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    assert!(!defaults.settings.images.public_gallery.enabled);
+    assert!(defaults.origins.contains(&("images.publicGallery", Origin::Default)));
+    let older = from_file(r#"{ "images": { "thumbnailSize": 128 } }"#).unwrap();
+    assert!(!older.settings.images.public_gallery.enabled);
+    let on = from_file(
+        r#"{ "images": { "publicGallery": { "enabled": true, "title": "Sky",
+            "products": ["rule:false-colour-fc"], "maxAgeDays": 3 } } }"#,
+    )
+    .unwrap();
+    let gallery = &on.settings.images.public_gallery;
+    assert!(gallery.enabled);
+    assert_eq!(gallery.title, "Sky");
+    assert_eq!(gallery.products, ["rule:false-colour-fc"]);
+    assert_eq!(gallery.max_age_days, 3);
+    assert!(!gallery.show_station_location);
+    assert!(on.origins.contains(&("images.publicGallery", Origin::File)));
+}

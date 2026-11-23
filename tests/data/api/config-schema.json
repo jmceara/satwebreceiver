@@ -1628,6 +1628,47 @@
     {
       "affectsReception": false,
       "default": {
+        "enabled": false,
+        "maxAgeDays": 7,
+        "products": [],
+        "showStationLocation": false,
+        "title": ""
+      },
+      "descriptionKey": "config.images.publicGallery",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 32,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "images.publicGallery",
+      "kind": {
+        "type": "publicGallery"
+      },
+      "maxItems": 5,
+      "maxLength": 160,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": {
         "enabled": true,
         "keepDays": 30,
         "prefixes": [

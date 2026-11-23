@@ -1,0 +1,614 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { Check, Download, ImageOff, Moon, Satellite, Sun, ZoomIn } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+
+import type { ApiClient } from '../api/client';
+import { isApiClientError } from '../api/errors';
+import {
+  PUBLIC_NOT_FOUND_CODE,
+  publicDownloadUrl,
+  publicPreviewUrl,
+  publicThumbnailUrl,
+  type PublicProduct,
+} from '../api/publicGallery';
+import { useRequest } from '../api/useRequest';
+import { currentTheme, setTheme, type Theme } from '../app/theme';
+import { Button } from '../components/Button';
+import { Icon } from '../components/Icon';
+import { cx } from '../components/cx';
+import { useI18n } from '../i18n/useI18n';
+import { LANGUAGES, type Language } from '../i18n/language';
+import { ago, autoPeriod, isFullDisk, periodChoices, productName, selectorName, utcClock, utcDay } from './naming';
+import { PublicViewer } from './PublicViewer';
+
+export type PublicGalleryClient = Pick<
+  ApiClient,
+  'getPublicGallery' | 'getPublicLatest' | 'getPublicProducts' | 'getPublicTilesManifest'
+>;
+
+/** Images asked for at once; "Load more" asks for the next ones. */
+export const PAGE_SIZE = 48;
+/** How often the newest images are asked for again, in milliseconds. */
+const REFRESH_MS = 5 * 60_000;
+/** How often the ages are updated, in milliseconds. */
+const TICK_MS = 60_000;
+/** Times a rendition that is not ready yet is asked for, and the wait between tries. */
+const IMAGE_ATTEMPTS = 5;
+const IMAGE_RETRY_MS = 2_000;
+
+/** The short names of the languages on the switch: not words, the same in every language. */
+const LANGUAGE_CODES: Readonly<Record<Language, string>> = { en: 'EN', 'pt-BR': 'PT' };
+
+interface PublicGalleryAppProps {
+  readonly api: PublicGalleryClient;
+  /** Replaces `fetch` for the viewer (tests). */
+  readonly fetcher?: typeof fetch | undefined;
+  /** Replaces the clock (tests). */
+  readonly now?: (() => number) | undefined;
+}
+
+/**
+ * A picture of the gallery that may not be made yet: a rendition answers `503` until the station makes it, so the
+ * picture is asked for again a few times before a neutral placeholder is shown. Never an invented image.
+ */
+function RetryImage({ src, alt, className }: { readonly src: string; readonly alt: string; readonly className?: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+  }, []);
+  if (attempt >= IMAGE_ATTEMPTS) {
+    return (
+      <span className={cx('pg-missing', className)} role="img" aria-label={alt}>
+        <Icon icon={ImageOff} />
+      </span>
+    );
+  }
+  return (
+    <img
+      key={attempt}
+      className={cx(className, loaded && 'is-loaded')}
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      onLoad={() => {
+        setLoaded(true);
+      }}
+      onError={() => {
+        timer.current = window.setTimeout(() => {
+          setAttempt((n) => n + 1);
+        }, IMAGE_RETRY_MS);
+      }}
+    />
+  );
+}
+
+/** The page shown when the gallery is off or the station shares nothing: no hint of anything else. */
+function Unavailable() {
+  const { t } = useI18n();
+  return (
+    <main className="pg-unavailable" id="main-content">
+      <Icon icon={Satellite} />
+      <h1>{t('publicGallery.unavailableTitle')}</h1>
+      <p>{t('publicGallery.unavailableText')}</p>
+    </main>
+  );
+}
+
+function TopBar({ title, updated }: { readonly title: string; readonly updated: string | null }) {
+  const { t, language, setLanguage } = useI18n();
+  const [theme, setThemeState] = useState<Theme>(currentTheme);
+  const nextTheme: Theme = theme === 'dark' ? 'light' : 'dark';
+  const themeLabel = t(nextTheme === 'dark' ? 'publicGallery.switchToDark' : 'publicGallery.switchToLight');
+  return (
+    <header className="pg-topbar">
+      <div className="pg-wrap pg-topbar-in">
+        <div className="pg-brand">
+          <span className="pg-brand-mark" aria-hidden="true">
+            <Icon icon={Satellite} />
+          </span>
+          <span className="pg-brand-text">
+            <strong>{title}</strong>
+            <small>{t('publicGallery.subtitle')}</small>
+          </span>
+        </div>
+        <div className="pg-top-actions">
+          {updated !== null && (
+            <span className="pg-live">
+              <i aria-hidden="true" />
+              {t('publicGallery.updated', { ago: updated })}
+            </span>
+          )}
+          <div className="pg-seg" role="group" aria-label={t('publicGallery.language')}>
+            {LANGUAGES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                lang={code}
+                aria-pressed={language === code}
+                onClick={() => {
+                  setLanguage(code);
+                }}
+              >
+                {LANGUAGE_CODES[code]}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="pg-icon-button"
+            aria-label={themeLabel}
+            title={themeLabel}
+            onClick={() => {
+              setTheme(nextTheme);
+              setThemeState(nextTheme);
+            }}
+          >
+            <Icon icon={theme === 'dark' ? Sun : Moon} />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+interface Listing {
+  /** The filters the listing answers: a listing of other filters is not shown. */
+  readonly of: string | null;
+  readonly items: readonly PublicProduct[];
+  readonly total: number;
+  readonly cursor: string | null;
+  readonly status: 'loading' | 'ready' | 'error';
+}
+
+/** The list query of the filters: the period counts back from `now`. */
+function listQuery(products: readonly string[], region: string, days: number, now: number) {
+  return {
+    products,
+    regions: region === '' ? [] : [region],
+    from: new Date(now - days * 86_400_000).toISOString(),
+    limit: PAGE_SIZE,
+  };
+}
+
+const EMPTY_LISTING: Listing = { of: null, items: [], total: 0, cursor: null, status: 'loading' };
+
+/**
+ * The public gallery page (task 274, ADR-036; reference mockup `docs/frontend/mockups/public-gallery.html`): the newest
+ * image of the first published product, the newest of each product, and every published image of the window in a grid
+ * grouped by day, with filters by product, period and region and a viewer with zoom and download. It is rendered
+ * without a session, a WebSocket or the menu and links to no private page.
+ */
+export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGalleryAppProps) {
+  const { t, language } = useI18n();
+  const loadGallery = useCallback((signal: AbortSignal) => api.getPublicGallery({ signal }), [api]);
+  const loadLatest = useCallback((signal: AbortSignal) => api.getPublicLatest({ signal }), [api]);
+  const gallery = useRequest(loadGallery);
+  const latest = useRequest(loadLatest);
+  const [clock, setClock] = useState(now);
+  const [chosen, setChosen] = useState<readonly string[]>([]);
+  // `null` until the visitor picks a period: the shortest one that holds the newest image.
+  const [pickedDays, setDays] = useState<number | null>(null);
+  const [region, setRegion] = useState('');
+  const [loaded, setListing] = useState<Listing>(EMPTY_LISTING);
+  const [viewer, setViewer] = useState<{ readonly items: readonly PublicProduct[]; readonly index: number } | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const { reload: reloadLatest } = latest;
+
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      setClock(now());
+    }, TICK_MS);
+    const refresh = window.setInterval(reloadLatest, REFRESH_MS);
+    return () => {
+      window.clearInterval(tick);
+      window.clearInterval(refresh);
+    };
+  }, [now, reloadLatest]);
+
+  const description = gallery.data;
+  const latestReady = latest.status !== 'loading';
+  const newestTime = (latest.data?.items ?? []).reduce((best, item) => Math.max(best, Date.parse(item.time)), 0);
+  const choices = periodChoices(description?.maxAgeDays ?? 1);
+  const days = pickedDays ?? autoPeriod(choices, newestTime, clock);
+  useEffect(() => {
+    document.title = description?.title ?? t('publicGallery.defaultTitle');
+  }, [description, t]);
+
+  // The first page of the grid, again whenever a filter changes.
+  const queryKey = JSON.stringify([chosen, region, days]);
+  useEffect(() => {
+    if (description === null || !latestReady) return undefined;
+    const controller = new AbortController();
+    const key = JSON.stringify([chosen, region, days]);
+    api.getPublicProducts(listQuery(chosen, region, days, now()), { signal: controller.signal }).then(
+      (page) => {
+        setListing({ of: key, items: page.items, total: page.total, cursor: page.nextCursor, status: 'ready' });
+      },
+      () => {
+        if (!controller.signal.aborted) setListing({ ...EMPTY_LISTING, of: key, status: 'error' });
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [api, chosen, region, days, now, description, latestReady]);
+
+  const listing = loaded.of === queryKey ? loaded : EMPTY_LISTING;
+
+  const loadMore = () => {
+    const { cursor } = listing;
+    if (cursor === null) return;
+    setListing((current) => ({ ...current, status: 'loading' }));
+    api.getPublicProducts({ ...listQuery(chosen, region, days, now()), cursor }).then(
+      (page) => {
+        setListing((current) => ({
+          of: current.of,
+          items: [...current.items, ...page.items],
+          total: page.total,
+          cursor: page.nextCursor,
+          status: 'ready',
+        }));
+      },
+      () => {
+        setListing((current) => ({ ...current, status: 'error' }));
+      },
+    );
+  };
+
+  if (gallery.status === 'error') {
+    if (isApiClientError(gallery.error) && gallery.error.code === PUBLIC_NOT_FOUND_CODE) return <Unavailable />;
+    return (
+      <main className="pg-unavailable" id="main-content">
+        <h1>{t('publicGallery.loadFailed')}</h1>
+        <Button onClick={gallery.reload}>{t('publicGallery.retry')}</Button>
+      </main>
+    );
+  }
+  if (description === null) return <main className="pg-loading" id="main-content" aria-busy="true" />;
+
+  const latestItems = latest.data?.items ?? [];
+  const title = description.title ?? t('publicGallery.defaultTitle');
+  const newest = latestItems.reduce<string | null>((best, item) => (best === null || item.time > best ? item.time : best), null);
+  const hero = latestItems.find((item) => item.rule !== null && isFullDisk(item.region)) ?? latestItems[0] ?? null;
+  const regions = [...new Set([...latestItems, ...listing.items].map((item) => item.region).filter((r): r is string => r !== null))].sort();
+  const name = (product: PublicProduct) => productName(product, description, t);
+  const open = (items: readonly PublicProduct[], index: number, from: HTMLElement) => {
+    opener.current = from;
+    setViewer({ items, index });
+  };
+  const allChosen = chosen.length === 0;
+
+  return (
+    <div className="pg-page">
+      <a className="pg-skip" href="#main-content">
+        {t('layout.skipToContent')}
+      </a>
+      <TopBar title={title} updated={newest === null ? null : ago(newest, clock, t)} />
+      <main id="main-content">
+        {hero !== null && (
+          <div className="pg-hero-shell">
+            <section className="pg-wrap pg-hero" aria-labelledby="pg-hero-title">
+              <div>
+                <span className="pg-eyebrow">
+                  {t('publicGallery.eyebrow', {
+                    satellite: (hero.satellite ?? '').toUpperCase(),
+                    region: hero.region ?? '',
+                  })}
+                </span>
+                <h1 id="pg-hero-title">{name(hero)}</h1>
+                <p className="pg-hero-time">{utcClock(hero.time, language)}</p>
+                <p className="pg-hero-sub">
+                  {new Intl.DateTimeFormat(language, {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                    timeZone: 'UTC',
+                  }).format(Date.parse(hero.time))}
+                  {' · '}
+                  {ago(hero.time, clock, t)}
+                </p>
+                <div className="pg-hero-actions">
+                  <Button
+                    onClick={(event) => {
+                      open([hero], 0, event.currentTarget);
+                    }}
+                  >
+                    <Icon icon={ZoomIn} />
+                    {t('publicGallery.openViewer')}
+                  </Button>
+                  <a className="button button-secondary" href={publicDownloadUrl(hero.id)} download>
+                    <Icon icon={Download} />
+                    {t('publicGallery.download')}
+                  </a>
+                </div>
+                <dl className="pg-hero-facts">
+                  <div>
+                    <dt>{t('publicGallery.satellite')}</dt>
+                    <dd>{(hero.satellite ?? '').toUpperCase()}</dd>
+                  </div>
+                  {hero.widthPx !== null && hero.heightPx !== null && (
+                    <div>
+                      <dt>{t('publicGallery.size')}</dt>
+                      <dd>{`${String(hero.widthPx)} × ${String(hero.heightPx)}`}</dd>
+                    </div>
+                  )}
+                  {hero.region !== null && (
+                    <div>
+                      <dt>{t('publicGallery.region')}</dt>
+                      <dd>{hero.region}</dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+              <div className={cx('pg-hero-visual', isFullDisk(hero.region) && 'is-disk')}>
+                <div className="pg-orbit" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="pg-hero-image"
+                  aria-label={t('publicGallery.openImage', { product: name(hero), time: utcClock(hero.time, language) })}
+                  onClick={(event) => {
+                    open([hero], 0, event.currentTarget);
+                  }}
+                >
+                  <RetryImage src={publicPreviewUrl(hero.id)} alt="" />
+                  <span className="pg-hero-hint" aria-hidden="true">
+                    <Icon icon={ZoomIn} />
+                    {t('publicGallery.clickToZoom')}
+                  </span>
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {latestItems.length > 0 && (
+          <section className="pg-wrap pg-block" aria-labelledby="pg-latest-title">
+            <SectionHead id="pg-latest-title" title={t('publicGallery.latestTitle')} text={t('publicGallery.latestText')} />
+            <div className="pg-latest">
+              {latestItems.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className="pg-card"
+                  aria-label={t('publicGallery.openImage', { product: name(item), time: utcClock(item.time, language) })}
+                  onClick={(event) => {
+                    open(latestItems, index, event.currentTarget);
+                  }}
+                >
+                  <span className={cx('pg-thumb', isFullDisk(item.region) && 'is-disk')}>
+                    <RetryImage src={publicThumbnailUrl(item.id)} alt="" />
+                  </span>
+                  <span className="pg-card-body">
+                    <span className="pg-card-name">{name(item)}</span>
+                    <span className="pg-card-row">
+                      <span className="pg-mono">{utcClock(item.time, language)}</span>
+                      <span className="pg-muted">{ago(item.time, clock, t)}</span>
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="pg-wrap pg-block" aria-labelledby="pg-all-title">
+          <SectionHead
+            id="pg-all-title"
+            title={t('publicGallery.allTitle')}
+            text={t('publicGallery.allText', { count: description.maxAgeDays })}
+            aside={listing.status === 'ready' ? t('publicGallery.count', { count: listing.total }) : null}
+          />
+          <div className="pg-filters">
+            <div className="pg-chips" role="group" aria-label={t('publicGallery.productTypes')}>
+              <Chip
+                pressed={allChosen}
+                onClick={() => {
+                  setChosen([]);
+                }}
+              >
+                {t('publicGallery.all')}
+              </Chip>
+              {description.products.map((selector) => (
+                <Chip
+                  key={selector.selector}
+                  pressed={!allChosen && chosen.includes(selector.selector)}
+                  onClick={() => {
+                    setChosen((list) =>
+                      list.includes(selector.selector) ? list.filter((s) => s !== selector.selector) : [...list, selector.selector],
+                    );
+                  }}
+                >
+                  {selectorName(selector, t)}
+                </Chip>
+              ))}
+            </div>
+            <div className="pg-filter-right">
+              <div className="pg-seg" role="group" aria-label={t('publicGallery.period')}>
+                {choices.map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    aria-pressed={days === choice}
+                    onClick={() => {
+                      setDays(choice);
+                    }}
+                  >
+                    {choice === 1 ? t('publicGallery.lastDay') : t('publicGallery.lastDays', { count: choice })}
+                  </button>
+                ))}
+              </div>
+              {regions.length > 1 && (
+                <select
+                  className="pg-select"
+                  aria-label={t('publicGallery.regions')}
+                  value={region}
+                  onChange={(event) => {
+                    setRegion(event.target.value);
+                  }}
+                >
+                  <option value="">{t('publicGallery.allRegions')}</option>
+                  {regions.map((value) => (
+                    <option key={value} value={value}>
+                      {value}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+          <Grid
+            listing={listing}
+            empty={latestItems.length === 0 && allChosen ? t('publicGallery.nothingYet') : t('publicGallery.noMatch')}
+            onOpen={open}
+            name={name}
+            now={clock}
+          />
+          {listing.cursor !== null && (
+            <div className="pg-more">
+              <Button variant="secondary" disabled={listing.status === 'loading'} onClick={loadMore}>
+                {t('publicGallery.loadMore')}
+              </Button>
+            </div>
+          )}
+          {listing.status === 'error' && (
+            <p className="pg-error" role="alert">
+              {t('publicGallery.loadFailed')}
+            </p>
+          )}
+        </section>
+      </main>
+      <footer className="pg-footer">
+        <div className="pg-wrap pg-foot">
+          <div>
+            <p>{t('publicGallery.footReceived')}</p>
+            <p>
+              {description.station === null
+                ? t('publicGallery.footLocationHidden')
+                : t('publicGallery.footLocation', {
+                    latitude: description.station.latitude.toFixed(1),
+                    longitude: description.station.longitude.toFixed(1),
+                  })}
+            </p>
+          </div>
+          <div className="pg-foot-right">
+            <p>{t('publicGallery.footTimes')}</p>
+            <p className="pg-powered">{t('publicGallery.footPowered')}</p>
+          </div>
+        </div>
+      </footer>
+      {viewer !== null && (
+        <PublicViewer
+          api={api}
+          fetcher={fetcher}
+          items={viewer.items}
+          index={viewer.index}
+          name={name}
+          onIndex={(index) => {
+            setViewer((current) => (current === null ? null : { ...current, index }));
+          }}
+          onClose={() => {
+            setViewer(null);
+            opener.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function SectionHead({ id, title, text, aside = null }: { readonly id: string; readonly title: string; readonly text: string; readonly aside?: string | null }) {
+  return (
+    <div className="pg-section-head">
+      <div>
+        <h2 id={id}>{title}</h2>
+        <p>{text}</p>
+      </div>
+      {aside !== null && (
+        <span className="pg-count" aria-live="polite">
+          {aside}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function Chip({ pressed, onClick, children }: { readonly pressed: boolean; readonly onClick: () => void; readonly children: ReactNode }) {
+  return (
+    <button type="button" className="pg-chip" aria-pressed={pressed} onClick={onClick}>
+      {pressed && <Icon icon={Check} />}
+      {children}
+    </button>
+  );
+}
+
+function Grid({
+  listing,
+  empty,
+  onOpen,
+  name,
+  now,
+}: {
+  readonly now: number;
+  readonly listing: Listing;
+  readonly empty: string;
+  readonly onOpen: (items: readonly PublicProduct[], index: number, from: HTMLElement) => void;
+  readonly name: (product: PublicProduct) => string;
+}) {
+  const { t, language } = useI18n();
+  if (listing.status === 'ready' && listing.items.length === 0) return <p className="pg-empty">{empty}</p>;
+  const today = utcDay(new Date(now).toISOString());
+  const yesterday = utcDay(new Date(now - 86_400_000).toISOString());
+  const dayLabel = (day: string) =>
+    day === today
+      ? t('publicGallery.today')
+      : day === yesterday
+        ? t('publicGallery.yesterday')
+        : new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
+            Date.parse(`${day}T12:00:00Z`),
+          );
+  const cells: ReactNode[] = [];
+  let lastDay: string | null = null;
+  listing.items.forEach((item, index) => {
+    const day = utcDay(item.time);
+    if (day !== lastDay) {
+      cells.push(
+        <h3 key={`day-${day}`} className="pg-day">
+          {dayLabel(day)}
+        </h3>,
+      );
+      lastDay = day;
+    }
+    const clock = utcClock(item.time, language);
+    cells.push(
+      <button
+        key={item.id}
+        type="button"
+        className="pg-tile"
+        title={name(item)}
+        aria-label={t('publicGallery.openImage', { product: name(item), time: clock })}
+        onClick={(event) => {
+          onOpen(listing.items, index, event.currentTarget);
+        }}
+      >
+        <span className={cx('pg-thumb', isFullDisk(item.region) && 'is-disk')}>
+          <RetryImage src={publicThumbnailUrl(item.id)} alt="" />
+        </span>
+        <span className="pg-badge">{name(item)}</span>
+        <span className="pg-caption">
+          <strong>{clock.replace(' UTC', '')}</strong>
+          <span>{item.status === 'incomplete' ? t('publicGallery.incomplete') : (item.region ?? '')}</span>
+        </span>
+      </button>,
+    );
+  });
+  return (
+    <div className="pg-grid" aria-busy={listing.status === 'loading'}>
+      {cells}
+    </div>
+  );
+}

@@ -1547,7 +1547,11 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
             "colourFalseColour": false, "colourInfrared": false, "colourRegionFd": true,
             "colourRegionM1": true, "colourRegionM2": true, "colourWaitMinutes": 5,
             "discardIncomplete": false, "minimumCompletePercent": 100,
-            "enhancedProducts": false
+            "enhancedProducts": false,
+            "publicGallery": {
+                "enabled": false, "title": "", "products": [], "maxAgeDays": 7,
+                "showStationLocation": false
+            }
         })
     );
     let valid = validator()
@@ -2130,5 +2134,49 @@ fn invalid_remote_sources_are_refused_with_their_path() {
     assert_eq!(
         code_at(&report, "sdr.remoteSources"),
         issue_code::INVALID_TYPE
+    );
+}
+
+/// Task 274: the public gallery is off by default, and its object is checked key by key.
+#[test]
+fn the_public_gallery_is_checked_and_read() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert!(!defaults.settings.images.public_gallery.enabled);
+    let valid = validator()
+        .validate(&json!({ "images": { "publicGallery": {
+            "enabled": true, "title": "Station gallery",
+            "products": ["rule:false-colour-fc", "channel:C13", "title:Rainfall rate"],
+            "maxAgeDays": 30, "showStationLocation": true
+        } } }))
+        .unwrap();
+    let gallery = &valid.settings.images.public_gallery;
+    assert!(gallery.enabled && gallery.show_station_location);
+    assert_eq!(gallery.max_age_days, 30);
+    assert_eq!(gallery.selectors().len(), 3);
+    let report = report_of(&json!({ "images": { "publicGallery": {
+        "enabled": "yes", "title": "x".repeat(81),
+        "products": ["rule:a", "rule:a", "other:b", 3], "maxAgeDays": 0, "extra": 1
+    } } }));
+    assert_eq!(code_at(&report, "images.publicGallery.enabled"), issue_code::INVALID_TYPE);
+    assert_eq!(code_at(&report, "images.publicGallery.title"), issue_code::TOO_LONG);
+    assert_eq!(code_at(&report, "images.publicGallery.maxAgeDays"), issue_code::OUT_OF_RANGE);
+    assert_eq!(code_at(&report, "images.publicGallery.extra"), issue_code::UNKNOWN_KEY);
+    assert_eq!(
+        code_at(&report, "images.publicGallery.products[1]"),
+        issue_code::DUPLICATE_ENTRY
+    );
+    assert_eq!(
+        code_at(&report, "images.publicGallery.products[2]"),
+        issue_code::INVALID_FORMAT
+    );
+    assert_eq!(
+        code_at(&report, "images.publicGallery.products[3]"),
+        issue_code::INVALID_TYPE
+    );
+    let many: Vec<String> = (0..33).map(|n| format!("channel:C{n}")).collect();
+    let report = report_of(&json!({ "images": { "publicGallery": { "products": many } } }));
+    assert_eq!(
+        code_at(&report, "images.publicGallery.products"),
+        issue_code::TOO_MANY_ITEMS
     );
 }

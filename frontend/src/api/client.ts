@@ -3,6 +3,18 @@
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
 import { logsQueryString } from './logs';
 import {
+  PUBLIC_GALLERY_PATH,
+  type PublicGallery,
+  type PublicLatest,
+  type PublicProductList,
+  type PublicProductQuery,
+  isPublicGallery,
+  isPublicLatest,
+  isPublicProductList,
+  publicProductQuery,
+  publicTilesManifestUrl,
+} from './publicGallery';
+import {
   isOrbitalDeleted,
   isOrbitalElements,
   isOrbitalOverview,
@@ -377,6 +389,20 @@ export interface ApiClient {
    * `GET /api/v1/products/facets`: the values of each criterion present in the index, with their counts
    * under the other filters, and the earliest and latest times (task 092).
    */
+  /** `GET /api/v1/public/gallery` (task 274): the description of the public gallery; `404 public.not_found` while it is off. */
+  getPublicGallery: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PublicGallery>;
+  /** `GET /api/v1/public/gallery/latest`: the newest image of each published product. */
+  getPublicLatest: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PublicLatest>;
+  /** `GET /api/v1/public/gallery/products`: the published images, newest first. */
+  getPublicProducts: (
+    query: PublicProductQuery,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<PublicProductList>;
+  /** `GET /api/v1/public/gallery/products/{id}/tiles`: the manifest of the zoom tiles of a published image. */
+  getPublicTilesManifest: (
+    id: string,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<TilesManifest>;
   getProductFacets: (
     filters: ProductFilters & { readonly media?: 'image' | 'other' },
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
@@ -855,6 +881,13 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       if (query.group !== undefined) params.set('group', query.group);
       return request(`/api/v1/products?${params.toString()}`, isProductList, requestOptions);
     },
+    getPublicGallery: (requestOptions) => request(PUBLIC_GALLERY_PATH, isPublicGallery, requestOptions),
+    getPublicLatest: (requestOptions) => request(`${PUBLIC_GALLERY_PATH}/latest`, isPublicLatest, requestOptions),
+    getPublicProducts: (query, requestOptions) => {
+      const text = publicProductQuery(query);
+      return request(`${PUBLIC_GALLERY_PATH}/products${text === '' ? '' : `?${text}`}`, isPublicProductList, requestOptions);
+    },
+    getPublicTilesManifest: (id, requestOptions) => request(publicTilesManifestUrl(id), isTilesManifest, requestOptions),
     getProductFacets: (filters, requestOptions) => {
       const query = productQueryParams(filters).toString();
       return request(`/api/v1/products/facets${query === '' ? '' : `?${query}`}`, isProductFacets, requestOptions);

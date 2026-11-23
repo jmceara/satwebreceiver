@@ -634,6 +634,17 @@ const PUBLIC: &[(&str, &str)] = &[
     ("POST", AUTH_SETUP_PATH),
     ("POST", AUTH_SIGN_IN_PATH),
     ("POST", AUTH_SIGN_OUT_PATH),
+    // The public gallery (task 274, ADR-036).
+    ("GET", "/api/v1/public/gallery"),
+    ("GET", "/api/v1/public/gallery/latest"),
+    ("GET", "/api/v1/public/gallery/products"),
+    ("GET", "/api/v1/public/gallery/products/{id}"),
+    ("GET", "/api/v1/public/gallery/products/{id}/thumbnail"),
+    ("GET", "/api/v1/public/gallery/products/{id}/preview"),
+    ("GET", "/api/v1/public/gallery/products/{id}/image"),
+    ("GET", "/api/v1/public/gallery/products/{id}/tiles"),
+    ("GET", "/api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}"),
+    ("GET", "/api/v1/public/gallery/products/{id}/download"),
 ];
 
 #[test]

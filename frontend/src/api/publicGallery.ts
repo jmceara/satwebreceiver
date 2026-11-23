@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * The public gallery (task 274, ADR-036): the shapes, guards and addresses of the read-only routes
+ * under `/api/v1/public/gallery`, answered without a session. While the gallery is off every route
+ * answers `404 public.not_found`; a product that is not published answers the same.
+ */
+
+/** Base of every public gallery route. */
+export const PUBLIC_GALLERY_PATH = '/api/v1/public/gallery';
+/** The code of every refusal of the public gallery: off, or not a published product. */
+export const PUBLIC_NOT_FOUND_CODE = 'public.not_found';
+/** The client route of the public page. */
+export const PUBLIC_PAGE_PATH = '/public';
+
+/** The kinds of product a selector names. */
+export type PublicSelectorKind = 'rule' | 'channel' | 'title';
+
+/** One published product, as the configuration writes it (`rule:…`, `channel:…`, `title:…`). */
+export interface PublicSelector {
+  readonly selector: string;
+  readonly kind: PublicSelectorKind;
+  readonly value: string;
+  /** The name of a rule of automatic enhanced products; absent for the others. */
+  readonly name?: string | undefined;
+}
+
+/** `GET /api/v1/public/gallery`. */
+export interface PublicGallery {
+  /** `null` for the default title. */
+  readonly title: string | null;
+  readonly maxAgeDays: number;
+  readonly products: readonly PublicSelector[];
+  /** Rounded to 0.1°; `null` unless the administrator allows it. */
+  readonly station: { readonly latitude: number; readonly longitude: number } | null;
+}
+
+/** One published product image. */
+export interface PublicProduct {
+  readonly id: string;
+  /** The selector it is published under. */
+  readonly product: string;
+  readonly satellite: string | null;
+  readonly channel: string | null;
+  readonly region: string | null;
+  readonly rule: string | null;
+  readonly title: string | null;
+  readonly status: string;
+  /** UTC, RFC 3339. */
+  readonly time: string;
+  readonly widthPx: number | null;
+  readonly heightPx: number | null;
+}
+
+/** `GET /api/v1/public/gallery/products`. */
+export interface PublicProductList {
+  readonly items: readonly PublicProduct[];
+  readonly total: number;
+  readonly nextCursor: string | null;
+}
+
+/** `GET /api/v1/public/gallery/latest`: the newest product of each published selector. */
+export interface PublicLatest {
+  readonly items: readonly PublicProduct[];
+}
+
+/** The filters of the list. */
+export interface PublicProductQuery {
+  readonly products?: readonly string[] | undefined;
+  readonly regions?: readonly string[] | undefined;
+  /** UTC, RFC 3339; narrows the age window, never widens it. */
+  readonly from?: string | undefined;
+  readonly limit?: number | undefined;
+  readonly cursor?: string | undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isTextOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isNumberOrNull(value: unknown): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value));
+}
+
+function isSelector(value: unknown): value is PublicSelector {
+  return (
+    isRecord(value) &&
+    typeof value['selector'] === 'string' &&
+    (value['kind'] === 'rule' || value['kind'] === 'channel' || value['kind'] === 'title') &&
+    typeof value['value'] === 'string' &&
+    (value['name'] === undefined || typeof value['name'] === 'string')
+  );
+}
+
+export function isPublicGallery(value: unknown): value is PublicGallery {
+  if (!isRecord(value)) return false;
+  const station = value['station'];
+  return (
+    isTextOrNull(value['title']) &&
+    typeof value['maxAgeDays'] === 'number' &&
+    Array.isArray(value['products']) &&
+    value['products'].every(isSelector) &&
+    (station === null ||
+      (isRecord(station) && typeof station['latitude'] === 'number' && typeof station['longitude'] === 'number'))
+  );
+}
+
+export function isPublicProduct(value: unknown): value is PublicProduct {
+  return (
+    isRecord(value) &&
+    typeof value['id'] === 'string' &&
+    typeof value['product'] === 'string' &&
+    isTextOrNull(value['satellite']) &&
+    isTextOrNull(value['channel']) &&
+    isTextOrNull(value['region']) &&
+    isTextOrNull(value['rule']) &&
+    isTextOrNull(value['title']) &&
+    typeof value['status'] === 'string' &&
+    typeof value['time'] === 'string' &&
+    isNumberOrNull(value['widthPx']) &&
+    isNumberOrNull(value['heightPx'])
+  );
+}
+
+export function isPublicProductList(value: unknown): value is PublicProductList {
+  return (
+    isRecord(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isPublicProduct) &&
+    typeof value['total'] === 'number' &&
+    isTextOrNull(value['nextCursor'])
+  );
+}
+
+export function isPublicLatest(value: unknown): value is PublicLatest {
+  return isRecord(value) && Array.isArray(value['items']) && value['items'].every(isPublicProduct);
+}
+
+/** The query string of the list (without `?`). */
+export function publicProductQuery(query: PublicProductQuery): string {
+  const parameters = new URLSearchParams();
+  for (const product of query.products ?? []) parameters.append('product', product);
+  for (const region of query.regions ?? []) parameters.append('region', region);
+  if (query.from !== undefined) parameters.set('from', query.from);
+  if (query.limit !== undefined) parameters.set('limit', String(query.limit));
+  if (query.cursor !== undefined) parameters.set('cursor', query.cursor);
+  return parameters.toString();
+}
+
+function productPath(id: string): string {
+  return `${PUBLIC_GALLERY_PATH}/products/${encodeURIComponent(id)}`;
+}
+
+/** Address of the thumbnail of a published product. */
+export function publicThumbnailUrl(id: string): string {
+  return `${productPath(id)}/thumbnail`;
+}
+
+/** Address of the preview of a published product. */
+export function publicPreviewUrl(id: string): string {
+  return `${productPath(id)}/preview`;
+}
+
+/** Address of the image of a published product in a form a browser shows. */
+export function publicImageUrl(id: string): string {
+  return `${productPath(id)}/image`;
+}
+
+/** Address of the download of a published product. */
+export function publicDownloadUrl(id: string): string {
+  return `${productPath(id)}/download`;
+}
+
+/** Address of the manifest of the zoom tiles of a published product. */
+export function publicTilesManifestUrl(id: string): string {
+  return `${productPath(id)}/tiles`;
+}
+
+/** Address of one zoom tile of a published product. */
+export function publicTileUrl(id: string, z: number, x: number, y: number): string {
+  for (const part of [z, x, y]) {
+    if (!Number.isInteger(part) || part < 0) {
+      throw new RangeError('A tile level, column and row are non-negative integers.');
+    }
+  }
+  return `${publicTilesManifestUrl(id)}/${String(z)}/${String(x)}/${String(y)}`;
+}
+
+/** The selector of a rule, a channel or a title, as the configuration writes it. */
+export function selectorOf(kind: PublicSelectorKind, value: string): string {
+  return `${kind}:${value}`;
+}
+
+/** The kind and value of a selector; `null` when it is not one. */
+export function parseSelector(text: string): { readonly kind: PublicSelectorKind; readonly value: string } | null {
+  const at = text.indexOf(':');
+  if (at <= 0) return null;
+  const kind = text.slice(0, at);
+  const value = text.slice(at + 1);
+  if (value === '' || (kind !== 'rule' && kind !== 'channel' && kind !== 'title')) return null;
+  return { kind, value };
+}

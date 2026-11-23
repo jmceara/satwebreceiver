@@ -363,6 +363,7 @@ const CONFIG_KIND_TYPES = [
   'retentionPolicies',
   'enhancementRules',
   'qualityHistory',
+  'publicGallery',
   'station',
   'antennaUnit',
   'pointing',

@@ -170,6 +170,18 @@ documented multi-valued ones, at most 160) and typed rules (text filters plain a
 sanitized, content type fixed per format. Re-index: one at a time, cancellable. Deleting a derived version never
 deletes an original.
 
+### Public gallery
+
+`src/public_gallery.rs` (task 274, [ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md)).
+Answered without a session, `GET` only. Each route reads `images.publicGallery` first: off, `404 public.not_found`.
+`{id}` is looked up in the product index and served only when it is an image, matches a published selector, is not
+being received and is inside the age window; any other identifier, valid or not, gets the same `404`. The list
+takes `product` (a published selector, at most 32), `region` (plain text, at most 32), `from`/`to` (UTC with `Z`;
+`from` can only narrow the age window), `limit` (1–100) and `cursor`; an empty selection answers an empty list
+without a query, never "everything". Bodies carry no reception, plugin, checksum, path or metadata. The renditions
+are the private handlers after the check, with `Cache-Control: public, max-age=300`; the download is the browser
+image as an attachment with a sanitized name, class `heavy`, and writes no history.
+
 ### WebSocket handshake
 
 `src/ws/` (tasks 025, 117). The handshake is a `GET` treated as state-changing: it needs an allowed `Origin`
@@ -355,4 +367,14 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/products/{id}/preview` | `images.view` | `id` | [Products and images](#products-and-images) |
 | `GET` | `/api/v1/products/{id}/tiles` | `images.view` | `id` | [Products and images](#products-and-images) |
 | `GET` | `/api/v1/products/{id}/tiles/{z}/{x}/{y}` | `images.view` | `id`, `z`, `x`, `y` | [Products and images](#products-and-images) |
+| `GET` | `/api/v1/public/gallery` | `public` | — | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/latest` | `public` | — | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products` | `public` | `product`, `region`, `from`, `to`, `limit`, `cursor` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}` | `public` | `id` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/thumbnail` | `public` | `id` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/preview` | `public` | `id` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/image` | `public` | `id`, `maxSide` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/tiles` | `public` | `id` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}` | `public` | `id`, `z`, `x`, `y` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/download` | `public` | `id` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/ws` | `authenticated` | — | [WebSocket handshake](#websocket-handshake) |

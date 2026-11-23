@@ -1,0 +1,69 @@
+# ADR-036 — Public gallery: anonymous, read-only access to selected images
+
+- **Status:** Accepted — owner's order of 2026-11-21 (task 274), mockup approved 2026-11-23.
+- **Date:** 2026-11-23
+- **Related:** task 274, [authorization.md](../../security/authorization.md#public-allow-list),
+  [rate-limiting.md](../../security/rate-limiting.md), [network-security.md](../../security/network-security.md#reverse-proxy),
+  [ADR-031](ADR-031-open-network-access-by-default.md), the reference mockup
+  public-gallery.html.
+
+## Context
+
+The owner wants to share the station's images, above all the automatic false colour, with people who
+have no account. Every image route needs `images.view` (NET-7, API-2), and opening them to anonymous
+clients would expose every product, the reception records and the station position. The station is
+often reached through a reverse proxy that terminates HTTPS and may be reachable from the Internet.
+
+## Decision
+
+1. **Separate routes.** Anonymous access uses only routes under `/api/v1/public/gallery`, declared
+   `public` with a documented reason. They are read-only (`GET`), and no private route changes its
+   access. The page is the client route `/public`, rendered outside the session, the WebSocket and
+   the menu; it links to no private page.
+2. **Off by default, explicit opt-in.** `images.publicGallery.enabled` is `false`. While it is off,
+   every public gallery route answers `404 public.not_found`, the answer of a hidden product, so
+   nothing is served and nothing is revealed but the version of the software. The setting applies at once (read at each request), no restart.
+3. **Only selected products.** The administrator lists the products, as selectors: `rule:<id>` (a
+   rule of automatic enhanced products, such as the false colour), `channel:<id>` (received images of
+   a channel; the operator's own enhanced versions are excluded) and `title:<text>` (a received
+   product without a channel, named by its title). An empty list publishes nothing. A product is
+   served only when it is an image, matches a selector, is not still being received, and is inside
+   the age window `maxAgeDays` (1 to 365, default 7). Anything else, including an existing product,
+   answers `404 public.not_found`; the answer never tells a hidden product from a missing one.
+4. **Minimal bodies.** Public answers carry the identifier, satellite, channel, region, rule, title,
+   product time, size and the selector a product matches — never the reception, the plugin, the
+   checksum, file paths, metadata fields, history or anything about the station.
+5. **Station position hidden unless allowed.** `showStationLocation` (default `false`) adds the
+   station coordinates rounded to 0.1° (about 11 km) to the gallery description; the station name is
+   never published, the gallery has its own optional `title`.
+6. **What a visitor can do.** List and filter (product, region, date), see thumbnails, the preview,
+   the zoom tiles and the browser image, and download the stored file. Map layers and cursor values
+   join when they exist for the published products (tasks 273 and 292), through public variants that
+   follow the same rules. No write, no WebSocket, no animation export.
+7. **Rate limiting.** Public requests go through the same limiter, keyed by the client address
+   before any database or image work: reads in the `read` class, the download in `heavy`. Behind a
+   proxy that is not in `network.trustedProxies` every visitor shares the proxy's allowance, which
+   protects the station but slows a busy gallery: the deployment note says to list the proxy.
+8. **Caching.** Thumbnails, previews, tiles and images answer `Cache-Control: public, max-age=300`
+   with their `ETag`, so a proxy may share them for at most five minutes after a product is
+   unpublished. Listings and the gallery description answer `Cache-Control: no-store`. Private
+   routes keep `private`.
+9. **Reverse proxy.** Nothing new: the public host name must be in `network.allowedHosts` (NET-3),
+   and the security headers stay. An operator who wants only the gallery on the Internet can publish
+   `/public`, `/assets/` and `/api/v1/public/` at the proxy and keep the rest on the local network.
+
+## Consequences
+
+The public allow-list grows by the gallery routes; the route table and its test follow. The
+configuration gains one object, `images.publicGallery`, edited by a panel of Configuration → Images
+shown in both interface modes. Reception is unaffected: the routes read the index and the rendition
+cache like the private ones and never wait for the pipeline.
+
+## Alternatives considered
+
+- **A visitor role with `images.view`.** Rejected: it would expose every product and every image
+  route, including metadata and history, and it needs an account.
+- **Signed share links per image.** Rejected for now: the owner asked for a gallery that updates by
+  itself; links can be added later without changing this model.
+- **A separate rate class for anonymous clients.** Not needed: the address key already isolates
+  visitors, and the read and heavy limits were measured for a Raspberry Pi.

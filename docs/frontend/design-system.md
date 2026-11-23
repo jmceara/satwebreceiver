@@ -109,6 +109,14 @@ These do not exist in the reference and will be defined, with tokens only, in th
 batch: the peak and average trace colors, and signal level meter. Each one is recorded
 here when created.
 
+### Public gallery image area (task 274)
+
+`--gallery-space` (`#000000`, behind a picture), `--gallery-bg`, `--gallery-surface`, `--gallery-surface-2`,
+`--gallery-surface-3`, `--gallery-border`, `--gallery-text`, `--gallery-text-muted`, `--gallery-accent`,
+`--gallery-on-accent`, `--gallery-scrim` and `--gallery-glass`: the same in both themes (satellite pictures read best on
+black), the values of the dark theme. The public viewer maps `--bg`, `--surface*`, `--border*`, `--text*`, `--acc-info*`
+and `--on-accent` onto them, so the shared viewer inside it keeps its rules.
+
 ### Spectrum and signal tokens
 
 Task 049. They are defined once, in the light rule of `tokens.css`, as references to the theme tokens, so both

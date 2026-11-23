@@ -19,6 +19,7 @@ mod antenna_unit;
 mod orbital;
 mod pointing;
 mod monitoring;
+mod public_gallery;
 mod pipelines;
 mod registry;
 mod remote_sources;
