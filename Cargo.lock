@@ -1572,6 +1572,7 @@ dependencies = [
 name = "swr-plugin-meteor-lrpt"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide",
  "proptest",
  "swr-core",
  "swr-decoder",

@@ -77,13 +77,31 @@ export interface MissingAreasLegendProps {
 }
 
 /**
+ * The lines the regions touch, each counted once: two areas of one partial line block (task 302,
+ * Meteor LRPT) share their lines.
+ */
+function linesTouched(regions: readonly CoverageRegion[]): number {
+  const spans = regions.map((r) => [r.y, r.y + r.height] as const).sort((a, b) => a[0] - b[0]);
+  let lines = 0;
+  let end = -1;
+  for (const [from, to] of spans) {
+    const start = Math.max(from, end);
+    if (to > start) {
+      lines += to - start;
+    }
+    end = Math.max(end, to);
+  }
+  return lines;
+}
+
+/**
  * The legend of the missing areas: a swatch with the pattern, "Not received", how many areas and
- * lines (counted from the list, nothing estimated) and the button that hides the pattern. The text
- * is what says the state; the pattern is only a help.
+ * the lines they touch (counted from the list, nothing estimated) and the button that hides the
+ * pattern. The text is what says the state; the pattern is only a help.
  */
 export function MissingAreasLegend({ regions, complete, pattern, onTogglePattern }: MissingAreasLegendProps) {
   const { t } = useI18n();
-  const lines = regions.reduce((sum, region) => sum + region.height, 0);
+  const lines = linesTouched(regions);
   return (
     <div className="missing-legend" role="group" aria-label={t('viewer.missing.group')}>
       <span className="missing-swatch" data-pattern={pattern ? 'on' : 'off'} aria-hidden="true" />

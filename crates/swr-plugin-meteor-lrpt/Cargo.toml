@@ -23,6 +23,8 @@ swr-dsp = { workspace = true, features = ["test-support"] }
 proptest.workspace = true
 # The conformance kit (swr_plugin::testing).
 swr-plugin = { workspace = true, features = ["test-support"] }
+# Inflating the PNG of the channel images in the tests (already in the graph through swr-plugin).
+miniz_oxide.workspace = true
 
 [lints]
 workspace = true

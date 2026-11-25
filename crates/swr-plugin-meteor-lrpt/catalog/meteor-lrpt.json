@@ -1,0 +1,37 @@
+{
+  "format": "swr-product-catalog/1",
+  "schemaVersion": 1,
+  "productKinds": [
+    {
+      "id": "lrpt-image",
+      "name": {
+        "en": "MSU-MR channel images",
+        "pt-BR": "Imagens dos canais do MSU-MR"
+      },
+      "description": {
+        "en": "One greyscale image per MSU-MR channel of a Meteor-M pass, 1568 pixels wide, as decompressed from the LRPT image segments with no adjustment. Segments not received are left black and marked as missing; gaps at the start and the end of a pass are normal and do not make the image incomplete.",
+        "pt-BR": "Uma imagem em tons de cinza por canal do MSU-MR de uma passagem de um Meteor-M, com 1568 pixels de largura, descomprimida dos segmentos de imagem do LRPT sem ajuste. Segmentos não recebidos ficam pretos e marcados como ausentes; lacunas no início e no fim de uma passagem são normais e não tornam a imagem incompleta."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-meteor-lrpt.md (pass products, task 302) and docs/protocols/meteor-lrpt.md (rows LRPT-PKT-01, LRPT-IMG-01 to LRPT-IMG-06)",
+      "verifiedOn": "2026-11-25"
+    },
+    {
+      "id": "lrpt-packets",
+      "name": {
+        "en": "LRPT decoded packets",
+        "pt-BR": "Pacotes decodificados do LRPT"
+      },
+      "description": {
+        "en": "The source packets of a Meteor-M pass as transmitted, after error correction, kept as the original product of the pass: the channel images are made from them.",
+        "pt-BR": "Os pacotes de origem de uma passagem de um Meteor-M como transmitidos, após a correção de erros, guardados como o produto original da passagem: as imagens dos canais são feitas a partir deles."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/modules/swr-plugin-meteor-lrpt.md (stages, products of task 291) and docs/protocols/meteor-lrpt.md (rows LRPT-PKT-01 to LRPT-PKT-03)",
+      "verifiedOn": "2026-11-25"
+    }
+  ],
+  "channels": []
+}

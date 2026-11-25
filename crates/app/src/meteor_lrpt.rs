@@ -4,8 +4,8 @@
 //! stage registry, publishing into one set of report cells created with the monitoring interval
 //! of the profile, and the transmission mode of a satellite profile becomes the `mode` parameter
 //! of the stages of an instance of that satellite. The plugin value itself is registered in
-//! `crate::plugins`. The monitoring measurements of the plugin and its image products are task
-//! 302.
+//! `crate::plugins`, its product catalog in `crate::plugins::catalogs` (task 302). No monitoring
+//! measurement reads the report cells yet.
 
 use swr_core::{Parameter, PerformanceProfile};
 use swr_pipeline::{InstanceSpec, StageRegistry};

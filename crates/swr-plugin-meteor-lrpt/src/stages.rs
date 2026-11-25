@@ -9,7 +9,7 @@
 //! | `meteor-lrpt.demod` | complex samples | soft symbols | [`Demodulator`] |
 //! | `meteor-lrpt.link` | soft symbols | transfer frames (valid and uncorrectable) | [`LinkDecoder`] |
 //! | `meteor-lrpt.packets` | transfer frames | source packets (whole, header included) | [`PacketDecoder`] |
-//! | `meteor-lrpt.images` | source packets | products: the decoded packets of the pass | [`ChannelImages`] |
+//! | `meteor-lrpt.images` | source packets | products: the decoded packets of the pass and its channel images | [`ChannelImages`] |
 //!
 //! The `mode` parameter of the demodulator and link stages names the transmission mode
 //! ([`MODE_NAMES`]); the composition root fills it from the satellite profile of the instance.
@@ -30,8 +30,9 @@ use crate::demod::{DemodConfig, DemodEstimates, Demodulator};
 use crate::image::{ChannelImages, ImageConfig, ImageCounters, SegmentOutcome};
 use crate::link::{LinkConfig, LinkDecoder, LinkError, LinkMetrics};
 use crate::packets::{PacketConfig, PacketDecoder, PacketMetrics};
+use crate::pass_image::{IMAGE_PRODUCT, ImageFacts, PassCoverage};
 use crate::protocol::{
-    self, IMAGE_CHANNELS, LrptMode, MAX_PACKET_OCTETS, MODE_NAMES, MODE_OQPSK_72K,
+    self, BLOCK_SIDE, IMAGE_CHANNELS, IMAGE_WIDTH, LrptMode, MAX_PACKET_OCTETS, MODE_NAMES, MODE_OQPSK_72K,
     TRANSFER_FRAME_OCTETS,
 };
 use crate::report::{Pace, Report};
@@ -65,8 +66,10 @@ pub const DEFAULT_PART_OCTETS: i64 = 8 << 20;
 /// Most packets one transfer frame can complete (the shortest packet is 7 octets in an 884-octet
 /// zone).
 const MAX_PACKETS_PER_FRAME: usize = 128;
-/// Longest record text.
+/// Longest record text of a packets part.
 const MAX_RECORD_OCTETS: usize = 1024;
+/// Longest record text of a channel image (two summarized lists of at most 1 024 characters).
+const MAX_IMAGE_RECORD_OCTETS: usize = 4096;
 
 fn refused(parameter: &str, reason: &dyn std::fmt::Display) -> BuildError {
     BuildError {
@@ -823,13 +826,18 @@ pub struct ImageProgress {
     pub last_placed: Option<(u8, usize, usize)>,
     /// Parts of the packets product written.
     pub packet_parts: u64,
+    /// Channel images written (task 302).
+    pub images_written: u64,
+    /// Channel images that could not be encoded or delivered.
+    pub images_failed: u64,
 }
 
 /// Factory of `meteor-lrpt.images`: source packets in, products out. The image segments are
 /// assembled into the channel images of the pass ([`ChannelImages`], progress published); the
 /// packets themselves are written as the original product of the pass, type
 /// [`PACKETS_PRODUCT`], in parts of at most `part_octets`, each followed by its product record.
-/// The image files are task 302.
+/// At the end of the pass (the flush) each channel image is written as a lossless 8-bit PNG,
+/// type [`IMAGE_PRODUCT`], followed by its record ([`crate::pass_image`], task 302).
 pub struct ImagesFactory {
     parameters: Vec<ParameterDescriptor>,
     report: Arc<Report<ImageProgress>>,
@@ -871,12 +879,13 @@ impl StageFactory for ImagesFactory {
         _context: &BuildContext<'_>,
     ) -> Result<Box<dyn Stage>, BuildError> {
         let part_octets = usize_of(parameters, "part_octets");
-        let images = ChannelImages::new(&ImageConfig::default()).map_err(|e| link_refused(&e))?;
+        let config = ImageConfig::default();
+        let images = ChannelImages::new(&config).map_err(|e| link_refused(&e))?;
         Ok(Box::new(ImagesStage {
             info: StageInfo {
                 kind: IMAGES_KIND.to_owned(),
                 name: "LRPT images".to_owned(),
-                version: Version::new(1, 0, 0),
+                version: Version::new(1, 1, 0),
                 contract: STAGE_CONTRACT,
                 input: Some(PortSpec {
                     kind: DataKind::Packets,
@@ -886,10 +895,14 @@ impl StageFactory for ImagesFactory {
                 output: Some(PortSpec {
                     kind: DataKind::Products,
                     attributes: PortAttributes::default(),
-                    max_unit: part_octets,
+                    max_unit: part_octets.max(png_limit(config.max_line_blocks)),
                 }),
                 max_outputs_per_input: 2,
             },
+            png_limit: png_limit(config.max_line_blocks),
+            next_image: 0,
+            images_written: 0,
+            images_failed: 0,
             images,
             part_octets,
             part: None,
@@ -905,9 +918,22 @@ impl StageFactory for ImagesFactory {
     }
 }
 
+/// The largest PNG of a channel image of `blocks` line blocks: the samples, one filter octet per
+/// line and the overhead of stored DEFLATE blocks and chunks, within the bound of a file unit.
+fn png_limit(blocks: usize) -> usize {
+    let raw = blocks * BLOCK_SIDE * (IMAGE_WIDTH + 1);
+    (raw + raw / 1024 + (64 << 10)).min(swr_core::MAX_FILE_UNIT_BOUND)
+}
+
 struct ImagesStage {
     info: StageInfo,
     images: ChannelImages,
+    /// Largest PNG accepted.
+    png_limit: usize,
+    /// Channel slot (0…5) of the next image the flush writes.
+    next_image: usize,
+    images_written: u64,
+    images_failed: u64,
     part_octets: usize,
     /// The part of the packets product being filled; allocated at its first packet (once per
     /// `part_octets` of packets).
@@ -938,7 +964,65 @@ impl ImagesStage {
             channels,
             last_placed: self.last_placed,
             packet_parts: self.parts,
+            images_written: self.images_written,
+            images_failed: self.images_failed,
         }
+    }
+
+    /// Writes the image of channel `channel` and its record; `false` when it could not be.
+    fn write_image(&mut self, channel: u8, output: &mut Output) -> bool {
+        let Some(image) = self.images.channel(channel) else {
+            return false;
+        };
+        let name = format!("lrpt-channel-{channel}.png");
+        let Ok(png) = swr_plugin::png::encode_gray(
+            image.pixels(),
+            image.width(),
+            image.height(),
+            8,
+            self.png_limit,
+        ) else {
+            return false;
+        };
+        let coverage = PassCoverage::of(image.coverage());
+        let facts = ImageFacts {
+            name: &name,
+            size: png.len(),
+            channel,
+            apid: image.apid(),
+            line_blocks: self.images.line_blocks(),
+            first_time_ms: self.images.first_time_ms(),
+            last_time_ms: self.images.latest_time_ms(),
+        };
+        let (text, complete) = crate::pass_image::record(RECORD_FORMAT, &facts, &coverage);
+        let file = FileUnit::with_bound(png.len()).ok().and_then(|mut u| {
+            u.set_name(&name, IMAGE_PRODUCT).ok()?;
+            u.extend(&png).ok()?;
+            u.complete = complete;
+            u.header.sequence = self.sequence;
+            Some(u)
+        });
+        drop(png);
+        let record = FileUnit::with_bound(MAX_IMAGE_RECORD_OCTETS)
+            .ok()
+            .and_then(|mut r| {
+                r.set_name(&format!("{name}{RECORD_SUFFIX}"), RECORD_KIND)
+                    .ok()?;
+                r.extend(text.as_bytes()).ok()?;
+                r.complete = true;
+                r.header.sequence = self.sequence + 1;
+                Some(r)
+            });
+        let (Some(file), Some(record)) = (file, record) else {
+            return false;
+        };
+        self.sequence += 2;
+        let written =
+            output.push(Unit::File(file)).is_none() && output.push(Unit::File(record)).is_none();
+        if written {
+            self.counters.units_out += 2;
+        }
+        written
     }
 
     /// Writes the part in progress and its record; `false` when there was none.
@@ -1062,12 +1146,36 @@ impl Stage for ImagesStage {
             }
             self.write_part(&UnitHeader::default(), output);
         }
+        // The channel images, one per call when the output holds only two units.
+        while self.next_image < IMAGE_CHANNELS {
+            let channel = u8::try_from(self.next_image + 1).unwrap_or(u8::MAX);
+            if self.images.channel(channel).is_none() {
+                self.next_image += 1;
+                continue;
+            }
+            if output.room() < 2 {
+                return Outcome::OutputFull;
+            }
+            if self.write_image(channel, output) {
+                self.images_written += 1;
+            } else {
+                self.images_failed += 1;
+            }
+            self.next_image += 1;
+        }
         self.report.publish(self.progress());
+        // The pass is delivered: the next one starts with no image.
+        self.images.reset();
+        self.next_image = 0;
+        self.last_placed = None;
         Outcome::Processed
     }
 
     fn reset(&mut self) {
         self.images.reset();
+        self.next_image = 0;
+        self.images_written = 0;
+        self.images_failed = 0;
         self.part = None;
         self.part_packets = 0;
         self.part_lost = 0;
@@ -1083,5 +1191,13 @@ impl Stage for ImagesStage {
 
     fn counters(&self) -> StageCounters {
         self.counters
+    }
+
+    fn well_known(&self) -> &'static [WellKnown] {
+        &[WellKnown::ImagesReceived]
+    }
+
+    fn known_counters(&self, out: &mut KnownCounters) {
+        out.set(WellKnown::ImagesReceived, self.images_written);
     }
 }

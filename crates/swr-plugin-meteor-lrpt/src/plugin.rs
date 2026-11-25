@@ -20,6 +20,7 @@ use swr_plugin::{
 use crate::demod::{DemodConfig, DemodEstimates};
 use crate::link::LinkMetrics;
 use crate::packets::PacketMetrics;
+use crate::pass_image::IMAGE_PRODUCT;
 use crate::protocol::{ROLL_OFF, SYMBOL_RATE};
 use crate::report::Report;
 use crate::stages::{
@@ -32,23 +33,24 @@ pub const PIPELINE_ID: &str = "meteor-lrpt-reception";
 /// Protocol identifier, the `plugin` of a satellite profile's transmission.
 pub const PROTOCOL: &str = crate::PLUGIN_ID;
 /// Version of the plugin.
-pub const VERSION: Version = Version::new(0, 1, 0);
+pub const VERSION: Version = Version::new(0, 2, 0);
 /// The stages of [`PIPELINE_ID`] whose `mode` parameter the profile's `modeReference` fills.
 pub const MODE_STAGES: [&str; 2] = ["demod", "link"];
 
-/// What the plugin does today. Image files are task 302: the channel images are assembled and
-/// their progress published, but not yet delivered as products, so no image capability is
-/// declared.
-pub const CAPABILITIES: [&str; 5] = [
+/// What the plugin does today: since task 302 the channel images of a pass are delivered as
+/// products (`image-products`).
+pub const CAPABILITIES: [&str; 6] = [
     "demodulation",
     "frame-synchronization",
     "error-correction",
     "packet-reconstruction",
     "image-assembly",
+    "image-products",
 ];
 
-/// Product types the pipeline delivers: the decoded packets of a pass and their records.
-pub const OUTPUT_FORMATS: [&str; 2] = [PACKETS_PRODUCT, "product-record"];
+/// Product types the pipeline delivers: the decoded packets of a pass, its channel images and
+/// their records.
+pub const OUTPUT_FORMATS: [&str; 3] = [PACKETS_PRODUCT, IMAGE_PRODUCT, "product-record"];
 
 /// Stage identifiers of the pipeline, in order, with their kinds and port kinds.
 const STAGES: [(&str, &str, DataKind, DataKind); 7] = [

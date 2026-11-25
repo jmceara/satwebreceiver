@@ -52,16 +52,23 @@ pub fn register_all(builder: &mut RegistryBuilder) {
 /// Every reason a shipped catalog file is not valid.
 pub fn catalogs() -> Result<swr_image::CatalogSet, Vec<String>> {
     let mut set = swr_image::CatalogSet::new();
-    set.add(
-        swr_plugin_goes_hrit::PLUGIN_ID,
-        swr_plugin_goes_hrit::PRODUCT_CATALOG,
-    )
-    .map_err(|reasons| {
-        reasons
-            .into_iter()
-            .map(|reason| format!("{}: {reason}", swr_plugin_goes_hrit::PLUGIN_ID))
-            .collect::<Vec<_>>()
-    })?;
+    for (plugin, catalog) in [
+        (
+            swr_plugin_goes_hrit::PLUGIN_ID,
+            swr_plugin_goes_hrit::PRODUCT_CATALOG,
+        ),
+        (
+            swr_plugin_meteor_lrpt::PLUGIN_ID,
+            swr_plugin_meteor_lrpt::PRODUCT_CATALOG,
+        ),
+    ] {
+        set.add(plugin, catalog).map_err(|reasons| {
+            reasons
+                .into_iter()
+                .map(|reason| format!("{plugin}: {reason}"))
+                .collect::<Vec<_>>()
+        })?;
+    }
     Ok(set)
 }
 
@@ -232,6 +239,26 @@ mod tests {
             .map(|c| c.number)
             .collect();
         assert_eq!(hrit, vec![2, 7, 8, 9, 13, 14, 15]);
+    }
+
+    #[test]
+    fn the_meteor_lrpt_catalog_describes_every_product_type_the_plugin_delivers() {
+        let set = catalogs().expect("the shipped catalogs are valid");
+        let catalog = set
+            .get(swr_plugin_meteor_lrpt::PLUGIN_ID)
+            .expect("listed");
+        let delivered: Vec<&str> = swr_plugin_meteor_lrpt::plugin::OUTPUT_FORMATS
+            .iter()
+            .copied()
+            .filter(|f| *f != "product-record")
+            .collect();
+        assert_eq!(delivered, ["lrpt-packets", "lrpt-image"]);
+        for id in &delivered {
+            assert!(catalog.kind(id).is_some(), "product type {id}");
+        }
+        assert_eq!(catalog.product_kinds.len(), delivered.len());
+        // No channel is described until its values are verified.
+        assert!(catalog.channels.is_empty());
     }
 
     #[test]

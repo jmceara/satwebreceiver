@@ -51,6 +51,7 @@ use swr_plugin_meteor_lrpt::protocol::{
 use swr_plugin_meteor_lrpt::stages::{
     DEMOD_KIND, IMAGES_KIND, LINK_KIND, MODE_PARAMETER, PACKETS_KIND, PACKETS_PRODUCT, RECORD_KIND,
 };
+use swr_plugin_meteor_lrpt::pass_image::IMAGE_PRODUCT;
 use swr_plugin_meteor_lrpt::{MeteorLrptPlugin, PIPELINE_ID, PLUGIN_ID, Reports, stage_factories};
 
 /// Sample rate of the synthetic signals (`common::iq`).
@@ -171,9 +172,9 @@ fn every_required_item_is_declared_and_the_plugin_registers() {
     assert_eq!(info.configuration_parameters, []);
     assert_eq!(info.available_pipelines.len(), 1);
     assert_eq!(info.available_pipelines[0].id, PIPELINE_ID);
-    // Image files are task 302: no image product is declared before it exists.
-    assert!(!info.capabilities.iter().any(|c| c == "image-products"));
-    assert!(!info.output_formats.iter().any(|f| f.starts_with("image")));
+    // The channel images are delivered as products since task 302.
+    assert!(info.capabilities.iter().any(|c| c == "image-products"));
+    assert!(info.output_formats.iter().any(|f| f == IMAGE_PRODUCT));
     assert!(info.output_formats.iter().any(|f| f == PACKETS_PRODUCT));
 }
 
@@ -353,16 +354,123 @@ fn packet_units(pass: &pass::Pass) -> Vec<Unit> {
     units
 }
 
+/// Reads an 8-bit grayscale PNG as the encoder writes it: width, height and the samples (the
+/// names of the PNG specification for the neighbours of a sample).
+#[allow(clippy::many_single_char_names)]
+fn read_png(png: &[u8]) -> (usize, usize, Vec<u8>) {
+    assert_eq!(png[..8], swr_plugin::png::SIGNATURE);
+    let mut at = 8;
+    let (mut width, mut height, mut idat) = (0, 0, Vec::new());
+    while at < png.len() {
+        let length = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+        let kind = &png[at + 4..at + 8];
+        let data = &png[at + 8..at + 8 + length];
+        let crc = u32::from_be_bytes(png[at + 8 + length..at + 12 + length].try_into().unwrap());
+        assert_eq!(swr_plugin::png::crc32(&png[at + 4..at + 8 + length]), crc);
+        match kind {
+            b"IHDR" => {
+                width = u32::from_be_bytes(data[..4].try_into().unwrap()) as usize;
+                height = u32::from_be_bytes(data[4..8].try_into().unwrap()) as usize;
+                assert_eq!(data[8..10], [8, 0], "8-bit grayscale");
+            }
+            b"IDAT" => idat.extend_from_slice(data),
+            _ => {}
+        }
+        at += 12 + length;
+    }
+    let raw = miniz_oxide::inflate::decompress_to_vec_zlib(&idat).unwrap();
+    assert_eq!(raw.len(), height * (width + 1));
+    let mut pixels = vec![0u8; width * height];
+    for y in 0..height {
+        let filter = raw[y * (width + 1)];
+        for x in 0..width {
+            let residual = raw[y * (width + 1) + 1 + x];
+            let a = if x > 0 { pixels[y * width + x - 1] } else { 0 };
+            let b = if y > 0 { pixels[(y - 1) * width + x] } else { 0 };
+            let c = if x > 0 && y > 0 {
+                pixels[(y - 1) * width + x - 1]
+            } else {
+                0
+            };
+            let predicted = match filter {
+                0 => 0,
+                1 => a,
+                2 => b,
+                3 => a.midpoint(b),
+                4 => {
+                    let p = i16::from(a) + i16::from(b) - i16::from(c);
+                    let pa = (p - i16::from(a)).abs();
+                    let pb = (p - i16::from(b)).abs();
+                    let pc = (p - i16::from(c)).abs();
+                    if pa <= pb && pa <= pc {
+                        a
+                    } else if pb <= pc {
+                        b
+                    } else {
+                        c
+                    }
+                }
+                _ => panic!("filter {filter}"),
+            };
+            pixels[y * width + x] = residual.wrapping_add(predicted);
+        }
+    }
+    (width, height, pixels)
+}
+
+/// The `key=value` lines of a record.
+fn record_fields(record: &swr_core::FileUnit) -> BTreeMap<String, String> {
+    std::str::from_utf8(record.content())
+        .unwrap()
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect()
+}
+
+/// The channel images of `inputs` assembled by the library component.
+fn assembled(inputs: &[Unit]) -> ChannelImages {
+    let mut images = ChannelImages::new(&ImageConfig::default()).unwrap();
+    for unit in inputs {
+        if let Unit::Packet(p) = unit {
+            images.push(p.application as u16, &p.payload()[6..]);
+        }
+    }
+    images
+}
+
+/// The image products of `products` with their records, by name.
+fn image_products(
+    products: &[Unit],
+) -> BTreeMap<String, (&swr_core::FileUnit, &swr_core::FileUnit)> {
+    let files: Vec<&swr_core::FileUnit> = products
+        .iter()
+        .filter_map(|u| match u {
+            Unit::File(f) => Some(f),
+            _ => None,
+        })
+        .collect();
+    files
+        .windows(2)
+        .filter(|w| w[0].kind() == IMAGE_PRODUCT)
+        .map(|w| {
+            assert_eq!(w[1].kind(), RECORD_KIND);
+            assert_eq!(w[1].name(), format!("{}.record", w[0].name()));
+            (w[0].name().to_owned(), (w[0], w[1]))
+        })
+        .collect()
+}
+
 #[test]
-fn the_images_stage_passes_the_conformance_kit_and_writes_the_packets_product() {
+fn the_images_stage_passes_the_conformance_kit_and_writes_the_pass_products() {
     let pass = pass::build(&[0, 1, 2], &APIDS, 0, 1000);
     let inputs = packet_units(&pass);
     let reports = reports();
     let result = check_stage(&|| build(&reports, IMAGES_KIND, &[], 0.0), &inputs);
     assert!(result.passed(), "{result}");
     let products = run(build(&reports, IMAGES_KIND, &[], 0.0).as_mut(), &inputs);
-    // One part (product and record) at the end of the pass.
-    assert_eq!(products.len(), 2);
+    // The packets part and its record, then the three channel images with theirs.
+    assert_eq!(products.len(), 2 + 3 * 2);
     let (Unit::File(part), Unit::File(record)) = (&products[0], &products[1]) else {
         panic!()
     };
@@ -389,10 +497,53 @@ fn the_images_stage_passes_the_conformance_kit_and_writes_the_packets_product() 
         text.contains(&format!("lrpt.packets={}\n", inputs.len())),
         "{text}"
     );
+    // Each channel image is the image the library assembles, losslessly, and complete.
+    let library = assembled(&inputs);
+    let images = image_products(&products);
+    assert_eq!(
+        images.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "lrpt-channel-1.png",
+            "lrpt-channel-2.png",
+            "lrpt-channel-4.png"
+        ]
+    );
+    for (channel, apid) in [(1u8, 64u16), (2, 65), (4, 67)] {
+        let (png, record) = images[&format!("lrpt-channel-{channel}.png")];
+        assert!(png.complete);
+        let (width, height, pixels) = read_png(png.content());
+        let image = library.channel(channel).unwrap();
+        assert_eq!((width, height), (1568, 24));
+        assert_eq!(pixels, image.pixels());
+        let r = record_fields(record);
+        assert_eq!(r["format"], "swr-product-record/1");
+        assert_eq!(r["type"], IMAGE_PRODUCT);
+        assert_eq!(r["status"], "complete");
+        assert_eq!(r["size"], png.content().len().to_string());
+        assert_eq!(r["image.channel"], channel.to_string());
+        assert_eq!(r["image.columns"], "1568");
+        assert_eq!(r["image.lines"], "24");
+        assert_eq!(r["image.segments"], "42");
+        assert_eq!(r["image.segments_received"], "42");
+        assert_eq!(r["source.apid"], apid.to_string());
+        assert_eq!(
+            r["lrpt.onboard_time_first_ms"],
+            pass::block_time(0).to_string()
+        );
+        assert_eq!(
+            r["lrpt.onboard_time_last_ms"],
+            pass::block_time(2).to_string()
+        );
+        assert!(!r.contains_key("image.missing_lines"));
+        assert!(!r.contains_key("image.missing_areas"));
+        // The onboard time scale is not verified: no observation time is claimed.
+        assert!(!r.contains_key("image.time_utc"));
+    }
     // Every segment of the three channels placed: the progress published at the end.
     let progress = reports.images.snapshot().unwrap();
     assert_eq!(progress.counters.placed, 3 * 3 * 14);
     assert_eq!(progress.line_blocks, 3);
+    assert_eq!((progress.images_written, progress.images_failed), (3, 0));
     let channels: Vec<u8> = progress
         .channels
         .iter()
@@ -406,6 +557,84 @@ fn the_images_stage_passes_the_conformance_kit_and_writes_the_packets_product() 
             .iter()
             .filter(|c| c.channel > 0)
             .all(|c| c.segments_received == 42 && c.segments_missing == 0)
+    );
+}
+
+#[test]
+fn gaps_inside_the_pass_make_an_image_incomplete_and_gaps_at_its_edges_do_not() {
+    let pass = pass::build(&[0, 1, 2, 3], &APIDS, 0, 1000);
+    let mut inputs = packet_units(&pass);
+    // The k-th segment packet of an APID is line block k / 14, segment k % 14.
+    let mut seen: BTreeMap<u32, usize> = BTreeMap::new();
+    inputs.retain(|u| {
+        let Unit::Packet(p) = u else { return true };
+        let k = seen.entry(p.application).or_insert(0);
+        let (block, segment) = (*k / 14, *k % 14);
+        *k += 1;
+        match p.application {
+            // Channel 2: segments 3 and 4 of block 2 lost inside the pass.
+            65 => !(block == 2 && (3..=4).contains(&segment)),
+            // Channel 4: joined late (block 0 and the first 5 segments of block 1 never
+            // received) and left early (the last 2 segments of block 3).
+            67 => !(block == 0 || (block == 1 && segment < 5) || (block == 3 && segment >= 12)),
+            _ => true,
+        }
+    });
+    let reports = reports();
+    let products = run(build(&reports, IMAGES_KIND, &[], 0.0).as_mut(), &inputs);
+    let images = image_products(&products);
+    assert_eq!(images.len(), 3);
+
+    let (png, record) = images["lrpt-channel-1.png"];
+    assert!(png.complete);
+    assert_eq!(record_fields(record)["status"], "complete");
+
+    let (png, record) = images["lrpt-channel-2.png"];
+    assert!(!png.complete);
+    let r = record_fields(record);
+    assert_eq!(r["status"], "incomplete");
+    assert_eq!(r["reason"], "segments missing inside the pass; left 0");
+    assert_eq!(r["image.segments"], "56");
+    assert_eq!(r["image.segments_received"], "54");
+    // A partial line block is an area, never whole lines, and its pixels are 0.
+    assert_eq!(r["image.missing_areas"], "336-559:16-23");
+    assert!(!r.contains_key("image.missing_lines"));
+    assert_eq!(r["lrpt.segments_missing_inside"], "2");
+    let (_, _, pixels) = read_png(png.content());
+    assert!((16..24).all(|y| pixels[y * 1568 + 336..y * 1568 + 560].iter().all(|&v| v == 0)));
+
+    let (png, record) = images["lrpt-channel-4.png"];
+    assert!(png.complete);
+    let r = record_fields(record);
+    assert_eq!(r["status"], "complete");
+    assert!(!r.contains_key("reason"));
+    assert_eq!(r["image.missing_lines"], "0-7");
+    assert_eq!(r["image.missing_line_count"], "8");
+    assert_eq!(r["image.missing_areas"], "0-559:8-15,1344-1567:24-31");
+    assert_eq!(r["lrpt.segments_missing_edges"], (14 + 5 + 2).to_string());
+    assert_eq!(r["lrpt.segments_missing_inside"], "0");
+}
+
+#[test]
+fn each_pass_ends_with_its_own_images() {
+    // Two passes through one stage, each ended by the flush: the second starts with no image.
+    let reports = reports();
+    let mut stage = build(&reports, IMAGES_KIND, &[], 0.0);
+    let first = run(
+        stage.as_mut(),
+        &packet_units(&pass::build(&[0, 1], &APIDS[..1], 0, 1000)),
+    );
+    let second = run(
+        stage.as_mut(),
+        &packet_units(&pass::build(&[0], &APIDS[1..2], 0, 1000)),
+    );
+    let first = image_products(&first);
+    let second = image_products(&second);
+    assert_eq!(first.keys().collect::<Vec<_>>(), ["lrpt-channel-1.png"]);
+    assert_eq!(second.keys().collect::<Vec<_>>(), ["lrpt-channel-2.png"]);
+    assert_eq!(
+        record_fields(second["lrpt-channel-2.png"].1)["image.lines"],
+        "8"
     );
 }
 
@@ -446,7 +675,8 @@ fn the_packets_product_is_split_into_parts_and_marks_lost_packets() {
     let expected_parts = total.div_ceil(part);
     assert!(expected_parts >= 2, "{total} octets");
     assert_eq!(parts.len(), expected_parts);
-    assert_eq!(products.len(), 2 * expected_parts);
+    // Each part and each of the three channel images with its record.
+    assert_eq!(products.len(), 2 * expected_parts + 2 * 3);
     assert!(parts.iter().all(|p| p.content().len() <= part));
     assert_eq!(
         parts.iter().map(|p| p.content().len()).sum::<usize>(),
@@ -536,8 +766,14 @@ fn the_chained_stages_give_what_the_library_components_give() {
     let Unit::File(part) = &units[0] else {
         panic!()
     };
-    assert_eq!(units.len(), 2);
+    // The packets part, then each channel image with its record.
+    assert_eq!(units.len(), 2 + 2 * images.channels().count());
     assert_eq!(part.content(), expected.as_slice());
+    let delivered = image_products(&units);
+    for image in images.channels() {
+        let (png, _) = delivered[&format!("lrpt-channel-{}.png", image.channel())];
+        assert_eq!(read_png(png.content()).2, image.pixels());
+    }
     let progress = reports.images.snapshot().unwrap();
     assert_eq!(progress.counters, images.counters());
     assert_eq!(progress.line_blocks, images.line_blocks());

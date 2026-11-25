@@ -668,7 +668,8 @@ phones should use ranges of up to 24 hours, and `images.previewMaxSide` and `ima
   (`aria-hidden`): the state is said by the legend, the completeness text and the product information. `ImageViewer` draws the `overlay` prop in a layer
   **above the zoom tiles** with the same transform as the picture (class `viewer-overlay-layer`), so nothing of the file underneath shows through at any
   zoom or pan; without a view it sits over the picture.
-- **`MissingAreasLegend`**: a swatch, **Not received**, how many areas and lines (counted from the list), a note when the list is not complete and a
+- **`MissingAreasLegend`**: a swatch, **Not received**, how many areas and the lines they touch (counted from the list, each line once: two areas of one
+  partial line block of a Meteor LRPT image share their lines, task 302), a note when the list is not complete and a
   button *Hide pattern* / *Show pattern* (the areas stay visibly empty with the pattern hidden).
 - **Completeness** (`components/completeness.ts`): `completenessText` gives "N of M segments" with the real counts, "N segments received" when the
   expected count is unknown, "Segment count not available" when neither is, nothing for a complete product; **never a percentage**. It is shown in the

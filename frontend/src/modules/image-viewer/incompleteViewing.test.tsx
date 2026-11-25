@@ -219,6 +219,27 @@ describe('the missing areas of an incomplete image', () => {
     expect(screen.getByRole('group', { name: 'Areas not received' }).textContent).not.toMatch(/%/);
   });
 
+  it('count the lines of areas that share them once (partial line blocks)', async () => {
+    // A Meteor LRPT channel image (task 302): one whole line block missing and two runs of
+    // segments of another block, plus a run continued into the next block.
+    const h = harness(
+      product({ widthPx: 1568, heightPx: 32 }),
+      coverage({
+        missingRegions: [
+          { x: 0, y: 0, width: 1568, height: 8, kind: 'missing' },
+          { x: 0, y: 8, width: 224, height: 8, kind: 'missing' },
+          { x: 1344, y: 8, width: 224, height: 16, kind: 'missing' },
+        ],
+        widthPx: 1568,
+        heightPx: 32,
+      }),
+    );
+    await open(h);
+    expect(overlay().querySelectorAll('rect[data-kind]')).toHaveLength(3);
+    const legend = screen.getByRole('group', { name: 'Areas not received' });
+    expect(legend).toHaveTextContent('3 areas not received (24 lines)');
+  });
+
   it('are plain, and still visibly empty, when the pattern is hidden', async () => {
     const h = harness(product(), coverage());
     const { user } = await open(h);

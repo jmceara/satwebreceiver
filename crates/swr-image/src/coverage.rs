@@ -4,7 +4,9 @@
 //!
 //! The producing plugin lists them in the product record (`image.segments`,
 //! `image.segments_received`, `image.missing_segments`, `image.missing_lines`,
-//! `image.filled_lines`, [`docs/modules/swr-plugin-goes-hrit.md`](../../../docs/modules/swr-plugin-goes-hrit.md));
+//! `image.filled_lines`, [`docs/modules/swr-plugin-goes-hrit.md`](../../../docs/modules/swr-plugin-goes-hrit.md);
+//! since task 302 also `image.missing_areas`, the rectangles of a partial line block of the Meteor
+//! LRPT channel images, [`docs/modules/swr-plugin-meteor-lrpt.md`](../../../docs/modules/swr-plugin-meteor-lrpt.md));
 //! the record is stored with the index row ([`swr_storage::metadata`]), and this module only
 //! **reads** it. No segment size or count is known here: the regions come from the line ranges the
 //! plugin wrote, in the coordinates of the image. What the record does not say stays unknown: a
@@ -128,10 +130,40 @@ fn line_ranges(text: &str) -> Option<(Vec<(u32, u32)>, bool)> {
     Some((ranges, complete))
 }
 
+/// An area of `image.missing_areas`: `x0, x1, y0, y1`, inclusive pixel bounds.
+type Area = (u32, u32, u32, u32);
+
+/// The rectangles of `x0-x1:y0-y1,…,+N-more-areas`: the areas and whether the list is every area;
+/// `None` when the text is not that.
+fn areas(text: &str) -> Option<(Vec<Area>, bool)> {
+    let mut areas = Vec::new();
+    let mut complete = true;
+    for part in text.split(',') {
+        let part = part.trim();
+        if part.starts_with('+') {
+            if !part.ends_with("-more-areas") {
+                return None;
+            }
+            complete = false;
+            continue;
+        }
+        let (columns, lines) = part.split_once(':')?;
+        let bounds = |range: &str| -> Option<(u32, u32)> {
+            let (from, to) = range.split_once('-')?;
+            let (from, to) = (from.parse::<u32>().ok()?, to.parse::<u32>().ok()?);
+            (from <= to).then_some((from, to))
+        };
+        let ((x0, x1), (y0, y1)) = (bounds(columns)?, bounds(lines)?);
+        areas.push((x0, x1, y0, y1));
+    }
+    Some((areas, complete))
+}
+
 impl Coverage {
     /// The coverage of a product from its index row and its stored record fields. A product the
     /// record says nothing about has `known` false, unless its status is complete.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // One reading per record key, in the order of the contract.
     pub fn of(entry: &IndexEntry, fields: &[MetadataField]) -> Self {
         let width = number(fields, "image.columns")
             .and_then(|n| u32::try_from(n).ok())
@@ -168,7 +200,10 @@ impl Coverage {
         let record_speaks = fields.iter().any(|f| {
             matches!(
                 f.name.as_str(),
-                "image.segments" | "image.missing_lines" | "image.filled_lines"
+                "image.segments"
+                    | "image.missing_lines"
+                    | "image.filled_lines"
+                    | "image.missing_areas"
             )
         });
         if record_speaks && entry.status != ReceptionStatus::Unknown {
@@ -209,6 +244,34 @@ impl Coverage {
                 });
             }
         }
+        if let Some(list) = field(fields, "image.missing_areas") {
+            let parsed = areas(&list.value);
+            let (Some((areas, complete)), Some(width), Some(height)) = (parsed, width, height)
+            else {
+                coverage.known = false;
+                coverage.regions.clear();
+                coverage.regions_complete = false;
+                return coverage;
+            };
+            if !complete || list.flags & FLAG_TRUNCATED != 0 {
+                coverage.regions_complete = false;
+            }
+            for (x0, x1, y0, y1) in areas {
+                if x1 >= width || y1 >= height || coverage.regions.len() >= MAX_REGIONS {
+                    coverage.known = false;
+                    coverage.regions.clear();
+                    coverage.regions_complete = false;
+                    return coverage;
+                }
+                coverage.regions.push(Region {
+                    x: x0,
+                    y: y0,
+                    width: x1 - x0 + 1,
+                    height: y1 - y0 + 1,
+                    kind: RegionKind::Missing,
+                });
+            }
+        }
         coverage.regions.sort_by_key(|r| (r.y, r.x));
         coverage
     }
@@ -220,7 +283,8 @@ impl Coverage {
     }
 
     /// The lines that hold no received data, as `[from, to]` inclusive ranges, when the regions
-    /// span the whole width (the only shape the producer writes). Other regions are not masked.
+    /// span the whole width. The areas of a partial line block (`image.missing_areas`) are not
+    /// masked: the viewer covers them with its missing-area layer.
     #[must_use]
     pub fn missing_rows(&self) -> Vec<(u32, u32)> {
         let Some(width) = self.width else {
@@ -453,6 +517,77 @@ mod tests {
         );
         assert_ne!(one.token(), other.token());
         assert_eq!(one.token(), one.clone().token());
+    }
+
+    #[test]
+    fn missing_areas_are_rectangles_beside_the_whole_missing_lines() {
+        // Task 302: a partial line block of a Meteor LRPT image.
+        let coverage = Coverage::of(
+            &entry(ReceptionStatus::Incomplete),
+            &fields(&[
+                ("image.segments", "56"),
+                ("image.segments_received", "40"),
+                ("image.missing_lines", "0-7"),
+                ("image.missing_areas", "20-39:16-23, 60-99:8-31"),
+            ]),
+        );
+        assert!(coverage.known && coverage.regions_complete);
+        assert_eq!(
+            coverage.regions,
+            [
+                Region {
+                    x: 0,
+                    y: 0,
+                    width: 100,
+                    height: 8,
+                    kind: RegionKind::Missing
+                },
+                Region {
+                    x: 60,
+                    y: 8,
+                    width: 40,
+                    height: 24,
+                    kind: RegionKind::Missing
+                },
+                Region {
+                    x: 20,
+                    y: 16,
+                    width: 20,
+                    height: 8,
+                    kind: RegionKind::Missing
+                },
+            ]
+        );
+        // Only whole lines are masked in a rendition; the areas are drawn by the viewer.
+        assert_eq!(coverage.missing_rows(), [(0, 7)]);
+        assert!(coverage.has_gaps());
+        let only_areas = Coverage::of(
+            &entry(ReceptionStatus::Complete),
+            &fields(&[("image.missing_areas", "0-9:0-7")]),
+        );
+        assert!(only_areas.known && only_areas.has_gaps() && !only_areas.is_partial());
+        let other = Coverage::of(
+            &entry(ReceptionStatus::Complete),
+            &fields(&[("image.missing_areas", "0-9:0-15")]),
+        );
+        assert_ne!(only_areas.token(), other.token());
+    }
+
+    #[test]
+    fn areas_that_cannot_be_placed_make_the_coverage_unknown() {
+        for text in ["0-100:0-7", "0-9:150-170", "9-0:0-7", "0-9", "a-b:0-7", "+2-more-ranges"] {
+            let coverage = Coverage::of(
+                &entry(ReceptionStatus::Incomplete),
+                &fields(&[("image.missing_areas", text)]),
+            );
+            assert!(!coverage.known && coverage.regions.is_empty(), "{text}");
+        }
+        let summarized = Coverage::of(
+            &entry(ReceptionStatus::Incomplete),
+            &fields(&[("image.missing_areas", "0-9:0-7,+3-more-areas")]),
+        );
+        assert!(summarized.known && !summarized.regions_complete);
+        assert_eq!(summarized.regions.len(), 1);
     }
 
     #[test]

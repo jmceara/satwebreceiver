@@ -327,8 +327,13 @@ Task 094, `src/coverage.rs`, `src/rendition/partial.rs`; the viewer is in [compo
 index row (task 093); no table was added and no contract of Phase 8 was extended: the keys are the ones the HRIT image handler already writes
 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#image-processing)), and they are now **consumed** by this crate, so changing them is a change of
 this contract. Keys read: `image.columns`, `image.lines`, `image.segments`, `image.segments_received`, `image.missing_segments`, `image.missing_lines`,
-`image.missing_line_count`, `image.filled_lines`, `image.filled_line_count`, `image.closed`, `reason`. No segment size or count is known here: a region
-is a full-width block of lines taken from the line ranges the plugin wrote (`a-b,c,+N-more-ranges`), in the coordinates of the image. Rules, all of them
+`image.missing_line_count`, `image.filled_lines`, `image.filled_line_count`, `image.closed`, `reason`, and since task 302 `image.missing_areas`. No segment
+size or count is known here: a region is a full-width block of lines taken from the line ranges the plugin wrote (`a-b,c,+N-more-ranges`), in the coordinates
+of the image, or a rectangle of `image.missing_areas` (`x0-x1:y0-y1,…,+N-more-areas`, inclusive pixel bounds, kind `missing`): the missing segments of a
+partial line block of a Meteor LRPT channel image ([swr-plugin-meteor-lrpt.md](swr-plugin-meteor-lrpt.md#pass-products)), whose other segments were
+received. The key is optional and new: a record without it reads as before, so the contract changed compatibly (no new record format); an area that is
+malformed or outside the image makes the coverage unknown, as a malformed line range does. **Areas are not masked** in the partial rendition and the
+thumbnail (`missing_rows` gives whole lines only): the viewer covers them with its opaque missing-area layer, as it covers the preview and the tiles. Rules, all of them
 "unknown stays unknown": a count that is not in the record is `None`; coverage is `known` for a complete product and for an incomplete one whose record
 carries the lists, and is **not** known (`known` false, no region) for an incomplete product whose record says nothing, or whose ranges are malformed or
 lie outside the image; a summarized list (`+N-more-ranges`, or a value cut at 1 024 characters) is `regions_complete` false; lines a recovered file carries
@@ -889,7 +894,8 @@ hands it to the retention.
 
 Task 218. `src/catalog.rs` holds the **generic** contract of the product catalog; the data is the plugin's. A plugin describes the
 product kinds and channels it produces in a JSON file of format `swr-product-catalog/1` and exports it as a constant
-(`swr_plugin_goes_hrit::PRODUCT_CATALOG`, [swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#product-catalog)); the composition root
+(`swr_plugin_goes_hrit::PRODUCT_CATALOG`, [swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#product-catalog); `swr_plugin_meteor_lrpt::PRODUCT_CATALOG`,
+[swr-plugin-meteor-lrpt.md](swr-plugin-meteor-lrpt.md#pass-products), task 302); the composition root
 (`crates/app/src/plugins.rs`, `catalogs()`) parses it into the `CatalogSet`, keyed by plugin id, that the Web API serves
 ([swr-api.md](swr-api.md#product-catalog)). No satellite, instrument or band value is written in this crate.
 
@@ -1099,6 +1105,10 @@ thumbnail too, and the original file is byte for byte unchanged; a complete imag
 with an `Updated` event and a stale cached thumbnail regenerated), plus the contract tests in `crates/swr-api/tests/products.rs` (coverage known, unknown
 and complete; completeness in the list; the labelled partial rendition with validators; unknown coverage sent as stored). The reference products are
 synthetic (a PNG whose lines 8 to 15 hold fill and a record that lists them); no incomplete reception from the air was used.
+
+Task 302: `src/coverage.rs` unit tests of `image.missing_areas` (rectangles beside the whole missing lines, sorted; only whole lines are
+masked; the token follows the areas; malformed, reversed or outside areas make the coverage unknown; a summarized list is not complete). The Meteor
+LRPT images through the store and the index: `crates/app/tests/meteor_lrpt_pass_products.rs`.
 
 Task 093: `src/metadata.rs` and `src/history.rs` unit tests (every field stored in order, hostile and over-long values, the queue bound and its counters, invalid kinds and details) and `src/tests/metadata_history.rs` through the real store and database (one entry per event in order, re-indexing keeps the history and adds one entry, a second run adds none, headers re-read from the file), plus the contract tests in `crates/swr-api/tests/products.rs`. `crates/swr-image` (extraction; arrival through the real product store; the query: each criterion alone and
 combined, ranges, sorts and paging; status transition; removal; re-indexing: rebuild from the files after the
