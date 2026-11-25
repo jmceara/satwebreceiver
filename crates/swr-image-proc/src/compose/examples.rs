@@ -7,10 +7,11 @@
 //! ([goes-imagery-enhancements.md](../../../docs/protocols/goes-imagery-enhancements.md)); the
 //! visible and infrared one is only loosely inspired by the "Day Cloud Convection" preset of `SatDump`.
 //!
-//! Only channels the HRIT broadcast carries are used (2, 7, 8, 9, 13, 14 and 15), with the
-//! identifiers the index stores (`image.channel`, without a leading zero). The infrared channels are
-//! transmitted as inverted counts (255 is the coldest), so in every example the coldest clouds are
-//! the brightest.
+//! The GOES examples use only channels the HRIT broadcast carries (2, 7, 8, 9, 13, 14 and 15), with
+//! the identifiers the index stores (`image.channel`, without a leading zero). The infrared channels
+//! are transmitted as inverted counts (255 is the coldest), so in every GOES example the coldest
+//! clouds are the brightest. One example is for a Meteor-M LRPT pass (task 304): MSU-MR channels 1
+//! and 2, which every Meteor-M LRPT mode of the protocol document transmits.
 
 use serde_json::{Value, json};
 
@@ -248,6 +249,24 @@ pub fn examples() -> Vec<Example> {
                 "finish": []
             }),
         },
+        Example {
+            id: "meteor-lrpt-2-2-1",
+            title: "Meteor LRPT 2 / 2 / 1",
+            note: "Example, not a calibrated product. The MSU-MR channel images of one Meteor-M LRPT                    pass: channel 2 as red and green and channel 1 as blue, each stretched by 5 % at                    both ends. Counts, not reflectances: the colours only say where the two channels                    differ. Channels 1 and 2 are sent in every LRPT mode of the protocol document; their                    wavelengths are not verified there. Only meaningful by day. The parts of the pass                    that were not received stay marked in the result.",
+            credit: None,
+            requires: vec!["2", "1"],
+            recipe: json!({
+                "schema": 1,
+                "name": "Meteor LRPT 2 / 2 / 1",
+                "description": "Example: MSU-MR channel 2 as red and green, channel 1 as blue.",
+                "roles": {
+                    "red": {"channel": "2", "chain": stretch},
+                    "green": {"channel": "2", "chain": stretch},
+                    "blue": {"channel": "1", "chain": stretch}
+                },
+                "finish": []
+            }),
+        },
     ];
     all.extend(false_colour_examples());
     all
@@ -261,6 +280,8 @@ mod tests {
 
     /// The channels the HRIT broadcast carries.
     const HRIT_CHANNELS: [&str; 7] = ["2", "7", "8", "9", "13", "14", "15"];
+    /// The MSU-MR channels every Meteor-M LRPT mode of the protocol document carries.
+    const LRPT_CHANNELS: [&str; 2] = ["1", "2"];
 
     #[test]
     fn there_are_a_few_examples_with_distinct_identifiers() {
@@ -288,9 +309,14 @@ mod tests {
             assert_eq!(recipe.channels(), e.requires, "{}", e.id);
             assert!(e.note.starts_with(EXAMPLE_NOTICE), "{}", e.id);
             assert!(e.note.contains("not a calibrated product"));
+            let carried: &[&str] = if e.id.starts_with("meteor-lrpt-") {
+                &LRPT_CHANNELS
+            } else {
+                &HRIT_CHANNELS
+            };
             assert!(
-                e.requires.iter().all(|c| HRIT_CHANNELS.contains(c)),
-                "{}: a channel the HRIT broadcast does not carry",
+                e.requires.iter().all(|c| carried.contains(c)),
+                "{}: a channel the broadcast does not carry",
                 e.id
             );
             // Written back and read again: the same recipe.

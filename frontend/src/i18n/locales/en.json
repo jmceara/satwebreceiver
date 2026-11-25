@@ -3972,6 +3972,7 @@
         "option": "Channel {channel} · {time} · {size}",
         "thisImage": "this image",
         "unusable": "cannot be a source",
+        "incompleteKnown": "incomplete: its missing parts stay marked in the result",
         "notInScan": "Channel {channel} · not received in this scan",
         "noSiblings": "No other original of this scan is known: the image has no satellite or region, or nothing else was received with it.",
         "refusedBy": "Refused: {reason}",

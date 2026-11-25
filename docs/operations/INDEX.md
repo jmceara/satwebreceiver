@@ -6,6 +6,7 @@ system.
 | Document | Purpose | Consult when |
 |---|---|---|
 | [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, sections and options, defaults, environment variables, precedence, schema versions |
+| [compatibility.md](compatibility.md) | Which satellite transmissions the station declares compatible, the test behind each (Level 2 required), and what a Meteor-M real-pass test must record | Checking whether a satellite is supported; recording a real-signal test |
 | [animation-export.md](animation-export.md) | The animation export: GIF always, MP4 through an `ffmpeg` program you install (per platform), the limits, and the reasons MP4 can be unsupported | Enabling MP4; an export that fails or is refused |
 | [storage.md](storage.md) | The file layout of the data root, file names, how a file is written and referenced, immutable originals, the disk-space guard, the storage status | Finding received products; a Warning or Error of the storage; choosing the products folder |
 | [retention.md](retention.md) | Retention policies of received files: the guarantees (nothing deleted without an enabled policy, preview before enabling), the policy options, what is selected and protected, a run, the audit and the history | Freeing space on purpose; checking what a policy removed |

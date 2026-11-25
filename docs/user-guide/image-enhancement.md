@@ -120,11 +120,14 @@ its scan. A mode that the server cannot offer is not shown.
 **What belongs together.** Sources are accepted only when they are the same observation, and the screen shows what is refused instead of
 hiding it:
 
-- the same **satellite** and the same **region**;
+- the same **satellite** and the same **region**, or, for the channel images of a Meteor pass, which have no region, the same
+  **pass** ([Meteor-M LRPT](meteor-lrpt.md));
 - scan times within **60 seconds** of each other (the bands of one scan are observed together; the next full disk scan, 10 or 15 minutes
   later, is refused). The limit comes from the documented behaviour of the scan, not from a measurement of your files;
-- **complete originals only**: a file received incomplete is listed with its reason, because the part that is missing would be black in the
-  picture;
+- **complete originals**, or originals received incomplete whose missing parts the station knows: such a file is listed with *incomplete:
+  its missing parts stay marked in the result*, and the stored colour version is marked **incomplete** with those parts covered in the
+  viewer. A file received incomplete whose missing parts are not known is listed with its reason, because the part that is missing would
+  be black in the picture;
 - **never a derived version**: an enhanced version would be enhanced twice, so a screen opened on a version says it cannot be a source and
   asks for a received image;
 - the channel of each file is the one the recipe asks for the role, and the three files have the same proportions (see *Alignment*).

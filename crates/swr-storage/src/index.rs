@@ -763,6 +763,46 @@ pub fn originals_between_blocking(
     })
 }
 
+/// The image originals (not a derived version) received by the reception `reception` whose product
+/// time is between `from` and `to`, both included, oldest first, at most `limit` (ADR-037: the
+/// channel images of one pass, which have no region). For a dedicated thread; never call it from a
+/// runtime worker.
+///
+/// # Errors
+///
+/// The database error.
+pub fn originals_of_reception_blocking(
+    database: &Database,
+    reception: &str,
+    from: SystemTime,
+    to: SystemTime,
+    limit: u32,
+) -> Result<Vec<IndexedProduct>, DbError> {
+    let params = vec![
+        DbValue::text(reception.to_owned()),
+        DbValue::text(Media::Image.name()),
+        DbValue::from_time(from),
+        DbValue::from_time(to),
+        DbValue::Integer(i64::from(limit.clamp(1, MAX_PAGE))),
+        DbValue::Integer(0),
+    ];
+    database.read_blocking(move |session| {
+        let rows = query(
+            session,
+            &format!(
+                "{SELECT} WHERE i.reception = ? AND i.media = ? AND s.parent_id IS NULL \
+                 AND i.product_time >= ? AND i.product_time <= ? ORDER BY i.product_time, i.id{PAGE}"
+            ),
+            &params,
+        )?;
+        Ok(rows
+            .rows
+            .iter()
+            .filter_map(|row| IndexedProduct::from_row(row))
+            .collect())
+    })
+}
+
 /// The derived versions made by the rule `rule` whose primary parent is `parent_id` (task 249: the
 /// outputs a re-run of the rule replaces), in identifier order. For a dedicated thread.
 ///

@@ -42,7 +42,7 @@ use swr_storage::Area;
 use swr_storage::db::DbError;
 use swr_storage::derived::{self, NewDerived};
 use swr_storage::files::{self, checksum_of};
-use swr_storage::index::{self, IndexedProduct, Media};
+use swr_storage::index::{self, IndexedProduct, Media, ReceptionStatus};
 use swr_storage::layout;
 use swr_storage::metadata::{self, MetadataField};
 
@@ -744,7 +744,8 @@ fn resolve(recipe: &CompositeRecipe, siblings: &[Sibling]) -> Vec<Resolved> {
             });
             let (resolution, refusal) = match found {
                 None => (Resolution::Missing, None),
-                Some(sibling) if !sibling.usable => (
+                // A composite takes complete originals only (ADR-037 is about RGB compositions).
+                Some(sibling) if sibling.product.entry.status != ReceptionStatus::Complete => (
                     Resolution::Missing,
                     Some(SlotMismatch {
                         reason: MismatchReason::Incomplete,

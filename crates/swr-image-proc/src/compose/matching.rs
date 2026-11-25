@@ -9,10 +9,13 @@
 //!
 //! 1. every role has one source (`MissingSource`, `DuplicateSource`);
 //! 2. for each role in turn: the source is an **original** (`Derived`: a derived version was already
-//!    processed, and its enhancement would be applied twice), it is **complete** (`Incomplete`: a
-//!    partial image would silently put black where lines are missing), it has a **channel**
-//!    (`MissingChannel`), a known **satellite** (`UnknownSatellite`) and a known **region**
-//!    (`UnknownRegion`); a text that is empty or blank is unknown;
+//!    processed, and its enhancement would be applied twice), it is **complete** or its missing parts
+//!    are all known (`Incomplete`: a partial image whose gaps are not known would silently put black
+//!    where lines are missing; ADR-037: one whose gaps are known is composed and the composition
+//!    carries them), it has a **channel** (`MissingChannel`), a known **satellite**
+//!    (`UnknownSatellite`) and a known **region** (`UnknownRegion`), except that the satellite and the
+//!    region may be unknown when the three sources come from **one reception** (the channel images
+//!    of one pass, ADR-037); a text that is empty or blank is unknown;
 //! 3. every satellite equals the red one (`DifferentSatellite`), every region equals the red one
 //!    (`DifferentRegion`), compared ignoring surrounding blanks and ASCII case;
 //! 4. the scan times are within [`SCAN_TOLERANCE_SECONDS`] of each other (`TimeApart`): the latest
@@ -50,8 +53,14 @@ pub struct SourceFacts {
     pub time_unix_ms: i64,
     /// Whether the image is complete (no missing lines).
     pub complete: bool,
+    /// Whether every missing part of an image that is not complete is known (ADR-037): such an
+    /// image composes, and the composition carries its missing parts.
+    pub coverage_known: bool,
     /// Whether the image is a derived version (only originals compose).
     pub derived: bool,
+    /// The reception (pass) the image was received in, when known: three images of one reception
+    /// belong together even when their satellite or region is not known (ADR-037).
+    pub reception: Option<String>,
 }
 
 /// Why the sources do not match.
@@ -130,7 +139,8 @@ impl fmt::Display for Mismatch {
             (MismatchReason::Incomplete, _) => {
                 write!(
                     f,
-                    "the {role} source is not complete: its missing lines would show as black"
+                    "the {role} source is not complete and its missing parts are not known: they \
+                     would show as black"
                 )
             }
             (MismatchReason::MissingChannel, _) => write!(f, "the {role} source has no channel"),
@@ -221,16 +231,22 @@ pub fn match_sources(sources: &[(Role, SourceFacts)]) -> Result<(), Mismatch> {
         ordered.push((role, fact));
     }
 
+    // The channel images of one pass: the same reception for all three (ADR-037).
+    let one_reception = known(ordered[0].1.reception.as_ref()).is_some_and(|first| {
+        ordered[1..]
+            .iter()
+            .all(|(_, f)| known(f.reception.as_ref()) == Some(first))
+    });
     for &(role, fact) in &ordered {
         let reason = if fact.derived {
             Some(MismatchReason::Derived)
-        } else if !fact.complete {
+        } else if !fact.complete && !fact.coverage_known {
             Some(MismatchReason::Incomplete)
         } else if known(fact.channel.as_ref()).is_none() {
             Some(MismatchReason::MissingChannel)
-        } else if known(fact.satellite.as_ref()).is_none() {
+        } else if !one_reception && known(fact.satellite.as_ref()).is_none() {
             Some(MismatchReason::UnknownSatellite)
-        } else if known(fact.region.as_ref()).is_none() {
+        } else if !one_reception && known(fact.region.as_ref()).is_none() {
             Some(MismatchReason::UnknownRegion)
         } else {
             None
@@ -329,7 +345,9 @@ mod tests {
             channel: Some(channel.to_owned()),
             time_unix_ms: T0,
             complete: true,
+            coverage_known: false,
             derived: false,
+            reception: None,
         }
     }
 
@@ -491,6 +509,59 @@ mod tests {
         assert_eq!(
             match_sources(&sources),
             Err(fail(MismatchReason::Incomplete, Role::Blue, None))
+        );
+    }
+
+    #[test]
+    fn an_incomplete_source_whose_missing_parts_are_known_composes() {
+        let sources = edit(Role::Blue, |f| {
+            f.complete = false;
+            f.coverage_known = true;
+        });
+        assert_eq!(match_sources(&sources), Ok(()));
+    }
+
+    #[test]
+    fn the_images_of_one_reception_need_no_satellite_or_region() {
+        let pass = |f: &mut SourceFacts| {
+            f.satellite = None;
+            f.region = None;
+            f.reception = Some("r-pass".to_owned());
+        };
+        let mut sources = three();
+        for (_, fact) in &mut sources {
+            pass(fact);
+        }
+        assert_eq!(match_sources(&sources), Ok(()));
+        // Another reception, or one without: the satellite must be known again.
+        sources[2].1.reception = Some("r-other".to_owned());
+        assert_eq!(
+            match_sources(&sources),
+            Err(fail(MismatchReason::UnknownSatellite, Role::Red, None))
+        );
+        sources[2].1.reception = None;
+        assert_eq!(
+            match_sources(&sources).unwrap_err().reason,
+            MismatchReason::UnknownSatellite
+        );
+        // Known satellites must still agree, and the scan times still be close.
+        let mut sources = three();
+        for (_, fact) in &mut sources {
+            fact.reception = Some("r-pass".to_owned());
+        }
+        sources[1].1.satellite = Some("GOES-18".to_owned());
+        assert_eq!(
+            match_sources(&sources).unwrap_err().reason,
+            MismatchReason::DifferentSatellite
+        );
+        let mut sources = three();
+        for (_, fact) in &mut sources {
+            pass(fact);
+        }
+        sources[2].1.time_unix_ms = T0 + 61_000;
+        assert_eq!(
+            match_sources(&sources).unwrap_err().reason,
+            MismatchReason::TimeApart
         );
     }
 

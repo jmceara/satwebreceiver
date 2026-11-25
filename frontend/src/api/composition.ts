@@ -129,6 +129,8 @@ export interface ScanSibling extends ScanProduct {
   /** The scan time of the file minus the anchor's, in milliseconds. */
   readonly offsetMs: number;
   readonly usable: boolean;
+  /** Not complete, but every missing part is known: a composition carries them and is stored incomplete (ADR-037). */
+  readonly coverageKnown?: boolean;
   readonly reason: Reason | null;
   /** The file is the anchor itself. */
   readonly anchor: boolean;

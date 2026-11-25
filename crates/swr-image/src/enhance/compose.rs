@@ -42,9 +42,10 @@ use swr_image_proc::compose::{
 use swr_image_proc::false_colour;
 use swr_image_proc::{Image, OperationError, Registry};
 
+use crate::coverage::{Coverage, Region};
 use crate::table2d::Library;
 use swr_storage::Area;
-use swr_storage::db::DbError;
+use swr_storage::db::{Database, DbError};
 use swr_storage::derived::{self, DerivedError, NewDerived};
 use swr_storage::files::{self, checksum_of};
 use swr_storage::index::{self, IndexedProduct, Media, ReceptionStatus};
@@ -99,12 +100,24 @@ impl Sources {
         }
     }
 
-    fn facts(&self) -> Vec<(Role, SourceFacts)> {
+    /// The facts of the three sources under the rules of an operator's composition: the coverage
+    /// of each is read from its record.
+    fn facts(&self, database: &Database) -> Vec<(Role, SourceFacts)> {
         ROLES
             .into_iter()
-            .map(|role| (role, facts_of(self.get(role))))
+            .map(|role| {
+                let product = self.get(role);
+                (role, composable_facts(product, &coverage_of(database, product)))
+            })
             .collect()
     }
+}
+
+/// The coverage of `product` from its index row and its record fields; unknown when the record
+/// cannot be read.
+fn coverage_of(database: &Database, product: &IndexedProduct) -> Coverage {
+    let fields = metadata::list_blocking(database, &product.entry.id).unwrap_or_default();
+    Coverage::of(&product.entry, &fields)
 }
 
 pub(super) fn unix_ms(time: SystemTime) -> i64 {
@@ -126,8 +139,38 @@ pub fn facts_of(product: &IndexedProduct) -> SourceFacts {
         channel: entry.channel.clone(),
         time_unix_ms: unix_ms(entry.product_time),
         complete: entry.status == ReceptionStatus::Complete,
+        coverage_known: false,
         derived: product.parent_id.is_some() || entry.product_type == KIND,
+        reception: None,
     }
+}
+
+/// The facts of `product` under the rules of an RGB composition the operator asks for (ADR-037):
+/// as [`facts_of`], and also whether every missing part of an incomplete image is known (its
+/// `coverage`), and the reception it was received in (the channel images of one pass belong
+/// together without a satellite or region). The automatic products and the composites keep the
+/// strict facts of [`facts_of`].
+#[must_use]
+pub fn composable_facts(product: &IndexedProduct, coverage: &Coverage) -> SourceFacts {
+    SourceFacts {
+        coverage_known: is_masked(product, coverage),
+        reception: product
+            .entry
+            .reception
+            .clone()
+            .filter(|r| !r.trim().is_empty()),
+        ..facts_of(product)
+    }
+}
+
+/// Whether an image that is not complete says where all its missing parts are, so that a composition
+/// can carry them (ADR-037).
+fn is_masked(product: &IndexedProduct, coverage: &Coverage) -> bool {
+    product.entry.status == ReceptionStatus::Incomplete
+        && coverage.known
+        && coverage.regions_complete
+        && coverage.width.is_some()
+        && coverage.height.is_some()
 }
 
 // ---- errors ------------------------------------------------------------------------------------
@@ -236,15 +279,16 @@ pub(super) fn run(
     made.map_err(|error| failure.take().unwrap_or_else(|| from_compose(error)))
 }
 
-/// Checks that the sources are images and match the recipe.
-fn check(sources: &Sources, recipe: &Recipe) -> Result<(), CompositionError> {
+/// Checks that the sources are images and match the recipe, under the rules of an operator's
+/// composition (ADR-037).
+fn check(database: &Database, sources: &Sources, recipe: &Recipe) -> Result<(), CompositionError> {
     if ROLES
         .into_iter()
         .any(|role| sources.get(role).entry.media != Media::Image)
     {
         return Err(EnhanceError::NotAnImage.into());
     }
-    match_recipe(recipe, &sources.facts()).map_err(CompositionError::Mismatch)
+    match_recipe(recipe, &sources.facts(database)).map_err(CompositionError::Mismatch)
 }
 
 // ---- the reduced sources of the last preview ---------------------------------------------------
@@ -517,8 +561,11 @@ fn save(
     // A version found again keeps the record it was given the first time.
     let described = metadata::list_blocking(&shared.database, &stored.id)
         .is_ok_and(|fields| !fields.is_empty());
+    // The missing parts of the sources, carried to the composition (ADR-037).
+    let carried = carried_coverage(shared, sources, (result.width(), result.height()));
     if stored.created || !described {
         let mut fields = fields_of(sources, recipe, &result, &digest, &recipe_digest, grid, now);
+        fields.extend(carried.fields);
         fields.extend(output.fields());
         derived::set_metadata_blocking(&shared.database, &stored.id, &fields)
             .map_err(|_| EnhanceError::NotStored("the metadata could not be stored"))?;
@@ -526,6 +573,10 @@ fn save(
     // The version is listed beside its red source, with a channel of its own: none (it is three).
     let mut listed = sources.red.clone();
     listed.entry.channel = None;
+    // Incomplete when any source is (ADR-037), whatever the red one is.
+    if carried.incomplete {
+        listed.entry.status = ReceptionStatus::Incomplete;
+    }
     // Without a rule or a channel the version is named after its recipe and the channels it mixes (task 270).
     listed.entry.title = crate::extract::composite_title(recipe.name(), recipe.channels());
     let rule = output.rule.as_ref().map(|rule| rule.id.as_str());
@@ -556,6 +607,103 @@ fn save(
         recipe_digest,
         grid,
     })
+}
+
+/// Longest `image.missing_areas` a composition writes, in characters (a metadata value holds 1 024).
+const MAX_AREAS_TEXT: usize = 960;
+
+/// What a composition inherits from the coverage of its sources (ADR-037).
+struct Carried {
+    /// Whether a source is not complete: the composition is stored `incomplete`.
+    incomplete: bool,
+    /// The record fields of its coverage: its size and the missing parts of every source, brought to
+    /// its size; none when no source has a missing part.
+    fields: Vec<MetadataField>,
+}
+
+/// The missing parts of every source with a known coverage (an incomplete source composes only when
+/// it has one; a complete pass image can still list the edges of the pass), brought to the size of
+/// the composition, as the record fields [`Coverage::of`] reads (`image.missing_areas`, with
+/// `+N-more-areas` past [`MAX_AREAS_TEXT`]).
+fn carried_coverage(shared: &Shared, sources: &Sources, size: (u32, u32)) -> Carried {
+    let mut incomplete = false;
+    let mut areas: Vec<(u32, u32, u32, u32)> = Vec::new();
+    for role in ROLES {
+        let product = sources.get(role);
+        if product.entry.status != ReceptionStatus::Complete {
+            incomplete = true;
+        }
+        let coverage = coverage_of(&shared.database, product);
+        if !coverage.known {
+            continue;
+        }
+        let (Some(width), Some(height)) = (coverage.width, coverage.height) else {
+            continue;
+        };
+        for region in &coverage.regions {
+            let area = scaled(region, (width, height), size);
+            if !areas.contains(&area) {
+                areas.push(area);
+            }
+        }
+    }
+    let mut fields = Vec::new();
+    if !areas.is_empty() {
+        areas.sort_by_key(|&(x0, _, y0, _)| (y0, x0));
+        let mut text = String::new();
+        let mut written = 0;
+        for &(x0, x1, y0, y1) in &areas {
+            let item = format!("{x0}-{x1}:{y0}-{y1}");
+            // Room is kept for the summary of the rest.
+            if text.len() + item.len() + 24 > MAX_AREAS_TEXT {
+                break;
+            }
+            if !text.is_empty() {
+                text.push(',');
+            }
+            text.push_str(&item);
+            written += 1;
+        }
+        if written < areas.len() {
+            let _ = write!(text, ",+{}-more-areas", areas.len() - written);
+        }
+        let mut add = |name: &str, value: String| {
+            fields.push(MetadataField {
+                name: name.to_owned(),
+                value,
+                flags: 0,
+            });
+        };
+        add("image.columns", size.0.to_string());
+        add("image.lines", size.1.to_string());
+        add("image.missing_areas", text);
+    }
+    if incomplete {
+        fields.push(MetadataField {
+            name: "reason".to_owned(),
+            value: "composed from an incomplete source".to_owned(),
+            flags: 0,
+        });
+    }
+    Carried { incomplete, fields }
+}
+
+/// `region` of an image of `from` pixels as inclusive bounds in an image of `to` pixels: every
+/// pixel of the result that takes anything from the region is covered.
+fn scaled(region: &Region, from: (u32, u32), to: (u32, u32)) -> (u32, u32, u32, u32) {
+    let axis = |start: u32, length: u32, from: u32, to: u32| {
+        let (from, to) = (u64::from(from.max(1)), u64::from(to.max(1)));
+        let first = u64::from(start) * to / from;
+        let end = (u64::from(start) + u64::from(length.max(1))) * to;
+        let last = end.div_ceil(from).saturating_sub(1).max(first).min(to - 1);
+        (
+            u32::try_from(first.min(to - 1)).unwrap_or(u32::MAX),
+            u32::try_from(last).unwrap_or(u32::MAX),
+        )
+    };
+    let (x0, x1) = axis(region.x, region.width, from.0, to.0);
+    let (y0, y1) = axis(region.y, region.height, from.1, to.1);
+    (x0, x1, y0, y1)
 }
 
 /// A `derived_created` entry in the history of every parent (once for a file that feeds two roles,
@@ -778,8 +926,11 @@ pub struct Sibling {
     pub product: IndexedProduct,
     /// Its scan time minus the scan time of the anchor, in milliseconds.
     pub offset_ms: i64,
-    /// Whether it can be a source of a composition now (it is complete).
+    /// Whether it can be a source of a composition now: it is complete, or (ADR-037) every
+    /// missing part of it is known, so the composition carries them.
     pub usable: bool,
+    /// Whether it is not complete but every missing part of it is known (ADR-037).
+    pub coverage_known: bool,
     /// Why it cannot, when it cannot.
     pub reason: Option<MismatchReason>,
     /// Whether it is the anchor itself.
@@ -822,10 +973,13 @@ fn channel_number(channel: &str) -> u64 {
 /// Chooses, for each channel, one of `candidates` (the originals around the anchor): the usable
 /// ones before the others, then the closest in time to the anchor, then the lowest identifier.
 /// Ordered by channel (numbers first, in numeric order).
-pub(super) fn pick_siblings(anchor: &IndexedProduct, candidates: Vec<IndexedProduct>) -> Vec<Sibling> {
+pub(super) fn pick_siblings(
+    anchor: &IndexedProduct,
+    candidates: Vec<(IndexedProduct, bool)>,
+) -> Vec<Sibling> {
     let anchor_ms = unix_ms(anchor.entry.product_time);
     let mut chosen: Vec<Sibling> = Vec::new();
-    for product in candidates {
+    for (product, coverage_known) in candidates {
         let Some(channel) = product
             .entry
             .channel
@@ -834,10 +988,11 @@ pub(super) fn pick_siblings(anchor: &IndexedProduct, candidates: Vec<IndexedProd
         else {
             continue;
         };
-        let usable = product.entry.status == ReceptionStatus::Complete;
+        let usable = product.entry.status == ReceptionStatus::Complete || coverage_known;
         let sibling = Sibling {
             offset_ms: unix_ms(product.entry.product_time).saturating_sub(anchor_ms),
             usable,
+            coverage_known,
             reason: (!usable).then_some(MismatchReason::Incomplete),
             anchor: product.entry.id == anchor.entry.id,
             product,
@@ -872,7 +1027,17 @@ pub(super) fn pick_siblings(anchor: &IndexedProduct, candidates: Vec<IndexedProd
     chosen
 }
 
-fn resolve(recipe: &Recipe, siblings: &[Sibling]) -> Vec<Resolved> {
+/// The file of each role among `siblings`. `strict` (the automatic products) takes complete files only
+/// and the strict facts; otherwise (an operator's composition) a file whose missing parts are all known
+/// is taken too, with the reception it came from (ADR-037).
+fn resolve(recipe: &Recipe, siblings: &[Sibling], strict: bool) -> Vec<Resolved> {
+    let usable = |s: &Sibling| {
+        if strict {
+            s.product.entry.status == ReceptionStatus::Complete
+        } else {
+            s.usable
+        }
+    };
     let mut resolved: Vec<Resolved> = ROLES
         .into_iter()
         .map(|role| {
@@ -886,7 +1051,7 @@ fn resolve(recipe: &Recipe, siblings: &[Sibling]) -> Vec<Resolved> {
             });
             let resolution = match found {
                 None => Resolution::Missing,
-                Some(sibling) if !sibling.usable => Resolution::Refused(Mismatch {
+                Some(sibling) if !usable(sibling) => Resolution::Refused(Mismatch {
                     reason: MismatchReason::Incomplete,
                     role,
                     against: None,
@@ -908,7 +1073,22 @@ fn resolve(recipe: &Recipe, siblings: &[Sibling]) -> Vec<Resolved> {
     let found: Vec<(Role, SourceFacts)> = resolved
         .iter()
         .filter_map(|r| match &r.resolution {
-            Resolution::Found { product, .. } => Some((r.role, facts_of(product))),
+            Resolution::Found { product, .. } if strict => Some((r.role, facts_of(product))),
+            Resolution::Found { product, .. } => {
+                let known = siblings
+                    .iter()
+                    .any(|s| s.product.entry.id == product.entry.id && s.coverage_known);
+                let facts = SourceFacts {
+                    coverage_known: known,
+                    reception: product
+                        .entry
+                        .reception
+                        .clone()
+                        .filter(|r| !r.trim().is_empty()),
+                    ..facts_of(product)
+                };
+                Some((r.role, facts))
+            }
             _ => None,
         })
         .collect();
@@ -968,7 +1148,7 @@ impl crate::ImageIndex {
         output: &Output,
     ) -> Result<EnhancedPreview, CompositionError> {
         let side = max_side.clamp(PREVIEW_SIDES.0, PREVIEW_SIDES.1);
-        check(sources, recipe)?;
+        check(&self.shared.database, sources, recipe)?;
         let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(PREVIEW_WAIT, move |shared, working| {
@@ -1021,7 +1201,7 @@ impl crate::ImageIndex {
         recipe: &Recipe,
         output: &Output,
     ) -> Result<SavedComposition, CompositionError> {
-        check(sources, recipe)?;
+        check(&self.shared.database, sources, recipe)?;
         let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(SAVE_WAIT, move |shared, working| {
@@ -1056,13 +1236,33 @@ impl crate::ImageIndex {
     /// The database error.
     pub fn scan_siblings(&self, product: &IndexedProduct) -> Result<Vec<Sibling>, DbError> {
         let entry = &product.entry;
+        let tolerance = std::time::Duration::from_secs(SCAN_TOLERANCE_SECONDS.unsigned_abs());
+        let from = entry
+            .product_time
+            .checked_sub(tolerance)
+            .unwrap_or(UNIX_EPOCH);
+        let to = entry
+            .product_time
+            .checked_add(tolerance)
+            .unwrap_or(entry.product_time);
         let (Some(satellite), Some(region)) = (
             entry.satellite.as_deref().filter(|s| !s.trim().is_empty()),
             entry.region.as_deref().filter(|s| !s.trim().is_empty()),
         ) else {
-            return Ok(Vec::new());
+            // The channel images of one pass have no region: the reception is the scan (ADR-037).
+            let Some(reception) = entry.reception.as_deref().filter(|r| !r.trim().is_empty())
+            else {
+                return Ok(Vec::new());
+            };
+            let candidates = index::originals_of_reception_blocking(
+                &self.shared.database,
+                reception,
+                from,
+                to,
+                MAX_CANDIDATES,
+            )?;
+            return Ok(pick_siblings(product, self.with_coverage(candidates)));
         };
-        let tolerance = std::time::Duration::from_secs(SCAN_TOLERANCE_SECONDS.unsigned_abs());
         let from = entry
             .product_time
             .checked_sub(tolerance)
@@ -1079,7 +1279,20 @@ impl crate::ImageIndex {
             to,
             MAX_CANDIDATES,
         )?;
-        Ok(pick_siblings(product, candidates))
+        Ok(pick_siblings(product, self.with_coverage(candidates)))
+    }
+
+    /// Each candidate with whether it is incomplete with every missing part known (its record is
+    /// read only for an incomplete one).
+    fn with_coverage(&self, candidates: Vec<IndexedProduct>) -> Vec<(IndexedProduct, bool)> {
+        candidates
+            .into_iter()
+            .map(|product| {
+                let masked = product.entry.status == ReceptionStatus::Incomplete
+                    && is_masked(&product, &coverage_of(&self.shared.database, &product));
+                (product, masked)
+            })
+            .collect()
     }
 
     /// For each role of `recipe`, the file of the scan of `anchor` to use: the original of the channel
@@ -1097,7 +1310,24 @@ impl crate::ImageIndex {
         anchor: &IndexedProduct,
     ) -> Result<Vec<Resolved>, DbError> {
         let siblings = self.scan_siblings(anchor)?;
-        Ok(resolve(recipe, &siblings))
+        Ok(resolve(recipe, &siblings, true))
+    }
+
+    /// Like [`resolve_recipe`](Self::resolve_recipe), under the rules of a composition the operator
+    /// asks for (ADR-037): an incomplete file whose missing parts are all known is found too, and the
+    /// channel images of one pass belong together without a satellite or region. The automatic
+    /// products keep [`resolve_recipe`](Self::resolve_recipe).
+    ///
+    /// # Errors
+    ///
+    /// The database error.
+    pub fn resolve_recipe_for_operator(
+        &self,
+        recipe: &Recipe,
+        anchor: &IndexedProduct,
+    ) -> Result<Vec<Resolved>, DbError> {
+        let siblings = self.scan_siblings(anchor)?;
+        Ok(resolve(recipe, &siblings, false))
     }
 
     /// What the metadata of the derived version `id` says about its composition, with whether each

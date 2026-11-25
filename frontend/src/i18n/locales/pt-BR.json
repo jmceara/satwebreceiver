@@ -3972,6 +3972,7 @@
         "option": "Canal {channel} · {time} · {size}",
         "thisImage": "esta imagem",
         "unusable": "não pode ser fonte",
+        "incompleteKnown": "incompleta: as partes que faltam ficam marcadas no resultado",
         "notInScan": "Canal {channel} · não recebido nesta varredura",
         "noSiblings": "Nenhuma outra original desta varredura é conhecida: a imagem não tem satélite ou região, ou nada mais foi recebido com ela.",
         "refusedBy": "Recusada: {reason}",

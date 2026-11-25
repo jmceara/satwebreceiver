@@ -6,6 +6,8 @@
 //! size is enlarged, the preview has the geometry of the stored version, and the version is stored
 //! once. The originals are compared byte for byte before and after.
 
+use std::fmt::Write as _;
+
 use serde_json::{Value, json};
 use swr_image_proc::Image;
 use swr_image_proc::compose::{
@@ -993,9 +995,11 @@ fn the_files_of_a_scan_are_found_one_per_channel_and_a_recipe_finds_its_sources(
         &found[2].resolution,
         Resolution::Refused(m) if m.reason == MismatchReason::Incomplete && m.role == Role::Blue
     ));
-    // A scan with no satellite or region has no siblings.
+    // A scan with no satellite or region, and no reception to stand for it (ADR-037), has no
+    // siblings.
     let mut nameless = anchor.clone();
     nameless.entry.region = None;
+    nameless.entry.reception = None;
     assert!(station.index.scan_siblings(&nameless).unwrap().is_empty());
     station.stop();
 }
@@ -1391,5 +1395,153 @@ fn a_composition_is_in_the_processing_history_of_each_of_its_three_originals() {
             .processing_reapply(&saved.version.id, &products[0]),
         Err(crate::processing::ReapplyError::NotAChain)
     );
+    station.stop();
+}
+
+// ---- the channel images of a pass (ADR-037) ----------------------------------------------------
+
+/// A channel image of a pass as the Meteor LRPT plugin stores it: no satellite or region, one
+/// reception, the missing parts listed in `areas` (`x0-x1:y0-y1`), or nothing said about them.
+fn pass_image(channel: &str, k: usize, status: &str, areas: Option<&str>, reception: &str) -> StoredProduct {
+    let name = format!("lrpt-{reception}-{channel}-{status}.png");
+    let mut record = format!(
+        "format=swr-product-record/1\nproduct={name}\ntype=lrpt-image\nstatus={status}\n\
+         image.channel={channel}\nimage.format=png\nimage.columns=40\nimage.lines=30\n"
+    );
+    if let Some(areas) = areas {
+        let _ = writeln!(record, "image.missing_areas={areas}");
+    }
+    StoredProduct {
+        plugin: "meteor-lrpt".to_owned(),
+        satellite: None,
+        kind: "lrpt-image".to_owned(),
+        name,
+        bytes: encode_test_png(40, 30, 8, 0, 0, move |x, y| plane(k, x, y), |_| 0),
+        record,
+        received: UNIX_EPOCH + Duration::from_secs(BASE_TIME + 120),
+        product_time: Some(UNIX_EPOCH + Duration::from_secs(BASE_TIME)),
+        reception: Some(reception.to_owned()),
+    }
+}
+
+/// Offers `products` and returns their indexed rows, in the same order.
+fn index_products(station: &Station, products: Vec<StoredProduct>) -> Vec<IndexedProduct> {
+    let before = station.all().len();
+    let names: Vec<String> = products.iter().map(|p| p.name.clone()).collect();
+    let count = products.len();
+    for product in products {
+        station.offer(product);
+    }
+    wait("the products are indexed", || station.all().len() == before + count);
+    let all = station.all();
+    names
+        .iter()
+        .map(|name| {
+            all.iter()
+                .find(|p| p.path.ends_with(name.as_str()) && p.parent_id.is_none())
+                .unwrap()
+                .clone()
+        })
+        .collect()
+}
+
+/// Channels 2, 2 and 1 as red, green and blue.
+fn two_two_one() -> Value {
+    json!({"schema": 1, "name": "Pass 2-2-1", "roles": {
+        "red": {"channel": "2"}, "green": {"channel": "2"}, "blue": {"channel": "1"}}, "finish": []})
+}
+
+#[test]
+fn the_channel_images_of_one_pass_compose_and_the_composition_carries_their_missing_parts() {
+    let station = station();
+    // Channel 1 lost segments inside the pass; channel 2 only at its edges (complete).
+    let products = index_products(
+        &station,
+        vec![
+            pass_image("1", 0, "incomplete", Some("0-19:10-12,0-39:0-1"), "r-pass"),
+            pass_image("2", 1, "complete", Some("0-39:0-1"), "r-pass"),
+        ],
+    );
+    let (one, two) = (&products[0], &products[1]);
+    assert_eq!(one.entry.region, None);
+    assert_eq!(one.entry.satellite, None);
+    let recipe = parse(&two_two_one());
+    let sources = Sources {
+        red: two.clone(),
+        green: two.clone(),
+        blue: one.clone(),
+    };
+    let saved = station.index.compose_save(&sources, &recipe).unwrap();
+    assert!(saved.version.created);
+
+    // Stored incomplete, whatever the red source is, with the missing parts of every source.
+    let version = station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.id == saved.version.id)
+        .unwrap();
+    assert_eq!(version.entry.status, ReceptionStatus::Incomplete);
+    assert_eq!(version.entry.channel, None);
+    let fields = metadata::list_blocking(&station.database, &saved.version.id).unwrap();
+    let value = |name: &str| fields.iter().find(|f| f.name == name).map(|f| f.value.clone());
+    assert_eq!(value("image.missing_areas").as_deref(), Some("0-39:0-1,0-19:10-12"));
+    assert_eq!(value("reason").as_deref(), Some("composed from an incomplete source"));
+    let coverage = crate::coverage::Coverage::of(&version.entry, &fields);
+    assert!(coverage.known && coverage.regions_complete);
+    assert_eq!(coverage.regions.len(), 2);
+    assert!(coverage.has_gaps());
+
+    // The scan of a pass is its reception: both channels, the incomplete one usable.
+    let siblings = station.index.scan_siblings(one).unwrap();
+    let summary: Vec<(String, bool, bool)> = siblings
+        .iter()
+        .map(|s| (s.product.entry.channel.clone().unwrap(), s.usable, s.coverage_known))
+        .collect();
+    assert_eq!(
+        summary,
+        [("1".to_owned(), true, true), ("2".to_owned(), true, false)]
+    );
+    // The operator's resolution finds the three roles; the strict one (automatic products) refuses
+    // the incomplete channel.
+    let operator = station.index.resolve_recipe_for_operator(&recipe, one).unwrap();
+    assert!(operator.iter().all(|r| matches!(r.resolution, Resolution::Found { .. })));
+    let strict = station.index.resolve_recipe(&recipe, one).unwrap();
+    assert!(matches!(
+        &strict[2].resolution,
+        Resolution::Refused(m) if m.reason == MismatchReason::Incomplete && m.role == Role::Blue
+    ));
+    station.stop();
+}
+
+#[test]
+fn an_incomplete_image_whose_missing_parts_are_not_known_and_another_reception_are_refused() {
+    let station = station();
+    let products = index_products(
+        &station,
+        vec![
+            pass_image("1", 0, "incomplete", None, "r-pass"),
+            pass_image("2", 1, "complete", None, "r-pass"),
+            pass_image("1", 2, "complete", None, "r-other"),
+        ],
+    );
+    let recipe = parse(&two_two_one());
+    let unknown = Sources {
+        red: products[1].clone(),
+        green: products[1].clone(),
+        blue: products[0].clone(),
+    };
+    assert!(matches!(
+        station.index.compose_save(&unknown, &recipe),
+        Err(CompositionError::Mismatch(m)) if m.reason == MismatchReason::Incomplete && m.role == Role::Blue
+    ));
+    // Two receptions and no satellite or region: nothing says they belong together.
+    let apart = Sources {
+        blue: products[2].clone(),
+        ..unknown
+    };
+    assert!(matches!(
+        station.index.compose_save(&apart, &recipe),
+        Err(CompositionError::Mismatch(m)) if m.reason == MismatchReason::UnknownSatellite
+    ));
     station.stop();
 }

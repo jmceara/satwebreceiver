@@ -483,7 +483,12 @@ Three grayscale **originals of one scan**, one per role (red, green, blue), are 
 derived version linked to all its parents. The originals are only read (tested byte for byte, record included).
 
 **Matching.** `facts_of(product)` fills the `SourceFacts` of the engine from the index row: the satellite, region and channel, the scan time (`product_time`),
-`complete` (reception status `complete`) and `derived` (the row has a parent, or its product type is `enhanced`). `match_recipe` decides whether the three belong
+`complete` (reception status `complete`) and `derived` (the row has a parent, or its product type is `enhanced`); these are the **strict** facts
+(`coverage_known` false, no `reception`) of the automatic products and the composites. An RGB composition the operator asks for (the preview, the save and
+`resolve_recipe_for_operator`) uses `composable_facts(product, &coverage)` ([ADR-037](../architecture/decisions/ADR-037-composition-of-pass-images-with-known-gaps.md)):
+`coverage_known` for an `incomplete` image whose [coverage](#incomplete-images) is known with every region listed and its size known, and the
+`reception` of the row, so an incomplete image whose gaps are known composes and the channel images of one pass belong together without a satellite or
+region. `match_recipe` decides whether the three belong
 together and has the first word: **60 s** of tolerance on the whole spread of the three scan times (`SCAN_TOLERANCE_SECONDS`, from the documented scan behaviour,
 not measured on real files), the same satellite and region, originals only, complete only, the channel the recipe asks for each role. A refusal is
 `CompositionError::Mismatch(Mismatch { reason, role, against })`, returned by the preview and the save with the role and the stable reason code (`time_apart`,
@@ -510,6 +515,17 @@ like any version (product type `enhanced`, format `png`, 8 bits, the satellite, 
 (the API sends `channel: null`; the filter by channel never lists it under a channel it does not have). The thumbnail, preview and tiles are queued like for any colour version
 ([Colour images](#colour-images)).
 
+**Gaps of the sources** (ADR-037, task 304). `save` reads the coverage of each source; the missing parts of every source whose coverage is known
+(an incomplete source with its gaps known, or a complete pass image that lists the edges of the pass) are brought to the size of the stored version
+(each bound scaled so that every output pixel that takes anything from a gap is covered), duplicates dropped, and written in its metadata as
+`image.columns`, `image.lines` and `image.missing_areas` (`x0-x1:y0-y1`, at most 960 characters, then `+N-more-areas`); the version is indexed
+`incomplete` when any source is (`reason` = `composed from an incomplete source`), whatever the red source is. The coverage of the version is then known
+and the viewer, the thumbnail and the partial rendition treat it like any image with known gaps; no pixel is changed (the fill of the sources stays in
+the file). Tests (`src/tests/compose.rs`): two pass images with no satellite or region and one reception (channel 1 incomplete with an area inside
+and the edge, channel 2 complete with the edge) compose; the version is incomplete with both areas once, its coverage known; the siblings come from the
+reception, the incomplete one usable; the operator's resolution finds the three roles and the strict one refuses channel 1; an incomplete image whose
+record says nothing, and two receptions with no satellite or region, are refused.
+
 **Parents** (multi-parent derived version). `stored_files.parent_id` holds one parent, so the **red source is the primary parent**: it is `parent_id` of the reference,
 `IndexedProduct::parent_id` and `derivedFrom`, the limit of 100 versions (`TooManyVersions`) counts there, and the retention, which removes the derived versions of a file
 with the file, removes the composition with its red source. **Every** parent is also recorded in the metadata of the version (`product_metadata`, no schema change; the
@@ -527,10 +543,13 @@ MariaDB scripts of tasks 235 and 236 would have to repeat the table; the need (l
 not of products. Consequences, accepted and tested: a source other than the red one lists at most 100 compositions; **removing a source other than the red one leaves the version
 whole** (a file of its own with its record; the parent is reported with `available` false, never a broken reference), removing the red source removes it as a dependant.
 
-**Scan lookup.** `scan_siblings(product) -> Vec<Sibling>`: the image **originals** (no derived version) of the same satellite and region (`index::originals_between_blocking`) whose scan time is
+**Scan lookup.** `scan_siblings(product) -> Vec<Sibling>`: the image **originals** (no derived version) of the same satellite and region (`index::originals_between_blocking`), or,
+for a product with no region (a Meteor LRPT pass image), of the same **reception** (`index::originals_of_reception_blocking`, ADR-037), whose scan time is
 within `SCAN_TOLERANCE_SECONDS` of the product's, **one per channel**: when several, the usable ones (complete) first, then the closest in time, then the lowest identifier. Ordered by channel (numbers
-in numeric order). Each is `{product, offset_ms (signed, from the product's time), usable, reason (Incomplete), anchor}`; an incomplete original is listed with its reason, not as usable. A
-product with no satellite or region has no siblings. `resolve_recipe(&Recipe, anchor) -> [Resolved { role, channel, resolution }]` finds, for each role, `Found { product, offset_ms }` (the sibling of the recipe's channel),
+in numeric order). Each is `{product, offset_ms (signed, from the product's time), usable, coverage_known, reason (Incomplete), anchor}`; an incomplete original is listed with its reason, not as
+usable, unless every missing part of it is known (`coverage_known`, then usable; its record is read for that). A
+product with no satellite or region has no siblings. `resolve_recipe(&Recipe, anchor) -> [Resolved { role, channel, resolution }]` (strict: complete originals only, the automatic products) and
+`resolve_recipe_for_operator` (the composition screen, ADR-037: an incomplete original whose gaps are known is found too) find, for each role, `Found { product, offset_ms }` (the sibling of the recipe's channel),
 `Missing` (no original of the channel in the scan) or `Refused(Mismatch)` (it is incomplete, or **the three together** fail the rules: each file is within 60 s of the anchor but the earliest and the latest can be 120 s
 apart, so `match_recipe` runs on the three and names the role it refuses: the answer is the one the preview would give).
 

@@ -230,11 +230,14 @@ it is used, so a caller that decodes sources keeps one 16-bit image at a time. T
 merge), `Image`.
 
 **Matching** (`match_sources(&[(Role, SourceFacts)]) -> Result<(), Mismatch>`; `match_recipe` adds the channel of each role). A
-pure function over `SourceFacts { satellite, region, channel, time_unix_ms, complete, derived }`, which the Image Manager fills
+pure function over `SourceFacts { satellite, region, channel, time_unix_ms, complete, coverage_known, derived, reception }`, which the Image Manager fills
 from its index. The first failing rule is reported with the role it is about (`Mismatch { reason, role, against }`, `code()`,
 `Display`); nothing is hidden. Order: every role has one source; then per role (red, green, blue) it is an **original**
-(a derived version would apply an enhancement twice), **complete** (a partial image would silently put black in the picture),
-has a channel, a satellite and a region (blank is unknown); then every satellite and every region equals the red one (ignoring
+(a derived version would apply an enhancement twice), **complete** or with every missing part known (`coverage_known`,
+[ADR-037](../architecture/decisions/ADR-037-composition-of-pass-images-with-known-gaps.md): a partial image whose gaps are not known
+would silently put black in the picture; one whose gaps are known composes and the Image Manager carries them), has a channel, a
+satellite and a region (blank is unknown; the satellite and the region may be unknown when the three share one known `reception`,
+the channel images of one pass, ADR-037); then every known satellite and every known region equals the red one (ignoring
 case and surrounding blanks); then the scan times: the latest and the earliest differ by at most
 `SCAN_TOLERANCE_SECONDS` = **60 s** (exactly 60 s passes). Why 60 s: the bands of one ABI scan are observed together and share
 the scan start, so the files of one scan carry the same time of frame start to within seconds; 60 s lets that through and

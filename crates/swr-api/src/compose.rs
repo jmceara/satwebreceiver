@@ -431,8 +431,11 @@ struct SiblingBody {
     product: ScanProductBody,
     /// The scan time of the file minus the anchor's, in milliseconds.
     offset_ms: i64,
-    /// The file can be a source now (it is complete).
+    /// The file can be a source now: it is complete, or every missing part of it is known.
     usable: bool,
+    /// It is not complete but every missing part of it is known: a composition carries them and is
+    /// stored incomplete (ADR-037).
+    coverage_known: bool,
     /// Why it cannot.
     reason: Option<ReasonBody>,
     /// The file is the anchor itself.
@@ -444,6 +447,7 @@ fn sibling_body(sibling: &Sibling) -> SiblingBody {
         product: scan_product(&sibling.product),
         offset_ms: sibling.offset_ms,
         usable: sibling.usable,
+        coverage_known: sibling.coverage_known,
         reason: sibling.reason.map(|reason| reason_of(reason, Role::Red)),
         anchor: sibling.anchor,
     }
@@ -461,8 +465,10 @@ struct SiblingsBody {
 /// `GET /api/v1/products/{id}/scan-siblings`: the original images of the same scan as the product
 /// (the same satellite and region, a scan time within the tolerance), **one per channel** (when there
 /// are several, the usable ones first, then the closest in time), ordered by channel. A file that is
-/// not complete is listed with its reason, not as usable; a derived version is not an original and
-/// is not listed. A product with no satellite or region has no siblings. No parameter is accepted.
+/// not complete is listed with its reason, not as usable, unless every missing part of it is known
+/// (`coverageKnown`, ADR-037); a derived version is not an original and is not listed. A product with
+/// no region is looked up by its reception (the channel images of one pass); one with neither has no
+/// siblings. No parameter is accepted.
 pub(crate) async fn scan_siblings(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
@@ -620,7 +626,9 @@ pub(crate) async fn resolve(
     let index = services(&context)?.index.clone();
     let summary = scan_product(&anchor);
     let recipe_json = recipe.to_json();
-    let resolved = tokio::task::spawn_blocking(move || index.resolve_recipe(&recipe, &anchor))
+    // The operator's composition (ADR-037): a file whose missing parts are known is found too.
+    let resolved =
+        tokio::task::spawn_blocking(move || index.resolve_recipe_for_operator(&recipe, &anchor))
         .await
         .map_err(blocking_failed)?
         .map_err(database_failure)?;

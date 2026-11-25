@@ -121,7 +121,7 @@ function RoleSection(props: RoleSectionProps) {
           : t('imageEnhancement.save.unknown'),
     });
     const marked = sibling.anchor ? `${base} · ${t('imageEnhancement.composition.roles.thisImage')}` : base;
-    if (sibling.usable) return marked;
+    if (sibling.usable) return sibling.coverageKnown === true ? `${marked} · ${t('imageEnhancement.composition.roles.incompleteKnown')}` : marked;
     return `${marked} · ${sibling.reason === null ? t('imageEnhancement.composition.roles.unusable') : reasonText(sibling.reason, channelName, toleranceSeconds)}`;
   };
   const known = found.some((sibling) => sibling.channel === channel);

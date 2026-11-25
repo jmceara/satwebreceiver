@@ -15,8 +15,10 @@ by task 291: the stage adapters ([Stages](#stages)), the plugin metadata and pip
 is listed by the Plugin Manager and a pipeline instance of it runs, storing the decoded packets of a pass.
 Delivered by task 302: the channel images of a pass as lossless PNG products with their records, stored and
 indexed in the gallery and the reception history ([Pass products](#pass-products)), and the product catalog
-of the plugin. Not yet delivered: the start and stop on predicted passes (task 303), the RGB composite and the
-user guide (task 304).
+of the plugin. Delivered by task 303: the start and stop of an instance on the predicted passes
+([app.md](app.md#pass-gate)). Delivered by task 304: the RGB composite of a pass ([RGB composite](#rgb-composite)) and the
+[user guide](../user-guide/meteor-lrpt.md); Meteor-M N2-3 and N2-4 are not declared compatible
+([compatibility.md](../operations/compatibility.md)).
 
 ## Layer and allowed dependencies
 
@@ -269,6 +271,25 @@ The packets 3 604 with 8 lost and the images received 3, as task 290 measured.
 Report cells (`src/report.rs`) hold the last value a stage published, at most once per monitoring interval;
 a stage never waits for a reader (a publication is skipped while one holds the cell). No monitoring
 measurement reads them yet (not in the scope of tasks 291 and 302; pending).
+
+## RGB composite
+
+Task 304, [ADR-037](../architecture/decisions/ADR-037-composition-of-pass-images-with-known-gaps.md). The plugin may not depend on
+`swr-image-proc`: a composite is made from the **stored** channel images by the RGB composition of the Image Manager
+([swr-image.md](swr-image.md#rgb-composition)). The channel images of a pass have no region (and no satellite without a profile): the
+three sources belong together because they carry **one reception** identifier, and the scan of a channel image is the originals of its
+reception. A channel that is incomplete with every missing part listed (`image.missing_lines`, `image.missing_areas`) composes; the
+composite carries the gaps of every source and is stored `incomplete` when one is. Built-in example `meteor-lrpt-2-2-1`
+(`swr_image_proc::compose::examples`): channel 2 as red and green, channel 1 as blue, each stretched by 5 % at both ends; an example,
+not a calibrated product (the wavelengths of the channels are not verified in the protocol document).
+
+**Reference pass** (`ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images`, external, run 2026-11-25 on
+Windows `x86_64`, dev profile): the recipe of the example on channels 2, 2 and 1 resolved through the reception (the operator's
+resolution finds the three roles) and stored: 1 568 × 680 RGB, indexed `incomplete` (channel 1), coverage known with 4 regions (the
+2 areas of channel 2 and the first line block and the lost area of channel 1), 1.7 s for the save. The picture was looked at: a
+coast with its barrier islands and cloud bands (it looks like the North Sea coast of the Netherlands; not georeferenced, so not
+verified), land yellow-green, water dark blue, clouds white; the lost area of
+channel 1 is a yellow band (blue = 0) that the viewer covers. `SWR_COMPOSITE_OUT=<folder>` keeps a copy of the composite.
 
 ## Plugin and pipeline
 

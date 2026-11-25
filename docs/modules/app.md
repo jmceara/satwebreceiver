@@ -324,7 +324,8 @@ autostart service, so it stops before the pipelines and ends the reception it st
   (`a_predicted_pass_starts_and_stops_a_gated_playback_and_its_reception_keeps_the_pass`): the gate on a simulated clock over the
   real instance manager, an IQ file played through a pipeline and the reception recorder with its database: nothing at the rise
   minus the margin minus one second, the start at the margin, the stop at the set plus the margin, one record that keeps the pass.
-- **Level 2 (real hardware), pending.** A real pass received by a gated instance (a Meteor-M LRPT pass on a 137 MHz antenna) needs an antenna, which the station does not have yet: not executed. Procedure
+- **Level 2 (real hardware), pending.** A real pass received by a gated instance (a Meteor-M LRPT pass on a 137 MHz antenna, [meteor-lrpt.md](../user-guide/meteor-lrpt.md),
+  [compatibility.md](../operations/compatibility.md)) needs an antenna, which the station does not have yet: not executed. Procedure
   when it is installed: register the station, store fresh elements, configure a gated Meteor instance on the receiver, leave the
   application running over a predicted pass, and record in the log of the task the start and stop times against the prediction,
   the reception record with its pass and the products.

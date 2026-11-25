@@ -567,7 +567,9 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
                 gallery.data.clone(),
                 Arc::clone(&configuration),
                 Arc::new(SinkCounters::default()),
-                None,
+                // The products of the pass carry its reception, as in the application (the
+                // composite of task 304 finds the channels of the pass by it).
+                Some(Arc::new(products::ReceptionLinks::new())),
             )),
             prepare: Some(tuning::source_preparer(
                 connections.clone(),
@@ -647,6 +649,77 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
         assert_eq!(image.entry.status, status, "channel {channel}");
         assert!(coverage.has_gaps());
     }
+
+    // Task 304, ADR-037: the RGB composite of the pass through the composition of Phase 10, with
+    // the recipe of the built-in example `meteor-lrpt-2-2-1` (channel 2 as red and green, channel 1
+    // as blue). Channel 1 is incomplete (segments lost inside the pass) with every missing part
+    // known: it composes, and the composite is stored incomplete with the missing parts of both
+    // channels.
+    let channel = |c: &str| {
+        images
+            .iter()
+            .find(|p| p.entry.channel.as_deref() == Some(c))
+            .map(|p| (*p).clone())
+            .unwrap()
+    };
+    let stretch = serde_json::json!([{"id": "levels", "parameters": {"blackPoint": 500, "whitePoint": 9500}}]);
+    let recipe = ImageIndex::composition_recipe(&serde_json::json!({
+        "schema": 1,
+        "name": "Meteor LRPT 2 / 2 / 1",
+        "description": "Example: MSU-MR channel 2 as red and green, channel 1 as blue.",
+        "roles": {
+            "red": {"channel": "2", "chain": stretch},
+            "green": {"channel": "2", "chain": stretch},
+            "blue": {"channel": "1", "chain": stretch}
+        },
+        "finish": []
+    }))
+    .unwrap();
+    // The scan of a pass is its reception: the operator's resolution finds the three roles.
+    let resolved = gallery
+        .index
+        .resolve_recipe_for_operator(&recipe, &channel("1"))
+        .unwrap();
+    assert!(
+        resolved
+            .iter()
+            .all(|r| matches!(r.resolution, swr_image::enhance::compose::Resolution::Found { .. })),
+        "{resolved:?}"
+    );
+    let sources = swr_image::enhance::compose::Sources {
+        red: channel("2"),
+        green: channel("2"),
+        blue: channel("1"),
+    };
+    let started = Instant::now();
+    let saved = gallery.index.compose_save(&sources, &recipe).unwrap();
+    let version = gallery
+        .indexed(5)
+        .into_iter()
+        .find(|p| p.entry.id == saved.version.id)
+        .unwrap();
+    let coverage = gallery.coverage(&version);
+    println!(
+        "composite: {:.1} s, {}x{}x{}, {:?}, {} regions, complete list {}",
+        started.elapsed().as_secs_f64(),
+        saved.version.width,
+        saved.version.height,
+        saved.version.channels,
+        version.entry.status,
+        coverage.regions.len(),
+        coverage.regions_complete
+    );
+    // `SWR_COMPOSITE_OUT` names a folder to keep a copy of the composite in, to look at it.
+    if let Some(out) = std::env::var_os("SWR_COMPOSITE_OUT") {
+        let file = gallery
+            .data
+            .join("products")
+            .join(&saved.version.reference.path);
+        std::fs::copy(&file, PathBuf::from(out).join("meteor-lrpt-2-2-1.png")).unwrap();
+    }
+    assert_eq!((saved.version.width, saved.version.height, saved.version.channels), (1568, 680, 3));
+    assert_eq!(version.entry.status, ReceptionStatus::Incomplete);
+    assert!(coverage.known && coverage.has_gaps());
     let _ = pipelines.shutdown_all(Duration::from_secs(10));
     connections.shutdown(Duration::from_secs(10));
     gallery.stop();

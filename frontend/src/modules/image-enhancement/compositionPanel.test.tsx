@@ -453,6 +453,20 @@ describe('the sources of the roles', () => {
     });
   });
 
+  it('offers an incomplete file whose missing parts are known, and says they stay marked', async () => {
+    const known = siblings();
+    const items = known.items.map((item) =>
+      item.channel === '9' ? { ...item, usable: true, coverageKnown: true, reason: null } : item,
+    );
+    const h = harness();
+    h.composition.getScanSiblings.mockImplementation(() => Promise.resolve({ ...known, items }));
+    const { user } = await open(h);
+    await chooseExample(user);
+    const green = screen.getByLabelText('Channel for Green');
+    const option = within(green).getByRole('option', { name: /Channel 9 .*incomplete: its missing parts stay marked in the result/ });
+    expect(option).toBeEnabled();
+  });
+
   it('are looked for again only when a channel changes, not when a step does', async () => {
     const h = harness();
     const { user } = await open(h);

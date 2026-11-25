@@ -410,6 +410,7 @@ async fn the_catalog_lists_the_roles_the_tolerance_the_examples_and_the_limits()
             "ir-plain-7-13-15",
             "ir-plain-7-8-9",
             "visible-infrared-2-13",
+            "meteor-lrpt-2-2-1",
             "false-colour-fc",
             "false-colour-fc-sat20",
             "false-colour-usradioguy",
@@ -485,7 +486,7 @@ async fn saved_recipes_are_validated_stored_listed_replaced_and_removed() {
     let (status, list) = json_of(&station.app, Method::GET, RECIPES, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(list["items"].as_array().unwrap().len(), 1);
-    assert_eq!(list["examples"].as_array().unwrap().len(), 9);
+    assert_eq!(list["examples"].as_array().unwrap().len(), 10);
     assert_eq!(list["maxRecipes"], 64);
     let (status, one) = json_of(&station.app, Method::GET, &put("my-recipe"), None).await;
     assert_eq!(
@@ -725,6 +726,9 @@ async fn the_images_of_a_scan_are_found_and_a_recipe_is_resolved_against_them() 
     );
     let fifteen = &items[3];
     assert_eq!(fifteen["usable"], false);
+    // Its record says nothing of its missing parts: not usable (ADR-037).
+    assert_eq!(fifteen["coverageKnown"], false);
+    assert_eq!(thirteen["coverageKnown"], false);
     assert_eq!(fifteen["reason"]["code"], "source_incomplete");
     assert!(!fifteen["reason"]["message"].as_str().unwrap().is_empty());
     // From the second file of channel 13 the offsets are relative to it.

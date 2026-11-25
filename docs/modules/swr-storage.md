@@ -226,6 +226,8 @@ the frequency and the sample rate in use, the statistics and the signal quality 
 (**unavailable**) and is read back as `None`, never as zero. The products of a reception are not a second table: each stored file reference carries the
 identifier of the reception in `stored_files.reception` (index `stored_files_by_reception`), and the record counts and lists them from there
 (`product_count`; `GET /api/v1/receptions/{id}/products` uses the `reception` filter of the product index).
+`index::originals_of_reception_blocking(reception, from, to, limit)` lists the image originals of one reception in a time window (ADR-037: the
+channel images of one pass, which have no region, are the scan of an RGB composition).
 A reception the pass gate started (task 303, migration 18) also keeps the pass it was started for, as predicted:
 `NewReception::pass` (`PassMetadata { aos, los, max_elevation_deg }`, columns `pass_aos_at`, `pass_los_at`,
 `pass_max_elevation_deg`); `None`/`NULL` for any other reception and for every record before the migration. They are estimates

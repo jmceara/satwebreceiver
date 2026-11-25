@@ -396,7 +396,9 @@ fn fact(channel: &str, at: i64) -> SourceFacts {
         channel: Some(channel.to_owned()),
         time_unix_ms: at,
         complete: true,
+        coverage_known: false,
         derived: false,
+        reception: None,
     }
 }
 
