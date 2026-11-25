@@ -303,7 +303,9 @@ describe('the alignment signal readout', () => {
   it('keeps the spectrum measuring with a subscription of the smallest width and rate', async () => {
     const h = harness();
     renderPage(h);
-    await screen.findByTestId('alignment-snr');
+    // The reading comes after two requests (the receivers, then the signal): the 1 s default of a
+    // query was too short in a loaded full run.
+    await screen.findByTestId('alignment-snr', {}, { timeout: 4_000 });
     expect(h.subscriptions).toEqual([{ device: DEVICE_ID, width: 16, maxFps: 4 }]);
   });
 
