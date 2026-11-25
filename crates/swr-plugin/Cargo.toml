@@ -10,13 +10,15 @@ license.workspace = true
 publish.workspace = true
 
 # swr-core only (docs/architecture/modules.md); enforced by
-# crates/app/tests/dependency_direction.rs.
+# crates/app/tests/dependency_direction.rs. miniz_oxide (already in the graph) is the DEFLATE of the
+# PNG encoder of the plugins' image products (`png`, task 302; docs/development/dependencies.md).
 [features]
 # The conformance kit and its test-only stages (`testing`); never enabled by the binary.
 test-support = []
 
 [dependencies]
 swr-core.workspace = true
+miniz_oxide.workspace = true
 
 [dev-dependencies]
 swr-plugin = { path = ".", features = ["test-support"] }

@@ -23,7 +23,8 @@ lossless PNG with their metadata, incomplete ones filled and marked (task 085, [
 
 Layer 3. `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`; enforced by
 `crates/app/tests/dependency_direction.rs`. External: `miniz_oxide` (raw DEFLATE of the EMWIN archives, task 084, and
-the zlib stream of the PNG images, task 085, [dependencies.md](../development/dependencies.md)). Feature `test-support` (tests and benchmarks only, never in the
+the zlib stream of the PNG images, task 085, [dependencies.md](../development/dependencies.md); the PNG encoder itself is
+`swr_plugin::png` since task 302, re-exported as `png`). Feature `test-support` (tests and benchmarks only, never in the
 binary): `demod::testing::StageChain`, a driver that runs the six stages the way an execution unit does.
 
 ## Protocol parameter set
@@ -792,8 +793,8 @@ less one per CR LF pair and no control character but the line feed and tab. Fuzz
 
 ## Image processing
 
-Task 085. `src/image.rs` (the image handler: grouping, placement, closing, metadata, counters) and `src/png.rs`
-(the lossless encoder). The handler of the `image` kind (file type 0, LRIT-CLS-01): the ABI imagery of the
+Task 085. `src/image.rs` (the image handler: grouping, placement, closing, metadata, counters) and the lossless encoder
+(`swr_plugin::png`, [swr-plugin.md](swr-plugin.md#png-encoder); `src/png.rs` until task 302 moved it, unchanged, for the Meteor LRPT plugin). The handler of the `image` kind (file type 0, LRIT-CLS-01): the ABI imagery of the
 satellites and the NWS charts. The `goesproc` equivalent for the basic products: one image per channel, region and
 time of every image product the broadcast carries, at the bit depth transmitted, with **no adjustment**.
 
@@ -864,8 +865,8 @@ at both ends of each line set to 0, LRIT-IMG-10); its optional `remap`, `lut`, `
 overlays. The reference comparison applies the fixed mapping to SatWebReceiver's pixels only to compare them with
 goesproc's.
 
-**Encoding** (`src/png.rs`): PNG written from the PNG specification over the DEFLATE of `miniz_oxide` (already a
-dependency, task 084; no new crate) and the CRC-32 of `emwin::crc32`. Grayscale; 1, 2 and 4 bits per pixel keep
+**Encoding** (`swr_plugin::png`): PNG written from the PNG specification over the DEFLATE of `miniz_oxide` (already a
+dependency, task 084; no new crate) and the CRC-32 of PNG chunks (`swr_plugin::png::crc32`, which `emwin::crc32` calls). Grayscale; 1, 2 and 4 bits per pixel keep
 their PNG depth, 3 and 5–8 are 8-bit, 9–16 are 16-bit, with an `sBIT` chunk giving the bit depth transmitted when
 it is not a PNG depth; values are never scaled. Adaptive filter per line (the smallest sum of absolute residuals of
 the five filters), DEFLATE level 6, one IDAT chunk. The image is compressed line by line into an output sized once

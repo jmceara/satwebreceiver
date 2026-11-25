@@ -15,7 +15,7 @@ Crate names are confirmed. Each module crate lives in `crates/<crate>`; the bina
 | 3 | Device Manager | `swr-device` | 2 | Discovery, exclusive device ownership, acquisition thread, reconnection, state | core, sdr-hal, config |
 | 4 | Signal Processing Engine | `swr-dsp` | 2 | Independent, testable DSP blocks; FFT; IQ recording | core |
 | 5 | Satellite Manager | `swr-satellite` | 3 | Versioned satellite profiles and their selection | core, config |
-| 6 | Plugin Manager | `swr-plugin` | 3 | Registry of internal plugins and their metadata | core |
+| 6 | Plugin Manager | `swr-plugin` | 3 | Registry of internal plugins and their metadata; the PNG encoder of the plugins' image products | core |
 | 7 | Pipeline Engine | `swr-pipeline` | 3 | Assembly, execution, states and metrics of pipelines, independent of protocol | core, dsp, plugin |
 | 8 | Decoder Engine | `swr-decoder` | 3 | Frame synchronization, error correction, packets, LRIT/HRIT reconstruction | core, dsp |
 | 9 | Image Processing Engine | `swr-image-proc` | 3 | Enhancement and composition operations; always produces derived versions | core |
@@ -108,7 +108,8 @@ symbol or bit streams from DSP stages. Events: none directly (the pipeline publi
 contract and its factory (task 068), and the registry of internal plugins with the versioned plugin
 contract of 13 mandatory fields, validated at startup, looked up by identifier and protocol, each plugin
 with its state (task 164; [swr-plugin.md](../modules/swr-plugin.md#plugin-contract))
-([pipelines.md](pipelines.md#crate-placement)). Receives: registrations from the composition root, the
+([pipelines.md](pipelines.md#crate-placement)), and the lossless PNG encoder of the plugins' image products
+(task 302; [swr-plugin.md](../modules/swr-plugin.md#png-encoder)). Receives: registrations from the composition root, the
 pipeline validator and the pipeline activity injected by it. Events: none.
 
 **`swr-satellite`** — Provides: versioned satellite profiles (frequencies, protocol, plugin,

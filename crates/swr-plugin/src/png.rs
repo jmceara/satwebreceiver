@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Lossless PNG encoding of the grayscale images of the image handler (task 085), written from the
-//! PNG specification (W3C, PNG Third Edition: chunk layout, IHDR, sBIT, IDAT, IEND, the five
-//! filter types and the zlib stream) over the DEFLATE of `miniz_oxide`, already a dependency of the
-//! crate (task 084), and the CRC-32 of [`crate::emwin::crc32`], which is the CRC of PNG chunks.
+//! Lossless PNG encoding of the grayscale images the protocol plugins deliver (written for the
+//! GOES-R HRIT image handler, task 085; moved here by task 302 so the Meteor LRPT plugin uses the
+//! same encoder), written from the PNG specification (W3C, PNG Third Edition: chunk layout, IHDR,
+//! sBIT, IDAT, IEND, the five filter types and the zlib stream) over the DEFLATE of `miniz_oxide`
+//! and the CRC-32 of the PNG chunks ([`crc32`]).
 //!
 //! Sample values are written exactly as given: an image of 1, 2 or 4 bits per pixel is a PNG of that
 //! bit depth, one of 3, 5, 6, 7 or 8 bits an 8-bit PNG, one of 9 to 16 bits a 16-bit PNG; the bit
@@ -17,7 +18,6 @@ use miniz_oxide::deflate::core::{
     CompressorOxide, TDEFLFlush, TDEFLStatus, compress, create_comp_flags_from_zip_params,
 };
 
-use crate::emwin::crc32;
 
 /// The PNG signature.
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -52,6 +52,37 @@ impl PngError {
             Self::Deflate => "compression failed",
         }
     }
+}
+
+/// Reflected polynomial of the CRC-32 of PNG chunks (ISO 3309 / ITU-T V.42, the CRC of ZIP too).
+pub const CRC32_POLYNOMIAL: u32 = 0xEDB8_8320;
+
+/// CRC-32 of `data`: initial value and final complement all ones, reflected ([`CRC32_POLYNOMIAL`]).
+#[must_use]
+pub fn crc32(data: &[u8]) -> u32 {
+    const fn table() -> [u32; 256] {
+        let mut t = [0u32; 256];
+        let mut i: u32 = 0;
+        while i < 256 {
+            let mut c = i;
+            let mut k = 0;
+            while k < 8 {
+                c = if c & 1 == 1 {
+                    CRC32_POLYNOMIAL ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+                k += 1;
+            }
+            t[i as usize] = c;
+            i += 1;
+        }
+        t
+    }
+    static TABLE: [u32; 256] = table();
+    !data.iter().fold(!0u32, |c, &b| {
+        TABLE[usize::from(c.to_le_bytes()[0] ^ b)] ^ (c >> 8)
+    })
 }
 
 /// The PNG bit depth that holds `bits` bits per pixel without changing a value.
@@ -260,5 +291,30 @@ impl Deflate {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_crc_is_the_crc_32_of_png_and_zip() {
+        // The check value of CRC-32/ISO-HDLC, and the CRC of an IEND chunk (type, no data).
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        assert_eq!(crc32(b"IEND"), 0xAE42_6082);
+    }
+
+    #[test]
+    fn a_gray_image_is_signed_sized_and_ends_with_iend() {
+        let png = encode_gray(&[0, 64, 128, 255], 2, 2, 8, 1 << 16).expect("encoded");
+        assert_eq!(png[..8], SIGNATURE);
+        assert_eq!(&png[12..16], b"IHDR");
+        assert_eq!(png[16..20], 2u32.to_be_bytes());
+        assert_eq!(png[20..24], 2u32.to_be_bytes());
+        assert_eq!(png[24], 8);
+        assert_eq!(&png[png.len() - 8..png.len() - 4], b"IEND");
+        assert_eq!(encode_gray(&[0; 3], 2, 2, 8, 1 << 16), Err(PngError::Dimensions));
+        assert_eq!(encode_gray(&[0; 4], 2, 2, 8, 20), Err(PngError::TooLarge));
     }
 }

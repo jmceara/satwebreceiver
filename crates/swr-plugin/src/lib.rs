@@ -4,12 +4,14 @@
 //!
 //! The types with which a plugin declares a pipeline (task 067, `docs/architecture/pipelines.md`)
 //! and the stage contract with its conformance kit (task 068, feature `test-support`), the stage
-//! factories (task 069), and the plugin contract with the registry of internal plugins (task 164).
+//! factories (task 069), the plugin contract with the registry of internal plugins (task 164), and the
+//! lossless PNG encoder of the image products of the protocol plugins ([`png`], task 302).
 //! Documentation: `docs/modules/swr-plugin.md`.
 
 mod factory;
 mod metadata;
 mod pipeline;
+pub mod png;
 mod registry;
 mod stage;
 #[cfg(feature = "test-support")]

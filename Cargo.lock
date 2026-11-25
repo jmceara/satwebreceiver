@@ -1547,6 +1547,7 @@ dependencies = [
 name = "swr-plugin"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide",
  "proptest",
  "swr-core",
  "swr-plugin",

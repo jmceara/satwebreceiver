@@ -10,7 +10,8 @@ license.workspace = true
 publish.workspace = true
 
 # swr-core, swr-dsp, swr-decoder and swr-plugin (docs/architecture/modules.md, protocol plugins), plus
-# miniz_oxide for the EMWIN archives (task 084, docs/development/dependencies.md); the layer rule is enforced by
+# miniz_oxide for the EMWIN archives (task 084, docs/development/dependencies.md; the PNG encoder
+# moved to swr-plugin, task 302); the layer rule is enforced by
 # crates/app/tests/dependency_direction.rs. Registered in the application by
 # crates/app/src/goes_hrit.rs (task 168).
 [features]

@@ -9,12 +9,15 @@ Plugin Manager (`crates/swr-plugin`), layer 3 ([modules.md](../architecture/modu
 
 State `Available`: the crate holds the types with which a plugin declares a pipeline (task 067), the stage
 contract with its conformance kit (task 068), stage factories and parameter descriptors (task 069), and the
-plugin contract with the registry of internal plugins (task 164). One plugin ships: GOES-R HRIT
-([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline), task 168).
+plugin contract with the registry of internal plugins (task 164), and the lossless PNG encoder of the image
+products of the protocol plugins ([PNG encoder](#png-encoder), task 302). Plugins: GOES-R HRIT
+([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline), task 168) and Meteor LRPT
+([swr-plugin-meteor-lrpt.md](swr-plugin-meteor-lrpt.md#plugin-and-pipeline), task 291).
 
 ## Layer and allowed dependencies
 
-Layer 3. `swr-core` only; enforced by the manifest and `crates/app/tests/dependency_direction.rs`. Plugin
+Layer 3. `swr-core` only; enforced by the manifest and `crates/app/tests/dependency_direction.rs`. External:
+`miniz_oxide` (the DEFLATE of the PNG encoder, [dependencies.md](../development/dependencies.md)). Plugin
 crates (`swr-plugin-<protocol>`) depend on it for both the definitions and the stage contract.
 
 ## Pipeline definition types
@@ -166,6 +169,16 @@ registry to the Web API ([swr-api.md](swr-api.md#plugins)).
 
 Nothing else discovers plugins: a crate that is not registered in `register_all` does not exist for the
 application.
+
+## PNG encoder
+
+`src/png.rs` (task 302): `encode_gray(samples, width, height, bits, max_octets)`, `png_depth(bits)`,
+`sample_octets(bits)`, `crc32(data)`, `PngError`. Written for the GOES-R HRIT image handler (task 085) and moved
+here unchanged so that every protocol plugin delivers its images with the same encoder (the Meteor LRPT channel
+images, task 302); the description of the format choices and the measurements is in
+[swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#image-processing). Grayscale at the depth transmitted, never
+scaled, encoded row by row up to a size limit. Unit tests: the CRC-32 check value and the structure of a small image;
+the images of both plugins are tested in their crates.
 
 ## Conformance kit
 

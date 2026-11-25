@@ -67,6 +67,8 @@ pub const METHOD_DEFLATED: u16 = 8;
 pub const FLAG_ENCRYPTED: u16 = 0x0001;
 /// [EMWIN-ZIP-06] CRC-32 polynomial (reflected).
 pub const CRC32_POLYNOMIAL: u32 = 0xEDB8_8320;
+// The shared CRC-32 of `swr-plugin` is the one this row names.
+const _: () = assert!(CRC32_POLYNOMIAL == swr_plugin::png::CRC32_POLYNOMIAL);
 
 /// Product type prefix of the units of this handler (`emwin-<kind>`).
 pub const PRODUCT_PREFIX: &str = "emwin";
@@ -356,32 +358,11 @@ fn u32_at(data: &[u8], at: usize) -> Option<u32> {
         .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 
-/// CRC-32 of `data` ([EMWIN-ZIP-06]).
+/// CRC-32 of `data` ([EMWIN-ZIP-06]): the CRC-32 of PNG chunks, shared with the PNG encoder
+/// (`swr_plugin::png::crc32`, the same polynomial as [`CRC32_POLYNOMIAL`]).
 #[must_use]
 pub fn crc32(data: &[u8]) -> u32 {
-    const fn table() -> [u32; 256] {
-        let mut t = [0u32; 256];
-        let mut i: u32 = 0;
-        while i < 256 {
-            let mut c = i;
-            let mut k = 0;
-            while k < 8 {
-                c = if c & 1 == 1 {
-                    CRC32_POLYNOMIAL ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
-                k += 1;
-            }
-            t[i as usize] = c;
-            i += 1;
-        }
-        t
-    }
-    static TABLE: [u32; 256] = table();
-    !data.iter().fold(!0u32, |c, &b| {
-        TABLE[usize::from(c.to_le_bytes()[0] ^ b)] ^ (c >> 8)
-    })
+    swr_plugin::png::crc32(data)
 }
 
 /// The end of central directory record: its offset, the entry count, and the central directory
