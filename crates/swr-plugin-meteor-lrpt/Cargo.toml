@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-plugin-meteor-lrpt"
+description = "SatWebReceiver Meteor-M LRPT plugin: protocol parameters and stages (layer 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# swr-core, swr-dsp and swr-decoder (swr-plugin joins with the stage adapters of task 291) (docs/architecture/modules.md, protocol plugins);
+# the layer rule is enforced by crates/app/tests/dependency_direction.rs. Task 289 delivers the
+# demodulator and the link decoder; the plugin metadata and its registration are task 291.
+[dependencies]
+swr-core.workspace = true
+swr-decoder.workspace = true
+swr-dsp.workspace = true
+
+[dev-dependencies]
+# Synthetic QPSK and offset-QPSK signals (swr_dsp::demod::testing).
+swr-dsp = { workspace = true, features = ["test-support"] }
+proptest.workspace = true
+
+[lints]
+workspace = true

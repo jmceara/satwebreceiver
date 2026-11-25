@@ -1567,6 +1567,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "swr-plugin-meteor-lrpt"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "swr-core",
+ "swr-decoder",
+ "swr-dsp",
+]
+
+[[package]]
 name = "swr-satellite"
 version = "0.1.0"
 dependencies = [

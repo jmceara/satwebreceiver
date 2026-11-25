@@ -11,8 +11,10 @@ and cite the row id; per-satellite values go to the satellite profiles (task 291
 Status values: **official** (stated by the operator or by the WMO), **observed** (seen in dated
 reception results of third parties), **implementation only** (used by SatDump at the commit given and not
 found in an official text that was obtained; never to be presented as confirmed), **divergent** (sources
-differ; see [Open items](#open-items)), **computed** (derived here from the rows cited). Verification date
-of every row: **2026-11-22**, the date the sources below were retrieved and read.
+differ; see [Open items](#open-items)), **computed** (derived here from the rows cited), **measured**
+(verified by decoding the reference recording, task 289, 2026-11-25: 922 frames that pass the Reed-Solomon
+check prove every row of the chain at once). Verification date of every other row: **2026-11-22**, the date
+the sources below were retrieved and read.
 
 ## Sources
 
@@ -83,7 +85,8 @@ hardware class is needed. Live reception stays unverified until such an antenna 
 | LRPT-MOD-01 | `modulation` | OQPSK (offset QPSK: Q delayed by half a symbol) for M2-x; plain QPSK was used by Meteor-M N2 only | S4 (`constellation: "oqpsk"`), S6 | implementation only, consistent with S6 |
 | LRPT-MOD-02 | `symbol_rate` | 72 000 sym/s (80 000 in the interleaved mode) | S4, S5, S6, S7; S3 transmitter "72 kbps" | implementation only, consistent with all others (OSCAR's "80 kbps" is the allocation of S1/S2, see O1) |
 | LRPT-MOD-03 | `rrc_rolloff` | 0.5 | S4 (`rrc_alpha: 0.5`) | implementation only |
-| LRPT-MOD-04 | Phase ambiguity | 4 phases (0°, 90°, 180°, 270°); the decoder must resolve them | S4 (Viterbi tried at `PHASE_0` and `PHASE_90`, inversion by sync) | implementation only |
+| LRPT-MOD-04 | Phase ambiguity | 4 phases (0°, 90°, 180°, 270°); the decoder must resolve them. The carrier loop may also slip by 90° during a pass: on the reference recording it did once, at 78 s | S4 (Viterbi tried at `PHASE_0` and `PHASE_90`, inversion by sync) | measured |
+| LRPT-MODE-01 | Transmission modes | `QPSK_72K`: QPSK, 72 000 sym/s, no NRZ-M (Meteor-M N2, retired; the reference recording). `OQPSK_72K`: OQPSK, 72 000 sym/s, NRZ-M (Meteor-M N2-3 and N2-4). The profile of a satellite names its mode (task 291); the 80k mode is not implemented | LRPT-MOD-01, LRPT-FEC-02 | measured (`QPSK_72K`); implementation only (`OQPSK_72K`, synthetic tests only) |
 
 ## Channel coding and frames
 
@@ -92,13 +95,17 @@ synchronization on the coded marker → Viterbi → NRZ-M decoding → de-random
 
 | Row | Parameter | Value | Source | Status |
 |---|---|---|---|---|
-| LRPT-FEC-01 | `conv_code` | rate 1/2, K = 7, polynomials 79 and 109 (0x4F, 0x6D): the same code as GOES-R HRIT ([HRIT-FEC-05](goes-hrit.md)) | S4 `viterbi27.h` (`CCSDS_R2_K7_POLYS`) | implementation only |
+| LRPT-FEC-01 | `conv_code` | rate 1/2, K = 7, polynomials 79 and 109 (0x4F, 0x6D): the same code as GOES-R HRIT ([HRIT-FEC-05](goes-hrit.md)) | S4 `viterbi27.h` (`CCSDS_R2_K7_POLYS`) | measured |
 | LRPT-FEC-02 | `differential_coding` | NRZ-M decoding after Viterbi in the 72k M2-x mode (`nrzm: true`) and in the 80k mode (`diff_decode: true`); not used by Meteor-M N2 | S4 | implementation only |
-| LRPT-SYNC-01 | `sync_marker` | `0x1ACFFC1D` (32 bits), inverted `0xE53003E2` | S4 `ccsds.h` | implementation only (the CCSDS marker, as HRIT-SYNC-01) |
-| LRPT-FRM-01 | `cadu_octets` | 1024: marker 4 + coded block 1020 | S4 `ccsds.h` (`CADU_SIZE`) | implementation only |
-| LRPT-RAND-01 | `pn_span` | the 1020 octets after the marker; S4 calls the CCSDS de-randomizer (`derand_ccsds`) | S4 | implementation only; polynomial assumed equal to HRIT-RAND-01, to verify in task 289 (O2) |
-| LRPT-RS-01 | `rs_code` | RS(255,223), interleaving depth 4 | S4 (`rs_i: 4`, `rs_type: "rs223"`) | implementation only |
-| LRPT-RS-02 | `rs_symbol_basis` | conventional basis (`rs_dualbasis: false`) — **differs** from GOES-R HRIT (dual basis) | S4 | implementation only; to verify in task 289 (O3) |
+| LRPT-FEC-03 | Second coded output inverted | yes: the marker is found only with the output of the second polynomial inverted (with it not inverted, no lock on the reference recording); GOES-R HRIT has no inversion (HRIT-SYNC-04) | reference recording | measured |
+| LRPT-SYNC-01 | `sync_marker` | `0x1ACFFC1D` (32 bits), inverted `0xE53003E2` | S4 `ccsds.h` | measured (the CCSDS marker, as HRIT-SYNC-01) |
+| LRPT-SYNC-02 | Coded marker as matched | the marker (NRZ-M encoded from state 0 in the differential modes) through the code of LRPT-FEC-01/03 from state 0, without its first 12 symbols, which depend on the previous frame: 52 symbols at offset 12 of the 16 384 symbols of a frame | LRPT-FEC-01, LRPT-FEC-03 | computed |
+| LRPT-FRM-01 | `cadu_octets` | 1024: marker 4 + coded block 1020 | S4 `ccsds.h` (`CADU_SIZE`) | measured |
+| LRPT-RAND-01 | `pn_span` | the 1020 octets after the marker; the CCSDS sequence, h(x) = x⁸ + x⁷ + x⁵ + x³ + 1 from all ones, restarted on every frame (as HRIT-RAND-01) | S4 `derand_ccsds` | measured (O2 closed) |
+| LRPT-RS-01 | `rs_code` | RS(255,223), interleaving depth 4 | S4 (`rs_i: 4`, `rs_type: "rs223"`) | measured |
+| LRPT-RS-02 | `rs_symbol_basis` | conventional basis (`rs_dualbasis: false`) — **differs** from GOES-R HRIT (dual basis) | S4 | measured (O3 closed) |
+| LRPT-RS-03 | Field and roots | field polynomial x⁸ + x⁷ + x² + x + 1, first consecutive root 112, spacing 11: the CCSDS code (as HRIT-RS-05/06/09) | reference recording | measured |
+| LRPT-VCDU-01 | Transfer frame header seen | 892 octets after Reed-Solomon; AOS version field 1, spacecraft identifier 0, virtual channel 5 for every frame of the reference recording, its 24-bit counter contiguous (638 822 to 639 745 with 2 frames lost). Other virtual channels and the packet zone: task 290 | reference recording (Meteor-M N2) | measured for that satellite only |
 | LRPT-ILV-01 | 80k interleaver | convolutional, 36 branches, delay 2048 symbols per branch; an 8-symbol marker (`0x27`) every 72 data symbols (stride 80, size `x·10/9 + 8`) | S4 `deint.h` | implementation only; mode not in use (LRPT-SAT rows) |
 
 ## Packets and image
@@ -119,7 +126,7 @@ Stages of [swr-decoder](../modules/swr-decoder.md) against the rows above.
 
 | Stage | Verdict | Notes |
 |---|---|---|
-| Frame synchronization (`sync::FrameSync`) | parameterized | The coded marker of LRPT-SYNC-01 with LRPT-FEC-01/02 is a new `SyncPattern`; the 180° ambiguity is already handled, the 90° one (LRPT-MOD-04) is new: a second synchronizer on the I/Q-swapped stream, or a demodulator option |
+| Frame synchronization (`sync::FrameSync`) | parameterized | The coded marker of LRPT-SYNC-02 is a new `SyncPattern`; the 180° ambiguity is already handled, the 90° one (LRPT-MOD-04) by a second synchronizer on the stream with the rotation undone (task 289, plugin) |
 | Viterbi (`viterbi::ViterbiDecoder`, vector form) | reused as is | Same code as GOES-R HRIT, so the vector form of task 239 applies |
 | NRZ-M (`code::nrzm_decode_packed`) | reused as is | Same position (after Viterbi) |
 | De-randomization (`randomizer::PnSequence`) | reused, parameterized | Polynomial and span given by the plugin (O2) |
@@ -127,7 +134,7 @@ Stages of [swr-decoder](../modules/swr-decoder.md) against the rows above.
 | Concatenated chain (`correction::ConcatenatedDecoder`) | reused, parameterized | `CorrectionConfig` already holds every value |
 | Transfer frames (`frame`) and packets (`packets`) | reused, parameterized | AOS header and CCSDS space packets; LRPT spacecraft and channel identifiers come from the profile (task 290) |
 | Rice decoding, LRIT file assembly | not used | LRPT carries no LRIT files |
-| OQPSK demodulation | new (`swr-dsp`) | The Costas loop of task 078 is BPSK; a QPSK/OQPSK loop with ±3.3 kHz pull-in (LRPT-RX-04), or Doppler pre-correction from task 208 |
+| OQPSK demodulation | new (`swr-dsp`, task 289) | `QpskCostasLoop` (order 4, on the matched-filter output, ±3.3 kHz acquired within 0.5 s) and `InPhaseDelay` (half a symbol, re-aligns OQPSK); Doppler tracked by the loop, no pre-correction |
 | 80k deinterleaver | new, deferred | Only if a satellite returns to that mode |
 | MSU-MR JPEG-like decoder | new (task 290) | Own Rust implementation from the rows; S4 is GPL-3.0 and may be read, but tables are derived and tested, not copied without the licensing procedure |
 
@@ -136,8 +143,8 @@ Stages of [swr-decoder](../modules/swr-decoder.md) against the rows above.
 | Id | Subject | Sources | Action |
 |---|---|---|---|
 | O1 | Data rate | S1/S2 give 80 kbps ("selected data"); S4–S7 and S3 give 72 000 sym/s | OSCAR lists the filed rate; decode at 72k and try 80k when no lock (task 289) |
-| O2 | De-randomizer polynomial | S4 only | Verify on a real recording (task 289) |
-| O3 | Reed-Solomon basis | S4 `rs_dualbasis: false` | Verify on a real recording: zero syndromes in the conventional basis (task 289) |
+| O2 | De-randomizer polynomial | S4 only | **Closed** 2026-11-25 (task 289): the CCSDS sequence, verified on the reference recording (LRPT-RAND-01) |
+| O3 | Reed-Solomon basis | S4 `rs_dualbasis: false` | **Closed** 2026-11-25 (task 289): conventional basis, verified on the reference recording (LRPT-RS-02) |
 | O4 | Official LRPT description | IKI host unreachable | Retry; until read, every link row stays "implementation only" |
 
 ## Reference data
@@ -146,4 +153,7 @@ Catalogue: [../../tests/data/meteor-lrpt/README.md](../../tests/data/meteor-lrpt
 `meteor-m2-lrpt-iq-72k-third-party`, a third-party recording of the **Meteor-M N2 mode** (plain QPSK
 72 000 sym/s, measured on 2026-11-22: a single 4th-power line, symbol-rate line at 71 999 Hz), used by
 decision of the project owner. It exercises every stage after demodulation; the OQPSK mode of N2-3 and
-N2-4 has no recording yet (needs the station's own 137 MHz antenna).
+N2-4 has no recording yet (needs the station's own 137 MHz antenna). Decoded by task 289: 924 frames, 922
+valid, 2 uncorrectable at the 90° slip, 2 lost (figures:
+[swr-plugin-meteor-lrpt](../modules/swr-plugin-meteor-lrpt.md#reference-recording)); no independent decoder
+was run on it.

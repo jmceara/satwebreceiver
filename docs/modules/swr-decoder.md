@@ -12,7 +12,10 @@ synchronization (task 079), the encoders that tell what a marker looks like on t
 (task 080), transfer frames and virtual channels (task 081), packets (task 082), file assembly and LRIT
 headers (task 083), Rice decoding of CCSDS 121.0 (task 202, [Rice decoding](#rice-decoding)). Module state `Not Implemented`
 (`descriptor()`); its blocks run in the application inside the stages of the GOES HRIT plugin, registered by
-task 168 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)).
+task 168 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)). The Meteor LRPT link
+decoder (task 289, [swr-plugin-meteor-lrpt.md](swr-plugin-meteor-lrpt.md#link-decoder)) uses frame
+synchronization and the concatenated decoder with its own parameters (second coded output inverted,
+conventional Reed-Solomon basis) without any change here: the existing parameters were sufficient.
 
 ## Layer and allowed dependencies
 

@@ -438,8 +438,8 @@ stage) 31 taps/branch and 24.2 ns per input sample in the demodulator benchmark
 
 ## Demodulation
 
-Task 078. `src/demod/` (`mod.rs` loop gains and lock decision, `agc.rs`, `costas.rs`, `interp.rs`,
-`timing.rs`, `soft.rs`), public module `swr_dsp::demod`. Generic blocks: every value is an argument (the
+Task 078. `src/demod/` (`mod.rs` loop gains and lock decision, `agc.rs`, `costas.rs`, `qpsk.rs` (task 289),
+`interp.rs`, `timing.rs`, `soft.rs`), public module `swr_dsp::demod`. Generic blocks: every value is an argument (the
 protocol plugin holds the protocol's parameter set, [swr-plugin-goes-hrit](swr-plugin-goes-hrit.md));
 `tests/protocol_independence.rs` fails when a source of the module names a protocol. Algorithms follow the
 component decisions of task 075 ([goestools-analysis.md](../protocols/goestools-analysis.md#component-decisions)):
@@ -451,10 +451,12 @@ reimplemented from the published algorithms, no code ported.
 | `LockDetector::new(on, off)` | Decision with hysteresis over an indicator measured per window: `update(metric)`, `locked()`, `metric()`, `reset()` |
 | `Agc::new(fs, &AgcConfig)` | Level `L += a·(m − L)` once per group of 8 samples, `m` the mean magnitude of the group, `a` from the attack or decay time constant by direction; gain `target/L` bounded to `[min_gain, max_gain]`, the same for the 8 samples of the next group (defaults: target 1.0, 10 ms and 10 ms, ±60 dB). `process`, `process_into`, `level()` (estimate), `gain()`, `reset()` |
 | `CostasLoop::new(fs, &CostasConfig)` | BPSK: `y = x·e^{−jφ}`, error `clip(Re y·Im y, ±1)`, `f ← clip(f + K_i·e, ±f_max)`, `φ ← φ + f + K_p·e`; while locked, updated once per group of 8 samples (below). `frequency_hz()`, `mean_frequency_hz()` (window mean), `phase()` (at the start of the current group), `lock_metric()` = `(ΣRe² − ΣIm²)/(ΣRe² + ΣIm²)` per window, `locked()`, `reset()` |
+| `QpskCostasLoop::new(fs, &CostasConfig)` | QPSK (task 289): `y = x·e^{−jφ}`, error `clip(sgn(Re y)·Im y − sgn(Im y)·Re y, ±1)` (zero on the diagonals, at the four phases), the same loop filter as `CostasLoop`, updated per sample (no group update: it serves rates of a few hundred kS/s). `lock_metric()` = `−Re(Σy⁴)/Σ|y|⁴` per window (1 locked on the diagonals, near 0 for noise); `frequency_hz()`, `mean_frequency_hz()`, `phase()`, `locked()`, `reset()`. Synthetic QPSK at 2 samples per symbol, Es/N0 10 dB per component, 0.008 rad/sample: ±3.3 kHz at 144 kS/s acquired within 72 000 samples |
+| `InPhaseDelay::new(delay)` | Delays the real part by 1 to 64 samples, the imaginary part unchanged (task 289): half a symbol re-aligns the components of offset QPSK; state kept across calls |
 | `MmseInterpolator::new(taps, phases, band)` | Fractional delay: per phase `μ = p/phases`, the taps minimizing `∫_{−B}^{B}|H(f) − e^{−j2πf(d+μ)}|² df` (normal equations with `R(t) = 2B·sinc(2Bt)`, solved in double precision at construction); `d = taps/2 − 1`; `interpolate(window, μ)`, `phase_taps(μ)` |
 | `SymbolSync::new(&SymbolSyncConfig, max_block)` | Mueller & Müller on complex symbols, decisions `sgn Re + j·sgn Im`: `e = clip(Re[(y_k − y_{k−2})c*_{k−1} − (c_k − c_{k−2})y*_{k−1}], ±1)`; `ω` bounded to `ω₀(1 ± δ)`; position advanced by `ω + K_p·e`; updated once per group of 4 symbols (below). `process(&in, &mut out) -> count`, `max_outputs(n)`, `samples_per_symbol()`, `rate_deviation()`, `lock_metric()` = `(mean|y|)²/mean|y|²` per window, `locked()`, `reset_history(full)`, `reset()` |
 | `SoftQuantizer::new(&SoftConfig)` | `s = clip(round(Re y · target / L), −127, 127)`, `L` the mean `|Re y|` (time constant in symbols), updated once per group of 8 symbols; `process(&symbols, &mut i8)`, `level()` |
-| `testing` (feature `test-support`) | Synthetic signals for tests only: seeded generator, continuous RRC pulse, BPSK with carrier, phase, timing and rate offsets at a stated `Es/N0`, `bpsk_ser` (theory), `compare_symbols` (alignment, ambiguity and error count) |
+| `testing` (feature `test-support`) | Synthetic signals for tests only: seeded generator, continuous RRC pulse, BPSK with carrier, phase, timing and rate offsets at a stated `Es/N0`, `qpsk_signal` (QPSK or offset QPSK from two BPSK components, `Es/N0` per component; task 289), `bpsk_ser` (theory), `compare_symbols` (alignment, ambiguity and error count) |
 
 Conventions:
 

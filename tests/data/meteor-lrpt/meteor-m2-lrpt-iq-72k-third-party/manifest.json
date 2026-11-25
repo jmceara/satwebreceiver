@@ -45,7 +45,23 @@
       "max": 72010,
       "reference_value": 72000,
       "note": "tools/analyse-iq.py measured 71 998.7 to 71 999.4 Hz (|x|^2 line, three windows), 2026-11-22"
+    },
+    {
+      "metric": "frames_valid",
+      "kind": "bounds",
+      "min": 900,
+      "max": 924,
+      "reference_value": 922,
+      "note": "frames that pass the Reed-Solomon check, swr-plugin-meteor-lrpt demodulator and link decoder with default parameters, 2026-11-25 (task 289); 924 delivered, 2 uncorrectable at a 90 degree slip of the carrier loop, 2 lost by the frame counter. No independent decoder was run"
+    },
+    {
+      "metric": "frames_uncorrectable",
+      "kind": "bounds",
+      "min": 0,
+      "max": 4,
+      "reference_value": 2,
+      "note": "same run (task 289)"
     }
   ],
-  "notes": "tools/analyse-iq.py (2026-11-22): a single strong 4th-power line (880 to 1921 times the median) shows plain QPSK, not the OQPSK of Meteor-M N2-3 and N2-4 (meteor-lrpt.md LRPT-MOD-01); carrier offset +1720.5 Hz at 13.2 s, +922.5 Hz at 52.7 s, -193.5 Hz at 92.2 s, a Doppler-like drift of about -24 Hz/s. The source project decodes it with QPSK, RRC roll-off 0.35, K = 7 Viterbi (171, 133), the CCSDS pseudo-random sequence and RS(255,223) depth 4 (src/getConfig.m), and shows images of APIDs 64, 65 and 68 (data/plots, not downloaded). Frames and images expected from an independent decoder are not stored yet: task 289 records frames_ok against a reference decoder."
+  "notes": "tools/analyse-iq.py (2026-11-22): a single strong 4th-power line (880 to 1921 times the median) shows plain QPSK, not the OQPSK of Meteor-M N2-3 and N2-4 (meteor-lrpt.md LRPT-MOD-01); carrier offset +1720.5 Hz at 13.2 s, +922.5 Hz at 52.7 s, -193.5 Hz at 92.2 s, a Doppler-like drift of about -24 Hz/s. The source project decodes it with QPSK, RRC roll-off 0.35, K = 7 Viterbi (171, 133), the CCSDS pseudo-random sequence and RS(255,223) depth 4 (src/getConfig.m), and shows images of APIDs 64, 65 and 68 (data/plots, not downloaded). Task 289 (2026-11-25) decoded it: frames_valid and frames_uncorrectable above, checked by crates/swr-plugin-meteor-lrpt/tests/reference_recording.rs; the coding chain of the Meteor-M N2 mode is QPSK 72k, K = 7 with the second output inverted, no NRZ-M, the CCSDS randomizer and RS(255,223) x 4 in the conventional basis. Frames of an independent decoder are not stored. Images: task 290."
 }

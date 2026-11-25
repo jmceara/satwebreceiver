@@ -8,6 +8,8 @@
 //! |---|---|
 //! | [`Agc`] | Normalizes the mean magnitude to a target with bounded attack and decay and a bounded gain |
 //! | [`CostasLoop`] | BPSK carrier recovery: second-order loop on the phase error `I·Q`, frequency bounded |
+//! | [`QpskCostasLoop`] | QPSK carrier recovery: the same loop on the decision-directed error of order 4 |
+//! | [`InPhaseDelay`] | Delays the in-phase component: re-aligns the components of offset QPSK |
 //! | [`MmseInterpolator`] | Fractional-delay interpolator, least-squares (MMSE) design over a band |
 //! | [`SymbolSync`] | Mueller & Müller timing recovery with the interpolator: one symbol per symbol period |
 //! | [`SoftQuantizer`] | Real part of each symbol to a signed 8-bit soft symbol at a fixed mean magnitude |
@@ -20,6 +22,7 @@
 mod agc;
 mod costas;
 mod interp;
+mod qpsk;
 mod soft;
 mod timing;
 
@@ -31,6 +34,7 @@ mod tests;
 pub use agc::{Agc, AgcConfig};
 pub use costas::{CostasConfig, CostasLoop};
 pub use interp::{MAX_INTERPOLATOR_PHASES, MAX_INTERPOLATOR_TAPS, MmseInterpolator};
+pub use qpsk::{InPhaseDelay, QpskCostasLoop};
 pub use soft::{SoftConfig, SoftQuantizer};
 pub use timing::{SymbolSync, SymbolSyncConfig};
 

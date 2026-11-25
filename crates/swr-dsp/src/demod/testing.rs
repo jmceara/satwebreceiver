@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Synthetic signals for the demodulation tests (feature `test-support`, never in the binary):
-//! seeded noise, BPSK shaped with a continuous root-raised-cosine pulse at any samples per symbol,
+//! seeded noise, BPSK (and QPSK or offset QPSK, task 289) shaped with a continuous root-raised-cosine pulse at any samples per symbol,
 //! with a carrier offset, a carrier phase, a timing offset and a symbol-rate error, and the
 //! comparison of recovered symbols with the transmitted ones. Every signal produced here is
 //! **synthetic** and is labeled so by the tests that use it.
@@ -192,6 +192,44 @@ pub fn bpsk_signal(spec: &BpskSpec, symbols: &[f32], rng: &mut Rng) -> Vec<Cf32>
         out.push(Cf32::new((value * c + nr) as f32, (value * s + ni) as f32));
     }
     out
+}
+
+/// A synthetic QPSK signal, or offset QPSK with `offset` (task 289): the in-phase symbols `i` and
+/// the quadrature symbols `q` (±1, the same count) each shaped and impaired as `spec` says (the
+/// amplitude is per component); with `offset` the quadrature component lags by half a symbol. The
+/// noise of `spec` is added once, so its `Es/N0` is per component (per bit).
+#[must_use]
+pub fn qpsk_signal(
+    spec: &BpskSpec,
+    i: &[f32],
+    q: &[f32],
+    offset: bool,
+    rng: &mut Rng,
+) -> Vec<Cf32> {
+    let clean = BpskSpec {
+        es_n0_db: None,
+        ..*spec
+    };
+    let quadrature = BpskSpec {
+        phase: spec.phase + PI / 2.0,
+        timing_offset: spec.timing_offset + if offset { 0.5 } else { 0.0 },
+        ..clean
+    };
+    let a = bpsk_signal(&clean, i, rng);
+    let b = bpsk_signal(&quadrature, q, rng);
+    let sigma = spec.noise_sigma();
+    #[allow(clippy::cast_possible_truncation)]
+    a.iter()
+        .zip(&b)
+        .map(|(x, y)| {
+            let (nr, ni) = if sigma > 0.0 {
+                (sigma * rng.gaussian(), sigma * rng.gaussian())
+            } else {
+                (0.0, 0.0)
+            };
+            Cf32::new(x.re + y.re + nr as f32, x.im + y.im + ni as f32)
+        })
+        .collect()
 }
 
 /// Complementary error function (W. H. Press et al., *Numerical Recipes*, Chebyshev fit,
