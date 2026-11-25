@@ -3,7 +3,8 @@
 The architecture must **allow** these items to be added later. They are **not** implemented in
 advance; each one enters the roadmap by decision of the project owner.
 
-- GOES GRB, HimawariCast, GK-2A, NOAA HRPT, Meteor LRPT, and other weather satellites.
+- GOES GRB, HimawariCast, GK-2A, NOAA HRPT, and other weather satellites. Meteor LRPT is no longer
+  future: implemented by epic 182 (completed 2026-11-25), not yet validated on a real pass.
 - Integration with antenna rotators; automatic tracking.
 - Configurable alerts.
 - Geospatial processing; map overlay.

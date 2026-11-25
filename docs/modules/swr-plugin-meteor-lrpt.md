@@ -18,7 +18,9 @@ indexed in the gallery and the reception history ([Pass products](#pass-products
 of the plugin. Delivered by task 303: the start and stop of an instance on the predicted passes
 ([app.md](app.md#pass-gate)). Delivered by task 304: the RGB composite of a pass ([RGB composite](#rgb-composite)) and the
 [user guide](../user-guide/meteor-lrpt.md); Meteor-M N2-3 and N2-4 are not declared compatible
-([compatibility.md](../operations/compatibility.md)).
+([compatibility.md](../operations/compatibility.md)). The epic was closed on 2026-11-25 with two items open: a
+real pass of N2-3 or N2-4 (the Level 2 test and the first OQPSK reference set) and open item O4 of the
+protocol document.
 
 ## Layer and allowed dependencies
 
