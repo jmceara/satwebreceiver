@@ -11,7 +11,7 @@ structure and rules: [swr-sdr-hal.md](../modules/swr-sdr-hal.md#spyserver-driver
 | Item | State |
 |---|---|
 | Driver | Implemented (task 282); in the default build, no native library |
-| Tests without hardware | Protocol bytes and parsing with every range check, the reader side (framing, gaps, malformed messages, hand-over, `PING`), the device against a loopback stand-in (`testing::spyserver_server`): stream selection, commands, `cs16` and `cu8`, read-only mode and hand-over, gaps, keep-alive, refusals; contract suite for an RTL-SDR (`cs16`, `cu8`) and an Airspy |
+| Tests without hardware | Protocol bytes and parsing with every range check, the reader side (framing, gaps, malformed messages, hand-over, `PING`), the device against a loopback stand-in (`testing::spyserver_server`, which numbers its IQ messages as one series and its other messages 0, as the real server does): stream selection, commands, `cs16` and `cu8`, read-only mode and hand-over, gaps, no gap from a `PONG` between IQ messages, keep-alive, refusals; contract suite for an RTL-SDR (`cs16`, `cu8`) and an Airspy |
 | Real server | **Tested** (task 287): SpyServer 2.0.1922 arm64 with an Airspy Mini on a Pi 4 ([real-hardware tests](#real-hardware-tests)). Its RTL-SDR backend hung after repeated open/close (see the record) |
 
 ## Protocol

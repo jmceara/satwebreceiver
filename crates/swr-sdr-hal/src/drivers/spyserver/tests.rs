@@ -535,6 +535,28 @@ fn sequence_gaps_of_the_server_are_counted_as_lost_samples() {
 }
 
 #[test]
+fn the_pongs_between_iq_messages_are_no_loss() {
+    // The server numbers only its IQ messages as one series; a PONG (one per PING_INTERVAL)
+    // between two IQ messages is no gap.
+    let host = SpyServerHost::start(SpyServerScript::rtlsdr()).unwrap();
+    let mut device = connect(&endpoint("spy-pongs", &host)).unwrap();
+    device
+        .configure(&settings(137_100_000, 2_400_000, 1))
+        .unwrap();
+    let mut reader = device.start_stream().unwrap();
+    let pings = host.pings();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while host.pings() <= pings {
+        assert!(Instant::now() < deadline, "no PING was sent");
+        let _ = read_some(&mut *reader);
+    }
+    let (total, _) = read_some(&mut *reader);
+    assert!(total > 0);
+    assert_eq!(device.status().sample_loss[0].events, Some(0));
+    assert_eq!(device.status().sample_loss[0].samples, Some(0));
+}
+
+#[test]
 fn an_idle_connection_is_kept_alive_with_ping() {
     let host = SpyServerHost::start(SpyServerScript::rtlsdr()).unwrap();
     let mut endpoint = endpoint("spy-ping", &host);

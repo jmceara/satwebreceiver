@@ -79,7 +79,9 @@ function harness(users: UserList = USERS, sessions: SessionList = SESSIONS) {
 }
 
 async function open(api: AdministrationApi, language: Language = 'en') {
-  const events = userEvent.setup();
+  // No timer turn between keystrokes: these tests type about a hundred characters, which took
+  // two seconds alone and passed the five-second limit of a test in a loaded full run.
+  const events = userEvent.setup({ delay: null });
   render(
     <TestProviders language={language}>
       <AdministrationPage api={api} />

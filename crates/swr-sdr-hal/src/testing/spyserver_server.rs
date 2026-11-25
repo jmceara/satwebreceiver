@@ -7,8 +7,9 @@
 //! One client at a time. After the client's `HELLO` the server sends `DEVICE_INFO` and
 //! `CLIENT_SYNC`, then follows the client's `SET_SETTING` commands (stream on or off, IQ format,
 //! decimation, IQ frequency and gain when the client controls the receiver), answers `PING` with
-//! `PONG` and, while the stream is on, sends IQ messages at the decimated rate with consecutive
-//! sequence numbers. A test can play another client that controls the receiver
+//! `PONG` and, while the stream is on, sends IQ messages at the decimated rate. As the real server
+//! does, the IQ messages are numbered as one series and the other messages carry number 0 (a
+//! shared count made every `PONG` look like a lost IQ message to the client). A test can play another client that controls the receiver
 //! ([`SpyServerHost::set_sync`]), drop messages ([`SpyServerHost::skip_messages`]), refuse new
 //! clients, and read the commands received. Every wait is bounded; [`SpyServerHost::stop`] (also
 //! on drop) joins every thread.
@@ -229,7 +230,7 @@ impl SpyServerHost {
         };
     }
 
-    /// The next `count` messages are numbered but not sent (lost upstream of the client).
+    /// The next `count` IQ messages are numbered but not sent (lost upstream of the client).
     pub fn skip_messages(&self, count: u32) {
         self.shared.skip.store(count, Ordering::Release);
     }
@@ -367,6 +368,9 @@ fn serve(mut socket: TcpStream, shared: &Shared, script: &SpyServerScript) -> io
         next_at: Instant::now(),
     };
     let send = |socket: &mut TcpStream, client: &mut Client, kind: u32, body: &[u8]| {
+        if !(100..=103).contains(&kind) {
+            return socket.write_all(&message(script.protocol, kind, 0, body));
+        }
         let sequence = client.sequence;
         client.sequence = client.sequence.wrapping_add(1);
         if shared
