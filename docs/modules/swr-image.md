@@ -790,7 +790,7 @@ RGB or RGBA PNG, and reduces it with a box filter to at most `size` pixels on th
 for a colour image (RGBA when the image has an alpha channel or lines are missing; see [Colour images](#colour-images)). It is written from the PNG
 specification over the `miniz_oxide` DEFLATE the workspace already uses (task 084): no image library was added. The values are scaled by the
 significant bits (`sBIT`, else the bit depth), so a 10-bit image in a 16-bit PNG fills the range. A palette, interlaced or 16-bit colour PNG is
-`Unsupported` (reason text `the PNG is not a non-interlaced grayscale, 8-bit RGB or 8-bit RGBA image`), a damaged one `Corrupt`, one over 128 MiB decompressed (or 65 536 pixels on a side) `TooLarge`: never a wrong picture. Rows are
+`Unsupported` (reason text `the PNG is not a non-interlaced grayscale, 8-bit RGB or 8-bit RGBA image`). A **GIF** original (the NWS and EMWIN graphics) is read by `gif_source`: its first frame is laid on the canvas and written as an RGBA PNG in memory, which is then reduced like any colour PNG; a JPEG original still has no thumbnail. A damaged one `Corrupt`, one over 128 MiB decompressed (or 65 536 pixels on a side) `TooLarge`: never a wrong picture. Rows are
 unfiltered and reduced one at a time; the memory is the decompressed image plus a few rows (a 5424 x 5424 16-bit image takes about 59 MiB
 for the time it is processed, on the one worker thread).
 

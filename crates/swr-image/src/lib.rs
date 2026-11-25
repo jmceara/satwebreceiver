@@ -18,6 +18,7 @@ pub mod coverage;
 pub mod enhance;
 pub mod export;
 pub mod extract;
+pub mod gif_source;
 pub mod history;
 pub mod inherited;
 mod manager;

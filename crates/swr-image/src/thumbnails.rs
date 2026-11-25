@@ -311,6 +311,16 @@ fn make_one(shared: &Shared, id: &str) {
             }
         }
     }
+    // A GIF graphic (NWS, EMWIN) is read as its first frame, as an RGBA PNG made in memory.
+    if crate::gif_source::is_gif(&bytes) {
+        match crate::gif_source::first_frame_png(&bytes) {
+            Ok(png) => bytes = png,
+            Err(error) => {
+                fail(shared, id, error.reason());
+                return;
+            }
+        }
+    }
     let made = match thumbnail::make_masked(&bytes, size, &mask) {
         Ok(made) => made,
         Err(error) => {

@@ -814,6 +814,31 @@ fn wait_for_thumbnail(station: &Station, product: &IndexedProduct) -> (Vec<u8>, 
 }
 
 #[test]
+fn a_gif_graphic_gets_its_thumbnail() {
+    let mut gif = Vec::new();
+    {
+        let mut encoder = gif::Encoder::new(&mut gif, 32, 24, &[255, 0, 0, 0, 0, 255]).unwrap();
+        let frame = gif::Frame {
+            width: 32,
+            height: 24,
+            buffer: std::borrow::Cow::Owned((0..32 * 24).map(|i| u8::from(i % 32 >= 16)).collect()),
+            ..gif::Frame::default()
+        };
+        encoder.write_frame(&frame).unwrap();
+    }
+    let station = station();
+    station.offer(StoredProduct {
+        bytes: gif,
+        ..image("a.gif", 0, "C13", "Full Disk", "complete")
+    });
+    station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    let product = station.all().remove(0);
+    let (png, _) = wait_for_thumbnail(&station, &product);
+    assert_eq!(thumbnail_size_of(&png), (16, 12));
+    station.stop();
+}
+
+#[test]
 fn an_image_gets_its_thumbnail_in_the_cache_and_the_original_is_not_touched() {
     let station = station();
     station.offer(real_image("a.png", 0));
