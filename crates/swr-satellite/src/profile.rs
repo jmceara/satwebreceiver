@@ -11,10 +11,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use swr_config::{MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, is_identifier};
 
-/// Version of the profile file format this build writes and migrates to.
-pub const PROFILE_SCHEMA_VERSION: u64 = 2;
+/// Version of the profile file format this build writes and migrates to. Version 3 (task 291)
+/// adds the transmission's `modeReference`.
+pub const PROFILE_SCHEMA_VERSION: u64 = 3;
+/// First version with the pointing fields `noradId` and `pointingNotes` (task 109).
+pub const POINTING_SCHEMA_VERSION: u64 = 2;
 /// Oldest version of the profile file format this build still reads. A version 1 file (task 165)
-/// has no pointing fields; it is read as a version 2 profile with none of them set.
+/// has no pointing fields and a version 1 or 2 file no transmission mode; each is read as a
+/// version 3 profile with none of them set.
 pub const MIN_PROFILE_SCHEMA_VERSION: u64 = 1;
 /// Largest NORAD catalog number accepted (nine digits).
 pub const MAX_NORAD_ID: u32 = 999_999_999;
@@ -114,6 +118,11 @@ pub struct Transmission {
     /// value is the plugin's, never copied here.
     #[serde(default)]
     pub symbol_rate_reference: Option<String>,
+    /// Name of the transmission mode in the protocol plugin, for protocols whose modulation or
+    /// coding differs per satellite (schema version 3). The mode's values are the plugin's, never
+    /// copied here; a satellite that changes mode gets a new profile version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_reference: Option<String>,
 }
 
 /// A satellite profile.
@@ -183,15 +192,26 @@ pub fn parse(text: &str) -> Result<Profile, Vec<String>> {
     };
     let mut profile: Profile = serde_json::from_value(value).map_err(|e| vec![e.to_string()])?;
     let mut reasons = validate(&profile);
-    // Migration: a version 1 file has no pointing fields and is read as version 2.
-    if found < PROFILE_SCHEMA_VERSION {
-        if profile.norad_id.is_some() || profile.pointing_notes.is_some() {
-            reasons.push(format!(
-                "`noradId` and `pointingNotes` need `schemaVersion` {PROFILE_SCHEMA_VERSION}"
-            ));
-        }
-        profile.schema_version = PROFILE_SCHEMA_VERSION;
+    // Migration: a version 1 file has no pointing fields, a version 1 or 2 file no transmission
+    // mode; both are read as version 3.
+    if found < POINTING_SCHEMA_VERSION
+        && (profile.norad_id.is_some() || profile.pointing_notes.is_some())
+    {
+        reasons.push(format!(
+            "`noradId` and `pointingNotes` need `schemaVersion` {POINTING_SCHEMA_VERSION}"
+        ));
     }
+    if found < PROFILE_SCHEMA_VERSION
+        && profile
+            .transmissions
+            .iter()
+            .any(|t| t.mode_reference.is_some())
+    {
+        reasons.push(format!(
+            "`transmissions[].modeReference` needs `schemaVersion` {PROFILE_SCHEMA_VERSION}"
+        ));
+    }
+    profile.schema_version = PROFILE_SCHEMA_VERSION;
     if reasons.is_empty() {
         Ok(profile)
     } else {
@@ -325,6 +345,9 @@ pub fn validate(profile: &Profile) -> Vec<String> {
                 &mut reasons,
             );
         }
+        if let Some(reference) = &transmission.mode_reference {
+            identifier_problem(&format!("{at}.modeReference"), reference, &mut reasons);
+        }
         verified_problems(
             &format!("{at}.frequencyHz"),
             &transmission.frequency_hz,
@@ -396,7 +419,7 @@ mod tests {
 
     #[test]
     fn a_wrong_or_missing_schema_version_is_refused() {
-        assert!(reasons(|v| v["schemaVersion"] = Value::from(3)).contains("not supported"));
+        assert!(reasons(|v| v["schemaVersion"] = Value::from(4)).contains("not supported"));
         assert!(reasons(|v| v["schemaVersion"] = Value::from(0)).contains("not supported"));
         assert!(
             reasons(|v| {
@@ -471,7 +494,7 @@ mod tests {
     }
 
     #[test]
-    fn a_version_one_profile_is_migrated_to_version_two_without_pointing_fields() {
+    fn a_version_one_profile_is_migrated_without_pointing_fields() {
         let profile = with(|v| v["schemaVersion"] = Value::from(1)).unwrap();
         assert_eq!(profile.schema_version, PROFILE_SCHEMA_VERSION);
         assert!(profile.norad_id.is_none());
@@ -482,6 +505,37 @@ mod tests {
             v["pointingNotes"] = Value::from("x");
         });
         assert!(found.contains("need `schemaVersion` 2"), "{found}");
+    }
+
+    #[test]
+    fn the_transmission_mode_needs_version_three_and_an_identifier() {
+        let profile = with(|v| {
+            v["schemaVersion"] = Value::from(3);
+            v["transmissions"][0]["modeReference"] = Value::from("mode-a");
+        })
+        .unwrap();
+        assert_eq!(
+            profile.transmissions[0].mode_reference.as_deref(),
+            Some("mode-a")
+        );
+        assert_eq!(profile.transmissions[1].mode_reference, None);
+        let value = serde_json::to_value(&profile).unwrap();
+        assert_eq!(value["transmissions"][0]["modeReference"], "mode-a");
+        assert!(value["transmissions"][1].get("modeReference").is_none());
+        assert_eq!(parse(&value.to_string()).unwrap(), profile);
+        let found = reasons(|v| {
+            v["schemaVersion"] = Value::from(2);
+            v["transmissions"][0]["modeReference"] = Value::from("mode-a");
+        });
+        assert!(found.contains("needs `schemaVersion` 3"), "{found}");
+        let found = reasons(|v| {
+            v["schemaVersion"] = Value::from(3);
+            v["transmissions"][0]["modeReference"] = Value::from("Mode A");
+        });
+        assert!(found.contains("`transmissions[0].modeReference`"), "{found}");
+        // A version 2 profile without a mode is read as version 3.
+        let profile = with(|v| v["schemaVersion"] = Value::from(2)).unwrap();
+        assert_eq!(profile.schema_version, PROFILE_SCHEMA_VERSION);
     }
 
     #[test]

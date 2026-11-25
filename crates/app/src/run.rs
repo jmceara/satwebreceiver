@@ -936,6 +936,10 @@ fn reception(
         &reports,
         &crate::goes_hrit::selection_source(Arc::clone(configuration)),
     );
+    crate::meteor_lrpt::register_stages(
+        &mut stages,
+        &crate::meteor_lrpt::reports(platform.profile()),
+    );
     let telemetry = Arc::clone(&reports.telemetry);
     if let Err(error) = monitor.register(Box::new(crate::goes_hrit::GoesHritSource::new(
         reports,

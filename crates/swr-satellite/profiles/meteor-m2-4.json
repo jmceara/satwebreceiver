@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 3,
+  "id": "meteor-m2-4",
+  "name": "Meteor-M N2-4",
+  "operator": "Roshydromet and Roscosmos",
+  "profileVersion": 1,
+  "orbit": {
+    "type": "other",
+    "orbitalDataReference": {
+      "value": "59051",
+      "source": "CelesTrak GP elements of NORAD 59051, retrieved 2026-11-22: low Earth orbit, positions from the orbital data (source S8 of docs/protocols/meteor-lrpt.md)",
+      "verifiedOn": "2026-11-22"
+    }
+  },
+  "status": {
+    "value": "transmitting",
+    "source": "SatNOGS observations of 2026-11-22, status good, MSU-MR images decoded (norad_cat_id=59051); WMO OSCAR meteor_m_n2_4 (2026-01-23): operational, MSU-MR active. Rows LRPT-SAT, sources S3 and OSCAR of docs/protocols/meteor-lrpt.md",
+    "verifiedOn": "2026-11-22"
+  },
+  "transmissions": [
+    {
+      "id": "lrpt",
+      "plugin": "meteor-lrpt",
+      "frequencyHz": {
+        "value": 137900000,
+        "source": "WMO OSCAR meteor_m_n2_4 (2026-01-23) files 137.1, 137.9 and 137.9125 MHz for LRPT; 137.9 MHz in use in the SatNOGS observations of 2026-11-22 (row LRPT-RX-01 of docs/protocols/meteor-lrpt.md)",
+        "verifiedOn": "2026-11-22"
+      },
+      "polarization": "right-hand-circular",
+      "modeReference": "oqpsk-72k"
+    }
+  ],
+  "noradId": {
+    "value": 59051,
+    "source": "WMO OSCAR meteor_m_n2_4 and CelesTrak GP elements: NORAD catalog number 59051 (row LRPT-SAT of docs/protocols/meteor-lrpt.md)",
+    "verifiedOn": "2026-11-22"
+  },
+  "pointingNotes": "Polar orbit: received only during its passes, with an omnidirectional 137 MHz right-hand circular antenna (quadrifilar helix, turnstile or V-dipole); the station's dish does not serve and no rotator is needed."
+}

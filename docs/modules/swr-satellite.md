@@ -27,15 +27,15 @@ None. The profile files are embedded in the binary; the selection and the overri
 
 ## Profile contract
 
-A profile is a JSON file, `schemaVersion` 2 (`PROFILE_SCHEMA_VERSION`; version 1 is still read, see
-[Schema versions](#schema-versions)), at most 64 KiB, with no
+A profile is a JSON file, `schemaVersion` 3 (`PROFILE_SCHEMA_VERSION`; versions 1 and 2 are still read,
+see [Schema versions](#schema-versions)), at most 64 KiB, with no
 unknown field. Every value checked against a technical source is a **verified value**:
 `{ "value": ..., "source": "...", "verifiedOn": "YYYY-MM-DD" }`. A verified value without a source or
 with a date that is not a calendar date makes the profile invalid ([requirements](../requirements/plugins-satellites.md#satellite-profiles)).
 
 | Field | Meaning |
 |---|---|
-| `schemaVersion` | Version of the file format, 1 or 2; any other value is refused |
+| `schemaVersion` | Version of the file format, 1 to 3; any other value is refused |
 | `id` | Identifier, unique among profiles: lowercase letters, digits and hyphens, 1 to 64 characters |
 | `name`, `operator` | Display name; operator or agency (at most 256 characters) |
 | `profileVersion` | Version of the content, from 1; raised whenever a verified value changes |
@@ -48,9 +48,12 @@ with a date that is not a calendar date makes the profile invalid ([requirements
 
 A transmission: `id` (unique in the profile), `plugin` (identifier of the **protocol plugin**; the
 profile never copies protocol parameters), `frequencyHz` (verified, 1 MHz to 40 GHz),
-`polarization` (`horizontal`, `vertical`, `right-hand-circular`, `left-hand-circular`) and the optional
+`polarization` (`horizontal`, `vertical`, `right-hand-circular`, `left-hand-circular`), the optional
 `symbolRateReference` (the name of the symbol rate in the plugin, for protocols whose rate differs per
-satellite; the value is the plugin's).
+satellite; the value is the plugin's) and the optional `modeReference` (version 3, task 291: the name of
+the transmission mode in the plugin, an identifier, for protocols whose modulation or coding differs per
+satellite; the mode's values are the plugin's, and a satellite that changes mode gets a new
+`profileVersion`, not a code change).
 
 `parse_profile(text)` returns the profile or **every** reason it is not accepted, each naming the
 field (for example ``"`transmissions[0].frequencyHz.source` is required"``). `validate_profile` is the
@@ -59,11 +62,14 @@ same check on a parsed value.
 ## Schema versions
 
 Version 2 (task 109) adds `noradId` and `pointingNotes`, the data the Antenna Alignment module needs to
-point at a satellite; the orbit type and the nominal longitude were already in `orbit`. **Migration:** a
-version 1 file is read as a version 2 profile with neither field set (`Profile::schema_version` is 2
-after parsing, so nothing downstream sees two shapes); a version 1 file that carries `noradId` or
-`pointingNotes` is refused, and any version outside 1 to 2 is refused. The built-in files are version 2.
-There is no parallel list for pointing: the profiles stay the single source of verified data.
+point at a satellite; the orbit type and the nominal longitude were already in `orbit`. Version 3 (task 291)
+adds the transmission's `modeReference`. **Migration:** a version 1 or 2 file is read as a version 3 profile
+with the fields of the later versions unset (`Profile::schema_version` is 3 after parsing, so nothing
+downstream sees several shapes); a version 1 file that carries `noradId` or `pointingNotes`
+(`POINTING_SCHEMA_VERSION` 2), or a version 1 or 2 file that carries `modeReference`, is refused, and any
+version outside 1 to 3 is refused. The GOES files are version 2, the Meteor files version 3. The field is
+written by the API only when set (the GOES profiles serialize as before). There is no parallel list for
+pointing: the profiles stay the single source of verified data.
 
 **Operator-defined satellites for pointing only** are not profiles and have no transmission or plugin:
 they are stored in `antenna.pointing` ([swr-config](swr-config.md#pointing-record-task-109)), marked as
@@ -80,7 +86,7 @@ startup: a file that fails (or repeats the identifier of an earlier profile) is 
 application still starts. The Satellite Manager screen lists the skipped files. Profiles are sorted
 by identifier.
 
-The built-in profiles are the GOES-R series satellites (task 167), verified on **2026-11-12** against
+The built-in profiles are the GOES-R series satellites (task 167) and the Meteor-M satellites (task 291, below). The GOES-R ones were verified on **2026-11-12** against
 the NOAA OSPO pages below. Each carries `profileVersion` 1, a single transmission `hrit` that names the
 plugin `goes-hrit` (the protocol parameters are in [../protocols/goes-hrit.md](../protocols/goes-hrit.md),
 never copied into a profile), and the source and date of the longitude, the status and the frequency.
@@ -109,6 +115,21 @@ OSCAR was not consulted. Sources agree on the roles; no disagreement had to be r
 **First-use suggestion:** the first transmitting profile in identifier order, `goes-18`. This follows
 the verified status only, not the station location; the operator chooses (a station in the east of the
 Americas will normally select `goes-19`). `goes-16` is never suggested; selecting it shows its status.
+
+**Meteor-M profiles** (task 291), verified on **2026-11-22** against the sources of the protocol document
+[meteor-lrpt.md](../protocols/meteor-lrpt.md) (WMO OSCAR, SatNOGS observations, CelesTrak elements), schema
+version 3, `profileVersion` 1, orbit `other` referencing the NORAD number, status `transmitting`, one
+transmission `lrpt` naming the plugin `meteor-lrpt` at 137.9 MHz, right-hand circular, `modeReference`
+`oqpsk-72k`, and pointing notes for the 137 MHz omnidirectional antenna:
+
+| Profile | NORAD | Notes |
+|---|---|---|
+| `meteor-m2-3` | 57166 | OSCAR: operational with limitations (X-band failed, LRPT not affected); its LRPT antenna did not deploy properly, so the signal fades during a pass (in the pointing notes) |
+| `meteor-m2-4` | 59051 | OSCAR: operational |
+
+Passes of both are predicted from their orbital data like any non-geostationary satellite
+([Pass prediction](#pass-prediction)). The first-use suggestion stays `goes-18`: the Meteor profiles sort
+after the GOES ones.
 
 The synthetic example `tests/data/synthetic-example.json` (`"synthetic": true`, invented values and
 sources) is used by the tests, is **not** in `BUILTIN_PROFILES` and never reaches the product list.
@@ -166,7 +187,7 @@ Resources in [swr-api.md](swr-api.md#satellites): `GET /api/v1/satellites`,
 
 ## Tests
 
-`cargo test -p swr-satellite`: the three GOES profiles load, carry a source and date on every verified field, share the `goes-hrit` plugin, only transmitting satellites are suggested and no other crate names a satellite (`tests/goes_profiles.rs`); valid profile; missing source or verification date, wrong or missing
+`cargo test -p swr-satellite`: the three GOES profiles load, carry a source and date on every verified field, share the `goes-hrit` plugin, only transmitting satellites are suggested and no other crate names a satellite (`tests/goes_profiles.rs`); the two Meteor profiles load in a non-geostationary orbit with their NORAD number, sources and dates, name the `meteor-lrpt` plugin and the mode `oqpsk-72k`, and leave the suggestion unchanged (`tests/meteor_profiles.rs`); the transmission mode needs version 3 and an identifier, versions 1 and 2 migrate (`profile.rs`); valid profile; missing source or verification date, wrong or missing
 schema version, unknown fields and wrong types, range and format of every value, orbit `other`,
 real calendar dates, serialization round trip (`profile.rs`); the embedded list matches the files of
 the directory, every built-in profile is valid and not synthetic, sorting, invalid sources skipped and

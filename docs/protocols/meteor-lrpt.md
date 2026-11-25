@@ -88,7 +88,7 @@ hardware class is needed. Live reception stays unverified until such an antenna 
 | LRPT-MOD-02 | `symbol_rate` | 72 000 sym/s (80 000 in the interleaved mode) | S4, S5, S6, S7; S3 transmitter "72 kbps" | implementation only, consistent with all others (OSCAR's "80 kbps" is the allocation of S1/S2, see O1) |
 | LRPT-MOD-03 | `rrc_rolloff` | 0.5 | S4 (`rrc_alpha: 0.5`) | implementation only |
 | LRPT-MOD-04 | Phase ambiguity | 4 phases (0°, 90°, 180°, 270°); the decoder must resolve them. The carrier loop may also slip by 90° during a pass: on the reference recording it did once, at 78 s | S4 (Viterbi tried at `PHASE_0` and `PHASE_90`, inversion by sync) | measured |
-| LRPT-MODE-01 | Transmission modes | `QPSK_72K`: QPSK, 72 000 sym/s, no NRZ-M (Meteor-M N2, retired; the reference recording). `OQPSK_72K`: OQPSK, 72 000 sym/s, NRZ-M (Meteor-M N2-3 and N2-4). The profile of a satellite names its mode (task 291); the 80k mode is not implemented | LRPT-MOD-01, LRPT-FEC-02 | measured (`QPSK_72K`); implementation only (`OQPSK_72K`, synthetic tests only) |
+| LRPT-MODE-01 | Transmission modes | `QPSK_72K`: QPSK, 72 000 sym/s, no NRZ-M (Meteor-M N2, retired; the reference recording). `OQPSK_72K`: OQPSK, 72 000 sym/s, NRZ-M (Meteor-M N2-3 and N2-4). The profile of a satellite names its mode in its transmission's `modeReference`, `qpsk-72k` or `oqpsk-72k` (task 291); the 80k mode is not implemented | LRPT-MOD-01, LRPT-FEC-02 | measured (`QPSK_72K`); implementation only (`OQPSK_72K`, synthetic tests only) |
 
 ## Channel coding and frames
 

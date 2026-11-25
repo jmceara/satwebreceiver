@@ -8,16 +8,18 @@ Epic 182; protocol: [meteor-lrpt.md](../protocols/meteor-lrpt.md).
 Reception of the LRPT downlink of the Meteor-M satellites. Delivered by task 289: the protocol parameter
 set of the link, the demodulator (IQ to soft symbols) and the link decoder (soft symbols to corrected
 frames with quality metrics). Delivered by task 290: the packet decoder (corrected frames to source
-packets), the MSU-MR segment decompression and the channel images of a pass with marked gaps. All are
-library components with tests. Not yet delivered (task 291): the stage adapters for the pipeline engine,
-the plugin metadata, satellite profiles, pass-based reception, storing and indexing the images (with which
-the RGB composition of the Image Manager applies) and registration in the application. Until then the plugin
-does not run in the application and is not listed by the Plugin Manager.
+packets), the MSU-MR segment decompression and the channel images of a pass with marked gaps. Delivered
+by task 291: the stage adapters ([Stages](#stages)), the plugin metadata and pipeline
+([Plugin and pipeline](#plugin-and-pipeline)), the satellite profiles of Meteor-M N2-3 and N2-4
+([swr-satellite](swr-satellite.md#built-in-profiles)) and the registration in the application: the plugin
+is listed by the Plugin Manager and a pipeline instance of it runs, storing the decoded packets of a pass.
+Not yet delivered: the image files with their records, the gallery and history (task 302), the start and
+stop on predicted passes (task 303), the RGB composite and the user guide (task 304).
 
 ## Layer and allowed dependencies
 
-Layer 3: `swr-core`, `swr-dsp`, `swr-decoder` (and `swr-plugin`, which joins with the stage adapters of
-task 291); `proptest` in tests only. Enforced by `crates/app/tests/dependency_direction.rs`.
+Layer 3: `swr-core`, `swr-dsp`, `swr-decoder` and `swr-plugin`; `proptest` and the conformance kit of
+`swr-plugin` in tests only. Enforced by `crates/app/tests/dependency_direction.rs`.
 
 ## Protocol parameter set
 
@@ -28,6 +30,7 @@ row of [meteor-lrpt.md](../protocols/meteor-lrpt.md) (`tests/protocol_rows.rs` f
 |---|---|
 | `SYMBOL_RATE`, `ROLL_OFF` | LRPT-MOD-02, LRPT-MOD-03 |
 | `Modulation` (`Qpsk`, `Oqpsk`), `LrptMode::QPSK_72K`, `LrptMode::OQPSK_72K` | LRPT-MOD-01, LRPT-MODE-01, LRPT-FEC-02 |
+| `MODE_NAMES` (`qpsk-72k`, `oqpsk-72k`), `LrptMode::named` | LRPT-MODE-01 |
 | `code()`: K = 7, polynomials `1111001` and `1011011` (newest bit most significant), second output inverted | LRPT-FEC-01, LRPT-FEC-03 |
 | `sync_pattern(mode)`: the coded marker, 52 symbols at offset 12 | LRPT-SYNC-01, LRPT-SYNC-02 |
 | `correction_config(mode)`: 1020-octet block, CCSDS randomizer, RS(255,223) × 4 in the conventional basis | LRPT-FRM-01, LRPT-RAND-01, LRPT-RS-01/02/03 |
@@ -36,7 +39,8 @@ row of [meteor-lrpt.md](../protocols/meteor-lrpt.md) (`tests/protocol_rows.rs` f
 | `SEGMENTS_PER_LINE`, `BLOCKS_PER_SEGMENT`, `BLOCK_SIDE`, `SEGMENT_WIDTH`, `IMAGE_WIDTH`, `SEGMENT_HEADER_OCTETS`, `SEGMENT_QFM`, `DAY_MS`, `LINE_BLOCK_PERIOD_MS` | LRPT-IMG-01/02/03/06 |
 | `BASE_QUANTIZATION`, `DC_CODE_COUNTS`, `DC_SYMBOLS`, `AC_CODE_COUNTS`, `AC_SYMBOLS`, `ZIGZAG`, `quantization_table(q)` | LRPT-IMG-04/07/08 |
 
-A satellite profile (task 291) selects a mode; the values of a mode are not repeated in profiles.
+A satellite profile names its mode by `MODE_NAMES` in its transmission's `modeReference` (task 291); the
+values of a mode are not repeated in profiles.
 
 ## Demodulator
 
@@ -162,6 +166,51 @@ level: 111 of 8 960 pixels differ by 1 (libjpeg uses an integer transform), none
 Input is untrusted: arbitrary packets, segments and frames are fuzzed (property tests) and never panic nor
 grow the images beyond their bound.
 
+## Stages
+
+Task 291. `src/stages.rs`: adapters around the library components, no signal processing of their own. Every
+stage implements stage contract 1.5, allocates its buffers at build (the image stage grows the channel
+images by line block and allocates one part of the packets product per `part_octets` of packets, about once
+per pass) and passes the conformance kit of `swr-plugin`.
+
+| Kind | Input → output | Component | Parameters | Report cell, well-known counters |
+|---|---|---|---|---|
+| `meteor-lrpt.demod` | complex samples → soft symbols (two per channel symbol, 144 000/s) | `Demodulator` | `mode`, `samples_per_symbol` (2–8, even, default 2), `carrier_bandwidth` (rad/sample, default 0.008), `max_offset_hz` (default 8 000) | `DemodEstimates` (**estimates**); `LockLost` while the carrier loop is not locked |
+| `meteor-lrpt.link` | soft symbols → transfer frames of 892 octets, valid and uncorrectable (`corrected`), with the Viterbi corrections, the error-rate estimate and the phase as ambiguity index | `LinkDecoder` | `mode`, `search_threshold`, `track_threshold`, `confirm`, `tolerate`, `slip_window` (the defaults of `LinkConfig`) | `LinkMetrics`; frames synchronized, decoding errors, sync losses; `LockLost` when the lock is lost |
+| `meteor-lrpt.packets` | transfer frames → whole source packets (channel: virtual channel; application: APID; in-band gap on the shared counter) | `PacketDecoder` | none | `PacketMetrics`; packets received, packets lost |
+| `meteor-lrpt.images` | source packets → products | `ChannelImages` | `part_octets` (1–32 MiB, default 8 MiB) | `ImageProgress`: assembler counters, line blocks, segments received and missing per channel, last segment placed |
+
+The `mode` parameter (`qpsk-72k` or `oqpsk-72k`, default `oqpsk-72k`) is filled by the composition root from
+the satellite profile of the instance (`crates/app/src/meteor_lrpt.rs`: the `modeReference` of the first
+transmission for `meteor-lrpt` goes to the stages `demod` and `link`, unless the instance sets the parameter
+itself). A mode the plugin does not have is refused when the parameters are resolved.
+
+**Products of task 291.** The image stage writes the decoded packets of the pass as its original product:
+type `lrpt-packets`, the packets as transmitted (primary header and user data, self-delimiting through the
+length field) concatenated in reception order, in parts `lrpt-packets-NNN.ccsds` of at most `part_octets`,
+written when full and at the end of the stream, each followed by its product record (`swr-product-record/1`:
+`product`, `type`, `status` — `incomplete` when packets of the part were lost —, `size`, `lrpt.part`,
+`lrpt.packets`, `lrpt.packets_lost`). The channel images are assembled and their progress published, but
+no image file is delivered before task 302.
+
+Report cells (`src/report.rs`) hold the last value a stage published, at most once per monitoring interval;
+a stage never waits for a reader (a publication is skipped while one holds the cell). No monitoring
+measurement reads them yet (task 302).
+
+## Plugin and pipeline
+
+Task 291. `src/plugin.rs`. `MeteorLrptPlugin::new(satellites)` declares the 13 items of the plugin contract:
+identifier and protocol `meteor-lrpt`, version 0.1.0, the satellites of the profiles that declare a
+transmission for the protocol (given by the composition root), capabilities `demodulation`,
+`frame-synchronization`, `error-correction`, `packet-reconstruction`, `image-assembly` (no image product
+before task 302), hardware requirements 144 000 S/s (2 samples per symbol × 72 000) and 108 kHz
+(`72 000 × 1.5`, LRPT-RX-03), no plugin parameter, outputs `lrpt-packets` and `product-record`, no
+dependency, validated platform Windows `x86_64` (the platform the tests ran on). Pipeline
+`meteor-lrpt-reception`: source → `engine.convert` → `engine.dc_block` → `engine.frequency_shift` →
+`demod` → `link` → `packets` → `images` → product sink, one chain; sample links on the processing queue,
+decoded data on the decode queues, products on the product queue. `stage_factories(&Reports)` gives the
+four factories; the composition root registers them beside the GOES ones (`crates/app/src/run.rs`).
+
 ## Reference recording
 
 Set `meteor-m2-lrpt-iq-72k-third-party` ([catalogue](../../tests/data/meteor-lrpt/README.md)), Meteor-M N2
@@ -189,6 +238,12 @@ counter continuity. No independent decoder was run on this recording (none is in
 development machine); the Reed-Solomon check of every frame and the contiguous frame counter are the
 evidence.
 
+**Through the pipeline stages** (task 291, test `ext_meteor_m2_reference_recording_through_the_pipeline_stages`,
+measured 2026-11-25, same machine and profile): the four stages built by their factories with mode
+`qpsk-72k`, units of the Raspberry Pi 3 block size, give the figures of the library components below:
+3 604 packets with 8 lost, 3 520 segments, 85 line blocks, the same segments per channel, one packets part
+marked incomplete.
+
 **Channel images** (task 290, test `ext_meteor_m2_reference_recording_decodes_to_channel_images`, measured
 2026-11-25, same machine and profile; `SWR_LRPT_IMAGE_DIR=<folder>` writes the images as PGM files):
 
@@ -214,12 +269,21 @@ decompression. The test pins a fingerprint of each image so that any change of t
 | `tests/link.rs` | Synthetic streams of both modes (test transmitter in `tests/common`): four phases, a dropped and a damaged frame (lost and uncorrectable counts), the whole chain from IQ (2.5 samples per symbol, offset 1.5 kHz falling 300 Hz/s, timing offset 0.3, Es/N0 8 dB per component) for QPSK and OQPSK, block-split independence, refusals, fuzzing |
 | `tests/msumr.rs` | Decompression against the libjpeg vectors (within one level), the quality scaling, the segment header, malformed segments (quality, truncation, invalid code, overflow), fuzzing of the compressed-data parser (arbitrary data and damaged segments) |
 | `tests/images.rs` | Synthetic passes built from the vectors (`tests/common/pass.rs`: packets with the shared counter, telemetry and idle packets, `M_PDU`s and frames with the insert zone): a complete pass with both counters wrapping, lost and uncorrectable frames and a block never sent (exactly the segments of the damaged frames are missing, the rest equal libjpeg's pixels), a pass joined in the middle, growth during the pass, the line-block clock (midnight, range, jitter, a late channel, duplicates, malformed segments), configuration refusals, fuzzing of the frame and segment paths |
+| `tests/plugin.rs` | Plugin metadata and registration, hardware requirements, the pipeline chain and its factories, refusal of an unknown mode and of a non-integer rate, the conformance kit for each of the four stages, whole packets and the packets product (parts, record, lost packets), the profile mode selecting the demodulation and coding (a signal decoded only with its own mode, both modes), the four stages chained giving exactly the output of the library components on a synthetic pass |
 | `tests/protocol_rows.rs` | Every protocol item cites an existing row |
-| `tests/reference_recording.rs` | The reference recording to corrected frames and to channel images (external, ignored by default) |
+| `tests/reference_recording.rs` | The reference recording to corrected frames, to channel images, and through the four stages (external, ignored by default) |
 
 The OQPSK mode of Meteor-M N2-3 and N2-4 is verified on synthetic signals only, and the packet and image
 rows on Meteor-M N2 only: no recording of N2-3 or N2-4 exists yet (needs the station's own 137 MHz antenna).
 
+**Known defect (found by task 291).** The offset-QPSK demodulator decodes random frames with a carrier
+offset, and the synthetic pass of `tests/common/pass.rs` without one, but not that pass with a carrier
+offset of 500 Hz or more (0 valid frames of 37), while the QPSK demodulator decodes it. The test
+`oqpsk_decodes_a_structured_pass_with_a_carrier_offset` (`tests/plugin.rs`) reproduces it and is ignored
+until the demodulator is fixed; the chained-stage test uses the QPSK mode meanwhile. Until it is fixed,
+reception of N2-3 and N2-4 must be expected to fail.
+
 ## Errors
 
-`LinkError` (`Configuration`, `Dsp`, `Decoder`); code `meteor_lrpt.invalid_configuration`.
+`LinkError` (`Configuration`, `Dsp`, `Decoder`); code `meteor_lrpt.invalid_configuration`, also the code
+of a stage build refusal (`BuildError`, naming the parameter).

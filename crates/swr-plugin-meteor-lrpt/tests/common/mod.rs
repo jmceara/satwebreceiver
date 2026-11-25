@@ -4,11 +4,19 @@
 //! Reed-Solomon parity → randomization → (NRZ-M) → convolutional code → soft symbols. Every
 //! stream it produces is **synthetic**.
 
-#![allow(dead_code, clippy::unwrap_used, clippy::cast_possible_truncation)]
+#![allow(
+    dead_code,
+    clippy::unwrap_used,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss
+)]
 
+use std::f64::consts::PI;
+
+use swr_core::Cf32;
 use swr_decoder::code::nrzm_encode;
 use swr_decoder::correction::CorrectionConfig;
-use swr_dsp::demod::testing::Rng;
+use swr_dsp::demod::testing::{BpskSpec, Rng, qpsk_signal};
 use swr_plugin_meteor_lrpt::protocol::{self, LrptMode};
 
 /// Octets of a transfer frame (the corrected block's data).
@@ -100,4 +108,40 @@ pub fn rotate(soft: &mut [i8], quarter: u8) {
         pair[0] = a;
         pair[1] = b;
     }
+}
+
+/// The IQ of `bits` in `mode` at 2.5 samples per symbol (180 kS/s), carrier offset `offset_hz`
+/// growing by `doppler_rate` Hz/s, timing offset 0.3 symbol, `es_n0_db` per component.
+pub fn iq(
+    mode: &LrptMode,
+    bits: &[u8],
+    offset_hz: f64,
+    doppler_rate: f64,
+    es_n0_db: f64,
+) -> Vec<Cf32> {
+    let fs = 180_000.0;
+    let in_phase: Vec<f32> = bits.iter().step_by(2).map(|&b| level(b)).collect();
+    let quadrature: Vec<f32> = bits.iter().skip(1).step_by(2).map(|&b| level(b)).collect();
+    let spec = BpskSpec {
+        samples_per_symbol: fs / mode.symbol_rate,
+        roll_off: mode.roll_off,
+        timing_offset: 0.3,
+        phase: 0.9,
+        amplitude: 0.3,
+        es_n0_db: Some(es_n0_db),
+        ..BpskSpec::default()
+    };
+    let offset = matches!(
+        mode.modulation,
+        swr_plugin_meteor_lrpt::protocol::Modulation::Oqpsk
+    );
+    let mut x = qpsk_signal(&spec, &in_phase, &quadrature, offset, &mut Rng::new(3));
+    for (n, v) in x.iter_mut().enumerate() {
+        let t = n as f64 / fs;
+        let angle = 2.0 * PI * (offset_hz * t + 0.5 * doppler_rate * t * t);
+        let (s, c) = angle.sin_cos();
+        let (s, c) = (s as f32, c as f32);
+        *v = Cf32::new(v.re * c - v.im * s, v.re * s + v.im * c);
+    }
+    x
 }

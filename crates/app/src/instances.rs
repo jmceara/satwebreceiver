@@ -66,9 +66,17 @@ fn parameter_of(value: &ParameterValue) -> PipelineParameter {
     }
 }
 
-/// The instance of the manager that a configured entry describes.
+/// The instance of the manager that a configured entry describes, with the stage parameters its
+/// satellite profile gives (the transmission mode of a Meteor LRPT instance, task 291).
 #[must_use]
 pub fn spec_of(name: &str, instance: &PipelineInstance) -> InstanceSpec {
+    let mut spec = configured_spec(name, instance);
+    crate::meteor_lrpt::apply_profile_mode(&mut spec);
+    spec
+}
+
+/// The instance exactly as configured.
+fn configured_spec(name: &str, instance: &PipelineInstance) -> InstanceSpec {
     InstanceSpec {
         name: name.to_owned(),
         plugin: instance.plugin.clone(),

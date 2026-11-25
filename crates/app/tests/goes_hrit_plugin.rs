@@ -25,6 +25,9 @@ mod constellation;
 mod goes_hrit;
 #[path = "../src/instances.rs"]
 mod instances;
+#[allow(dead_code)]
+#[path = "../src/meteor_lrpt.rs"]
+mod meteor_lrpt;
 #[path = "../src/plugins.rs"]
 mod plugins;
 #[path = "../src/products.rs"]

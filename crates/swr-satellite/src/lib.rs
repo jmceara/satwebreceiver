@@ -46,7 +46,7 @@ pub use pointing::{
 };
 pub use profile::{
     MAX_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_PROFILE_BYTES, MAX_TEXT_CHARS, MAX_TRANSMISSIONS,
-    MIN_PROFILE_SCHEMA_VERSION, OperationalStatus, Orbit, PROFILE_SCHEMA_VERSION, Polarization, Profile, Transmission, Verified, parse as parse_profile,
+    MIN_PROFILE_SCHEMA_VERSION, OperationalStatus, Orbit, POINTING_SCHEMA_VERSION, PROFILE_SCHEMA_VERSION, Polarization, Profile, Transmission, Verified, parse as parse_profile,
     validate as validate_profile,
 };
 pub use selection::{

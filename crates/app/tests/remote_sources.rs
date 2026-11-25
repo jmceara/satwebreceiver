@@ -23,6 +23,9 @@
 #[path = "../src/instances.rs"]
 mod instances;
 #[allow(dead_code)]
+#[path = "../src/meteor_lrpt.rs"]
+mod meteor_lrpt;
+#[allow(dead_code)]
 #[path = "../src/tuning.rs"]
 mod tuning;
 

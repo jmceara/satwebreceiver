@@ -119,6 +119,26 @@ impl LrptMode {
     };
 }
 
+/// [LRPT-MODE-01] Name of a transmission mode, the value a satellite profile gives in its
+/// transmission's `modeReference` and the value of the `mode` stage parameter.
+pub const MODE_QPSK_72K: &str = "qpsk-72k";
+/// [LRPT-MODE-01] Name of [`LrptMode::OQPSK_72K`].
+pub const MODE_OQPSK_72K: &str = "oqpsk-72k";
+/// [LRPT-MODE-01] Every mode name, in the order of the `mode` stage parameter's choices.
+pub const MODE_NAMES: [&str; 2] = [MODE_QPSK_72K, MODE_OQPSK_72K];
+
+impl LrptMode {
+    /// The mode named `name` ([`MODE_NAMES`]); `None` for any other name.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            MODE_QPSK_72K => Some(Self::QPSK_72K),
+            MODE_OQPSK_72K => Some(Self::OQPSK_72K),
+            _ => None,
+        }
+    }
+}
+
 /// Soft symbols per frame: [`CADU_OCTETS`] × 8 × [`SYMBOLS_PER_BIT`].
 #[must_use]
 pub fn frame_symbols() -> usize {

@@ -1215,6 +1215,7 @@ dependencies = [
  "swr-pipeline",
  "swr-plugin",
  "swr-plugin-goes-hrit",
+ "swr-plugin-meteor-lrpt",
  "swr-satellite",
  "swr-sdr-hal",
  "swr-storage",
@@ -1574,6 +1575,7 @@ dependencies = [
  "swr-core",
  "swr-decoder",
  "swr-dsp",
+ "swr-plugin",
 ]
 
 [[package]]

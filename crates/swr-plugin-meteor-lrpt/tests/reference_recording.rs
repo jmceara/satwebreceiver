@@ -2,7 +2,8 @@
 
 //! The reference recording of task 288 (set `meteor-m2-lrpt-iq-72k-third-party`, Meteor-M N2
 //! mode, QPSK 72k, third-party, external and not redistributable) through the demodulator and the
-//! link decoder (task 289), then the packet decoder and the channel images (task 290). Ignored by
+//! link decoder (task 289), then the packet decoder and the channel images (task 290), and through
+//! the four stages of the plugin's pipeline as the engine runs them (task 291). Ignored by
 //! default: the file is external. Run with
 //! `cargo test --release -p swr-plugin-meteor-lrpt --test reference_recording -- --ignored --nocapture`
 //! after placing the file as `tests/data/meteor-lrpt/README.md` says (or under
@@ -265,4 +266,85 @@ fn ext_meteor_m2_reference_recording_decodes_to_channel_images() {
     assert_eq!(prints, FINGERPRINTS);
     // The telemetry packet of each line block is the only other APID.
     assert_eq!(apids.keys().copied().collect::<Vec<_>>(), [64, 65, 68, 70]);
+}
+
+/// The recording through the four stages of the plugin's pipeline (task 291), built by their
+/// factories with the `qpsk-72k` mode, as the engine runs them (units of the block size of the
+/// Raspberry Pi 3 profile; the engine's conversion, DC and shift stages are left out: the samples
+/// are already complex and centred). The result is that of the library components above.
+#[test]
+#[ignore = "external reference recording (task 288); run with --ignored"]
+fn ext_meteor_m2_reference_recording_through_the_pipeline_stages() {
+    use swr_core::{ComplexUnit, PerformanceProfile, ProfileId, SelectionReason, Unit};
+    use swr_plugin::testing::drive;
+    use swr_plugin::{BuildContext, ParameterValue, resolve};
+    use swr_plugin_meteor_lrpt::protocol::MODE_QPSK_72K;
+    use swr_plugin_meteor_lrpt::stages::{MODE_PARAMETER, PACKETS_PRODUCT};
+    use swr_plugin_meteor_lrpt::{Reports, stage_factories};
+
+    let file = path();
+    assert!(
+        file.is_file(),
+        "Not executed: {} is absent; obtain it as tests/data/meteor-lrpt/README.md says",
+        file.display()
+    );
+    let (rate, samples) = read_wav(&std::fs::read(&file).unwrap());
+    let profile =
+        PerformanceProfile::catalog(ProfileId::RaspberryPi3, SelectionReason::Board, None);
+    let piece = profile.count(swr_core::Parameter::BlockSizeSamples);
+    let mut units: Vec<Unit> = samples
+        .chunks(piece)
+        .map(|chunk| {
+            let mut unit = ComplexUnit::with_bound(piece).unwrap();
+            unit.extend(chunk).unwrap();
+            unit.rate = f64::from(rate);
+            Unit::Complex(unit)
+        })
+        .collect();
+    let reports = Reports::new(std::time::Duration::from_millis(10));
+    let mode = BTreeMap::from([(
+        MODE_PARAMETER.to_owned(),
+        ParameterValue::Text(MODE_QPSK_72K.to_owned()),
+    )]);
+    let mut input_rate = f64::from(rate);
+    for factory in stage_factories(&reports) {
+        let given = if factory.parameters().iter().any(|p| p.key == MODE_PARAMETER) {
+            mode.clone()
+        } else {
+            BTreeMap::new()
+        };
+        let parameters = resolve(factory.parameters(), &given).unwrap();
+        let context = BuildContext {
+            profile: &profile,
+            input_rate,
+        };
+        let mut stage = factory.build(&parameters, &context).unwrap();
+        input_rate = factory.output_rate(&parameters, input_rate);
+        let driven = drive(stage.as_mut(), &units, false);
+        assert_eq!(driven.data_errors, 0, "{}", factory.kind());
+        units = driven.outputs.into_iter().map(|p| p.unit).collect();
+    }
+    let parts: Vec<&swr_core::FileUnit> = units
+        .iter()
+        .filter_map(|u| match u {
+            Unit::File(f) if f.kind() == PACKETS_PRODUCT => Some(f),
+            _ => None,
+        })
+        .collect();
+    let packets = reports.packets.snapshot().unwrap();
+    let progress = reports.images.snapshot().unwrap();
+    println!("{packets:#?}");
+    println!("{progress:#?}");
+    assert_eq!(parts.len(), 1);
+    assert!(!parts[0].complete, "8 packets are lost");
+    assert_eq!(packets.packets, 3_604);
+    assert_eq!(packets.packets_lost, 8);
+    assert_eq!(progress.line_blocks, LINE_BLOCKS);
+    let found: Vec<(u8, u64, u64)> = progress
+        .channels
+        .iter()
+        .filter(|c| c.channel > 0)
+        .map(|c| (c.channel, c.segments_received, c.segments_missing))
+        .collect();
+    assert_eq!(found, SEGMENTS);
 }

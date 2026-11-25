@@ -48,6 +48,8 @@ pub struct LrptPacket<'a> {
     pub sequence_count: u16,
     /// Its user data (after the 6-octet primary header).
     pub data: &'a [u8],
+    /// The whole packet as transmitted: primary header and user data.
+    pub bytes: &'a [u8],
     /// Packets missing on the shared counter just before it (`None`: none, or the first packet).
     pub missing_before: Option<u64>,
 }
@@ -190,6 +192,7 @@ impl PacketDecoder {
                 apid: packet.header.apid,
                 sequence_count: count,
                 data: packet.bytes.get(6..).unwrap_or_default(),
+                bytes: packet.bytes,
                 missing_before,
             });
         });

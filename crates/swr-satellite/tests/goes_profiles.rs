@@ -9,22 +9,32 @@
 
 use std::path::Path;
 
-use swr_satellite::{Catalog, OperationalStatus, Orbit, suggest};
+use swr_satellite::{Catalog, OperationalStatus, Orbit, Profile, suggest};
 
 const IDS: [&str; 3] = ["goes-16", "goes-18", "goes-19"];
+
+/// The GOES-R profiles of the built-in catalog (the other built-in profiles have their own tests).
+fn goes() -> Vec<Profile> {
+    Catalog::builtin()
+        .profiles()
+        .iter()
+        .filter(|p| p.id.starts_with("goes-"))
+        .cloned()
+        .collect()
+}
 
 #[test]
 fn the_three_profiles_load_without_being_skipped() {
     let catalog = Catalog::builtin();
     assert!(catalog.skipped().is_empty(), "{:?}", catalog.skipped());
-    let ids: Vec<&str> = catalog.profiles().iter().map(|p| p.id.as_str()).collect();
+    let ids: Vec<String> = goes().into_iter().map(|p| p.id).collect();
     assert_eq!(ids, IDS);
     assert!(catalog.profiles().iter().all(|p| !p.synthetic));
 }
 
 #[test]
 fn every_verified_field_has_a_source_and_a_date() {
-    for profile in Catalog::builtin().profiles() {
+    for profile in &goes() {
         let mut checked = vec![(&profile.status.source, &profile.status.verified_on)];
         match &profile.orbit {
             Orbit::Geostationary { longitude_degrees } => {
@@ -45,12 +55,13 @@ fn every_verified_field_has_a_source_and_a_date() {
 
 #[test]
 fn all_profiles_point_to_the_same_protocol_plugin_and_carry_no_protocol_parameters() {
-    for profile in Catalog::builtin().profiles() {
+    for profile in &goes() {
         assert_eq!(profile.transmissions.len(), 1, "{}", profile.id);
         let t = &profile.transmissions[0];
         assert_eq!(t.plugin, "goes-hrit");
         assert_eq!(t.frequency_hz.value, 1_694_100_000);
         assert!(t.symbol_rate_reference.is_none());
+        assert!(t.mode_reference.is_none());
     }
 }
 
@@ -66,10 +77,16 @@ fn only_a_transmitting_satellite_is_suggested_and_the_spare_is_never_the_default
 }
 
 #[test]
-fn every_profile_carries_its_verified_norad_number_in_schema_version_two() {
+fn every_profile_carries_its_verified_norad_number_read_as_the_current_schema() {
     let expected = [("goes-16", 41866), ("goes-18", 51850), ("goes-19", 60133)];
-    for profile in Catalog::builtin().profiles() {
-        assert_eq!(profile.schema_version, 2, "{}", profile.id);
+    for profile in &goes() {
+        // The files are version 2, migrated to the current version when read.
+        assert_eq!(
+            profile.schema_version,
+            swr_satellite::PROFILE_SCHEMA_VERSION,
+            "{}",
+            profile.id
+        );
         let norad = profile.norad_id.as_ref().expect(&profile.id);
         let want = expected.iter().find(|(id, _)| *id == profile.id).unwrap().1;
         assert_eq!(norad.value, want, "{}", profile.id);
@@ -130,7 +147,15 @@ fn scan(dir: &Path, root: &Path, allowed: &[&str], offenders: &mut Vec<String>) 
 ")
                 .to_lowercase();
             if [
-                "goes-16", "goes-18", "goes-19", "goes16", "goes18", "goes19",
+                "goes-16",
+                "goes-18",
+                "goes-19",
+                "goes16",
+                "goes18",
+                "goes19",
+                "meteor-m2-3",
+                "meteor-m2-4",
+                "meteor-m n2",
             ]
             .iter()
             .any(|name| text.contains(name))

@@ -30,13 +30,17 @@ pub fn pipeline_check() -> PipelineCheck {
     })
 }
 
-/// Registers the internal plugins of this build: the GOES-R HRIT plugin (task 168). Adding a
+/// Registers the internal plugins of this build: the GOES-R HRIT plugin (task 168) and the
+/// Meteor-M LRPT plugin (task 291). Adding a
 /// plugin is one call here, `let _ = builder.register(&swr_plugin_<protocol>::Plugin::new());`;
 /// a refused plugin is logged by [`registry`] and stays listed with its reasons. The stage
 /// factories of a plugin enter the stage registry beside it (`crate::goes_hrit`).
 pub fn register_all(builder: &mut RegistryBuilder) {
     let _ = builder.register(&swr_plugin_goes_hrit::GoesHritPlugin::new(satellites_of(
         swr_plugin_goes_hrit::plugin::PROTOCOL,
+    )));
+    let _ = builder.register(&swr_plugin_meteor_lrpt::MeteorLrptPlugin::new(satellites_of(
+        swr_plugin_meteor_lrpt::plugin::PROTOCOL,
     )));
 }
 
@@ -135,32 +139,43 @@ mod tests {
         let mut builder = RegistryBuilder::new(pipeline_check(), PlatformTarget::current());
         register_all(&mut builder);
         let registry = builder.build(Arc::new(NoActivity));
-        assert_eq!(registry.len(), 1);
-        let entry = registry
-            .get(swr_plugin_goes_hrit::PLUGIN_ID)
-            .expect("listed");
-        // The real validator of the Pipeline Engine found nothing to refuse.
-        assert_eq!(entry.issues(), &[]);
-        assert!(entry.is_usable());
-        assert_eq!(registry.state(entry), swr_plugin::PluginState::Available);
-        let info = entry.info().expect("valid");
-        assert_eq!(
-            info.available_pipelines[0].id,
-            swr_plugin_goes_hrit::PIPELINE_ID
-        );
-        // The satellites are those of the catalog that declare a transmission for the protocol.
+        assert_eq!(registry.len(), 2);
         let catalog = swr_satellite::Catalog::builtin();
-        assert_eq!(info.supported_satellites.len(), catalog.profiles().len());
-        for satellite in &info.supported_satellites {
-            let profile = catalog.get(satellite).expect("profile");
-            assert!(
-                profile
-                    .transmissions
-                    .iter()
-                    .any(|t| t.plugin == info.protocol),
-                "{satellite}"
-            );
+        let mut served = 0;
+        for (id, pipeline) in [
+            (
+                swr_plugin_goes_hrit::PLUGIN_ID,
+                swr_plugin_goes_hrit::PIPELINE_ID,
+            ),
+            (
+                swr_plugin_meteor_lrpt::PLUGIN_ID,
+                swr_plugin_meteor_lrpt::PIPELINE_ID,
+            ),
+        ] {
+            let entry = registry.get(id).expect("listed");
+            // The real validator of the Pipeline Engine found nothing to refuse.
+            assert_eq!(entry.issues(), &[], "{id}");
+            assert!(entry.is_usable());
+            assert_eq!(registry.state(entry), swr_plugin::PluginState::Available);
+            let info = entry.info().expect("valid");
+            assert_eq!(info.available_pipelines[0].id, pipeline);
+            // The satellites are those of the catalog that declare a transmission for the
+            // protocol.
+            assert!(!info.supported_satellites.is_empty(), "{id}");
+            for satellite in &info.supported_satellites {
+                let profile = catalog.get(satellite).expect("profile");
+                assert!(
+                    profile
+                        .transmissions
+                        .iter()
+                        .any(|t| t.plugin == info.protocol),
+                    "{satellite}"
+                );
+            }
+            served += info.supported_satellites.len();
         }
+        // Every built-in profile is served by one of the plugins.
+        assert_eq!(served, catalog.profiles().len());
     }
 
     #[test]

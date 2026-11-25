@@ -16,6 +16,9 @@
 #[allow(dead_code)]
 #[path = "../src/instances.rs"]
 mod instances;
+#[allow(dead_code)]
+#[path = "../src/meteor_lrpt.rs"]
+mod meteor_lrpt;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
