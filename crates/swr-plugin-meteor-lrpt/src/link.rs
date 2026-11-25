@@ -7,7 +7,12 @@
 //! **Phase ambiguity** (LRPT-MOD-04). A QPSK carrier loop settles at one of four phases. A
 //! rotation by 180° negates every soft symbol: [`FrameSync`] resolves it (`resolve_inversion`).
 //! A rotation by 90° turns each pair `(i, q)` into `(−q, i)`: a second synchronizer works on the
-//! stream with that rotation undone, so the two synchronizers cover the four phases. Frames are
+//! stream with that rotation undone, so the two synchronizers cover the four phases. In offset
+//! QPSK the demodulator re-aligns the components by delaying the in-phase one; at a 90° or 270°
+//! phase the components it delays are the wrong ones, so they end a whole symbol apart: the
+//! demodulator delivers `(−q[n−1], i[n])` (up to sign), and the second synchronizer works on the
+//! pairs `(im[n−1], −re[n])` instead of the rotated ones (task 305; found by task 291, where the
+//! loop settled at 90° on a structured synthetic pass with a carrier offset). Frames are
 //! taken from one synchronizer, the first to lock. The carrier loop may slip by 90° during a pass
 //! (observed on the reference recording): the other synchronizer then locks while the active one
 //! misses its markers, and it takes over at its first frame after the active one missed a marker
@@ -35,7 +40,7 @@ use swr_decoder::sync::{
 };
 use swr_dsp::DspError;
 
-use crate::protocol::{self, LrptMode};
+use crate::protocol::{self, LrptMode, Modulation};
 
 /// Errors of the demodulator and the link decoder.
 #[derive(Debug)]
@@ -227,6 +232,10 @@ pub struct LinkDecoder {
     frames_lost: u64,
     last_error_rate: Option<f64>,
     phase: Option<Phase>,
+    /// Offset QPSK: the second synchronizer re-pairs the components instead of rotating them.
+    offset: bool,
+    /// Offset QPSK: the quadrature value of the last pair, the first of the next re-paired pair.
+    previous_q: i8,
 }
 
 impl LinkDecoder {
@@ -262,6 +271,8 @@ impl LinkDecoder {
             frames_lost: 0,
             last_error_rate: None,
             phase: None,
+            offset: mode.modulation == Modulation::Oqpsk,
+            previous_q: 0,
         })
     }
 
@@ -287,18 +298,24 @@ impl LinkDecoder {
         }
     }
 
-    /// Whole pairs: the direct stream to synchronizer 0, the stream with a 90° rotation undone
-    /// (`(i, q) → (q, −i)`) to synchronizer 1.
+    /// Whole pairs: the direct stream to synchronizer 0, and to synchronizer 1 the stream with a
+    /// 90° rotation undone (`(i, q) → (q, −i)`), or in offset QPSK the components re-paired
+    /// (`(q[n−1], −i[n])`, one soft symbol later).
     fn push_pairs(&mut self, pairs: &[i8], out: &mut dyn FnMut(&CorrectedFrame<'_>)) {
         let n = pairs.len();
-        for (r, p) in self.rotated[..n]
-            .as_chunks_mut::<2>()
-            .0
-            .iter_mut()
-            .zip(pairs.as_chunks::<2>().0)
-        {
-            r[0] = p[1];
-            r[1] = p[0].saturating_neg();
+        let pairs_in = pairs.as_chunks::<2>().0;
+        let rotated_out = self.rotated[..n].as_chunks_mut::<2>().0;
+        if self.offset {
+            for (r, p) in rotated_out.iter_mut().zip(pairs_in) {
+                r[0] = self.previous_q;
+                r[1] = p[0].saturating_neg();
+                self.previous_q = p[1];
+            }
+        } else {
+            for (r, p) in rotated_out.iter_mut().zip(pairs_in) {
+                r[0] = p[1];
+                r[1] = p[0].saturating_neg();
+            }
         }
         let Self {
             syncs,

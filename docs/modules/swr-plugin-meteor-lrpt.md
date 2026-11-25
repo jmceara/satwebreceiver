@@ -83,6 +83,13 @@ tolerate 4, slip window 2), the same 52-symbol coded marker.
   the active one misses a marker or loses the lock while the other tracks markers, the other takes over (a
   90° slip of the carrier loop, observed once on the reference recording). In the NRZ-M modes only the
   phase modulo 180° is meaningful.
+- **Offset QPSK at 90° and 270°** (task 305). The demodulator re-aligns the components by delaying the
+  in-phase one; when its carrier loop settles at 90° or 270° the roles are swapped, the wrong component is
+  delayed and the pairs come out a whole symbol apart, `(−q[n−1], i[n])` (up to sign), which no rotation
+  undoes. In the OQPSK modes the second synchronizer therefore works on the re-paired stream
+  `(im[n−1], −re[n])`, one soft symbol late (the last frame of a stream may be one symbol short and not
+  delivered). Which phase the loop settles at depends on the data and the carrier offset: before the fix
+  a structured synthetic pass with an offset of 500 Hz or more gave no frame (found by task 291).
 - **Correction** is `swr_decoder::correction::ConcatenatedDecoder` configured by
   `protocol::correction_config`: no change to `swr-decoder` was needed ([swr-decoder.md](swr-decoder.md#error-correction)).
   `CorrectedFrame` carries the 892-octet transfer frame, the decoder result (Viterbi corrections,
@@ -269,19 +276,17 @@ decompression. The test pins a fingerprint of each image so that any change of t
 | `tests/link.rs` | Synthetic streams of both modes (test transmitter in `tests/common`): four phases, a dropped and a damaged frame (lost and uncorrectable counts), the whole chain from IQ (2.5 samples per symbol, offset 1.5 kHz falling 300 Hz/s, timing offset 0.3, Es/N0 8 dB per component) for QPSK and OQPSK, block-split independence, refusals, fuzzing |
 | `tests/msumr.rs` | Decompression against the libjpeg vectors (within one level), the quality scaling, the segment header, malformed segments (quality, truncation, invalid code, overflow), fuzzing of the compressed-data parser (arbitrary data and damaged segments) |
 | `tests/images.rs` | Synthetic passes built from the vectors (`tests/common/pass.rs`: packets with the shared counter, telemetry and idle packets, `M_PDU`s and frames with the insert zone): a complete pass with both counters wrapping, lost and uncorrectable frames and a block never sent (exactly the segments of the damaged frames are missing, the rest equal libjpeg's pixels), a pass joined in the middle, growth during the pass, the line-block clock (midnight, range, jitter, a late channel, duplicates, malformed segments), configuration refusals, fuzzing of the frame and segment paths |
-| `tests/plugin.rs` | Plugin metadata and registration, hardware requirements, the pipeline chain and its factories, refusal of an unknown mode and of a non-integer rate, the conformance kit for each of the four stages, whole packets and the packets product (parts, record, lost packets), the profile mode selecting the demodulation and coding (a signal decoded only with its own mode, both modes), the four stages chained giving exactly the output of the library components on a synthetic pass |
+| `tests/plugin.rs` | Plugin metadata and registration, hardware requirements, the pipeline chain and its factories, refusal of an unknown mode and of a non-integer rate, the conformance kit for each of the four stages, whole packets and the packets product (parts, record, lost packets), the profile mode selecting the demodulation and coding (a signal decoded only with its own mode, both modes), the four stages chained giving exactly the output of the library components on a synthetic pass (OQPSK), the structured pass in both modes with carrier offsets and a Doppler ramp |
 | `tests/protocol_rows.rs` | Every protocol item cites an existing row |
 | `tests/reference_recording.rs` | The reference recording to corrected frames, to channel images, and through the four stages (external, ignored by default) |
 
 The OQPSK mode of Meteor-M N2-3 and N2-4 is verified on synthetic signals only, and the packet and image
 rows on Meteor-M N2 only: no recording of N2-3 or N2-4 exists yet (needs the station's own 137 MHz antenna).
 
-**Known defect (found by task 291).** The offset-QPSK demodulator decodes random frames with a carrier
-offset, and the synthetic pass of `tests/common/pass.rs` without one, but not that pass with a carrier
-offset of 500 Hz or more (0 valid frames of 37), while the QPSK demodulator decodes it. The test
-`oqpsk_decodes_a_structured_pass_with_a_carrier_offset` (`tests/plugin.rs`) reproduces it and is ignored
-until the demodulator is fixed; the chained-stage test uses the QPSK mode meanwhile. Until it is fixed,
-reception of N2-3 and N2-4 must be expected to fail.
+**Offset QPSK on a structured pass** (task 305): `a_structured_pass_decodes_in_both_modes_with_carrier_offsets_and_a_doppler_ramp`
+(`tests/plugin.rs`) decodes the synthetic pass in both modes at 500 Hz (15 dB), −3 kHz (10 dB) and 1.5 kHz
+falling by 300 Hz/s (8 dB); without the re-paired synchronizer the OQPSK cases give 0 of 37 frames.
+`tests/link.rs` feeds each phase as the demodulator of the mode delivers it (`common::offset_phase` for OQPSK).
 
 ## Errors
 

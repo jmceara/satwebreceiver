@@ -496,14 +496,12 @@ fn the_profile_mode_selects_the_demodulation_and_coding_of_the_stages() {
 
 #[test]
 fn the_chained_stages_give_what_the_library_components_give() {
-    // QPSK: the offset-QPSK demodulator does not lock on this structured pass with a carrier
-    // offset (a defect of the demodulator recorded in task 291; reproduced by
-    // `oqpsk_decodes_a_structured_pass_with_a_carrier_offset` below, ignored until fixed).
-    let lrpt = LrptMode::QPSK_72K;
+    // The mode of the satellites in service (the stages' default).
+    let lrpt = LrptMode::OQPSK_72K;
     let (pass, x) = pass_signal(&lrpt, 6);
     let mode_name = [(
         MODE_PARAMETER,
-        ParameterValue::Text(MODE_QPSK_72K.to_owned()),
+        ParameterValue::Text(MODE_OQPSK_72K.to_owned()),
     )];
 
     // The library components of tasks 289 and 290 on the same samples.
@@ -552,30 +550,38 @@ fn the_chained_stages_give_what_the_library_components_give() {
     assert!(demod.carrier_locked && demod.timing_locked, "{demod:?}");
 }
 
-/// Known defect (task 291): the offset-QPSK demodulator decodes random frames with a carrier
-/// offset (`tests/link.rs`) and this structured pass without one, but not this pass with a
-/// 500 Hz offset, while the QPSK demodulator does. Ignored until the demodulator is fixed (the
-/// follow-up recorded in the execution log of task 291).
+/// Task 305: the structured synthetic pass decodes in both modes with carrier offsets and a
+/// Doppler ramp. Before the fix the offset-QPSK chain decoded none of its frames with an offset of
+/// 500 Hz or more (found by task 291): its carrier loop settled at 90°, where the link decoder
+/// rotated pairs whose components the demodulator had re-aligned the wrong way.
 #[test]
-#[ignore = "known defect of the offset-QPSK demodulator on structured data (task 291 log)"]
-fn oqpsk_decodes_a_structured_pass_with_a_carrier_offset() {
-    let lrpt = LrptMode::OQPSK_72K;
+fn a_structured_pass_decodes_in_both_modes_with_carrier_offsets_and_a_doppler_ramp() {
     let pass = pass::build(&[0, 1], &APIDS, 0, 1000);
-    let mut tx = Transmitter::new(&lrpt);
-    let mut bits = Vec::new();
-    for frame in &pass.frames {
-        bits.extend(tx.encode(frame));
+    for lrpt in [LrptMode::OQPSK_72K, LrptMode::QPSK_72K] {
+        let mut tx = Transmitter::new(&lrpt);
+        let mut bits = Vec::new();
+        for frame in &pass.frames {
+            bits.extend(tx.encode(frame));
+        }
+        for (offset, ramp, es_n0) in [
+            (500.0, 0.0, 15.0),
+            (-3_000.0, 0.0, 10.0),
+            (1_500.0, -300.0, 8.0),
+        ] {
+            let x = iq(&lrpt, &bits, offset, ramp, es_n0);
+            let mut demod = Demodulator::new(&lrpt, &DemodConfig::new(RATE)).unwrap();
+            let mut link = LinkDecoder::new(&lrpt, &LinkConfig::default()).unwrap();
+            let mut out = vec![0i8; demod.max_outputs(x.len())];
+            let n = demod.process(&x, &mut out).unwrap();
+            let mut valid = 0;
+            link.push(&out[..n], &mut |f| valid += usize::from(f.result.valid));
+            // Acquisition takes the first frames.
+            assert!(
+                valid + 4 >= pass.frames.len(),
+                "{:?} {offset} Hz {ramp} Hz/s: {valid} of {}",
+                lrpt.modulation,
+                pass.frames.len()
+            );
+        }
     }
-    let x = iq(&lrpt, &bits, 500.0, 0.0, 15.0);
-    let mut demod = Demodulator::new(&lrpt, &DemodConfig::new(RATE)).unwrap();
-    let mut link = LinkDecoder::new(&lrpt, &LinkConfig::default()).unwrap();
-    let mut out = vec![0i8; demod.max_outputs(x.len())];
-    let n = demod.process(&x, &mut out).unwrap();
-    let mut valid = 0;
-    link.push(&out[..n], &mut |f| valid += usize::from(f.result.valid));
-    assert!(
-        valid + 2 >= pass.frames.len(),
-        "{valid} of {}",
-        pass.frames.len()
-    );
 }

@@ -110,6 +110,26 @@ pub fn rotate(soft: &mut [i8], quarter: u8) {
     }
 }
 
+/// The soft stream an offset-QPSK demodulator delivers when its carrier loop settles at
+/// `quarter` × 90°: the demodulator delays the in-phase component to re-align the two, which at
+/// 90° and 270° is the wrong one, so each pair becomes `(−q[n−1], i[n])` (90°) or
+/// `(q[n−1], −i[n])` (270°); at 0° and 180° it is the stream or its negation (task 305).
+pub fn offset_phase(soft: &mut [i8], quarter: u8) {
+    let mut previous_q = 0i8;
+    for pair in soft.as_chunks_mut::<2>().0 {
+        let (i, q) = (pair[0], pair[1]);
+        let (a, b) = match quarter % 4 {
+            0 => (i, q),
+            1 => (previous_q.saturating_neg(), i),
+            2 => (i.saturating_neg(), q.saturating_neg()),
+            _ => (previous_q, i.saturating_neg()),
+        };
+        previous_q = q;
+        pair[0] = a;
+        pair[1] = b;
+    }
+}
+
 /// The IQ of `bits` in `mode` at 2.5 samples per symbol (180 kS/s), carrier offset `offset_hz`
 /// growing by `doppler_rate` Hz/s, timing offset 0.3 symbol, `es_n0_db` per component.
 pub fn iq(

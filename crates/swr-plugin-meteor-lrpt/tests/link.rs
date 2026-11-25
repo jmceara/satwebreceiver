@@ -13,14 +13,14 @@
 
 mod common;
 
-use common::{FRAME_OCTETS, iq, level, rotate, stream};
+use common::{FRAME_OCTETS, iq, level, offset_phase, rotate, stream};
 use proptest::prelude::*;
 use swr_core::Cf32;
 use swr_decoder::frame::FrameHeader;
 use swr_dsp::demod::testing::Rng;
 use swr_plugin_meteor_lrpt::demod::{DemodConfig, Demodulator};
 use swr_plugin_meteor_lrpt::link::{LinkConfig, LinkDecoder, LinkMetrics, Phase};
-use swr_plugin_meteor_lrpt::protocol::LrptMode;
+use swr_plugin_meteor_lrpt::protocol::{LrptMode, Modulation};
 
 const MODES: [(&str, LrptMode); 2] = [
     ("QPSK 72k", LrptMode::QPSK_72K),
@@ -60,15 +60,26 @@ fn every_phase_of_each_mode_decodes_to_the_frames_sent() {
         let (sent, bits) = stream(&mode, 8, 11);
         for quarter in 0..4u8 {
             let mut s = soft(&bits, 25.0, u64::from(quarter));
-            rotate(&mut s, quarter);
+            // The stream the demodulator of the mode delivers at that carrier phase.
+            match mode.modulation {
+                Modulation::Qpsk => rotate(&mut s, quarter),
+                Modulation::Oqpsk => offset_phase(&mut s, quarter),
+            }
             let (frames, phases, metrics) = decode(&mode, &s, 4097);
-            // The first frame is delivered once the second marker confirms the lock.
+            // The first frame is delivered once the second marker confirms the lock. In offset
+            // QPSK at 90° and 270° the re-paired stream is one soft symbol late: the last frame
+            // is one symbol short at the end of the stream and is not delivered.
+            let expected = if mode.modulation == Modulation::Oqpsk && quarter % 2 == 1 {
+                &sent[..sent.len() - 1]
+            } else {
+                &sent[..]
+            };
             assert_eq!(
                 frames.len(),
-                sent.len(),
+                expected.len(),
                 "{name}, {quarter}×90°: {metrics:?}"
             );
-            assert_eq!(frames, sent, "{name}, {quarter}×90°");
+            assert_eq!(frames, expected, "{name}, {quarter}×90°");
             // With NRZ-M an inversion is also the encoder state before a marker: only the phase
             // modulo 180° is meaningful.
             let modulo = if mode.differential { 180 } else { 360 };
