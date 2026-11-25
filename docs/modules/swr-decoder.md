@@ -203,6 +203,11 @@ number. A stream beyond `max_streams` is forwarded untracked (`stream_overflow`)
 `packets_lost`, `lost_estimate`, `gaps`, `crc_failed`, `duplicates`. A packet lost after the last packet of its
 stream is not visible until the stream's next packet.
 
+**Consumers.** GOES-R HRIT ([swr-plugin-goes-hrit](swr-plugin-goes-hrit.md)) and Meteor LRPT
+([swr-plugin-meteor-lrpt](swr-plugin-meteor-lrpt.md#packets), task 290, no change here). LRPT has one sequence
+counter shared by every APID: the per-stream gap and loss figures above assume a counter per stream and do not
+apply there; that plugin counts losses on the shared counter itself.
+
 ## File assembly and LRIT headers
 
 Task 083. `src/transport.rs` (`swr_decoder::transport`): the transport layer joins the packets of a stream into

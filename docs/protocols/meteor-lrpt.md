@@ -13,7 +13,8 @@ reception results of third parties), **implementation only** (used by SatDump at
 found in an official text that was obtained; never to be presented as confirmed), **divergent** (sources
 differ; see [Open items](#open-items)), **computed** (derived here from the rows cited), **measured**
 (verified by decoding the reference recording, task 289, 2026-11-25: 922 frames that pass the Reed-Solomon
-check prove every row of the chain at once). Verification date of every other row: **2026-11-22**, the date
+check prove every row of the chain at once; task 290, 2026-11-25: the 3 604 packets and 3 520 image segments
+of those frames). Verification date of every other row: **2026-11-22**, the date
 the sources below were retrieved and read.
 
 ## Sources
@@ -29,6 +30,7 @@ the sources below were retrieved and read.
 | S7 | Signal Identification Wiki, *Low Rate Picture Transmission (LRPT)*, last modified 2026-10-06 | `sigidwiki.com` | 2026-11-22 |
 | S8 | CelesTrak, GP elements of NORAD 57166 (epoch 2026-11-22T12:56Z) and 59051 (epoch 2026-11-22T12:32Z) | `celestrak.org/NORAD/elements/gp.php` | 2026-11-22 |
 | S9 | Wikipedia, *Meteor-M No.2-4* (launch 2024-02-29), last edited 2026-09-18 | `en.wikipedia.org` | 2026-11-22 |
+| S10 | ITU-T T.81 (09/92), *Digital compression and coding of continuous-tone still images*, Annex K tables K.1, K.3 and K.5, as libjpeg 8.0 (through Pillow 12.3.0) writes them into a baseline JPEG, and libjpeg's quality scaling; read from its output by `tests/data/meteor-lrpt/tools/make-msumr-vectors.py` (the T.81 text itself was not obtained) | local libjpeg | 2026-11-25 |
 
 Not obtained: the operator's LRPT format description (the Space Research Institute host
 `planet.iki.rssi.ru` did not resolve on 2026-11-22) and CCSDS 131.0-B / 101.0-B. Every link-layer and
@@ -105,20 +107,26 @@ synchronization on the coded marker → Viterbi → NRZ-M decoding → de-random
 | LRPT-RS-01 | `rs_code` | RS(255,223), interleaving depth 4 | S4 (`rs_i: 4`, `rs_type: "rs223"`) | measured |
 | LRPT-RS-02 | `rs_symbol_basis` | conventional basis (`rs_dualbasis: false`) — **differs** from GOES-R HRIT (dual basis) | S4 | measured (O3 closed) |
 | LRPT-RS-03 | Field and roots | field polynomial x⁸ + x⁷ + x² + x + 1, first consecutive root 112, spacing 11: the CCSDS code (as HRIT-RS-05/06/09) | reference recording | measured |
-| LRPT-VCDU-01 | Transfer frame header seen | 892 octets after Reed-Solomon; AOS version field 1, spacecraft identifier 0, virtual channel 5 for every frame of the reference recording, its 24-bit counter contiguous (638 822 to 639 745 with 2 frames lost). Other virtual channels and the packet zone: task 290 | reference recording (Meteor-M N2) | measured for that satellite only |
+| LRPT-VCDU-01 | Transfer frame header seen | 892 octets after Reed-Solomon; AOS version field 1, spacecraft identifier 0, virtual channel 5 for every frame of the reference recording, its 24-bit counter contiguous (638 822 to 639 745 with 2 frames lost). No other virtual channel and no fill frame seen | reference recording (Meteor-M N2) | measured for that satellite only |
+| LRPT-VCDU-02 | Data zone | after the 6-octet primary header: a 2-octet **insert zone** (zero on every frame), then the `M_PDU`: 5 spare bits, an 11-bit first-header pointer, 882 octets of packet zone (6 + 2 + 2 + 882 = 892). Differs from GOES-R HRIT (no insert zone, 884-octet zone). Pointer 0x7FF ("no header") not seen | reference recording | measured for Meteor-M N2 |
+| LRPT-VCDU-03 | Largest frame rate | 72 000 data bits/s over 8 192-bit frames (marker included): 8.79 frames/s, the bound of the demultiplexer's counter-reset rule | LRPT-MOD-02, LRPT-FRM-01 | computed |
 | LRPT-ILV-01 | 80k interleaver | convolutional, 36 branches, delay 2048 symbols per branch; an 8-symbol marker (`0x27`) every 72 data symbols (stride 80, size `x·10/9 + 8`) | S4 `deint.h` | implementation only; mode not in use (LRPT-SAT rows) |
 
 ## Packets and image
 
 | Row | Parameter | Value | Source | Status |
 |---|---|---|---|---|
-| LRPT-PKT-01 | Image APIDs | 64–69 for MSU-MR channels 1–6; others ignored by the image decoder | S4 `lrpt_msumr_reader.cpp` | implementation only |
-| LRPT-PKT-02 | Packet sequence | 43 packets per cycle (14 segments × 3 channels + 1 telemetry); sequence counter modulo 16 384 | S4 | implementation only |
-| LRPT-IMG-01 | `image_width` | 1568 pixels: 14 segments per line × 14 MCUs per segment × 8 pixels | S4 | implementation only |
-| LRPT-IMG-02 | Segment header (octets) | 0–1 day, 2–5 ms of day, 6–7 µs, 8 MCU number, 9 QT, 10 DC/AC table nibbles, 11–12 QFM, 13 quality factor; compressed data from octet 14 | S4 `segment.cpp` | implementation only |
-| LRPT-IMG-03 | Segment validity | QT = 0, DC = 0, AC = 0, QFM = 0xFFF0 | S4 | implementation only |
-| LRPT-IMG-04 | `compression` | JPEG-like baseline: 8 × 8 DCT, quantization table scaled by the segment's quality factor, fixed Huffman tables (DC and AC), zig-zag order, +128 level shift; one segment = 8 lines × 112 pixels | S4 `segment.cpp` | implementation only; tables to be derived in task 290 |
-| LRPT-IMG-05 | Missing data | a missing segment leaves a marked gap of 8 × 112 pixels (S4 fills 0 and may interpolate up to 50 lines; the project marks gaps instead, epic 182 scope 5) | S4 | implementation only |
+| LRPT-PKT-01 | Image APIDs | 64–69 for MSU-MR channels 1–6; others ignored by the image decoder. The reference recording carries 64, 65 and 68 (channels 1, 2 and 5) and 70 (telemetry, one 64-octet packet per line block, table fields not those of an image) | S4 `lrpt_msumr_reader.cpp`; reference recording | measured for 64, 65, 68 and 70 (Meteor-M N2) |
+| LRPT-PKT-02 | Packet sequence | 43 packets per line block with 3 channels (14 segments of each channel in APID order, then the telemetry packet); sequence counter modulo 16 384 | S4; reference recording | measured (Meteor-M N2; the count follows the number of channels) |
+| LRPT-PKT-03 | Packet header | CCSDS space packets, version 0, type 0, secondary-header flag set; **one sequence counter shared by every APID** (it steps by one from packet to packet whatever the APID), so losses are counted on it, not per APID. Idle APID 2047 (CCSDS) not seen. Largest packet: a segment is under 3 040 octets (14 blocks × 64 coefficients × at most 27 bits, plus headers); 4 096 accepted | reference recording; computed | measured (Meteor-M N2); idle APID implementation only |
+| LRPT-IMG-01 | `image_width` | 1568 pixels: 14 segments per line × 14 MCUs per segment × 8 pixels | S4; reference recording | measured |
+| LRPT-IMG-02 | Segment header (octets) | 0–1 day, 2–5 ms of day, 6–7 µs, 8 MCU number (0, 14, …, 182), 9 QT, 10 DC/AC table nibbles, 11–12 QFM, 13 quality factor; compressed data from octet 14 of the packet's user data (after the 6-octet primary header). Day and µs are 0 on Meteor-M N2 | S4 `segment.cpp`; reference recording | measured (Meteor-M N2) |
+| LRPT-IMG-03 | Segment validity | QT = 0, DC = 0, AC = 0, QFM = 0xFFF0 | S4; reference recording (all 3 520 segments) | measured |
+| LRPT-IMG-04 | `compression` | baseline JPEG entropy coding of one grayscale strip, without markers or byte stuffing: per block a Huffman-coded DC difference (chained over the 14 blocks of the segment, from 0) and the AC coefficients in zig-zag order (end of block, runs of 16 zeros), dequantized by the table of LRPT-IMG-07, an 8 × 8 inverse DCT and a +128 level shift; one segment = 8 lines × 112 pixels | S4 `segment.cpp`; S10; reference recording | measured (every segment of the recording decodes; images inspected) |
+| LRPT-IMG-05 | Missing data | a missing segment leaves a marked gap of 8 × 112 pixels: pixels 0 and its bit clear in the coverage of its line block (S4 fills 0 and may interpolate up to 50 lines; the project marks gaps instead, epic 182 scope 5) | S4 | project rule |
+| LRPT-IMG-06 | Line blocks | every segment of a line block, **of every channel**, carries the same time (octets 2–5); successive line blocks are 1 232 or 1 228 ms apart (mean 1 231.1 ms over 84 steps, about 6.5 lines/s). The decoder places a segment by its time: the block of the latest new time plus the elapsed time in 1 231-ms periods, rounded, so the channels share one line grid and a block never sent leaves a gap. The time of day wraps at 86 400 000 ms | reference recording | measured for Meteor-M N2 only (same instrument on N2-3/N2-4, not verified) |
+| LRPT-IMG-07 | Quality scaling | quantization table = table K.1 scaled by the segment's quality factor `q` as libjpeg does: scale `5000 / q` (integer) below 50, `200 − 2q` from 50; entry `(K.1 × scale + 50) / 100`, within 1…255; `q` outside 1…100 is invalid. The recording uses 71 to 100 | S10; reference recording | measured for 71–100; below 50 not observed (unverified) |
+| LRPT-IMG-08 | Huffman and quantization tables | tables K.1 (luminance quantization), K.3 (luminance DC) and K.5 (luminance AC) of T.81 Annex K, written in `src/protocol.rs` | S10 | measured (libjpeg vectors and the recording) |
 
 ## Comparison with `swr-decoder`
 
@@ -132,11 +140,11 @@ Stages of [swr-decoder](../modules/swr-decoder.md) against the rows above.
 | De-randomization (`randomizer::PnSequence`) | reused, parameterized | Polynomial and span given by the plugin (O2) |
 | Reed-Solomon (`reed_solomon::InterleavedRs`) | reused, parameterized | Depth 4; `dual_basis: None` if O3 confirms the conventional basis |
 | Concatenated chain (`correction::ConcatenatedDecoder`) | reused, parameterized | `CorrectionConfig` already holds every value |
-| Transfer frames (`frame`) and packets (`packets`) | reused, parameterized | AOS header and CCSDS space packets; LRPT spacecraft and channel identifiers come from the profile (task 290) |
+| Transfer frames (`frame`) and packets (`packet`) | reused, parameterized | AOS header and CCSDS space packets (task 290, no change to `swr-decoder`): the 2-octet insert zone (LRPT-VCDU-02) is skipped by the plugin before the `M_PDU`; packet losses are counted by the plugin on the shared counter (LRPT-PKT-03), not from the extractor's per-stream figures |
 | Rice decoding, LRIT file assembly | not used | LRPT carries no LRIT files |
 | OQPSK demodulation | new (`swr-dsp`, task 289) | `QpskCostasLoop` (order 4, on the matched-filter output, ±3.3 kHz acquired within 0.5 s) and `InPhaseDelay` (half a symbol, re-aligns OQPSK); Doppler tracked by the loop, no pre-correction |
 | 80k deinterleaver | new, deferred | Only if a satellite returns to that mode |
-| MSU-MR JPEG-like decoder | new (task 290) | Own Rust implementation from the rows; S4 is GPL-3.0 and may be read, but tables are derived and tested, not copied without the licensing procedure |
+| MSU-MR JPEG-like decoder | new (task 290) | Own Rust implementation from T.81 and the rows (`msumr`); tables from S10, checked against libjpeg's output; S4 was not copied |
 
 ## Open items
 
@@ -154,6 +162,7 @@ Catalogue: [../../tests/data/meteor-lrpt/README.md](../../tests/data/meteor-lrpt
 72 000 sym/s, measured on 2026-11-22: a single 4th-power line, symbol-rate line at 71 999 Hz), used by
 decision of the project owner. It exercises every stage after demodulation; the OQPSK mode of N2-3 and
 N2-4 has no recording yet (needs the station's own 137 MHz antenna). Decoded by task 289: 924 frames, 922
-valid, 2 uncorrectable at the 90° slip, 2 lost (figures:
+valid, 2 uncorrectable at the 90° slip, 2 lost; by task 290: 3 604 packets, three channel images of
+1568 × 680 pixels with their gaps (figures:
 [swr-plugin-meteor-lrpt](../modules/swr-plugin-meteor-lrpt.md#reference-recording)); no independent decoder
-was run on it.
+was run on it (the decompression is checked against libjpeg on synthetic vectors).

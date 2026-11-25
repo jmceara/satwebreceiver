@@ -194,3 +194,135 @@ pub fn correction_config(mode: &LrptMode) -> Result<CorrectionConfig, LinkError>
         reed_solomon: Some(InterleavedRs::new(rs, RS_INTERLEAVE_DEPTH)?),
     })
 }
+
+/// [LRPT-VCDU-01] Octets of a transfer frame after Reed-Solomon: 892. Measured.
+pub const TRANSFER_FRAME_OCTETS: usize = 892;
+
+/// [LRPT-VCDU-01] Version field of the transfer frames: 1 (the AOS structure). Measured.
+pub const FRAME_VERSION: u8 = 1;
+
+/// [LRPT-VCDU-02] Octets of the insert zone after the frame's primary header: 2 (all zero on the
+/// reference recording). Measured.
+pub const INSERT_ZONE_OCTETS: usize = 2;
+
+/// [LRPT-VCDU-02] Octets of the `M_PDU` (its 2-octet header and the 882-octet packet zone).
+/// Measured.
+pub const MPDU_OCTETS: usize = 884;
+
+/// [LRPT-VCDU-02] First-header pointer meaning "no packet header starts in this zone": 0x7FF.
+/// Implementation only (never seen on the reference recording).
+pub const NO_HEADER_POINTER: u16 = 0x7FF;
+
+/// [LRPT-VCDU-03] Frames per second the link carries at most: 72 000 bits/s of data over the
+/// 8 192 bits of a frame with its marker ([`CADU_OCTETS`] × 8), 8.79. Computed.
+pub const MAX_FRAME_RATE: f64 = SYMBOL_RATE / 8192.0;
+
+/// [LRPT-PKT-03] Packet version and type: 0 and 0 (CCSDS space packets, telemetry). Measured.
+pub const PACKET_VERSION: u8 = 0;
+
+/// [LRPT-PKT-03] Packet type: 0. Measured.
+pub const PACKET_TYPE: u8 = 0;
+
+/// [LRPT-PKT-03] APID of idle packets: 2047, the CCSDS one. Implementation only (none seen).
+pub const IDLE_APID: u16 = 0x7FF;
+
+/// [LRPT-PKT-03] Largest packet accepted, header included: a segment of 14 blocks of 64
+/// coefficients, each at most 16 + 11 bits (LRPT-IMG-08), is under 3 040 octets with its headers;
+/// 4 096 leaves room for telemetry. Computed.
+pub const MAX_PACKET_OCTETS: usize = 4096;
+
+/// [LRPT-PKT-02] Modulus of the sequence counter: 16 384. One counter is shared by every APID
+/// (LRPT-PKT-03). Measured.
+pub const SEQUENCE_CYCLE: u32 = 16_384;
+
+/// [LRPT-PKT-01] APID of MSU-MR channel 1; channels 1 to 6 are APIDs 64 to 69. Measured for 64,
+/// 65 and 68 (channels 1, 2 and 5 on the reference recording).
+pub const FIRST_IMAGE_APID: u16 = 64;
+
+/// [LRPT-PKT-01] Number of MSU-MR channels: 6.
+pub const IMAGE_CHANNELS: usize = 6;
+
+/// [LRPT-IMG-01] Segments per image line block: 14.
+pub const SEGMENTS_PER_LINE: usize = 14;
+
+/// [LRPT-IMG-01] Blocks (MCUs) of 8 × 8 pixels per segment: 14.
+pub const BLOCKS_PER_SEGMENT: usize = 14;
+
+/// [LRPT-IMG-01] Pixels of a block side: 8, also the image lines of one line block.
+pub const BLOCK_SIDE: usize = 8;
+
+/// [LRPT-IMG-01] Pixels of a segment row: 112.
+pub const SEGMENT_WIDTH: usize = BLOCKS_PER_SEGMENT * BLOCK_SIDE;
+
+/// [LRPT-IMG-01] `image_width`: 1568 pixels.
+pub const IMAGE_WIDTH: usize = SEGMENTS_PER_LINE * SEGMENT_WIDTH;
+
+/// [LRPT-IMG-02] Octets of the segment header before the compressed data: 14.
+pub const SEGMENT_HEADER_OCTETS: usize = 14;
+
+/// [LRPT-IMG-03] `QFM` value of an image segment: 0xFFF0. Measured.
+pub const SEGMENT_QFM: u16 = 0xFFF0;
+
+/// [LRPT-IMG-06] Milliseconds in a day, the cycle of the segment time.
+pub const DAY_MS: i64 = 86_400_000;
+
+/// [LRPT-IMG-06] Nominal time between two line blocks: 1 231 ms (steps of 1 232 and 1 228 ms
+/// measured on the reference recording, mean 1 231.1 ms). Measured on Meteor-M N2 only.
+pub const LINE_BLOCK_PERIOD_MS: i64 = 1231;
+
+/// [LRPT-IMG-08] ITU-T T.81 Annex K table K.1 (luminance quantization), zig-zag order.
+pub const BASE_QUANTIZATION: [u16; 64] = [
+    16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40, 26, 24, 22, 22, 24, 49, 35, 37,
+    29, 40, 58, 51, 61, 60, 57, 51, 56, 55, 64, 72, 92, 78, 64, 68, 87, 69, 55, 56, 80, 109, 81,
+    87, 95, 98, 103, 104, 103, 62, 77, 113, 121, 112, 100, 120, 92, 101, 103, 99,
+];
+
+/// [LRPT-IMG-08] Table K.3 (luminance DC differences): codes per length 1 to 16.
+pub const DC_CODE_COUNTS: [u8; 16] = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+
+/// [LRPT-IMG-08] Table K.3: the symbols (sizes 0 to 11) in code order.
+pub const DC_SYMBOLS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+
+/// [LRPT-IMG-08] Table K.5 (luminance AC coefficients): codes per length 1 to 16.
+pub const AC_CODE_COUNTS: [u8; 16] = [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 125];
+
+/// [LRPT-IMG-08] Table K.5: the 162 (run, size) symbols in code order.
+pub const AC_SYMBOLS: [u8; 162] = [
+    0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07,
+    0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08, 0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0,
+    0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
+    0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
+    0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
+    0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
+    0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7,
+    0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5,
+    0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+    0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8,
+    0xf9, 0xfa,
+];
+
+/// [LRPT-IMG-04] Zig-zag order: the raster index (row × 8 + column) of each coefficient in
+/// transmission order (ITU-T T.81 figure A.6).
+pub const ZIGZAG: [u8; 64] = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+];
+
+/// [LRPT-IMG-07] The quantization table of a segment, zig-zag order: table K.1 scaled by the
+/// quality factor `q` as libjpeg does (`5000 / q` below 50, `200 − 2q` from 50; each entry
+/// `(entry × scale + 50) / 100` within 1…255). `None` for `q` outside 1…100.
+#[must_use]
+pub fn quantization_table(quality: u8) -> Option<[u16; 64]> {
+    if !(1..=100).contains(&quality) {
+        return None;
+    }
+    let q = u32::from(quality);
+    let scale = if q < 50 { 5000 / q } else { 200 - 2 * q };
+    let mut table = [0u16; 64];
+    for (out, &base) in table.iter_mut().zip(BASE_QUANTIZATION.iter()) {
+        let value = (u32::from(base) * scale + 50) / 100;
+        *out = u16::try_from(value.clamp(1, 255)).unwrap_or(255);
+    }
+    Some(table)
+}

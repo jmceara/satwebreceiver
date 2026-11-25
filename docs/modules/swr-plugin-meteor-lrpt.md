@@ -7,10 +7,12 @@ Epic 182; protocol: [meteor-lrpt.md](../protocols/meteor-lrpt.md).
 
 Reception of the LRPT downlink of the Meteor-M satellites. Delivered by task 289: the protocol parameter
 set of the link, the demodulator (IQ to soft symbols) and the link decoder (soft symbols to corrected
-frames with quality metrics), as library components with tests. Not yet delivered: packets and images
-(task 290); the stage adapters for the pipeline engine, the plugin metadata, satellite profiles,
-pass-based reception and registration in the application (task 291). Until then the plugin does not run in
-the application and is not listed by the Plugin Manager.
+frames with quality metrics). Delivered by task 290: the packet decoder (corrected frames to source
+packets), the MSU-MR segment decompression and the channel images of a pass with marked gaps. All are
+library components with tests. Not yet delivered (task 291): the stage adapters for the pipeline engine,
+the plugin metadata, satellite profiles, pass-based reception, storing and indexing the images (with which
+the RGB composition of the Image Manager applies) and registration in the application. Until then the plugin
+does not run in the application and is not listed by the Plugin Manager.
 
 ## Layer and allowed dependencies
 
@@ -29,6 +31,10 @@ row of [meteor-lrpt.md](../protocols/meteor-lrpt.md) (`tests/protocol_rows.rs` f
 | `code()`: K = 7, polynomials `1111001` and `1011011` (newest bit most significant), second output inverted | LRPT-FEC-01, LRPT-FEC-03 |
 | `sync_pattern(mode)`: the coded marker, 52 symbols at offset 12 | LRPT-SYNC-01, LRPT-SYNC-02 |
 | `correction_config(mode)`: 1020-octet block, CCSDS randomizer, RS(255,223) × 4 in the conventional basis | LRPT-FRM-01, LRPT-RAND-01, LRPT-RS-01/02/03 |
+| `TRANSFER_FRAME_OCTETS`, `FRAME_VERSION`, `INSERT_ZONE_OCTETS`, `MPDU_OCTETS`, `NO_HEADER_POINTER`, `MAX_FRAME_RATE` | LRPT-VCDU-01/02/03 |
+| `PACKET_VERSION`, `PACKET_TYPE`, `IDLE_APID`, `MAX_PACKET_OCTETS`, `SEQUENCE_CYCLE`, `FIRST_IMAGE_APID`, `IMAGE_CHANNELS` | LRPT-PKT-01/02/03 |
+| `SEGMENTS_PER_LINE`, `BLOCKS_PER_SEGMENT`, `BLOCK_SIDE`, `SEGMENT_WIDTH`, `IMAGE_WIDTH`, `SEGMENT_HEADER_OCTETS`, `SEGMENT_QFM`, `DAY_MS`, `LINE_BLOCK_PERIOD_MS` | LRPT-IMG-01/02/03/06 |
+| `BASE_QUANTIZATION`, `DC_CODE_COUNTS`, `DC_SYMBOLS`, `AC_CODE_COUNTS`, `AC_SYMBOLS`, `ZIGZAG`, `quantization_table(q)` | LRPT-IMG-04/07/08 |
 
 A satellite profile (task 291) selects a mode; the values of a mode are not repeated in profiles.
 
@@ -88,6 +94,74 @@ tolerate 4, slip window 2), the same 52-symbol coded marker.
 Input is untrusted: arbitrary values and splits are fuzzed (property test, 24 cases) and give the frames of
 the unsplit input. Storage is allocated at construction.
 
+## Packets
+
+`packets::PacketDecoder::new(&PacketConfig)`, `push_frame(data, valid, &mut |packet| …)`, `metrics()`,
+`reset()`. The demultiplexer and the packet extractor of [swr-decoder](swr-decoder.md#packets) configured
+with the LRPT rows; `swr-decoder` needed no change.
+
+- An invalid frame (`CorrectedFrame::result.valid` false) is counted (`uncorrectable`) and its octets are
+  never read. A valid frame goes through the demultiplexer (892 octets, version field 1, rate bound
+  8.79 frames/s); its gap is handed to the extractor, which drops the partial packet.
+- The **2-octet insert zone** after the primary header is skipped; the remaining 884 octets are the
+  `M_PDU` (LRPT-VCDU-02). No CRC; idle APID 2047; packets up to 4 096 octets.
+- `LrptPacket { virtual_channel, apid, sequence_count, data, missing_before }`: `data` is the user data
+  after the 6-octet primary header (no copy).
+- **Losses** are counted on the sequence counter shared by every APID (LRPT-PKT-03): a step of `d` > 1 is
+  `d − 1` packets lost, whatever their APIDs. The extractor's per-stream loss figures assume one counter per
+  APID and are not reported. `PacketMetrics`: frames, uncorrectable, rejected, lost (frame counter),
+  packets, `packets_lost` with `lost_estimate` (frames lost in a number that can hold a full counter
+  cycle), idle, invalid headers, boundary errors. All measured.
+
+## MSU-MR decompression
+
+`msumr::SegmentHeader::parse(data)` reads the 14-octet header (LRPT-IMG-02): `is_image()` (LRPT-IMG-03),
+`segment_index()` (first block number / 14, refused when not a multiple of 14 below 196), `time_ms()` (day
+field × 86 400 000 + ms of day). `msumr::SegmentDecoder::new()` builds the Huffman tables once;
+`decode(quality, data, &mut [u8; 896])` decodes the 14 blocks of a segment into 8 rows of 112 pixels
+(LRPT-IMG-04, LRPT-IMG-07, LRPT-IMG-08) and allocates nothing.
+
+- Huffman decoding by code length (T.81 F.2.2.3); DC differences chained over the segment from 0; end of
+  block and runs of 16 zeros; dequantization in zig-zag order.
+- Inverse DCT in `f64`, separable, with `cos(kπ/16)` written out as constants and a fixed order of
+  operations, so a segment decodes to the same octets on every platform; +128, rounded, within 0…255.
+- Errors (`SegmentError`): `Quality` (outside 1…100), `Truncated` (data ends inside a block), `InvalidCode`,
+  `Overflow` (a coefficient or run beyond the 64th). A segment that fails is missing as a whole: nothing of
+  it is placed.
+
+**Checked against libjpeg.** `tests/data/meteor-lrpt/tools/make-msumr-vectors.py` encodes ten synthetic
+112 × 8 strips (flat, gradients, checkerboards, edges at 0 and 255, noise, cloud-like texture) with libjpeg
+at quality factors 25 to 100, checks that the tables libjpeg wrote are those of `protocol.rs`, and records
+libjpeg's own decoding (`tests/common/msumr_vectors.rs`). This decoder gives the same pixels within one
+level: 111 of 8 960 pixels differ by 1 (libjpeg uses an integer transform), none by more.
+
+## Channel images
+
+`image::ChannelImages::new(&ImageConfig)`, `push(apid, data) -> SegmentOutcome`, `channels()`,
+`channel(n)`, `line_blocks()`, `first_time_ms()`, `latest_time_ms()`, `counters()`, `reset()`.
+
+- One `ChannelImage` per MSU-MR channel seen (APIDs 64–69, channels 1–6): 1568 pixels wide, 8-bit
+  grayscale, 8 lines per line block, growing during the pass. `coverage()` holds one bit per segment of
+  each line block (`FULL_BLOCK` when complete); `received(block, segment)`, `segments_received()`,
+  `segments_missing()`.
+- **Line blocks** come from the segment time (LRPT-IMG-06), not from the sequence counter: the first
+  segment placed is block 0; a later one is the block of the latest new time plus the elapsed time in
+  1 231-ms periods, rounded (a jitter of up to ±615 ms stays in its block); the difference is taken within
+  ±12 h so a day field that stays 0 crosses midnight. All channels share the blocks: every image of a pass
+  has the same size and the same lines, which is what the RGB composition of the Image Manager needs
+  ([swr-image](swr-image.md#rgb-composition)); a channel that appears late is created at the common size.
+- **Gaps are marked, never filled**: a segment not received or not decodable leaves 0 pixels and a clear
+  bit; a block whose time never arrives is a full gap. Nothing is interpolated.
+- `SegmentOutcome`: `Placed { channel, block, segment }` (what the stage of task 291 publishes as progress),
+  `NotImage` (telemetry APID 70 and others), `Invalid(Header | Tables | Position | Data(SegmentError))`,
+  `OutOfRange` (before block 0, or beyond `max_line_blocks`), `Duplicate` (the first copy is kept).
+  `ImageCounters` count each.
+- `ImageConfig`: `max_line_blocks` (1…8 192, default 1 024: about 21 minutes, longer than any pass; it bounds
+  the memory, 12.5 KB per block and channel) and `line_block_period_ms` (100…10 000, default 1 231).
+
+Input is untrusted: arbitrary packets, segments and frames are fuzzed (property tests) and never panic nor
+grow the images beyond their bound.
+
 ## Reference recording
 
 Set `meteor-m2-lrpt-iq-72k-third-party` ([catalogue](../../tests/data/meteor-lrpt/README.md)), Meteor-M N2
@@ -115,16 +189,36 @@ counter continuity. No independent decoder was run on this recording (none is in
 development machine); the Reed-Solomon check of every frame and the contiguous frame counter are the
 evidence.
 
+**Channel images** (task 290, test `ext_meteor_m2_reference_recording_decodes_to_channel_images`, measured
+2026-11-25, same machine and profile; `SWR_LRPT_IMAGE_DIR=<folder>` writes the images as PGM files):
+
+| Figure | Value |
+|---|---|
+| Packets | 3 604: APID 64 1 168, 65 1 176, 68 1 176, 70 (telemetry) 84; 8 lost (shared counter), all of APID 64, with the 2 uncorrectable frames; no invalid header, no boundary error |
+| Segments | 3 520 placed, 0 invalid, 0 undecodable, 0 duplicate, 0 out of range; quality factors 71 to 100 |
+| Images | channels 1, 2 and 5, each 1568 × 680 (85 line blocks) |
+| Gaps | channel 1: 22 segments (the first block, sent before the first frame, and the 8 lost packets); channel 2: 14 (12 before the first frame, 2 after the last); channel 5: 14 (the last block, after the last frame) |
+| Line blocks | 85 distinct segment times, steps of 1 232 and 1 228 ms only, so each time is its own block |
+
+The images were inspected: coast of the Netherlands and Germany under cloud bands, channel 5 (infrared)
+with inverted contrast, the gap of channel 1 a single marked strip. A separate prototype of the decoder
+(written for this task in Python with `numpy`, outside the repository, with its own transform) gives the
+same images within 2 levels on fewer than 0.5 % of the pixels (it rounds the scaled table and the samples
+half to even). It is not an independent decoder; the libjpeg vectors are the independent check of the
+decompression. The test pins a fingerprint of each image so that any change of the decoded pixels is seen.
+
 ## Tests
 
 | File | What |
 |---|---|
 | `tests/link.rs` | Synthetic streams of both modes (test transmitter in `tests/common`): four phases, a dropped and a damaged frame (lost and uncorrectable counts), the whole chain from IQ (2.5 samples per symbol, offset 1.5 kHz falling 300 Hz/s, timing offset 0.3, Es/N0 8 dB per component) for QPSK and OQPSK, block-split independence, refusals, fuzzing |
+| `tests/msumr.rs` | Decompression against the libjpeg vectors (within one level), the quality scaling, the segment header, malformed segments (quality, truncation, invalid code, overflow), fuzzing of the compressed-data parser (arbitrary data and damaged segments) |
+| `tests/images.rs` | Synthetic passes built from the vectors (`tests/common/pass.rs`: packets with the shared counter, telemetry and idle packets, `M_PDU`s and frames with the insert zone): a complete pass with both counters wrapping, lost and uncorrectable frames and a block never sent (exactly the segments of the damaged frames are missing, the rest equal libjpeg's pixels), a pass joined in the middle, growth during the pass, the line-block clock (midnight, range, jitter, a late channel, duplicates, malformed segments), configuration refusals, fuzzing of the frame and segment paths |
 | `tests/protocol_rows.rs` | Every protocol item cites an existing row |
-| `tests/reference_recording.rs` | The reference recording (external, ignored by default) |
+| `tests/reference_recording.rs` | The reference recording to corrected frames and to channel images (external, ignored by default) |
 
-The OQPSK mode of Meteor-M N2-3 and N2-4 is verified on synthetic signals only: no recording of it exists
-yet (needs the station's own 137 MHz antenna).
+The OQPSK mode of Meteor-M N2-3 and N2-4 is verified on synthetic signals only, and the packet and image
+rows on Meteor-M N2 only: no recording of N2-3 or N2-4 exists yet (needs the station's own 137 MHz antenna).
 
 ## Errors
 

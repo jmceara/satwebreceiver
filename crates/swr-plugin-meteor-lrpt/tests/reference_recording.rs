@@ -2,7 +2,8 @@
 
 //! The reference recording of task 288 (set `meteor-m2-lrpt-iq-72k-third-party`, Meteor-M N2
 //! mode, QPSK 72k, third-party, external and not redistributable) through the demodulator and the
-//! link decoder. Ignored by default: the file is external. Run with
+//! link decoder (task 289), then the packet decoder and the channel images (task 290). Ignored by
+//! default: the file is external. Run with
 //! `cargo test --release -p swr-plugin-meteor-lrpt --test reference_recording -- --ignored --nocapture`
 //! after placing the file as `tests/data/meteor-lrpt/README.md` says (or under
 //! `$SWR_REFERENCE_DATA/<set>/external/`). An absent file fails with "Not executed".
@@ -21,7 +22,9 @@ use std::path::PathBuf;
 use swr_core::{Cf32, Cs16};
 use swr_decoder::frame::FrameHeader;
 use swr_plugin_meteor_lrpt::demod::{DemodConfig, Demodulator};
-use swr_plugin_meteor_lrpt::link::{LinkConfig, LinkDecoder};
+use swr_plugin_meteor_lrpt::image::{ChannelImages, FULL_BLOCK, ImageConfig};
+use swr_plugin_meteor_lrpt::link::{CorrectedFrame, LinkConfig, LinkDecoder};
+use swr_plugin_meteor_lrpt::packets::{PacketConfig, PacketDecoder};
 use swr_plugin_meteor_lrpt::protocol::LrptMode;
 
 const SET: &str = "meteor-m2-lrpt-iq-72k-third-party";
@@ -145,4 +148,121 @@ fn ext_meteor_m2_reference_recording_decodes_to_corrected_frames() {
     // The counters of the valid frames and the frames counted lost cover the span exactly.
     let (first, last) = tally.counters.unwrap();
     assert_eq!(u64::from(last - first) + 1, tally.valid + m.frames_lost);
+}
+
+/// The recording through the demodulator and the link decoder, each corrected frame to `on_frame`.
+fn decode_recording(on_frame: &mut dyn FnMut(&CorrectedFrame<'_>)) {
+    let file = path();
+    assert!(
+        file.is_file(),
+        "Not executed: {} is absent; obtain it as tests/data/meteor-lrpt/README.md says",
+        file.display()
+    );
+    let (rate, samples) = read_wav(&std::fs::read(&file).unwrap());
+    let mode = LrptMode::QPSK_72K;
+    let mut demod = Demodulator::new(&mode, &DemodConfig::new(f64::from(rate))).unwrap();
+    let mut link = LinkDecoder::new(&mode, &LinkConfig::default()).unwrap();
+    let mut soft = vec![0i8; demod.max_outputs(65_536)];
+    for chunk in samples.chunks(65_536) {
+        let n = demod.process(chunk, &mut soft).unwrap();
+        link.push(&soft[..n], &mut |f| on_frame(f));
+    }
+}
+
+/// FNV-1a, 64 bits: a fingerprint of the pixels to notice any change of the decoded images.
+fn fingerprint(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Measured on 2026-11-25 (task 290, `docs/modules/swr-plugin-meteor-lrpt.md#reference-recording`):
+/// channels 1, 2 and 5 (APIDs 64, 65, 68), 85 line blocks (680 × 1568 pixels), every segment
+/// received decoded. Gaps: the segments sent before the first frame (channel 1 and 12 of channel
+/// 2 in the first block) and after the last (2 of channel 2, 14 of channel 5), and the 8 packets
+/// of channel 1 lost with the 2 uncorrectable frames at the 90° slip. The images were inspected and match an
+/// independent prototype of the decoder (see the module document).
+const LINE_BLOCKS: usize = 85;
+const SEGMENTS: [(u8, u64, u64); 3] = [(1, 1168, 22), (2, 1176, 14), (5, 1176, 14)];
+/// Fingerprints of the three images as decoded on 2026-11-25 (the transform uses written-out
+/// constants and a fixed order of operations, so they do not depend on the platform).
+const FINGERPRINTS: [u64; 3] = [
+    0x4e86_99eb_f706_db09,
+    0xb78a_3ad1_8def_75e3,
+    0x0f63_5acb_258d_fcc0,
+];
+
+#[test]
+#[ignore = "external reference recording (task 288); run with --ignored"]
+fn ext_meteor_m2_reference_recording_decodes_to_channel_images() {
+    let mut packets = PacketDecoder::new(&PacketConfig::default()).unwrap();
+    let mut images = ChannelImages::new(&ImageConfig::default()).unwrap();
+    let mut apids = BTreeMap::<u16, u64>::new();
+    decode_recording(&mut |f| {
+        packets.push_frame(f.data, f.result.valid, &mut |p| {
+            *apids.entry(p.apid).or_default() += 1;
+            images.push(p.apid, p.data);
+        });
+    });
+    let metrics = packets.metrics();
+    let counters = images.counters();
+    println!("{metrics:#?}");
+    println!("{counters:#?}");
+    println!("packets per APID: {apids:?}");
+    let out = std::env::var_os("SWR_LRPT_IMAGE_DIR").map(PathBuf::from);
+    for image in images.channels() {
+        let incomplete = image
+            .coverage()
+            .iter()
+            .filter(|&&c| c != FULL_BLOCK)
+            .count();
+        println!(
+            "channel {} ({} x {}): {} segments received, {} missing, {} incomplete line blocks, fingerprint {:016x}",
+            image.channel(),
+            image.width(),
+            image.height(),
+            image.segments_received(),
+            image.segments_missing(),
+            incomplete,
+            fingerprint(image.pixels())
+        );
+        if let Some(dir) = &out {
+            // A binary PGM (P5) to look at the image.
+            let mut pgm = format!(
+                "P5
+{} {}
+255
+",
+                image.width(),
+                image.height()
+            )
+            .into_bytes();
+            pgm.extend_from_slice(image.pixels());
+            std::fs::write(
+                dir.join(format!("meteor-m2-channel-{}.pgm", image.channel())),
+                pgm,
+            )
+            .unwrap();
+        }
+    }
+
+    assert_eq!(metrics.frames_uncorrectable, 2);
+    // The 2 uncorrectable frames are the only gaps of the frame counter.
+    assert_eq!(metrics.frames_lost, 2);
+    assert_eq!(metrics.packets_lost, 8);
+    assert_eq!((metrics.invalid_headers, metrics.boundary_errors), (0, 0));
+    assert_eq!(
+        (counters.invalid, counters.out_of_range, counters.duplicates),
+        (0, 0, 0)
+    );
+    assert_eq!(images.line_blocks(), LINE_BLOCKS);
+    let found: Vec<(u8, u64, u64)> = images
+        .channels()
+        .map(|i| (i.channel(), i.segments_received(), i.segments_missing()))
+        .collect();
+    assert_eq!(found, SEGMENTS);
+    let prints: Vec<u64> = images.channels().map(|i| fingerprint(i.pixels())).collect();
+    assert_eq!(prints, FINGERPRINTS);
+    // The telemetry packet of each line block is the only other APID.
+    assert_eq!(apids.keys().copied().collect::<Vec<_>>(), [64, 65, 68, 70]);
 }

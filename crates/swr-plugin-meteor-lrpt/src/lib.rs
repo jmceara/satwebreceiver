@@ -3,11 +3,16 @@
 //! Meteor-M LRPT plugin (layer 3, `docs/modules/swr-plugin-meteor-lrpt.md`, epic 182). Delivered
 //! by task 289: the typed protocol parameter set of the link ([`protocol`], rows of
 //! `docs/protocols/meteor-lrpt.md`), the demodulator, IQ to soft symbols ([`demod`]), and the link
-//! decoder, soft symbols to corrected frames with quality metrics ([`link`]). Packets and images
-//! are task 290; the plugin metadata, pipelines and registration are task 291.
+//! decoder, soft symbols to corrected frames with quality metrics ([`link`]). Delivered by task
+//! 290: corrected frames to source packets ([`packets`]), the MSU-MR segment decompression
+//! ([`msumr`]) and the channel images of a pass with their gaps ([`image`]). The plugin metadata,
+//! pipelines and registration are task 291.
 
 pub mod demod;
+pub mod image;
 pub mod link;
+pub mod msumr;
+pub mod packets;
 pub mod protocol;
 
 /// Plugin identifier, also the prefix of its stage kinds (`meteor-lrpt.<stage>`).

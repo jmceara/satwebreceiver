@@ -61,7 +61,28 @@
       "max": 4,
       "reference_value": 2,
       "note": "same run (task 289)"
+    },
+    {
+      "metric": "image_segments",
+      "kind": "bounds",
+      "min": 3520,
+      "max": 3520,
+      "note": "MSU-MR segments decoded and placed, swr-plugin-meteor-lrpt packet decoder and channel images with default parameters, 2026-11-25 (task 290): APID 64 1168, 65 1176, 68 1176; none invalid or undecodable"
+    },
+    {
+      "metric": "image_line_blocks",
+      "kind": "bounds",
+      "min": 85,
+      "max": 85,
+      "note": "line blocks of 8 lines (images of 1568 x 680 pixels for channels 1, 2 and 5), same run (task 290)"
+    },
+    {
+      "metric": "image_segments_missing",
+      "kind": "bounds",
+      "min": 50,
+      "max": 50,
+      "note": "channel 1: 22, channel 2: 14, channel 5: 14 (before the first frame, after the last, and 8 packets lost with the 2 uncorrectable frames), same run (task 290). The images were inspected; no independent decoder was run"
     }
   ],
-  "notes": "tools/analyse-iq.py (2026-11-22): a single strong 4th-power line (880 to 1921 times the median) shows plain QPSK, not the OQPSK of Meteor-M N2-3 and N2-4 (meteor-lrpt.md LRPT-MOD-01); carrier offset +1720.5 Hz at 13.2 s, +922.5 Hz at 52.7 s, -193.5 Hz at 92.2 s, a Doppler-like drift of about -24 Hz/s. The source project decodes it with QPSK, RRC roll-off 0.35, K = 7 Viterbi (171, 133), the CCSDS pseudo-random sequence and RS(255,223) depth 4 (src/getConfig.m), and shows images of APIDs 64, 65 and 68 (data/plots, not downloaded). Task 289 (2026-11-25) decoded it: frames_valid and frames_uncorrectable above, checked by crates/swr-plugin-meteor-lrpt/tests/reference_recording.rs; the coding chain of the Meteor-M N2 mode is QPSK 72k, K = 7 with the second output inverted, no NRZ-M, the CCSDS randomizer and RS(255,223) x 4 in the conventional basis. Frames of an independent decoder are not stored. Images: task 290."
+  "notes": "tools/analyse-iq.py (2026-11-22): a single strong 4th-power line (880 to 1921 times the median) shows plain QPSK, not the OQPSK of Meteor-M N2-3 and N2-4 (meteor-lrpt.md LRPT-MOD-01); carrier offset +1720.5 Hz at 13.2 s, +922.5 Hz at 52.7 s, -193.5 Hz at 92.2 s, a Doppler-like drift of about -24 Hz/s. The source project decodes it with QPSK, RRC roll-off 0.35, K = 7 Viterbi (171, 133), the CCSDS pseudo-random sequence and RS(255,223) depth 4 (src/getConfig.m), and shows images of APIDs 64, 65 and 68 (data/plots, not downloaded). Task 289 (2026-11-25) decoded it: frames_valid and frames_uncorrectable above, checked by crates/swr-plugin-meteor-lrpt/tests/reference_recording.rs; the coding chain of the Meteor-M N2 mode is QPSK 72k, K = 7 with the second output inverted, no NRZ-M, the CCSDS randomizer and RS(255,223) x 4 in the conventional basis. Frames of an independent decoder are not stored. Task 290 (2026-11-25) decoded its packets and images: the image_ metrics above, checked by the same test file; the APIDs (64, 65, 68) are those the source project shows."
 }

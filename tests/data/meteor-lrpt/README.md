@@ -9,11 +9,13 @@ protocol: [meteor-lrpt.md](../../../docs/protocols/meteor-lrpt.md)). Task 288.
 
 | Set | Content | Category | Origin | Redistribution | Tasks |
 |---|---|---|---|---|---|
-| [meteor-m2-lrpt-iq-72k-third-party](meteor-m2-lrpt-iq-72k-third-party/manifest.json) | 105 s of IQ (WAV, 16-bit I/Q, 187 500 S/s), QPSK 72 000 sym/s: the Meteor-M N2 mode, **not** the OQPSK of N2-3 and N2-4. Expected: sample count, symbol rate, frames valid and uncorrectable (task 289, this project's decoder; no independent decoder run); images: task 290 | nominal | third-party: `lar-tech/satellite-decoder` (TU Berlin), commit `1dfb732`, README "MIT" without a licence file, recorder unknown; used by decision of the project owner on 2026-11-22 | not-redistributable (external only) | 288, 289, 290 |
+| [meteor-m2-lrpt-iq-72k-third-party](meteor-m2-lrpt-iq-72k-third-party/manifest.json) | 105 s of IQ (WAV, 16-bit I/Q, 187 500 S/s), QPSK 72 000 sym/s: the Meteor-M N2 mode, **not** the OQPSK of N2-3 and N2-4. Expected: sample count, symbol rate, frames valid and uncorrectable (task 289), image segments, line blocks and gaps (task 290); this project's decoder, no independent decoder run | nominal | third-party: `lar-tech/satellite-decoder` (TU Berlin), commit `1dfb732`, README "MIT" without a licence file, recorder unknown; used by decision of the project owner on 2026-11-22 | not-redistributable (external only) | 288, 289, 290 |
 
 Obtaining the external file: download it from the `location` of the manifest into
 `meteor-m2-lrpt-iq-72k-third-party/external/` (or `$SWR_REFERENCE_DATA/<set>/external/`). The test
-checks its size and SHA-256. `tools/analyse-iq.py` measures its modulation (needs numpy).
+checks its size and SHA-256. `tools/analyse-iq.py` measures its modulation (needs numpy). `tools/make-msumr-vectors.py` writes
+the MSU-MR decompression vectors of task 290 (`crates/swr-plugin-meteor-lrpt/tests/common/msumr_vectors.rs`)
+from libjpeg through Pillow: synthetic strips, no data of any set.
 
 **Coverage gap:** no set yet of the mode the satellites use today (OQPSK 72k, N2-3 and N2-4). The set
 above covers the stages after demodulation (synchronization, Viterbi, Reed-Solomon, packets, image
