@@ -327,6 +327,29 @@ impl Navigation {
         (self.semi_major, self.semi_minor, self.orbit - self.semi_major)
     }
 
+    /// The navigation of the same scan on an image of `columns` x `lines` pixels made from this one
+    /// by the alignment of a composition (task 292, `swr_image_proc::compose::align`): the centre of
+    /// pixel `i` of the new image is at `(i + 1/2) * s / g - 1/2` of this one (`s` this size, `g`
+    /// the new one, on each axis), so the angle stays linear in the pixel with another origin and
+    /// step. The same size is this navigation; a zero size is refused by returning it unchanged.
+    #[must_use]
+    pub fn scaled_to(&self, columns: u32, lines: u32) -> Self {
+        if (columns, lines) == self.size() || columns == 0 || lines == 0 {
+            return self.clone();
+        }
+        let rx = f64::from(self.columns) / f64::from(columns);
+        let ry = f64::from(self.lines) / f64::from(lines);
+        Self {
+            columns,
+            lines,
+            x0: self.dx.mul_add(rx / 2.0 - 0.5, self.x0),
+            dx: self.dx * rx,
+            y0: self.dy.mul_add(ry / 2.0 - 0.5, self.y0),
+            dy: self.dy * ry,
+            ..self.clone()
+        }
+    }
+
     /// Whether `(column, line)` is inside the image (a pixel centre is a whole number; a pixel
     /// covers half a pixel on each side of it).
     #[must_use]
@@ -802,5 +825,28 @@ mod tests {
             longitude: best_at.longitude + 180.0,
         };
         assert!(sun_elevation(opposite, time) < -89.0);
+    }
+
+    /// A navigation scaled to another size (task 292) puts the centre of a new pixel where the
+    /// alignment of a composition samples the old image: pixel `X` of a grid twice as large is at
+    /// `(X + 1/2) / 2 - 1/2` of the original; the same size is the same navigation.
+    #[test]
+    fn a_scaled_navigation_follows_the_alignment_of_a_composition() {
+        let n = goes19_full_disk();
+        assert_eq!(n.scaled_to(5424, 5424), n);
+        let doubled = n.scaled_to(10_848, 10_848);
+        assert_eq!(doubled.size(), (10_848, 10_848));
+        for (column, line) in [(4000.0, 3000.0), (5424.0, 5424.0), (7001.0, 2222.0)] {
+            let a = doubled.to_geographic(column, line).unwrap();
+            let b = n
+                .to_geographic(column.mul_add(0.5, -0.25), line.mul_add(0.5, -0.25))
+                .unwrap();
+            assert!(close(a.latitude, b.latitude, 1e-9) && close(a.longitude, b.longitude, 1e-9));
+        }
+        // Halved: pixel X of the smaller grid is the middle of the pixels 2X and 2X + 1.
+        let halved = n.scaled_to(2712, 2712);
+        let a = halved.to_geographic(1500.0, 1200.0).unwrap();
+        let b = n.to_geographic(3000.5, 2400.5).unwrap();
+        assert!(close(a.latitude, b.latitude, 1e-9) && close(a.longitude, b.longitude, 1e-9));
     }
 }

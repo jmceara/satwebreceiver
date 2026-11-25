@@ -640,7 +640,12 @@
         "west": "W"
       },
       "offDisk": "Off the disk: this pixel shows space, not the Earth.",
-      "locationSource": "Latitude and longitude are those of the centre of the pixel in the native geostationary projection of the image, from its navigation headers."
+      "locationSource": "Latitude and longitude are those of the centre of the pixel in the native geostationary projection of the image, from its navigation headers.",
+      "sourcePixel": "Source pixel",
+      "sourcePixelValue": "{source}, column {x}, line {y}",
+      "inheritedSource": "The value is the count of the pixel of {source} at the same place (the source pixel that holds the centre of the pointed pixel), as transmitted, and its value from the image data function of that channel. The version itself is not a measurement. Pointer only.",
+      "noInheritedValue": "No physical value: {reason}",
+      "inheritedLocationSource": "Latitude and longitude are those of the centre of the pixel in the navigation of {source}, one of the received images this version was made from."
     },
     "map": {
       "title": "Map layers",
@@ -665,13 +670,13 @@
       "note": "A visual aid: the lines come from simplified public map data and are approximate, not a measurement. They are not part of the image and are not in downloads or exports. To keep them in a picture, add the overlay step in Image Enhancement.",
       "unavailableTitle": "Map layers are not available for this image",
       "reason": {
-        "derived": "This is an enhanced version, which has no navigation of its own. Open the received original to see the map layers, or add the overlay step when enhancing.",
         "noRecord": "The image has no navigation record, so the map cannot be placed on it.",
         "projection": "The image is not in the normalized geostationary projection, so the map cannot be placed on it.",
         "incomplete": "The navigation record of the image is incomplete or cannot be used, so the map cannot be placed on it.",
         "size": "The size of the image is not known, so the map cannot be placed on it.",
         "other": "The map cannot be placed on this image: {reason}"
-      }
+      },
+      "inherited": "Placed with the navigation of {source}, one of the received images this version was made from."
     },
     "incompleteUnknownText": "This image was not received completely, but the product does not say which parts are missing. It is shown as stored, with nothing marked.",
     "missing": {
@@ -764,6 +769,18 @@
         "noRecord": "No recipe was recorded for this product: it was made before recipes were recorded.",
         "unreadable": "The recipe of this product is not one the editor can read.",
         "failed": "The recipe of this product could not be read. Try again later."
+      }
+    },
+    "inherited": {
+      "channel": "channel {channel}",
+      "unnamed": "a source of this version",
+      "reason": {
+        "noRecipe": "This version was made before recipes were recorded, so the images it was made from are not known.",
+        "moved": "A step of this version moved its pixels (crop, rotation or flip), so the images it was made from no longer line up with it.",
+        "sourcesGone": "The received images this version was made from are no longer stored.",
+        "sizeMismatch": "The size of this version does not match the images it was made from.",
+        "noNavigation": "None of the received images this version was made from has a navigation record, so the map cannot be placed on it.",
+        "noValues": "None of the received images this version was made from has a physical value (a calibrated channel)."
       }
     }
   },

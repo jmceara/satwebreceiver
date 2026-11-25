@@ -5,9 +5,10 @@
 //! The viewer shows the physical value under the cursor. The pictures it draws are renditions
 //! (a preview, JPEG tiles): their pixels are not the transmitted counts. The count of a pixel is
 //! therefore read from the **original**, decoded once and kept in memory for a short while, so
-//! moving the cursor over one image costs one decoding, not one per movement. One original at most
-//! is kept (at most [`crate::thumbnails::MAX_ORIGINAL_BYTES`] octets of file, a decoded sample per
-//! pixel), and it is released after [`KEEP`] without a request.
+//! moving the cursor over one image costs one decoding, not one per movement. At most [`KEPT`]
+//! originals are kept (each at most [`crate::thumbnails::MAX_ORIGINAL_BYTES`] octets of file, a
+//! decoded sample per pixel): a derived version and the source its values come from (task 292); one
+//! is released after [`KEEP`] without a request.
 //!
 //! A colour version (task 251) has no count: a colour is not a measurement, and no calibration is
 //! invented for it. Its pixel is the RGB or RGBA of the file ([`Pixel::colour`]).
@@ -32,10 +33,13 @@ use crate::thumbnails::MAX_ORIGINAL_BYTES;
 /// How long the decoded original stays in memory after the last request for one of its pixels.
 pub const KEEP: Duration = Duration::from_secs(120);
 
-/// The decoded original of the last pixel request.
+/// How many decoded originals are kept at most: a derived version and the source of its values.
+pub const KEPT: usize = 2;
+
+/// The decoded originals of the last pixel requests, the most recent last.
 #[derive(Default)]
 pub(crate) struct Originals {
-    kept: Option<Kept>,
+    kept: Vec<Kept>,
 }
 
 struct Kept {
@@ -46,21 +50,21 @@ struct Kept {
 }
 
 impl Originals {
-    /// Releases the decoded original when nobody asked for a pixel of it for [`KEEP`].
+    /// Releases every decoded original nobody asked for a pixel of for [`KEEP`].
     pub(crate) fn release_idle(&mut self, now: Instant) {
-        if self
-            .kept
-            .as_ref()
-            .is_some_and(|k| now.duration_since(k.last) >= KEEP)
-        {
-            self.kept = None;
-        }
+        self.kept.retain(|k| now.duration_since(k.last) < KEEP);
     }
 
     /// Whether an original is in memory.
     #[cfg(test)]
     pub(crate) fn is_kept(&self) -> bool {
-        self.kept.is_some()
+        !self.kept.is_empty()
+    }
+
+    /// How many originals are in memory.
+    #[cfg(test)]
+    pub(crate) fn count(&self) -> usize {
+        self.kept.len()
     }
 }
 
@@ -179,7 +183,7 @@ impl crate::ImageIndex {
         })
     }
 
-    /// The decoded original of `product`: the one in memory, or read and decoded now. The lock is
+    /// The decoded original of `product`: one in memory, or read and decoded now. The lock is
     /// held while decoding, so requests for the same image wait for one decoding instead of making
     /// their own.
     fn original_of(&self, product: &IndexedProduct) -> Result<Arc<Image>, &'static str> {
@@ -188,17 +192,24 @@ impl crate::ImageIndex {
             .originals
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(kept) = originals.kept.as_mut()
-            && kept.id == product.entry.id
-            && kept.checksum == product.checksum
+        if let Some(at) = originals
+            .kept
+            .iter()
+            .position(|k| k.id == product.entry.id && k.checksum == product.checksum)
         {
+            let mut kept = originals.kept.remove(at);
             kept.last = Instant::now();
-            return Ok(Arc::clone(&kept.image));
+            let image = Arc::clone(&kept.image);
+            originals.kept.push(kept);
+            return Ok(image);
         }
-        // The previous original is released before the next one is decoded: one at a time.
-        originals.kept = None;
+        // The least recent original is released before the next one is decoded, so no more than
+        // [`KEPT`] are ever alive.
+        if originals.kept.len() >= KEPT {
+            originals.kept.remove(0);
+        }
         let image = Arc::new(read_original(&self.shared.directories, product)?);
-        originals.kept = Some(Kept {
+        originals.kept.push(Kept {
             id: product.entry.id.clone(),
             checksum: product.checksum.clone(),
             image: Arc::clone(&image),

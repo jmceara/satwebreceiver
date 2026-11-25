@@ -32,6 +32,7 @@ mod compose;
 mod composite;
 mod edit_recipe;
 mod enhance;
+mod inherited;
 mod processing;
 mod metadata_history;
 mod navigation;

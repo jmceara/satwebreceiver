@@ -17,7 +17,7 @@ use swr_image_proc::map::Layer;
 
 use crate::enhance::failure;
 use crate::error::ApiError;
-use crate::products::{find, invalid, parameters, services};
+use crate::products::{SourceBody, find, invalid, parameters, services};
 use crate::response::{ApiFailure, json_response};
 use crate::system::ApiContext;
 
@@ -53,6 +53,9 @@ struct OverlayBody {
     /// Where the map data comes from.
     credit: &'static str,
     layers: Vec<LayerBody>,
+    /// For a derived image (task 292): the source whose navigation it inherits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    navigation_from: Option<SourceBody>,
 }
 
 fn tenths(value: f32) -> f32 {
@@ -60,11 +63,12 @@ fn tenths(value: f32) -> f32 {
 }
 
 /// `GET /api/v1/products/{id}/overlay?layers=borders,states,grid&gridStep=10`: the map layers of an
-/// original image, projected into its pixels. `layers` is a comma-separated list of `borders` (countries,
+/// image, projected into its pixels; a derived image uses the navigation it inherits from its sources
+/// (task 292) and names that source in `navigationFrom`. `layers` is a comma-separated list of `borders` (countries,
 /// coastlines and lakes), `states` (states and provinces that are not borders) and `grid`; the default is
 /// `borders`. `gridStep` is the degrees between two lines of the graticule, 1 to 30 (default 10). An
-/// image with no native navigation, and a derived version, answer `200` with `georeferenced: false` and
-/// the reason (the viewer says so; nothing is drawn). A product that is not an image is `404
+/// image with no native navigation, and a derived version that inherits none, answer `200` with
+/// `georeferenced: false` and the reason (the viewer says so; nothing is drawn). A product that is not an image is `404
 /// image.not_an_image`; an unknown layer or a step out of range is `400`.
 pub(crate) async fn overlay(
     State(context): State<ApiContext>,
@@ -135,6 +139,7 @@ pub(crate) async fn overlay(
             grid_step_degrees: None,
             credit: MAP_CREDIT,
             layers: Vec::new(),
+            navigation_from: None,
         },
         OverlayLookup::Ready(geometry) => OverlayBody {
             id,
@@ -159,6 +164,7 @@ pub(crate) async fn overlay(
                         .collect(),
                 })
                 .collect(),
+            navigation_from: geometry.navigation_from.as_ref().map(SourceBody::of),
         },
     };
     Ok(json_response(StatusCode::OK, &body))

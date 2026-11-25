@@ -640,7 +640,12 @@
         "west": "O"
       },
       "offDisk": "Fora do disco: este pixel mostra o espaço, não a Terra.",
-      "locationSource": "Latitude e longitude são as do centro do pixel na projeção geoestacionária nativa da imagem, a partir dos seus cabeçalhos de navegação."
+      "locationSource": "Latitude e longitude são as do centro do pixel na projeção geoestacionária nativa da imagem, a partir dos seus cabeçalhos de navegação.",
+      "sourcePixel": "Pixel da fonte",
+      "sourcePixelValue": "{source}, coluna {x}, linha {y}",
+      "inheritedSource": "O valor é a contagem do pixel do {source} no mesmo lugar (o pixel da fonte que contém o centro do pixel apontado), como transmitida, e seu valor pela função de dados de imagem desse canal. A versão em si não é uma medição. Somente com ponteiro.",
+      "noInheritedValue": "Sem valor físico: {reason}",
+      "inheritedLocationSource": "Latitude e longitude são as do centro do pixel na navegação do {source}, uma das imagens recebidas de que esta versão foi feita."
     },
     "map": {
       "title": "Camadas de mapa",
@@ -665,13 +670,13 @@
       "note": "Um auxílio visual: as linhas vêm de dados de mapa públicos simplificados e são aproximadas, não uma medição. Elas não fazem parte da imagem e não vão nos downloads nem nas exportações. Para mantê-las numa imagem, adicione o passo de sobreposição em Image Enhancement.",
       "unavailableTitle": "As camadas de mapa não estão disponíveis para esta imagem",
       "reason": {
-        "derived": "Esta é uma versão aprimorada, que não tem navegação própria. Abra a original recebida para ver as camadas de mapa, ou adicione o passo de sobreposição ao aprimorar.",
         "noRecord": "A imagem não tem registro de navegação, então o mapa não pode ser colocado sobre ela.",
         "projection": "A imagem não está na projeção geoestacionária normalizada, então o mapa não pode ser colocado sobre ela.",
         "incomplete": "O registro de navegação da imagem está incompleto ou não pode ser usado, então o mapa não pode ser colocado sobre ela.",
         "size": "O tamanho da imagem não é conhecido, então o mapa não pode ser colocado sobre ela.",
         "other": "O mapa não pode ser colocado sobre esta imagem: {reason}"
-      }
+      },
+      "inherited": "Posicionado com a navegação do {source}, uma das imagens recebidas de que esta versão foi feita."
     },
     "incompleteUnknownText": "Esta imagem não foi recebida por completo, mas o produto não informa quais partes faltam. Ela é mostrada como foi armazenada, sem marcações.",
     "missing": {
@@ -764,6 +769,18 @@
         "noRecord": "Nenhuma receita foi registrada para este produto: ele foi feito antes de as receitas serem registradas.",
         "unreadable": "A receita deste produto não é uma que o editor saiba ler.",
         "failed": "Não foi possível ler a receita deste produto. Tente de novo mais tarde."
+      }
+    },
+    "inherited": {
+      "channel": "canal {channel}",
+      "unnamed": "uma fonte desta versão",
+      "reason": {
+        "noRecipe": "Esta versão foi feita antes de as receitas serem registradas, por isso as imagens de que ela foi feita não são conhecidas.",
+        "moved": "Um passo desta versão moveu seus pixels (recorte, rotação ou espelhamento), por isso as imagens de que ela foi feita não se alinham mais com ela.",
+        "sourcesGone": "As imagens recebidas de que esta versão foi feita não estão mais armazenadas.",
+        "sizeMismatch": "O tamanho desta versão não corresponde ao das imagens de que ela foi feita.",
+        "noNavigation": "Nenhuma das imagens recebidas de que esta versão foi feita tem registro de navegação, por isso o mapa não pode ser posicionado sobre ela.",
+        "noValues": "Nenhuma das imagens recebidas de que esta versão foi feita tem valor físico (um canal calibrado)."
       }
     }
   },

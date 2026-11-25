@@ -76,7 +76,13 @@ export function shownLayers(overlay: MapOverlay | null, selection: MapSelection)
 
 /** The reasons the server gives that the interface has a translation for; any other is shown as the server wrote it. */
 const KNOWN_REASONS: Readonly<Record<string, TranslationKey>> = {
-  'a derived version is not shown with map layers: use the original, or the overlay step': 'viewer.map.reason.derived',
+  // What a derived version cannot inherit from its sources (task 292, `crates/swr-image/src/inherited.rs`).
+  'the version has no recorded recipe': 'viewer.inherited.reason.noRecipe',
+  'a step of the version moved its pixels (crop, rotation or flip)': 'viewer.inherited.reason.moved',
+  'the sources of the version are no longer stored': 'viewer.inherited.reason.sourcesGone',
+  'the size of the version does not match its sources': 'viewer.inherited.reason.sizeMismatch',
+  'no source of the version is georeferenced': 'viewer.inherited.reason.noNavigation',
+  'no source of the version has a physical value': 'viewer.inherited.reason.noValues',
   'the image has no navigation record': 'viewer.map.reason.noRecord',
   'the image has no record': 'viewer.map.reason.noRecord',
   'the projection is not the normalized geostationary projection': 'viewer.map.reason.projection',

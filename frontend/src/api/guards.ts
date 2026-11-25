@@ -47,6 +47,9 @@ import type {
   ProductNavigation,
   ProductPixel,
   PixelLocation,
+  DerivedSource,
+  InheritedSources,
+  SourcePixel,
   ProductStatus,
   SourceHeader,
   Facet,
@@ -1126,6 +1129,36 @@ export function isPixelLocation(value: unknown): value is PixelLocation {
   );
 }
 
+/** Whether a value has the shape of a source of a derived version (task 292). */
+function isDerivedSource(value: unknown): value is DerivedSource {
+  return isObject(value) && isText(value['id']) && isText(value['role']) && isTextOrNull(value['channel']);
+}
+
+/** Whether a value has the shape of the source pixel of a derived version (task 292). */
+function isSourcePixel(value: unknown): value is SourcePixel {
+  return (
+    isObject(value) &&
+    isCount(value['x']) &&
+    isCount(value['y']) &&
+    isCount(value['count']) &&
+    value['count'] <= 255 &&
+    typeof value['received'] === 'boolean' &&
+    isDerivedSource(value)
+  );
+}
+
+/** Whether a value has the shape of what a derived image inherits (task 292). */
+export function isInheritedSources(value: unknown): value is InheritedSources {
+  if (!isObject(value)) return false;
+  const values = value['valuesFrom'];
+  return (
+    (value['navigationFrom'] === undefined || isDerivedSource(value['navigationFrom'])) &&
+    (value['navigationReason'] === undefined || isText(value['navigationReason'])) &&
+    (values === undefined || (isObject(values) && isProductCalibration(values['calibration']) && isDerivedSource(values))) &&
+    (value['valuesReason'] === undefined || isText(value['valuesReason']))
+  );
+}
+
 /** Whether a value is a channel sample of a colour pixel: a whole number from 0 to 255. */
 function isSample(value: unknown): value is number {
   return isCount(value) && value <= 255;
@@ -1142,7 +1175,8 @@ export function isProductPixel(value: unknown): value is ProductPixel {
     !isCount(value['x']) ||
     !isCount(value['y']) ||
     typeof value['received'] !== 'boolean' ||
-    (value['location'] !== undefined && !isPixelLocation(value['location']))
+    (value['location'] !== undefined && !isPixelLocation(value['location'])) ||
+    (value['source'] !== undefined && !isSourcePixel(value['source']))
   ) {
     return false;
   }
@@ -1199,7 +1233,8 @@ export function isProductMetadata(value: unknown): value is ProductMetadata {
         isObject(item) && isText(item['id']) && isText(item['kind']) && isCount(item['sizeBytes']) && isText(item['createdAt']),
     ) &&
     (value['calibration'] === undefined || value['calibration'] === null || isProductCalibration(value['calibration'])) &&
-    (value['navigation'] === undefined || value['navigation'] === null || isProductNavigation(value['navigation']))
+    (value['navigation'] === undefined || value['navigation'] === null || isProductNavigation(value['navigation'])) &&
+    (value['inherited'] === undefined || isInheritedSources(value['inherited']))
   );
 }
 

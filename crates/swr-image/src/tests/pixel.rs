@@ -149,7 +149,7 @@ fn index_one_more(station: &Station, product: StoredProduct, name: &str) -> Inde
 }
 
 #[test]
-fn one_original_is_kept_for_the_next_pixel_and_released_when_idle_or_replaced() {
+fn two_originals_are_kept_for_the_next_pixel_and_released_when_idle_or_replaced() {
     let station = station();
     let first = index_one(&station, calibrated("a.png", 0, ""));
     let kept = || {
@@ -194,8 +194,11 @@ fn one_original_is_kept_for_the_next_pixel_and_released_when_idle_or_replaced() 
         .unwrap()
         .release_idle(now + KEEP + std::time::Duration::from_secs(1));
     assert!(!kept());
-    // Another product replaces the one in memory.
+    // Two originals are kept (a derived version and the source of its values, task 292); a third
+    // replaces the least recent.
+    let count = || station.index.shared.renditions.originals.lock().unwrap().count();
     let second = index_one_more(&station, calibrated("b.png", 1, ""), "b.png");
+    let third = index_one_more(&station, calibrated("c.png", 2, ""), "c.png");
     let PixelLookup::Ready(_) = station.index.pixel(&first, 0, 0) else {
         panic!("no pixel");
     };
@@ -203,5 +206,15 @@ fn one_original_is_kept_for_the_next_pixel_and_released_when_idle_or_replaced() 
         panic!("no pixel");
     };
     assert_eq!(u32::from(pixel.count.unwrap()), pixel_value(3, 4));
+    assert_eq!(count(), crate::pixel::KEPT);
+    let PixelLookup::Ready(_) = station.index.pixel(&third, 0, 0) else {
+        panic!("no pixel");
+    };
+    assert_eq!(count(), crate::pixel::KEPT);
+    // The first was the least recent: it was released, so without its file it has no pixel.
+    let backup = std::fs::read(&file).unwrap();
+    std::fs::remove_file(&file).unwrap();
+    assert!(matches!(station.index.pixel(&first, 0, 0), PixelLookup::Unavailable(_)));
+    std::fs::write(&file, backup).unwrap();
     station.stop();
 }

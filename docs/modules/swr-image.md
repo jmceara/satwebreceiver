@@ -278,7 +278,9 @@ from the record of the product each time it is asked for, nothing is rewritten.
 **Pixel readout** (`ImageIndex::pixel`). The pictures the viewer draws are renditions (JPEG preview and tiles), not the transmitted counts, so the
 count under the pointer is read from the **original**: decoded once (the reader of the renditions) and kept in memory, one original at most, for
 two minutes after the last request, then released by the periodic work of the rendition worker; a request for another product replaces it. The
-decoding holds the lock, so simultaneous requests for one image wait for one decoding. Only an 8-bit original has a readout (the decoder maps
+decoding holds the lock, so simultaneous requests for one image wait for one decoding. Since task 292 **two** originals are kept (`KEPT`: a derived
+version and the source its values come from, so moving the pointer over a false colour does not decode the two files in turn); a third replaces the
+least recent, which is released before the next is decoded. Only an 8-bit original has a readout (the decoder maps
 other depths to 8 bits for display, and a mapped value is not the count). A line the coverage says was not received is marked `received: false`:
 its count is the fill value, not a measurement. `PixelLookup`: `Ready`, `NotAnImage`, `OutOfRange { width, height }`, `Unavailable(reason)`. A colour version answers its RGB or RGBA and no count ([Colour images](#colour-images)). The time to
 decode a full disk of 5 424 x 5 424 on a Raspberry Pi was not measured; it is paid once per image looked at.
@@ -311,7 +313,12 @@ by about 0.5°, which is not added.
 
 **Through the index.** `ImageIndex::navigation(&product)` reads the record file of the product (so products stored before this task are navigated with no
 re-index; nothing is stored); a product that is not an image or has no record is not georeferenced. A derived version has no record file, so it is not
-georeferenced either (a rotated or cropped version would not keep the grid).
+georeferenced by itself: it inherits the navigation of a source when its recipe moved no pixel ([below](#map-layers-and-values-of-a-derived-version-task-292)).
+
+**Scaled navigation** (`Navigation::scaled_to(columns, lines)`, task 292). The navigation of the same scan on an image the alignment of a composition
+made from this one: the centre of pixel `i` of the new image is at `(i + 1/2) * s / g - 1/2` of this one (the formula of `compose::align`), so the
+angle stays linear with origin `origin + step * (s / (2g) - 1/2)` and step `step * s / g`. The same size is the same navigation (tested on the full disk,
+doubled and halved, to 10⁻⁹°).
 
 **Accuracy.** The formulas reproduce the worked example of the GOES-R PUG to 10⁻⁵°; pixel → ground → pixel returns the same pixel to 10⁻⁶ over the disk. On the
 real GOES-19 full disk of channel 13 of 2026-11-14 17:00:20 UTC, the edge of the disk in the image is within **1 pixel** of the computed limb on 334 lines,
@@ -627,12 +634,41 @@ as a new one; a composite recording `post`; `post_chain` refusing any other oper
 The Image Manager attaches the **native navigation** (task 245) to an original it decodes for an enhancement as its georeference (`enhance::georeference_of`, only when the record's navigation is that of an image of
 the decoded size), so the `overlay` operation of a chain finds the lines of the map in the pixels of the image; a crop, a rotation or a flip drops it. For the viewer, `ImageIndex::overlay(product, layers, grid_step)` (`overlay.rs`)
 projects the layers through `swr_image_proc::map::projected` (cached per navigation), simplifies them to within 0.3 pixels and cuts them to the image plus 16 pixels (a region image does not carry the lines of the whole disk), and
-answers `OverlayLookup::Ready(OverlayGeometry)`, `NotGeoreferenced(reason)` (no record, no navigation, or **a derived version**: its pixels may have moved, and a version made by the `overlay` step has the lines in its pixels already) or
-`NotAnImage`. The credit of the data (`MAP_CREDIT`) travels with the answer. Nothing is stored and the image is never touched.
+answers `OverlayLookup::Ready(OverlayGeometry)`, `NotGeoreferenced(reason)` (no record, no navigation, or a derived version that inherits none) or
+`NotAnImage`. Since task 292 a derived version is projected with the navigation it inherits ([below](#map-layers-and-values-of-a-derived-version-task-292)): `OverlayGeometry::navigation_from` names the source, the width and height
+are those of the version, and when the version is larger than its grid (a legend band) the lines are cut at the edge of the grid with no margin. The credit of the data (`MAP_CREDIT`) travels with the answer. Nothing is stored and the image is never touched.
 
 Tests (`tests/overlay.rs`): the borders layer within 1.5 pixels of the four coastline landmarks read on the real full disk (limit 3) and the lake shore; every point on the disk; simplified lines inside the image and a graticule with more lines for a finer step;
 the layers of an original, a derived version and an image without navigation, and a text; the overlay previewed and stored as a version (white lines never darken, the same chain again is the same version, the original byte for byte), refused without navigation and after a crop.
 The ignored test `measure_the_overlay_on_the_real_full_disk` measures the real full disk (set `SWR_OVERLAY_DIR`).
+
+## Map layers and values of a derived version (task 292)
+
+`src/inherited.rs`. A derived version has no record, so no navigation and no calibration of its own; it shares the scan of its sources. `ImageIndex::inherited(product)`
+reads its processing record (task 106) and answers `InheritedLookup::Ready(Inherited)` or `Unavailable(reason)`:
+
+- **Recipe.** No record is `NO_RECIPE` (a version made before task 106). A step `crop`, `rotate` or `flip` (`MOVING_STEPS`) anywhere in the chain or the recipe (role chains,
+  `finish`, `post`) is `MOVED`: its pixels are no longer those of the scan. A step is an object with an `id` and `parameters` (or only `id` and `version`); the identifier of
+  a recipe is not one.
+- **Sources.** The parents of the record still in the index, once each, in the order of the recipe (`SOURCES_GONE` when none is). The **grid** is the size of the source with the
+  most pixels, the first on a tie (the rule of `compose::align`; a chain has one source). The version must have the grid's size, or with an `annotate` step a band below
+  or to the right (`SIZE_MISMATCH` otherwise); the pixels of the scan are the top left grid (`Inherited::in_grid`).
+- **Navigation.** A georeferenced source of the grid's size first (the one the `overlay` step of a recipe uses), else the first georeferenced one, scaled to the grid
+  (`Navigation::scaled_to`); `NO_NAVIGATION` when none is.
+- **Values.** The first source of 8 bits whose calibration is a **brightness temperature** (the infrared), else the first calibrated one (`NO_VALUES`). `inherited_pixel(inherited, x, y)`
+  reads the count of the source pixel whose area holds the centre of the version pixel, `source_index(i, g, s) = min(floor((2i + 1) * s / (2g)), s - 1)`, through
+  `pixel` (the originals cache): a transmitted count of that place, never the bilinear value the alignment blended for the colour (an interpolated count is not a
+  measurement). `None` outside the grid or without a source of values.
+
+Nothing is stored and nothing is re-indexed: every request reads the record, the index rows and the records of the sources. A version of a version is not followed (the
+parent of a chain version is an original; a composition refuses derived sources). The `overlay` and `pixel` of the API and the metadata use it ([swr-api.md](swr-api.md#endpoint-reference)).
+
+Tests: `src/inherited.rs` (the source pixel at the same, half and a quarter of the size and one pixel larger; the steps of a chain and of a recipe) and `src/tests/inherited.rs`
+through the real store, database, index and worker: an inverted channel inherits the navigation (the same latitude and longitude at test pixels), the counts and the
+layers of its source, named; a false colour of a 120-pixel visible and a 60-pixel calibrated infrared takes the visible's navigation and reads the infrared count at
+`floor((2X + 1) / 4)` (five test pixels, the corners included), with the version and the infrared kept decoded together; with the visible not navigated, the infrared's
+navigation scaled (equal to the source at `(X + 1/2) / 2 - 1/2` to 10⁻⁹°) and its layers; refusals: an original, a crop (also in the overlay), no record, another size, and with the
+infrared removed from the index no navigation and no values for the false colour and no source for the chain version. `navigation.rs` tests `scaled_to`.
 
 ## Legend and caption (task 248)
 

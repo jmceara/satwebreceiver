@@ -1302,6 +1302,54 @@ struct CalibrationBody {
     values: Vec<Option<f64>>,
 }
 
+/// A source of a derived version (task 292): the product, the role or slot it plays in the recipe
+/// and its channel.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SourceBody {
+    id: String,
+    /// The role or slot in the recipe; `""` for a chain.
+    role: String,
+    channel: Option<String>,
+}
+
+impl SourceBody {
+    pub(crate) fn of(source: &swr_image::SourceRef) -> Self {
+        Self {
+            id: source.id.clone(),
+            role: source.role.clone(),
+            channel: source.channel.clone(),
+        }
+    }
+}
+
+/// The source the values under the cursor of a derived version come from, with the calibration of
+/// its counts.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ValuesSourceBody {
+    #[serde(flatten)]
+    source: SourceBody,
+    calibration: CalibrationBody,
+}
+
+/// What a derived image inherits from its sources (task 292): the source of its navigation and the
+/// source of its values, each with the reason when there is none.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct InheritedBody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    navigation_from: Option<SourceBody>,
+    /// Why the version has no navigation (a stable text).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    navigation_reason: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    values_from: Option<ValuesSourceBody>,
+    /// Why the version has no values (a stable text).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    values_reason: Option<&'static str>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MetadataBody {
@@ -1315,6 +1363,9 @@ struct MetadataBody {
     calibration: Option<CalibrationBody>,
     /// `null` when the product is not georeferenced (no usable navigation): nothing is guessed.
     navigation: Option<NavigationBody>,
+    /// For a derived image only: what it inherits from its sources (task 292).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inherited: Option<InheritedBody>,
 }
 
 /// The native geostationary navigation of an image (task 245), from its navigation record and the
@@ -1402,8 +1453,16 @@ async fn calibration_of(
         .await
         .ok()?
         .ok()??;
+    Some(calibration_body(&found, fields))
+}
+
+/// The body of a calibration; the fill count from the metadata `fields` of its product.
+fn calibration_body(
+    found: &swr_image::Calibration,
+    fields: &[swr_storage::metadata::MetadataField],
+) -> CalibrationBody {
     let (min_value, max_value) = found.value_range();
-    Some(CalibrationBody {
+    CalibrationBody {
         quantity: found.quantity().name(),
         name: found.name().to_owned(),
         unit: found.unit().to_owned(),
@@ -1416,6 +1475,56 @@ async fn calibration_of(
             .find(|f| f.name == "image.fill_value")
             .and_then(|f| f.value.trim().parse().ok()),
         values: found.table(),
+    }
+}
+
+/// What the derived image `product` inherits from its sources (task 292); `None` for an original or
+/// what is not an image. Reads the records on a thread that may block.
+async fn inherited_of(services: &ImageServices, product: &IndexedProduct) -> Option<InheritedBody> {
+    if product.entry.media != Media::Image || product.parent_id.is_none() {
+        return None;
+    }
+    let index = services.index.clone();
+    let for_index = product.clone();
+    let found = tokio::task::spawn_blocking(move || index.inherited(&for_index))
+        .await
+        .ok()?;
+    let inherited = match found {
+        swr_image::InheritedLookup::Unavailable(reason) => {
+            return Some(InheritedBody {
+                navigation_from: None,
+                navigation_reason: Some(reason),
+                values_from: None,
+                values_reason: Some(reason),
+            });
+        }
+        swr_image::InheritedLookup::Ready(inherited) => inherited,
+    };
+    let (navigation_from, navigation_reason) = match &inherited.navigation {
+        Ok((source, _)) => (Some(SourceBody::of(source)), None),
+        Err(reason) => (None, Some(*reason)),
+    };
+    let (values_from, values_reason) = match &inherited.values {
+        Ok((source, _, calibration)) => {
+            // The fill count of the source, as its own metadata gives it; none when unreadable.
+            let fields = swr_storage::metadata::list(&services.database, &source.id)
+                .await
+                .unwrap_or_default();
+            (
+                Some(ValuesSourceBody {
+                    source: SourceBody::of(source),
+                    calibration: calibration_body(calibration, &fields),
+                }),
+                None,
+            )
+        }
+        Err(reason) => (None, Some(*reason)),
+    };
+    Some(InheritedBody {
+        navigation_from,
+        navigation_reason,
+        values_from,
+        values_reason,
     })
 }
 
@@ -1462,12 +1571,14 @@ pub(crate) async fn metadata(
         .await
         .as_ref()
         .map(NavigationBody::of);
+    let inherited = inherited_of(services, &product).await;
     let e: &IndexEntry = &product.entry;
     Ok(json_response(
         StatusCode::OK,
         &MetadataBody {
             calibration,
             navigation,
+            inherited,
             id: e.id.clone(),
             product: MetadataProductBody {
                 satellite: e.satellite.clone(),
@@ -1536,9 +1647,36 @@ struct PixelBody {
     /// image only.
     #[serde(skip_serializing_if = "Option::is_none")]
     color: Option<Vec<u8>>,
-    /// Where the pixel is on Earth (task 245); absent when the product is not georeferenced.
+    /// Where the pixel is on Earth (task 245); absent when the product is not georeferenced. A
+    /// derived image gives the location in the navigation it inherits (task 292).
     #[serde(skip_serializing_if = "Option::is_none")]
     location: Option<LocationBody>,
+    /// For a derived image (task 292): the source pixel its value comes from; absent when the
+    /// version has no source of values, or the pixel is in a legend band or cannot be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<SourcePixelBody>,
+}
+
+/// The pixel of the source of the values of a derived image under the pointed pixel.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourcePixelBody {
+    #[serde(flatten)]
+    source: SourceBody,
+    /// The pixel of the source: the one whose area holds the centre of the pointed pixel.
+    x: u32,
+    y: u32,
+    /// The count of the source pixel, as transmitted.
+    count: u8,
+    /// `false` when the line of the source was not received.
+    received: bool,
+}
+
+/// The navigation the location of a pixel is computed in: the product's own, or the one a derived
+/// image inherits (only inside the pixels of the scan, not in a legend band).
+enum PixelNavigation {
+    Own(swr_image::NavigationLookup),
+    Inherited(Option<swr_image::Navigation>),
 }
 
 /// The ground point of a pixel in the native navigation of its image.
@@ -1577,6 +1715,33 @@ impl LocationBody {
             },
         }
     }
+}
+
+/// The pixel (`x`, `y`) of `product`, the navigation its location is computed in and, for a derived
+/// image, the source pixel of its value (task 292). Reads files and decodes: on a thread that may block.
+fn read_pixel(
+    index: &swr_image::ImageIndex,
+    product: &IndexedProduct,
+    x: u32,
+    y: u32,
+) -> (swr_image::PixelLookup, PixelNavigation, Option<swr_image::SourcePixel>) {
+    let found = index.pixel(product, x, y);
+    if product.parent_id.is_none() {
+        return (found, PixelNavigation::Own(index.navigation(product)), None);
+    }
+    let swr_image::InheritedLookup::Ready(inherited) = index.inherited(product) else {
+        return (found, PixelNavigation::Inherited(None), None);
+    };
+    let navigation = inherited
+        .navigation
+        .as_ref()
+        .ok()
+        .filter(|_| inherited.in_grid(x, y))
+        .map(|(_, n)| n.clone());
+    let source = matches!(found, swr_image::PixelLookup::Ready(_))
+        .then(|| index.inherited_pixel(&inherited, x, y))
+        .flatten();
+    (found, PixelNavigation::Inherited(navigation), source)
 }
 
 /// A pixel coordinate of the query: decimal digits only, at most 8, so a request cannot ask for
@@ -1641,20 +1806,29 @@ pub(crate) async fn pixel(
     let services = services(&context)?;
     let index = services.index.clone();
     let for_index = product.clone();
-    let (found, navigation) = tokio::task::spawn_blocking(move || {
-        (index.pixel(&for_index, x, y), index.navigation(&for_index))
-    })
+    let (found, navigation, source) =
+        tokio::task::spawn_blocking(move || read_pixel(&index, &for_index, x, y))
     .await
     .map_err(|_| ApiFailure::api(ApiError::Internal))?;
     let time = (!product.entry.time_from_reception).then_some(product.entry.product_time);
     let error = match found {
         swr_image::PixelLookup::Ready(p) => {
             let location = match &navigation {
-                swr_image::NavigationLookup::Georeferenced(n) => {
-                    Some(LocationBody::of(n, p.x, p.y, time))
-                }
-                swr_image::NavigationLookup::NotGeoreferenced(_) => None,
+                PixelNavigation::Own(swr_image::NavigationLookup::Georeferenced(n))
+                | PixelNavigation::Inherited(Some(n)) => Some(LocationBody::of(n, p.x, p.y, time)),
+                PixelNavigation::Own(swr_image::NavigationLookup::NotGeoreferenced(_))
+                | PixelNavigation::Inherited(None) => None,
             };
+            let source = source.and_then(|found| match found.pixel {
+                swr_image::PixelLookup::Ready(sp) => Some(SourcePixelBody {
+                    source: SourceBody::of(&found.source),
+                    x: sp.x,
+                    y: sp.y,
+                    count: sp.count?,
+                    received: sp.received,
+                }),
+                _ => None,
+            });
             return Ok(json_response(
                 StatusCode::OK,
                 &PixelBody {
@@ -1668,6 +1842,7 @@ pub(crate) async fn pixel(
                         .colour
                         .map(|colour| colour[..usize::from(p.channels)].to_vec()),
                     location,
+                    source,
                 },
             ));
         }

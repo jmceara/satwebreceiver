@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
-import type { PixelLocation, ProductCalibration, ProductPixel } from '../../api/types';
+import type { InheritedSources, PixelLocation, ProductCalibration, ProductPixel, SourcePixel } from '../../api/types';
 import { Card } from '../../components/Card';
 import { CardBody } from '../../components/CardBody';
 import { CardHeader } from '../../components/CardHeader';
@@ -12,6 +12,7 @@ import { MISSING_VALUE } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
 import { type PointerStore, usePointedPixel } from './pointerStore';
 import { isKelvin, toCelsius, unitLabel, valueDigits, valueOfCount } from './pixelValue';
+import { useInheritedText } from './useInheritedText';
 
 /** What the readout needs from the API. */
 export type PixelApi = Pick<ApiClient, 'getProductPixel'>;
@@ -37,6 +38,8 @@ interface ReadoutProps {
   readonly colour?: boolean;
   /** Where the pointer is over the original image; `null` pixel when it is not over it. */
   readonly pointer: PointerStore;
+  /** A derived version: the sources of its location and of its values (task 292); `null` or absent for an original. */
+  readonly inherited?: InheritedSources | null;
 }
 
 /**
@@ -53,9 +56,16 @@ interface ReadoutProps {
  * For a georeferenced image (task 245) it adds the latitude and longitude of the centre of the pixel, from the
  * native navigation the server computes, or says the pixel is off the disk. An image without navigation shows no
  * location: none is guessed.
+ *
+ * For a derived version (task 292) the location is the one of the navigation it inherits from a source, and the value
+ * is the count of the calibrated source (the infrared first) at the same place, with the source named: the pixel of the
+ * version itself is a picture, not a measurement. A version that has no such source says why.
  */
-export function PixelReadout({ id, api, calibration, colour = calibration === null, pointer }: ReadoutProps) {
+export function PixelReadout({ id, api, calibration, colour = calibration === null, pointer, inherited = null }: ReadoutProps) {
   const { t, formatNumber } = useI18n();
+  const inheritedText = useInheritedText();
+  const valuesFrom = inherited?.valuesFrom;
+  const navigationFrom = inherited?.navigationFrom;
   const point = usePointedPixel(pointer);
   const [read, setRead] = useState<Read>({ status: 'idle' });
   const x = point?.x ?? null;
@@ -104,13 +114,28 @@ export function PixelReadout({ id, api, calibration, colour = calibration === nu
             {shown.color !== undefined ? (
               <ColourRows pixel={shown} color={shown.color} />
             ) : (
-              calibration !== null && <CountRows pixel={shown} calibration={calibration} />
+              calibration !== null && <CountRows count={shown.count} received={shown.received} calibration={calibration} />
+            )}
+            {valuesFrom !== undefined && shown.source !== undefined && (
+              <SourceRows pixel={shown.source} name={inheritedText.source(shown.source)} calibration={valuesFrom.calibration} />
             )}
             {shown.location !== undefined && <LocationRows location={shown.location} />}
           </dl>
         )}
         {source !== null && <p className="pixel-source">{t(source)}</p>}
-        {shown?.location !== undefined && <p className="pixel-source">{t('viewer.pixel.locationSource')}</p>}
+        {valuesFrom !== undefined && (
+          <p className="pixel-source">{t('viewer.pixel.inheritedSource', { source: inheritedText.source(valuesFrom) })}</p>
+        )}
+        {inherited !== null && valuesFrom === undefined && inherited.valuesReason !== undefined && (
+          <p className="pixel-note">{t('viewer.pixel.noInheritedValue', { reason: inheritedText.reason(inherited.valuesReason) })}</p>
+        )}
+        {shown?.location !== undefined && (
+          <p className="pixel-source">
+            {navigationFrom === undefined
+              ? t('viewer.pixel.locationSource')
+              : t('viewer.pixel.inheritedLocationSource', { source: inheritedText.source(navigationFrom) })}
+          </p>
+        )}
       </CardBody>
     </Card>
   );
@@ -198,8 +223,43 @@ function ColourRows({ pixel, color }: { readonly pixel: ProductPixel; readonly c
   );
 }
 
+/**
+ * The rows of the source pixel of a derived version (task 292): which pixel of which source, then its count and value
+ * as for a grayscale image.
+ */
+function SourceRows({
+  pixel,
+  name,
+  calibration,
+}: {
+  readonly pixel: SourcePixel;
+  readonly name: string;
+  readonly calibration: ProductCalibration;
+}) {
+  const { t, formatNumber } = useI18n();
+  return (
+    <>
+      <div className="pixel-row">
+        <dt>{t('viewer.pixel.sourcePixel')}</dt>
+        <dd className="pixel-value">
+          {t('viewer.pixel.sourcePixelValue', { source: name, x: formatNumber(pixel.x), y: formatNumber(pixel.y) })}
+        </dd>
+      </div>
+      <CountRows count={pixel.count} received={pixel.received} calibration={calibration} />
+    </>
+  );
+}
+
 /** The rows of a grayscale pixel: its count and its value in the unit of the product, with the kelvin also in °C. */
-function CountRows({ pixel, calibration }: { readonly pixel: ProductPixel; readonly calibration: ProductCalibration }) {
+function CountRows({
+  count,
+  received,
+  calibration,
+}: {
+  readonly count: number;
+  readonly received: boolean;
+  readonly calibration: ProductCalibration;
+}) {
   const { t, formatNumber } = useI18n();
   const digits = valueDigits(calibration);
   const number = (value: number, fraction: number) =>
@@ -210,7 +270,6 @@ function CountRows({ pixel, calibration }: { readonly pixel: ProductPixel; reado
         ? t('viewer.pixel.value')
         : calibration.name
       : t(`viewer.pixel.quantity.${calibration.quantity}`);
-  const count = pixel.count ?? 0;
   const value = valueOfCount(calibration, count);
   const unit = unitLabel(calibration);
   return (
@@ -222,7 +281,7 @@ function CountRows({ pixel, calibration }: { readonly pixel: ProductPixel; reado
       <div className="pixel-row">
         <dt>{quantity}</dt>
         <dd className="pixel-value">
-          {!pixel.received ? (
+          {!received ? (
             <span>{t('viewer.pixel.notReceived')}</span>
           ) : value === null ? (
             <span role="img" aria-label={t('viewer.pixel.noValue')}>
@@ -233,7 +292,7 @@ function CountRows({ pixel, calibration }: { readonly pixel: ProductPixel; reado
           )}
         </dd>
       </div>
-      {pixel.received && value !== null && isKelvin(calibration) && (
+      {received && value !== null && isKelvin(calibration) && (
         <div className="pixel-row">
           <dt>{t('viewer.pixel.celsius')}</dt>
           <dd className="pixel-value">{`${number(toCelsius(value), digits)} ${t('viewer.pixel.celsiusUnit')}`}</dd>

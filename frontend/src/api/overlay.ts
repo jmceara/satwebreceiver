@@ -7,6 +7,7 @@
  */
 import type { ApiClient, RequestOptions } from './client';
 import { isApiClientError } from './errors';
+import type { DerivedSource } from './types';
 
 /** The layers the server draws, in the order it answers them. */
 export const MAP_LAYERS = ['borders', 'states', 'grid'] as const;
@@ -36,9 +37,11 @@ export interface GeoreferencedOverlay {
   readonly credit: string;
   /** The layers asked for, in the order of `MAP_LAYERS`. */
   readonly layers: readonly MapLayer[];
+  /** A derived image (task 292): the source whose navigation it inherits. */
+  readonly navigationFrom?: DerivedSource;
 }
 
-/** The answer for an image that cannot be projected (no navigation, or a derived version): nothing is drawn. */
+/** The answer for an image that cannot be projected (no navigation, or a derived version that inherits none): nothing is drawn. */
 export interface UnreferencedOverlay {
   readonly id: string;
   readonly georeferenced: false;
@@ -87,7 +90,9 @@ export function isMapOverlay(value: unknown): value is MapOverlay {
   if (value['georeferenced'] !== true) return false;
   const step = value['gridStepDegrees'];
   const ids = value['layers'].map((layer: unknown) => (isObject(layer) ? layer['id'] : null));
+  const from = value['navigationFrom'];
   return (
+    (from === undefined || (isObject(from) && isText(from['id']) && isText(from['role']) && (from['channel'] === null || isText(from['channel'])))) &&
     isDimension(value['widthPx']) &&
     isDimension(value['heightPx']) &&
     typeof step === 'number' &&

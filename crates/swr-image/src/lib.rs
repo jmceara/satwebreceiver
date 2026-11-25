@@ -19,6 +19,7 @@ pub mod enhance;
 pub mod export;
 pub mod extract;
 pub mod history;
+pub mod inherited;
 mod manager;
 pub mod metadata;
 pub mod navigation;
@@ -114,6 +115,7 @@ pub use auto_products::{
 pub use calibration::{Calibration, CalibrationError, Direction, Quantity};
 pub use catalog::{Catalog, CatalogSet};
 pub use navigation::{GeoPoint, Navigation, NavigationLookup, NavigationSource, Sweep};
+pub use inherited::{Inherited, InheritedLookup, SourcePixel, SourceRef};
 pub use pixel::{Pixel, PixelLookup};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};

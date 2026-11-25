@@ -2,7 +2,8 @@
 
 //! The map layers of the viewer (task 246) over a real product store, database and image index: the
 //! lines of an original with a native navigation, the layers and the graticule step asked for, an
-//! image with no navigation, a derived version, and every refusal with its stable code.
+//! image with no navigation, a derived version (inherited from its source since task 292, or refused
+//! when its pixels moved), and every refusal with its stable code.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used, dead_code)]
 
@@ -366,7 +367,7 @@ async fn the_layers_of_an_original_are_vectors_in_its_own_pixels() {
 }
 
 #[tokio::test]
-async fn an_image_without_navigation_and_a_derived_version_say_why_nothing_is_drawn() {
+async fn an_image_without_navigation_and_a_moved_derived_version_say_why_nothing_is_drawn() {
     let station = station();
     let id = only_product(&station, disk(false)).await;
     let path = format!("/api/v1/products/{id}/overlay");
@@ -389,10 +390,78 @@ async fn an_image_without_navigation_and_a_derived_version_say_why_nothing_is_dr
     .await;
     assert_eq!(status, StatusCode::CREATED, "{saved}");
     let version = saved["version"]["id"].as_str().unwrap();
+    // A version whose pixels did not move inherits the layers of its source (task 292), named.
     let (status, body) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/overlay"), None).await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["georeferenced"], true, "{body}");
+    assert_eq!(body["navigationFrom"]["id"], id.as_str());
+    assert_eq!(body["navigationFrom"]["channel"], "13");
+    let (_, original) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{id}/overlay"), None).await;
+    assert_eq!(body["layers"], original["layers"]);
+    assert!(original.get("navigationFrom").is_none());
+    // A flipped version moved its pixels: it says so.
+    let (status, flipped) = json_of(
+        &station.app,
+        Method::POST,
+        &format!("/api/v1/products/{id}/enhancements"),
+        Some(&json!({"chain": [{"id": "flip"}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{flipped}");
+    let flipped = flipped["version"]["id"].as_str().unwrap();
+    let (status, body) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{flipped}/overlay"), None).await;
+    assert_eq!(status, StatusCode::OK);
     assert_eq!(body["georeferenced"], false);
-    assert!(body["reason"].as_str().unwrap().contains("derived"));
+    assert!(body["reason"].as_str().unwrap().contains("moved its pixels"), "{body}");
+    let (_, metadata) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{flipped}/metadata"), None).await;
+    assert!(metadata["inherited"]["navigationReason"].as_str().unwrap().contains("moved"));
+    assert!(metadata["inherited"].get("valuesFrom").is_none());
+    station.stop();
+}
+
+/// The metadata of a derived version names the sources it inherits from (task 292), and the pixel
+/// of the version carries the count of the source pixel and the location in the inherited
+/// navigation; an original has neither.
+#[tokio::test]
+async fn a_derived_version_reads_the_value_and_the_location_of_its_source() {
+    let station = station();
+    let id = only_product(&station, disk(true)).await;
+    let (status, saved) = json_of(
+        &station.app,
+        Method::POST,
+        &format!("/api/v1/products/{id}/enhancements"),
+        Some(&json!({"chain": [{"id": "invert"}]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let version = saved["version"]["id"].as_str().unwrap();
+    let (status, metadata) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/metadata"), None).await;
+    assert_eq!(status, StatusCode::OK, "{metadata}");
+    let inherited = &metadata["inherited"];
+    assert_eq!(inherited["navigationFrom"]["id"], id.as_str());
+    assert_eq!(inherited["navigationFrom"]["role"], "");
+    assert_eq!(inherited["valuesFrom"]["id"], id.as_str());
+    assert_eq!(inherited["valuesFrom"]["channel"], "13");
+    assert_eq!(inherited["valuesFrom"]["calibration"]["quantity"], "brightness_temperature");
+    assert_eq!(inherited["valuesFrom"]["calibration"]["unit"], "K");
+    assert!(inherited.get("navigationReason").is_none() && inherited.get("valuesReason").is_none());
+    let (_, own) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{id}/metadata"), None).await;
+    assert!(own.get("inherited").is_none());
+
+    let (status, pixel) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/pixel?x=12&y=20"), None).await;
+    assert_eq!(status, StatusCode::OK, "{pixel}");
+    let source = &pixel["source"];
+    assert_eq!(source["id"], id.as_str());
+    assert_eq!(source["channel"], "13");
+    assert_eq!((source["x"].as_u64(), source["y"].as_u64()), (Some(12), Some(20)));
+    assert_eq!(source["count"], (12 * 7 + 20 * 13) % 256);
+    assert_eq!(source["received"], true);
+    // The version is the inverse of its source: its own count is the complement.
+    assert_eq!(pixel["count"], 255 - (12 * 7 + 20 * 13) % 256);
+    let (_, original) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{id}/pixel?x=12&y=20"), None).await;
+    assert_eq!(pixel["location"], original["location"]);
+    assert_eq!(pixel["location"]["onDisk"], true);
+    assert!(original.get("source").is_none());
     station.stop();
 }
 

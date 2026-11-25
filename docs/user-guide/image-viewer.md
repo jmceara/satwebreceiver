@@ -83,8 +83,28 @@ around the Earth says *Off the disk* instead. The position comes from the image'
 projection: nothing is reprojected or estimated. On a real full disk the coordinates match known coastlines within
 about 2 pixels.
 
-An image without navigation (an NWS image, an enhanced version, an image stored without its record) shows no
-latitude or longitude. The card appears for an image that has a navigation even if it has no image data function.
+An image without navigation (an NWS image, an image stored without its record) shows no latitude or longitude. The
+card appears for an image that has a navigation even if it has no image data function. A derived version uses the
+navigation of the images it was made from ([below](#a-derived-version)).
+
+### A derived version
+
+A derived version (an enhanced channel, a false colour, a composite) has no headers of its own, but it shows the same
+place on Earth as the received images it was made from. When none of its steps moved the pixels (no crop, rotation or
+flip), the card reads from those images:
+
+- the **latitude and longitude**, from the navigation of one of them, named in the note under the card;
+- the **value**: the count and the physical value of the first **infrared** channel of the recipe (for a false
+  colour, channel 13: the brightness temperature in kelvin and in °C), or of another calibrated channel when there is no
+  infrared one. The *Source pixel* row names the channel and the pixel of that channel the value comes from: when the
+  version is larger than the channel (a false colour is made at the size of the visible channel, the infrared is
+  enlarged), it is the infrared pixel that holds the centre of the pixel you point at. The value is the transmitted
+  count of that pixel, never the blended value used for the colour.
+
+The colour of the pixel of the version is still shown, as for any colour version: the colour is a picture, the
+value is the measurement of the source. A version that cannot read its sources says why: it was made before recipes
+were recorded, a step moved its pixels, its sources are no longer stored, or none of them has a navigation or a
+calibrated channel. Pixels of a legend band added below or beside the image have no location and no value.
 
 ### A colour version
 
@@ -265,8 +285,12 @@ a side-by-side animation, a transition from one to the other, or a contact sheet
 Over an original image of a GOES-R satellite the viewer can draw **country borders with coastlines and lakes**, the **lines of states and provinces** and a **latitude and longitude grid** (every 5, 10, 15 or 30 degrees), from the *Map layers* control. They
 are **drawn over the picture, never in it**: they follow zoom and pan, stay thin and sharp when you zoom, and are not part of what you download. They are off by default and the choice is kept in the address, so a reload or the back button
 brings them back. The lines are placed with the same navigation as the latitude and longitude of *Value under the cursor* and agree with the coasts to within a few pixels (the data is a 1:50 000 000 map and the navigation is accurate to about one pixel), so
-they are a guide, not a survey. The map data is Natural Earth, public domain, and is credited while a layer is on. An image with **no navigation**, and a **derived version**, show no layers and say why; to put the lines into a saved picture use the
+they are a guide, not a survey. The map data is Natural Earth, public domain, and is credited while a layer is on. An image with **no navigation** shows no layers and says why; to put the lines into a saved picture use the
 *Map overlay* step of the Image Enhancement screen on the original, or use **Edit** on the derived version (below).
+
+A **derived version** (an enhanced channel, a false colour, a composite) is drawn with the navigation of one of the received images it was made from, which the card names
+(*Placed with the navigation of channel 2…*), as long as none of its steps moved the pixels. A version that was cropped, rotated or flipped, made before recipes were
+recorded, or whose sources are gone or have no navigation, shows no layers and says why. A legend band added below or beside the image is left clear.
 
 ## Editing a derived product (task 273)
 

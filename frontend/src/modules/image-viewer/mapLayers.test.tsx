@@ -224,7 +224,8 @@ describe('the map layers in the address', () => {
 
   it('translate the reasons the server gives and leave an unknown one to be shown as written', () => {
     expect(reasonKey('the image has no navigation record')).toBe('viewer.map.reason.noRecord');
-    expect(reasonKey('a derived version is not shown with map layers: use the original, or the overlay step')).toBe('viewer.map.reason.derived');
+    expect(reasonKey('a step of the version moved its pixels (crop, rotation or flip)')).toBe('viewer.inherited.reason.moved');
+    expect(reasonKey('no source of the version is georeferenced')).toBe('viewer.inherited.reason.noNavigation');
     expect(reasonKey('something new')).toBeNull();
   });
 });
@@ -382,10 +383,14 @@ describe('the map layers control of the viewer', () => {
     expect(switchOf('Graticule')).toBeDisabled();
   });
 
-  it('says a derived version has none, without asking the server', async () => {
-    const { getOverlay } = await open({ found: product({ derivedFrom: 'cd'.repeat(16) }), address: `/image-viewer?product=${ID}&layers=borders` });
-    expect(getOverlay).not.toHaveBeenCalled();
-    expect(within(card()).getByText(/This is an enhanced version, which has no navigation of its own/)).toBeInTheDocument();
+  it('asks the server for the layers of a derived version, which says why when it inherits no navigation', async () => {
+    const { getOverlay } = await open({
+      found: product({ derivedFrom: 'cd'.repeat(16) }),
+      overlay: unreferenced('the sources of the version are no longer stored'),
+      address: `/image-viewer?product=${ID}&layers=borders`,
+    });
+    expect(getOverlay).toHaveBeenCalledTimes(1);
+    expect(within(card()).getByText('The received images this version was made from are no longer stored.')).toBeInTheDocument();
     expect(switchOf('Borders and coastlines')).toBeDisabled();
     expect(canvas()).toBeNull();
   });

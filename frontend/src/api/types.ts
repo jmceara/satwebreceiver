@@ -1093,6 +1093,25 @@ export type PixelLocation =
     }
   | { readonly onDisk: false };
 
+/** A source of a derived version (task 292): the product, its role or slot in the recipe (`""` for a chain) and its channel. */
+export interface DerivedSource {
+  readonly id: string;
+  readonly role: string;
+  readonly channel: string | null;
+}
+
+/**
+ * The pixel of the source a derived version takes its value from (task 292): the source pixel whose area holds the centre
+ * of the pointed pixel, and its count as transmitted.
+ */
+export interface SourcePixel extends DerivedSource {
+  readonly x: number;
+  readonly y: number;
+  readonly count: number;
+  /** `false` when the line of the source was not received. */
+  readonly received: boolean;
+}
+
 /** What every answer of `GET /api/v1/products/{id}/pixel` carries. */
 interface ProductPixelBase {
   readonly id: string;
@@ -1100,8 +1119,13 @@ interface ProductPixelBase {
   readonly y: number;
   /** `false` for a line that was never received: the count is the fill value, not a measurement. */
   readonly received: boolean;
-  /** Where the pixel is on Earth (task 245); absent when the product is not georeferenced. */
+  /**
+   * Where the pixel is on Earth (task 245); absent when the product is not georeferenced. A derived version gives it in
+   * the navigation it inherits (task 292).
+   */
   readonly location?: PixelLocation;
+  /** A derived version (task 292): the source pixel its value comes from; absent when it has none there. */
+  readonly source?: SourcePixel;
 }
 
 /** The count of one pixel of a grayscale image: the original as transmitted (task 244). */
@@ -1166,6 +1190,20 @@ export interface ProductMetadata {
   readonly calibration?: ProductCalibration | null;
   /** The native navigation (task 245); `null` or absent when the image is not georeferenced. */
   readonly navigation?: ProductNavigation | null;
+  /** A derived image only (task 292): what it inherits from its sources. */
+  readonly inherited?: InheritedSources;
+}
+
+/**
+ * What a derived image inherits from its sources (task 292): the source whose navigation it is drawn on, and the
+ * calibrated source its values under the cursor come from, each with the reason (a stable English sentence) when
+ * there is none.
+ */
+export interface InheritedSources {
+  readonly navigationFrom?: DerivedSource;
+  readonly navigationReason?: string;
+  readonly valuesFrom?: DerivedSource & { readonly calibration: ProductCalibration };
+  readonly valuesReason?: string;
 }
 
 /** One event in the history of a product (task 093). The set of types is open. */

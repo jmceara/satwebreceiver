@@ -15,7 +15,7 @@ import { getOverlay, type OverlayApi } from '../../api/overlay';
 import { imageUrl, previewUrl } from '../../api/products';
 import { isApiClientError } from '../../api/errors';
 import type { ApiClient } from '../../api/client';
-import { PRODUCTS_CHANNEL, type ProductCalibration, type ProductCoverage, type ProductDetail, type ProductNavigation } from '../../api/types';
+import { PRODUCTS_CHANNEL, type InheritedSources, type ProductCalibration, type ProductCoverage, type ProductDetail, type ProductNavigation } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -114,13 +114,15 @@ export const LIVE_REFRESH_MS = 2_000;
 /** The size the viewer asks the partial rendition at: one of the sizes the server offers. */
 const PARTIAL_SIDE = 2048;
 
-/** What the readout under the pointer is made of, from the metadata of an image (tasks 244 and 245). */
+/** What the readout under the pointer is made of, from the metadata of an image (tasks 244, 245 and 292). */
 interface ReadoutSources {
   readonly calibration: ProductCalibration | null;
   readonly navigation: ProductNavigation | null;
+  /** A derived image: the sources of its navigation and of its values (task 292). */
+  readonly inherited: InheritedSources | null;
 }
 
-const NO_READOUT: ReadoutSources = { calibration: null, navigation: null };
+const NO_READOUT: ReadoutSources = { calibration: null, navigation: null, inherited: null };
 const IDENTIFIER = /^[0-9a-f]{32}$/;
 
 /** The gallery address that keeps the page, its size, the filters and the organization the viewer was reached from. */
@@ -253,13 +255,14 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
         ? getMetadata(id, { signal }).then((metadata) => ({
             calibration: metadata.calibration ?? null,
             navigation: metadata.navigation ?? null,
+            inherited: metadata.inherited ?? null,
           }))
         : Promise.resolve(NO_READOUT),
     [wantsReadout, getMetadata, id],
   );
   const readoutRequest = useRequest(loadReadout);
   const sources = (wantsReadout ? readoutRequest.data : null) ?? NO_READOUT;
-  const { calibration, navigation } = sources;
+  const { calibration, navigation, inherited } = sources;
   // A colour version (task 251) has no calibration: its pixel is read as a colour, and nothing can be enhanced from it.
   const version = useVersionChannels(services.api.getEnhancements, loadedProduct ?? undefined);
   const colour = version.channels > 1;
@@ -267,7 +270,9 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   const legend = useVersionLegend(services.api.getLegend, derivedFrom, version.chain, colour);
   const [legendOn, setLegendOn] = useState(true);
   const withLegend = useDownloadWithLegend(services.api.saveEnhancement, derivedFrom, version.chain, language, services.startDownload);
-  const readable = (calibration !== null || navigation !== null || colour) && pixelApi !== null;
+  // A derived version reads the location and the value of its sources (task 292).
+  const inherits = inherited !== null && (inherited.navigationFrom !== undefined || inherited.valuesFrom !== undefined);
+  const readable = (calibration !== null || navigation !== null || colour || inherits) && pixelApi !== null;
   const [pointer] = useState(createPointerStore);
   // The map layers (task 246): the selection is in the address; the lines are asked of the server only once a layer is on.
   const layersParam = context.get(LAYERS_PARAM);
@@ -281,8 +286,9 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   );
   const getMapOverlay = services.api.getOverlay;
   const wantsMap = getMapOverlay !== undefined && loadedProduct?.media === 'image';
-  const mapDerived = derivedFrom !== undefined;
-  const map = useMapOverlay(getMapOverlay, id, selection, wantsMap && !mapDerived);
+  // A derived version is drawn with the navigation it inherits (task 292); its metadata says beforehand when there is none.
+  const mapKnownReason = derivedFrom !== undefined && inherited !== null && inherited.navigationFrom === undefined ? (inherited.navigationReason ?? null) : null;
+  const map = useMapOverlay(getMapOverlay, id, selection, wantsMap && mapKnownReason === null);
   const mapAnswer = map.state.status === 'ready' ? map.state.overlay : map.state.status === 'loading' ? map.state.previous : null;
   const imageWidth = view.image?.width ?? null;
   const imageHeight = view.image?.height ?? null;
@@ -495,11 +501,18 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
         )}
         {wantsMap && (
           <AdvancedOnly panel="mapLayers">
-            <MapLayersCard selection={selection} onChange={changeSelection} state={map.state} derived={mapDerived} onRetry={map.retry} />
+            <MapLayersCard selection={selection} onChange={changeSelection} state={map.state} knownReason={mapKnownReason} onRetry={map.retry} />
           </AdvancedOnly>
         )}
         {readable && (
-          <PixelReadout id={product.id} api={pixelApi} calibration={colour ? null : calibration} colour={colour} pointer={pointer} />
+          <PixelReadout
+            id={product.id}
+            api={pixelApi}
+            calibration={colour ? null : calibration}
+            colour={colour}
+            inherited={inherited}
+            pointer={pointer}
+          />
         )}
         {coverage !== null && gaps.length > 0 && (
           <MissingAreasLegend

@@ -8,12 +8,14 @@
 //! projected once per navigation (the cache of that module: the same satellite, region and navigation
 //! share the work). For the viewer they are simplified to within [`SIMPLIFY_PX`] of the pixel and cut to
 //! the area of the image plus [`CLIP_MARGIN_PX`], so a region image does not carry the lines of the whole
-//! disk. Only an **original** is served: a derived version may have moved its pixels, and the map layers
-//! of a version made by the `overlay` operation are in its pixels already.
+//! disk. A derived version is served with the navigation it inherits from its sources (task 292,
+//! [`crate::inherited`]): only when its recipe moved no pixel, and the lines are cut to the pixels of
+//! the scan (a legend band is left clear).
 
 use swr_image_proc::map::{self, Layer, Polyline};
 use swr_storage::index::{IndexedProduct, Media};
 
+use crate::inherited::{InheritedLookup, SourceRef};
 use crate::navigation::{Navigation, NavigationLookup};
 
 /// How far a simplified line may be from the projected one, in pixels of the full-size image.
@@ -37,6 +39,8 @@ pub struct OverlayGeometry {
     pub grid_step: u32,
     /// The lines of each layer asked for, in the order asked.
     pub layers: Vec<(Layer, Vec<Polyline>)>,
+    /// The source whose navigation a derived version inherits (task 292); `None` for an original.
+    pub navigation_from: Option<SourceRef>,
 }
 
 /// What the layers of a product are.
@@ -59,9 +63,19 @@ impl crate::ImageIndex {
             return OverlayLookup::NotAnImage;
         }
         if product.parent_id.is_some() {
-            return OverlayLookup::NotGeoreferenced(
-                "a derived version is not shown with map layers: use the original, or the overlay step",
-            );
+            return match self.inherited(product) {
+                InheritedLookup::Unavailable(reason) => OverlayLookup::NotGeoreferenced(reason),
+                InheritedLookup::Ready(inherited) => match inherited.navigation {
+                    Err(reason) => OverlayLookup::NotGeoreferenced(reason),
+                    Ok((source, navigation)) => {
+                        let mut found = project_within(&navigation, layers, grid_step, inherited.size);
+                        if let OverlayLookup::Ready(geometry) = &mut found {
+                            geometry.navigation_from = Some(source);
+                        }
+                        found
+                    }
+                },
+            };
         }
         let navigation = match self.navigation(product) {
             NavigationLookup::Georeferenced(n) => n,
@@ -75,9 +89,21 @@ impl crate::ImageIndex {
 
 /// The layers of an image of the size of `navigation`.
 fn project(navigation: &Navigation, layers: &[Layer], grid_step: u32) -> OverlayLookup {
+    project_within(navigation, layers, grid_step, navigation.size())
+}
+
+/// The layers of an image of `size` pixels whose top left part, of the size of `navigation`, is the
+/// scan: an image larger than the scan has a legend band, which the lines do not cross.
+fn project_within(
+    navigation: &Navigation,
+    layers: &[Layer],
+    grid_step: u32,
+    size: (u32, u32),
+) -> OverlayLookup {
     let (width, height) = navigation.size();
     let georef: std::sync::Arc<dyn swr_image_proc::Georeference> = std::sync::Arc::new(navigation.clone());
     let step = grid_step.clamp(*GRID_STEPS.start(), *GRID_STEPS.end());
+    let margin = if size == (width, height) { CLIP_MARGIN_PX } else { 0.0 };
     #[allow(clippy::cast_precision_loss)]
     let (w, h) = (width as f32, height as f32);
     let layers = layers
@@ -85,14 +111,15 @@ fn project(navigation: &Navigation, layers: &[Layer], grid_step: u32) -> Overlay
         .map(|&layer| {
             let projected = map::projected(&georef, layer, step);
             let simplified = map::simplify(&projected, SIMPLIFY_PX);
-            (layer, map::clip_to_view(&simplified, w, h, CLIP_MARGIN_PX))
+            (layer, map::clip_to_view(&simplified, w, h, margin))
         })
         .collect();
     OverlayLookup::Ready(OverlayGeometry {
-        width,
-        height,
+        width: size.0,
+        height: size.1,
         grid_step: step,
         layers,
+        navigation_from: None,
     })
 }
 

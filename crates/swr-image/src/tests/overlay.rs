@@ -167,17 +167,28 @@ fn the_layers_of_an_original_a_derived_version_and_an_image_without_navigation()
     };
     assert_eq!((geometry.width, geometry.height), (SIDE, SIDE));
     assert!(!geometry.layers[0].1.is_empty());
-    // A derived version has no layers of its own: the original is the one that is shown with them.
+    // A derived version whose pixels did not move has the layers of its source (task 292); one
+    // whose pixels moved has none.
     let saved = station
         .index
         .enhance_save(&product, &chain(&serde_json::json!([{"id": "invert"}])))
         .unwrap();
     wait("the version is indexed", || station.all().len() == 2);
     let version = station.all().into_iter().find(|p| p.entry.id == saved.id).unwrap();
-    assert!(matches!(
-        station.index.overlay(&version, &[Layer::Borders], 10),
-        OverlayLookup::NotGeoreferenced(_)
-    ));
+    let OverlayLookup::Ready(inherited) = station.index.overlay(&version, &[Layer::Borders], 10) else {
+        panic!("not ready");
+    };
+    assert_eq!(inherited.layers, geometry.layers);
+    let flipped = station
+        .index
+        .enhance_save(&product, &chain(&serde_json::json!([{"id": "flip"}])))
+        .unwrap();
+    wait("the version is indexed", || station.all().len() == 3);
+    let flipped = station.all().into_iter().find(|p| p.entry.id == flipped.id).unwrap();
+    assert_eq!(
+        station.index.overlay(&flipped, &[Layer::Borders], 10),
+        OverlayLookup::NotGeoreferenced(crate::inherited::MOVED)
+    );
     station.stop();
 
     let station = super::station();
