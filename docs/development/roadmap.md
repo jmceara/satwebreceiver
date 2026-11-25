@@ -214,7 +214,10 @@ retention policy and storage · L195 Geographic reference data for bulletins · 
 bulletin rules · L197 Bulletin alerts.
 **Outcome:** none before version 1.0. These are epics: each one is scheduled only by decision of the
 project owner and is split into session-sized tasks first. They are planned so that contracts are
-checked against them, not so that they are built early.
+checked against them, not so that they are built early. Exceptions by decision of the project owner: Meteor LRPT
+(L172) was built before 1.0 (completed 2026-11-25), and on 2026-11-25 the other epics stopped depending on
+Release 1.0 where the software already offers what they need; their remaining prerequisites (hardware,
+reference data, owner choices) are in each task.
 
 ## Planning rules
 
