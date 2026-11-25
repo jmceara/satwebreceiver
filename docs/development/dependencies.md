@@ -330,6 +330,11 @@ Recorded candidates, not added to any manifest yet.
 
 Task 248 (colour legend and caption band) adds **no dependency**. Text is drawn with a 5 x 7 pixel bitmap font written for the project (`crates/swr-image-proc/src/font.rs`). The alternative evaluated was a font rasterizer (`fontdue`, `ab_glyph`) plus a shipped TrueType file with its own license, for glyphs of at most a few tens of pixels in a band of ticks, a unit and a caption; a bitmap font is deterministic, license-free and enough. Revisit if a language that needs more than the Latin glyphs is added.
 
+## Audit and maintenance
+
+Audit jobs, triage, ignore and update policies, abandoned-dependency criteria (current status: none) and
+native library tracking: [../security/dependency-audit.md](../security/dependency-audit.md).
+
 ## Verification
 
 Throwaway projects outside the repository, 2026-11-10:

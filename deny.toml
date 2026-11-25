@@ -36,7 +36,9 @@ allow-wildcard-paths = true
 
 [advisories]
 yanked = "deny"
-# Ignored advisories need an entry here with the reason and the review date.
+# Ignored advisories: one `{ id = "RUSTSEC-...", reason = "..." }` entry each, preceded by a comment line
+# `# expires: YYYY-MM-DD` (at most 90 days ahead). scripts/check-audit-ignores.py enforces it in CI;
+# policy: docs/security/dependency-audit.md#ignore-policy.
 ignore = []
 
 [sources]

@@ -5,7 +5,7 @@ Workflow: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) (GitHub A
 
 ## Triggers
 
-Push to `main`, every pull request, and manual dispatch. A new push to the same branch cancels the
+Push to `main`, every pull request, manual dispatch, and a weekly schedule (Mondays 05:17 UTC) so new advisories are found on an unchanged tree ([dependency-audit.md](../security/dependency-audit.md)). A new push to the same branch cancels the
 run in progress. The workflow token is read-only (`permissions: contents: read`).
 
 ## Jobs
@@ -18,9 +18,9 @@ run in progress. The workflow token is read-only (`permissions: contents: read`)
 | `rust` | always | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build (`dev`, then the frontend build, then `release`, `--locked`: the release binary embeds the interface), level 1 tests including the process-level tests of the binary; clippy and tests of `swr-sdr-hal` (and clippy of the binary) with every SDR driver feature, after installing the native libraries of the drivers that link one (libairspy: `libairspy-dev` on Linux, the official Windows build pinned by SHA-256 on Windows, [airspy.md](../hardware/airspy.md#library); librtlsdr: the RTL-SDR Blog release tag V1.4.0 built with CMake on Linux, its commit checked, and the release's Windows build pinned by SHA-256 on Windows, [rtl-sdr.md](../hardware/rtl-sdr.md#library)), and of `swr-sdr-hal` with none (`--no-default-features`; the default build has the simulated driver) ([swr-sdr-hal.md](../modules/swr-sdr-hal.md#build-features)) |
 | `scripts` | always | Linux x86_64, Windows x86_64 | ShellCheck of `run.sh` and PSScriptAnalyzer of `run.ps1`; `help` and `check` without a terminal (nothing is installed) |
 | `rust-msrv` | always | Linux x86_64 | `cargo +1.95 check` (MSRV in [dependencies.md](dependencies.md)) |
-| `rust-dependencies` | always | Linux x86_64 | `cargo deny check`, `cargo audit` |
+| `rust-dependencies` | always | Linux x86_64 | `cargo deny check`, `cargo audit`, `scripts/check-audit-ignores.py` (every ignore has a reason and an unexpired date) |
 | `frontend` | frontend project exists (since task 019) | Linux x86_64, Linux ARM64, Windows x86_64 | `npm ci`, lint, typecheck, tests, build |
-| `frontend-audit` | frontend project exists | Linux x86_64 | `npm audit --omit=dev --audit-level=moderate` |
+| `frontend-audit` | frontend project exists | Linux x86_64 | `npm audit --omit=dev --audit-level=moderate` (runtime) and `npm audit --audit-level=high` (build tooling) |
 | `report` | always (after all others) | Linux x86_64 | Test report in the run summary; fails if any job failed or was cancelled |
 
 Formatting, MSRV and audits are platform-independent and run once. Lint, build and tests run on the
@@ -53,7 +53,7 @@ summary. A skipped job appears as "Not executed" with its reason (no frontend pr
 
 Actions are referenced by major version tag (`actions/checkout@v5`, `actions/setup-node@v5`,
 `Swatinem/rust-cache@v2`, `taiki-e/install-action@v2`). Pinning to commit SHAs with automated
-update is a hardening item of the dependency audit (task 123).
+update is deferred ([dependency-audit.md](../security/dependency-audit.md#update-policy)).
 
 ## Main branch protection
 

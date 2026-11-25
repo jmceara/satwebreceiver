@@ -11,6 +11,9 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Weekly run: new advisories appear against an unchanged tree (docs/security/dependency-audit.md).
+  schedule:
+    - cron: '17 5 * * 1'
 
 permissions:
   contents: read
@@ -194,6 +197,8 @@ jobs:
           tool: cargo-deny,cargo-audit
       - run: cargo deny --locked check
       - run: cargo audit
+      # Every ignore in deny.toml has a reason and an unexpired date (dependency-audit.md#ignore-policy).
+      - run: python3 scripts/check-audit-ignores.py
 
   frontend:
     name: Frontend lint, types, tests and build (${{ matrix.platform }})
@@ -272,6 +277,8 @@ jobs:
         with:
           node-version: 24
       - run: npm audit --omit=dev --audit-level=moderate
+      # Build tooling too, but only high and critical fail (moderate findings are triaged in the document).
+      - run: npm audit --audit-level=high
 
   report:
     name: Test report

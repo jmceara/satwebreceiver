@@ -10,6 +10,7 @@
 | [websocket-security.md](websocket-security.md) | WebSocket handshake, continuous authorization, message set, limits, close codes, channel review (task 120) | When changing the WebSocket endpoint, adding a channel or a client message |
 | [rate-limiting.md](rate-limiting.md) | Request rate limits per client address and user, route classes, sign-in throttling, bounded state, configuration, measured defaults and tuning (task 121) | When adding a route (declare its class), changing a limit, or a client is refused with `429` |
 | [rest-review.md](rest-review.md) | Review sheet of every REST route: input validation, limits, protections, gaps fixed (task 119) | When adding or changing an endpoint (add its row; a test checks the list) |
+| [dependency-audit.md](dependency-audit.md) | Audit jobs and weekly schedule, triage, ignore and update policies, abandoned-dependency criteria, native library tracking, accepted findings (task 123) | When an audit fails, a dependency is added or updated, or a native library version changes |
 | [hardening.md](hardening.md) | Unprivileged execution, file permissions, USB access, service sandbox, resource limits | When creating files, packaging or accessing devices |
 
 `authentication.md`, `network-security.md` and `hardening.md` are initial versions, completed by
