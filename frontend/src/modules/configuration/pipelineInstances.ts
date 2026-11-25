@@ -42,6 +42,8 @@ export interface InstanceRow {
 export interface PassGateRow {
   readonly startMarginSeconds: number;
   readonly stopMarginSeconds: number;
+  /** Record the IQ of the receiver while the pass runs (task 310); needs a device source. */
+  readonly recordIq: boolean;
 }
 
 /** The margin the server takes when none is given, seconds. */
@@ -54,7 +56,17 @@ function passGateFromJson(value: unknown): PassGateRow | null {
   if (!isRecord(value)) return null;
   const margin = (option: unknown) =>
     typeof option === 'number' && Number.isInteger(option) && option >= 0 ? option : DEFAULT_PASS_MARGIN_SECONDS;
-  return { startMarginSeconds: margin(value['startMarginSeconds']), stopMarginSeconds: margin(value['stopMarginSeconds']) };
+  return {
+    startMarginSeconds: margin(value['startMarginSeconds']),
+    stopMarginSeconds: margin(value['stopMarginSeconds']),
+    recordIq: value['recordIq'] === true,
+  };
+}
+
+/** The stored form of a gate: `recordIq` is written only when on (the server's default is off). */
+function passGateToJson(gate: PassGateRow): Record<string, unknown> {
+  const { recordIq, ...margins } = gate;
+  return recordIq ? { ...margins, recordIq: true } : margins;
 }
 
 /** The most the server accepts for the name of an instance (an identifier). */
@@ -168,7 +180,7 @@ export function rowsToJson(rows: readonly InstanceRow[]): Record<string, unknown
           satellite: row.satellite === '' ? null : row.satellite,
           parameters,
           autostart: row.autostart,
-          ...(row.passGate === null ? {} : { passGate: row.passGate }),
+          ...(row.passGate === null ? {} : { passGate: passGateToJson(row.passGate) }),
         },
       ];
     }),

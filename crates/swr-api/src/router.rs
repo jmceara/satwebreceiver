@@ -53,6 +53,7 @@ use crate::enhanced_products;
 use crate::storage;
 use crate::system::{self, ApiContext};
 use crate::users;
+use crate::validation_report;
 use crate::ws;
 
 /// Path of the system information endpoint.
@@ -176,6 +177,8 @@ pub fn api_routes() -> Routes {
         .get(receptions::RECEPTION_SETTING_CHANGES_PATH, P::ReceptionsView, receptions::setting_changes)
         .get(receptions::RECEPTION_PATH, P::ReceptionsView, receptions::detail)
         .get(receptions::RECEPTION_PRODUCTS_PATH, P::ReceptionsView, receptions::products)
+        .get(validation_report::RECEPTION_VALIDATION_REPORT_PATH, P::ReceptionsView, validation_report::report)
+        .class(RateClass::Heavy)
         .get(retention::RETENTION_PATH, P::ConfigView, retention::status)
         .put(retention::RETENTION_POLICY_PATH, P::StorageManage, retention::save)
         .delete(retention::RETENTION_POLICY_PATH, P::StorageManage, retention::remove)

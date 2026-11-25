@@ -103,6 +103,15 @@ pub struct PassGate {
     pub start_margin_seconds: u64,
     /// Seconds after the set (loss of signal).
     pub stop_margin_seconds: u64,
+    /// Record the IQ of the receiver while the gate has the instance running (task 310); needs a
+    /// device source. Off by default.
+    #[serde(skip_serializing_if = "is_false")]
+    pub record_iq: bool,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref, reason = "the signature serde's skip_serializing_if requires")]
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl Default for PassGate {
@@ -110,6 +119,7 @@ impl Default for PassGate {
         Self {
             start_margin_seconds: DEFAULT_PASS_MARGIN_SECONDS,
             stop_margin_seconds: DEFAULT_PASS_MARGIN_SECONDS,
+            record_iq: false,
         }
     }
 }
@@ -169,6 +179,10 @@ fn pass_gate_from_value(entry: &Map<String, Value>) -> Option<PassGate> {
     Some(PassGate {
         start_margin_seconds: margin("startMarginSeconds")?,
         stop_margin_seconds: margin("stopMarginSeconds")?,
+        record_iq: match entry.get("recordIq") {
+            None => false,
+            Some(v) => v.as_bool()?,
+        },
     })
 }
 
@@ -231,6 +245,21 @@ mod tests {
     }
 
     #[test]
+    fn the_iq_recording_switch_round_trips_and_is_off_by_default() {
+        let value = serde_json::json!({
+            "a": { "plugin": "p", "pipeline": "q", "source": { "device": "d" },
+                   "passGate": { "recordIq": true } },
+            "b": { "plugin": "p", "pipeline": "q", "source": { "device": "d" }, "passGate": {} }
+        });
+        let instances = instances_from_value(&value).unwrap();
+        assert!(instances["a"].pass_gate.unwrap().record_iq);
+        assert!(!instances["b"].pass_gate.unwrap().record_iq);
+        let written = serde_json::to_value(&instances).unwrap();
+        assert_eq!(written["a"]["passGate"]["recordIq"], true);
+        assert!(written["b"]["passGate"].get("recordIq").is_none());
+    }
+
+    #[test]
     fn a_pass_gate_round_trips_and_its_margins_take_their_defaults() {
         let value = serde_json::json!({
             "meteor": {
@@ -244,7 +273,8 @@ mod tests {
             instances["meteor"].pass_gate,
             Some(PassGate {
                 start_margin_seconds: 120,
-                stop_margin_seconds: 30
+                stop_margin_seconds: 30,
+                record_iq: false
             })
         );
         assert_eq!(serde_json::to_value(&instances).unwrap(), value);

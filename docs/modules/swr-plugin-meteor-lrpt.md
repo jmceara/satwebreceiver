@@ -270,7 +270,9 @@ The packets 3 604 with 8 lost and the images received 3, as task 290 measured.
 
 Report cells (`src/report.rs`) hold the last value a stage published, at most once per monitoring interval;
 a stage never waits for a reader (a publication is skipped while one holds the cell). No monitoring
-measurement reads them yet (not in the scope of tasks 291 and 302; pending).
+measurement reads them. Since task 310 the application reads them for the **link quality summary** of each reception
+(`crates/app/src/meteor_link.rs`, [app.md](app.md#pass-gate)): lock fractions, carrier offset range, frame, packet and image counts,
+the Viterbi error rate (an estimate) and the coverage of each channel, stored with the reception and carried by the validation report.
 
 ## RGB composite
 

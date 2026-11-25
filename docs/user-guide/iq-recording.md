@@ -47,6 +47,17 @@ To record every time the station starts, set `"recordAtStartup": true` in the en
 `"connectAtStartup": true`); the recording starts as soon as the receiver is connected and stops at a limit
 or when the station stops.
 
+## Recording a pass automatically
+
+An instance with a [pass gate](../operations/configuration.md#pipelines) can record the IQ of each pass: on the
+Configuration page, in the reception, switch on **Record the IQ of each pass** (`passGate.recordIq`, off by
+default; the source must be a receiver). The recording starts just after the reception of the pass starts and
+stops just before it stops, so it covers the pass and the margins. The limits above apply (4 GiB, 1 hour, 512 MiB
+free): a recording that cannot start, or that a limit ends early, is logged (category *Pipeline*, with the
+recorder's code) and the reception goes on. Each pass is a recording of its own; the validation report of the
+reception lists the ones that cover it. Choose a low sample rate (1 to 2 MS/s is enough for 137 MHz) so that a
+pass of about 15 minutes fits in 4 GiB.
+
 ## The files
 
 Recordings are in the `recordings` folder of the data directory, two files each, named after the start time

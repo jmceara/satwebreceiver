@@ -240,7 +240,7 @@ instance: lowercase letters, digits and hyphens, at most 64 bytes. Each value is
 | `satellite` | Satellite profile identifier, or `null` (default) |
 | `parameters` | Object `{ "<stage>": { "<key>": value } }`, at most 64 stages of at most 64 values each; a value is `true`/`false`, a number or a text of at most 256 bytes. A value not given takes the default of the stage's descriptor. A whole number is accepted for a real parameter |
 | `autostart` | `true` starts the instance when the application starts; `false` by default |
-| `passGate` | `null` (default) or `{ "startMarginSeconds": 60, "stopMarginSeconds": 60 }` (each a whole number from 0 to 900, 60 when not given): start the instance that many seconds before each predicted rise of its satellite and stop it that many after the set (task 303, [pass gate](../modules/app.md#pass-gate)). A gated instance must name its `satellite` (`config.required`) and may not also have `autostart` (`config.not_allowed_value`) |
+| `passGate` | `null` (default) or `{ "startMarginSeconds": 60, "stopMarginSeconds": 60, "recordIq": false }` (the margins each a whole number from 0 to 900, 60 when not given): start the instance that many seconds before each predicted rise of its satellite and stop it that many after the set (task 303, [pass gate](../modules/app.md#pass-gate)). `recordIq` (default `false`, written only when `true`; task 310) records the IQ of the receiver while the gate has the instance running; it needs a device source (`config.not_allowed_value` for a file). A gated instance must name its `satellite` (`config.required`) and may not also have `autostart` (`config.not_allowed_value`) |
 
 ```json
 "pipelines": { "instances": {

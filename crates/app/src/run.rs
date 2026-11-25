@@ -725,7 +725,7 @@ fn services(
     let satellites = satellite_manager();
     // Plugins, product storage and the pipeline instances (tasks 164, 168 and 074).
     let links = Arc::new(crate::products::ReceptionLinks::new());
-    let (plugins, products, instances, constellation) = reception(
+    let (plugins, products, instances, constellation, meteor_reports) = reception(
         paths,
         &platform,
         &pipelines,
@@ -747,7 +747,8 @@ fn services(
                 Arc::clone(configuration),
                 database.clone(),
             ),
-            crate::pass_gate::ManagedInstances::new(instances.clone(), Arc::clone(configuration)),
+            crate::pass_gate::ManagedInstances::new(instances.clone(), Arc::clone(configuration))
+                .with_recorder(Arc::new(recordings.clone())),
             pass_board.clone(),
         ),
         product_threads.clone(),
@@ -767,7 +768,8 @@ fn services(
             Arc::clone(configuration),
             Arc::clone(&constellation),
         )
-        .with_passes(Arc::new(move |instance: &str| pass_board.get(instance)))),
+        .with_passes(Arc::new(move |instance: &str| pass_board.get(instance)))
+        .with_meteor_reports(meteor_reports)),
         Arc::clone(&links),
         reception_events.clone(),
         crate::reception_history::checkpoint_interval(platform.profile()),
@@ -945,6 +947,7 @@ fn reception(
     Option<swr_storage::ProductStore>,
     swr_pipeline::InstanceManager,
     Arc<crate::constellation::Constellation>,
+    swr_plugin_meteor_lrpt::Reports,
 ) {
     let plugins = crate::plugins::registry(pipelines);
     let reports = crate::goes_hrit::reports(platform.profile());
@@ -954,10 +957,8 @@ fn reception(
         &reports,
         &crate::goes_hrit::selection_source(Arc::clone(configuration)),
     );
-    crate::meteor_lrpt::register_stages(
-        &mut stages,
-        &crate::meteor_lrpt::reports(platform.profile()),
-    );
+    let meteor_reports = crate::meteor_lrpt::reports(platform.profile());
+    crate::meteor_lrpt::register_stages(&mut stages, &meteor_reports);
     let telemetry = Arc::clone(&reports.telemetry);
     if let Err(error) = monitor.register(Box::new(crate::goes_hrit::GoesHritSource::new(
         reports,
@@ -1007,6 +1008,7 @@ fn reception(
         products.map(|(store, _)| store),
         instances,
         constellation,
+        meteor_reports,
     )
 }
 

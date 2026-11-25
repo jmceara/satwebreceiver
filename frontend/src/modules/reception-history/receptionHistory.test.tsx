@@ -495,6 +495,13 @@ describe('the detail', () => {
     expect(screen.queryByText('Predicted pass')).not.toBeInTheDocument();
   });
 
+  it('offers the validation report of the reception as a download', async () => {
+    await open(harness([], { detail: reception(1) }), address);
+    const link = screen.getByRole('link', { name: 'Validation report' });
+    expect(link).toHaveAttribute('href', '/api/v1/receptions/' + reception(1).id + '/validation-report');
+    expect(link).toHaveAttribute('download');
+  });
+
   it('says a reception with no product produced none', async () => {
     const h = harness([], { detail: reception(1, { productCount: 0 }), products: [] });
     await open(h, address);

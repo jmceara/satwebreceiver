@@ -376,3 +376,29 @@ fn the_history_is_part_of_the_logical_export_the_backup_uses() {
     assert!(text.contains("\"receptions\""), "{text}");
     assert!(text.contains("\"r1\""), "{text}");
 }
+
+#[test]
+fn the_link_summary_is_kept_with_the_statistics_and_absent_means_unavailable() {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = open_at(dir.path(), &threads);
+    receptions::open_blocking(&database, &new("m", 10, "meteor-m2-4", "meteor-lrpt-reception"))
+        .unwrap();
+    receptions::open_blocking(&database, &new("g", 11, "goes-19", "goes-hrit-lrit")).unwrap();
+    let summary = r#"{"version":1,"framesValid":922,"carrierOffsetHz":{"min":-410.5,"max":-12.0}}"#;
+    let with_link = Statistics {
+        link_summary: Some(summary.to_owned()),
+        ..stats(5)
+    };
+    assert!(receptions::checkpoint_blocking(&database, "m", at(20), &with_link).unwrap());
+    let read = receptions::get_blocking(&database, "m").unwrap().unwrap();
+    assert_eq!(read.statistics.link_summary.as_deref(), Some(summary));
+    // The final write replaces the checkpoint's summary; a pipeline without a link has none.
+    assert!(receptions::close_blocking(&database, "m", at(30), EndReason::Stopped, None, &with_link)
+        .unwrap());
+    receptions::close_blocking(&database, "g", at(31), EndReason::Stopped, None, &stats(1)).unwrap();
+    let closed = receptions::get_blocking(&database, "m").unwrap().unwrap();
+    assert_eq!(closed.statistics.link_summary.as_deref(), Some(summary));
+    let other = receptions::get_blocking(&database, "g").unwrap().unwrap();
+    assert_eq!(other.statistics.link_summary, None, "unavailable, never an empty summary");
+}

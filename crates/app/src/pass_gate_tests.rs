@@ -34,6 +34,8 @@ struct World {
     commands: Vec<String>,
     refuse_start: bool,
     gated: Vec<Gated>,
+    /// The instances whose IQ is being recorded.
+    recording: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -94,6 +96,22 @@ impl Instances for Shared {
             w.running.retain(|r| r != instance);
         });
     }
+
+    fn start_recording(&self, instance: &str) {
+        self.with(|w| {
+            w.commands.push(format!("record {instance}"));
+            w.recording.push(instance.to_owned());
+        });
+    }
+
+    fn stop_recording(&self, instance: &str) {
+        self.with(|w| {
+            if w.recording.iter().any(|r| r == instance) {
+                w.commands.push(format!("unrecord {instance}"));
+                w.recording.retain(|r| r != instance);
+            }
+        });
+    }
 }
 
 fn stamp(epoch: u64) -> Stamp {
@@ -109,6 +127,7 @@ fn gated(start: u64, stop: u64) -> Gated {
         satellite: Some("meteor-m2-4".to_owned()),
         start_margin: Duration::from_secs(start),
         stop_margin: Duration::from_secs(stop),
+        record_iq: false,
     }
 }
 
@@ -465,6 +484,7 @@ fn the_gated_instances_come_from_the_configuration() {
             Some(swr_config::PassGate {
                 start_margin_seconds: 90,
                 stop_margin_seconds: 60,
+                record_iq: false,
             }),
         ),
     );
@@ -479,6 +499,77 @@ fn the_gated_instances_come_from_the_configuration() {
             satellite: Some("meteor-m2-4".to_owned()),
             start_margin: Duration::from_secs(90),
             stop_margin: Duration::from_secs(60),
+            record_iq: false,
         }]
     );
+}
+
+#[test]
+fn the_iq_of_a_pass_is_recorded_between_the_start_and_the_stop_of_the_reception() {
+    let world = Shared::default();
+    world.with(|w| {
+        w.stamp = Some(Ok(stamp(0)));
+        w.passes = vec![pass(1_000, 1_600, 45.0)];
+        w.gated = vec![Gated {
+            record_iq: true,
+            ..gated(120, 60)
+        }];
+    });
+    let (mut gate, _) = gate(&world);
+    // The recording opens after the instance runs (the receiver is then streaming) and closes
+    // before it stops, so that it is finalized while samples still arrive.
+    assert_eq!(
+        run(&mut gate, &world, 0, 1_700),
+        [
+            (880, "start meteor".to_owned()),
+            (880, "record meteor".to_owned()),
+            (1_660, "unrecord meteor".to_owned()),
+            (1_660, "stop meteor".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn without_the_switch_nothing_is_recorded_and_a_refused_start_records_nothing() {
+    let world = Shared::default();
+    world.with(|w| {
+        w.stamp = Some(Ok(stamp(0)));
+        w.passes = vec![pass(1_000, 1_600, 45.0), pass(7_000, 7_500, 20.0)];
+        w.gated = vec![gated(60, 60)];
+    });
+    let (mut gate, _) = gate(&world);
+    let commands = run(&mut gate, &world, 0, 1_700);
+    assert!(commands.iter().all(|(_, c)| !c.contains("record")), "{commands:?}");
+    // A start the instance manager refuses leaves no recording behind, switch on or not.
+    world.with(|w| {
+        w.refuse_start = true;
+        w.gated = vec![Gated {
+            record_iq: true,
+            ..gated(60, 60)
+        }];
+    });
+    let commands = run(&mut gate, &world, 6_900, 7_600);
+    assert!(commands.iter().all(|(_, c)| !c.contains("record")), "{commands:?}");
+}
+
+#[test]
+fn finishing_closes_the_recording_before_stopping_the_reception() {
+    let world = Shared::default();
+    world.with(|w| {
+        w.stamp = Some(Ok(stamp(0)));
+        w.passes = vec![pass(1_000, 1_600, 45.0)];
+        w.gated = vec![Gated {
+            record_iq: true,
+            ..gated(0, 0)
+        }];
+    });
+    let (mut gate, _) = gate(&world);
+    let started = run(&mut gate, &world, 900, 1_200);
+    assert_eq!(
+        started,
+        [(1_000, "start meteor".to_owned()), (1_000, "record meteor".to_owned())]
+    );
+    gate.finish();
+    let commands = world.with(|w| w.commands.clone());
+    assert_eq!(commands, ["unrecord meteor", "stop meteor"]);
 }

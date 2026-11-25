@@ -108,7 +108,7 @@ fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
     }
 }
 
-/// `passGate` (task 303): two bounded margins; a gated instance names its satellite and is not
+/// `passGate` (task 303): two bounded margins and the `recordIq` switch (task 310); a gated instance names its satellite and is not
 /// also started by `autostart` (the gate decides when it runs).
 fn check_pass_gate(
     path: &str,
@@ -120,7 +120,7 @@ fn check_pass_gate(
     let Some(gate) = object(
         &gate_path,
         value,
-        &["startMarginSeconds", "stopMarginSeconds"],
+        &["startMarginSeconds", "stopMarginSeconds", "recordIq"],
         report,
     ) else {
         return;
@@ -128,6 +128,20 @@ fn check_pass_gate(
     for key in ["startMarginSeconds", "stopMarginSeconds"] {
         if let Some(v) = gate.get(key) {
             integer(&child(&gate_path, key), v, 0, MAX_PASS_MARGIN_SECONDS, report);
+        }
+    }
+    if let Some(v) = gate.get("recordIq") {
+        boolean(&child(&gate_path, "recordIq"), Some(v), report);
+        let from_file = entry
+            .get("source")
+            .and_then(Value::as_object)
+            .is_some_and(|source| source.contains_key("file"));
+        if v == &Value::Bool(true) && from_file {
+            // A recording of a file would copy a recording: only a receiver has IQ to record.
+            report.push(
+                ValidationIssue::error(child(&gate_path, "recordIq"), code::NOT_ALLOWED_VALUE)
+                    .with("requires", "source.device"),
+            );
         }
     }
     if matches!(entry.get("satellite"), None | Some(Value::Null)) {
@@ -293,6 +307,29 @@ mod tests {
             );
         }
         assert_eq!(found.len(), expected.len(), "{found:?}");
+    }
+
+    #[test]
+    fn the_iq_recording_of_a_pass_gate_needs_a_device_and_a_boolean() {
+        let good = serde_json::json!({
+            "a": { "plugin": "p", "pipeline": "q", "source": { "device": "airspy:sn:A" },
+                   "satellite": "s", "passGate": { "recordIq": true } },
+            "b": { "plugin": "p", "pipeline": "q", "source": { "file": "f" }, "satellite": "s",
+                   "passGate": { "recordIq": false } }
+        });
+        assert_eq!(issues(&good), Vec::new());
+        let bad = serde_json::json!({
+            "a": { "plugin": "p", "pipeline": "q", "source": { "file": "f" }, "satellite": "s",
+                   "passGate": { "recordIq": true } },
+            "b": { "plugin": "p", "pipeline": "q", "source": { "device": "airspy:sn:A" },
+                   "satellite": "s", "passGate": { "recordIq": "yes" } }
+        });
+        let found = issues(&bad);
+        assert!(found.iter().any(|(p, c)| p == "pipelines.instances.a.passGate.recordIq"
+            && *c == code::NOT_ALLOWED_VALUE), "{found:?}");
+        assert!(found.iter().any(|(p, c)| p == "pipelines.instances.b.passGate.recordIq"
+            && *c == code::INVALID_TYPE), "{found:?}");
+        assert_eq!(found.len(), 2, "{found:?}");
     }
 
     #[test]

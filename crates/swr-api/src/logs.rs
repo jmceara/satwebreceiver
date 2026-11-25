@@ -333,6 +333,50 @@ fn memory_page(buffer: &RecentBuffer, filter: &Filter, offset: usize, limit: usi
     }
 }
 
+/// The warnings and errors between `from` and `to`, newest first, as the validation report of a
+/// reception carries them (task 310): time, level, category and the message scrubbed of serials,
+/// addresses and secrets, without the fields. Entries of the security category are left out.
+/// `None` when the logging system is not attached.
+pub(crate) async fn problems_between(
+    context: &ApiContext,
+    from: SystemTime,
+    to: SystemTime,
+    limit: usize,
+) -> Option<Vec<Value>> {
+    let services = context.logs()?;
+    let raw = format!(
+        "from={}&to={}&level=warning&limit={limit}",
+        format_time(from),
+        format_time(to)
+    );
+    let request = parse_query(Some(&raw), true).ok()?;
+    let page = match services.directory.clone() {
+        Some(directory) => {
+            let filter = request.filter;
+            tokio::task::spawn_blocking(move || {
+                query::search(&directory, &filter, 0, limit, READ_BUDGET)
+            })
+            .await
+            .ok()?
+            .ok()?
+        }
+        None => memory_page(&services.buffer, &request.filter, 0, limit),
+    };
+    Some(
+        page.entries
+            .iter()
+            .map(|entry| {
+                json!({
+                    "time": entry.timestamp,
+                    "level": level_name(entry.level),
+                    "category": entry.category.name(),
+                    "message": crate::validation_report::anonymize(&entry.message),
+                })
+            })
+            .collect(),
+    )
+}
+
 /// `GET /api/v1/logs`.
 pub(crate) async fn list(
     State(context): State<ApiContext>,

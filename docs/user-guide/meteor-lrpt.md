@@ -34,6 +34,10 @@ first target.
    the rise and after the set) or change them. Leave *Start with the application* off.
 4. Save. The station predicts the passes of the next day and waits for the first one.
 
+5. To check the pass afterwards (recommended for the first passes), switch on **Record the IQ of each pass**
+   under the gate. The station records the raw samples of the receiver from the start to the stop of each pass
+   (see [IQ recording](iq-recording.md#recording-a-pass-automatically) for the limits and the files). It needs a receiver as the source.
+
 If nothing starts, open the [Logs](logs.md) (category *Pipeline*): a message starting with
 `passgate.` says why — for example `passgate.elements_stale` (refresh the orbital elements) or
 `passgate.station_not_registered` (register the station).
@@ -53,6 +57,29 @@ the pass make the image **incomplete**. Either way the [Image Viewer](image-view
 received; nothing is filled in.
 
 The images are not placed on a map (no georeferencing yet), and their time is the time of the reception.
+
+## Checking a pass afterwards
+
+Open the reception in the [Reception History](reception-history.md) and press **Validation report**. It
+downloads one JSON file with what the station knows of the pass: the versions, the receiver (driver and model
+only), the predicted pass against the real start and stop, the **link quality summary** (how long the carrier
+and the symbol timing were locked, the range of the carrier offset, frames valid, corrected, uncorrectable and
+lost, packets, and the coverage of each channel), the products with their checksums, the IQ recordings that
+cover the pass and the warnings of the log in that window. It holds no station location, serial number,
+network address or credential; log lines are scrubbed. A part that is not available is `null` and listed in
+`unavailable`; nothing is shown as zero. The error rate is an estimate and the packet loss may be off by whole
+cycles of its counter. The stages do not measure a signal-to-noise ratio, so the report has none.
+
+To have a pass judged by someone else, send the report together with the two files of the IQ recording of the
+pass (`.sigmf-data` and `.sigmf-meta`). To replay it through the station:
+
+1. Copy the two files into the `playback` folder of the data directory (or leave them in `recordings`).
+2. Create a reception with the same plugin, pipeline and satellite as the pass, and as its source the file
+   `file:sn:<name>` ([playing a recording back](iq-recording.md#playing-a-recording-back)); set `pacing` to `fast`.
+3. Start it and compare its link summary (the same report) with the one of the live pass.
+
+The frequency, the sample rate and the places where samples were lost come from the recording, so the result
+is the one the live pass had.
 
 ## A colour picture of the pass
 

@@ -342,7 +342,11 @@ describe('the pipeline instances model', () => {
     };
     expect(fromDraft(INSTANCES, toDraft(INSTANCES, { gated }))).toEqual({ ok: true, value: { gated } });
     const [defaults] = rowsFromJson({ gated: { ...gated, passGate: { stopMarginSeconds: 10 } } }) as [InstanceRow];
-    expect(defaults.passGate).toEqual({ startMarginSeconds: 60, stopMarginSeconds: 10 });
+    expect(defaults.passGate).toEqual({ startMarginSeconds: 60, stopMarginSeconds: 10, recordIq: false });
+    // The recording switch is stored only when it is on, and read back.
+    const recording = { ...gated, passGate: { startMarginSeconds: 120, stopMarginSeconds: 30, recordIq: true } };
+    expect(fromDraft(INSTANCES, toDraft(INSTANCES, { recording }))).toEqual({ ok: true, value: { recording } });
+    expect((rowsFromJson({ recording }) as [InstanceRow])[0].passGate?.recordIq).toBe(true);
     const [plain] = rowsFromJson(STORED) as [InstanceRow];
     expect(plain.passGate).toBeNull();
     expect(rowsToJson([plain])['main']).not.toHaveProperty('passGate');
@@ -476,6 +480,28 @@ describe('the pipeline instances editor', () => {
         parameters: { demod: { symbol_rate: 1_000_000, mode: 'slow' } },
         autostart: true,
       },
+    });
+  });
+
+  it('records the IQ of each pass only from a receiver, and saves the switch with the gate', async () => {
+    const h = await open();
+    await press('Add a reception');
+    type('Name', 'pass');
+    await choose('Plugin', 'goes-hrit');
+    await choose('Pipeline', 'goes-hrit-reception');
+    await choose('Source', 'file:goes.raw');
+    await choose('Satellite', 'goes-18');
+    fireEvent.click(screen.getByRole('switch', { name: /Start and stop with the passes/ }));
+    // A playback file has no receiver to record: the switch is there and cannot be turned on.
+    expect(screen.getByRole('switch', { name: /Record the IQ of each pass/ })).toBeDisabled();
+    await choose('Source', `device:${DEVICE_ID}`);
+    const record = screen.getByRole('switch', { name: /Record the IQ of each pass/ });
+    expect(record).toBeEnabled();
+    expect(record).not.toBeChecked();
+    fireEvent.click(record);
+    await save();
+    expect(saved(h)).toMatchObject({
+      pass: { source: { device: DEVICE_ID }, passGate: { startMarginSeconds: 60, stopMarginSeconds: 60, recordIq: true } },
     });
   });
 

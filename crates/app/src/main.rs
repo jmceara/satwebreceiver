@@ -12,6 +12,7 @@ mod goes_hrit;
 mod images;
 mod instances;
 mod lifecycle;
+mod meteor_link;
 mod meteor_lrpt;
 mod modules;
 mod orbital;

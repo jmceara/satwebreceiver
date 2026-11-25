@@ -236,6 +236,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` |
 | `GET` | `/api/v1/receptions/{id}` | `receptions.view` |
 | `GET` | `/api/v1/receptions/{id}/products` | `receptions.view` |
+| `GET` | `/api/v1/receptions/{id}/validation-report` | `receptions.view` |
 | `GET` | `/api/v1/storage/retention` | `config.view` |
 | `PUT` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` |
 | `DELETE` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` |

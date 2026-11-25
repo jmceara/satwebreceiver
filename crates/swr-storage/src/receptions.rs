@@ -176,6 +176,9 @@ pub struct Statistics {
     pub buffer_overruns: Option<u64>,
     /// The summary of the signal indicator, when the pipeline measures one.
     pub quality: Option<Quality>,
+    /// The link quality summary of the pass as JSON text, written by a plugin that measures its
+    /// link (task 310): its shape and version belong to the plugin. `None` is unavailable.
+    pub link_summary: Option<String>,
 }
 
 /// A stored reception.
@@ -214,7 +217,8 @@ const COLUMNS: &str = "r.id, r.instance, r.started_at, r.ended_at, r.end_reason,
     r.decoding_errors, r.files_reconstructed, r.images_received, r.sample_loss, r.buffer_overruns, \
     r.quality_indicator, r.quality_samples, r.quality_min, r.quality_avg, r.quality_max, \
     (SELECT count(*) FROM stored_files f WHERE f.reception = r.id AND f.area = 'products' \
-     AND f.parent_id IS NULL), r.pass_aos_at, r.pass_los_at, r.pass_max_elevation_deg";
+     AND f.parent_id IS NULL), r.pass_aos_at, r.pass_los_at, r.pass_max_elevation_deg, \
+    r.link_summary";
 
 fn optional_text(value: Option<&String>) -> DbValue {
     value.map_or(DbValue::Null, |text| DbValue::text(text.clone()))
@@ -291,6 +295,7 @@ impl Reception {
                 sample_loss: count(25),
                 buffer_overruns: count(26),
                 quality,
+                link_summary: text(36),
             },
             products: count(32).unwrap_or(0),
         })
@@ -300,7 +305,8 @@ impl Reception {
 /// The statistic columns, in the order of [`statistics_values`].
 const STATISTIC_SET: &str = "packets_received = ?, packets_lost = ?, decoding_errors = ?, \
     files_reconstructed = ?, images_received = ?, sample_loss = ?, buffer_overruns = ?, \
-    quality_indicator = ?, quality_samples = ?, quality_min = ?, quality_avg = ?, quality_max = ?";
+    quality_indicator = ?, quality_samples = ?, quality_min = ?, quality_avg = ?, quality_max = ?, \
+    link_summary = ?";
 
 fn statistics_values(stats: &Statistics) -> Vec<DbValue> {
     let quality = stats.quality.as_ref();
@@ -317,6 +323,7 @@ fn statistics_values(stats: &Statistics) -> Vec<DbValue> {
         quality.map_or(DbValue::Null, |q| finite(q.min)),
         quality.map_or(DbValue::Null, |q| finite(q.avg)),
         quality.map_or(DbValue::Null, |q| finite(q.max)),
+        optional_text(stats.link_summary.as_ref()),
     ]
 }
 

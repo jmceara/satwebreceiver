@@ -64,7 +64,7 @@ pub(crate) struct ReceptionServices {
     pub(crate) events: EventBus<ReceptionEvent>,
 }
 
-fn services(context: &ApiContext) -> Result<&ReceptionServices, ApiFailure> {
+pub(crate) fn services(context: &ApiContext) -> Result<&ReceptionServices, ApiFailure> {
     context
         .receptions()
         .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))
@@ -337,6 +337,9 @@ struct StatisticsBody {
     sample_loss: Option<u64>,
     buffer_overruns: Option<u64>,
     quality: Option<QualityBody>,
+    /// The link quality summary the plugin kept (task 310): its own versioned shape; `null` when the
+    /// pipeline measures no link and for a record that predates it.
+    link_summary: Option<serde_json::Value>,
 }
 
 impl From<&Statistics> for StatisticsBody {
@@ -350,6 +353,10 @@ impl From<&Statistics> for StatisticsBody {
             sample_loss: stats.sample_loss,
             buffer_overruns: stats.buffer_overruns,
             quality: stats.quality.as_ref().map(QualityBody::from),
+            link_summary: stats
+                .link_summary
+                .as_deref()
+                .and_then(|text| serde_json::from_str(text).ok()),
         }
     }
 }
@@ -585,7 +592,7 @@ pub(crate) async fn facets(
     ))
 }
 
-async fn find(context: &ApiContext, id: &str) -> Result<Reception, ApiFailure> {
+pub(crate) async fn find(context: &ApiContext, id: &str) -> Result<Reception, ApiFailure> {
     let services = services(context)?;
     if !is_valid_id(id) {
         return Err(ApiFailure::from(swr_core::Error::new(

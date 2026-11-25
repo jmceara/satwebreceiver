@@ -552,3 +552,98 @@ async fn the_setting_changes_are_served_oldest_first_with_their_values_as_json()
     assert_eq!(body["error"]["code"], "reception.invalid_query");
     station.stop();
 }
+
+#[tokio::test]
+async fn the_validation_report_is_one_download_without_personal_data_and_says_what_is_unavailable() {
+    let station = station();
+    station.fill();
+    let db = &station.database;
+    // A gated pass: predicted rise at +100 s, reception began 40 s late; the plugin kept a summary.
+    let gated = NewReception {
+        pass: Some(PassMetadata {
+            aos: at(100),
+            los: at(760),
+            max_elevation_deg: 47.25,
+        }),
+        ..new("pass", 140, "meteor-m2-4", "meteor-lrpt-reception", SourceKind::Device)
+    };
+    receptions::open_blocking(db, &gated).unwrap();
+    let summary = r#"{"version":1,"protocol":"meteor-lrpt","link":{"framesValid":922}}"#;
+    receptions::close_blocking(
+        db,
+        "pass",
+        at(800),
+        EndReason::Stopped,
+        None,
+        &Statistics {
+            packets_received: Some(9),
+            link_summary: Some(summary.to_owned()),
+            ..Statistics::default()
+        },
+    )
+    .unwrap();
+
+    let request = Request::builder()
+        .method(Method::GET)
+        .uri("/api/v1/receptions/pass/validation-report")
+        .header(header::HOST, "localhost:8787")
+        .header(header::ORIGIN, "http://localhost:8787")
+        .body(Body::empty())
+        .unwrap();
+    let response = station.app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let disposition = response.headers()[header::CONTENT_DISPOSITION].to_str().unwrap().to_owned();
+    assert!(disposition.starts_with("attachment; filename=\"swr-validation-"), "{disposition}");
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    let report: Value = serde_json::from_str(&text).unwrap();
+
+    assert_eq!(report["reportVersion"], 1);
+    assert_eq!(report["reception"]["satellite"], "meteor-m2-4");
+    assert_eq!(report["reception"]["source"]["driver"], "rtlsdr");
+    assert_eq!(report["reception"]["source"]["model"], "RTL2838");
+    assert_eq!(report["reception"]["durationSeconds"], 660.0);
+    assert_eq!(report["pass"]["estimate"], true);
+    assert_eq!(report["pass"]["startedAfterRiseSeconds"], 40.0);
+    assert_eq!(report["pass"]["endedAfterSetSeconds"], 40.0);
+    assert_eq!(report["statistics"]["packetsReceived"], 9);
+    assert_eq!(report["statistics"]["link"]["link"]["framesValid"], 922);
+    assert!(report["statistics"]["sampleLoss"].is_null(), "unavailable is null, never zero");
+    // This station has no recorder and no log attached: the report says so.
+    let unavailable: Vec<&str> = report["unavailable"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert!(unavailable.contains(&"recordings") && unavailable.contains(&"log"), "{unavailable:?}");
+    // The unit of the receiver, its identifier and the serial never enter the report.
+    assert!(!text.contains("sn:"), "{text}");
+    assert!(!text.contains("source_serial") && !text.contains("\"serial\""), "{text}");
+
+    // A reception without a summary or a pass says so, and the products carry their checksums.
+    let (_, a) = get(&station.app, "/api/v1/receptions/a").await;
+    assert!(a["reception"]["statistics"]["linkSummary"].is_null());
+    let request = Request::builder()
+        .method(Method::GET)
+        .uri("/api/v1/receptions/a/validation-report")
+        .header(header::HOST, "localhost:8787")
+        .header(header::ORIGIN, "http://localhost:8787")
+        .body(Body::empty())
+        .unwrap();
+    let response = station.app.clone().oneshot(request).await.unwrap();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let plain: Value = serde_json::from_slice(&bytes).unwrap();
+    let list = plain["unavailable"].as_array().unwrap();
+    assert!(list.iter().any(|v| v == "statistics.link") && list.iter().any(|v| v == "pass"), "{list:?}");
+    assert_eq!(plain["products"].as_array().unwrap().len(), 2);
+    assert_eq!(plain["products"][0]["sha256"].as_str().unwrap().len(), 64);
+
+    let (status, body) = get(&station.app, "/api/v1/receptions/none/validation-report").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "reception.not_found");
+    // The summary is also in the detail, as the plugin wrote it.
+    let (_, detail) = get(&station.app, "/api/v1/receptions/pass").await;
+    assert_eq!(detail["reception"]["statistics"]["linkSummary"]["version"], 1);
+    station.stop();
+}

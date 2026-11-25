@@ -357,7 +357,11 @@ export function PipelineInstanceForm({
                   ? {
                       ...row,
                       autostart: false,
-                      passGate: { startMarginSeconds: DEFAULT_PASS_MARGIN_SECONDS, stopMarginSeconds: DEFAULT_PASS_MARGIN_SECONDS },
+                      passGate: {
+                        startMarginSeconds: DEFAULT_PASS_MARGIN_SECONDS,
+                        stopMarginSeconds: DEFAULT_PASS_MARGIN_SECONDS,
+                        recordIq: false,
+                      },
                     }
                   : { ...row, passGate: null },
               );
@@ -385,6 +389,18 @@ export function PipelineInstanceForm({
                 if (row.passGate !== null) set({ ...row, passGate: { ...row.passGate, stopMarginSeconds: seconds } });
               }}
             />
+            <div className="field field-full">
+              <Switch
+                label={t('configuration.instances.passGateRecordIq')}
+                help={t('configuration.instances.passGateRecordIqHelp')}
+                checked={row.passGate.recordIq}
+                disabled={row.source === null || row.source.kind !== 'device'}
+                onChange={(event) => {
+                  if (row.passGate !== null) set({ ...row, passGate: { ...row.passGate, recordIq: event.target.checked } });
+                }}
+              />
+              {server('passGate.recordIq') !== undefined && <span className="field-error">{server('passGate.recordIq')}</span>}
+            </div>
           </>
         )}
       </FormGrid>

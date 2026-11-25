@@ -289,6 +289,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/{id}` | `receptions.view` | `id` | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/{id}/products` | `receptions.view` | `id` | [Receptions](#receptions) |
+| `GET` | `/api/v1/receptions/{id}/validation-report` | `receptions.view` | `id` | [Receptions](#receptions) |
 | `GET` | `/api/v1/storage/retention` | `config.view` | — | [Retention](#retention) |
 | `PUT` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` | `id` | [Retention](#retention) |
 | `DELETE` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` | `id` | [Retention](#retention) |

@@ -235,6 +235,12 @@ from the orbital elements, never measurements. Test: `tests/receptions.rs`
 (`a_gated_reception_keeps_its_predicted_pass_and_another_has_none`). `orbital::get_blocking` reads the stored elements of one
 satellite from a service thread (the pass gate).
 
+A reception whose plugin measures its link also keeps a **link summary** (task 310, migration 19): `Statistics::link_summary`, JSON
+text in `receptions.link_summary`, written with each checkpoint and the close like the other statistics. Its shape and version belong to
+the plugin (Meteor LRPT: `src/meteor_link.rs`, [app.md](app.md#pass-gate)); the table stores it as is. `None`/`NULL` is unavailable, for a
+pipeline that measures no link and for every record before the migration. Test: `tests/receptions.rs`
+(`the_link_summary_is_kept_with_the_statistics_and_absent_means_unavailable`), fixture `v0019.sqlite`.
+
 Operations: `open_blocking`, `checkpoint_blocking` (the statistics and the time they were taken; refused once the reception is closed), `close_blocking`
 (final statistics; a reception ends once; `Interrupted` is not accepted here) and `recover_interrupted_blocking`, which closes every record left open as
 `interrupted` with the values of its **last checkpoint** and that checkpoint as the end time (`end_is_checkpoint`), or no end time when none was written;

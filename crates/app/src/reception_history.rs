@@ -116,6 +116,14 @@ pub trait Observer: Send + Sync + 'static {
     fn acquisition(&self, instance: &str) -> Option<Acquisition>;
     /// The signal indicator of `instance` now: its identifier and value.
     fn quality(&self, instance: &str) -> Option<(String, f64)>;
+    /// Takes one reading of the link of `instance` for its link summary (task 310), at each
+    /// sample of the signal indicator. A pipeline that measures no link ignores it.
+    fn sample_link(&self, _instance: &str) {}
+    /// The link quality summary of the reception of `instance` so far, as JSON text; `None` when
+    /// the pipeline measures no link (unavailable).
+    fn link_summary(&self, _instance: &str) -> Option<String> {
+        None
+    }
     /// The device `instance` reads and the settings applied to it now (task 262); `None` for a
     /// source that is not a device, or a device that is not open or not configured.
     fn applied(&self, _instance: &str) -> Option<(String, DeviceSettings)> {
@@ -352,6 +360,7 @@ impl<O: Observer> Recorder<O> {
             stats.buffer_overruns = Some(now.overruns.saturating_sub(base.overruns));
         }
         stats.quality = active.quality.as_ref().map(Accumulator::summary);
+        stats.link_summary = self.observer.link_summary(name);
         // A counter the pipeline stopped reporting keeps the last value it had: it was measured.
         let last = &active.last;
         stats.packets_received = stats.packets_received.or(last.packets_received);
@@ -361,6 +370,7 @@ impl<O: Observer> Recorder<O> {
         stats.images_received = stats.images_received.or(last.images_received);
         stats.sample_loss = stats.sample_loss.or(last.sample_loss);
         stats.buffer_overruns = stats.buffer_overruns.or(last.buffer_overruns);
+        stats.link_summary = stats.link_summary.or_else(|| last.link_summary.clone());
         active.last = stats.clone();
         stats
     }
@@ -388,6 +398,7 @@ impl<O: Observer> Recorder<O> {
             let sample_due = self.active.get(&name).is_some_and(|a| now >= a.next_sample);
             if sample_due {
                 let sample = self.observer.quality(&name);
+                self.observer.sample_link(&name);
                 if let Some(active) = self.active.get_mut(&name) {
                     active.next_sample = now + SAMPLE_INTERVAL;
                     if let Some((indicator, value)) = sample.filter(|(_, v)| v.is_finite()) {
@@ -669,6 +680,16 @@ pub struct AppObserver {
     controllers: std::sync::Mutex<HashMap<String, swr_pipeline::Controller>>,
     /// The pass of a gated reception (task 303).
     passes: Option<PassLookup>,
+    /// The report cells of the Meteor LRPT stages and the tracker of each Meteor reception
+    /// (task 310): the start of the reception and what its link showed.
+    meteor: Option<MeteorLink>,
+}
+
+/// The Meteor LRPT link of the observer: the cells the stages publish into, and one tracker for
+/// each instance that is receiving.
+struct MeteorLink {
+    reports: swr_plugin_meteor_lrpt::Reports,
+    trackers: std::sync::Mutex<HashMap<String, (Instant, crate::meteor_link::LinkTracker)>>,
 }
 
 impl AppObserver {
@@ -693,7 +714,27 @@ impl AppObserver {
             constellation,
             controllers: std::sync::Mutex::new(HashMap::new()),
             passes: None,
+            meteor: None,
         }
+    }
+
+    /// Keeps the link summary of each Meteor LRPT reception, read from the report cells the stages
+    /// publish into (task 310).
+    #[must_use]
+    pub fn with_meteor_reports(mut self, reports: swr_plugin_meteor_lrpt::Reports) -> Self {
+        self.meteor = Some(MeteorLink {
+            reports,
+            trackers: std::sync::Mutex::new(HashMap::new()),
+        });
+        self
+    }
+
+    /// The Meteor link of `instance`, when the observer has the cells and the instance runs the
+    /// Meteor LRPT plugin.
+    fn meteor_of(&self, instance: &str) -> Option<&MeteorLink> {
+        let meteor = self.meteor.as_ref()?;
+        let view = self.view(instance)?;
+        (view.spec.plugin == swr_plugin_meteor_lrpt::plugin::PROTOCOL).then_some(meteor)
     }
 
     /// Records with each reception the pass the pass gate started it for.
@@ -781,6 +822,17 @@ impl Observer for AppObserver {
             .and_then(|id| self.connections.status(id))
             .and_then(|status| status.settings);
         let metrics = self.metrics(&view);
+        if let Some(meteor) = self.meteor_of(instance) {
+            // A new reception starts a new summary, whatever the cells still hold of the last pass.
+            meteor
+                .trackers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(
+                    instance.to_owned(),
+                    (Instant::now(), crate::meteor_link::LinkTracker::new()),
+                );
+        }
         Some(NewReception {
             id: id.to_owned(),
             instance: instance.to_owned(),
@@ -859,6 +911,32 @@ impl Observer for AppObserver {
         frame.mer_db.map(|mer| ("mer_db".to_owned(), mer))
     }
 
+    fn sample_link(&self, instance: &str) {
+        let Some(meteor) = self.meteor_of(instance) else {
+            return;
+        };
+        let reading = crate::meteor_link::Reading::of(&meteor.reports);
+        let mut trackers = meteor
+            .trackers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((started, tracker)) = trackers.get_mut(instance) {
+            tracker.observe(started.elapsed(), &reading);
+        }
+    }
+
+    fn link_summary(&self, instance: &str) -> Option<String> {
+        let meteor = self.meteor_of(instance)?;
+        // One more reading, so that the counts of the last seconds are in the summary.
+        self.sample_link(instance);
+        meteor
+            .trackers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(instance)
+            .and_then(|(_, tracker)| tracker.summary())
+    }
+
     fn applied(&self, instance: &str) -> Option<(String, DeviceSettings)> {
         let view = self.view(instance)?;
         let id = swr_device::DeviceId::parse(&view.spec.source)?;
@@ -889,6 +967,9 @@ mod tests {
         counters: Mutex<Counters>,
         acquisition: Mutex<Option<Acquisition>>,
         quality: Mutex<Option<(String, f64)>>,
+        /// The link summary the world reports, and how many times it was sampled.
+        link: Mutex<Option<String>>,
+        link_samples: Mutex<u32>,
         applied: Mutex<Option<(String, DeviceSettings)>>,
     }
 
@@ -928,6 +1009,12 @@ mod tests {
         }
         fn quality(&self, _: &str) -> Option<(String, f64)> {
             self.quality.lock().unwrap().clone()
+        }
+        fn sample_link(&self, _: &str) {
+            *self.link_samples.lock().unwrap() += 1;
+        }
+        fn link_summary(&self, _: &str) -> Option<String> {
+            self.link.lock().unwrap().clone()
         }
         fn applied(&self, _: &str) -> Option<(String, DeviceSettings)> {
             self.applied.lock().unwrap().clone()
@@ -1108,6 +1195,40 @@ mod tests {
         recorder.settings_applied("rtlsdr:sn:1", &device_settings(10.0, false, false), at(50));
         assert_eq!(changes_of(&f, &id).len(), 6);
         assert_eq!(recorder.status().refused_setting_changes.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn the_link_summary_is_sampled_with_the_indicator_and_kept_at_each_write() {
+        let f = fixture();
+        let mut recorder = recorder(&f);
+        let origin = Instant::now();
+        *f.world.counters.lock().unwrap() = counters(1);
+        f.world.set("main", Condition::Running, 10);
+        recorder.reconcile(origin);
+        let id = f.links.current("main");
+        // A sample of the indicator is a reading of the link; a pipeline without a link has no
+        // summary, and the record says so.
+        recorder.tick(origin + Duration::from_secs(1), at(11));
+        assert!(*f.world.link_samples.lock().unwrap() >= 1);
+        recorder.tick(origin + Duration::from_secs(31), at(41));
+        assert_eq!(record(&f, &id).statistics.link_summary, None, "unavailable");
+        // A pipeline that measures one: the checkpoint carries it and the end keeps the last.
+        *f.world.link.lock().unwrap() = Some(r#"{"version":1,"observations":3}"#.to_owned());
+        recorder.tick(origin + Duration::from_secs(62), at(72));
+        assert_eq!(
+            record(&f, &id).statistics.link_summary.as_deref(),
+            Some(r#"{"version":1,"observations":3}"#)
+        );
+        *f.world.link.lock().unwrap() = Some(r#"{"version":1,"observations":9}"#.to_owned());
+        f.world
+            .set("main", Condition::Ended(EndReason::Stopped, None), 80);
+        recorder.reconcile(origin + Duration::from_secs(70));
+        let closed = record(&f, &id);
+        assert_eq!(
+            closed.statistics.link_summary.as_deref(),
+            Some(r#"{"version":1,"observations":9}"#)
+        );
+        drop(f.threads);
     }
 
     #[test]

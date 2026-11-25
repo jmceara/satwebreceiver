@@ -41,6 +41,8 @@ mod meteor_lrpt;
 mod plugins;
 #[path = "../src/products.rs"]
 mod products;
+#[path = "../src/meteor_link.rs"]
+mod meteor_link;
 #[path = "../src/reception_history.rs"]
 mod reception_history;
 #[path = "../src/tuning.rs"]
@@ -605,6 +607,20 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
         metrics.known.get(WellKnown::ImagesReceived),
     );
     assert_eq!(metrics.known.get(WellKnown::ImagesReceived), Some(3));
+
+    // Task 310: the link summary of the pass, read from the cells the stages published into. The
+    // stop flushed every stage, so the cells are fresh; the figures are those of task 289 and 290
+    // (922 valid frames of 924 on this recording).
+    let mut tracker = meteor_link::LinkTracker::new();
+    tracker.observe(started.elapsed(), &meteor_link::Reading::of(&reports));
+    let summary: serde_json::Value =
+        serde_json::from_str(&tracker.summary().expect("the stages published")).unwrap();
+    println!("link summary: {summary}");
+    assert_eq!(summary["version"], 1);
+    assert_eq!(summary["link"]["framesValid"], 922);
+    assert!(summary["link"]["framesDecoded"].as_u64().unwrap() >= 922);
+    assert!(summary["packets"]["delivered"].as_u64().unwrap() > 0);
+    assert_eq!(summary["images"]["channels"].as_array().unwrap().len(), 3);
 
     // One packets part and three channel images (task 290: channels 1, 2 and 5).
     let all = gallery.indexed(4);

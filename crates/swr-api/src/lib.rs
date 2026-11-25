@@ -59,6 +59,7 @@ mod storage;
 mod system;
 mod tls;
 mod users;
+mod validation_report;
 mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, plan};
@@ -126,6 +127,7 @@ pub use quality::{
     MAX_POINTS as QUALITY_MAX_POINTS, MIN_POINTS as QUALITY_MIN_POINTS,
     QUALITY_MEASUREMENTS_PATH, QUALITY_SERIES_PATH,
 };
+pub use validation_report::{RECEPTION_VALIDATION_REPORT_PATH, REPORT_VERSION as VALIDATION_REPORT_VERSION};
 pub use receptions::{
     RECEPTION_PATH, RECEPTION_PRODUCTS_PATH, RECEPTION_SETTING_CHANGES_PATH, RECEPTIONS_FACETS_PATH,
     RECEPTIONS_PATH,

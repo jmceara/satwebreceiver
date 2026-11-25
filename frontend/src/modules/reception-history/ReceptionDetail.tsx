@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowLeft, FileX2, ImageOff } from 'lucide-react';
+import { ArrowLeft, Download, FileX2, ImageOff } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { isApiClientError } from '../../api/errors';
+import { validationReportUrl } from '../../api/receptionReport';
 import type { Reception, ReceptionStatistics } from '../../api/types';
 import { Alert } from '../../components/Alert';
 import { Card } from '../../components/Card';
@@ -258,7 +259,15 @@ export function ReceptionDetailPage({ services, id, backTo }: ReceptionDetailPag
         </CardBody>
       </Card>
       <Card>
-        <CardHeader title={t('receptionHistory.detail.statistics')} />
+        <CardHeader
+          title={t('receptionHistory.detail.statistics')}
+          actions={
+            <a className="button" href={validationReportUrl(reception.id)} download title={t('receptionHistory.detail.validationReportHelp')}>
+              <Icon icon={Download} />
+              {t('receptionHistory.detail.validationReport')}
+            </a>
+          }
+        />
         <CardBody>
           <p className="reception-note-line">{t('receptionHistory.detail.statisticsNote')}</p>
           <Statistics statistics={reception.statistics} reception={reception} now={clock} />

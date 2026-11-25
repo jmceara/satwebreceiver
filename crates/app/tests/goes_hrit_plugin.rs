@@ -34,6 +34,8 @@ mod pass_gate;
 mod plugins;
 #[path = "../src/products.rs"]
 mod products;
+#[path = "../src/meteor_link.rs"]
+mod meteor_link;
 #[path = "../src/reception_history.rs"]
 mod reception_history;
 #[path = "../src/tuning.rs"]
@@ -1306,6 +1308,7 @@ fn a_predicted_pass_starts_and_stops_a_gated_playback_and_its_reception_keeps_th
     gated_instance.pass_gate = Some(swr_config::PassGate {
         start_margin_seconds: 120,
         stop_margin_seconds: 60,
+        record_iq: false,
     });
     let links = Arc::new(ReceptionLinks::new());
     let station = station_linked(
@@ -1340,6 +1343,7 @@ fn a_predicted_pass_starts_and_stops_a_gated_playback_and_its_reception_keeps_th
             satellite: Some(SATELLITE.to_owned()),
             start_margin: Duration::from_secs(120),
             stop_margin: Duration::from_secs(60),
+            record_iq: false,
         }]
     );
     let constellation = Arc::new(constellation::Constellation::new(

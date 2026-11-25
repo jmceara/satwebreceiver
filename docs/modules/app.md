@@ -324,11 +324,31 @@ autostart service, so it stops before the pipelines and ends the reception it st
   (`a_predicted_pass_starts_and_stops_a_gated_playback_and_its_reception_keeps_the_pass`): the gate on a simulated clock over the
   real instance manager, an IQ file played through a pipeline and the reception recorder with its database: nothing at the rise
   minus the margin minus one second, the start at the margin, the stop at the set plus the margin, one record that keeps the pass.
+- **IQ of the pass (task 310).** With `passGate.recordIq` the gate records the IQ of the instance's receiver: it opens the
+  recording through the recorder of task 064 (`PassRecorder`, over `swr_dsp::recording::Recordings`) right **after** the
+  instance started (the receiver is then streaming and its frequency and rate are known) and closes it right **before** the
+  instance stops, so that it is finalized while samples still arrive; the stop of the application and the removal of the gate
+  close it the same way. Limits are the recorder's (4 GiB, 1 h, 512 MiB free). A refusal (`recording.low_space`,
+  `device.not_connected`, ...) or an instance that reads a file is logged and the reception goes on: reception first. No
+  recording belongs to the reception by a column: the validation report finds the ones of the same receiver that overlap it.
+  Tests: `pass_gate::tests` (start and stop order, off by default, a refused start records nothing, `finish`).
+- **Link quality summary (task 310).** The Meteor LRPT stages publish into report cells nothing stored; `src/meteor_link.rs`
+  reads them at each sample of the recorder (`Observer::sample_link`, every 2 s) and keeps, per Meteor reception, the lock
+  fractions of the carrier and the symbol timing, the time of the first lock and of the first valid frame, the range of the
+  carrier offset and of the lock metrics, the frame, packet and image counts and the Viterbi error rate (an estimate). The
+  JSON (`version` 1) is written with each checkpoint and at the close (`receptions.link_summary`, migration 19) and kept when
+  the pipeline stops reporting. A cell older than five of its intervals reads as nothing; a figure no stage published is
+  `null`, never zero. The cells are shared by every Meteor instance: one pass at a time is followed. No signal-to-noise ratio:
+  the stages do not measure one. Tests: `meteor_link::tests` (readings by hand), `reception_history::tests` (sampling and
+  writes), and the reference recording (`meteor_lrpt_pass_products`, `--ignored`: 922 valid frames, three channels).
+- **Validation report (task 310).** [swr-api.md](swr-api.md#reception-history) `GET /api/v1/receptions/{id}/validation-report`.
 - **Level 2 (real hardware), pending.** A real pass received by a gated instance (a Meteor-M LRPT pass on a 137 MHz antenna, [meteor-lrpt.md](../user-guide/meteor-lrpt.md),
   [compatibility.md](../operations/compatibility.md)) needs an antenna, which the station does not have yet: not executed. Procedure
   when it is installed: register the station, store fresh elements, configure a gated Meteor instance on the receiver, leave the
   application running over a predicted pass, and record in the log of the task the start and stop times against the prediction,
-  the reception record with its pass and the products.
+  the reception record with its pass and the products. With `recordIq` and the validation report
+  ([Meteor LRPT user guide](../user-guide/meteor-lrpt.md#checking-a-pass-afterwards)) the owner hands over the report and the IQ files
+  of the pass, and the result is judged offline by replaying the recording through the same profile.
 
 ## Shutdown
 

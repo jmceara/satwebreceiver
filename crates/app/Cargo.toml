@@ -27,6 +27,8 @@ swr-satellite.workspace = true
 swr-sdr-hal.workspace = true
 swr-storage.workspace = true
 swr-image.workspace = true
+# The link quality summary of a reception (src/meteor_link.rs, task 310).
+serde_json.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 ureq.workspace = true
@@ -44,7 +46,6 @@ driver-rtltcp = ["swr-sdr-hal/driver-rtltcp"]
 driver-spyserver = ["swr-sdr-hal/driver-spyserver"]
 
 [dev-dependencies]
-serde_json.workspace = true
 # SHA-256 of the reference data sets (tests/reference_data.rs, task 077).
 sha2.workspace = true
 # The simulated driver for the end-to-end recording test (tests/recording.rs); the network

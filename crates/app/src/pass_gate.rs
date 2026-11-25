@@ -70,6 +70,8 @@ pub struct Gated {
     pub start_margin: Duration,
     /// Stopped this long after the set.
     pub stop_margin: Duration,
+    /// Record the IQ of the receiver while the pass runs (task 310).
+    pub record_iq: bool,
 }
 
 /// What a prediction rests on: it changes when the orbital data is refreshed.
@@ -200,6 +202,12 @@ pub trait Instances: Send + 'static {
     fn start(&self, instance: &str) -> Result<(), String>;
     /// Stops `instance`.
     fn stop(&self, instance: &str);
+    /// Starts the IQ recording of the receiver of `instance`, after [`Instances::start`] succeeded
+    /// (task 310). A refusal is logged by the implementation and never stops the reception.
+    fn start_recording(&self, _instance: &str) {}
+    /// Stops the recording [`Instances::start_recording`] started for `instance`, before the
+    /// instance stops, so that the recording is finalized. Does nothing when there is none.
+    fn stop_recording(&self, _instance: &str) {}
 }
 
 #[derive(Clone, Debug)]
@@ -475,6 +483,10 @@ impl<P: Planner, I: Instances> PassGate<P, I> {
                     max_elevation_deg = pass.max_elevation_deg,
                     "pass gate started the reception of a predicted pass"
                 );
+                let record = self.tracks.get(name).is_some_and(|t| t.gated.record_iq);
+                if record {
+                    self.instances.start_recording(name);
+                }
                 if let Some(track) = self.tracks.get_mut(name) {
                     track.active = Some(Active { pass, stop_at });
                 }
@@ -496,6 +508,8 @@ impl<P: Planner, I: Instances> PassGate<P, I> {
     }
 
     fn end(&self, name: &str, why: &str) {
+        // The recording ends first: it is finalized while the receiver still delivers.
+        self.instances.stop_recording(name);
         if self.instances.is_running(name) {
             self.instances.stop(name);
         }
@@ -662,6 +676,43 @@ impl Planner for OrbitalPlanner {
 pub struct ManagedInstances {
     manager: InstanceManager,
     configuration: Arc<ConfigManager>,
+    recorder: Option<Arc<dyn PassRecorder>>,
+    /// The recording each gated instance started, by instance name.
+    recordings: Mutex<HashMap<String, String>>,
+}
+
+/// Where the IQ of a gated pass is recorded: the recorder of the application
+/// ([`swr_dsp::recording::Recordings`]), a fake in the tests.
+pub trait PassRecorder: Send + Sync + 'static {
+    /// Starts recording `device`; the identifier of the recording, or the stable code of the
+    /// refusal.
+    ///
+    /// # Errors
+    ///
+    /// The code (`recording.low_space`, `device.not_connected`, ...).
+    fn start(&self, device: &str) -> Result<String, String>;
+    /// Stops the recording `id`; its figures as text for the log, when it was found.
+    fn stop(&self, id: &str) -> Option<String>;
+}
+
+impl PassRecorder for swr_dsp::recording::Recordings {
+    fn start(&self, device: &str) -> Result<String, String> {
+        swr_dsp::recording::Recordings::start(self, device, None)
+            .map(|summary| summary.id)
+            .map_err(|error| error.code().to_owned())
+    }
+
+    fn stop(&self, id: &str) -> Option<String> {
+        swr_dsp::recording::Recordings::stop(self, id).ok().map(|summary| {
+            format!(
+                "{} bytes, {} samples, {} loss annotations, {}",
+                summary.bytes,
+                summary.samples,
+                summary.losses,
+                summary.stop_reason.as_deref().unwrap_or("stopped")
+            )
+        })
+    }
 }
 
 impl ManagedInstances {
@@ -671,7 +722,20 @@ impl ManagedInstances {
         Self {
             manager,
             configuration,
+            recorder: None,
+            recordings: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Lets the gate record the IQ of the passes of the instances with `recordIq` (task 310).
+    #[must_use]
+    pub fn with_recorder(mut self, recorder: Arc<dyn PassRecorder>) -> Self {
+        self.recorder = Some(recorder);
+        self
+    }
+
+    fn recordings(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
+        self.recordings.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -688,6 +752,7 @@ pub fn gated_of(settings: &swr_config::Settings) -> Vec<Gated> {
                 satellite: instance.satellite.clone(),
                 start_margin: Duration::from_secs(gate.start_margin_seconds),
                 stop_margin: Duration::from_secs(gate.stop_margin_seconds),
+                record_iq: gate.record_iq,
             })
         })
         .collect()
@@ -720,6 +785,76 @@ impl Instances for ManagedInstances {
                 instance,
                 code = error.code,
                 "the pass gate could not stop the reception"
+            );
+        }
+    }
+
+    fn start_recording(&self, instance: &str) {
+        let Some(recorder) = &self.recorder else {
+            swr_logging::pipeline!(
+                warn,
+                instance,
+                "the pass gate has no IQ recorder: the pass is received but not recorded"
+            );
+            return;
+        };
+        let snapshot = self.configuration.snapshot();
+        let device = snapshot
+            .settings()
+            .pipelines
+            .instances
+            .get(instance)
+            .and_then(|entry| match &entry.source {
+                swr_config::PipelineSource::Device(id) => Some(id.clone()),
+                swr_config::PipelineSource::File(_) => None,
+            });
+        let Some(device) = device else {
+            swr_logging::pipeline!(
+                warn,
+                instance,
+                "the pass gate records the IQ of a receiver: this instance reads a file"
+            );
+            return;
+        };
+        match recorder.start(&device) {
+            Ok(id) => {
+                swr_logging::pipeline!(
+                    info,
+                    instance,
+                    recording = id.as_str(),
+                    "pass gate started the IQ recording of the pass"
+                );
+                self.recordings().insert(instance.to_owned(), id);
+            }
+            Err(code) => swr_logging::pipeline!(
+                warn,
+                instance,
+                code = code.as_str(),
+                "the pass gate could not record the IQ of the pass; the reception goes on"
+            ),
+        }
+    }
+
+    fn stop_recording(&self, instance: &str) {
+        let Some(id) = self.recordings().remove(instance) else {
+            return;
+        };
+        let Some(recorder) = &self.recorder else {
+            return;
+        };
+        if let Some(detail) = recorder.stop(&id) {
+            swr_logging::pipeline!(
+                info,
+                instance,
+                recording = id.as_str(),
+                "pass gate stopped the IQ recording: {detail}"
+            );
+        } else {
+            swr_logging::pipeline!(
+                warn,
+                instance,
+                recording = id.as_str(),
+                "the IQ recording of the pass had already ended"
             );
         }
     }
