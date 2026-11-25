@@ -60,7 +60,7 @@ feature.
 | `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy and RTL-SDR drivers and the network transport (`push_with` fills a block in place, 279) | 041, moved here by 040 |
 | `drivers/net/` | private; re-exported as `testing::net` (feature `test-support`) | [Network transport](#network-transport): `mod.rs` (`Endpoint`, `NetLoss`), `resolve.rs` (`Resolver`), `link.rs` (`connect`, `Link`, `Connection`, `StreamSink`, reader thread), `stream.rs` (`StreamSlot`, `SampleSink`, `NetReader`, `WireSample`). Compiled with the protocol drivers' features (`driver-rtltcp`, task 281; `driver-spyserver`, task 282) and for tests | 279 |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
-| `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039); `net_server.rs`, the [scriptable TCP test server](#test-server) (279); `net`, the transport for the integration tests (279) | 046, 039, 279 |
+| `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `campaign/`, the [hardware campaign](#hardware-campaign) runner and its result file (045); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039); `net_server.rs`, the [scriptable TCP test server](#test-server) (279); `net`, the transport for the integration tests (279) | 046, 039, 279, 045 |
 
 Driver modules: `rtlsdr`, `airspy`, `soapysdr`, `simulated`, `file`, `rtltcp`. The IQ file source of task
 065 is added the same way when that task defines it. `build.rs` (crate root, task 041) passes the
@@ -774,6 +774,20 @@ native driver task adds its entry as a real-hardware test (`hw_` prefix, `#[igno
 `tests/contract_broken_stub.rs` runs the suite against a deliberately broken driver and asserts
 that each planted defect is reported.
 
+## Hardware campaign
+
+Task 045. `src/testing/campaign/`, feature `test-support`. Policy, steps, environment and how to read a result:
+[testing.md](../development/testing.md#hardware-campaign).
+
+`run_campaign(entry_point, &descriptor, &CampaignConfig) -> CampaignReport` runs the contract suite and the
+measurements against one unit and never panics on a device failure: it records it. It knows no driver (rates,
+formats, gains and the Bias-T come from the capabilities the unit declares; the RTL2832U test counter is used when
+the unit has a `test_mode` setting). `CampaignReport` renders the JSON result file (`to_json`, `write_json`, schema
+`swr-hardware-campaign/1`, hand-written writer in `json.rs` because the crate depends on `swr-core` only) and the
+Markdown record (`to_markdown`). `host.rs` reads the machine (no host name or address) and the CPU clocks without
+`unsafe`: `/proc` on Linux, PowerShell on Windows. The marked tests that run it on real units are
+`tests/hardware_campaign.rs` (`hw_campaign_airspy`, `hw_campaign_rtlsdr`).
+
 ## Errors
 
 Error type `SdrHalError` (`src/error.rs`), convertible into `swr_core::Error`. The operator message
@@ -817,6 +831,8 @@ bit-exact with its fixed capabilities and `EndOfStream`; recorded losses as disc
 sample; loop with a discontinuity per pass and stop; `cu8`, `cs16`, `cf32` raw decoding and a wrong
 buffer refused; real-time pacing within tolerance with timestamps; exclusive open released on disconnect;
 the contract suite passes with the file source.
+
+Hardware campaign (task 045): unit tests of the JSON writer, the civil date, the lossless criterion and the host reader; `tests/campaign_simulated.rs` runs the campaign on a full and a minimal simulated unit (every step, a valid result file with a masked serial, no Bias-T unless allowed, a unit that cannot be opened recorded as a failure); `tests/hardware_campaign.rs` is the real-hardware part (`#[ignore]`).
 
 `cargo test -p swr-sdr-hal` (default: simulated driver), `cargo test -p swr-sdr-hal --all-features`
 and `cargo test -p swr-sdr-hal --no-default-features` (no driver; the simulated and file source tests

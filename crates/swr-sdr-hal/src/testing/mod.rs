@@ -25,6 +25,7 @@
 //! # }
 //! ```
 
+pub mod campaign;
 mod contract_suite;
 mod negative_cases;
 pub mod net_server;

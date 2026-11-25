@@ -1,0 +1,253 @@
+{
+  "schema": "swr-hardware-campaign/1",
+  "started": "2026-11-25T22:04:34Z",
+  "passed": false,
+  "failures": [
+    "unplug_replug: replug command failed"
+  ],
+  "device": {
+    "driver": "airspy",
+    "manufacturer": "Airspy",
+    "model": "Airspy Mini",
+    "serial": "****940B",
+    "simulated": false,
+    "library": "libairspy 1.0.12 file (/usr/local/lib/libairspy.so.1.0.12), airspy_info reports 1.0.11",
+    "firmware": "AirSpy MINI v1.0.0-rc10-6-g4008185 2020-05-08"
+  },
+  "host": {
+    "label": "raspberry-pi-4",
+    "os": "linux",
+    "arch": "aarch64",
+    "osVersion": "Debian GNU/Linux 13 (trixie), kernel 6.18.60+rpt-rpi-v8",
+    "cpu": "Raspberry Pi 4 Model B Rev 1.4",
+    "logicalCpus": 4
+  },
+  "capabilities": {
+    "revision": 1,
+    "frequencies": "24000000 to 1700000000 Hz",
+    "sampleRates": "3000000, 6000000 S/s",
+    "formats": [
+      "cf32 (12 bit)",
+      "cs16 (12 bit)"
+    ],
+    "gain": "stages lna, mixer, vga; presets linearity 0..21, sensitivity 0..21",
+    "agcModes": [
+      "lna",
+      "mixer",
+      "lna_mixer"
+    ],
+    "biasTee": "Supported { readback: false, voltage_mv: Some(4500), max_current_ma: None, limitations: [] }",
+    "temperatureSensor": false
+  },
+  "contractSuite": {
+    "checks": 223,
+    "violations": []
+  },
+  "streams": [
+    {
+      "format": "cf32",
+      "requestedRate": 3000000,
+      "appliedRate": 3000000,
+      "seconds": 20.014907329,
+      "samples": 60030976,
+      "nominal": 60044722,
+      "percentOfNominal": 99.97710706363168,
+      "reportedLost": 0,
+      "libraryLossEvents": 0,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 25.459176,
+      "counterGaps": null,
+      "processCpuPercent": 24.06377741790148,
+      "readerCpuPercent": 2.646017018980868,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cs16",
+      "requestedRate": 3000000,
+      "appliedRate": 3000000,
+      "seconds": 20.011936996,
+      "samples": 60030976,
+      "nominal": 60035811,
+      "percentOfNominal": 99.991946473414,
+      "reportedLost": 0,
+      "libraryLossEvents": 0,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 24.112399,
+      "counterGaps": null,
+      "processCpuPercent": 21.97261940260586,
+      "readerCpuPercent": 1.3483198269780867,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cf32",
+      "requestedRate": 6000000,
+      "appliedRate": 6000000,
+      "seconds": 20.002104713,
+      "samples": 119996416,
+      "nominal": 120012628,
+      "percentOfNominal": 99.98649142155274,
+      "reportedLost": 0,
+      "libraryLossEvents": 0,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 14.494117000000001,
+      "counterGaps": null,
+      "processCpuPercent": 41.49995416362523,
+      "readerCpuPercent": 4.7442787551677466,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cs16",
+      "requestedRate": 6000000,
+      "appliedRate": 6000000,
+      "seconds": 20.001354998,
+      "samples": 119996416,
+      "nominal": 120008130,
+      "percentOfNominal": 99.99023899464144,
+      "reportedLost": 0,
+      "libraryLossEvents": 0,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 13.871618,
+      "counterGaps": null,
+      "processCpuPercent": 36.973772962879785,
+      "readerCpuPercent": 2.048546880375772,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    }
+  ],
+  "roundTrips": [
+    {
+      "setting": "frequency",
+      "requested": "24000000 Hz",
+      "applied": "24000000",
+      "consistent": true
+    },
+    {
+      "setting": "frequency",
+      "requested": "137100000 Hz",
+      "applied": "137100000",
+      "consistent": true
+    },
+    {
+      "setting": "frequency",
+      "requested": "1700000000 Hz",
+      "applied": "1700000000",
+      "consistent": true
+    },
+    {
+      "setting": "sample_rate",
+      "requested": "3000000 S/s",
+      "applied": "3000000",
+      "consistent": true
+    },
+    {
+      "setting": "sample_rate",
+      "requested": "6000000 S/s",
+      "applied": "6000000",
+      "consistent": true
+    },
+    {
+      "setting": "gain",
+      "requested": "Preset { name: \"linearity\", index: 0 }",
+      "applied": "Preset { name: \"linearity\", index: 0 }",
+      "consistent": true
+    },
+    {
+      "setting": "gain",
+      "requested": "Preset { name: \"linearity\", index: 21 }",
+      "applied": "Preset { name: \"linearity\", index: 21 }",
+      "consistent": true
+    },
+    {
+      "setting": "gain",
+      "requested": "Preset { name: \"sensitivity\", index: 0 }",
+      "applied": "Preset { name: \"sensitivity\", index: 0 }",
+      "consistent": true
+    },
+    {
+      "setting": "gain",
+      "requested": "Preset { name: \"sensitivity\", index: 21 }",
+      "applied": "Preset { name: \"sensitivity\", index: 21 }",
+      "consistent": true
+    },
+    {
+      "setting": "agc",
+      "requested": "Mode(\"lna\")",
+      "applied": "Mode(\"lna\")",
+      "consistent": true
+    },
+    {
+      "setting": "agc",
+      "requested": "Mode(\"mixer\")",
+      "applied": "Mode(\"mixer\")",
+      "consistent": true
+    },
+    {
+      "setting": "agc",
+      "requested": "Mode(\"lna_mixer\")",
+      "applied": "Mode(\"lna_mixer\")",
+      "consistent": true
+    }
+  ],
+  "steps": [
+    {
+      "name": "retune_while_streaming",
+      "outcome": "passed",
+      "detail": null,
+      "notes": [
+        "retune to 137100000 Hz: 917504 samples afterwards",
+        "retune to 24000000 Hz: 917504 samples afterwards",
+        "retune to 137100000 Hz: 917504 samples afterwards"
+      ]
+    },
+    {
+      "name": "bias_tee",
+      "outcome": "passed",
+      "detail": null,
+      "notes": [
+        "after connect: off (LastCommanded)",
+        "set on: 6029312 samples in 2 s, status on (LastCommanded)",
+        "set off: 6029312 samples in 2 s, status off (LastCommanded)"
+      ]
+    },
+    {
+      "name": "connect_cycles",
+      "outcome": "passed",
+      "detail": null,
+      "notes": [
+        "5 of 5 cycles completed; connect took 20 ms on average, 21 ms at most"
+      ]
+    },
+    {
+      "name": "unplug_replug",
+      "outcome": "failed",
+      "detail": "replug command failed",
+      "notes": [
+        "6029312 samples before the unplug",
+        "reader ended with Some(Disconnected) 4 ms after the unplug; status Lost/Stopped",
+        "`sudo sh -c \"echo 1 > /sys/bus/usb/devices/1-1.4/authorized\"` ended with exit status: 1"
+      ]
+    }
+  ],
+  "notes": [
+    "Discovery Dish L-band feed with LNA on the Bias-T connected; spyserver.service stopped for the run; throttled=0x0 temp=38.9'C before"
+  ]
+}

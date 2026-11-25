@@ -141,11 +141,62 @@ not used.
 **Level 1 — automated, no hardware (always runs in CI):** mocks, simulators, IQ files, reference
 data, protocol tests and driver tests with a simulated interface.
 
-**Level 2 — real hardware (manual, recorded execution):** Airspy, Airspy Mini, RTL-SDR Blog V3 and
-PlutoSDR. These tests are marked separately (see the table above) and never block CI.
+**Level 2 — real hardware (manual, recorded execution):** Airspy, Airspy Mini and RTL-SDR Blog V3
+(PlutoSDR was withdrawn on 2026-11-22). These tests are marked separately (see the table above) and never block CI.
 
 Physical compatibility is declared only after the corresponding level 2 test, with a record of
 equipment, platform, date and result in `docs/hardware/`.
+
+### Hardware campaign
+
+Task 045. One common campaign runs the same contract suite and measurements on every device, so results
+compare across devices and platforms. The runner is `swr_sdr_hal::testing::campaign` (feature
+`test-support`, `src/testing/campaign/`; no driver knowledge: it works from the capabilities the unit
+declares) and is tested without hardware on simulated units (`tests/campaign_simulated.rs`, level 1).
+The campaign on a real unit is `tests/hardware_campaign.rs`: one `#[ignore = "hardware: <device>"]` test
+per driver (`hw_campaign_airspy`, `hw_campaign_rtlsdr`), present only when the driver feature is compiled
+in, never part of the default `cargo test`.
+
+```text
+cargo test --release -p swr-sdr-hal --features driver-airspy,test-support --test hardware_campaign -- --ignored hw_campaign_airspy --nocapture --test-threads 1
+```
+
+Run it **in the release profile** on the machine the unit is plugged into, with the unit free (stop a
+SpyServer or station that owns it, and start it again afterwards). Environment, all optional:
+`SWR_HW_DEVICE` (serial), `SWR_HW_HOST` (label of the machine in the result, default `unnamed`; no host
+name or address is recorded), `SWR_HW_LIBRARY` and `SWR_HW_FIRMWARE` (read by the operator), `SWR_HW_RUN_SECONDS`
+(each streaming run, default 10), `SWR_HW_RATES` (comma list), `SWR_HW_CENTER` (Hz), `SWR_HW_CYCLES`
+(connect cycles, default 5), `SWR_HW_NOTES`, `SWR_HW_RESULTS_DIR` (default `docs/hardware/results/`),
+`SWR_HW_BIAS_TEE=1` and `SWR_HW_UNPLUG_CMD` / `SWR_HW_REPLUG_CMD`.
+
+| Step | What it does | Pass criterion |
+|---|---|---|
+| Contract suite | `run_contract_suite` on the unit (it switches the Bias-T when the unit has one) | no violation |
+| Streaming, per rate and format | every listed rate, the ends of every range and the common rates (0.25 to 10 MS/s) the unit accepts, in every format it delivers, for `SWR_HW_RUN_SECONDS`: samples against the nominal count, samples lost by origin (reads, library counter, driver counter), reads with a discontinuity, timeouts, longest wait between reads, gaps of the RTL2832 test counter, CPU of the process and of the reading thread, temperature, last driver error | the stream does not end in error; loss is **measured, not a failure** |
+| Setting round trips | frequency (both ends and the center), sample rates, every gain level and preset end, every AGC mode: the value the unit returns must be the one its status shows | consistent |
+| Retune while streaming | when the unit allows it: samples keep flowing after each retune | samples after each |
+| Bias-T | only with `SWR_HW_BIAS_TEE=1` (antenna port open or meant to be powered): on and off while streaming, status read back; a unit without Bias-T must refuse the command as unsupported | status follows; left off |
+| Connect cycles | connect, stream 0.3 s, disconnect, `SWR_HW_CYCLES` times | all complete |
+| Unplug and replug | only with both commands: the reader must end `Disconnected` and the status `Lost`; then the unit must be discovered again and stream | as described |
+
+A run is **lossless** when it delivered at least 99 % of the nominal count with no loss in any counter
+(one test-counter gap is tolerated: the first buffer after the start of an RTL2832U stream). CPU is the
+share of one core: on Linux from `/proc/self/stat` and `/proc/thread-self/stat` (exact to 10 ms); on Windows
+the process time asked of PowerShell around the run (an order of magnitude, with the 15.6 ms clock
+and the call's own latency), the reading thread not available. The unit's own loss and bus errors the
+library cannot report stay invisible (`NotObservable`): that is why the RTL-SDR runs in test mode.
+
+The result goes to `docs/hardware/results/<date>-<time>-<driver>-<serial tail>-<host>.json` (schema
+`swr-hardware-campaign/1`: `device`, `host`, `capabilities`, `contractSuite`, `streams`, `roundTrips`,
+`steps`, `notes`; the serial is masked to its last four characters) and the Markdown record is printed for the
+device document. The campaign fails only on a contract violation, an error, an inconsistent round
+trip or a failed step.
+
+**Unplug and replug hooks.** A hook must be a *soft* unplug that the unit survives. On the Raspberry Pi 4 writing `0` then
+`1` to `/sys/bus/usb/devices/<port>/authorized` makes the reader end `Disconnected` within milliseconds, but the
+**Airspy Mini then never re-enumerates** (`can't set config #1, error -71`, then `Device not responding to setup
+address`); `usbreset`, a driver unbind and `uhubctl` (the Pi 4 does not switch the port's power) do not recover
+it, only a physical unplug does. Do not use those on an Airspy: unplug by hand, or leave the step *not run*.
 
 ### Test devices
 

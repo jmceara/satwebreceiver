@@ -1,0 +1,394 @@
+{
+  "schema": "swr-hardware-campaign/1",
+  "started": "2026-11-25T22:13:58Z",
+  "passed": true,
+  "failures": [],
+  "device": {
+    "driver": "rtlsdr",
+    "manufacturer": "Realtek",
+    "model": "SAT_54W_BEACON (RTL2832U)",
+    "serial": "****0020",
+    "simulated": false,
+    "library": "RTL-SDR Blog library V1.4.0 (rtlsdr.dll, Windows build)",
+    "firmware": "RTL2832U with R820T tuner; EEPROM does not force the Bias-T"
+  },
+  "host": {
+    "label": "dev-pc-windows",
+    "os": "windows",
+    "arch": "x86_64",
+    "osVersion": "Microsoft Windows [versão 10.0.26100.9711]",
+    "cpu": "Intel64 Family 6 Model 158 Stepping 9, GenuineIntel",
+    "logicalCpus": 8
+  },
+  "capabilities": {
+    "revision": 1,
+    "frequencies": "500000 to 1766000000 Hz",
+    "sampleRates": "225001 to 300000; 900001 to 3200000 S/s",
+    "formats": [
+      "cu8 (8 bit)"
+    ],
+    "gain": "overall 0, 0.9, 1.4, 2.7, 3.7, 7.7, 8.7, 12.5, 14.4, 15.7, 16.6, 19.7, 20.7, 22.9, 25.4, 28, 29.7, 32.8, 33.8, 36.4, 37.2, 38.6, 40.2, 42.1, 43.4, 43.9, 44.5, 48, 49.6 dB",
+    "agcModes": [
+      "tuner",
+      "rtl",
+      "tuner_rtl"
+    ],
+    "biasTee": "Supported { readback: false, voltage_mv: None, max_current_ma: None, limitations: [\"Raw control of GPIO 0 of the RTL2832U (rtlsdr_set_bias_tee); the unit does not report whether it has a Bias-T. The RTL-SDR Blog V3 datasheet documents 4.5 V and about 180 mA on that pin; other boards may use the pin otherwise.\"] }",
+    "temperatureSensor": false
+  },
+  "contractSuite": {
+    "checks": 164,
+    "violations": []
+  },
+  "streams": [
+    {
+      "format": "cu8",
+      "requestedRate": 225001,
+      "appliedRate": 225001,
+      "seconds": 15.1452105,
+      "samples": 3407872,
+      "nominal": 3407688,
+      "percentOfNominal": 100.00539955535835,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 145.8763,
+      "counterGaps": 0,
+      "processCpuPercent": 0.412537956544783,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 250000,
+      "appliedRate": 250000,
+      "seconds": 15.071199,
+      "samples": 3768320,
+      "nominal": 3767800,
+      "percentOfNominal": 100.01380115717394,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 131.2737,
+      "counterGaps": 0,
+      "processCpuPercent": 0,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 300000,
+      "appliedRate": 300000,
+      "seconds": 15.0712022,
+      "samples": 4521984,
+      "nominal": 4521361,
+      "percentOfNominal": 100.01377903688734,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 109.3878,
+      "counterGaps": 0,
+      "processCpuPercent": 0.4145608935529075,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 900001,
+      "appliedRate": 900001,
+      "seconds": 15.0348609,
+      "samples": 13533184,
+      "nominal": 13531390,
+      "percentOfNominal": 100.01325806144084,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 36.5047,
+      "counterGaps": 1,
+      "processCpuPercent": 0.31166870269164143,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 1024000,
+      "appliedRate": 1024000,
+      "seconds": 15.0061525,
+      "samples": 15368192,
+      "nominal": 15366300,
+      "percentOfNominal": 100.01231265821961,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 32.5663,
+      "counterGaps": 1,
+      "processCpuPercent": 0.41635885811431417,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 2048000,
+      "appliedRate": 2048000,
+      "seconds": 15.0071685,
+      "samples": 30736384,
+      "nominal": 30734681,
+      "percentOfNominal": 100.00554097177712,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 16.0729,
+      "counterGaps": 1,
+      "processCpuPercent": 0.4163288463386449,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 2400000,
+      "appliedRate": 2400000,
+      "seconds": 15.0041953,
+      "samples": 36012032,
+      "nominal": 36010069,
+      "percentOfNominal": 100.00545125309257,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 13.7941,
+      "counterGaps": 1,
+      "processCpuPercent": 1.041034169006717,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 2560000,
+      "appliedRate": 2560000,
+      "seconds": 15.0009021,
+      "samples": 38404096,
+      "nominal": 38402309,
+      "percentOfNominal": 100.00465336602547,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 13.0087,
+      "counterGaps": 1,
+      "processCpuPercent": 0.5206260616856551,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": true,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 2880000,
+      "appliedRate": 2880000,
+      "seconds": 15.0104415,
+      "samples": 42893312,
+      "nominal": 43230072,
+      "percentOfNominal": 99.22100522987795,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 11.6547,
+      "counterGaps": 3606,
+      "processCpuPercent": 0.8324769476477492,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": false,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 3000000,
+      "appliedRate": 3000000,
+      "seconds": 15.0055979,
+      "samples": 35946496,
+      "nominal": 45016794,
+      "percentOfNominal": 79.85130171642166,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 13.878,
+      "counterGaps": 96502,
+      "processCpuPercent": 0.31228041690205116,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": false,
+      "error": null
+    },
+    {
+      "format": "cu8",
+      "requestedRate": 3200000,
+      "appliedRate": 3200000,
+      "seconds": 15.0027043,
+      "samples": 47677440,
+      "nominal": 48008654,
+      "percentOfNominal": 99.31009521741643,
+      "reportedLost": 0,
+      "libraryLossEvents": null,
+      "driverLossEvents": 0,
+      "discontinuities": 0,
+      "timeouts": 0,
+      "maxGapMs": 10.5798,
+      "counterGaps": 3558,
+      "processCpuPercent": 1.0411296519921691,
+      "readerCpuPercent": null,
+      "temperatureC": null,
+      "driverError": null,
+      "lossless": false,
+      "error": null
+    }
+  ],
+  "roundTrips": [
+    {
+      "setting": "frequency",
+      "requested": "500000 Hz",
+      "applied": "500000",
+      "consistent": true
+    },
+    {
+      "setting": "frequency",
+      "requested": "137100000 Hz",
+      "applied": "137100000",
+      "consistent": true
+    },
+    {
+      "setting": "frequency",
+      "requested": "1766000000 Hz",
+      "applied": "1766000000",
+      "consistent": true
+    },
+    {
+      "setting": "sample_rate",
+      "requested": "225001 S/s",
+      "applied": "225001",
+      "consistent": true
+    },
+    {
+      "setting": "sample_rate",
+      "requested": "250000 S/s",
+      "applied": "250000",
+      "consistent": true
+    },
+    {
+      "setting": "sample_rate",
+      "requested": "300000 S/s",
+      "applied": "300000",
+      "consistent": true
+    },
+    {
+      "setting": "gain",
+      "requested": "Overall(Decibels(0.0))",
+      "applied": "Overall(Decibels(0.0))",
+      "consistent": true
+    },
+    {
+      "setting": "gain",
+      "requested": "Overall(Decibels(49.6))",
+      "applied": "Overall(Decibels(49.6))",
+      "consistent": true
+    },
+    {
+      "setting": "agc",
+      "requested": "Mode(\"tuner\")",
+      "applied": "Mode(\"tuner\")",
+      "consistent": true
+    },
+    {
+      "setting": "agc",
+      "requested": "Mode(\"rtl\")",
+      "applied": "Mode(\"rtl\")",
+      "consistent": true
+    },
+    {
+      "setting": "agc",
+      "requested": "Mode(\"tuner_rtl\")",
+      "applied": "Mode(\"tuner_rtl\")",
+      "consistent": true
+    }
+  ],
+  "steps": [
+    {
+      "name": "retune_while_streaming",
+      "outcome": "passed",
+      "detail": null,
+      "notes": [
+        "retune to 137100000 Hz: 98304 samples afterwards",
+        "retune to 500000 Hz: 98304 samples afterwards",
+        "retune to 137100000 Hz: 131072 samples afterwards"
+      ]
+    },
+    {
+      "name": "bias_tee",
+      "outcome": "passed",
+      "detail": null,
+      "notes": [
+        "after connect: off (LastCommanded)",
+        "set on: 458752 samples in 2 s, status on (LastCommanded)",
+        "set off: 458752 samples in 2 s, status off (LastCommanded)"
+      ]
+    },
+    {
+      "name": "connect_cycles",
+      "outcome": "passed",
+      "detail": null,
+      "notes": [
+        "5 of 5 cycles completed; connect took 1043 ms on average, 1048 ms at most"
+      ]
+    },
+    {
+      "name": "unplug_replug",
+      "outcome": "not run",
+      "detail": "no unplug and replug commands were given (SWR_HW_UNPLUG_CMD, SWR_HW_REPLUG_CMD)",
+      "notes": []
+    }
+  ],
+  "notes": [
+    "Antenna connector open (no antenna); direct test counter mode used for loss detection"
+  ]
+}
