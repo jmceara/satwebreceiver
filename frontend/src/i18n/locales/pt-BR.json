@@ -754,6 +754,17 @@
       "compositeText": "Uma receita combinou duas versões coloridas de uma varredura por mesclagem, camada ou mistura dia / noite. As originais não foram alteradas.",
       "parents": "Fontes da composição",
       "openParent": "Abrir a fonte {role} no visualizador"
+    },
+    "edit": {
+      "action": "Editar",
+      "help": "Abre a tela de realce com o processo, os parâmetros e as imagens de origem que fizeram este produto, para adicionar grade, fronteiras ou legenda e guardar um novo produto.",
+      "animation": "Uma animação não tem receita própria: abra um de seus quadros e edite essa imagem.",
+      "reason": {
+        "loading": "Procurando a receita deste produto…",
+        "noRecord": "Nenhuma receita foi registrada para este produto: ele foi feito antes de as receitas serem registradas.",
+        "unreadable": "A receita deste produto não é uma que o editor saiba ler.",
+        "failed": "Não foi possível ler a receita deste produto. Tente de novo mais tarde."
+      }
     }
   },
   "export": {
@@ -4144,6 +4155,29 @@
         "existedTitle": "Já guardado",
         "existedText": "Esta receita sobre estes arquivos já tinha sido guardada; nada foi gravado de novo."
       }
+    },
+    "post": {
+      "title": "Mapa e legenda",
+      "subtitle": "Aplicados à imagem colorida pronta: fronteiras, estados, a grade de latitude e longitude e a faixa de legenda e rótulo.",
+      "name": "o mapa e a legenda",
+      "emptyText": "A imagem é guardada como está. Adicione a sobreposição de mapa para desenhar fronteiras, estados ou uma grade; ela precisa da navegação das fontes.",
+      "invalid": "As etapas de mapa e legenda foram recusadas. Veja o motivo nas etapas."
+    },
+    "edit": {
+      "title": "Editando um produto guardado",
+      "text": {
+        "chain": "A cadeia é a que fez o produto, com todos os parâmetros, aplicada à mesma original.",
+        "composition": "A receita é a que fez o produto, com suas fontes, seus parâmetros e suas etapas de mapa e legenda.",
+        "composite": "O composto é o que fez o produto, com seu modo, suas fontes e suas etapas de mapa e legenda."
+      },
+      "saveNew": "Altere o que precisar, por exemplo ative a grade, e salve: um novo produto é guardado e o produto de origem fica como está.",
+      "pinned": "As fontes são os arquivos de que o produto editado foi feito. Escolher outro canal ou outra receita procura de novo os arquivos da varredura.",
+      "openVersion": "Abrir o produto em edição",
+      "noRecordTitle": "Nenhuma receita registrada para este produto",
+      "noRecordText": "O produto foi feito antes de as receitas serem registradas, então o editor não pode ser preenchido a partir dele. O editor começa vazio.",
+      "unreadableTitle": "A receita não pode ser carregada",
+      "unreadableText": "O registro do produto não é um que este editor saiba ler. O editor começa vazio.",
+      "unknownComposite": "O composto não é um dos compostos embutidos que este editor oferece. O editor começa vazio."
     }
   },
   "antennaAlignment": {

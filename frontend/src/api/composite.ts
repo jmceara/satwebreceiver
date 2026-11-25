@@ -8,7 +8,7 @@
  * its parents. The shapes are those of `crates/swr-api/src/composite.rs`.
  */
 import type { ApiClient, RequestOptions } from './client';
-import { isSavedEnhancement, postPicture, type PreviewResult, type SavedEnhancement } from './enhancement';
+import { isSavedEnhancement, postPicture, type ChainStep, type PreviewResult, type SavedEnhancement } from './enhancement';
 import type { FieldProblem } from './types';
 
 /** How the two renditions are combined. */
@@ -320,8 +320,10 @@ export function previewComposite(
   maxSide: number,
   signal: AbortSignal,
   fetcher?: typeof fetch,
+  post: readonly ChainStep[] = [],
 ): Promise<PreviewResult> {
-  return postPicture('/api/v1/composites/preview', { recipe, sources, maxSide }, signal, fetcher);
+  // The steps after the combination (task 273) are sent only when there are some.
+  return postPicture('/api/v1/composites/preview', { recipe, sources, maxSide, ...(post.length === 0 ? {} : { post }) }, signal, fetcher);
 }
 
 /**
@@ -329,11 +331,17 @@ export function previewComposite(
  * `201` created, `200` already stored. `image.invalid_recipe` (400), `image.composition_mismatch` (409),
  * `image.enhancement_unavailable` (422), `image.too_many_versions` (429).
  */
-export function saveComposite(client: Requester, recipe: CompositeRecipe, sources: CompositeSources, options?: Options): Promise<SavedComposite> {
+export function saveComposite(
+  client: Requester,
+  recipe: CompositeRecipe,
+  sources: CompositeSources,
+  options?: Options,
+  post: readonly ChainStep[] = [],
+): Promise<SavedComposite> {
   return client.request('/api/v1/composites', isSavedComposite, {
     ...options,
     method: 'POST',
-    body: { recipe, sources },
+    body: { recipe, sources, ...(post.length === 0 ? {} : { post }) },
     // Two full renditions are made from full originals and the result written: far longer than the default limit.
     timeoutMs: options?.timeoutMs ?? 180_000,
   });
@@ -343,7 +351,8 @@ export function saveComposite(client: Requester, recipe: CompositeRecipe, source
 export interface CompositeServices {
   readonly getComposites: (options?: { readonly signal?: AbortSignal }) => Promise<CompositeCatalog>;
   readonly resolve: (subject: CompositeSubject, anchor: string, options?: { readonly signal?: AbortSignal }) => Promise<CompositeResolution>;
-  readonly saveComposite: (recipe: CompositeRecipe, sources: CompositeSources) => Promise<SavedComposite>;
+  /** `post`: the map overlay and the legend band applied after the combination (task 273). */
+  readonly saveComposite: (recipe: CompositeRecipe, sources: CompositeSources, post?: readonly ChainStep[]) => Promise<SavedComposite>;
 }
 
 // ---- the errors ----------------------------------------------------------------------------------------------------

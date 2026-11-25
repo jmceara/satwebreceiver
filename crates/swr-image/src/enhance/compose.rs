@@ -336,6 +336,7 @@ fn preview(
     sources: &Sources,
     recipe: &Recipe,
     side: u32,
+    output: &Output,
 ) -> Result<EnhancedPreview, CompositionError> {
     // The reduced original of a single-image preview is not needed here.
     working.source = None;
@@ -350,6 +351,12 @@ fn preview(
         Ok(plane)
     })?;
     let grid = grid_of(&full).unwrap_or((image.width(), image.height()));
+    let image = output.finish_within(
+        shared,
+        image,
+        &[&sources.red, &sources.green, &sources.blue],
+        grid,
+    )?;
     Ok(picture(&image, grid, reduced)?)
 }
 
@@ -943,12 +950,29 @@ impl crate::ImageIndex {
         recipe: &Recipe,
         max_side: u32,
     ) -> Result<EnhancedPreview, CompositionError> {
+        self.compose_preview_with(sources, recipe, max_side, &Output::default())
+    }
+
+    /// [`compose_preview`](Self::compose_preview) with the chain applied after the combination
+    /// (task 273: the map overlay and the legend band the operator adds), as
+    /// [`compose_save_with`](Self::compose_save_with) applies it to the stored version.
+    ///
+    /// # Errors
+    ///
+    /// [`CompositionError`].
+    pub fn compose_preview_with(
+        &self,
+        sources: &Sources,
+        recipe: &Recipe,
+        max_side: u32,
+        output: &Output,
+    ) -> Result<EnhancedPreview, CompositionError> {
         let side = max_side.clamp(PREVIEW_SIDES.0, PREVIEW_SIDES.1);
         check(sources, recipe)?;
-        let (sources, recipe) = (sources.clone(), recipe.clone());
+        let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(PREVIEW_WAIT, move |shared, working| {
-            Ok(preview(shared, working, &sources, &recipe, side))
+            Ok(preview(shared, working, &sources, &recipe, side, &output))
         });
         let flat = result
             .map_err(CompositionError::from)

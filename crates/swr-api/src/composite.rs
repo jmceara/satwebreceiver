@@ -34,7 +34,8 @@ use swr_image_proc::composite::{
 use swr_storage::index::{self, IndexedProduct};
 
 use crate::enhance::{
-    VersionBody, blocking_failed, enhance_failure, failure, picture_response, version_body,
+    VersionBody, blocking_failed, chain_failure_at, enhance_failure, failure, picture_response,
+    post_output, version_body,
 };
 use crate::json::JsonBody;
 use crate::products::{database_failure, invalid, is_valid_id, parameters, services};
@@ -165,6 +166,8 @@ fn mix_failure(error: MixError, id: &str) -> ApiFailure {
             ErrorClass::Unsupported,
             format!("A day/night merge needs the navigation of the image, and this one has none: {reason}."),
         )),
+        // A chain error of the whole picture comes from the chain applied after the combination.
+        MixError::Enhance(swr_image::EnhanceError::Chain(error)) => chain_failure_at(&error, "post"),
         MixError::Enhance(error) => enhance_failure(error, id),
     }
 }
@@ -511,12 +514,15 @@ pub(crate) struct PreviewRequest {
     /// The product of every slot, by the label of the slot.
     sources: BTreeMap<String, String>,
     max_side: Option<u32>,
+    /// The chain applied after the combination (task 273): the map overlay and the legend band.
+    post: Option<Value>,
 }
 
 /// `POST /api/v1/composites/preview`, body `{"recipe": {...}, "sources": {"base.red": id, ...,
 /// "top": id}, "maxSide": 1024}`: the picture of the composite, an 8-bit RGB PNG of at most
 /// `maxSide` pixels (64 to 2048, 1024 by default); the headers are those of the preview of a chain.
-/// Every source is reduced before its steps run. Nothing is stored. `400 image.invalid_recipe` names
+/// Every source is reduced before its steps run. `post` (task 273) is the chain applied after the
+/// combination: the map overlay and the legend band only (`400 image.invalid_chain` with `post[N]`). Nothing is stored. `400 image.invalid_recipe` names
 /// the member (and, for a step that cannot be applied, its place); `409 image.composition_mismatch`
 /// names the slot and says why the sources do not belong together; `422
 /// image.enhancement_unavailable` says a day/night merge has no navigation; `429
@@ -535,12 +541,13 @@ pub(crate) async fn preview(
         )]));
     }
     let recipe = recipe_of(&body.recipe)?;
+    let output = post_output(body.post.as_ref())?;
     let sources = sources_of(&context, &recipe, &body.sources).await?;
     let index = services(&context)?.index.clone();
     let id = sources.parts().first().map(|(_, p)| p.entry.id.clone()).unwrap_or_default();
     let picture = tokio::task::spawn_blocking(move || {
         crate::compose::tables_of(&context, &index);
-        index.composite_preview(&sources, &recipe, side)
+        index.composite_preview_with(&sources, &recipe, side, &output)
     })
     .await
     .map_err(blocking_failed)?
@@ -553,6 +560,8 @@ pub(crate) async fn preview(
 pub(crate) struct SaveRequest {
     recipe: Value,
     sources: BTreeMap<String, String>,
+    /// The chain applied after the combination (task 273).
+    post: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -580,6 +589,7 @@ pub(crate) async fn save(
     JsonBody(body): JsonBody<SaveRequest>,
 ) -> Result<Response, ApiFailure> {
     let recipe = recipe_of(&body.recipe)?;
+    let output = post_output(body.post.as_ref())?;
     let sources = sources_of(&context, &recipe, &body.sources).await?;
     let index = services(&context)?.index.clone();
     let primary = sources
@@ -590,7 +600,7 @@ pub(crate) async fn save(
     let id = primary.entry.id.clone();
     let (saved, version): (SavedComposite, VersionBody) = tokio::task::spawn_blocking(move || {
         crate::compose::tables_of(&context, &index);
-        let saved = index.composite_save(&sources, &recipe)?;
+        let saved = index.composite_save_with(&sources, &recipe, &output)?;
         let version = version_body(&index, &primary, &saved.version.id, &saved.version.reference);
         Ok::<_, MixError>((saved, version))
     })

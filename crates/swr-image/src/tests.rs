@@ -30,6 +30,7 @@ mod colour;
 mod compose_work;
 mod compose;
 mod composite;
+mod edit_recipe;
 mod enhance;
 mod processing;
 mod metadata_history;

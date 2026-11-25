@@ -154,6 +154,59 @@ pub struct RuleTag {
     pub kind: String,
 }
 
+/// The operations a chain applied **after the combination** of several sources may have (task 273:
+/// what the operator adds to a composition or a composite; the rules of task 249 use the same two):
+/// the map overlay and the legend and caption band. Both accept a colour image and leave its pixels
+/// where they are.
+pub const POST_OPERATIONS: [&str; 2] = ["overlay", "annotate"];
+
+/// Why a chain applied after the combination is refused (task 273).
+#[derive(Clone, Debug, PartialEq)]
+pub enum PostError {
+    /// The chain is not valid (the step and the reason, as for any chain).
+    Chain(ChainError),
+    /// The step is valid but is not one of [`POST_OPERATIONS`].
+    NotAllowed {
+        /// The place of the step in the chain.
+        step: usize,
+    },
+}
+
+/// Reads the chain applied after the combination of several sources (task 273): the steps of
+/// [`POST_OPERATIONS`] only; an empty list is no chain (`None`).
+///
+/// # Errors
+///
+/// [`PostError`] naming the step.
+pub fn post_chain(value: &Value) -> Result<Option<Chain>, PostError> {
+    if value.as_array().is_some_and(Vec::is_empty) {
+        return Ok(None);
+    }
+    let chain = Chain::from_json(value, &Registry::standard()).map_err(PostError::Chain)?;
+    if let Some(step) = chain
+        .steps()
+        .iter()
+        .position(|step| !POST_OPERATIONS.contains(&step.id()))
+    {
+        return Err(PostError::NotAllowed { step });
+    }
+    Ok(Some(chain))
+}
+
+/// The size an image of `full` pixels has once reduced to at most `side` pixels on its longer side:
+/// the arithmetic of [`Image::reduced`] (never enlarged).
+pub(crate) fn reduction_of(full: (u32, u32), side: u32) -> (u32, u32) {
+    let longer = full.0.max(full.1);
+    if side == 0 || longer <= side {
+        return full;
+    }
+    let scale = |n: u32| -> u32 {
+        let value = (u64::from(n) * u64::from(side) + u64::from(longer) / 2) / u64::from(longer);
+        u32::try_from(value).unwrap_or(1).max(1)
+    };
+    (scale(full.0), scale(full.1))
+}
+
 /// How a version of several sources is finished and labelled (task 249): `post` is a chain applied
 /// to the colour result (the map overlay and the legend band of a rule; it must accept a colour
 /// image), and `rule` the rule that makes it. The default is what the screens store: nothing more.
@@ -218,13 +271,33 @@ impl Output {
         result: Image,
         sources: &[&IndexedProduct],
     ) -> Result<Image, EnhanceError> {
+        let size = (result.width(), result.height());
+        self.finish_within(shared, result, sources, size)
+    }
+
+    /// [`finish`](Self::finish) for a picture that may be a **reduction** of a result of `full` pixels
+    /// (a preview, task 273): the georeference is that of the first source whose navigation describes
+    /// an image of `full` pixels, attached only when `result` has the size `full` reduces to (the
+    /// georeference speaks of the full-size pixels and an operation scales them). A picture of another
+    /// size (a finish chain of the recipe cropped it) has none, as the stored version would not.
+    pub(crate) fn finish_within(
+        &self,
+        shared: &Shared,
+        result: Image,
+        sources: &[&IndexedProduct],
+        full: (u32, u32),
+    ) -> Result<Image, EnhanceError> {
         let Some(post) = self.post.as_ref().filter(|post| !post.is_empty()) else {
             return Ok(result);
         };
         let size = (result.width(), result.height());
-        let georeference = sources
-            .iter()
-            .find_map(|product| georeference_of(shared, product, size));
+        let georeference = if reduction_of(full, size.0.max(size.1)) == size {
+            sources
+                .iter()
+                .find_map(|product| georeference_of(shared, product, full))
+        } else {
+            None
+        };
         let facts = sources.first().map(|product| Arc::new(caption_facts(product)));
         let image = result.with_georeference(georeference).with_facts(facts);
         post.apply_until(image, &|| shared.enhancer.stopped.load(Ordering::Acquire))

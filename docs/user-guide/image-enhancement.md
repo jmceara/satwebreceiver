@@ -247,6 +247,16 @@ the image. The stored version is made on the **full image at the bit depth it wa
 If the server is busy with other enhancements, the screen says so and asks again by itself; reception is never slowed
 down, because enhancement runs at the lowest priority.
 
+## Editing a stored product (task 273)
+
+**Edit** in the Image Viewer of a derived product opens this screen filled with what made it: the chain on the same original, or the
+composition or composite with its recipe, its mode and **the same source files** (a note says so; choosing another channel or recipe looks
+for the files of the scan again). A note at the top names the product being edited; saving stores a new product beside it.
+
+A composition and a composite have a **Map and legend** box after their own steps: the *Map overlay* (borders, states, latitude and
+longitude grid) and the *Legend and caption* band, applied to the finished colour picture as the automatic rules apply them. The overlay needs
+the navigation of the sources; without it the step says so. A false colour made by a rule arrives with its borders already in this box.
+
 ## Save a version
 
 **Save as a new version** needs at least one step and no marked value. When it ends the screen shows the file name, size,

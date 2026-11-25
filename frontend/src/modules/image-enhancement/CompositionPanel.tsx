@@ -13,7 +13,7 @@ import {
   type SavedComposition,
   type Sources,
 } from '../../api/composition';
-import type { OperationList } from '../../api/enhancement';
+import type { ChainStep, OperationList } from '../../api/enhancement';
 import { isApiClientError } from '../../api/errors';
 import type { ImageTables } from '../../api/imageTables';
 import { versionDownloadUrl } from '../../api/products';
@@ -30,7 +30,8 @@ import { Icon } from '../../components/Icon';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { formatBytes } from '../../components/bytes';
 import { useI18n } from '../../i18n/useI18n';
-import { stepProblems, type EditorStep } from './chain';
+import { AfterCombination } from './AfterCombination';
+import { chainBody, stepProblems, type EditorStep } from './chain';
 import {
   NO_COMPOSITION_PROBLEMS,
   channelsOf,
@@ -77,6 +78,15 @@ interface CompositionPanelProps {
   readonly onStored: (id: string) => void;
   readonly viewerTo: (id: string) => To;
   readonly galleryTo: To;
+  /** The steps applied after the combination (task 273): the map overlay and the legend band. */
+  readonly post: readonly EditorStep[];
+  readonly onPost: (steps: readonly EditorStep[]) => void;
+  /**
+   * The files the edited version was made from (task 273): used as the sources instead of the files the scan gives, until the
+   * operator chooses another channel or recipe (`onUnpin`).
+   */
+  readonly pinned?: Sources | null | undefined;
+  readonly onUnpin?: (() => void) | undefined;
 }
 
 const stageValid = (steps: readonly EditorStep[], operations: OperationList): boolean =>
@@ -116,20 +126,23 @@ export function CompositionPanel(props: CompositionPanelProps) {
   const resolution = useRequest(loadResolution);
   const resolved = resolution.status === 'success' ? resolution.data : null;
   const resolving = channels !== null && resolution.status === 'loading';
-  const sources = sourcesOf(resolved);
+  const pinned = props.pinned ?? null;
+  const sources = pinned ?? sourcesOf(resolved);
   const toleranceSeconds = catalog.data?.toleranceSeconds ?? siblings.data?.toleranceSeconds ?? 60;
 
-  const valid = ROLES.every((role) => stageValid(draft.roles[role].steps, operations)) && stageValid(draft.finish, operations);
+  const valid =
+    ROLES.every((role) => stageValid(draft.roles[role].steps, operations)) && stageValid(draft.finish, operations) && stageValid(props.post, operations);
+  const post = useMemo(() => chainBody(props.post, operations.operations), [props.post, operations.operations]);
   const unnamed = t('imageEnhancement.composition.unnamed');
 
   // What the preview asks for is the recipe without its name and description: typing a name does not make a new picture.
   const previewRecipe = useMemo(() => recipeBody({ ...draft, name: '', description: '' }, operations.operations, 'preview'), [draft, operations.operations]);
-  const body = JSON.stringify({ recipe: previewRecipe, sources });
+  const body = JSON.stringify({ recipe: previewRecipe, sources, post });
   const { fetcher } = props;
   const ask = useCallback(
     (signal: AbortSignal) => {
-      const parsed = JSON.parse(body) as { recipe: Recipe; sources: Sources };
-      return previewComposition(parsed.recipe, parsed.sources, side, signal, fetcher);
+      const parsed = JSON.parse(body) as { recipe: Recipe; sources: Sources; post: ChainStep[] };
+      return previewComposition(parsed.recipe, parsed.sources, side, signal, fetcher, parsed.post);
     },
     [body, side, fetcher],
   );
@@ -163,7 +176,7 @@ export function CompositionPanel(props: CompositionPanelProps) {
   const store = () => {
     if (sources === null) return;
     setSave({ status: 'saving' });
-    composition.saveComposition(recipeBody(draft, operations.operations, unnamed), sources).then(
+    composition.saveComposition(recipeBody(draft, operations.operations, unnamed), sources, post).then(
       (result) => {
         setSave({ status: 'saved', result });
         props.onStored(result.version.id);
@@ -175,7 +188,9 @@ export function CompositionPanel(props: CompositionPanelProps) {
   };
 
   const saveError = save.status === 'error' ? save.error : null;
-  const handled = isApiClientError(saveError) && (saveError.code === 'image.invalid_recipe' || saveError.code === 'image.composition_mismatch');
+  const handled =
+    isApiClientError(saveError) &&
+    (saveError.code === 'image.invalid_recipe' || saveError.code === 'image.composition_mismatch' || saveError.code === 'image.invalid_chain');
   const result = save.status === 'saved' ? save.result : null;
 
   return (
@@ -185,6 +200,7 @@ export function CompositionPanel(props: CompositionPanelProps) {
       </div>
       <div className="enhance-column">
         {props.notice !== null && <Alert tone="attention">{props.notice}</Alert>}
+        {pinned !== null && <Alert tone="info">{t('imageEnhancement.edit.pinned')}</Alert>}
         <RecipeCard
           catalog={catalog}
           draft={draft}
@@ -217,6 +233,7 @@ export function CompositionPanel(props: CompositionPanelProps) {
         <CompositionRoles
           draft={draft}
           onChannel={(role: Role, channel: string) => {
+            props.onUnpin?.();
             edit((current) => ({ ...current, roles: { ...current.roles, [role]: { ...current.roles[role], channel } } }));
           }}
           onSteps={(stage, steps) => {
@@ -234,6 +251,18 @@ export function CompositionPanel(props: CompositionPanelProps) {
           problems={problems}
           viewerTo={props.viewerTo}
           roleLabel={roleLabel}
+        />
+        <AfterCombination
+          operations={operations}
+          steps={props.post}
+          onChange={(steps) => {
+            props.onPost(steps);
+            if (save.status === 'error' || save.status === 'saved') setSave({ status: 'idle' });
+          }}
+          nextKey={nextKey}
+          names={names}
+          catalog={tables}
+          failure={save.status === 'error' ? save.error : preview.status === 'error' ? preview.error : null}
         />
         <Card>
           <CardHeader title={t('imageEnhancement.composition.save.title')} />
@@ -266,6 +295,9 @@ export function CompositionPanel(props: CompositionPanelProps) {
             )}
             {isApiClientError(saveError) && saveError.code === 'image.invalid_recipe' && (
               <Alert tone="attention">{t('imageEnhancement.composition.preview.invalidRecipe')}</Alert>
+            )}
+            {isApiClientError(saveError) && saveError.code === 'image.invalid_chain' && (
+              <Alert tone="attention">{t('imageEnhancement.post.invalid')}</Alert>
             )}
             {isApiClientError(saveError) && saveError.code === 'image.composition_mismatch' && (
               <Alert tone="attention">{t('imageEnhancement.composition.preview.mismatch')}</Alert>

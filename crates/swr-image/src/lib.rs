@@ -118,8 +118,8 @@ pub use pixel::{Pixel, PixelLookup};
 pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
 pub use enhance::{
-    EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, LegendView, Output, RuleTag,
-    SavedEnhancement,
+    EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, LegendView, Output, POST_OPERATIONS,
+    PostError, RuleTag, SavedEnhancement, post_chain,
 };
 pub use coverage::{Coverage, Region, RegionKind, RowMask};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};

@@ -19,3 +19,14 @@ export function enhancementLink(context: URLSearchParams, product: string): { pa
   next.set('product', product);
   return { pathname: ENHANCEMENT_PATH, search: `?${next.toString()}` };
 }
+
+/**
+ * The address of the screen prefilled from a stored derived version (task 273): the original it was made from (its first
+ * source) as the product, and the version in `edit`.
+ */
+export function editLink(context: URLSearchParams, original: string, version: string): { pathname: string; search: string } {
+  const next = galleryParams(context);
+  next.set('product', original);
+  next.set('edit', version);
+  return { pathname: ENHANCEMENT_PATH, search: `?${next.toString()}` };
+}

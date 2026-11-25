@@ -93,6 +93,15 @@ export function getProcessingHistory(client: Requester, id: string, options?: Op
 }
 
 /**
+ * `GET /api/v1/products/{id}/processing/{version}`: the record of one version made from the original `id` (task 273:
+ * what the editor is prefilled from). `image.version_not_found` (404) for a version without a record, one made before
+ * the records existed included.
+ */
+export function getProcessingOf(client: Requester, id: string, version: string, options?: Options): Promise<ProcessingEntry> {
+  return client.request(`${productPath(id)}/processing/${encodeURIComponent(version)}`, isProcessingEntry, options);
+}
+
+/**
  * `POST /api/v1/products/{id}/processing/{version}/reapply`: applies the chain recorded for `version` to the
  * original `id`. `image.invalid_chain` (400) names the step that is no longer available, `image.not_a_chain`
  * (400) refuses a recipe.

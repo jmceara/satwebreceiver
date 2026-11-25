@@ -17,10 +17,12 @@ import {
   type CompositeSources,
   type SavedComposite,
 } from '../../api/composite';
+import type { ChainStep, OperationList } from '../../api/enhancement';
 import { isApiClientError } from '../../api/errors';
+import type { ImageTables } from '../../api/imageTables';
 import { versionDownloadUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
-import { useRequest } from '../../api/useRequest';
+import { useRequest, type RequestResult } from '../../api/useRequest';
 import { Can } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -34,12 +36,15 @@ import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { Select } from '../../components/Select';
 import { formatBytes } from '../../components/bytes';
 import { useI18n } from '../../i18n/useI18n';
+import { AfterCombination } from './AfterCombination';
+import { chainBody, stepProblems, type EditorStep } from './chain';
 import { modeValid, recipeWithMode, sourcesOfResolution, type CompositeDraft } from './composite';
 import { CompositeModeControls } from './CompositeModeControls';
 import { CompositePreview } from './CompositePreview';
 import { CompositeSlots } from './CompositeSlots';
 import { useCompositeExampleText, useCompositeProblemText, useSlotLabel } from './compositeText';
 import { usePictureRequest } from './usePreview';
+import type { Names } from './useNames';
 
 type SaveState =
   | { readonly status: 'idle' }
@@ -64,6 +69,17 @@ interface CompositePanelProps {
   readonly onStored: (id: string) => void;
   readonly viewerTo: (id: string) => To;
   readonly galleryTo: To;
+  /** What the steps after the combination (task 273) need: the operations, their names, the tables and the keys of new steps. */
+  readonly operations: OperationList;
+  readonly names: Names;
+  readonly tables: RequestResult<ImageTables>;
+  readonly nextKey: () => number;
+  /** The steps applied after the combination (task 273): the map overlay and the legend band. */
+  readonly post: readonly EditorStep[];
+  readonly onPost: (steps: readonly EditorStep[]) => void;
+  /** The files the edited version was made from, by slot (task 273): used until the operator chooses another recipe. */
+  readonly pinned?: CompositeSources | null | undefined;
+  readonly onUnpin?: (() => void) | undefined;
 }
 
 /**
@@ -101,17 +117,24 @@ export function CompositePanel(props: CompositePanelProps) {
   const resolution = useRequest(loadResolution);
   const resolved = resolution.status === 'success' ? resolution.data : null;
   const resolving = example !== null && resolution.status === 'loading';
-  const sources = sourcesOfResolution(resolved);
-  const valid = mode !== null && limits !== null && modeValid(mode, limits);
+  const pinned = props.pinned ?? null;
+  const sources = pinned ?? sourcesOfResolution(resolved);
+  const postValid = props.post.every((step) => {
+    const operation = props.operations.operations.find((candidate) => candidate.id === step.id);
+    return operation !== undefined && Object.keys(stepProblems(operation, step)).length === 0;
+  });
+  const valid = mode !== null && limits !== null && modeValid(mode, limits) && postValid;
+  const post = useMemo(() => chainBody(props.post, props.operations.operations), [props.post, props.operations.operations]);
 
-  const body = JSON.stringify({ recipe, sources });
+  const body = JSON.stringify({ recipe, sources, post });
   const ask = useCallback(
     (signal: AbortSignal) => {
       const parsed = JSON.parse(body) as {
         recipe: CompositeRecipe;
         sources: CompositeSources;
+        post: ChainStep[];
       };
-      return previewComposite(parsed.recipe, parsed.sources, side, signal, fetcher);
+      return previewComposite(parsed.recipe, parsed.sources, side, signal, fetcher, parsed.post);
     },
     [body, side, fetcher],
   );
@@ -132,6 +155,7 @@ export function CompositePanel(props: CompositePanelProps) {
 
   const choose = (id: string) => {
     setDraft({ example: id === '' ? null : id, mode: null });
+    props.onUnpin?.();
     setSave({ status: 'idle' });
   };
   const edit = (next: CompositeMode) => {
@@ -149,7 +173,7 @@ export function CompositePanel(props: CompositePanelProps) {
   const store = () => {
     if (recipe === null || sources === null) return;
     setSave({ status: 'saving' });
-    composite.saveComposite(recipe, sources).then(
+    composite.saveComposite(recipe, sources, post).then(
       (result) => {
         setSave({ status: 'saved', result });
         props.onStored(result.version.id);
@@ -161,7 +185,9 @@ export function CompositePanel(props: CompositePanelProps) {
   };
 
   const saveError = save.status === 'error' ? save.error : null;
-  const handled = isApiClientError(saveError) && (saveError.code === INVALID_RECIPE || saveError.code === MISMATCH || saveError.code === UNAVAILABLE);
+  const handled =
+    isApiClientError(saveError) &&
+    (saveError.code === INVALID_RECIPE || saveError.code === MISMATCH || saveError.code === UNAVAILABLE || saveError.code === 'image.invalid_chain');
   const result = save.status === 'saved' ? save.result : null;
 
   let recipeBody;
@@ -261,6 +287,19 @@ export function CompositePanel(props: CompositePanelProps) {
             }}
           />
         )}
+        {pinned !== null && <Alert tone="info">{t('imageEnhancement.edit.pinned')}</Alert>}
+        <AfterCombination
+          operations={props.operations}
+          steps={props.post}
+          onChange={(steps) => {
+            props.onPost(steps);
+            if (save.status === 'error' || save.status === 'saved') setSave({ status: 'idle' });
+          }}
+          nextKey={props.nextKey}
+          names={props.names}
+          catalog={props.tables}
+          failure={failure}
+        />
         <Card>
           <CardHeader title={t('imageEnhancement.composite.save.title')} />
           <CardBody>
@@ -292,6 +331,9 @@ export function CompositePanel(props: CompositePanelProps) {
             )}
             {isApiClientError(saveError) && saveError.code === INVALID_RECIPE && (
               <Alert tone="attention">{t('imageEnhancement.composite.preview.invalidRecipe')}</Alert>
+            )}
+            {isApiClientError(saveError) && saveError.code === 'image.invalid_chain' && (
+              <Alert tone="attention">{t('imageEnhancement.post.invalid')}</Alert>
             )}
             {isApiClientError(saveError) && saveError.code === MISMATCH && (
               <Alert tone="attention">{t('imageEnhancement.composite.preview.mismatch')}</Alert>

@@ -329,6 +329,7 @@ fn preview(
     sources: &CompositeSources,
     recipe: &CompositeRecipe,
     side: u32,
+    output: &Output,
 ) -> Result<EnhancedPreview, MixError> {
     working.source = None;
     let planes = &mut working.composed;
@@ -343,6 +344,8 @@ fn preview(
         Ok(plane)
     };
     let image = mix(shared, recipe, primary, full, &cancelled, &mut load)?;
+    let all: Vec<&IndexedProduct> = sources.parts.iter().map(|(_, product)| product).collect();
+    let image = output.finish_within(shared, image, &all, full)?;
     Ok(picture(&image, full, reduced)?)
 }
 
@@ -806,12 +809,28 @@ impl crate::ImageIndex {
         recipe: &CompositeRecipe,
         max_side: u32,
     ) -> Result<EnhancedPreview, MixError> {
+        self.composite_preview_with(sources, recipe, max_side, &Output::default())
+    }
+
+    /// [`composite_preview`](Self::composite_preview) with the chain applied after the combination
+    /// (task 273), as [`composite_save_with`](Self::composite_save_with) applies it.
+    ///
+    /// # Errors
+    ///
+    /// [`MixError`].
+    pub fn composite_preview_with(
+        &self,
+        sources: &CompositeSources,
+        recipe: &CompositeRecipe,
+        max_side: u32,
+        output: &Output,
+    ) -> Result<EnhancedPreview, MixError> {
         let side = max_side.clamp(PREVIEW_SIDES.0, PREVIEW_SIDES.1);
         check(sources, recipe)?;
-        let (sources, recipe) = (sources.clone(), recipe.clone());
+        let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(PREVIEW_WAIT, move |shared, working| {
-            Ok(preview(shared, working, &sources, &recipe, side))
+            Ok(preview(shared, working, &sources, &recipe, side, &output))
         });
         let flat = result.map_err(MixError::from).and_then(|inner| inner);
         match &flat {

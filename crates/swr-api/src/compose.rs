@@ -29,7 +29,8 @@ use swr_image_proc::compose::{
 use swr_storage::index::{self, IndexedProduct};
 
 use crate::enhance::{
-    VersionBody, blocking_failed, enhance_failure, failure, picture_response, version_body,
+    VersionBody, blocking_failed, chain_failure_at, enhance_failure, failure, picture_response,
+    post_output, version_body,
 };
 use crate::json::JsonBody;
 use crate::products::{database_failure, find, invalid, is_valid_id, parameters, services};
@@ -171,6 +172,8 @@ fn composition_failure(error: CompositionError, id: &str) -> ApiFailure {
             "step",
             message,
         ),
+        // A chain error of the whole picture comes from the chain applied after the combination.
+        CompositionError::Enhance(swr_image::EnhanceError::Chain(error)) => chain_failure_at(&error, "post"),
         CompositionError::Enhance(error) => enhance_failure(error, id),
     }
 }
@@ -644,13 +647,17 @@ pub(crate) struct PreviewRequest {
     recipe: Value,
     sources: SourceIds,
     max_side: Option<u32>,
+    /// The chain applied after the combination (task 273): the map overlay and the legend band.
+    post: Option<Value>,
 }
 
 /// `POST /api/v1/compositions/preview`, body `{"recipe": {...}, "sources": {"red": id, "green": id,
 /// "blue": id}, "maxSide": 1024}`: the picture of the composition, an 8-bit RGB PNG of at most
 /// `maxSide` pixels (64 to 2048, 1024 by default); the headers are those of the preview of a chain
 /// (`X-Image-Channels` is 3, `X-Source-Width` and `X-Source-Height` are the size of the grid of the
-/// full-size version). Every source is reduced before its steps run. Nothing is stored. `400
+/// full-size version). Every source is reduced before its steps run. `post` (task 273) is the
+/// chain applied after the combination: the map overlay and the legend band only (`400
+/// image.invalid_chain` with `post[N]`), as the rules apply it. Nothing is stored. `400
 /// image.invalid_recipe` names the member (and, for a step that cannot be applied, its place);
 /// `409 image.composition_mismatch` names the role and says why the sources do not belong together;
 /// `429 image.enhancement_busy` says to wait.
@@ -668,12 +675,14 @@ pub(crate) async fn preview(
         )]));
     }
     let recipe = recipe_of(&body.recipe)?;
+    let output = post_output(body.post.as_ref())?;
     let sources = sources_of(&context, &body.sources).await?;
     let index = services(&context)?.index.clone();
     tables_of(&context, &index);
     let id = body.sources.red.clone();
-    let picture =
-        tokio::task::spawn_blocking(move || index.compose_preview(&sources, &recipe, side))
+    let picture = tokio::task::spawn_blocking(move || {
+        index.compose_preview_with(&sources, &recipe, side, &output)
+    })
             .await
             .map_err(blocking_failed)?
             .map_err(|error| composition_failure(error, &id))?;
@@ -685,6 +694,8 @@ pub(crate) async fn preview(
 pub(crate) struct SaveRequest {
     recipe: Value,
     sources: SourceIds,
+    /// The chain applied after the combination (task 273).
+    post: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -726,12 +737,13 @@ pub(crate) async fn save(
     JsonBody(body): JsonBody<SaveRequest>,
 ) -> Result<Response, ApiFailure> {
     let recipe = recipe_of(&body.recipe)?;
+    let output = post_output(body.post.as_ref())?;
     let sources = sources_of(&context, &body.sources).await?;
     let index = services(&context)?.index.clone();
     tables_of(&context, &index);
     let id = body.sources.red.clone();
     let (saved, version) = tokio::task::spawn_blocking(move || {
-        let saved = index.compose_save(&sources, &recipe)?;
+        let saved = index.compose_save_with(&sources, &recipe, &output)?;
         let version = version_body(
             &index,
             &sources.red,

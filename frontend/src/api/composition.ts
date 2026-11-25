@@ -407,8 +407,10 @@ export function previewComposition(
   maxSide: number,
   signal: AbortSignal,
   fetcher?: typeof fetch,
+  post: readonly ChainStep[] = [],
 ): Promise<PreviewResult> {
-  return postPicture('/api/v1/compositions/preview', { recipe, sources, maxSide }, signal, fetcher);
+  // The steps after the combination (task 273) are sent only when there are some.
+  return postPicture('/api/v1/compositions/preview', { recipe, sources, maxSide, ...(post.length === 0 ? {} : { post }) }, signal, fetcher);
 }
 
 /**
@@ -416,11 +418,17 @@ export function previewComposition(
  * parents. `201` created, `200` already stored. `image.invalid_recipe` (400), `image.composition_mismatch` (409),
  * `image.too_many_versions` (429).
  */
-export function saveComposition(client: Requester, recipe: Recipe, sources: Sources, options?: Options): Promise<SavedComposition> {
+export function saveComposition(
+  client: Requester,
+  recipe: Recipe,
+  sources: Sources,
+  options?: Options,
+  post: readonly ChainStep[] = [],
+): Promise<SavedComposition> {
   return client.request('/api/v1/compositions', isSavedComposition, {
     ...options,
     method: 'POST',
-    body: { recipe, sources },
+    body: { recipe, sources, ...(post.length === 0 ? {} : { post }) },
     // Three full originals are decoded and the result written: far longer than the default limit.
     timeoutMs: options?.timeoutMs ?? 180_000,
   });
@@ -450,7 +458,8 @@ export interface CompositionServices {
   readonly getCompositions: (options?: { readonly signal?: AbortSignal }) => Promise<CompositionCatalog>;
   readonly getScanSiblings: (id: string, options?: { readonly signal?: AbortSignal }) => Promise<ScanSiblings>;
   readonly resolve: (subject: ResolveSubject, anchor: string, options?: { readonly signal?: AbortSignal }) => Promise<Resolution>;
-  readonly saveComposition: (recipe: Recipe, sources: Sources) => Promise<SavedComposition>;
+  /** `post`: the map overlay and the legend band applied after the combination (task 273). */
+  readonly saveComposition: (recipe: Recipe, sources: Sources, post?: readonly ChainStep[]) => Promise<SavedComposition>;
   readonly putRecipe: (id: string, recipe: Recipe, replace: boolean) => Promise<PutRecipeResult>;
   readonly deleteRecipe: (id: string) => Promise<null>;
 }

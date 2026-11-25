@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ArrowLeft, Blend, ExternalLink, ImageOff, Layers, Save, SlidersHorizontal } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams, type To } from 'react-router';
 
 import { api } from '../../api';
 import type { ApiClient } from '../../api/client';
-import { getComposites, resolveComposite, saveComposite, type CompositeServices } from '../../api/composite';
+import {
+  getComposites,
+  resolveComposite,
+  saveComposite,
+  type CompositeExample,
+  type CompositeServices,
+  type CompositeSources,
+} from '../../api/composite';
 import {
   deleteRecipe,
   fetchCompositions,
@@ -16,6 +23,7 @@ import {
   saveComposition,
   type CompositionServices,
   type Recipe,
+  type Sources,
 } from '../../api/composition';
 import {
   getEnhancements,
@@ -39,8 +47,8 @@ import {
 } from '../../api/imageTables';
 import { versionDownloadUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
-import { deleteDerivedVersion, getProcessingHistory, reapplyProcessing } from '../../api/processing';
-import { useRequest } from '../../api/useRequest';
+import { deleteDerivedVersion, getProcessingHistory, getProcessingOf, reapplyProcessing, type ProcessingEntry } from '../../api/processing';
+import { useRequest, type RequestResult } from '../../api/useRequest';
 import { Can, useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
@@ -82,6 +90,7 @@ import { ProcessingHistory, type ProcessingHistoryApi } from './ProcessingHistor
 import { ChainSummary, SavedVersions } from './SavedVersions';
 import { usePreview } from './usePreview';
 import { useNames } from './useNames';
+import { EDIT_PARAM, compositeExampleOf, editPlanOf, type EditPlan } from './recipeEdit';
 
 /** What the screen needs from the application. */
 export interface EnhancementServices {
@@ -103,6 +112,10 @@ export interface EnhancementServices {
     readonly deleteDerivedVersion?: ProcessingHistoryApi['deleteDerivedVersion'] | undefined;
     /** The list the image a chain is applied to is chosen from; without it the history offers no re-application. */
     readonly getProducts?: ApiClient['getProducts'] | undefined;
+    /** The record of one derived version (task 273): what the screen is prefilled from (`?edit=<version>`). */
+    readonly getProcessingOf?:
+      | ((id: string, version: string, options?: { readonly signal?: AbortSignal }) => Promise<ProcessingEntry>)
+      | undefined;
   };
   /**
    * What the RGB composition needs (task 104). Without it the screen offers the operation chain only: a service that
@@ -138,19 +151,20 @@ const APPLICATION_SERVICES: EnhancementServices = {
     reapplyProcessing: (id, version) => reapplyProcessing(api, id, version),
     deleteDerivedVersion: (id, version) => deleteDerivedVersion(api, id, version),
     getProducts: (query, options) => api.getProducts(query, options),
+    getProcessingOf: (id, version, options) => getProcessingOf(api, id, version, options),
   },
   composition: {
     getCompositions: (options) => fetchCompositions(api, options),
     getScanSiblings: (id, options) => fetchScanSiblings(api, id, options),
     resolve: (subject, anchor, options) => resolveComposition(api, subject, anchor, options),
-    saveComposition: (recipe, sources) => saveComposition(api, recipe, sources),
+    saveComposition: (recipe, sources, post) => saveComposition(api, recipe, sources, undefined, post),
     putRecipe: (id, recipe, replace) => putRecipe(api, id, recipe, replace),
     deleteRecipe: (id) => deleteRecipe(api, id),
   },
   composite: {
     getComposites: (options) => getComposites(api, options),
     resolve: (subject, anchor, options) => resolveComposite(api, subject, anchor, options),
-    saveComposite: (recipe, sources) => saveComposite(api, recipe, sources),
+    saveComposite: (recipe, sources, post) => saveComposite(api, recipe, sources, undefined, post),
   },
 };
 
@@ -177,6 +191,61 @@ type SaveState =
   | { readonly status: 'saved'; readonly result: SavedEnhancement }
   | { readonly status: 'error'; readonly error: unknown };
 
+/** What the record of an edited version gave (task 273). */
+interface EditLoad {
+  /** `null`: the record is not one the editor reads. */
+  readonly plan: EditPlan | null;
+  /** The built-in composite the recipe of a composite is, when it is one. */
+  readonly example: CompositeExample | null;
+}
+
+interface EditBannerProps {
+  readonly request: RequestResult<EditLoad | null>;
+  readonly version: string;
+  readonly skipped: number;
+  readonly viewerTo: (id: string) => To;
+}
+
+/** Says which stored version the editor was filled from, or why it could not be (task 273). */
+function EditBanner({ request, version, skipped, viewerTo }: EditBannerProps) {
+  const { t } = useI18n();
+  const open = (
+    <Link className="button button-secondary button-small" to={viewerTo(version)}>
+      <Icon icon={ExternalLink} />
+      {t('imageEnhancement.edit.openVersion')}
+    </Link>
+  );
+  if (request.status === 'error' && request.data === null) {
+    const noRecord = isApiClientError(request.error) && (request.error.status === 404 || request.error.code === 'image.version_not_found');
+    return noRecord ? (
+      <Alert tone="attention" title={t('imageEnhancement.edit.noRecordTitle')}>
+        <p>{t('imageEnhancement.edit.noRecordText')}</p>
+        {open}
+      </Alert>
+    ) : (
+      <ErrorBlock error={request.error} onRetry={request.reload} />
+    );
+  }
+  if (request.data === null) return request.status === 'loading' ? <LoadingIndicator /> : null;
+  const { plan, example } = request.data;
+  if (plan === null || (plan.kind === 'composite' && example === null)) {
+    return (
+      <Alert tone="attention" title={t('imageEnhancement.edit.unreadableTitle')}>
+        <p>{t(plan === null ? 'imageEnhancement.edit.unreadableText' : 'imageEnhancement.edit.unknownComposite')}</p>
+        {open}
+      </Alert>
+    );
+  }
+  return (
+    <Alert tone="info" title={t('imageEnhancement.edit.title')}>
+      <p>{t(`imageEnhancement.edit.text.${plan.kind}`)}</p>
+      <p>{t('imageEnhancement.edit.saveNew')}</p>
+      {skipped > 0 && <p>{t('imageEnhancement.versions.skipped', { count: skipped })}</p>}
+      {open}
+    </Alert>
+  );
+}
+
 /** The editor, the preview and the saved versions of one product. */
 function Workspace({ services, product, operations }: WorkspaceProps) {
   const { t, formatNumber } = useI18n();
@@ -194,6 +263,11 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
   const [compositeDraft, setCompositeDraft] = useState<CompositeDraft>(EMPTY_COMPOSITE_DRAFT);
   const [recipeNotice, setRecipeNotice] = useState<string | null>(null);
   const [stored, setStored] = useState<string | null>(null);
+  // The steps after the combination and the files of an edited version (task 273), one set per mode.
+  const [compositionPost, setCompositionPost] = useState<readonly EditorStep[]>([]);
+  const [compositePost, setCompositePost] = useState<readonly EditorStep[]>([]);
+  const [compositionPinned, setCompositionPinned] = useState<Sources | null>(null);
+  const [compositePinned, setCompositePinned] = useState<CompositeSources | null>(null);
   const keys = useRef(0);
   const nextKey = useCallback(() => {
     keys.current += 1;
@@ -210,9 +284,61 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     const loaded = draftFromRecipe(recipe, origin, operations.operations, reserveKeys(stepCount(recipe)));
     setDraft(loaded.draft);
     setStored(null);
+    setCompositionPinned(null);
     setRecipeNotice(loaded.skipped > 0 ? t('imageEnhancement.composition.skipped', { count: loaded.skipped }) : null);
     setMode('composition');
   };
+
+  // Editing a stored version (task 273): its record prefills the editor once, with its sources.
+  const editParam = context.get(EDIT_PARAM);
+  const editId = editParam !== null && IDENTIFIER.test(editParam) ? editParam : null;
+  const { getProcessingOf: readRecord } = services.api;
+  const loadEdit = useCallback(
+    async (signal: AbortSignal): Promise<EditLoad | null> => {
+      if (editId === null || readRecord === undefined) return null;
+      const entry = await readRecord(product.id, editId, { signal });
+      const plan = editPlanOf(entry);
+      const example =
+        plan?.kind === 'composite' && composite !== undefined
+          ? compositeExampleOf(plan.recipe, (await composite.getComposites({ signal })).examples)
+          : null;
+      return { plan, example };
+    },
+    [editId, readRecord, product.id, composite],
+  );
+  const edited = useRequest(loadEdit);
+  const [editSkipped, setEditSkipped] = useState(0);
+  const applied = useRef<string | null>(null);
+  useEffect(() => {
+    if (edited.status !== 'success' || edited.data === null || editId === null || applied.current === editId) return;
+    applied.current = editId;
+    const { plan, example } = edited.data;
+    if (plan === null) return;
+    let skipped = 0;
+    const load = (chain: readonly ChainStep[]): EditorStep[] => {
+      const loaded = stepsFromChain(chain, operations.operations, keys.current + 1);
+      keys.current += chain.length;
+      skipped += loaded.skipped;
+      return loaded.steps;
+    };
+    if (plan.kind === 'chain') {
+      setSteps(load(plan.chain));
+      setMode('chain');
+    } else if (plan.kind === 'composition') {
+      const loaded = draftFromRecipe(plan.recipe, { kind: 'custom' }, operations.operations, reserveKeys(stepCount(plan.recipe)));
+      skipped += loaded.skipped;
+      setDraft(loaded.draft);
+      setCompositionPost(load(plan.post));
+      setCompositionPinned(plan.sources);
+      setMode('composition');
+    } else if (example !== null) {
+      setCompositeDraft({ example: example.id, mode: plan.recipe.mode });
+      setCompositePost(load(plan.post));
+      setCompositePinned(plan.sources);
+      setMode('composite');
+    }
+    setEditSkipped(skipped);
+  }, [edited, editId, operations.operations, reserveKeys]);
 
   const loadVersions = useCallback(
     (signal: AbortSignal) => services.api.getEnhancements(product.id, { signal }).then((list) => list.items),
@@ -419,6 +545,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
   return (
     <div className="enhance-layout">
       <Alert tone="info">{t('imageEnhancement.untouched')}</Alert>
+      {editId !== null && <EditBanner request={edited} version={editId} skipped={editSkipped} viewerTo={viewerTo} />}
       {product.derivedFrom !== undefined && (
         <Alert tone="info" title={t('imageEnhancement.derivedProduct.title')}>
           <p>{t('imageEnhancement.derivedProduct.text')}</p>
@@ -474,6 +601,12 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
                   onLoadRecipe={loadRecipe}
                   notice={recipeNotice}
                   side={side}
+                  post={compositionPost}
+                  onPost={setCompositionPost}
+                  pinned={compositionPinned}
+                  onUnpin={() => {
+                    setCompositionPinned(null);
+                  }}
                   onStored={(id) => {
                     setStored(id);
                     versions.reload();
@@ -505,6 +638,16 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
                   draft={compositeDraft}
                   setDraft={setCompositeDraft}
                   side={side}
+                  operations={operations}
+                  names={names}
+                  tables={tables}
+                  nextKey={nextKey}
+                  post={compositePost}
+                  onPost={setCompositePost}
+                  pinned={compositePinned}
+                  onUnpin={() => {
+                    setCompositePinned(null);
+                  }}
                   onStored={(id) => {
                     setStored(id);
                     versions.reload();

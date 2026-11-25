@@ -7,7 +7,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, socket } from '../../api';
 import { DeleteImageButton, type DeleteProductApi } from './DeleteImageButton';
 import { getEnhancements, getImageOperations, getLegend, saveEnhancement } from '../../api/enhancement';
-import { deleteDerivedVersion, deleteProduct, getProcessingHistory, reapplyProcessing } from '../../api/processing';
+import { deleteDerivedVersion, deleteProduct, getProcessingHistory, getProcessingOf, reapplyProcessing } from '../../api/processing';
 import { ProcessingHistory, type ProcessingHistoryApi } from '../image-enhancement/ProcessingHistory';
 import { isProductsChanged } from '../../api/guards';
 import type { SocketClient } from '../../api/socket';
@@ -36,6 +36,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { AdvancedOnly } from '../../shared/interfaceMode';
 import { PageHeader } from '../../layout/PageHeader';
 import { DerivedNotice, viewerLinkTo } from './DerivedNotice';
+import { EditFromSources, type ProcessingOfApi } from './EditFromSources';
 import { ListingNavigation, type NavigationFocus, type NeighborsState } from './ListingNavigation';
 import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { comparisonLink } from '../image-comparison/comparison';
@@ -77,6 +78,8 @@ export interface ViewerServices {
       readonly reapplyProcessing?: ProcessingHistoryApi['reapplyProcessing'] | undefined;
       readonly deleteDerivedVersion?: ProcessingHistoryApi['deleteDerivedVersion'] | undefined;
       readonly getImageOperations?: ProcessingHistoryApi['getImageOperations'] | undefined;
+      /** The record of one derived version (task 273): the "Edit" action of a version; without it the viewer offers none. */
+      readonly getProcessingOf?: ProcessingOfApi | undefined;
       /** Deletes the image with its versions (task 294); without it the viewer offers no deletion. */
       readonly deleteProduct?: DeleteProductApi | undefined;
     };
@@ -97,6 +100,7 @@ const APPLICATION_SERVICES: ViewerServices = { api: {
     saveEnhancement: (id, chain) => saveEnhancement(api, id, chain),
     getOverlay: (id, layers, step, options) => getOverlay(api, id, layers, step, options),
     getProcessingHistory: (id, options) => getProcessingHistory(api, id, options),
+    getProcessingOf: (id, version, options) => getProcessingOf(api, id, version, options),
     reapplyProcessing: (id, version) => reapplyProcessing(api, id, version),
     deleteDerivedVersion: (id, version) => deleteDerivedVersion(api, id, version),
     getImageOperations: (options) => getImageOperations(api, options),
@@ -515,6 +519,11 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
             context={context}
             colour={colour}
             parents={product.derivedFromAll}
+            action={
+              services.api.getProcessingOf === undefined ? undefined : (
+                <EditFromSources product={product} getProcessingOf={services.api.getProcessingOf} context={context} />
+              )
+            }
           />
         )}
         {historyApi !== null && product.media === 'image' && (

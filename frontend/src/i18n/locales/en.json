@@ -754,6 +754,17 @@
       "compositeText": "A recipe combined two renditions of one scan by a blend, a layer or a day/night merge. The originals were not changed.",
       "parents": "Sources of the composition",
       "openParent": "Open the {role} source in the viewer"
+    },
+    "edit": {
+      "action": "Edit",
+      "help": "Opens the enhancement screen with the process, the parameters and the source images that made this product, to add a grid, borders or a legend and store a new product.",
+      "animation": "An animation has no recipe of its own: open one of its frames and edit that image.",
+      "reason": {
+        "loading": "Looking for the recipe of this product…",
+        "noRecord": "No recipe was recorded for this product: it was made before recipes were recorded.",
+        "unreadable": "The recipe of this product is not one the editor can read.",
+        "failed": "The recipe of this product could not be read. Try again later."
+      }
     }
   },
   "export": {
@@ -4144,6 +4155,29 @@
         "existedTitle": "Already stored",
         "existedText": "This recipe on these files had already been stored; nothing was written again."
       }
+    },
+    "post": {
+      "title": "Map and legend",
+      "subtitle": "Applied to the finished colour picture: borders, states, the latitude and longitude grid, and the legend and caption band.",
+      "name": "the map and legend",
+      "emptyText": "The picture is stored as it is. Add the map overlay to draw borders, states or a grid; it needs the navigation of the sources.",
+      "invalid": "The map and legend steps were refused. See the steps for the reason."
+    },
+    "edit": {
+      "title": "Editing a stored product",
+      "text": {
+        "chain": "The chain is the one that made the product, with every parameter, applied to the same original.",
+        "composition": "The recipe is the one that made the product, with its sources, its parameters and its map and legend steps.",
+        "composite": "The composite is the one that made the product, with its mode, its sources and its map and legend steps."
+      },
+      "saveNew": "Change what you need, for example enable the grid, and save: a new product is stored and the one you started from stays as it is.",
+      "pinned": "The sources are the files the edited product was made from. Choosing another channel or recipe looks for the files of the scan again.",
+      "openVersion": "Open the product being edited",
+      "noRecordTitle": "No recipe recorded for this product",
+      "noRecordText": "The product was made before recipes were recorded, so the editor cannot be filled from it. The editor starts empty.",
+      "unreadableTitle": "The recipe cannot be loaded",
+      "unreadableText": "The record of the product is not one this editor can read. The editor starts empty.",
+      "unknownComposite": "The composite is not one of the built-in composites this editor offers. The editor starts empty."
     }
   },
   "antennaAlignment": {

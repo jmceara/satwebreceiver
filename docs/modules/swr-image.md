@@ -602,6 +602,26 @@ incomplete and the capture has no channel 15 of it, so the blend uses channel 13
 5.9 s (release build, Windows x86_64; 5 424 x 5 424, 42 to 47 MB of PNG, dominated by the encoding); the pictures were looked at: the layer shows the cold tops in colour over the
 false colour, and the day/night merge shows the false colour everywhere except the northern polar rim, where the sun is below the horizon (northern winter), with a smooth twilight.
 
+## Editing a derived version from its recipe (task 273)
+
+Every derived version made by the enhancement framework has its **recipe** in the processing history (task 106): the process (`chain`,
+`composition` or `composite`), every parameter, the source of each role or slot and, for a version of several sources, the chain applied after
+the combination under `post` (task 249). The interface reads it (`GET /api/v1/products/{original}/processing/{version}`) to prefill the Image
+Enhancement screen; no schema change and no re-indexing. A version stored before task 106 has no record and is not edited.
+
+So that what the operator adds to a composition or a composite can be stored like a rule's finish, the screens' preview and save take that
+chain too: `compose_preview_with` / `compose_save_with` and `composite_preview_with` / `composite_save_with` with an `Output { post, rule: None }`.
+`post_chain(value)` reads it: `[]` is no chain, and only [`POST_OPERATIONS`] (`overlay`, `annotate`) are accepted (`PostError::NotAllowed { step }`,
+`PostError::Chain`). `Output::finish_within(shared, picture, sources, full)` is the finish of a picture that may be a **reduction** of a result of
+`full` pixels: the georeference is the navigation of the first source of `full` pixels, attached only when the picture has the size `full`
+reduces to (`reduction_of`, the arithmetic of `Image::reduced`), so the overlay of a reduced preview lands where it does on the stored version; the
+save passes the size of the result, as before. The same recipe, sources and `post` are the same version (`created` false): the recipe read back
+from the record stores nothing new, and a grid added to it is a new version beside the first.
+
+Tests (`tests/edit_recipe.rs`): a false colour with borders after the combination previewed (another picture than without), stored (another
+version than without), recorded with `post` and its three parents by role, read back and saved again as the same version, and with the grid added
+as a new one; a composite recording `post`; `post_chain` refusing any other operation with its step; `reduction_of` equal to `Image::reduced`.
+
 ## Map layers (task 246)
 
 The Image Manager attaches the **native navigation** (task 245) to an original it decodes for an enhancement as its georeference (`enhance::georeference_of`, only when the record's navigation is that of an image of

@@ -60,25 +60,56 @@ pub(crate) fn blocking_failed<T>(_: T) -> ApiFailure {
 
 /// The failure of a chain that is not valid: every problem names its step and parameter.
 pub(crate) fn chain_failure(error: &ChainError) -> ApiFailure {
+    chain_failure_at(error, "chain")
+}
+
+/// The chain applied after the combination of a composition or a composite (task 273): the member
+/// `post` of the body, `[]` or absent for none; only the map overlay and the legend band. `400
+/// image.invalid_chain` names the step as `post[N]`.
+pub(crate) fn post_output(value: Option<&serde_json::Value>) -> Result<swr_image::Output, ApiFailure> {
+    let Some(value) = value else {
+        return Ok(swr_image::Output::default());
+    };
+    match swr_image::post_chain(value) {
+        Ok(post) => Ok(swr_image::Output { post, rule: None }),
+        Err(swr_image::PostError::Chain(error)) => Err(chain_failure_at(&error, "post")),
+        Err(swr_image::PostError::NotAllowed { step }) => Err(ApiFailure::from(
+            failure(
+                "image.invalid_chain",
+                ErrorClass::InvalidInput,
+                "The operation chain is not valid.",
+            )
+            .with_field(FieldError {
+                field: format!("post[{step}].id"),
+                code: "image.invalid_chain",
+                message: "Only the map overlay and the legend band can follow the combination."
+                    .to_owned(),
+            }),
+        )),
+    }
+}
+
+/// [`chain_failure`] for a chain that is the member `member` of the body (`chain`, `post`).
+pub(crate) fn chain_failure_at(error: &ChainError, member: &str) -> ApiFailure {
     let (field, message): (String, &str) = match error {
         ChainError::Shape => (
-            "chain".to_owned(),
+            member.to_owned(),
             "The chain is a list of at most 16 steps, each with an id, an optional version and optional parameters.",
         ),
-        ChainError::Empty => ("chain".to_owned(), "The chain has no step."),
-        ChainError::Cancelled => ("chain".to_owned(), "The chain was stopped."),
+        ChainError::Empty => (member.to_owned(), "The chain has no step."),
+        ChainError::Cancelled => (member.to_owned(), "The chain was stopped."),
         ChainError::UnknownOperation { step } => (
-            format!("chain[{step}].id"),
+            format!("{member}[{step}].id"),
             "No operation has this identifier.",
         ),
         ChainError::UnknownVersion { step } => (
-            format!("chain[{step}].version"),
+            format!("{member}[{step}].version"),
             "This version of the operation is not known.",
         ),
         ChainError::Parameter { step, error } => (
             match error {
                 ParamError::Unknown(_) | ParamError::Type(_) | ParamError::Range(_) => {
-                    format!("chain[{step}].parameters.{}", safe_name(error.parameter()))
+                    format!("{member}[{step}].parameters.{}", safe_name(error.parameter()))
                 }
             },
             match error {
@@ -88,7 +119,7 @@ pub(crate) fn chain_failure(error: &ChainError) -> ApiFailure {
             },
         ),
         ChainError::Operation { step, error } => (
-            format!("chain[{step}]"),
+            format!("{member}[{step}]"),
             match error {
                 OperationError::InvalidCombination(message)
                 | OperationError::InvalidTable(message) => message,

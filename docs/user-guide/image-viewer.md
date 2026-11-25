@@ -266,7 +266,18 @@ Over an original image of a GOES-R satellite the viewer can draw **country borde
 are **drawn over the picture, never in it**: they follow zoom and pan, stay thin and sharp when you zoom, and are not part of what you download. They are off by default and the choice is kept in the address, so a reload or the back button
 brings them back. The lines are placed with the same navigation as the latitude and longitude of *Value under the cursor* and agree with the coasts to within a few pixels (the data is a 1:50 000 000 map and the navigation is accurate to about one pixel), so
 they are a guide, not a survey. The map data is Natural Earth, public domain, and is credited while a layer is on. An image with **no navigation**, and a **derived version**, show no layers and say why; to put the lines into a saved picture use the
-*Map overlay* step of the Image Enhancement screen on the original.
+*Map overlay* step of the Image Enhancement screen on the original, or use **Edit** on the derived version (below).
+
+## Editing a derived product (task 273)
+
+A derived product (an enhanced version, a false colour, a composite) has an **Edit** button in the box that says what it was made from. It
+opens the Image Enhancement screen **filled with what made the product**: the same operations and parameters, or the same recipe with the same
+source images, and its map and legend steps. Change what you need (for example turn on the **Graticule** of the *Map overlay*) and save: a
+**new product** is stored, and the one you started from stays as it is.
+
+- A product made before the recipes were recorded shows **Edit** greyed out with the reason; the editor cannot be filled from it.
+- An **animation** shows **Edit** greyed out and *Unsupported*: it has no recipe of its own. Open one of its frames and edit that image.
+- Edit is shown only to accounts that may process images.
 
 ## Colour legend (task 248)
 

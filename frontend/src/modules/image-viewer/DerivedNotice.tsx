@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
@@ -30,6 +30,8 @@ interface DerivedNoticeProps {
    * links every one of them.
    */
   readonly parents?: readonly ParentRef[] | undefined;
+  /** The "Edit" action of the version (task 273): opens the enhancement screen prefilled from its recipe. */
+  readonly action?: ReactNode;
 }
 
 /** One parent of a composition or of a composite: its role or slot and the channel, read from the index, with a link to open it. */
@@ -63,7 +65,7 @@ function Parent({ parent, getProduct, context }: { readonly parent: ParentRef; r
  * Where the original was received incomplete this says so instead of marking areas: the version has been
  * cropped or turned, so the areas of the original do not apply to it.
  */
-export function DerivedNotice({ product, original, getProduct, context, colour = false, parents }: DerivedNoticeProps) {
+export function DerivedNotice({ product, original, getProduct, context, colour = false, parents, action }: DerivedNoticeProps) {
   const { t, formatDateTime } = useI18n();
   const load = useCallback((signal: AbortSignal) => getProduct(original, { signal }), [getProduct, original]);
   const request = useRequest(load);
@@ -87,6 +89,7 @@ export function DerivedNotice({ product, original, getProduct, context, colour =
         </ul>
         <p>{t(composite ? 'viewer.derived.compositeText' : 'viewer.derived.compositionText')}</p>
         {colour && <p>{t('viewer.derived.colour')}</p>}
+        {action}
       </Alert>
     );
   }
@@ -99,6 +102,7 @@ export function DerivedNotice({ product, original, getProduct, context, colour =
       <Link className="button button-secondary button-small" to={viewerLinkTo(context, original)}>
         {t('viewer.derived.openOriginal')}
       </Link>
+      {action}
     </Alert>
   );
 }
