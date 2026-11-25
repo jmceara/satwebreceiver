@@ -8,7 +8,7 @@
 use miniz_oxide::inflate::decompress_to_vec_zlib_with_limit;
 
 use crate::thumbnail::{
-    MAX_RAW_BYTES, MAX_SIDE, ThumbnailError, chunks, encode_png, unfilter,
+    MAX_RAW_BYTES, MAX_SIDE, ThumbnailError, chunks, encode_png, header, unfilter,
 };
 
 /// Whether `bytes` start like a JPEG file.
@@ -41,6 +41,30 @@ pub fn jpeg_to_png(bytes: Vec<u8>) -> Result<Vec<u8>, ThumbnailError> {
         scanlines.extend_from_slice(line);
     }
     Ok(encode_png(image.width, image.height, &scanlines, colour_type))
+}
+
+/// The original `bytes` as a PNG the renditions read: a GIF, a JPEG or a PNG the thumbnailer refuses
+/// (palette, interlaced, 16-bit colour) is written as an 8-bit PNG in memory; anything else is
+/// returned as it is.
+///
+/// # Errors
+///
+/// [`ThumbnailError`] when the conversion fails.
+pub fn readable(bytes: Vec<u8>) -> Result<Vec<u8>, ThumbnailError> {
+    if crate::gif_source::is_gif(&bytes) {
+        return crate::gif_source::first_frame_png(&bytes);
+    }
+    if is_jpeg(&bytes) {
+        return jpeg_to_png(bytes);
+    }
+    let unsupported = chunks(&bytes)
+        .ok()
+        .and_then(|parts| parts.into_iter().find(|(kind, _)| kind == b"IHDR"))
+        .is_some_and(|(_, ihdr)| matches!(header(ihdr), Err(ThumbnailError::Unsupported)));
+    if unsupported {
+        return png_to_octets(&bytes);
+    }
+    Ok(bytes)
 }
 
 /// The passes of the Adam7 interlacing: first column, first row, column step, row step.

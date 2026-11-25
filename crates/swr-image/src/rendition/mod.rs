@@ -507,6 +507,9 @@ fn load(shared: &Shared, product: &IndexedProduct) -> Result<Image, &'static str
     if bytes.len() as u64 > MAX_ORIGINAL_BYTES {
         return Err(RenditionError::TooLarge.reason());
     }
+    // A GIF, a JPEG or a palette, interlaced or 16-bit colour PNG is read through an 8-bit PNG (task 308).
+    let bytes = crate::normalize::readable(bytes)
+        .map_err(|error| RenditionError::from(error).reason())?;
     decode::decode(bytes).map_err(RenditionError::reason)
 }
 

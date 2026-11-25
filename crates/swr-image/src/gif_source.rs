@@ -52,6 +52,20 @@ pub fn first_frame_png(bytes: &[u8]) -> Result<Vec<u8>, ThumbnailError> {
             .copy_from_slice(&frame.buffer[source..source + columns * 4]);
     }
     let (out_w, out_h) = (u32::from(decoder.width()), u32::from(decoder.height()));
+    // A picture with no transparent pixel is RGB: renditions of it are JPEG, not PNG.
+    let opaque = scanlines
+        .chunks_exact(row_bytes + 1)
+        .all(|line| line[1..].as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255));
+    if opaque {
+        let mut rgb = Vec::with_capacity((width * 3 + 1) * height);
+        for line in scanlines.chunks_exact(row_bytes + 1) {
+            rgb.push(0);
+            for pixel in line[1..].as_chunks::<4>().0 {
+                rgb.extend_from_slice(&pixel[..3]);
+            }
+        }
+        return Ok(encode_png(out_w, out_h, &rgb, 2));
+    }
     Ok(encode_png(out_w, out_h, &scanlines, 6))
 }
 

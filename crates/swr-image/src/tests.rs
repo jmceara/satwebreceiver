@@ -835,6 +835,10 @@ fn a_gif_graphic_gets_its_thumbnail() {
     let product = station.all().remove(0);
     let (png, _) = wait_for_thumbnail(&station, &product);
     assert_eq!(thumbnail_size_of(&png), (16, 12));
+    // The preview of a GIF (Latest Images) is made too: a JPEG, the GIF has no transparency.
+    wait("the preview is made", || {
+        matches!(station.index.preview(&product), crate::rendition::Lookup::Ready(_))
+    });
     station.stop();
 }
 

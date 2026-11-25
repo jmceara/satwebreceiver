@@ -12,7 +12,7 @@
 //! What it reads is what the thumbnailer reads: non-interlaced grayscale PNGs of 1 to 16 bits and,
 //! since task 251, non-interlaced 8-bit RGB and RGBA PNGs (the derived version of a colour operation:
 //! the samples are the display values, the channels of a pixel one after the other). A palette,
-//! interlaced or 16-bit colour PNG, and the GIF and JPEG graphics of EMWIN, are `Unsupported`: the
+//! interlaced or 16-bit colour PNG, and the GIF and JPEG graphics of EMWIN, are `Unsupported` here; the loader of the renditions converts them first (`crate::normalize::readable`): the
 //! product has no rendition, never a wrong picture. The enhancement chain reads grayscale only
 //! ([`decode_samples`]); the picture of a stored colour version is read by [`decode_samples_any`].
 //! A colour image takes about twice its pixel count in octets while it is decoded (the inflated file
