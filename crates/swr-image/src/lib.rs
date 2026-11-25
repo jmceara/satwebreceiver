@@ -22,6 +22,7 @@ pub mod gif_source;
 pub mod history;
 pub mod inherited;
 mod manager;
+pub mod normalize;
 pub mod metadata;
 pub mod navigation;
 pub mod overlay;

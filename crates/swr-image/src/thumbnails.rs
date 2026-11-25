@@ -321,7 +321,23 @@ fn make_one(shared: &Shared, id: &str) {
             }
         }
     }
-    let made = match thumbnail::make_masked(&bytes, size, &mask) {
+    // A JPEG (EMWIN graphics) is decoded to an 8-bit PNG in memory.
+    if crate::normalize::is_jpeg(&bytes) {
+        match crate::normalize::jpeg_to_png(std::mem::take(&mut bytes)) {
+            Ok(png) => bytes = png,
+            Err(error) => {
+                fail(shared, id, error.reason());
+                return;
+            }
+        }
+    }
+    let mut result = thumbnail::make_masked(&bytes, size, &mask);
+    // A palette, Adam7 or 16-bit colour PNG is first written as a plain 8-bit one.
+    if result == Err(thumbnail::ThumbnailError::Unsupported) {
+        result = crate::normalize::png_to_octets(&bytes)
+            .and_then(|plain| thumbnail::make_masked(&plain, size, &mask));
+    }
+    let made = match result {
         Ok(made) => made,
         Err(error) => {
             fail(shared, id, error.reason());
