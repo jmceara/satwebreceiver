@@ -51,6 +51,8 @@ pub const PUBLIC_GALLERY_TILE_PATH: &str = "/api/v1/public/gallery/products/{id}
 pub const PUBLIC_GALLERY_OVERLAY_PATH: &str = "/api/v1/public/gallery/products/{id}/overlay";
 /// The value and position under one pixel of its image.
 pub const PUBLIC_GALLERY_PIXEL_PATH: &str = "/api/v1/public/gallery/products/{id}/pixel";
+/// The calibration of its values (counts to kelvin, millimetres, ...).
+pub const PUBLIC_GALLERY_VALUES_PATH: &str = "/api/v1/public/gallery/products/{id}/values";
 /// Its image as a file to save.
 pub const PUBLIC_GALLERY_DOWNLOAD_PATH: &str = "/api/v1/public/gallery/products/{id}/download";
 
@@ -627,7 +629,8 @@ pub(crate) async fn tile(
 
 /// The private answer of a map or pixel route without what points at other products: a derived
 /// image names the sources it inherits from (`navigationFrom`, `source`), and a source can be a
-/// product the gallery does not publish, so the public answer leaves them out.
+/// product the gallery does not publish, so the public answer leaves out the navigation source and
+/// blanks the identifier of the source of the values.
 async fn without_sources(response: Response) -> Result<Response, ApiFailure> {
     let (mut parts, body) = response.into_parts();
     let bytes = axum::body::to_bytes(body, 64 * 1024 * 1024)
@@ -637,7 +640,11 @@ async fn without_sources(response: Response) -> Result<Response, ApiFailure> {
         .map_err(|_| ApiFailure::api(crate::error::ApiError::Internal))?;
     if let Some(object) = value.as_object_mut() {
         object.remove("navigationFrom");
-        object.remove("source");
+        // The pixel of the source a derived image takes its value from keeps its role, channel and
+        // count; its identifier, which can be an unpublished product, is blanked.
+        if let Some(source) = object.get_mut("source").and_then(|s| s.as_object_mut()) {
+            source.insert("id".to_owned(), serde_json::Value::String(String::new()));
+        }
     }
     let bytes = serde_json::to_vec(&value)
         .map_err(|_| ApiFailure::api(crate::error::ApiError::Internal))?;
@@ -656,6 +663,19 @@ pub(crate) async fn overlay(
     find_published(&context, &id).await?;
     let response = crate::overlay::overlay(State(context), Path(id), RawQuery(raw)).await?;
     without_sources(response).await
+}
+
+/// `GET /api/v1/public/gallery/products/{id}/values`: what turns a count into a physical value: the
+/// calibration of the image or of the source of its values. No reception, file, checksum or path.
+pub(crate) async fn values(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    no_parameters(raw.as_deref())?;
+    let (product, _) = find_published(&context, &id).await?;
+    let body = products::public_values(services(&context)?, &product).await?;
+    Ok(json_response(StatusCode::OK, &body))
 }
 
 /// `GET /api/v1/public/gallery/products/{id}/pixel?x=…&y=…`: the value and the position under a

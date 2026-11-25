@@ -33,8 +33,9 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
   time, size) and the download.
 - For an image with a known position on Earth: the **Borders**, **States** and **Grid** buttons in the viewer
   toolbar draw the map lines over it, and moving the pointer shows the latitude and longitude under it. An
-  image the station could not place on a map shows neither. The value of a pixel (temperature) is not shown
-  publicly.
+  image the station could not place on a map shows neither. For an image with a calibration the readout also
+  shows the value under the pointer (for example the temperature in kelvin and °C); for the false colour image,
+  the value of the infrared channel it was made from. The reception data of the station is never public.
 
 A visitor reaches nothing else: no menu, no settings, no reception data. While the gallery is off, every
 public address answers "not found".

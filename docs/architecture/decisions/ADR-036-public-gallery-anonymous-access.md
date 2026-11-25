@@ -32,7 +32,12 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
    answers `404 public.not_found`; the answer never tells a hidden product from a missing one.
 4. **Minimal bodies.** Public answers carry the identifier, satellite, channel, region, rule, title,
    product time, size and the selector a product matches — never the reception, the plugin, the
-   checksum, file paths, metadata fields, history or anything about the station.
+   checksum, file paths, metadata fields, history or anything about the station. Fields are published
+   from an allow-list, never by exposing a record and removing parts. Amendment (task 306, 2026-11-25):
+   the **calibration** of an image (the table that turns a count into kelvin, millimetres, ...) is
+   public, as are the map layers and the position under the pointer (task 300); the identifier of a
+   source product (the sources a derived image inherits from) is never public, because a source may not
+   be published. Reception data, signal quality, hardware, gain, pass geometry and file data stay private.
 5. **Station position hidden unless allowed.** `showStationLocation` (default `false`) adds the
    station coordinates rounded to 0.1° (about 11 km) to the gallery description; the station name is
    never published, the gallery has its own optional `title`.

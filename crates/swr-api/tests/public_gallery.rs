@@ -298,6 +298,7 @@ fn every_route(id: &str) -> Vec<String> {
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/tiles/0/0/0"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/overlay?layers=borders,grid"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/pixel?x=0&y=0"),
+        format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/values"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/download"),
     ]
 }
@@ -457,6 +458,17 @@ fn a_visitor_sees_and_zooms_only_the_published_false_colour_images() {
             &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/pixel?x=0"),
         )
         .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // The values: only what turns a count into a value; nothing of the reception or the file.
+        let (status, values, _) =
+            get(&app, &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/values")).await;
+        assert_eq!(status, StatusCode::OK, "{values}");
+        for private in ["reception", "file", "checksum", "path", "navigationFrom", "id"] {
+            assert!(values.get(private).is_none(), "{private} is not public");
+        }
+        let (status, _, _) =
+            get(&app, &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/values?x=1")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         // Every other product, and an identifier that does not exist, answer the same 404.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ChevronLeft, ChevronRight, Download, Info, X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
   publicDownloadUrl,
@@ -9,6 +9,7 @@ import {
   publicPreviewUrl,
   publicTileUrl,
   type PublicProduct,
+  type PublicValues,
 } from '../api/publicGallery';
 import { Icon } from '../components/Icon';
 import { IconButton } from '../components/IconButton';
@@ -16,6 +17,7 @@ import { ImageViewer } from '../components/ImageViewer';
 import { useViewTransform } from '../components/useViewTransform';
 import { ZoomControls } from '../components/ZoomControls';
 import { useI18n } from '../i18n/useI18n';
+import { useRequest } from '../api/useRequest';
 import { MAP_LAYERS, type MapLayerId } from '../api/overlay';
 import { MapLinesCanvas } from '../modules/image-viewer/MapLinesCanvas';
 import { prepareLayers } from '../modules/image-viewer/mapDraw';
@@ -27,7 +29,7 @@ import type { PublicGalleryClient } from './PublicGalleryApp';
 import { utcClock } from './naming';
 
 interface PublicViewerProps {
-  readonly api: Pick<PublicGalleryClient, 'getPublicTilesManifest' | 'getPublicOverlay' | 'getPublicPixel'>;
+  readonly api: Pick<PublicGalleryClient, 'getPublicTilesManifest' | 'getPublicOverlay' | 'getPublicPixel' | 'getPublicValues'>;
   readonly fetcher?: typeof fetch | undefined;
   /** The images the viewer steps through, newest first. */
   readonly items: readonly PublicProduct[];
@@ -75,7 +77,7 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
   // image to know (the answer is kept for when the switch is turned on), and an image without one shows neither.
   // The layers chosen belong to the image they were chosen on: another image starts with none.
   const selection = chosen.id === id ? chosen.selection : NO_LAYERS;
-  const { getPublicOverlay, getPublicPixel } = api;
+  const { getPublicOverlay, getPublicPixel, getPublicValues } = api;
   const asked = useMemo<MapSelection>(
     () => (selection.layers.length > 0 ? selection : { layers: ['borders'], gridStep: selection.gridStep }),
     [selection],
@@ -96,6 +98,17 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
     const shown = shownLayers(answer, selection).map((layer) => layer.id);
     return prepared.filter((layer) => shown.includes(layer.id));
   }, [answer, prepared, selection]);
+  // The calibration of the counts, to read a physical value under the pointer; none for an image that has no values.
+  const loadValues = useCallback(
+    (signal: AbortSignal) => (id === undefined ? Promise.resolve<PublicValues>({}) : getPublicValues(id, { signal })),
+    [id, getPublicValues],
+  );
+  const valuesRequest = useRequest(loadValues);
+  const values = valuesRequest.status === 'success' ? valuesRequest.data : null;
+  const calibration = values?.calibration ?? null;
+  const inherited = values?.inherited ?? null;
+  const hasValues = calibration !== null || inherited?.valuesFrom !== undefined;
+  const readable = georeferenced || hasValues;
   const pixelApi = useMemo(() => ({ getProductPixel: getPublicPixel }), [getPublicPixel]);
   const toggle = (layer: MapLayerId, on: boolean) => {
     setChosen({ id, selection: toggleLayer(selection, layer, on) });
@@ -220,7 +233,7 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
                 <MapLinesCanvas layers={drawn} view={view.view} area={view.area} image={view.image} />
               ) : undefined
             }
-            onPointer={georeferenced ? pointer.set : undefined}
+            onPointer={readable ? pointer.set : undefined}
           />
           <IconButton
             className="pg-viewer-nav pg-prev"
@@ -239,9 +252,9 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
             <Icon icon={ChevronRight} />
           </IconButton>
         </div>
-        {georeferenced && (
+        {readable && (
           <aside className="pg-viewer-readout" aria-label={t('viewer.pixel.title')}>
-            <PixelReadout id={product.id} api={pixelApi} calibration={null} colour={false} pointer={pointer} />
+            <PixelReadout id={product.id} api={pixelApi} calibration={calibration} colour={false} inherited={inherited} pointer={pointer} />
           </aside>
         )}
         {details && (

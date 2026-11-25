@@ -1528,6 +1528,41 @@ async fn inherited_of(services: &ImageServices, product: &IndexedProduct) -> Opt
     })
 }
 
+/// What the public gallery says about the values of an image (task 306): the calibration of its counts
+/// (an original) or of the source its values come from (a derived version), and nothing else of the
+/// metadata. The source is named by its role and channel only: its identifier is blanked, because it can
+/// be a product the gallery does not publish.
+pub(crate) async fn public_values(
+    services: &ImageServices,
+    product: &IndexedProduct,
+) -> Result<serde_json::Value, ApiFailure> {
+    let fields = swr_storage::metadata::list(&services.database, &product.entry.id)
+        .await
+        .map_err(database_failure)?;
+    let calibration = calibration_of(services, product, &fields).await;
+    let inherited = inherited_of(services, product).await;
+    let mut body = serde_json::Map::new();
+    if let Some(calibration) = calibration {
+        body.insert(
+            "calibration".to_owned(),
+            serde_json::to_value(calibration).map_err(|_| ApiFailure::api(ApiError::Internal))?,
+        );
+    }
+    if let Some(inherited) = inherited {
+        let mut value =
+            serde_json::to_value(inherited).map_err(|_| ApiFailure::api(ApiError::Internal))?;
+        if let Some(object) = value.as_object_mut() {
+            object.remove("navigationFrom");
+            object.remove("navigationReason");
+            if let Some(from) = object.get_mut("valuesFrom").and_then(|v| v.as_object_mut()) {
+                from.insert("id".to_owned(), serde_json::Value::String(String::new()));
+            }
+        }
+        body.insert("inherited".to_owned(), value);
+    }
+    Ok(serde_json::Value::Object(body))
+}
+
 /// The path of a stored file inside the data root, or `None` when it is not a plain relative path.
 fn data_root_path(area: swr_storage::Area, path: &str) -> Option<String> {
     let plain = !path.is_empty()

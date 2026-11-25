@@ -6,6 +6,8 @@
  * answers `404 public.not_found`; a product that is not published answers the same.
  */
 import { canonicalLayers, type MapLayerId } from './overlay';
+import { isInheritedSources, isProductCalibration } from './guards';
+import type { InheritedSources, ProductCalibration } from './types';
 
 /** Base of every public gallery route. */
 export const PUBLIC_GALLERY_PATH = '/api/v1/public/gallery';
@@ -215,4 +217,24 @@ export function publicOverlayUrl(id: string, layers: readonly MapLayerId[], grid
 /** Address of the value and position under one pixel of a published product. */
 export function publicPixelUrl(id: string, x: number, y: number): string {
   return `${productPath(id)}/pixel?x=${String(Math.trunc(x))}&y=${String(Math.trunc(y))}`;
+}
+
+/** Address of the calibration of the values of a published product. */
+export function publicValuesUrl(id: string): string {
+  return `${productPath(id)}/values`;
+}
+
+/** `GET …/{id}/values`: what turns a count into a physical value; either part is absent when the image has none. */
+export interface PublicValues {
+  readonly calibration?: ProductCalibration;
+  /** A derived version: where its values come from (the source identifier is blank) or why it has none. */
+  readonly inherited?: InheritedSources;
+}
+
+export function isPublicValues(value: unknown): value is PublicValues {
+  return (
+    isRecord(value) &&
+    (value['calibration'] === undefined || isProductCalibration(value['calibration'])) &&
+    (value['inherited'] === undefined || isInheritedSources(value['inherited']))
+  );
 }

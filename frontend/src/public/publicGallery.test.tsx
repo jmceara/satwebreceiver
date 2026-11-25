@@ -58,6 +58,7 @@ function client(overrides: Partial<PublicGalleryClient> = {}): PublicGalleryClie
     getPublicTilesManifest: vi.fn(() => Promise.reject(new Error('not used'))),
     getPublicOverlay: vi.fn(() => Promise.reject(new Error('not used'))),
     getPublicPixel: vi.fn(() => Promise.reject(new Error('not used'))),
+    getPublicValues: vi.fn(() => Promise.resolve({})),
     ...overrides,
   };
 }
@@ -164,6 +165,33 @@ describe('the public gallery page', () => {
     });
     expect(within(plain).queryByRole('button', { name: 'Borders' })).not.toBeInTheDocument();
     expect(within(plain).queryByRole('heading', { name: 'Value under the cursor' })).not.toBeInTheDocument();
+  });
+
+  it('shows the readout of the values for an image that has a calibration, even without a navigation', async () => {
+    const calibration = {
+      quantity: 'brightness_temperature' as const,
+      name: 'Brightness temperature',
+      unit: 'K',
+      bitsPerPixel: 8,
+      direction: 'decreasing' as const,
+      minValue: 180,
+      maxValue: 330,
+      fillCount: null,
+      values: Array.from({ length: 256 }, (_, count) => 330 - count * 0.6),
+    };
+    const api = client({
+      getPublicValues: vi.fn(() => Promise.resolve({ calibration })),
+      getPublicOverlay: vi.fn(() =>
+        Promise.resolve({ id: FC.id, georeferenced: false as const, reason: 'the image has no navigation', credit: 'Natural Earth', layers: [] as const }),
+      ),
+    });
+    renderPage(api);
+    await screen.findByRole('heading', { level: 1, name: 'False colour (FC)' });
+    fireEvent.click(screen.getAllByRole('button', { name: /^Open False colour \(FC\), / })[0] ?? document.body);
+    const dialog = await screen.findByRole('dialog', { name: 'False colour (FC)' });
+    expect(await within(dialog).findByRole('heading', { name: 'Value under the cursor' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Borders' })).not.toBeInTheDocument();
+    expect(api.getPublicValues).toHaveBeenCalledWith(FC.id, expect.anything());
   });
 
   it('says the gallery is not available when the station does not share it', async () => {

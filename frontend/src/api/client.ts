@@ -12,10 +12,13 @@ import {
   isPublicGallery,
   isPublicLatest,
   isPublicProductList,
+  isPublicValues,
   publicProductQuery,
   publicOverlayUrl,
   publicPixelUrl,
   publicTilesManifestUrl,
+  publicValuesUrl,
+  type PublicValues,
 } from './publicGallery';
 import {
   isOrbitalDeleted,
@@ -420,6 +423,8 @@ export interface ApiClient {
     y: number,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<ProductPixel>;
+  /** `GET /api/v1/public/gallery/products/{id}/values`: the calibration of the values of a published image. */
+  getPublicValues: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PublicValues>;
   getProductFacets: (
     filters: ProductFilters & { readonly media?: 'image' | 'other' },
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
@@ -908,6 +913,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getPublicOverlay: (id, layers, gridStep, requestOptions) =>
       request(publicOverlayUrl(id, layers, gridStep), isMapOverlay, requestOptions),
     getPublicPixel: (id, x, y, requestOptions) => request(publicPixelUrl(id, x, y), isProductPixel, requestOptions),
+    getPublicValues: (id, requestOptions) => request(publicValuesUrl(id), isPublicValues, requestOptions),
     getProductFacets: (filters, requestOptions) => {
       const query = productQueryParams(filters).toString();
       return request(`/api/v1/products/facets${query === '' ? '' : `?${query}`}`, isProductFacets, requestOptions);
