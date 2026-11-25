@@ -30,6 +30,11 @@ type JSON or any other code. Brazilian Portuguese version: [creating-a-reception
 6. **Satellite.** Only the satellites the plugin supports are listed. Choose *none* if the reception does
    not serve a particular satellite.
 7. **Start with the application.** Switch it on to start the reception when the station starts.
+   **Start and stop with the passes of the satellite** is the alternative for a satellite that is not
+   geostationary (Meteor-M): the station starts the reception the chosen number of seconds before each
+   predicted pass and stops it the chosen number of seconds after it. It needs a satellite, the station
+   location and fresh orbital elements ([Orbit page](antenna-alignment.md#orbit-page)); without them no pass is
+   started and the [log](logs.md) says why.
 8. **Parameters.** Each stage of the pipeline shows the parameters it accepts, with their unit, range and
    whether a change applies live or needs a restart. The default is already in effect: change only what
    you need. *Reset to default* puts a parameter back; a value equal to the default is not stored. A stage the

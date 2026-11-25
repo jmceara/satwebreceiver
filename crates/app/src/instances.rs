@@ -630,6 +630,7 @@ mod tests {
                 ]),
             )]),
             autostart: true,
+            pass_gate: None,
         }
     }
 

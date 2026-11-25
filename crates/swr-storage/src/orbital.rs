@@ -193,6 +193,24 @@ pub async fn get(database: &Database, norad_id: u64) -> Result<Option<Stored>, D
         .await
 }
 
+/// The stored set of a satellite, for a service thread that is not a runtime worker (the pass gate
+/// of task 303).
+///
+/// # Errors
+///
+/// The database error.
+pub fn get_blocking(database: &Database, norad_id: u64) -> Result<Option<Stored>, DbError> {
+    let id = i64::try_from(norad_id).unwrap_or(i64::MAX);
+    database.read_blocking(move |session| {
+        let rows = query(
+            session,
+            &format!("{SELECT} WHERE norad_id = ?"),
+            &[DbValue::Integer(id)],
+        )?;
+        Ok(rows.rows.first().and_then(|row| stored_of(row)))
+    })
+}
+
 /// Every stored set, by catalog number.
 ///
 /// # Errors

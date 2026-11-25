@@ -34,6 +34,27 @@ export interface InstanceRow {
   /** The `draftKey` of the parameters whose text is not a value yet. */
   readonly invalid: readonly string[];
   readonly autostart: boolean;
+  /** Started and stopped with the predicted passes of the satellite (task 303); `null` when not gated. */
+  readonly passGate: PassGateRow | null;
+}
+
+/** The margins of a gated reception, in seconds. */
+export interface PassGateRow {
+  readonly startMarginSeconds: number;
+  readonly stopMarginSeconds: number;
+}
+
+/** The margin the server takes when none is given, seconds. */
+export const DEFAULT_PASS_MARGIN_SECONDS = 60;
+/** The largest margin the server accepts, seconds. */
+export const MAX_PASS_MARGIN_SECONDS = 900;
+
+/** The pass gate of a stored instance: its margins, the default for one not given. */
+function passGateFromJson(value: unknown): PassGateRow | null {
+  if (!isRecord(value)) return null;
+  const margin = (option: unknown) =>
+    typeof option === 'number' && Number.isInteger(option) && option >= 0 ? option : DEFAULT_PASS_MARGIN_SECONDS;
+  return { startMarginSeconds: margin(value['startMarginSeconds']), stopMarginSeconds: margin(value['stopMarginSeconds']) };
 }
 
 /** The most the server accepts for the name of an instance (an identifier). */
@@ -78,6 +99,7 @@ export function rowsFromJson(value: unknown): InstanceRow[] {
       texts: {},
       invalid: [],
       autostart: instance['autostart'] === true,
+      passGate: passGateFromJson(instance['passGate']),
     };
   });
 }
@@ -94,6 +116,7 @@ export function emptyRow(): InstanceRow {
     texts: {},
     invalid: [],
     autostart: false,
+    passGate: null,
   };
 }
 
@@ -106,7 +129,7 @@ export function duplicateRow(row: InstanceRow, rows: readonly InstanceRow[], max
     const suffix = n === 1 ? '-copy' : `-copy-${String(n)}`;
     name = `${base.slice(0, Math.max(1, maxLength - suffix.length))}${suffix}`;
   }
-  return { ...row, name, autostart: false };
+  return { ...row, name, autostart: false, passGate: null };
 }
 
 /** Why a row cannot be saved as it is. */
@@ -145,6 +168,7 @@ export function rowsToJson(rows: readonly InstanceRow[]): Record<string, unknown
           satellite: row.satellite === '' ? null : row.satellite,
           parameters,
           autostart: row.autostart,
+          ...(row.passGate === null ? {} : { passGate: row.passGate }),
         },
       ];
     }),

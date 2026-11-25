@@ -77,6 +77,10 @@ WEB INTERFACE (REST for queries, WebSocket for real time)
     The same rule covers an image that did not arrive whole (`images.discardIncomplete`, task 256): the image handler decides when
     the image closes, before it is encoded, so a discarded image costs no encoding, no write and no downstream work; the log of it
     goes through a bounded hand-over drained by the monitoring side, never from the data path.
+12. **A pass gate only starts and stops.** An instance gated on the passes of its satellite (task 303,
+    [../modules/app.md](../modules/app.md#pass-gate)) is started and stopped by a thread of its own through the instance manager,
+    as the operator would; the prediction runs on that thread, never on the acquisition or DSP threads, and the sample path does
+    not know whether the instance it feeds was gated.
 
 ## Controlled degradation
 

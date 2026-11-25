@@ -330,6 +330,26 @@ describe('the pipeline instances model', () => {
     expect(row.invalid).toEqual([]);
   });
 
+  it('keeps the pass gate of an instance, with the default margin for one not given', () => {
+    const gated = {
+      plugin: 'meteor-lrpt',
+      pipeline: 'meteor-lrpt-reception',
+      source: { device: DEVICE_ID },
+      satellite: 'meteor-m2-4',
+      parameters: {},
+      autostart: false,
+      passGate: { startMarginSeconds: 120, stopMarginSeconds: 30 },
+    };
+    expect(fromDraft(INSTANCES, toDraft(INSTANCES, { gated }))).toEqual({ ok: true, value: { gated } });
+    const [defaults] = rowsFromJson({ gated: { ...gated, passGate: { stopMarginSeconds: 10 } } }) as [InstanceRow];
+    expect(defaults.passGate).toEqual({ startMarginSeconds: 60, stopMarginSeconds: 10 });
+    const [plain] = rowsFromJson(STORED) as [InstanceRow];
+    expect(plain.passGate).toBeNull();
+    expect(rowsToJson([plain])['main']).not.toHaveProperty('passGate');
+    // A copy shares the source: it is not gated either.
+    expect(duplicateRow(defaults, [defaults], 64).passGate).toBeNull();
+  });
+
   it('names a copy freely and keeps it from starting by itself', () => {
     const [main, replay] = rowsFromJson(STORED) as [ReturnType<typeof emptyRow>, ReturnType<typeof emptyRow>];
     const copy = duplicateRow(main, [main, replay], 64);

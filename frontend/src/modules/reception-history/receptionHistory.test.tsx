@@ -482,6 +482,19 @@ describe('the detail', () => {
     expect(screen.getByText('2 products')).toBeInTheDocument();
   });
 
+  it('names the predicted pass of a gated reception as an estimate, and none for another', async () => {
+    const pass = { estimate: true as const, aos: '2026-11-14T10:01:00.000Z', los: '2026-11-14T10:12:00.000Z', maxElevationDeg: 47.25 };
+    expect(isReceptionDetail({ reception: reception(1, { pass }), now: NOW })).toBe(true);
+    expect(isReceptionDetail({ reception: reception(1, { pass: { ...pass, estimate: false } as unknown as typeof pass }), now: NOW })).toBe(false);
+    await open(harness([], { detail: reception(1, { pass }) }), address);
+    const facts = document.querySelector('.reception-facts') as HTMLElement;
+    expect(within(facts).getByText('Predicted pass')).toBeInTheDocument();
+    expect(within(facts).getByText(/estimate, maximum elevation 47.3°/)).toBeInTheDocument();
+    document.body.innerHTML = '';
+    await open(harness([], { detail: reception(1) }), address);
+    expect(screen.queryByText('Predicted pass')).not.toBeInTheDocument();
+  });
+
   it('says a reception with no product produced none', async () => {
     const h = harness([], { detail: reception(1, { productCount: 0 }), products: [] });
     await open(h, address);

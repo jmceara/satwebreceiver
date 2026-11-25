@@ -421,6 +421,7 @@ fn only_an_eligible_image_old_enough_and_not_protected_is_selected() {
             source_serial: None,
             frequency_hz: None,
             sample_rate_hz: None,
+            pass: None,
         },
     )
     .unwrap();

@@ -1993,8 +1993,20 @@ export interface Reception {
   };
   readonly frequencyHz: number | null;
   readonly sampleRateHz: number | null;
+  /** The predicted pass the pass gate started it for (task 303); absent or `null` otherwise. */
+  readonly pass?: ReceptionPass | null;
   readonly statistics: ReceptionStatistics;
   readonly productCount: number;
+}
+
+/** The predicted pass of a gated reception: estimates from the orbital elements, not measurements. */
+export interface ReceptionPass {
+  readonly estimate: true;
+  /** UTC; the predicted rise. */
+  readonly aos: string;
+  /** UTC; the predicted set. */
+  readonly los: string;
+  readonly maxElevationDeg: number;
 }
 
 /** `GET /api/v1/receptions`. */

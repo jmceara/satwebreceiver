@@ -69,6 +69,7 @@ pub use schema::{
     ORBITAL_FORMATS, ORBITAL_NORAD_PLACEHOLDER, OrbitalData, OrbitalSource, source_url_problem, FRONT_END_KINDS, FrontEndItem, MOUNTS, POLARIZATIONS,
     MIN_FREQUENCY_HZ, MIN_RECONNECT_INTERVAL_MS, MIN_SCAN_INTERVAL_SECONDS, Monitoring, Network,
     PipelineInstance, PipelineParameter, PipelineSource, Pipelines, Plugins, Processing, Real,
+    DEFAULT_PASS_MARGIN_SECONDS, MAX_PASS_MARGIN_SECONDS, PassGate,
     SAMPLE_FORMATS, SCHEMA_VERSION, SCHEMA_VERSION_KEY, Satellites, Sdr, SdrDevice,
     SdrDeviceSettings, SdrGain, SdrPlaybackFile, SdrReconnect, SdrSettingValue, SdrStageGain,
     Section, Security, Settings, Storage, is_identifier, override_key, split_override_key,

@@ -240,6 +240,7 @@ instance: lowercase letters, digits and hyphens, at most 64 bytes. Each value is
 | `satellite` | Satellite profile identifier, or `null` (default) |
 | `parameters` | Object `{ "<stage>": { "<key>": value } }`, at most 64 stages of at most 64 values each; a value is `true`/`false`, a number or a text of at most 256 bytes. A value not given takes the default of the stage's descriptor. A whole number is accepted for a real parameter |
 | `autostart` | `true` starts the instance when the application starts; `false` by default |
+| `passGate` | `null` (default) or `{ "startMarginSeconds": 60, "stopMarginSeconds": 60 }` (each a whole number from 0 to 900, 60 when not given): start the instance that many seconds before each predicted rise of its satellite and stop it that many after the set (task 303, [pass gate](../modules/app.md#pass-gate)). A gated instance must name its `satellite` (`config.required`) and may not also have `autostart` (`config.not_allowed_value`) |
 
 ```json
 "pipelines": { "instances": {
@@ -270,6 +271,13 @@ renamed instance is a removal and an addition. An instance that is running, reco
 (`restartNeeded` in `GET /api/v1/pipelines`), and takes the saved definition when it is restarted, stopped,
 or started again from the Pipeline Manager; a removed one disappears when it stops. Saving its definition in
 effect again clears the mark. The application logs what each save changed (`Pipeline` category).
+
+**Pass-gated reception (task 303).** For a satellite that is not geostationary (Meteor-M), `passGate` replaces `autostart`: the
+application predicts the passes over the registered station from the stored orbital elements and starts the instance before each
+one and stops it after it. Nothing is started while the station location is missing, no elements are stored for the satellite, or
+the elements are older than `antenna.orbitalData.warnAfterDays`; the log (`Pipeline` category) says why (`passgate.*`). Each gated
+reception keeps its predicted pass in the reception history. The Configuration page offers it as *Start and stop with the passes
+of the satellite*, with the two margins.
 
 **Connecting the source on demand (task 234).** When an instance starts (from the Pipeline Manager, or by `autostart`
 after a save) and its source device is listed by discovery but not connected, the application connects it with the

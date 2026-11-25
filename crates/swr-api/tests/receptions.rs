@@ -24,7 +24,9 @@ use swr_core::{
 };
 use swr_image::{ImageIndex, RenditionSettings, WorkerOptions};
 use swr_storage::db::{Database, DatabaseOptions};
-use swr_storage::receptions::{self, EndReason, NewReception, Quality, SourceKind, Statistics};
+use swr_storage::receptions::{
+    self, EndReason, NewReception, PassMetadata, Quality, SourceKind, Statistics,
+};
 use swr_storage::{ProductStore, StoreOptions, StoredProduct};
 use tower::ServiceExt;
 
@@ -106,6 +108,7 @@ fn new(id: &str, second: u64, satellite: &str, pipeline: &str, kind: SourceKind)
         source_serial: Some("1".to_owned()),
         frequency_hz: Some(1_694_100_000),
         sample_rate_hz: Some(2_400_000),
+        pass: None,
     }
 }
 
@@ -257,7 +260,14 @@ impl Station {
         .unwrap();
         receptions::open_blocking(
             db,
-            &new("c", 2_000, "goes-19", "emwin", SourceKind::Playback),
+            &NewReception {
+                pass: Some(PassMetadata {
+                    aos: at(2_010),
+                    los: at(2_610),
+                    max_elevation_deg: 42.5,
+                }),
+                ..new("c", 2_000, "goes-19", "emwin", SourceKind::Playback)
+            },
         )
         .unwrap();
     }
@@ -420,6 +430,12 @@ async fn the_detail_has_the_statistics_and_never_turns_unavailable_into_zero() {
     assert_eq!(c["endReason"], Value::Null);
     assert_eq!(c["source"]["playback"], true);
     assert_eq!(c["source"]["kind"], "playback");
+    // A gated reception names its predicted pass, as an estimate; another has none.
+    assert_eq!(c["pass"]["estimate"], true);
+    assert_eq!(c["pass"]["aos"], "2023-11-14T22:46:50.000Z");
+    assert_eq!(c["pass"]["los"], "2023-11-14T22:56:50.000Z");
+    assert_eq!(c["pass"]["maxElevationDeg"], 42.5);
+    assert_eq!(a["pass"], Value::Null);
     station.stop();
 }
 

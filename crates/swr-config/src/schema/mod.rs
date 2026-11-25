@@ -76,8 +76,8 @@ pub use network::{DEFAULT_PORT, HttpsMode, MAX_TLS_PATH_BYTES, Network};
 pub(crate) use pipelines::instances_from_value;
 pub use pipelines::{
     MAX_INSTANCE_STAGES, MAX_PARAMETER_NAME_BYTES, MAX_PARAMETER_TEXT_BYTES,
-    MAX_PIPELINE_INSTANCES, MAX_STAGE_PARAMETERS, PipelineInstance, PipelineParameter,
-    PipelineSource, Pipelines,
+    DEFAULT_PASS_MARGIN_SECONDS, MAX_PASS_MARGIN_SECONDS, MAX_PIPELINE_INSTANCES,
+    MAX_STAGE_PARAMETERS, PassGate, PipelineInstance, PipelineParameter, PipelineSource, Pipelines,
 };
 pub use plugins::Plugins;
 pub use processing::Processing;

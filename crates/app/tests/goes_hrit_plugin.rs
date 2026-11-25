@@ -28,6 +28,8 @@ mod instances;
 #[allow(dead_code)]
 #[path = "../src/meteor_lrpt.rs"]
 mod meteor_lrpt;
+#[path = "../src/pass_gate.rs"]
+mod pass_gate;
 #[path = "../src/plugins.rs"]
 mod plugins;
 #[path = "../src/products.rs"]
@@ -543,6 +545,7 @@ fn instance(source: PipelineSource, satellite: Option<&str>) -> PipelineInstance
         satellite: satellite.map(str::to_owned),
         parameters: BTreeMap::new(),
         autostart: false,
+        pass_gate: None,
     }
 }
 
@@ -1195,6 +1198,240 @@ fn a_playback_run_is_one_flagged_reception_record_whose_statistics_are_the_pipel
     assert_eq!(closed.statistics.sample_loss, Some(0));
     assert!(station.store.shutdown(PATIENCE));
     assert_eq!(closed.products, station.store.status().written);
+    let _ = station.pipelines.shutdown_all(Duration::from_secs(10));
+    connections.shutdown(Duration::from_secs(10));
+}
+
+/// The pass gate on a simulated clock over a real pipeline run (task 303): a gated instance that
+/// plays an IQ file is started by the gate at the predicted rise minus its margin and stopped at
+/// the set plus its margin, without an operator, and its reception record keeps the predicted
+/// pass. The passes come from a fixed planner (the prediction itself is tested in
+/// `src/pass_gate_tests.rs`); the instance manager, the pipeline and the recorder are real.
+#[test]
+fn a_predicted_pass_starts_and_stops_a_gated_playback_and_its_reception_keeps_the_pass() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use pass_gate::{Gated, ManagedInstances, PassBoard, PassGate, Planner, Refusal, Stamp};
+    use products::ReceptionLinks;
+    use reception_history::{AppObserver, Recorder};
+    use swr_storage::db::{Database, DatabaseOptions};
+    use swr_storage::receptions::{self, EndReason, PassMetadata};
+
+    struct Fixed(PassMetadata);
+    impl Planner for Fixed {
+        fn stamp(&self, _: &str, _: SystemTime) -> Result<Stamp, Refusal> {
+            Ok(Stamp {
+                epoch: UNIX_EPOCH,
+                fetched_at: UNIX_EPOCH,
+            })
+        }
+        fn passes(
+            &self,
+            _: &str,
+            _: SystemTime,
+            _: SystemTime,
+            _: SystemTime,
+        ) -> Result<Vec<PassMetadata>, Refusal> {
+            Ok(vec![self.0])
+        }
+    }
+    let at = |second: u64| UNIX_EPOCH + Duration::from_secs(1_800_000_000 + second);
+
+    let _serial = reference_sets::serial();
+    let dir = tempfile::tempdir().unwrap();
+    let name = "gated-noise";
+    let path = dir.path().join("gated-noise.cu8");
+    let mut state = 0x8765_4321_u32;
+    let bytes: Vec<u8> = (0..4_000_000)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state >> 24) as u8
+        })
+        .collect();
+    std::fs::write(&path, &bytes).unwrap();
+    swr_sdr_hal::file::configure(swr_sdr_hal::file::FileSources {
+        directories: vec![dir.path().to_path_buf()],
+        raw: vec![swr_sdr_hal::file::RawFile {
+            name: name.to_owned(),
+            path,
+            format: SampleFormat::Cu8,
+            sample_rate: 2_000_000,
+            frequency_hz: HRIT_HZ,
+        }],
+        metadata: None,
+    });
+    let devices = DeviceManager::new(
+        DriverSource::registry(),
+        DiscoverySettings::default(),
+        EventBus::new(),
+    );
+    devices.scan_now();
+    let source = format!("file:sn:{name}");
+    let id = DeviceId::parse(&source).unwrap();
+    let platform = platform();
+    let connections = ConnectionManager::new(
+        devices,
+        ConnectionSettings::default().with_profile(platform.profile()),
+        None,
+    );
+    connections.connect(&id).unwrap();
+    let capabilities = connections.capabilities(&id).unwrap();
+    let (ValueSet::List(frequencies), ValueSet::List(rates)) =
+        (&capabilities.frequencies, &capabilities.sample_rates)
+    else {
+        panic!("a recording has one frequency and one rate");
+    };
+    connections
+        .configure(
+            &id,
+            &DeviceSettings {
+                frequency: frequencies[0],
+                sample_rate: rates[0],
+                bandwidth: None,
+                gain: GainMode::Stages(Vec::new()),
+                agc: AgcSetting::Off,
+                bias_tee: false,
+                format: capabilities.formats[0].format,
+                device_settings: vec![DeviceSetting {
+                    key: swr_sdr_hal::file::PACING_KEY.to_owned(),
+                    value: SettingValue::Choice("fast".to_owned()),
+                }],
+            },
+        )
+        .unwrap();
+    let mut gated_instance = instance(PipelineSource::File(name.to_owned()), Some(SATELLITE));
+    gated_instance.autostart = false;
+    gated_instance.pass_gate = Some(swr_config::PassGate {
+        start_margin_seconds: 120,
+        stop_margin_seconds: 60,
+    });
+    let links = Arc::new(ReceptionLinks::new());
+    let station = station_linked(
+        &connections,
+        &platform,
+        vec![("gated", gated_instance.clone())],
+        Some(Arc::clone(&links)),
+    );
+    let threads = ThreadManager::new();
+    let database_dir = tempfile::tempdir().unwrap();
+    let database = Database::open_config(
+        &swr_config::Database::default(),
+        database_dir.path(),
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let mut settings = Settings::default();
+    settings
+        .pipelines
+        .instances
+        .insert("gated".to_owned(), gated_instance);
+    let configuration = Arc::new(ConfigManager::with_validator(
+        settings,
+        EventBus::new(),
+        Validator::default(),
+    ));
+    assert_eq!(
+        pass_gate::gated_of(configuration.snapshot().settings()),
+        [Gated {
+            instance: "gated".to_owned(),
+            satellite: Some(SATELLITE.to_owned()),
+            start_margin: Duration::from_secs(120),
+            stop_margin: Duration::from_secs(60),
+        }]
+    );
+    let constellation = Arc::new(constellation::Constellation::new(
+        Arc::clone(&station.reports.telemetry),
+        station.pipelines.clone(),
+        station.manager.clone(),
+    ));
+    let board = PassBoard::default();
+    let lookup = board.clone();
+    let observer = Arc::new(
+        AppObserver::new(
+            station.manager.clone(),
+            station.pipelines.clone(),
+            connections.clone(),
+            Arc::clone(&station.plugins),
+            Arc::new(SatelliteManager::new(Catalog::builtin())),
+            Arc::clone(&configuration),
+            constellation,
+        )
+        .with_passes(Arc::new(move |instance: &str| lookup.get(instance))),
+    );
+    let mut recorder = Recorder::new(
+        database.clone(),
+        observer,
+        Arc::clone(&links),
+        EventBus::new(),
+        Duration::from_secs(30),
+    );
+    let predicted = PassMetadata {
+        aos: at(1_000),
+        los: at(1_600),
+        max_elevation_deg: 38.5,
+    };
+    let mut gate = PassGate::new(
+        Fixed(predicted),
+        ManagedInstances::new(station.manager.clone(), Arc::clone(&configuration)),
+        board.clone(),
+    );
+    let manager = &station.manager;
+    let running = |manager: &swr_pipeline::InstanceManager| {
+        matches!(
+            manager.view("gated").unwrap().state,
+            swr_pipeline::State::Running | swr_pipeline::State::Warning(_)
+        )
+    };
+
+    // One second before the start margin: nothing runs.
+    gate.tick(at(879));
+    assert!(!running(manager));
+    recorder.reconcile(Instant::now());
+    assert!(!recorder.is_open("gated"));
+    // At the rise minus 120 s the gate starts the reception; the recorder opens its record with
+    // the predicted pass.
+    gate.tick(at(880));
+    wait("the gated instance runs", || {
+        recorder.reconcile(Instant::now());
+        recorder.is_open("gated")
+    });
+    let reception = links.current("gated");
+    let open = receptions::get_blocking(&database, &reception)
+        .unwrap()
+        .unwrap();
+    assert!(open.in_progress());
+    assert_eq!(open.open.pass, Some(predicted));
+    // During the pass nothing changes; one second before the set plus 60 s it still runs.
+    gate.tick(at(1_300));
+    gate.tick(at(1_659));
+    assert!(running(manager));
+    // At the set plus 60 s the gate stops it and the record closes.
+    gate.tick(at(1_660));
+    assert!(!running(manager));
+    recorder.reconcile(Instant::now());
+    assert!(!recorder.is_open("gated"));
+    let closed = receptions::get_blocking(&database, &reception)
+        .unwrap()
+        .unwrap();
+    assert_eq!(closed.end_reason, Some(EndReason::Stopped));
+    assert_eq!(closed.open.pass, Some(predicted));
+    assert_eq!(board.get("gated"), None);
+    // The pass is not started again.
+    gate.tick(at(1_661));
+    assert!(!running(manager));
+    let page = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(receptions::list(
+            &database,
+            &receptions::ReceptionQuery::default(),
+        ))
+        .unwrap();
+    assert_eq!(page.total, 1, "one record for the pass");
+    assert!(station.store.shutdown(PATIENCE));
     let _ = station.pipelines.shutdown_all(Duration::from_secs(10));
     connections.shutdown(Duration::from_secs(10));
 }

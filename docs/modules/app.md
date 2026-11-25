@@ -287,6 +287,48 @@ published is shown as unavailable by task 227. Provenance is the one of the moni
 
 The default prefixes (`pipeline.`, `reception.`) cover every published item of the table.
 
+## Pass gate
+
+Task 303 (`crates/app/src/pass_gate.rs`). A pipeline instance with `passGate`
+([configuration.md](../operations/configuration.md#pipeline-instances)) is started before each predicted pass of its satellite
+and stopped after it, without an operator: one instance, one satellite, no priorities (the scheduler of task 209 adds those
+and reuses `PassGate`). `PassGateService` (name `pass-gate`) is one thread (`swr-pass-gate`, role `Service`) started after the
+autostart service, so it stops before the pipelines and ends the reception it started.
+
+- **Plan.** Every second (`TICK`) the gate reads the gated instances from the configuration. For each, at most every minute
+  (`RECHECK`) it reads the stored elements of the satellite (`swr_storage::orbital::get_blocking`) and predicts with
+  `swr_satellite::predict_passes` ([pass prediction](swr-satellite.md#pass-prediction)) the passes that rise from one hour before
+  now (`LOOKBACK`, a pass in progress is found from its rise) to 24 hours after it (`PLAN_AHEAD`), with the station, the minimum
+  elevation, the horizon mask and the refraction switch of `antenna.pointing`. It predicts again when the elements change (another
+  epoch or another fetch time: a refresh of the orbital data), when the plan ends within six hours (`REPLAN_BEFORE_END`), or when
+  the satellite or the margins of the instance change.
+- **Start and stop.** The instance is started (`InstanceManager::start`, as from the Pipeline Manager) at the rise minus
+  `startMarginSeconds` and stopped at the set plus `stopMarginSeconds`. A pass is handled once: a start that fails is logged with
+  its code and not retried for that pass; an instance already running when its pass begins (started by hand) is left alone and
+  not stopped by the gate; a pass in progress when the application starts is started at once. A gate removed from the
+  configuration during a pass, and the stop of the application, stop the reception the gate started.
+- **Refusals.** No pass is started, and the reason is logged once (`Pipeline` category, warning) with a stable code, while the
+  prediction cannot be trusted: `passgate.no_satellite`, `passgate.unknown_satellite`, `passgate.geostationary`,
+  `passgate.station_not_registered`, `passgate.no_elements` (none stored, or a profile without a NORAD number),
+  `passgate.elements_stale` (older than `antenna.orbitalData.warnAfterDays`, the threshold that makes the Orbit page warn) and
+  `passgate.prediction_failed`. A pass already started keeps its stop time; the gate accepts the data again (and logs it) as
+  soon as fresh elements are stored.
+- **History.** Before a start the gate writes the pass on its `PassBoard`; `AppObserver::with_passes` reads it when the recorder
+  opens the reception, so the record keeps the predicted rise, set and maximum elevation (`NewReception::pass`,
+  [swr-storage.md](swr-storage.md#reception-history)); the API and the reception detail show them as an estimate.
+- **Tests.** `pass_gate::tests` on a simulated clock (the time is the argument of `PassGate::tick`) with a fake planner and fake
+  instances: start and stop at the margins, a pass in progress, an instance started by hand, a failed start not retried, a refresh
+  that plans again, stale and missing data refused and accepted again, a refusal during a pass, a removed gate, the plan extended,
+  the stop of the application; the planner of the application against elements stored in a database (passes over Sao Paulo, the
+  stale, geostationary, unknown, missing and unregistered refusals). `tests/goes_hrit_plugin.rs`
+  (`a_predicted_pass_starts_and_stops_a_gated_playback_and_its_reception_keeps_the_pass`): the gate on a simulated clock over the
+  real instance manager, an IQ file played through a pipeline and the reception recorder with its database: nothing at the rise
+  minus the margin minus one second, the start at the margin, the stop at the set plus the margin, one record that keeps the pass.
+- **Level 2 (real hardware), pending.** A real pass received by a gated instance (a Meteor-M LRPT pass on a 137 MHz antenna) needs an antenna, which the station does not have yet: not executed. Procedure
+  when it is installed: register the station, store fresh elements, configure a gated Meteor instance on the receiver, leave the
+  application running over a predicted pass, and record in the log of the task the start and stop times against the prediction,
+  the reception record with its pass and the products.
+
 ## Shutdown
 
 On the first signal the shared `ShutdownSignal` (`swr-core`) is triggered and the services are stopped

@@ -392,9 +392,24 @@ struct ReceptionBody {
     source: SourceBody,
     frequency_hz: Option<u64>,
     sample_rate_hz: Option<u64>,
+    /// The predicted pass the pass gate started it for (task 303); `null` otherwise.
+    pass: Option<PassBody>,
     statistics: StatisticsBody,
     /// How many products it produced.
     product_count: u64,
+}
+
+/// The predicted pass of a gated reception: estimates from the orbital elements.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PassBody {
+    /// Always `true`: predicted, not measured.
+    estimate: bool,
+    /// UTC; the predicted rise (acquisition of signal).
+    aos: String,
+    /// UTC; the predicted set (loss of signal).
+    los: String,
+    max_elevation_deg: f64,
 }
 
 impl From<&Reception> for ReceptionBody {
@@ -424,6 +439,12 @@ impl From<&Reception> for ReceptionBody {
             },
             frequency_hz: r.open.frequency_hz,
             sample_rate_hz: r.open.sample_rate_hz,
+            pass: r.open.pass.map(|p| PassBody {
+                estimate: true,
+                aos: format_time(p.aos),
+                los: format_time(p.los),
+                max_elevation_deg: p.max_elevation_deg,
+            }),
             statistics: StatisticsBody::from(&r.statistics),
             product_count: r.products,
         }

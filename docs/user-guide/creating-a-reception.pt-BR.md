@@ -31,6 +31,11 @@ preciso digitar JSON nem qualquer outro código. Versão em inglês: [creating-a
 6. **Satélite.** Só aparecem os satélites que o plugin suporta. Escolha *nenhum* se a recepção não atende a um
    satélite em particular.
 7. **Iniciar com o aplicativo.** Ligue para iniciar a recepção quando a estação iniciar.
+   **Iniciar e parar com as passagens do satélite** é a alternativa para um satélite que não é
+   geoestacionário (Meteor-M): a estação inicia a recepção o número escolhido de segundos antes de cada
+   passagem prevista e a para o número escolhido de segundos depois dela. Requer um satélite, a localização
+   da estação e elementos orbitais recentes ([página Órbita](antenna-alignment.md#orbit-page)); sem eles nenhuma
+   passagem é iniciada e o [log](logs.md) informa o motivo.
 8. **Parâmetros.** Cada estágio do pipeline mostra os parâmetros que aceita, com unidade, faixa e se a mudança
    vale ao vivo ou exige reinicialização. O padrão já está em vigor: mude só o que precisar. *Restaurar padrão*
    devolve um parâmetro ao padrão; um valor igual ao padrão não é guardado. Um estágio que o aplicativo não

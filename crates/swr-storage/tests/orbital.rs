@@ -95,7 +95,12 @@ fn a_newer_epoch_replaces_the_same_epoch_refreshes_and_an_older_one_is_kept_out(
             .unwrap()
             .unwrap(),
         newer
+    );    // The blocking read of a service thread sees the same set.
+    assert_eq!(
+        orbital::get_blocking(&database, 60133).unwrap(),
+        Some(newer)
     );
+    assert_eq!(orbital::get_blocking(&database, 1).unwrap(), None);
 }
 
 #[test]

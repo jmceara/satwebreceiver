@@ -1873,6 +1873,18 @@ export function isSpectrumInfo(value: unknown): value is SpectrumInfo {
 
 // ---- the reception history (task 170) ----------------------------------------------------------
 
+/** The predicted pass of a gated reception (task 303). */
+function isReceptionPass(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    value['estimate'] === true &&
+    isText(value['aos']) &&
+    isText(value['los']) &&
+    typeof value['maxElevationDeg'] === 'number' &&
+    Number.isFinite(value['maxElevationDeg'])
+  );
+}
+
 function isFiniteOrNull(value: unknown): boolean {
   return value === null || (typeof value === 'number' && Number.isFinite(value));
 }
@@ -1930,6 +1942,7 @@ function isReception(value: unknown): value is Reception {
     isTextOrNull(source['serial']) &&
     isCountOrNull(value['frequencyHz']) &&
     isCountOrNull(value['sampleRateHz']) &&
+    (value['pass'] === undefined || value['pass'] === null || isReceptionPass(value['pass'])) &&
     isFiniteOrNull(value['productCount']) &&
     isCount(value['productCount']) &&
     isReceptionStatistics(value['statistics'])

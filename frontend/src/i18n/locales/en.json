@@ -1187,6 +1187,11 @@
       "noSupportedSatellite": "The plugin does not list satellites it supports.",
       "noSatellite": "none",
       "autostartHelp": "Start the reception when the application starts.",
+      "passGate": "Start and stop with the passes of the satellite",
+      "passGateHelp": "For a satellite that is not geostationary: the reception starts before each predicted pass and stops after it, without an operator. Needs the station location and orbital elements not older than the warning threshold; otherwise no pass is started and the log says why.",
+      "passGateStart": "Start before the rise (seconds)",
+      "passGateStop": "Stop after the set (seconds)",
+      "passGateMarginHelp": "A whole number of seconds from 0 to {maximum}.",
       "parameters": "Parameters",
       "noParameters": "This pipeline has no parameter to set.",
       "parametersUnknownTitle": "Parameters of stage {stage} are not known",
@@ -2921,6 +2926,8 @@
       "ended": "Ended",
       "result": "How it ended",
       "checkpoint": "Last checkpoint",
+      "pass": "Predicted pass",
+      "passValue": "estimate, maximum elevation {elevation}°:",
       "profileVersion": "version {version}"
     },
     "stats": {

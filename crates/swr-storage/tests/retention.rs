@@ -711,6 +711,7 @@ fn protected_files_are_never_candidates() {
             source_serial: None,
             frequency_hz: None,
             sample_rate_hz: None,
+            pass: None,
         },
     )
     .unwrap();

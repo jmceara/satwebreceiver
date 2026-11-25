@@ -737,6 +737,21 @@ fn services(
         &database,
         &links,
     );
+    // The pass gate (task 303): starts and stops the gated instances with the predicted passes;
+    // the recorder reads the pass of each gated reception from its board.
+    let pass_board = crate::pass_gate::PassBoard::default();
+    let pass_gate = crate::pass_gate::PassGateService::new(
+        crate::pass_gate::PassGate::new(
+            crate::pass_gate::OrbitalPlanner::new(
+                Arc::clone(&satellites),
+                Arc::clone(configuration),
+                database.clone(),
+            ),
+            crate::pass_gate::ManagedInstances::new(instances.clone(), Arc::clone(configuration)),
+            pass_board.clone(),
+        ),
+        product_threads.clone(),
+    );
     // The reception history (task 170): records each run of an instance in the database.
     let reception_events = EventBus::<swr_storage::receptions::ReceptionEvent>::new();
     let reception_recorder = crate::reception_history::ReceptionRecorderService::new(
@@ -751,7 +766,8 @@ fn services(
             Arc::clone(&satellites),
             Arc::clone(configuration),
             Arc::clone(&constellation),
-        )),
+        )
+        .with_passes(Arc::new(move |instance: &str| pass_board.get(instance)))),
         Arc::clone(&links),
         reception_events.clone(),
         crate::reception_history::checkpoint_interval(platform.profile()),
@@ -874,6 +890,8 @@ fn services(
             AutostartService::new(instances.clone(), configuration)
                 .with_read_only_watch(&connections),
         ),
+        // After the instances: it stops first, ending the reception it started.
+        Box::new(pass_gate),
     ]);
     services.extend(api_server(
             plan,

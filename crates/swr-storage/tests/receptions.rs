@@ -16,7 +16,8 @@ use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::files::{self, FileReference};
 use swr_storage::index::{self, IndexQuery};
 use swr_storage::receptions::{
-    self, EndFilter, EndReason, NewReception, Quality, ReceptionQuery, SourceKind, Statistics,
+    self, EndFilter, EndReason, NewReception, PassMetadata, Quality, ReceptionQuery, SourceKind,
+    Statistics,
 };
 
 fn open_at(dir: &std::path::Path, threads: &ThreadManager) -> Database {
@@ -52,6 +53,7 @@ fn new(id: &str, second: u64, satellite: &str, pipeline: &str) -> NewReception {
         source_serial: Some("0001".to_owned()),
         frequency_hz: Some(1_694_100_000),
         sample_rate_hz: Some(2_400_000),
+        pass: None,
     }
 }
 
@@ -162,6 +164,29 @@ fn a_reception_opens_checkpoints_and_closes_once_with_its_final_statistics() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn a_gated_reception_keeps_its_predicted_pass_and_another_has_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = open_at(dir.path(), &threads);
+    let pass = PassMetadata {
+        aos: at(100),
+        los: at(760),
+        max_elevation_deg: 47.25,
+    };
+    let gated = NewReception {
+        pass: Some(pass),
+        ..new("gated", 40, "meteor-m2-4", "meteor-lrpt-reception")
+    };
+    receptions::open_blocking(&database, &gated).unwrap();
+    receptions::open_blocking(&database, &new("plain", 50, "goes-19", "goes-hrit-lrit")).unwrap();
+    let read = receptions::get_blocking(&database, "gated").unwrap().unwrap();
+    assert_eq!(read.open.pass, Some(pass));
+    assert_eq!(read.open, gated);
+    let plain = receptions::get_blocking(&database, "plain").unwrap().unwrap();
+    assert_eq!(plain.open.pass, None);
 }
 
 #[test]

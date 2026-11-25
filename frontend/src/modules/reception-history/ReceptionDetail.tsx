@@ -50,7 +50,7 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
 
 /** The configuration the reception ran with, as recorded when it started. */
 function Configuration({ reception }: { readonly reception: Reception }) {
-  const { t, formatDateTime } = useI18n();
+  const { t, formatDateTime, formatNumber } = useI18n();
   const unknown = t('receptionHistory.unknown');
   const time = (iso: string | null) =>
     iso === null ? <Value value={null} /> : <time dateTime={iso}>{formatDateTime(new Date(iso), 'utc')}</time>;
@@ -93,6 +93,14 @@ function Configuration({ reception }: { readonly reception: Reception }) {
       )}
       <Fact label={t('receptionHistory.config.frequency')}>{megaValue(reception.frequencyHz, 'MHz')}</Fact>
       <Fact label={t('receptionHistory.config.sampleRate')}>{megaValue(reception.sampleRateHz, 'MS/s')}</Fact>
+      {reception.pass != null && (
+        <Fact label={t('receptionHistory.config.pass')}>
+          {t('receptionHistory.config.passValue', {
+            elevation: formatNumber(reception.pass.maxElevationDeg, { maximumFractionDigits: 1 }),
+          })}{' '}
+          {time(reception.pass.aos)} – {time(reception.pass.los)}
+        </Fact>
+      )}
       <Fact label={t('receptionHistory.config.started')}>{time(reception.startedAt)}</Fact>
       <Fact label={t('receptionHistory.config.ended')}>
         <EndTime reception={reception} />

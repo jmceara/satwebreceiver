@@ -35,7 +35,9 @@ Select the start time of a row. The detail shows:
 
 - **Configuration.** The instance, the satellite profile, the plugin and the pipeline with their versions, the source
   (a receiver with its model and serial number as the driver reports them, or the IQ file), the centre frequency and
-  the sample rate in use, and when it started and ended.
+  the sample rate in use, and when it started and ended. A reception started by the pass gate (*Start and stop with the
+  passes of the satellite*, [Configuration](configuration.md)) also shows its **predicted pass**: the maximum elevation and
+  the predicted rise and set. They are an estimate from the orbital elements, not a measurement.
 - **Statistics.** Packets received and lost, decoding errors, files reconstructed, images received, sample loss and
   buffer overruns, and the signal quality as minimum, average and maximum of the indicator the pipeline measures
   (today the modulation error ratio of the GOES HRIT demodulator, in dB). These are copied from the metrics of the

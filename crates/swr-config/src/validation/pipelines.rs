@@ -9,10 +9,10 @@
 use serde_json::Value;
 
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
-use super::sdr::{boolean, child, is_device_id, is_playback_name, object, required};
+use super::sdr::{boolean, child, integer, is_device_id, is_playback_name, object, required};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_INSTANCE_STAGES, MAX_PARAMETER_NAME_BYTES, MAX_PARAMETER_TEXT_BYTES, MAX_STAGE_PARAMETERS,
+    MAX_INSTANCE_STAGES, MAX_PASS_MARGIN_SECONDS, MAX_PARAMETER_NAME_BYTES, MAX_PARAMETER_TEXT_BYTES, MAX_STAGE_PARAMETERS,
     is_identifier,
 };
 
@@ -74,6 +74,7 @@ fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
             "satellite",
             "parameters",
             "autostart",
+            "passGate",
         ],
         report,
     ) else {
@@ -100,6 +101,46 @@ fn check_entry(path: &str, value: &Value, report: &mut ValidationReport) {
     boolean(&child(path, "autostart"), entry.get("autostart"), report);
     if let Some(v) = entry.get("parameters") {
         check_parameters(&child(path, "parameters"), v, report);
+    }
+    match entry.get("passGate") {
+        None | Some(Value::Null) => {}
+        Some(v) => check_pass_gate(path, entry, v, report),
+    }
+}
+
+/// `passGate` (task 303): two bounded margins; a gated instance names its satellite and is not
+/// also started by `autostart` (the gate decides when it runs).
+fn check_pass_gate(
+    path: &str,
+    entry: &serde_json::Map<String, Value>,
+    value: &Value,
+    report: &mut ValidationReport,
+) {
+    let gate_path = child(path, "passGate");
+    let Some(gate) = object(
+        &gate_path,
+        value,
+        &["startMarginSeconds", "stopMarginSeconds"],
+        report,
+    ) else {
+        return;
+    };
+    for key in ["startMarginSeconds", "stopMarginSeconds"] {
+        if let Some(v) = gate.get(key) {
+            integer(&child(&gate_path, key), v, 0, MAX_PASS_MARGIN_SECONDS, report);
+        }
+    }
+    if matches!(entry.get("satellite"), None | Some(Value::Null)) {
+        report.push(
+            ValidationIssue::error(child(path, "satellite"), code::REQUIRED)
+                .with("requiredBy", "passGate"),
+        );
+    }
+    if entry.get("autostart") == Some(&Value::Bool(true)) {
+        report.push(
+            ValidationIssue::error(child(path, "autostart"), code::NOT_ALLOWED_VALUE)
+                .with("conflictsWith", "passGate"),
+        );
     }
 }
 
@@ -244,6 +285,41 @@ mod tests {
             ),
             ("pipelines.instances.b.source", code::INVALID_FORMAT),
             ("pipelines.instances.c.source", code::INVALID_FORMAT),
+        ];
+        for (path, code) in expected {
+            assert!(
+                found.iter().any(|(p, c)| p == path && *c == code),
+                "{path} {code} in {found:?}"
+            );
+        }
+        assert_eq!(found.len(), expected.len(), "{found:?}");
+    }
+
+    #[test]
+    fn a_pass_gate_is_checked() {
+        let good = serde_json::json!({
+            "a": { "plugin": "p", "pipeline": "q", "source": { "file": "f" }, "satellite": "s",
+                   "passGate": { "startMarginSeconds": 0, "stopMarginSeconds": 900 } },
+            "b": { "plugin": "p", "pipeline": "q", "source": { "file": "f" }, "satellite": "s",
+                   "passGate": {} },
+            "c": { "plugin": "p", "pipeline": "q", "source": { "file": "f" }, "autostart": true,
+                   "passGate": null }
+        });
+        assert_eq!(issues(&good), Vec::new());
+        let bad = serde_json::json!({
+            "a": { "plugin": "p", "pipeline": "q", "source": { "file": "f" }, "autostart": true,
+                   "passGate": { "startMarginSeconds": 901, "stopMarginSeconds": -1, "x": 1 } },
+            "b": { "plugin": "p", "pipeline": "q", "source": { "file": "f" }, "satellite": "s",
+                   "passGate": true }
+        });
+        let found = issues(&bad);
+        let expected = [
+            ("pipelines.instances.a.passGate.x", code::UNKNOWN_KEY),
+            ("pipelines.instances.a.passGate.startMarginSeconds", code::OUT_OF_RANGE),
+            ("pipelines.instances.a.passGate.stopMarginSeconds", code::OUT_OF_RANGE),
+            ("pipelines.instances.a.satellite", code::REQUIRED),
+            ("pipelines.instances.a.autostart", code::NOT_ALLOWED_VALUE),
+            ("pipelines.instances.b.passGate", code::INVALID_TYPE),
         ];
         for (path, code) in expected {
             assert!(

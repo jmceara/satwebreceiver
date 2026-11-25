@@ -651,6 +651,10 @@ impl Service for ReceptionRecorderService {
 
 // ---- the observer of the application -----------------------------------------------------------
 
+/// The predicted pass an instance was started for by the pass gate (task 303), if it was.
+pub type PassLookup =
+    Arc<dyn Fn(&str) -> Option<swr_storage::receptions::PassMetadata> + Send + Sync>;
+
 /// The observer over the real modules.
 pub struct AppObserver {
     instances: InstanceManager,
@@ -663,6 +667,8 @@ pub struct AppObserver {
     /// The controller of the pipeline of each instance, kept while it is seen: it still reports
     /// the metrics of the run after the pipeline left the registry (a stopped pipeline does).
     controllers: std::sync::Mutex<HashMap<String, swr_pipeline::Controller>>,
+    /// The pass of a gated reception (task 303).
+    passes: Option<PassLookup>,
 }
 
 impl AppObserver {
@@ -686,7 +692,15 @@ impl AppObserver {
             configuration,
             constellation,
             controllers: std::sync::Mutex::new(HashMap::new()),
+            passes: None,
         }
+    }
+
+    /// Records with each reception the pass the pass gate started it for.
+    #[must_use]
+    pub fn with_passes(mut self, passes: PassLookup) -> Self {
+        self.passes = Some(passes);
+        self
     }
 
     fn view(&self, name: &str) -> Option<swr_pipeline::InstanceView> {
@@ -792,6 +806,7 @@ impl Observer for AppObserver {
                     .and_then(|r| r.sample_rate)
                     .and_then(round_rate)
             }),
+            pass: self.passes.as_ref().and_then(|lookup| lookup(instance)),
         })
     }
 
@@ -902,6 +917,7 @@ mod tests {
                 source_serial: None,
                 frequency_hz: Some(1_694_100_000),
                 sample_rate_hz: None,
+                pass: None,
             })
         }
         fn counters(&self, _: &str) -> Counters {

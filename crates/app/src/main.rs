@@ -16,6 +16,7 @@ mod meteor_lrpt;
 mod modules;
 mod orbital;
 mod panic_hook;
+mod pass_gate;
 mod pipeline_metrics;
 mod pipelines;
 mod plugins;

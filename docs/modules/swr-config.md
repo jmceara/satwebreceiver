@@ -408,7 +408,11 @@ most 256 bytes, unknown options refused; problems at `pipelines.instances.<name>
 typed builder share `instances_from_value`. Whether the plugin, the pipeline and the values exist is checked by
 the instance manager ([swr-pipeline.md](swr-pipeline.md#instances)), which knows the plugins: this crate does
 not. Additive; the schema version stays 1. Shape for the operator:
-[configuration.md](../operations/configuration.md#pipeline-instances).
+[configuration.md](../operations/configuration.md#pipeline-instances). Task 303 adds the optional `passGate`
+(`Option<PassGate { start_margin_seconds, stop_margin_seconds }>`, each 0 to `MAX_PASS_MARGIN_SECONDS` = 900, default
+`DEFAULT_PASS_MARGIN_SECONDS` = 60, not written when absent): a gated instance needs a `satellite` (`config.required` at
+`.satellite`) and may not have `autostart: true` (`config.not_allowed_value` at `.autostart`). Additive with a default: no
+migration step.
 
 ## Storage options (task 233)
 

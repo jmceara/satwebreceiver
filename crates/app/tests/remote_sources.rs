@@ -223,6 +223,7 @@ fn instance(source: &DeviceId, satellite: Option<&str>) -> PipelineInstance {
             ]),
         )]),
         autostart: true,
+        pass_gate: None,
     }
 }
 

@@ -19,6 +19,8 @@ import { ParameterFields } from '../pipeline-manager/ParameterFields';
 import { addressOf, protocolName, remoteStateOf } from '../sdr/remote';
 import { draftKey } from '../pipeline-manager/parameters';
 import {
+  DEFAULT_PASS_MARGIN_SECONDS,
+  MAX_PASS_MARGIN_SECONDS,
   parameterProblems,
   pipelineOf,
   rowProblem,
@@ -54,6 +56,40 @@ interface PipelineInstanceFormProps {
   /** The problems the server reported, by their path inside the field (`<name>.source.device`). */
   readonly problems: Readonly<Record<string, string>>;
   readonly onChange: (row: InstanceRow) => void;
+}
+
+/** One margin of the pass gate: a whole number of seconds from 0 to the maximum. */
+function MarginField({
+  label,
+  help,
+  error,
+  value,
+  onChange,
+}: {
+  readonly label: string;
+  readonly help: string;
+  readonly error: string | undefined;
+  readonly value: number;
+  readonly onChange: (seconds: number) => void;
+}) {
+  return (
+    <Field label={label} help={help} error={error}>
+      {(control) => (
+        <Input
+          {...control}
+          type="number"
+          min={0}
+          max={MAX_PASS_MARGIN_SECONDS}
+          step={1}
+          value={value}
+          onChange={(event) => {
+            const seconds = Number.parseInt(event.target.value, 10);
+            if (Number.isInteger(seconds)) onChange(Math.min(Math.max(seconds, 0), MAX_PASS_MARGIN_SECONDS));
+          }}
+        />
+      )}
+    </Field>
+  );
 }
 
 const REASON_KEYS = {
@@ -303,12 +339,54 @@ export function PipelineInstanceForm({
             label={t('configuration.instances.autostart')}
             help={t('configuration.instances.autostartHelp')}
             checked={row.autostart}
+            disabled={row.passGate !== null}
             onChange={(event) => {
               set({ ...row, autostart: event.target.checked });
             }}
           />
           {server('autostart') !== undefined && <span className="field-error">{server('autostart')}</span>}
         </div>
+        <div className="field field-full">
+          <Switch
+            label={t('configuration.instances.passGate')}
+            help={t('configuration.instances.passGateHelp')}
+            checked={row.passGate !== null}
+            onChange={(event) => {
+              set(
+                event.target.checked
+                  ? {
+                      ...row,
+                      autostart: false,
+                      passGate: { startMarginSeconds: DEFAULT_PASS_MARGIN_SECONDS, stopMarginSeconds: DEFAULT_PASS_MARGIN_SECONDS },
+                    }
+                  : { ...row, passGate: null },
+              );
+            }}
+          />
+          {server('passGate') !== undefined && <span className="field-error">{server('passGate')}</span>}
+        </div>
+        {row.passGate !== null && (
+          <>
+            <MarginField
+              label={t('configuration.instances.passGateStart')}
+              help={t('configuration.instances.passGateMarginHelp', { maximum: formatNumber(MAX_PASS_MARGIN_SECONDS) })}
+              error={server('passGate.startMarginSeconds')}
+              value={row.passGate.startMarginSeconds}
+              onChange={(seconds) => {
+                if (row.passGate !== null) set({ ...row, passGate: { ...row.passGate, startMarginSeconds: seconds } });
+              }}
+            />
+            <MarginField
+              label={t('configuration.instances.passGateStop')}
+              help={t('configuration.instances.passGateMarginHelp', { maximum: formatNumber(MAX_PASS_MARGIN_SECONDS) })}
+              error={server('passGate.stopMarginSeconds')}
+              value={row.passGate.stopMarginSeconds}
+              onChange={(seconds) => {
+                if (row.passGate !== null) set({ ...row, passGate: { ...row.passGate, stopMarginSeconds: seconds } });
+              }}
+            />
+          </>
+        )}
       </FormGrid>
 
       {pipeline !== null && (

@@ -123,7 +123,24 @@ pub struct NewReception {
     pub frequency_hz: Option<u64>,
     /// The sample rate in use, in samples per second.
     pub sample_rate_hz: Option<u64>,
+    /// The predicted pass the pass gate started the reception for (task 303); `None` for a
+    /// reception started otherwise.
+    pub pass: Option<PassMetadata>,
 }
+
+/// The predicted pass of a gated reception (task 303): estimates from the orbital elements.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PassMetadata {
+    /// The predicted rise (acquisition of signal).
+    pub aos: SystemTime,
+    /// The predicted set (loss of signal).
+    pub los: SystemTime,
+    /// The predicted maximum elevation, degrees.
+    pub max_elevation_deg: f64,
+}
+
+// `PassMetadata` holds a finite elevation (a NaN is never stored): the equality is total.
+impl Eq for PassMetadata {}
 
 /// The summary of one signal indicator over a reception.
 #[derive(Clone, Debug, PartialEq)]
@@ -197,7 +214,7 @@ const COLUMNS: &str = "r.id, r.instance, r.started_at, r.ended_at, r.end_reason,
     r.decoding_errors, r.files_reconstructed, r.images_received, r.sample_loss, r.buffer_overruns, \
     r.quality_indicator, r.quality_samples, r.quality_min, r.quality_avg, r.quality_max, \
     (SELECT count(*) FROM stored_files f WHERE f.reception = r.id AND f.area = 'products' \
-     AND f.parent_id IS NULL)";
+     AND f.parent_id IS NULL), r.pass_aos_at, r.pass_los_at, r.pass_max_elevation_deg";
 
 fn optional_text(value: Option<&String>) -> DbValue {
     value.map_or(DbValue::Null, |text| DbValue::text(text.clone()))
@@ -251,6 +268,14 @@ impl Reception {
                 source_serial: text(17),
                 frequency_hz: count(18),
                 sample_rate_hz: count(19),
+                pass: match (time(33), time(34), real(35)) {
+                    (Some(aos), Some(los), Some(max_elevation_deg)) => Some(PassMetadata {
+                        aos,
+                        los,
+                        max_elevation_deg,
+                    }),
+                    _ => None,
+                },
             },
             ended: time(3),
             end_reason: text(4).and_then(|name| EndReason::from_name(&name)),
@@ -308,8 +333,9 @@ pub fn open_blocking(database: &Database, new: &NewReception) -> Result<(), DbEr
             session,
             "INSERT INTO receptions (id, instance, started_at, satellite, satellite_version, \
              plugin, plugin_version, pipeline, pipeline_version, source_kind, source_id, \
-             source_model, source_serial, frequency_hz, sample_rate_hz) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+             source_model, source_serial, frequency_hz, sample_rate_hz, pass_aos_at, \
+             pass_los_at, pass_max_elevation_deg) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             &[
                 DbValue::text(new.id.clone()),
                 DbValue::text(new.instance.clone()),
@@ -326,6 +352,9 @@ pub fn open_blocking(database: &Database, new: &NewReception) -> Result<(), DbEr
                 optional_text(new.source_serial.as_ref()),
                 optional_count(new.frequency_hz),
                 optional_count(new.sample_rate_hz),
+                new.pass.map_or(DbValue::Null, |p| DbValue::from_time(p.aos)),
+                new.pass.map_or(DbValue::Null, |p| DbValue::from_time(p.los)),
+                new.pass.map_or(DbValue::Null, |p| finite(p.max_elevation_deg)),
             ],
         )
         .map(|_| ())

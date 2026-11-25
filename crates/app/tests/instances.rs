@@ -155,6 +155,7 @@ fn instance(plugin: &str, source: &str, autostart: bool) -> PipelineInstance {
             ]),
         )]),
         autostart,
+        pass_gate: None,
     }
 }
 

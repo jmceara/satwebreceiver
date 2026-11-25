@@ -198,6 +198,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0017_product_title.sql"),
         )],
     },
+    Migration {
+        number: 18,
+        name: "reception_pass",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0018_reception_pass.sql"),
+        )],
+    },
 ];
 
 /// The migrations of the credential store (`auth.sqlite`, task 116, ADR-015), a separate set
@@ -395,7 +403,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 17);
+        assert_eq!(latest(), 18);
     }
 
     /// A registered second backend without its script fails the check.

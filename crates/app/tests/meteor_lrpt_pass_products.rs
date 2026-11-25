@@ -513,6 +513,7 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
             ("link".to_owned(), mode),
         ]),
         autostart: false,
+        pass_gate: None,
     };
     let mut settings = Settings::default();
     settings
