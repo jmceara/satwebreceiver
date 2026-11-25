@@ -102,7 +102,7 @@ pipeline and satellite endpoints.
 | `POST /api/v1/auth/setup` | Creates the first administrator while none exists; from loopback or with the one-time setup code |
 | `POST /api/v1/auth/sign-in` | Creates the session |
 | `POST /api/v1/auth/sign-out` | Ends the session of the request's own cookie |
-| `GET /api/v1/public/gallery`, `/latest`, `/products`, `/products/{id}` and its `/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}`, `/download` | The public gallery ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), task 274): read-only, `404 public.not_found` while `images.publicGallery.enabled` is off, and only the products the administrator selected; everything else answers the same `404` |
+| `GET /api/v1/public/gallery`, `/latest`, `/products`, `/products/{id}` and its `/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}`, `/overlay`, `/pixel`, `/download` | The public gallery ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), task 274): read-only, `404 public.not_found` while `images.publicGallery.enabled` is off, and only the products the administrator selected; everything else answers the same `404` |
 
 ## Channels
 
@@ -323,5 +323,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/public/gallery/products/{id}/image` | `public` |
 | `GET` | `/api/v1/public/gallery/products/{id}/tiles` | `public` |
 | `GET` | `/api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}` | `public` |
+| `GET` | `/api/v1/public/gallery/products/{id}/overlay` | `public` |
+| `GET` | `/api/v1/public/gallery/products/{id}/pixel` | `public` |
 | `GET` | `/api/v1/public/gallery/products/{id}/download` | `public` |
 | `GET` | `/api/v1/ws` | `authenticated` |

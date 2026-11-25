@@ -184,3 +184,8 @@
 @media (prefers-reduced-motion: reduce) {
   .pg-page *, .pg-viewer, .pg-viewer * { animation: none !important; transition: none !important; }
 }
+.pg-map-switches { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
+.pg-map-switches .pg-viewer-button { height: 32px; font-size: 12.5px; }
+.pg-viewer-readout { position: absolute; left: var(--space-3); bottom: var(--space-3); z-index: 2; max-width: min(320px, 60%); pointer-events: none; opacity: .94; }
+.pg-viewer-readout .pixel-note { margin: 0; }
+@media (max-width: 720px) { .pg-viewer-readout { display: none; } }

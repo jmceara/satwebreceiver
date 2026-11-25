@@ -47,6 +47,10 @@ pub const PUBLIC_GALLERY_IMAGE_PATH: &str = "/api/v1/public/gallery/products/{id
 pub const PUBLIC_GALLERY_TILES_PATH: &str = "/api/v1/public/gallery/products/{id}/tiles";
 /// One zoom tile.
 pub const PUBLIC_GALLERY_TILE_PATH: &str = "/api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}";
+/// The map layers of its image.
+pub const PUBLIC_GALLERY_OVERLAY_PATH: &str = "/api/v1/public/gallery/products/{id}/overlay";
+/// The value and position under one pixel of its image.
+pub const PUBLIC_GALLERY_PIXEL_PATH: &str = "/api/v1/public/gallery/products/{id}/pixel";
 /// Its image as a file to save.
 pub const PUBLIC_GALLERY_DOWNLOAD_PATH: &str = "/api/v1/public/gallery/products/{id}/download";
 
@@ -619,6 +623,51 @@ pub(crate) async fn tile(
     products::tile(State(context), Path((id, z, x, y)), headers)
         .await
         .map(shareable)
+}
+
+/// The private answer of a map or pixel route without what points at other products: a derived
+/// image names the sources it inherits from (`navigationFrom`, `source`), and a source can be a
+/// product the gallery does not publish, so the public answer leaves them out.
+async fn without_sources(response: Response) -> Result<Response, ApiFailure> {
+    let (mut parts, body) = response.into_parts();
+    let bytes = axum::body::to_bytes(body, 64 * 1024 * 1024)
+        .await
+        .map_err(|_| ApiFailure::api(crate::error::ApiError::Internal))?;
+    let mut value: serde_json::Value = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiFailure::api(crate::error::ApiError::Internal))?;
+    if let Some(object) = value.as_object_mut() {
+        object.remove("navigationFrom");
+        object.remove("source");
+    }
+    let bytes = serde_json::to_vec(&value)
+        .map_err(|_| ApiFailure::api(crate::error::ApiError::Internal))?;
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Ok(Response::from_parts(parts, axum::body::Body::from(bytes)))
+}
+
+/// `GET /api/v1/public/gallery/products/{id}/overlay[?layers=…&gridStep=…]`: the map layers of
+/// the private route, for a published image. The body carries the lines of the image only: no
+/// station marker, no reception data, no source product.
+pub(crate) async fn overlay(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    find_published(&context, &id).await?;
+    let response = crate::overlay::overlay(State(context), Path(id), RawQuery(raw)).await?;
+    without_sources(response).await
+}
+
+/// `GET /api/v1/public/gallery/products/{id}/pixel?x=…&y=…`: the value and the position under a
+/// pixel of a published image, without the source pixel of a derived image.
+pub(crate) async fn pixel(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+) -> Result<Response, ApiFailure> {
+    find_published(&context, &id).await?;
+    let response = products::pixel(State(context), Path(id), RawQuery(raw)).await?;
+    without_sources(response).await
 }
 
 /// A file name of letters, digits, `-`, `_` and `.` only.

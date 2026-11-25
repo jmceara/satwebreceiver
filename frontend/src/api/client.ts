@@ -2,6 +2,7 @@
 
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
 import { logsQueryString } from './logs';
+import { isMapOverlay, type MapLayerId, type MapOverlay } from './overlay';
 import {
   PUBLIC_GALLERY_PATH,
   type PublicGallery,
@@ -12,6 +13,8 @@ import {
   isPublicLatest,
   isPublicProductList,
   publicProductQuery,
+  publicOverlayUrl,
+  publicPixelUrl,
   publicTilesManifestUrl,
 } from './publicGallery';
 import {
@@ -403,6 +406,20 @@ export interface ApiClient {
     id: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<TilesManifest>;
+  /** `GET /api/v1/public/gallery/products/{id}/overlay`: the map layers of a published image. */
+  getPublicOverlay: (
+    id: string,
+    layers: readonly MapLayerId[],
+    gridStep: number,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<MapOverlay>;
+  /** `GET /api/v1/public/gallery/products/{id}/pixel`: the value and position under a pixel of a published image. */
+  getPublicPixel: (
+    id: string,
+    x: number,
+    y: number,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<ProductPixel>;
   getProductFacets: (
     filters: ProductFilters & { readonly media?: 'image' | 'other' },
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
@@ -888,6 +905,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       return request(`${PUBLIC_GALLERY_PATH}/products${text === '' ? '' : `?${text}`}`, isPublicProductList, requestOptions);
     },
     getPublicTilesManifest: (id, requestOptions) => request(publicTilesManifestUrl(id), isTilesManifest, requestOptions),
+    getPublicOverlay: (id, layers, gridStep, requestOptions) =>
+      request(publicOverlayUrl(id, layers, gridStep), isMapOverlay, requestOptions),
+    getPublicPixel: (id, x, y, requestOptions) => request(publicPixelUrl(id, x, y), isProductPixel, requestOptions),
     getProductFacets: (filters, requestOptions) => {
       const query = productQueryParams(filters).toString();
       return request(`/api/v1/products/facets${query === '' ? '' : `?${query}`}`, isProductFacets, requestOptions);

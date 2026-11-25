@@ -179,7 +179,7 @@ being received and is inside the age window; any other identifier, valid or not,
 takes `product` (a published selector, at most 32), `region` (plain text, at most 32), `from`/`to` (UTC with `Z`;
 `from` can only narrow the age window), `limit` (1–100) and `cursor`; an empty selection answers an empty list
 without a query, never "everything". Bodies carry no reception, plugin, checksum, path or metadata. The renditions
-are the private handlers after the check, with `Cache-Control: public, max-age=300`; the download is the browser
+are the private handlers after the check, with `Cache-Control: public, max-age=300`. `/overlay` and `/pixel` (task 300) are the private handlers after the same check, class `read`, `no-store`, with the same query validation; their JSON loses `navigationFrom` and `source`, which name the sources of a derived image (possibly unpublished products), and carries no station data. The download is the browser
 image as an attachment with a sanitized name, class `heavy`, and writes no history.
 
 ### WebSocket handshake
@@ -376,5 +376,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/public/gallery/products/{id}/image` | `public` | `id`, `maxSide` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/public/gallery/products/{id}/tiles` | `public` | `id` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}` | `public` | `id`, `z`, `x`, `y` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/overlay` | `public` | `id`, `layers`, `gridStep` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/pixel` | `public` | `id`, `x`, `y` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/public/gallery/products/{id}/download` | `public` | `id` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/ws` | `authenticated` | — | [WebSocket handshake](#websocket-handshake) |

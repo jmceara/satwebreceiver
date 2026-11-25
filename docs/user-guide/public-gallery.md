@@ -31,12 +31,13 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
 - The **viewer**: zoom with the wheel, a pinch or the `+`, `-` and `0` keys (the zoom tiles of the image
   load as you go deeper), the previous and next images, the details (time in UTC and in the visitor's own
   time, size) and the download.
+- For an image with a known position on Earth: the **Borders**, **States** and **Grid** buttons in the viewer
+  toolbar draw the map lines over it, and moving the pointer shows the latitude and longitude under it. An
+  image the station could not place on a map shows neither. The value of a pixel (temperature) is not shown
+  publicly.
 
 A visitor reaches nothing else: no menu, no settings, no reception data. While the gallery is off, every
 public address answers "not found".
-
-Map layers and the value under the pointer join the public viewer once they exist for the published
-images (tasks 292 and 300).
 
 ## On the internet
 

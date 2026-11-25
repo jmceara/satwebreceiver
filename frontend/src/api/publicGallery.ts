@@ -5,6 +5,7 @@
  * under `/api/v1/public/gallery`, answered without a session. While the gallery is off every route
  * answers `404 public.not_found`; a product that is not published answers the same.
  */
+import { canonicalLayers, type MapLayerId } from './overlay';
 
 /** Base of every public gallery route. */
 export const PUBLIC_GALLERY_PATH = '/api/v1/public/gallery';
@@ -203,4 +204,15 @@ export function parseSelector(text: string): { readonly kind: PublicSelectorKind
   const value = text.slice(at + 1);
   if (value === '' || (kind !== 'rule' && kind !== 'channel' && kind !== 'title')) return null;
   return { kind, value };
+}
+
+/** Address of the map layers of a published product (the private route's twin, without the station). */
+export function publicOverlayUrl(id: string, layers: readonly MapLayerId[], gridStep: number): string {
+  const list = canonicalLayers(layers).join(',');
+  return `${productPath(id)}/overlay?layers=${list}&gridStep=${String(Math.trunc(gridStep))}`;
+}
+
+/** Address of the value and position under one pixel of a published product. */
+export function publicPixelUrl(id: string, x: number, y: number): string {
+  return `${productPath(id)}/pixel?x=${String(Math.trunc(x))}&y=${String(Math.trunc(y))}`;
 }

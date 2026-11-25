@@ -813,6 +813,7 @@ any other identifier, valid or not, answers the same `404`. The listing goes thr
 | `GET /api/v1/public/gallery/products` | `{items, total, nextCursor}`; `product` (repeated), `region` (repeated), `from` (narrows the window only), `to`, `limit` 1–100 (48), `cursor` |
 | `GET /api/v1/public/gallery/products/{id}` | One product |
 | `…/{id}/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}` | The private handlers after the check; `Cache-Control: public, max-age=300` |
+| `…/{id}/overlay`, `/pixel` | The private handlers (`overlay.rs`, `products.rs`) after the check, same query and answer, class `read`, `no-store`, minus `navigationFrom` and `source` (a derived image names the sources it inherits from, which may not be published); never a station marker or reception data (task 300) |
 | `…/{id}/download` | The `/image` answer as an attachment named `<satellite>_<region>_<product>_<time>Z.<ext>`; class `heavy`; no history entry |
 
 A product body has `id`, `product` (the selector it matches), `satellite`, `channel`, `region`, `rule`, `title`, `status`,

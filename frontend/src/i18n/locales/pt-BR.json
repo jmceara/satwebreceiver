@@ -5533,6 +5533,12 @@
     "viewer": "Visualizador de imagem",
     "openImage": "Abrir {product}, {time}",
     "downloadImage": "Baixar a imagem",
+    "mapLayers": "Camadas do mapa",
+    "layer": {
+      "borders": "Fronteiras",
+      "states": "Estados",
+      "grid": "Grade"
+    },
     "downloadNote": "A imagem como a estação a armazena quando o navegador consegue exibi-la; caso contrário, uma versão para exibição.",
     "footReceived": "Imagens recebidas diretamente dos satélites pela antena desta estação e decodificadas no local.",
     "footLocationHidden": "A localização da estação não é publicada.",

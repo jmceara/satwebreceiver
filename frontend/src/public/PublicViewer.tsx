@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ChevronLeft, ChevronRight, Download, Info, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
   publicDownloadUrl,
@@ -16,11 +16,18 @@ import { ImageViewer } from '../components/ImageViewer';
 import { useViewTransform } from '../components/useViewTransform';
 import { ZoomControls } from '../components/ZoomControls';
 import { useI18n } from '../i18n/useI18n';
+import { MAP_LAYERS, type MapLayerId } from '../api/overlay';
+import { MapLinesCanvas } from '../modules/image-viewer/MapLinesCanvas';
+import { prepareLayers } from '../modules/image-viewer/mapDraw';
+import { shownLayers, toggleLayer, NO_LAYERS, type MapSelection } from '../modules/image-viewer/mapLayers';
+import { PixelReadout } from '../modules/image-viewer/PixelReadout';
+import { createPointerStore } from '../modules/image-viewer/pointerStore';
+import { useMapOverlay } from '../modules/image-viewer/useMapOverlay';
 import type { PublicGalleryClient } from './PublicGalleryApp';
 import { utcClock } from './naming';
 
 interface PublicViewerProps {
-  readonly api: Pick<PublicGalleryClient, 'getPublicTilesManifest'>;
+  readonly api: Pick<PublicGalleryClient, 'getPublicTilesManifest' | 'getPublicOverlay' | 'getPublicPixel'>;
   readonly fetcher?: typeof fetch | undefined;
   /** The images the viewer steps through, newest first. */
   readonly items: readonly PublicProduct[];
@@ -41,6 +48,8 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
   const view = useViewTransform();
   const { setImage, fit } = view;
   const [details, setDetails] = useState(false);
+  const [chosen, setChosen] = useState<{ readonly id: string | undefined; readonly selection: MapSelection }>({ id: undefined, selection: NO_LAYERS });
+  const [pointer] = useState(createPointerStore);
   const close = useRef<HTMLButtonElement | null>(null);
   const dialog = useRef<HTMLDivElement | null>(null);
   const product = items[index];
@@ -61,6 +70,36 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
       document.body.style.overflow = body;
     };
   }, []);
+
+  // The map layers and the readout exist only for an image with a navigation: the borders are asked of the server once per
+  // image to know (the answer is kept for when the switch is turned on), and an image without one shows neither.
+  // The layers chosen belong to the image they were chosen on: another image starts with none.
+  const selection = chosen.id === id ? chosen.selection : NO_LAYERS;
+  const { getPublicOverlay, getPublicPixel } = api;
+  const asked = useMemo<MapSelection>(
+    () => (selection.layers.length > 0 ? selection : { layers: ['borders'], gridStep: selection.gridStep }),
+    [selection],
+  );
+  const map = useMapOverlay(getPublicOverlay, id ?? '', asked, id !== undefined);
+  const answer = map.state.status === 'ready' ? map.state.overlay : map.state.status === 'loading' ? map.state.previous : null;
+  const georeferenced = answer?.georeferenced === true;
+  const imageWidth = view.image?.width ?? null;
+  const imageHeight = view.image?.height ?? null;
+  const prepared = useMemo(
+    () =>
+      answer === null || !answer.georeferenced || imageWidth === null || imageHeight === null
+        ? []
+        : prepareLayers(answer.layers, answer, { width: imageWidth, height: imageHeight }),
+    [answer, imageWidth, imageHeight],
+  );
+  const drawn = useMemo(() => {
+    const shown = shownLayers(answer, selection).map((layer) => layer.id);
+    return prepared.filter((layer) => shown.includes(layer.id));
+  }, [answer, prepared, selection]);
+  const pixelApi = useMemo(() => ({ getProductPixel: getPublicPixel }), [getPublicPixel]);
+  const toggle = (layer: MapLayerId, on: boolean) => {
+    setChosen({ id, selection: toggleLayer(selection, layer, on) });
+  };
 
   const previous = index + 1 < items.length ? () => { onIndex(index + 1); } : null;
   const next = index > 0 ? () => { onIndex(index - 1); } : null;
@@ -153,7 +192,35 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
             }}
             navigation={{ previous, next }}
             fetcher={fetcher}
-            toolbar={<ZoomControls view={view} />}
+            toolbar={
+              <>
+                <ZoomControls view={view} />
+                {georeferenced && (
+                  <div className="pg-map-switches" role="group" aria-label={t('publicGallery.mapLayers')}>
+                    {MAP_LAYERS.map((layer) => (
+                      <button
+                        key={layer}
+                        type="button"
+                        className="pg-viewer-button"
+                        aria-pressed={selection.layers.includes(layer)}
+                        title={t(`viewer.map.layer.${layer}`)}
+                        onClick={() => {
+                          toggle(layer, !selection.layers.includes(layer));
+                        }}
+                      >
+                        {t(`publicGallery.layer.${layer}`)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            }
+            stageOverlay={
+              drawn.length > 0 && view.image !== null ? (
+                <MapLinesCanvas layers={drawn} view={view.view} area={view.area} image={view.image} />
+              ) : undefined
+            }
+            onPointer={georeferenced ? pointer.set : undefined}
           />
           <IconButton
             className="pg-viewer-nav pg-prev"
@@ -172,6 +239,11 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
             <Icon icon={ChevronRight} />
           </IconButton>
         </div>
+        {georeferenced && (
+          <aside className="pg-viewer-readout" aria-label={t('viewer.pixel.title')}>
+            <PixelReadout id={product.id} api={pixelApi} calibration={null} colour={false} pointer={pointer} />
+          </aside>
+        )}
         {details && (
           <aside className="pg-viewer-panel" aria-label={t('publicGallery.details')}>
             <dl>

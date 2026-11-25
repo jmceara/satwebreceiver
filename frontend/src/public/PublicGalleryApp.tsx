@@ -24,7 +24,7 @@ import { PublicViewer } from './PublicViewer';
 
 export type PublicGalleryClient = Pick<
   ApiClient,
-  'getPublicGallery' | 'getPublicLatest' | 'getPublicProducts' | 'getPublicTilesManifest'
+  'getPublicGallery' | 'getPublicLatest' | 'getPublicProducts' | 'getPublicTilesManifest' | 'getPublicOverlay' | 'getPublicPixel'
 >;
 
 /** Images asked for at once; "Load more" asks for the next ones. */

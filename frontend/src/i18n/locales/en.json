@@ -5533,6 +5533,12 @@
     "viewer": "Image viewer",
     "openImage": "Open {product}, {time}",
     "downloadImage": "Download the image",
+    "mapLayers": "Map layers",
+    "layer": {
+      "borders": "Borders",
+      "states": "States",
+      "grid": "Grid"
+    },
     "downloadNote": "The image as the station stores it when a browser can show it, otherwise a display version.",
     "footReceived": "Images received directly from the satellites by this station's antenna and decoded on site.",
     "footLocationHidden": "The station's location is not published.",

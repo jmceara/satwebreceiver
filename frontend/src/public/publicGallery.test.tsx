@@ -56,6 +56,8 @@ function client(overrides: Partial<PublicGalleryClient> = {}): PublicGalleryClie
     getPublicLatest: vi.fn(() => Promise.resolve({ items: [FC, IR] })),
     getPublicProducts: vi.fn(() => Promise.resolve({ items: [FC, IR], total: 2, nextCursor: null })),
     getPublicTilesManifest: vi.fn(() => Promise.reject(new Error('not used'))),
+    getPublicOverlay: vi.fn(() => Promise.reject(new Error('not used'))),
+    getPublicPixel: vi.fn(() => Promise.reject(new Error('not used'))),
     ...overrides,
   };
 }
@@ -124,6 +126,44 @@ describe('the public gallery page', () => {
       fireEvent.keyDown(document, { key: 'Escape' });
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('offers the map layers and the readout only for an image that has a navigation', async () => {
+    const georeferenced = {
+      id: FC.id,
+      georeferenced: true as const,
+      widthPx: 5424,
+      heightPx: 5424,
+      gridStepDegrees: 10,
+      credit: 'Natural Earth',
+      layers: [{ id: 'borders' as const, lines: [[0, 0, 100, 100]] }],
+    };
+    const withMap = client({ getPublicOverlay: vi.fn(() => Promise.resolve(georeferenced)) });
+    const first = renderPage(withMap);
+    await screen.findByRole('heading', { level: 1, name: 'False colour (FC)' });
+    fireEvent.click(screen.getAllByRole('button', { name: /^Open False colour \(FC\), / })[0] ?? first.container);
+    const dialog = await screen.findByRole('dialog', { name: 'False colour (FC)' });
+    const borders = await within(dialog).findByRole('button', { name: 'Borders', pressed: false });
+    expect(vi.mocked(withMap.getPublicOverlay)).toHaveBeenCalledWith(FC.id, ['borders'], 10, expect.anything());
+    fireEvent.click(borders);
+    expect(within(dialog).getByRole('button', { name: 'Borders', pressed: true })).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Value under the cursor' })).toBeInTheDocument();
+    first.unmount();
+
+    const without = client({
+      getPublicOverlay: vi.fn(() =>
+        Promise.resolve({ id: FC.id, georeferenced: false as const, reason: 'the image has no navigation', credit: 'Natural Earth', layers: [] as const }),
+      ),
+    });
+    renderPage(without);
+    await screen.findByRole('heading', { level: 1, name: 'False colour (FC)' });
+    fireEvent.click(screen.getAllByRole('button', { name: /^Open False colour \(FC\), / })[0] ?? document.body);
+    const plain = await screen.findByRole('dialog', { name: 'False colour (FC)' });
+    await waitFor(() => {
+      expect(vi.mocked(without.getPublicOverlay)).toHaveBeenCalled();
+    });
+    expect(within(plain).queryByRole('button', { name: 'Borders' })).not.toBeInTheDocument();
+    expect(within(plain).queryByRole('heading', { name: 'Value under the cursor' })).not.toBeInTheDocument();
   });
 
   it('says the gallery is not available when the station does not share it', async () => {

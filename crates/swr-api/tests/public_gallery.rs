@@ -296,6 +296,8 @@ fn every_route(id: &str) -> Vec<String> {
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/image"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/tiles"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/tiles/0/0/0"),
+        format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/overlay?layers=borders,grid"),
+        format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/pixel?x=0&y=0"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/download"),
     ]
 }
@@ -329,6 +331,7 @@ fn a_disabled_gallery_answers_not_found_on_every_public_route() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines, reason = "one tour of every route of the gallery")]
 fn a_visitor_sees_and_zooms_only_the_published_false_colour_images() {
     let station = station();
     run(async {
@@ -420,6 +423,41 @@ fn a_visitor_sees_and_zooms_only_the_published_false_colour_images() {
             disposition.starts_with("attachment; filename=\"goes-19_Full-Disk_false-colour-fc_"),
             "{disposition}"
         );
+
+        // The map layers and the value under the pointer: the private answers of a published image,
+        // with nothing about the station and no source product.
+        let (status, overlay, headers) = get(
+            &app,
+            &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/overlay?layers=borders,grid"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{overlay}");
+        assert_eq!(overlay["id"], fc.as_str());
+        assert_eq!(overlay["georeferenced"], false, "a plain PNG has no navigation");
+        for private in ["station", "navigationFrom", "source", "reception"] {
+            assert!(overlay.get(private).is_none(), "{private} is not public");
+        }
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        let (status, pixel, _) = get(
+            &app,
+            &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/pixel?x=0&y=0"),
+        )
+        .await;
+        // The private answer: a value, or its own refusal for a file whose pixels cannot be read;
+        // never the gallery's `404`.
+        assert!(
+            status == StatusCode::OK
+                || (status == StatusCode::UNPROCESSABLE_ENTITY
+                    && pixel["error"]["code"] == "image.pixel_unavailable"),
+            "{status} {pixel}"
+        );
+        assert!(pixel.get("source").is_none());
+        let (status, _, _) = get(
+            &app,
+            &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/pixel?x=0"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
 
         // Every other product, and an identifier that does not exist, answer the same 404.
         for name in ["c13", "old", "growing"] {
