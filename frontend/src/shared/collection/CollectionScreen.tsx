@@ -9,37 +9,20 @@ import { EmptyState } from '../../components/EmptyState';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { useLayoutStyle, type LayoutStyle } from '../layoutStyle';
+import { LevelsShell } from './LevelsShell';
 import { ListDetailShell, type ShellProps } from './ListDetailShell';
-import type { CollectionItem, ItemSection, ScreenDescription } from './types';
+import { collectionPath, resolveRoute } from './route';
+import type { ScreenDescription } from './types';
+
+export { collectionPath, resolveRoute };
 
 /** The shell of each style delivered so far; a style absent here is drawn as *list-detail* until its task. */
-const SHELLS: Partial<Record<LayoutStyle, ComponentType<ShellProps>>> = { 'list-detail': ListDetailShell };
-
-/** The address of an item and section of a collection screen (`/<module>/<item>/<section>`). */
-export function collectionPath(module: string, item?: string, section?: string): string {
-  return ['', module, item, section]
-    .filter((part, index) => index === 0 || (part !== undefined && part !== ''))
-    .map((part, index) => (index === 0 ? part : encodeURIComponent(part ?? '')))
-    .join('/');
-}
-
-/** The item and section the route names, the first ones when it names none; `null` for an unknown one. */
-export function resolveRoute(
-  description: ScreenDescription,
-  itemId: string | undefined,
-  sectionId: string | undefined,
-): { readonly item: CollectionItem | null; readonly section: ItemSection | null } {
-  const item = itemId === undefined ? (description.items[0] ?? null) : (description.items.find((candidate) => candidate.id === itemId) ?? null);
-  if (item === null) return { item: null, section: null };
-  const section =
-    sectionId === undefined ? (item.sections[0] ?? null) : (item.sections.find((candidate) => candidate.id === sectionId) ?? null);
-  return { item, section };
-}
+const SHELLS: Partial<Record<LayoutStyle, ComponentType<ShellProps>>> = { 'list-detail': ListDetailShell, levels: LevelsShell };
 
 /**
  * The host of a collection screen (ADR-038): reads the description, the route and the resolved
- * layout style, and renders the shell of that style. Only *list-detail* exists yet; any other style
- * falls back to it until its task. The style never changes the address. Leaving an item or a section
+ * layout style, and renders the shell of that style. *List-detail* and *levels* exist so far; any
+ * other style falls back to *list-detail* until its task. The style never changes the address. Leaving an item or a section
  * with unsaved settings asks first, for the links, the tabs and the browser's back button alike.
  */
 export function CollectionScreen({ description }: { readonly description: ScreenDescription }) {
@@ -90,6 +73,8 @@ export function CollectionScreen({ description }: { readonly description: Screen
         description={description}
         item={item}
         section={section}
+        itemNamed={params.item !== undefined}
+        sectionNamed={params.section !== undefined}
         notFound={notFound}
         onOpenItem={(id) => {
           void navigate(collectionPath(description.module, id));

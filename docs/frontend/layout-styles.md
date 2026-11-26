@@ -12,7 +12,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Preference and resolver | 323 | Implemented |
 | Screen description and detail body | 324 | Implemented |
 | Item routes, *list + detail*, Plugin Manager | 325 | Implemented |
-| *Levels* and the automatic phone layout | 326 | Pending |
+| *Levels* and the automatic phone layout | 326 | Implemented |
 | Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Pending |
 | Satellite Manager | 329 | Pending |
 | Pipeline Manager and Configuration → Pipelines | 330 | Pending |
@@ -99,6 +99,20 @@ stay above it.
   description, alert, actions as round buttons, *Information* (the overview facts), *More* (one row per
   other section with a summary: *4 settings · 26 in Advanced*, *14 stages*, *3 events*). Level 2: a
   section; for Settings, one row per group. Level 3: one group of settings and the save bar.
+
+  Implementation (task 326, `LevelsShell.tsx`): the route gives the level: no item is level 0; an item,
+  or its first section (the *Overview*, drawn as *Information*), is level 1; any other section is level 2.
+  The group of a Settings section (level 3) is component state of the section, so the edits made in one
+  group survive a visit to the group list and to another group; the address stays that of the section, and
+  the browser's back button leaves the section, not the group (a held change asks first). The back link of
+  levels 1 and 2 is a link to the level above, so it behaves like the back button there; at level 3 it is a
+  button to the group list. At level 2 the save bar appears while edits wait, so they are never stranded.
+  The summaries of *More* count the fields the interface mode shows plus the ones only Advanced shows
+  (*3 settings · 3 in Advanced*; *6 settings* in Advanced), the stages, the events, the values of facts, and
+  list the group names of chips. Opening a level moves the focus to its heading; back at level 0 the row the
+  item was opened from takes it again. Rows and back links are at least 44 px high in every window; the
+  column is at most 780 px and centred. With the preference `auto` the host draws *levels* up to 880 px and
+  *list-detail* from 881 px, again on every resize, with the address unchanged.
 
 ## Routes
 

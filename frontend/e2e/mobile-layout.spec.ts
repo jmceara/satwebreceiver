@@ -99,6 +99,44 @@ for (const theme of THEMES) {
   });
 }
 
+test.describe('collection screens on a 360 px touch screen (task 326)', () => {
+  test('Plugin Manager opens in levels without any setting and every level passes the audit', async ({ page }) => {
+    await page.goto('/plugin-manager');
+    const surface = page.locator('[data-style="levels"]');
+    await expect(surface).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+
+    const audit = async (label: string) => {
+      const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+      expect(overflow.scroll, `${label}: horizontal page scroll`).toBeLessThanOrEqual(overflow.inner);
+      expect(await auditTargets(page), `${label}: controls smaller than 44 x 44 px`).toEqual([]);
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`), label).toEqual([]);
+    };
+
+    // Level 0: the list of plugins.
+    await expect(surface.locator('[data-level="0"]')).toBeVisible();
+    await audit('level 0');
+
+    // Level 1: the first plugin, with Information and More.
+    await surface.locator('.levels-row').first().click();
+    await expect(surface.locator('[data-level="1"]')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Information' })).toBeVisible();
+    await audit('level 1');
+
+    // Level 2: the first row of More; level 3 when it is a Settings section with a group.
+    await page.locator('[aria-labelledby="levels-more"] .levels-row').first().click();
+    await expect(surface.locator('[data-level="2"]')).toBeVisible();
+    await audit('level 2');
+    await page.getByRole('link', { name: /^Back to / }).click();
+    await expect(surface.locator('[data-level="1"]')).toBeVisible();
+
+    // The back link of level 1 returns to the list.
+    await page.getByRole('link', { name: /^Back to / }).click();
+    await expect(surface.locator('[data-level="0"]')).toBeVisible();
+  });
+});
+
 test.describe('configuration menu on a 360 px touch screen', () => {
   test('every section button is fully on screen and no two buttons overlap', async ({ page }) => {
     // Advanced mode lists every section of Configuration, the longest menu.

@@ -131,7 +131,19 @@
     "leaveTitle": "Sair sem salvar?",
     "leaveText": "As alterações não salvas deste item serão perdidas.",
     "leaveConfirm": "Sair",
-    "leaveCancel": "Ficar"
+    "leaveCancel": "Ficar",
+    "backTo": "Voltar para {name}",
+    "information": "Informações",
+    "more": "Mais",
+    "settingsCount_one": "{count} configuração",
+    "settingsCount_other": "{count} configurações",
+    "inAdvanced": "{count} no modo avançado",
+    "stagesCount_one": "{count} etapa",
+    "stagesCount_other": "{count} etapas",
+    "eventsCount_one": "{count} evento",
+    "eventsCount_other": "{count} eventos",
+    "factsCount_one": "{count} valor",
+    "factsCount_other": "{count} valores"
   },
   "layoutStyle": {
     "title": "Disposição das telas de lista",

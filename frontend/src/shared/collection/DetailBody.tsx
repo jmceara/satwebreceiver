@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon';
 import { useI18n } from '../../i18n/useI18n';
 import { SettingsBody } from './SettingsBody';
 import { StateMark } from './StateMark';
-import type { ChipsBlock, EventsBlock, FactsBlock, GroupNavigation, ItemSection, SectionBlock, StagesBlock } from './types';
+import type { BlockKind, ChipsBlock, EventsBlock, FactsBlock, GroupNavigation, ItemSection, SectionBlock, StagesBlock } from './types';
 
 function Heading({ text }: { readonly text: string | undefined }) {
   return text === undefined ? null : <h3 className="detail-heading">{text}</h3>;
@@ -160,6 +160,8 @@ interface DetailBodyProps {
   readonly section: ItemSection;
   /** How a Settings section is navigated in this style; groups that open and close by default. */
   readonly navigation?: GroupNavigation | undefined;
+  /** Draws only the blocks of this kind (*levels* level 3 draws the Settings block alone); the others keep their place. */
+  readonly only?: BlockKind | undefined;
   /** Unsaved edits of the Settings section; the shells ask before leaving with edits. */
   readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }
@@ -168,14 +170,16 @@ interface DetailBodyProps {
  * One section of an item, of any kind, in every style (ADR-038 decisions 5–7): blocks separated by
  * hairlines, never a card inside the body.
  */
-export function DetailBody({ section, navigation = { type: 'disclosure' }, onDirtyChange }: DetailBodyProps) {
+export function DetailBody({ section, navigation = { type: 'disclosure' }, only, onDirtyChange }: DetailBodyProps) {
   return (
     <div className="detail-body" data-section={section.id}>
-      {section.blocks.map((block, index) => (
-        <Fragment key={`${block.kind}-${String(index)}`}>
-          <Block block={block} navigation={navigation} onDirtyChange={onDirtyChange} />
-        </Fragment>
-      ))}
+      {section.blocks.map((block, index) =>
+        only !== undefined && block.kind !== only ? null : (
+          <Fragment key={`${block.kind}-${String(index)}`}>
+            <Block block={block} navigation={navigation} onDirtyChange={onDirtyChange} />
+          </Fragment>
+        ),
+      )}
     </div>
   );
 }

@@ -8,7 +8,7 @@ import type { Language } from '../i18n/language';
 import { DetailBody, ItemAlert, StateMark, type GroupNavigation, type ScreenDescription } from '../shared/collection';
 import { CollectionScreen } from '../shared/collection/CollectionScreen';
 import type { InterfaceMode } from '../shared/interfaceMode';
-import { LAYOUT_STYLE_KEY, type LayoutStyle } from '../shared/layoutStyle';
+import { LAYOUT_STYLE_KEY, type LayoutStyleChoice } from '../shared/layoutStyle';
 import { TestProviders } from './providers';
 
 export interface DescriptionOptions {
@@ -63,7 +63,8 @@ export function renderDescription(description: ScreenDescription, options: Descr
 }
 
 export interface StyleOptions {
-  readonly style?: LayoutStyle | undefined;
+  /** The choice stored in the browser; `auto` follows the simulated window width. */
+  readonly style?: LayoutStyleChoice | undefined;
   /** The address to start at; the module's list by default. */
   readonly path?: string | undefined;
   readonly mode?: InterfaceMode | undefined;

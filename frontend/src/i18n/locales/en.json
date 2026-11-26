@@ -131,7 +131,19 @@
     "leaveTitle": "Leave without saving?",
     "leaveText": "The unsaved changes of this item will be lost.",
     "leaveConfirm": "Leave",
-    "leaveCancel": "Stay"
+    "leaveCancel": "Stay",
+    "backTo": "Back to {name}",
+    "information": "Information",
+    "more": "More",
+    "settingsCount_one": "{count} setting",
+    "settingsCount_other": "{count} settings",
+    "inAdvanced": "{count} in Advanced",
+    "stagesCount_one": "{count} stage",
+    "stagesCount_other": "{count} stages",
+    "eventsCount_one": "{count} event",
+    "eventsCount_other": "{count} events",
+    "factsCount_one": "{count} value",
+    "factsCount_other": "{count} values"
   },
   "layoutStyle": {
     "title": "Layout of list screens",

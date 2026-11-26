@@ -215,9 +215,16 @@ export interface SettingsBlock {
 
 /**
  * How a Settings section is navigated: groups that open and close (*list-detail*, *table-panel*),
- * a group list beside one group (*item-page*), or one group chosen by the shell (*levels*).
+ * a group list beside one group (*item-page*), or, in *levels*, one row per group (`rows`, level 2)
+ * and one group chosen by the shell (`single`, level 3).
  */
 export type GroupNavigation =
   | { readonly type: 'disclosure' }
   | { readonly type: 'list' }
-  | { readonly type: 'single'; readonly group: string };
+  | {
+      readonly type: 'single';
+      readonly group: string;
+      /** Level of the group title; 3 when it sits under a section heading (the default), 2 when it is the heading. */
+      readonly headingLevel?: 2 | 3 | undefined;
+    }
+  | { readonly type: 'rows'; readonly onOpen: (group: string) => void };

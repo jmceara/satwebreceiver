@@ -286,11 +286,34 @@ export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyP
   let body;
   if (navigation.type === 'single') {
     const group = groups.find((candidate) => candidate.id === navigation.group);
+    const Title = navigation.headingLevel === 2 ? 'h2' : 'h3';
     body = group === undefined ? null : (
       <section className="detail-group" aria-label={group.label}>
-        <h3 className="detail-group-title">{group.label}</h3>
+        <Title className="detail-group-title">{group.label}</Title>
         {rows(group)}
       </section>
+    );
+  } else if (navigation.type === 'rows') {
+    body = (
+      <ul className="levels-list" aria-label={t('collection.groups')}>
+        {groups.map((group) => (
+          <li key={group.id}>
+            <button
+              type="button"
+              className="levels-row"
+              onClick={() => {
+                navigation.onOpen(group.id);
+              }}
+            >
+              <span className="levels-row-text">
+                <span className="levels-row-name">{group.label}</span>
+                <span className="levels-row-summary">{t('collection.settingsCount', { count: group.fields.length })}</span>
+              </span>
+              <Icon icon={ChevronRight} />
+            </button>
+          </li>
+        ))}
+      </ul>
     );
   } else if (navigation.type === 'list') {
     const current = groups.find((group) => group.id === chosen) ?? groups[0];
@@ -361,23 +384,26 @@ export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyP
           {message}
         </Alert>
       )}
-      <div className="detail-save-bar" role="group" aria-label={t('collection.saveBar')}>
-        <span className="detail-save-state" aria-live="polite">
-          {dirty ? t('collection.unsaved', { count: changed.length }) : t('collection.noUnsaved')}
-        </span>
-        <Button variant="ghost" disabled={!dirty || saving} onClick={discard}>
-          {t('collection.discard')}
-        </Button>
-        <Button
-          variant="primary"
-          disabled={!dirty || saving || unreadable}
-          onClick={() => {
-            void save();
-          }}
-        >
-          {saving ? t('collection.saving') : t('collection.save')}
-        </Button>
-      </div>
+      {/* Level 2 of *levels* lists the groups; the bar shows there only while edits wait, so they are never stranded. */}
+      {(navigation.type !== 'rows' || dirty) && (
+        <div className="detail-save-bar" role="group" aria-label={t('collection.saveBar')}>
+          <span className="detail-save-state" aria-live="polite">
+            {dirty ? t('collection.unsaved', { count: changed.length }) : t('collection.noUnsaved')}
+          </span>
+          <Button variant="ghost" disabled={!dirty || saving} onClick={discard}>
+            {t('collection.discard')}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!dirty || saving || unreadable}
+            onClick={() => {
+              void save();
+            }}
+          >
+            {saving ? t('collection.saving') : t('collection.save')}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -92,7 +92,9 @@ gallery keeps two thumbnail columns and its filters open in a dialog. The rule i
 of the module registry, in both themes, by `e2e/mobile-layout.spec.ts` at 360 x 740 px with touch: no
 horizontal page scroll, targets of 44 px, no `axe-core` violation; a module added to the registry is
 audited with no change to the test. Where a new component needs a larger target on touch, add its class to
-`touch.css`.
+`touch.css`. The rows and back links of the *levels* layout of collection screens
+([layout-styles.md](layout-styles.md#the-four-styles), task 326) are 44 px or more in every window, and the
+audit also walks the levels of Plugin Manager (list, item, section) at 360 px.
 
 ## Accessibility (WCAG 2.1 AA)
 

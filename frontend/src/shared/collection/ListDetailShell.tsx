@@ -19,6 +19,10 @@ export interface ShellProps {
   readonly item: CollectionItem | null;
   /** The chosen section; `null` when the route names a section the item does not have. */
   readonly section: ItemSection | null;
+  /** The route names an item (*levels* shows the list when it does not). */
+  readonly itemNamed: boolean;
+  /** The route names a section (*levels* shows the item itself when it does not). */
+  readonly sectionNamed: boolean;
   /** Drawn in place of the detail when the item or the section does not exist. */
   readonly notFound: ReactNode;
   readonly onOpenItem: (id: string) => void;
