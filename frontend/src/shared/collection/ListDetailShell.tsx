@@ -27,6 +27,8 @@ export interface ShellProps {
   readonly notFound: ReactNode;
   readonly onOpenItem: (id: string) => void;
   readonly onOpenSection: (id: string) => void;
+  /** Goes back to the list (the address of the screen with no item); *table-panel* closes its panel with it. */
+  readonly onCloseItem: () => void;
   readonly onDirtyChange: (dirty: boolean) => void;
 }
 

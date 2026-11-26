@@ -379,7 +379,7 @@ export function PipelineManagerPage({ services = APPLICATION_SERVICES }: { reado
     const actions: ItemAction[] = [];
     if (effective !== null) {
       actions.push(
-        { id: 'start', label: t('pipelines.start'), primary: true, disabled: busy || active, onAct: () => void run(name, 'start') },
+        { id: 'start', label: t('pipelines.start'), primary: true, quick: true, disabled: busy || active, onAct: () => void run(name, 'start') },
         { id: 'stop', label: t('pipelines.stop'), disabled: busy, onAct: () => void run(name, 'stop') },
         { id: 'restart', label: t('pipelines.restart'), disabled: busy, onAct: () => void run(name, 'restart') },
       );

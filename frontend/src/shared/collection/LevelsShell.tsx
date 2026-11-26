@@ -328,7 +328,7 @@ export function LevelsShell({ description, item, section, itemNamed, sectionName
   }
 
   return (
-    <div className="collection-surface collection-levels" data-style="levels">
+    <div className="collection-surface collection-levels" data-style="levels" data-manages-focus>
       {level}
     </div>
   );

@@ -143,7 +143,16 @@
     "eventsCount_one": "{count} event",
     "eventsCount_other": "{count} events",
     "factsCount_one": "{count} value",
-    "factsCount_other": "{count} values"
+    "factsCount_other": "{count} values",
+    "viewAll": "All",
+    "viewAttention": "Needs attention",
+    "show": "Show",
+    "state": "State",
+    "name": "Name",
+    "quick": "Quick action",
+    "open": "Open",
+    "openItem": "Open {name}",
+    "quickFor": "{action} {name}"
   },
   "layoutStyle": {
     "title": "Layout of list screens",

@@ -143,7 +143,16 @@
     "eventsCount_one": "{count} evento",
     "eventsCount_other": "{count} eventos",
     "factsCount_one": "{count} valor",
-    "factsCount_other": "{count} valores"
+    "factsCount_other": "{count} valores",
+    "viewAll": "Todos",
+    "viewAttention": "Precisam de atenção",
+    "show": "Mostrar",
+    "state": "Estado",
+    "name": "Nome",
+    "quick": "Ação rápida",
+    "open": "Abrir",
+    "openItem": "Abrir {name}",
+    "quickFor": "{action} {name}"
   },
   "layoutStyle": {
     "title": "Disposição das telas de lista",

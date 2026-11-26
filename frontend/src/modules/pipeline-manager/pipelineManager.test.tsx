@@ -761,7 +761,7 @@ describe('the parameter form', () => {
 });
 
 describe('the layout styles', () => {
-  it.each(['list-detail', 'levels'] as const)('draws the instances and their sections in the %s style', async (style) => {
+  it.each(['list-detail', 'table-panel', 'levels'] as const)('draws the instances and their sections in the %s style', async (style) => {
     const h = parameterHarness('Running');
     await open(h, { style, path: '/pipeline-manager/main' });
     expect(screen.getAllByText('main').length).toBeGreaterThan(0);

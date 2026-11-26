@@ -20,6 +20,7 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Alert | `alert info\|success\|attention\|error` | Inline notice | Implemented (task 020): `Alert` |
 | Toast | `toast-stack`, `toast` | Action confirmation, transient error | Implemented (task 026): `ToastProvider`, `useToast` |
 | Modal and confirmation | `modal`, `modal-backdrop`, `confirm-*` | Create/edit; confirm destructive action | Implemented (task 020): `Modal`, `ConfirmDialog` |
+| Side panel | `side-panel`, `side-panel-backdrop`, `side-panel-close` | The item of a collection screen over its table (style *table-panel*, [layout-styles.md](layout-styles.md#the-four-styles)) | Implemented (task 331): `SidePanel` (`shared/collection/`) |
 | Tabs | `tabs`, `tab`, `section-nav` | Sections of a screen (e.g., Configuration) | Implemented (task 020): `Tabs`, `TabPanel`, `SectionNav` (task 258: below 720 px the menu wraps into rows, its items never shrink) |
 | Stat tile | `stats`, `stat` | Dashboard numbers | Implemented (task 023): `StatTile`, `StatGrid` |
 | Meter | `meter`, `meter-head`, `meter-track`, `meter-fill`, `meter-detail` | CPU, memory, temperature usage | Implemented (task 032): `Meter`, `meterLevel` |
@@ -45,6 +46,9 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
   the card; per-row actions on the right; explicit empty state.
 - **Modals:** fixed header and footer, scrollable body; they close only by explicit action (close,
   cancel, primary action) — clicking outside and Esc do not close them, so that edits are not lost.
+- **Side panel:** follows the focus rules of `Modal` (focus moves in and stays inside with Tab and Shift+Tab, the rest of the page is
+  inert, the dialog has an accessible name) but, because the item it shows is also an address, it closes with its X, Escape and a press on
+  the dimmed backdrop; the caller closes it by the route, so the unsaved-changes prompt runs first, and returns the focus to the row.
 - **Notifications:** toast for the result of an operator action; inline alert for a persistent
   condition of the screen; operational events of the station go to the Logs module, not to toasts.
 - **Real-time data:** a missing value appears as "—", never as zero; an estimated or demonstration

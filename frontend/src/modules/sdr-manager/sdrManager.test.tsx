@@ -28,6 +28,7 @@ import { createTranslator } from '../../i18n/translate';
 import { renderCollectionScreen } from '../../test/collection';
 import { rowsFromJson as remotesFromJson } from '../configuration/remoteSources';
 import { playbackMetadata } from '../configuration/playbackFiles';
+import type { LayoutStyle } from '../../shared/layoutStyle';
 import { applyPlaybackChanges, playbackSettingsGroups } from './playbackSettings';
 import { receiverSettingsGroups } from './receiverSettings';
 import { SdrManagerPage } from './SdrManagerPage';
@@ -192,7 +193,7 @@ function harness(options: HarnessOptions = {}): Harness {
 
 function renderPage(
   h: Harness,
-  options: { language?: 'en' | 'pt-BR'; path?: string; style?: 'list-detail' | 'levels'; mode?: 'simple' | 'advanced' } = {},
+  options: { language?: 'en' | 'pt-BR'; path?: string; style?: LayoutStyle; mode?: 'simple' | 'advanced' } = {},
 ) {
   // The SDR Manager is an Advanced screen: it is rendered in that mode unless a test says otherwise.
   return renderCollectionScreen(<SdrManagerPage services={h.services} />, 'sdr-manager', { mode: 'advanced', ...options });
@@ -909,6 +910,15 @@ describe('Receivers: the settings of a receiver', () => {
     });
     expect(await screen.findByText('Life cycle: connected')).toBeInTheDocument();
     await openSection(user, 'Overview');
+  });
+
+  it('draws the same receiver in the table + side panel style', async () => {
+    const style = 'table-panel';
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings`, style });
+    expect(await screen.findByLabelText('Center frequency')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Host')).toBeNull();
+    expect(document.querySelector(`[data-style="${style}"]`)).not.toBeNull();
   });
 
   it('draws the same receiver in the levels style, one level per group', async () => {

@@ -5,5 +5,7 @@ export { DetailBody } from './DetailBody';
 export { ItemAlert } from './ItemAlert';
 export { ItemHeader, ListDetailShell, matches, type ShellProps } from './ListDetailShell';
 export { modeOf, SettingsBody, visibleGroups } from './SettingsBody';
+export { SidePanel } from './SidePanel';
 export { STATE_MARKS, StateMark } from './StateMark';
+export { needsAttention, quickAction, TablePanelShell } from './TablePanelShell';
 export type * from './types';

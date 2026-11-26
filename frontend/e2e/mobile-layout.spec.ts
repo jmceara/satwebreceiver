@@ -183,6 +183,38 @@ for (const theme of THEMES) {
   });
 }
 
+test.describe('the table style on a 360 px touch screen (task 331)', () => {
+  const choose = async (page: Page, style: string) => {
+    await page.addInitScript((value) => {
+      window.localStorage.setItem('swr.layoutStyle', value);
+    }, style);
+    await page.goto('/plugin-manager');
+    await expect(page.locator(`[data-style="${style}"]`)).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+  };
+
+  test('the table keeps state, name and open button; the panel takes the whole width and passes the audit', async ({ page }) => {
+    await choose(page, 'table-panel');
+    await auditScreen(page, 'table');
+    const visible = await page.locator('.collection-table th').evaluateAll((cells) => cells.filter((cell) => getComputedStyle(cell).display !== 'none').length);
+    expect(visible, 'columns kept on a phone: state, name, open').toBe(3);
+
+    await page.locator('.collection-table-name').first().click();
+    const panel = page.getByRole('dialog');
+    await expect(panel).toBeVisible();
+    const box = await panel.boundingBox();
+    expect(Math.round(box?.width ?? 0), 'panel width').toBe(360);
+    await auditScreen(page, 'panel');
+    if ((await page.getByRole('tab', { name: 'Settings' }).count()) > 0) {
+      await page.getByRole('tab', { name: 'Settings' }).click();
+      await auditScreen(page, 'panel settings');
+    }
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator('.collection-table-name').first()).toBeFocused();
+  });
+});
+
 test.describe('configuration menu on a 360 px touch screen', () => {
   test('every section button is fully on screen and no two buttons overlap', async ({ page }) => {
     // Advanced mode lists every section of Configuration, the longest menu.

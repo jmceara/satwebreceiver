@@ -13,18 +13,24 @@ import { useLayoutStyle, type LayoutStyle } from '../layoutStyle';
 import { LevelsShell } from './LevelsShell';
 import { ListDetailShell, type ShellProps } from './ListDetailShell';
 import { collectionPath, resolveRoute } from './route';
+import { TablePanelShell } from './TablePanelShell';
 import type { ScreenDescription } from './types';
 
 export { collectionPath, resolveRoute };
 
 /** The shell of each style delivered so far; a style absent here is drawn as *list-detail* until its task. */
-const SHELLS: Partial<Record<LayoutStyle, ComponentType<ShellProps>>> = { 'list-detail': ListDetailShell, levels: LevelsShell };
+const SHELLS: Partial<Record<LayoutStyle, ComponentType<ShellProps>>> = {
+  'list-detail': ListDetailShell,
+  'table-panel': TablePanelShell,
+  levels: LevelsShell,
+};
 
 /**
  * The host of a collection screen (ADR-038): reads the description, the route and the resolved
- * layout style, and renders the shell of that style. *List-detail* and *levels* exist so far; any
- * other style falls back to *list-detail* until its task. The style never changes the address. Leaving an item or a section
- * with unsaved settings asks first, for the links, the tabs and the browser's back button alike.
+ * layout style, and renders the shell of that style. *List-detail*, *table-panel* and *levels* exist so far;
+ * any other style falls back to *list-detail* until its task. The style never changes the address. Leaving an
+ * item or a section with unsaved settings asks first, for the links, the tabs, closing the side panel and
+ * the browser's back button alike.
  */
 export function CollectionScreen({ description }: { readonly description: ScreenDescription }) {
   const { t } = useI18n();
@@ -97,6 +103,9 @@ export function CollectionScreen({ description }: { readonly description: Screen
         }}
         onOpenSection={(id) => {
           if (item !== null) void navigate(collectionPath(description.module, item.id, id));
+        }}
+        onCloseItem={() => {
+          void navigate(collectionPath(description.module));
         }}
         onDirtyChange={onDirtyChange}
       />

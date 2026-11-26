@@ -133,7 +133,7 @@ describe('the list + detail shell', () => {
   });
 
   it('falls back to list + detail for a style not delivered yet', () => {
-    renderDescriptionInStyle(collectionFixture(), { style: 'table-panel' });
+    renderDescriptionInStyle(collectionFixture(), { style: 'item-page' });
     expect(document.querySelector('[data-style="list-detail"]')).not.toBeNull();
   });
 

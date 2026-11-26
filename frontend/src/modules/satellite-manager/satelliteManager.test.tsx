@@ -18,6 +18,7 @@ import { PermissionsProvider } from '../../app/permissions';
 import { CATALOGS } from '../../i18n/catalog';
 import { renderCollectionScreen } from '../../test/collection';
 import { TestProviders } from '../../test/providers';
+import type { LayoutStyle } from '../../shared/layoutStyle';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { SatelliteManagerPage, type SatelliteApi } from './SatelliteManagerPage';
 
@@ -54,7 +55,7 @@ const settle = () =>
     await Promise.resolve();
   });
 
-async function open(h: Harness, language?: 'pt-BR', path?: string, style?: 'list-detail' | 'levels') {
+async function open(h: Harness, language?: 'pt-BR', path?: string, style?: LayoutStyle) {
   renderCollectionScreen(<SatelliteManagerPage api={h.api} />, 'satellite-manager', { language, path, style });
   await settle();
 }
@@ -148,11 +149,12 @@ describe('the Satellite Manager screen', () => {
     expect(within(table).getByText(/^Verified: 1,700 MHz/)).toBeInTheDocument();
   });
 
-  it('sets the active satellite from the levels style', async () => {
+  it.each(['levels', 'table-panel'] as const)('sets the active satellite from the %s style', async (style) => {
     const h = harness();
-    await open(h, undefined, undefined, 'levels');
-    const row = screen.getByRole('button', { name: /Example Geostationary 1/ });
-    expect(row).toHaveTextContent('Transmitting');
+    await open(h, undefined, undefined, style);
+    const row = screen.getAllByRole('button', { name: /Example Geostationary 1/ })[0] as HTMLElement;
+    expect(row.closest('[data-style]')).toHaveAttribute('data-style', style);
+    expect(row.closest('tr') ?? row).toHaveTextContent('Transmitting');
     fireEvent.click(row);
     fireEvent.click(selectButton());
     await settle();

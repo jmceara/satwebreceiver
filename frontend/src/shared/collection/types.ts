@@ -73,6 +73,11 @@ export interface ItemAction {
   readonly primary?: boolean | undefined;
   readonly danger?: boolean | undefined;
   readonly disabled?: boolean | undefined;
+  /**
+   * The action the *table-panel* style also draws on the row of the table (*Start* for a pipeline
+   * instance); the first marked one of an item. Every style still draws it in the item's header.
+   */
+  readonly quick?: boolean | undefined;
 }
 
 export type AlertTone = 'info' | 'success' | 'attention' | 'error';

@@ -36,12 +36,16 @@ export function AppLayout() {
     document.title = title;
   }, [title]);
 
-  // After navigation, focus moves to the main region so keyboard and screen reader users start at the page.
+  // After navigation, focus moves to the main region so keyboard and screen reader users start at the page,
+  // unless the page already placed it: inside a dialog or a part marked `data-manages-focus` (a collection
+  // screen moves it to the heading it opened or back to the row it came from). The page's effects run first.
   useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
+    const placed = document.activeElement;
+    if (placed instanceof Element && placed.closest('[data-manages-focus], [aria-modal="true"]') !== null) return;
     mainRef.current?.focus();
   }, [pathname]);
 

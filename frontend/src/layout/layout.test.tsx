@@ -2,6 +2,7 @@
 
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createMemoryRouter, Link, MemoryRouter, type RouteObject } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -250,6 +251,43 @@ describe('layout route', () => {
     const trail = screen.getByRole('navigation', { name: 'Breadcrumb' });
     expect(within(trail).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/');
     expect(within(trail).getByText('Logs')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('leaves the focus where a page placed it inside a part that manages its own focus', async () => {
+    function Managed() {
+      const button = useRef<HTMLButtonElement>(null);
+      useEffect(() => {
+        button.current?.focus();
+      }, []);
+      return (
+        <div data-manages-focus>
+          <button type="button" ref={button}>
+            Placed
+          </button>
+        </div>
+      );
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          element: <AppLayout />,
+          children: [
+            { index: true, element: <PageHeader title="Home" />, handle: routes[0]?.children?.[0]?.handle },
+            { path: 'managed', element: <Managed />, handle: PAGE_HANDLE('modules.logs') },
+          ],
+        },
+      ],
+      { initialEntries: ['/'] },
+    );
+    render(
+      <TestProviders>
+        <RouterProvider router={router} />
+      </TestProviders>,
+    );
+    await act(async () => {
+      await router.navigate('/managed');
+    });
+    expect(screen.getByRole('button', { name: 'Placed' })).toHaveFocus();
   });
 
   it('does not steal focus on the first render', () => {

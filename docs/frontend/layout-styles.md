@@ -16,7 +16,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Receivers screen implemented (327); raw IQ files and the link from Configuration → SDR implemented (328) |
 | Satellite Manager | 329 | Implemented |
 | Pipeline Manager and Configuration → Pipelines | 330 | Implemented |
-| *Table + side panel* | 331 | Pending |
+| *Table + side panel* | 331 | Implemented |
 | *A page per item* | 332 | Pending |
 | Other list screens | 333 | Pending |
 | Full-screen *Point* | 334 | Implemented |
@@ -113,6 +113,27 @@ stay above it.
   item was opened from takes it again. Rows and back links are at least 44 px high in every window; the
   column is at most 780 px and centred. With the preference `auto` the host draws *levels* up to 880 px and
   *list-detail* from 881 px, again on every resize, with the address unchanged.
+
+**Implementation of *table + side panel* (task 331, `TablePanelShell.tsx`, `SidePanel.tsx`).** The surface holds the toolbar (search,
+the *All / Needs attention* filter with the two counts as buttons with `aria-pressed`, the add action), the table and the count. The
+table is a real `table`: state (mark and word, with the reason), name (a button, with the description under it), one column per
+summary column of the description, the quick action, and an open button (the chevron); a row is not a clickable `div`. *Needs
+attention* means a *Warning* or *Error* state, or an alert whose tone is *attention* or *error* (`needsAttention`). The quick action
+is the first action of the item marked `quick` in the description (`ItemAction.quick`; the Pipeline Manager marks *Start*); it is
+drawn on the row with the name of the item in its accessible name (*Start main*), acts without opening the item, and the header of
+the panel keeps the same action. Below 640 px the summary and quick columns are hidden (CSS), leaving state, name and the open button.
+The panel (`role="dialog"`, `aria-modal`, named by the item) is rendered into `body` over a dimmed backdrop (the modal's `--overlay`),
+at most 620 px wide and the whole width on a phone: a close X first in the tab order, the header of the item with its alert, the
+sections as a segmented control (the same `Tabs`, so the arrow keys and the route work), the section with its groups opening and
+closing, and the save bar kept at the bottom of the scrolling body. The item and the section follow the route, so the back button
+closes the panel and a link opens it; an unknown section is said inside the panel, an unknown item replaces the table. The X, Escape
+and a press on the backdrop (a press that starts inside the panel does not close it) ask the host to go to the list address, so the
+unsaved-changes prompt of the host runs first (*Stay* leaves the panel and its edits as they were); when the panel is gone the focus
+returns to the name button of its row, whichever way it closed. **Focus after a route change (task 331):** `AppLayout` moves the focus
+to the main region after every route change; it now leaves the focus where the page placed it when that is inside a dialog or inside a
+part marked `data-manages-focus` (the three shells that move the focus themselves set it). Before this the main region took the focus
+back from the shells of *levels* and *table-panel* in a real browser (found by the phone audit; the component tests have no
+`AppLayout`).
 
 ## Routes
 
