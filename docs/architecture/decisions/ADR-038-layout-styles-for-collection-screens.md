@@ -1,0 +1,88 @@
+# ADR-038 — Layout styles for collection screens, and full-screen field modes on the phone
+
+- **Status:** Accepted — owner's order of 2026-11-26, after reviewing four layout concepts and two
+  phone screens on a design canvas.
+- **Date:** 2026-11-26
+- **Amends:** [ADR-035](ADR-035-sub-records-edited-in-dialogs.md) decision 1, for collection screens.
+- **Related:** [ADR-005](ADR-005-frontend-visual-identity.md) (identity), [ADR-026](ADR-026-global-interface-mode.md)
+  (Simple / Advanced mode), [layout-styles.md](../../frontend/layout-styles.md) (the specification),
+  tasks 323–336.
+
+## Context
+
+The owner found the SDR Manager, Satellite Manager, Plugin Manager and Pipeline Manager screens, and
+Configuration → SDR, hard to read and to use: cards inside cards for items that vary in number, the
+settings of one item far from the item, the same records edited in two places (a module and a
+Configuration section), and Pipeline Manager showing the instances, the stages, about thirty
+parameters and the history on one page. Of the four concepts reviewed, the owner chose to keep all of
+them as styles a person can choose, with *list + detail* as the default on a computer and *levels* as
+the default on a phone. The phone compass and tilt screen and the field signal screen should open in
+full screen, like an app, during the alignment.
+
+## Decision
+
+1. **Collection screens.** A screen whose subject is a list of records of one kind (receivers,
+   satellites, plugins, pipeline instances and the like) is built from one *screen description*: the
+   items with their summary, state and actions, and each item's sections (overview, settings, stages,
+   history and so on). It is drawn by a *layout style*. Screens that are not lists (dashboard,
+   spectrum, alignment, gallery, viewer) do not change.
+2. **Four styles, one content.** *List + detail* (`list-detail`): the list on the left and the chosen
+   item on the right, in one surface. *Table + side panel* (`table-panel`): a wide table; the item opens
+   in a panel over it on the right. *A page per item* (`item-page`): a plain list; each item has its
+   own page with tabs. *Levels* (`levels`): grouped lists, one subject per screen (list → item →
+   section → group of settings). Every style shows the same items, states, alerts, actions, sections
+   and settings, from the same description and the same detail body; a style changes only where
+   things are placed.
+3. **The preference.** `swr.layoutStyle` in the browser, values `auto` (default), `list-detail`,
+   `table-panel`, `item-page`, `levels`; anything else means `auto`. `auto` is `levels` when the
+   window is at most 880 px wide (where the menu becomes a drawer) and `list-detail` otherwise. Like
+   the interface mode (ADR-026) it is a preference of the viewer, kept per browser, so a choice made on
+   a phone is that phone's override and the computer keeps its own. The option is in
+   *Configuration → General*, listed in both modes. A preference stored per user on the server is not
+   part of this decision.
+4. **One address scheme.** The chosen item and section are in the route in every style:
+   `/<module>/<item>/<section>`, both optional. Links, the browser's back button and deep links (an
+   alert's *Open the receiver*) work in every style, and changing the style keeps the address.
+5. **Editing in the detail.** The settings of an existing item are edited in its *Settings* section,
+   wherever the style shows it (the right pane, the side panel, the item page, the level screen). The
+   rules of ADR-035 decisions 2 and 3 hold there: one place per setting, a value the driver fixes is a
+   fact, *Save* stores that item alone with the server's problems on its fields, *Discard* drops the
+   edits, nothing else of the page is sent. Leaving an item with unsaved edits asks first. Adding a new
+   item keeps a dialog (ADR-035); removing is confirmed.
+6. **Settings in groups.** Settings are grouped. The registry of ADR-026 still decides what is
+   advanced: in the Simple mode advanced fields are hidden and a line says how many the Advanced mode
+   adds; a group with no simple field is not listed. Long settings are navigated by group (open and
+   close in *list-detail* and *table-panel*, a group list beside them on the item page, one level per
+   group in *levels*).
+7. **No nested panels.** A style draws one surface; the detail body never draws a card inside a card.
+   States keep the standard names, and a state differs in shape as well as colour.
+8. **One place per subject.** When a Configuration section edits the same records as a module, the
+   module's collection screen is the one place to edit them and the section shows a link to it:
+   Configuration → SDR goes to Receivers (SDR Manager), Configuration → Pipelines goes to Pipeline
+   Manager. The configuration file, its schema and the REST API do not change.
+9. **Full-screen field modes on the phone.** The phone alignment (*Point*: compass and tilt) and the
+   field signal mode (*Signal*) open from one button in a full-screen view without the application
+   menu and header: the Fullscreen API where the browser offers it, otherwise a fixed view that covers
+   the window. The screen is kept on as today. *Point* and *Signal* switch inside the view; the X and
+   the back gesture leave it. The reading is the largest element, the controls used with one hand are
+   at the bottom, and the options of the field mode move to a bottom sheet. Every value stays labelled
+   as the estimate it is.
+10. **Tests.** Each collection screen is tested in the four styles through one shared helper; the
+    phone layout audit (`e2e/mobile-layout.spec.ts`) keeps running on every route.
+
+## Consequences
+
+Four shells and one detail body to keep, and a test matrix of screens by styles; the shared helper
+keeps the cost of a new screen to its description. Receivers and Pipeline Manager absorb the editors
+of Configuration → SDR and Configuration → Pipelines. ADR-035 decision 1 (a dialog edits an item) no
+longer applies to collection screens; it still applies to adding an item and to sub-records of
+screens that are not collections. The phone views need checks on real phones, since the Fullscreen
+API is missing on some (iPhone Safari), where the fixed view is used.
+
+## Alternatives considered
+
+- **One fixed style (list + detail).** The simplest to keep; the owner wanted the choice.
+- **Keep dialogs for every edit (ADR-035 as it was).** The owner found the result hard to use: the
+  dialog hides the list and the item's state while editing.
+- **A per-user preference on the server.** Follows the person to every browser, but needs a user
+  preference store that does not exist yet, and a phone would still need its own override.

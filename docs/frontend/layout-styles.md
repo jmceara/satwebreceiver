@@ -1,0 +1,156 @@
+# Layout styles and full-screen field modes
+
+Specification of the collection screens and their four layout styles, and of the full-screen *Point*
+and *Signal* modes on the phone. Decision: [ADR-038](../architecture/decisions/ADR-038-layout-styles-for-collection-screens.md).
+Work plan: tasks 323–336 (M3). The owner reviewed
+these designs on a private design canvas on 2026-11-26; this document is the reference, not the canvas.
+
+**Status:** specified, not implemented. Each task updates the row it delivers.
+
+| Part | Task | State |
+|---|---|---|
+| Preference and resolver | 323 | Pending |
+| Screen description and detail body | 324 | Pending |
+| Item routes, *list + detail*, Plugin Manager | 325 | Pending |
+| *Levels* and the automatic phone layout | 326 | Pending |
+| Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Pending |
+| Satellite Manager | 329 | Pending |
+| Pipeline Manager and Configuration → Pipelines | 330 | Pending |
+| *Table + side panel* | 331 | Pending |
+| *A page per item* | 332 | Pending |
+| Other list screens | 333 | Pending |
+| Full-screen *Point* | 334 | Pending |
+| Full-screen *Signal* | 335 | Pending |
+| Cross-style audit and user guide | 336 | Pending |
+
+## Preference
+
+- Key `swr.layoutStyle` in the browser: `auto` (default), `list-detail`, `table-panel`, `item-page`,
+  `levels`; any other value, or storage that cannot be read, means `auto`.
+- `auto` resolves to `levels` when the window is at most 880 px wide (the breakpoint where the menu
+  becomes a drawer, [design-system.md](design-system.md#responsiveness)) and to `list-detail`
+  otherwise, again on every resize.
+- Option *Layout of list screens* in *Configuration → General*, listed in both modes: five choices,
+  each with a small drawing and one sentence; the line under them says what this browser uses now
+  ("List + detail (automatic)"). Saved at once, like the theme.
+
+## Screen description
+
+One object per collection screen, written once and read by every style:
+
+- **Title, one-sentence purpose, singular and plural noun** of the items.
+- **Add action** (optional): opens the *add* dialog of ADR-035.
+- **Summary columns:** up to three, shown as table columns (*table-panel*) or as the second line
+  (other styles).
+- **Items:** id (stable, used in the route), name, one-line description, state (a standard state with
+  a tone and a shape), optional tag (*Active*, *Autostart*), actions (one primary at most), optional
+  alert (tone, title, text, optional link to another item's address).
+- **Sections of an item:** the first is *Overview*; the others are any of the kinds below, in the order
+  the screen gives. A section has an id (used in the route), a label and a kind.
+
+## Detail body
+
+One component draws a section of any kind, in every style, without inner cards:
+
+| Kind | Content |
+|---|---|
+| Facts | Label and value rows; a value may carry a note (source and date of a verified value); values in the mono font when they are operational values; optional flow of steps (*Receiver → Demodulation → Decoding → Products*) |
+| Settings | Groups of fields (switch, choice, number with unit, text); one sentence of help per field; the option key under the label in the Advanced mode only |
+| Stages | Number, name, kind and state (or data types when there is no state) |
+| Chips | Groups of short labels; an unsupported capability is drawn dashed |
+| Events | Time, state mark and text, newest first |
+| Text | A paragraph above any of the others |
+
+## Settings groups and the interface mode
+
+- The mode registry of ADR-026 decides each field. In the Simple mode an advanced field is not drawn,
+  a group with no simple field is not listed, and one line at the end says *N more settings are shown
+  in Advanced mode*. An advanced field the server finds a problem in is shown again.
+- Long settings are navigated by group: groups open and close (*list-detail*, *table-panel*; the
+  first is open), a group list beside the fields with one group shown (*item-page*), one level per
+  group (*levels*).
+- Save bar at the end of a Settings section: *No unsaved changes* or *N unsaved changes*, *Discard*,
+  *Save*. Save follows ADR-035 decision 3 through the existing per-item save
+  (`frontend/src/modules/configuration/itemSave.ts`).
+
+## The four styles
+
+All styles keep the application menu and header and draw one surface; the page title and purpose
+stay above it.
+
+- **List + detail** (`list-detail`). One surface split in two: on the left (280–340 px) a filter field,
+  one row per item (state mark, name, description, state word) and the item count; on the right the
+  header of the chosen item (name, state, tag, description, actions), its alert, the section tabs and
+  the section. With no item in the route the first item is shown. Below 880 px it is replaced by
+  *levels* when the preference is `auto`; chosen by hand, the list stacks above the detail.
+- **Table + side panel** (`table-panel`). Search, an *All / Needs attention* filter and the add action
+  above a full-width table (state, name and description, the summary columns, a quick action such as
+  *Start* for a pipeline instance, an open button). Opening an item slides a panel of at most 620 px
+  over the right side with a dimmed backdrop: header, actions, alert, sections as a segmented control,
+  the section, the save bar. The backdrop, the X and Escape close it; focus returns to the row.
+- **A page per item** (`item-page`). A plain list (state mark, name and description, summary in one
+  line, state, chevron). An item opens its page: a back link, the large name with state and tag, the
+  actions, the alert, the section tabs and the section on one surface; a Settings section shows the
+  group list on the left and one group on the right.
+- **Levels** (`levels`). One centred column (at most 780 px) of grouped lists. Level 0: title,
+  purpose, search, the items, the add action as the last row. Level 1 (item): back link, name, state,
+  description, alert, actions as round buttons, *Information* (the overview facts), *More* (one row per
+  other section with a summary: *4 settings · 26 in Advanced*, *14 stages*, *3 events*). Level 2: a
+  section; for Settings, one row per group. Level 3: one group of settings and the save bar.
+
+## Routes
+
+`/<module>/<item>/<section>`, both parts optional, for every style; the group of a Settings section
+is not in the route. An unknown item or section shows the screen's *not found* state with a link to
+the list. The style never changes the address.
+
+## Screens
+
+| Screen | Items | Sections | Absorbs |
+|---|---|---|---|
+| Receivers (SDR Manager) | local receivers, remote sources, configured receivers not detected, raw IQ files | Overview, Settings, Capabilities, History | the editors of Configuration → SDR, which keeps a link |
+| Satellite Manager | satellite profiles | Overview (verified values with source and date), Transmissions, Receptions | — |
+| Plugin Manager | compiled protocol plugins | Overview, Capabilities, Settings, Pipeline | — |
+| Pipeline Manager | pipeline instances | Overview (with the flow), Settings (reception group first, then one group per stage), Stages, History | the editor of Configuration → Pipelines, which keeps a link |
+| Others | from the audit of task 333 | | |
+
+## Full-screen field modes (phone)
+
+Common rules: opened by one large button on the *Phone* and *Signal* tabs of Antenna Alignment; a
+dark view in the theme's dark tokens whatever the theme; no application menu or header; top bar with
+X (leave), the satellite and receiver, and one more icon button; a segmented control *1 · Point /
+2 · Signal* switches mode inside the view; the screen is kept on (the existing wake lock and its
+messages); the Fullscreen API is used where it exists, otherwise a fixed view of `100dvh`; the view
+adds a history entry so the back gesture leaves it; touch targets of at least 44 px; texts from the
+catalog in both languages.
+
+**Point.** From top to bottom: one large instruction in the accent colour (*Turn right 23°*, then
+*Raise 6°*, then *On target*), with the other axis on the second line; a compass dial of about 300 px
+whose ring turns with the heading, with a fixed mark at the top and the target azimuth as a dot on the
+ring, the heading in large mono figures in the centre with the target under it; a horizontal tilt
+level with the ±3° band marked, the current tilt, the instruction and the target; the *Go to signal*
+button; one line saying the values are estimates from the phone sensors. Amber while outside the
+tolerance, green when both axes are within it. The tolerance is the beamwidth estimate when the
+alignment has one, otherwise ±3°, as on the current Phone tab. Calibration opens from the top bar.
+
+**Signal.** From top to bottom: an arc gauge with the quality percent in large mono figures, the word
+(*WEAK*, *FAIR*, *GOOD*, *EXCELLENT*) in its colour, marks at the thresholds (defaults 35, 65, 90) and
+a dot at the best value of the session; the trend (*Getting better*, *Getting worse*, *Steady*); a line
+of the quality over the last minute (new: kept in memory only, never stored); one row with *Viterbi per
+frame* against its goal of 500 and the SNR in dB; at the bottom the gain with large − and + buttons
+(1 dB per tap, its range under the value) and *Record this position*; one line saying the quality is an
+indicator to compare positions, not a calibrated measurement. A bottom sheet, opened from the top bar,
+holds the tone, the vibration, the gain control in use, the bias tee and the other switches of
+ADR-029, the colour thresholds and the link to the full Signal page. Every state of the current field
+mode stays: no reading, waiting for the first reading, receiver closed, gain refused with *Restore* and
+*Keep*, the persistence note.
+
+## Tests
+
+- A shared helper renders a screen description in the four styles and checks, in each: the items and
+  states, the alert and its link, the actions, every section, the Simple and Advanced settings with the
+  hidden count, the save and discard of one item, the unsaved-changes prompt, and the route.
+- Component tests of the preference resolver at 880 and 881 px and of the stored values.
+- The phone audit at 360 × 740 px on every route keeps passing; the two field views are added to it.
+- Real phone checks of the field views (Android Chrome with the Fullscreen API, iPhone Safari with the
+  fixed view) are recorded by tasks 334 and 335.

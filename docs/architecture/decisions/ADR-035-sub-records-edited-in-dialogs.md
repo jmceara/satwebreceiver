@@ -1,6 +1,8 @@
 # ADR-035 — Sub-records and the settings of a record are edited in dialogs
 
-- **Status:** Accepted — owner's order of 2026-11-22 (review of Configuration → SDR).
+- **Status:** Accepted — owner's order of 2026-11-22 (review of Configuration → SDR). Decision 1 amended
+  by [ADR-038](ADR-038-layout-styles-for-collection-screens.md) on 2026-11-26: on a collection screen an
+  existing item is edited in its detail; adding an item and the sub-records of other screens keep the dialog.
 - **Date:** 2026-11-22
 - **Related:** [components.md](../../frontend/components.md#structured-editors), tasks 295 and 297, the
   spectrum display and receiver dialogs (`frontend/src/modules/spectrum/DisplayDialog.tsx`,
