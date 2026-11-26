@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { ChevronDown, ChevronRight, CircleAlert } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+
+import { Alert } from '../../components/Alert';
+import { Button } from '../../components/Button';
+import { Icon } from '../../components/Icon';
+import { Input } from '../../components/Input';
+import { Select } from '../../components/Select';
+import { Switch } from '../../components/Switch';
+import { useI18n } from '../../i18n/useI18n';
+import { fieldMode, shownIn, useInterfaceMode, type InterfaceMode } from '../interfaceMode';
+import type { GroupNavigation, SettingField, SettingsBlock, SettingsGroup, SettingValue } from './types';
+
+/** The mode of a field: its own, or the registry's. */
+export function modeOf(field: SettingField): InterfaceMode {
+  return field.mode ?? fieldMode(field.key);
+}
+
+/** A field whose only choice is fixed by the driver is a fact, not a control. */
+function isFixed(field: SettingField): boolean {
+  return field.control.type === 'choice' && field.control.choices.length === 1;
+}
+
+type Draft = boolean | string;
+
+const toDraft = (value: SettingValue): Draft => (typeof value === 'boolean' ? value : String(value));
+
+/** The value a draft stands for, or `null` when a number cannot be read. */
+function fromDraft(field: SettingField, draft: Draft): SettingValue | null {
+  if (field.control.type === 'number') {
+    const text = String(draft).trim();
+    if (text === '') return null;
+    const number = Number(text);
+    return Number.isFinite(number) ? number : null;
+  }
+  return draft;
+}
+
+/** The first problem of the server for this field: by registry key or by option name, any path. */
+function problemOf(details: Readonly<Record<string, Readonly<Record<string, string>>>>, field: SettingField): string | undefined {
+  const own = details[field.option] ?? details[field.key];
+  if (own === undefined) return undefined;
+  return own[''] ?? Object.values(own)[0];
+}
+
+/**
+ * The visible part of the groups in a mode: in the Simple mode an advanced field is not drawn unless
+ * the server found a problem in it, and a group with no field left is not listed.
+ */
+export function visibleGroups(
+  groups: readonly SettingsGroup[],
+  mode: InterfaceMode,
+  hasProblem: (field: SettingField) => boolean = () => false,
+): { readonly groups: readonly SettingsGroup[]; readonly hidden: number } {
+  let hidden = 0;
+  const shown: SettingsGroup[] = [];
+  for (const group of groups) {
+    const fields = group.fields.filter((field) => {
+      const visible = shownIn(mode, modeOf(field)) || hasProblem(field);
+      if (!visible) hidden += 1;
+      return visible;
+    });
+    if (fields.length > 0) shown.push({ ...group, fields });
+  }
+  return { groups: shown, hidden };
+}
+
+interface SettingRowProps {
+  readonly field: SettingField;
+  readonly draft: Draft;
+  readonly error: string | undefined;
+  readonly showKey: boolean;
+  readonly onChange: (draft: Draft) => void;
+}
+
+/** One field: label, the option key in the Advanced mode, the control, one sentence of help, the problem. */
+function SettingRow({ field, draft, error, showKey, onChange }: SettingRowProps) {
+  const { t } = useI18n();
+  const id = useId();
+  const helpId = `${id}-help`;
+  const errorId = `${id}-error`;
+  const keyId = `${id}-key`;
+  const describedBy =
+    [showKey && keyId, field.help !== undefined && helpId, error !== undefined && errorId].filter(Boolean).join(' ') ||
+    undefined;
+  const key = showKey ? (
+    <code className="detail-setting-key" id={keyId}>
+      {field.key}
+    </code>
+  ) : null;
+  const problem =
+    error === undefined ? null : (
+      <p className="field-error" id={errorId}>
+        <Icon icon={CircleAlert} />
+        {error}
+      </p>
+    );
+
+  if (isFixed(field) && field.control.type === 'choice') {
+    const only = field.control.choices[0];
+    return (
+      <div className="detail-setting detail-setting-fixed">
+        <span className="detail-setting-label">{field.label}</span>
+        {key}
+        <span className="detail-setting-value">{only?.label}</span>
+        {field.help !== undefined && <p className="field-help">{field.help}</p>}
+      </div>
+    );
+  }
+
+  if (field.control.type === 'switch') {
+    return (
+      <div className="detail-setting" data-option={field.key}>
+        <Switch
+          label={field.label}
+          help={field.help}
+          checked={draft === true}
+          aria-invalid={error !== undefined ? true : undefined}
+          onChange={(event) => {
+            onChange(event.currentTarget.checked);
+          }}
+        />
+        {key}
+        {problem}
+      </div>
+    );
+  }
+
+  const control = field.control;
+  const common = {
+    id,
+    'aria-describedby': describedBy,
+    'aria-invalid': error !== undefined ? (true as const) : undefined,
+  };
+  return (
+    <div className={error === undefined ? 'detail-setting field' : 'detail-setting field has-error'} data-option={field.key}>
+      <label className="field-label" htmlFor={id}>
+        {field.label}
+      </label>
+      {key}
+      {control.type === 'choice' ? (
+        <Select
+          {...common}
+          value={String(draft)}
+          onChange={(event) => {
+            onChange(event.currentTarget.value);
+          }}
+        >
+          {control.choices.map((choice) => (
+            <option key={choice.value} value={choice.value}>
+              {choice.label}
+            </option>
+          ))}
+        </Select>
+      ) : control.type === 'number' ? (
+        <span className="detail-setting-number">
+          <Input
+            {...common}
+            className="mono"
+            inputMode="decimal"
+            value={String(draft)}
+            min={control.min}
+            max={control.max}
+            step={control.step}
+            onChange={(event) => {
+              onChange(event.currentTarget.value);
+            }}
+          />
+          {control.unit !== undefined && <span className="detail-setting-unit">{control.unit}</span>}
+        </span>
+      ) : (
+        <Input
+          {...common}
+          value={String(draft)}
+          maxLength={control.maxLength}
+          onChange={(event) => {
+            onChange(event.currentTarget.value);
+          }}
+        />
+      )}
+      {field.help !== undefined && (
+        <p className="field-help" id={helpId}>
+          {field.help}
+        </p>
+      )}
+      {problem}
+      {field.control.type === 'number' && error === undefined && fromDraft(field, draft) === null && (
+        <p className="field-error">
+          <Icon icon={CircleAlert} />
+          {t('collection.notANumber')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface SettingsBodyProps {
+  readonly block: SettingsBlock;
+  readonly navigation: GroupNavigation;
+  /** Called when the section gains or loses unsaved edits; the shells ask before leaving with edits. */
+  readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
+}
+
+/**
+ * A Settings section: its groups navigated as the style asks, the fields the interface mode shows,
+ * the hidden count line and the save bar. *Save* sends this item alone through the per-item save of
+ * ADR-035 and puts the server's problems on the fields; *Discard* drops the edits.
+ */
+export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyProps) {
+  const { t } = useI18n();
+  const { mode } = useInterfaceMode();
+  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
+  /** Values saved here and not yet sent back by the screen. */
+  const [committed, setCommitted] = useState<Readonly<Record<string, SettingValue>>>({});
+  const [details, setDetails] = useState<Readonly<Record<string, Readonly<Record<string, string>>>>>({});
+  const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const fields = block.groups.flatMap((group) => group.fields);
+  const stored = (field: SettingField): SettingValue => committed[field.option] ?? field.value;
+  const changed = fields.filter((field) => {
+    const draft = drafts[field.option];
+    return draft !== undefined && draft !== toDraft(stored(field));
+  });
+  const dirty = changed.length > 0;
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  const { groups, hidden } = visibleGroups(block.groups, mode, (field) => problemOf(details, field) !== undefined);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(groups[0] === undefined ? [] : [groups[0].id]));
+  const [chosen, setChosen] = useState<string | null>(null);
+
+  const edit = (field: SettingField, draft: Draft) => {
+    setDrafts((current) => ({ ...current, [field.option]: draft }));
+  };
+  const discard = () => {
+    setDrafts({});
+    setDetails({});
+    setMessage(null);
+  };
+  const unreadable = changed.some((field) => fromDraft(field, drafts[field.option] ?? '') === null);
+  const save = async () => {
+    const changes: Record<string, SettingValue> = {};
+    for (const field of changed) {
+      const value = fromDraft(field, drafts[field.option] ?? '');
+      if (value === null) return;
+      changes[field.option] = value;
+    }
+    setSaving(true);
+    setMessage(null);
+    try {
+      const result = await block.save(changes);
+      if (result.cancelled) return;
+      if (result.ok) {
+        setCommitted((current) => ({ ...current, ...changes }));
+        setDrafts({});
+        setDetails({});
+        return;
+      }
+      setDetails(result.details);
+      setMessage(result.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const showKey = mode === 'advanced';
+  const rows = (group: SettingsGroup) =>
+    group.fields.map((field) => (
+      <SettingRow
+        key={field.option}
+        field={field}
+        draft={drafts[field.option] ?? toDraft(stored(field))}
+        error={problemOf(details, field)}
+        showKey={showKey}
+        onChange={(draft) => {
+          edit(field, draft);
+        }}
+      />
+    ));
+
+  let body;
+  if (navigation.type === 'single') {
+    const group = groups.find((candidate) => candidate.id === navigation.group);
+    body = group === undefined ? null : (
+      <section className="detail-group" aria-label={group.label}>
+        <h3 className="detail-group-title">{group.label}</h3>
+        {rows(group)}
+      </section>
+    );
+  } else if (navigation.type === 'list') {
+    const current = groups.find((group) => group.id === chosen) ?? groups[0];
+    body = (
+      <div className="detail-group-split">
+        <nav className="detail-group-list" aria-label={t('collection.groups')}>
+          {groups.map((group) => (
+            <button
+              key={group.id}
+              type="button"
+              className="detail-group-pick"
+              aria-current={group.id === current?.id ? 'true' : undefined}
+              onClick={() => {
+                setChosen(group.id);
+              }}
+            >
+              {group.label}
+            </button>
+          ))}
+        </nav>
+        {current !== undefined && (
+          <section className="detail-group" aria-label={current.label}>
+            <h3 className="detail-group-title">{current.label}</h3>
+            {rows(current)}
+          </section>
+        )}
+      </div>
+    );
+  } else {
+    body = groups.map((group) => {
+      const expanded = open.has(group.id) || group.fields.some((field) => problemOf(details, field) !== undefined);
+      const panelId = `detail-group-${group.id}`;
+      return (
+        <section key={group.id} className="detail-group">
+          <h3 className="detail-group-title">
+            <button
+              type="button"
+              className="detail-group-toggle"
+              aria-expanded={expanded}
+              aria-controls={panelId}
+              onClick={() => {
+                setOpen((current) => {
+                  const next = new Set(current);
+                  if (next.has(group.id)) next.delete(group.id);
+                  else next.add(group.id);
+                  return next;
+                });
+              }}
+            >
+              <Icon icon={expanded ? ChevronDown : ChevronRight} />
+              {group.label}
+            </button>
+          </h3>
+          <div id={panelId} hidden={!expanded}>
+            {rows(group)}
+          </div>
+        </section>
+      );
+    });
+  }
+
+  return (
+    <div className="detail-settings">
+      {body}
+      {hidden > 0 && <p className="detail-hidden-count">{t('collection.hiddenSettings', { count: hidden })}</p>}
+      {message !== null && (
+        <Alert tone="error" title={t('collection.saveRefused')}>
+          {message}
+        </Alert>
+      )}
+      <div className="detail-save-bar" role="group" aria-label={t('collection.saveBar')}>
+        <span className="detail-save-state" aria-live="polite">
+          {dirty ? t('collection.unsaved', { count: changed.length }) : t('collection.noUnsaved')}
+        </span>
+        <Button variant="ghost" disabled={!dirty || saving} onClick={discard}>
+          {t('collection.discard')}
+        </Button>
+        <Button
+          variant="primary"
+          disabled={!dirty || saving || unreadable}
+          onClick={() => {
+            void save();
+          }}
+        >
+          {saving ? t('collection.saving') : t('collection.save')}
+        </Button>
+      </div>
+    </div>
+  );
+}

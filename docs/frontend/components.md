@@ -204,6 +204,32 @@ Task 323 ([ADR-038](../architecture/decisions/ADR-038-layout-styles-for-collecti
   once, and the line naming the style in use. Tests: `shared/layoutStyle/layoutStyle.test.tsx`,
   `modules/configuration/layoutStyle.test.tsx`.
 
+## Collection screens: description and detail body
+
+Task 324 ([ADR-038](../architecture/decisions/ADR-038-layout-styles-for-collection-screens.md) decisions 5–7, rules in
+[layout-styles.md](layout-styles.md#screen-description)), `src/shared/collection/` (styles in
+`styles/components/collection.css`).
+
+- **`types.ts`** — `ScreenDescription`, `CollectionItem` (id, name, description, `ItemState`, tag, summary, actions, alert,
+  sections), `ItemSection` (id, label, blocks) and the six block kinds: `text`, `facts` (rows with mono value, unit and
+  note; optional flow), `settings` (groups of fields: switch, choice, number with unit, text; `save` is the `SaveItem` of
+  `modules/configuration/itemSave.ts`), `stages`, `chips` (unsupported drawn dashed) and `events` (newest first).
+  `GroupNavigation`: `disclosure`, `list` or `single` (one group chosen by the shell).
+- **`DetailBody`** — draws one section, every block kind, separated by hairlines and with no card; passes the group
+  navigation and `onDirtyChange` to the settings.
+- **`SettingsBody`** — the fields the interface mode shows (`modeOf`: the field's own mode or `fieldMode(key)`), a group
+  with no visible field not listed, the line *N more settings are shown in Advanced mode*, the option key under the label
+  in the Advanced mode, a choice with one value drawn as a fact, an advanced field with a server problem shown again; the
+  save bar (*No unsaved changes* / *N unsaved changes*, *Discard*, *Save*) sends only the changed options, puts the
+  problems of `ItemSaveResult.details` on their fields (by option name or key) and the message above the bar; a declined
+  confirmation keeps the edits. `onDirtyChange` tells the shell when edits exist.
+- **`StateMark`** — tone and shape of each standard state (`STATE_MARKS`, a different icon per state), with the exact
+  state word and reason when asked, otherwise the state name as the accessible name.
+- **`ItemAlert`** — the item alert (`Alert`) with its optional link to another item's address.
+- **Test helper** — `test/collection.tsx` (`renderDescription`, `DescriptionView`: every item and section through the
+  detail body, no style) and the fixture `test/collectionFixtures.tsx` (every kind and the Simple/Advanced fields). Tests:
+  `shared/collection/detailBody.test.tsx`.
+
 ## Interface mode
 
 Task 254 ([ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md), rule and classification in
@@ -595,7 +621,8 @@ Module `modules/image-enhancement`, route `/image-enhancement`, menu *Images* (i
 
 ## Image Comparison components (task 172)
 
-- **`ImageComparator`** (`components/ImageComparator.tsx`, classes `comparator*`, `comparison-*`): two images by product identifier, in three modes Task 250 adds a fourth mode, **fade**: B over A with a display opacity set by a native range slider (0 to 100, 50 by default, written to the address as `opacity=NN` only when not 50), gated like swipe and alternate, with no pixel operation; and the *Compare in an animation or a contact sheet* action (`CompareInAnimation`) that opens the `CompareDialog` of the Image Animation module.
+- **`ImageComparator`** (`components/ImageComparator.tsx`, classes `comparator*`, `comparison-*`): two images by product identifier, in three modes
+ Task 250 adds a fourth mode, **fade**: B over A with a display opacity set by a native range slider (0 to 100, 50 by default, written to the address as `opacity=NN` only when not 50), gated like swipe and alternate, with no pixel operation; and the *Compare in an animation or a contact sheet* action (`CompareInAnimation`) that opens the `CompareDialog` of the Image Animation module.
   (`mode`: `side`, `swipe`, `alternate`). Props: `images` (a list; `ComparedImage`: `id`, the letter `label`, the text alternative `alt`, the
   pixel size, and `gaps` for the areas not received), `views` (one `ViewController` per image), `linked`, `split` and `onSplit` (swipe),
   `showing` and `onShowing` (alternate). Side by side draws one `ImageViewer` per image (any number of images); **swipe** and **alternate** draw

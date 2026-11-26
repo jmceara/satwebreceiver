@@ -10,6 +10,7 @@
 @import './components/structured.css';
 @import './components/switch.css';
 @import './components/layout-style.css';
+@import './components/collection.css';
 @import './components/badge.css';
 @import './components/alert.css';
 @import './components/toast.css';

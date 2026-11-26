@@ -105,6 +105,22 @@
     "configuration": "Configuration",
     "administration": "Administration"
   },
+  "collection": {
+    "flow": "Flow",
+    "unsupported": "unsupported",
+    "groups": "Groups of settings",
+    "hiddenSettings_one": "{count} more setting is shown in Advanced mode.",
+    "hiddenSettings_other": "{count} more settings are shown in Advanced mode.",
+    "saveBar": "Save the settings of this item",
+    "noUnsaved": "No unsaved changes",
+    "unsaved_one": "{count} unsaved change",
+    "unsaved_other": "{count} unsaved changes",
+    "discard": "Discard",
+    "save": "Save",
+    "saving": "Saving…",
+    "saveRefused": "The settings were not saved",
+    "notANumber": "Enter a number."
+  },
   "layoutStyle": {
     "title": "Layout of list screens",
     "help": "How screens that list items (receivers, satellites, pipelines and others) are arranged. Saved in this browser only.",

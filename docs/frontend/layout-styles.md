@@ -10,7 +10,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Part | Task | State |
 |---|---|---|
 | Preference and resolver | 323 | Implemented |
-| Screen description and detail body | 324 | Pending |
+| Screen description and detail body | 324 | Implemented |
 | Item routes, *list + detail*, Plugin Manager | 325 | Pending |
 | *Levels* and the automatic phone layout | 326 | Pending |
 | Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Pending |
@@ -46,7 +46,9 @@ One object per collection screen, written once and read by every style:
   a tone and a shape), optional tag (*Active*, *Autostart*), actions (one primary at most), optional
   alert (tone, title, text, optional link to another item's address).
 - **Sections of an item:** the first is *Overview*; the others are any of the kinds below, in the order
-  the screen gives. A section has an id (used in the route), a label and a kind.
+  the screen gives. A section has an id (used in the route), a label and its content as one or more
+  blocks of these kinds (an Overview is usually a text and facts); at most one Settings block per
+  section. Types: `frontend/src/shared/collection/types.ts`.
 
 ## Detail body
 

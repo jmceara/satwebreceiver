@@ -105,6 +105,22 @@
     "configuration": "Configuration",
     "administration": "Administration"
   },
+  "collection": {
+    "flow": "Fluxo",
+    "unsupported": "sem suporte",
+    "groups": "Grupos de configurações",
+    "hiddenSettings_one": "Mais {count} configuração aparece no modo avançado.",
+    "hiddenSettings_other": "Mais {count} configurações aparecem no modo avançado.",
+    "saveBar": "Salvar as configurações deste item",
+    "noUnsaved": "Nenhuma alteração não salva",
+    "unsaved_one": "{count} alteração não salva",
+    "unsaved_other": "{count} alterações não salvas",
+    "discard": "Descartar",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "saveRefused": "As configurações não foram salvas",
+    "notANumber": "Digite um número."
+  },
   "layoutStyle": {
     "title": "Disposição das telas de lista",
     "help": "Como as telas que listam itens (receptores, satélites, pipelines e outras) são organizadas. Guardado só neste navegador.",
