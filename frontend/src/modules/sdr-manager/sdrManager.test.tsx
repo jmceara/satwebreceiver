@@ -912,10 +912,11 @@ describe('Receivers: the settings of a receiver', () => {
     await openSection(user, 'Overview');
   });
 
-  it('draws the same receiver in the table + side panel style', async () => {
-    const style = 'table-panel';
+  it.each(['table-panel', 'item-page'] as const)('draws the same receiver in the %s style', async (style) => {
     const h = harness({ devices: { [DEVICE_ID]: STORED } });
     renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings`, style });
+    // One group is shown at a time in the page style: the list beside it names them.
+    if (style === 'item-page') fireEvent.click(await screen.findByRole('button', { name: /^Reception/ }));
     expect(await screen.findByLabelText('Center frequency')).toBeInTheDocument();
     expect(screen.queryByLabelText('Host')).toBeNull();
     expect(document.querySelector(`[data-style="${style}"]`)).not.toBeNull();

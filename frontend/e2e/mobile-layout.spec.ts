@@ -183,7 +183,7 @@ for (const theme of THEMES) {
   });
 }
 
-test.describe('the table style on a 360 px touch screen (task 331)', () => {
+test.describe('the table and page styles on a 360 px touch screen (tasks 331 and 332)', () => {
   const choose = async (page: Page, style: string) => {
     await page.addInitScript((value) => {
       window.localStorage.setItem('swr.layoutStyle', value);
@@ -212,6 +212,20 @@ test.describe('the table style on a 360 px touch screen (task 331)', () => {
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);
     await expect(page.locator('.collection-table-name').first()).toBeFocused();
+  });
+
+  test('the list, the page and the choice of group pass the audit', async ({ page }) => {
+    await choose(page, 'item-page');
+    await auditScreen(page, 'list');
+    await page.locator('.page-row').first().click();
+    await expect(page.locator('[data-view="page"]')).toBeVisible();
+    await auditScreen(page, 'page');
+    if ((await page.getByRole('tab', { name: 'Settings' }).count()) > 0) {
+      await page.getByRole('tab', { name: 'Settings' }).click();
+      await auditScreen(page, 'page settings');
+    }
+    await page.getByRole('link', { name: /^Back to / }).click();
+    await expect(page.locator('[data-view="list"]')).toBeVisible();
   });
 });
 

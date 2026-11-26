@@ -149,7 +149,7 @@ describe('the Satellite Manager screen', () => {
     expect(within(table).getByText(/^Verified: 1,700 MHz/)).toBeInTheDocument();
   });
 
-  it.each(['levels', 'table-panel'] as const)('sets the active satellite from the %s style', async (style) => {
+  it.each(['levels', 'table-panel', 'item-page'] as const)('sets the active satellite from the %s style', async (style) => {
     const h = harness();
     await open(h, undefined, undefined, style);
     const row = screen.getAllByRole('button', { name: /Example Geostationary 1/ })[0] as HTMLElement;

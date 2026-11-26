@@ -96,8 +96,8 @@ describe('settings and the interface mode', () => {
   it('shows a group list beside one group, and one group alone', () => {
     const { unmount } = renderDescription(collectionFixture(), { mode: 'advanced', navigation: { type: 'list' } });
     const groups = within(settingsOf()).getByRole('navigation', { name: 'Groups of settings' });
-    expect(within(groups).getByRole('button', { name: 'Reception' })).toHaveAttribute('aria-current', 'true');
-    fireEvent.click(within(groups).getByRole('button', { name: 'Tuning' }));
+    expect(within(groups).getByRole('button', { name: /^Reception/ })).toHaveAttribute('aria-current', 'true');
+    fireEvent.click(within(groups).getByRole('button', { name: /^Tuning/ }));
     expect(within(settingsOf()).getByRole('textbox', { name: 'Label' })).toBeInTheDocument();
     expect(within(settingsOf()).queryByRole('textbox', { name: 'Gain' })).toBeNull();
     unmount();

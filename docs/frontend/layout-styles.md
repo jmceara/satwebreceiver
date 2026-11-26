@@ -17,7 +17,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Satellite Manager | 329 | Implemented |
 | Pipeline Manager and Configuration → Pipelines | 330 | Implemented |
 | *Table + side panel* | 331 | Implemented |
-| *A page per item* | 332 | Pending |
+| *A page per item* | 332 | Implemented |
 | Other list screens | 333 | Pending |
 | Full-screen *Point* | 334 | Implemented |
 | Full-screen *Signal* | 335 | Implemented |
@@ -134,6 +134,18 @@ to the main region after every route change; it now leaves the focus where the p
 part marked `data-manages-focus` (the three shells that move the focus themselves set it). Before this the main region took the focus
 back from the shells of *levels* and *table-panel* in a real browser (found by the phone audit; the component tests have no
 `AppLayout`).
+
+**Implementation of *a page per item* (task 332, `ItemPageShell.tsx`).** With no item in the address the style draws the list (the
+other styles show the first item): one row per item, a button with the state mark, the name and the description, the summary columns
+joined in one mono line (empty values left out), the state word, the reason of a *Warning* or *Error* and a chevron; under it the count
+and the add action. An address that names an item draws its page on one surface: the back link (*Back to* the screen title), the large
+name with state and tag, the description, the actions, the alert, the section tabs and the section. Opening an item moves the focus to
+its name and going back to the list returns it to the row the item was opened from (neither happens on the first draw, so a page opened
+from an address does not take the focus). A Settings section uses `GroupNavigation` `list` (`SettingsBody`): the group list on the left
+with each group's field count, and under it the line of what only the Advanced mode shows (the same sentence as in the other styles,
+drawn once); the chosen group is on the right, the first one at the start, and the edits of every group are kept while another is
+shown. The save bar stays under the groups. Below 640 px the group list is replaced by a choice (*Group*, each option with its field
+count) above the fields; the switch is made in script from the same width (`useMediaQuery`), so only one of the two is in the page.
 
 ## Routes
 

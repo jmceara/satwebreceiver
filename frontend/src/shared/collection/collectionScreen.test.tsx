@@ -132,11 +132,6 @@ describe('the list + detail shell', () => {
     expect(screen.getByRole('tab', { name: 'Settings' })).toHaveFocus();
   });
 
-  it('falls back to list + detail for a style not delivered yet', () => {
-    renderDescriptionInStyle(collectionFixture(), { style: 'item-page' });
-    expect(document.querySelector('[data-style="list-detail"]')).not.toBeNull();
-  });
-
   it('has no accessibility violations in both themes', async () => {
     for (const theme of ['light', 'dark'] as const) {
       document.documentElement.dataset.theme = theme;

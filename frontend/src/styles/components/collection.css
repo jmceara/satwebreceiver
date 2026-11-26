@@ -274,3 +274,36 @@
   .side-panel { max-width: none; border-left: none; }
   .side-panel-body { padding: var(--space-4); padding-right: calc(var(--touch-target) + var(--space-4)); }
 }
+
+/* A page per item (task 332). */
+.collection-item-page { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); }
+.collection-item-page[data-view="list"] { padding: var(--space-3) var(--space-4); }
+.collection-item-page .collection-item-title h2 { font-size: 28px; }
+.collection-item-page > .tab-panel { padding-top: 0; }
+.page-list-view { display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; }
+.page-list { display: flex; flex-direction: column; width: 100%; margin: 0; padding: 0; list-style: none; }
+.page-list > li { border-bottom: 1px solid var(--border-soft); }
+.page-list > li:last-child { border-bottom: none; }
+.page-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3);
+  width: 100%; min-height: calc(var(--touch-target) + 8px); padding: var(--space-3) var(--space-2);
+  border: none; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.page-row:hover { background: var(--surface-2); }
+.page-row:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.page-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.page-row-name { font-weight: 600; overflow-wrap: anywhere; }
+.page-row-description, .page-row-summary { color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.page-row-summary { font-family: var(--font-mono); font-size: 12.5px; }
+.page-row-state { color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
+.page-row > .icon:last-child { color: var(--text-faint); }
+.detail-group-side { display: flex; flex-direction: column; gap: var(--space-3); }
+.detail-group-pick { display: flex; flex-direction: column; gap: 2px; }
+.detail-group-pick-count { color: var(--text-muted); font-size: 12.5px; font-weight: 400; }
+.detail-group-choice { display: flex; flex-direction: column; gap: var(--space-2); }
+@media (max-width: 640px) {
+  .collection-item-page { padding: var(--space-4); }
+  .collection-item-page .collection-item-title h2 { font-size: 24px; }
+  .page-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .page-row-state { display: none; }
+}

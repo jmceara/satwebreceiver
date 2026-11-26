@@ -10,6 +10,7 @@ import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { useI18n } from '../../i18n/useI18n';
+import { useMediaQuery } from '../../layout/useMediaQuery';
 import { fieldMode, shownIn, useInterfaceMode, type InterfaceMode } from '../interfaceMode';
 import type { GroupNavigation, SettingField, SettingsBlock, SettingsGroup, SettingValue } from './types';
 
@@ -22,6 +23,9 @@ export function modeOf(field: SettingField): InterfaceMode {
 function isFixed(field: SettingField): boolean {
   return field.control.type === 'choice' && field.control.choices.length === 1;
 }
+
+/** Below this width the group list of *item-page* becomes a choice above the fields (docs/frontend/layout-styles.md). */
+const GROUP_LIST_QUERY = '(max-width: 640px)';
 
 type Draft = boolean | string;
 
@@ -228,6 +232,8 @@ interface SettingsBodyProps {
 export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyProps) {
   const { t } = useI18n();
   const { mode } = useInterfaceMode();
+  const narrow = useMediaQuery(GROUP_LIST_QUERY);
+  const groupChoiceId = useId();
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   /** Values saved here and not yet sent back by the screen. */
   const [committed, setCommitted] = useState<Readonly<Record<string, SettingValue>>>({});
@@ -351,23 +357,50 @@ export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyP
     );
   } else if (navigation.type === 'list') {
     const current = groups.find((group) => group.id === chosen) ?? groups[0];
+    const hiddenLine = hidden > 0 && <p className="detail-hidden-count">{t('collection.hiddenSettings', { count: hidden })}</p>;
     body = (
       <div className="detail-group-split">
-        <nav className="detail-group-list" aria-label={t('collection.groups')}>
-          {groups.map((group) => (
-            <button
-              key={group.id}
-              type="button"
-              className="detail-group-pick"
-              aria-current={group.id === current?.id ? 'true' : undefined}
-              onClick={() => {
-                setChosen(group.id);
+        {narrow ? (
+          <div className="detail-group-choice field">
+            <label className="field-label" htmlFor={groupChoiceId}>
+              {t('collection.group')}
+            </label>
+            <Select
+              id={groupChoiceId}
+              value={current?.id ?? ''}
+              onChange={(event) => {
+                setChosen(event.currentTarget.value);
               }}
             >
-              {group.label}
-            </button>
-          ))}
-        </nav>
+              {groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.label} · {t('collection.settingsCount', { count: group.fields.length })}
+                </option>
+              ))}
+            </Select>
+            {hiddenLine}
+          </div>
+        ) : (
+          <div className="detail-group-side">
+            <nav className="detail-group-list" aria-label={t('collection.groups')}>
+              {groups.map((group) => (
+                <button
+                  key={group.id}
+                  type="button"
+                  className="detail-group-pick"
+                  aria-current={group.id === current?.id ? 'true' : undefined}
+                  onClick={() => {
+                    setChosen(group.id);
+                  }}
+                >
+                  <span className="detail-group-pick-name">{group.label}</span>
+                  <span className="detail-group-pick-count">{t('collection.settingsCount', { count: group.fields.length })}</span>
+                </button>
+              ))}
+            </nav>
+            {hiddenLine}
+          </div>
+        )}
         {current !== undefined && (
           <section className="detail-group" aria-label={current.label}>
             <h3 className="detail-group-title">{current.label}</h3>
@@ -412,7 +445,7 @@ export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyP
   return (
     <div className="detail-settings">
       {body}
-      {hidden > 0 && <p className="detail-hidden-count">{t('collection.hiddenSettings', { count: hidden })}</p>}
+      {hidden > 0 && navigation.type !== 'list' && <p className="detail-hidden-count">{t('collection.hiddenSettings', { count: hidden })}</p>}
       {message !== null && (
         <Alert tone="error" title={t('collection.saveRefused')}>
           {message}

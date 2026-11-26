@@ -152,7 +152,8 @@
     "quick": "Ação rápida",
     "open": "Abrir",
     "openItem": "Abrir {name}",
-    "quickFor": "{action} {name}"
+    "quickFor": "{action} {name}",
+    "group": "Grupo"
   },
   "layoutStyle": {
     "title": "Disposição das telas de lista",

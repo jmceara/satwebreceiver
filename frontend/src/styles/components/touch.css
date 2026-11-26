@@ -19,8 +19,8 @@
   /* Collection screens (tasks 324, 325): list rows, group buttons and the link back to the list. */
   .collection-row, .detail-group-toggle, .detail-group-pick { min-height: var(--touch-target); }
   .empty-state a { display: inline-flex; align-items: center; min-height: var(--touch-target); }
-  /* Table + side panel (task 331). */
-  .collection-segment, .collection-segmented .tab, .collection-table-name, .side-panel-close {
+  /* Table + side panel and A page per item (tasks 331, 332). */
+  .collection-segment, .collection-segmented .tab, .collection-table-name, .page-row, .side-panel-close {
     min-height: var(--touch-target); min-width: var(--touch-target);
   }
 }

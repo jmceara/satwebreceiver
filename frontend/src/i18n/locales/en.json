@@ -152,7 +152,8 @@
     "quick": "Quick action",
     "open": "Open",
     "openItem": "Open {name}",
-    "quickFor": "{action} {name}"
+    "quickFor": "{action} {name}",
+    "group": "Group"
   },
   "layoutStyle": {
     "title": "Layout of list screens",

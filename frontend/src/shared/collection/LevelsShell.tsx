@@ -19,7 +19,7 @@ import type { CollectionItem, ItemSection, ScreenDescription, SectionBlock, Sett
 type TranslateFn = Translator['t'];
 
 /** Moves focus to the heading of the level just opened, as a screen reader needs; the first draw is left alone. */
-function focusHeading(root: HTMLElement | null): void {
+export function focusHeading(root: HTMLElement | null): void {
   const heading = root?.querySelector<HTMLElement>('h2');
   if (heading === null || heading === undefined) return;
   heading.tabIndex = -1;
