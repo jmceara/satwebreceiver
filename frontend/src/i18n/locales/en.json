@@ -105,6 +105,26 @@
     "configuration": "Configuration",
     "administration": "Administration"
   },
+  "layoutStyle": {
+    "title": "Layout of list screens",
+    "help": "How screens that list items (receivers, satellites, pipelines and others) are arranged. Saved in this browser only.",
+    "choice": {
+      "auto": "Automatic",
+      "list-detail": "List + detail",
+      "table-panel": "Table + side panel",
+      "item-page": "A page per item",
+      "levels": "Levels"
+    },
+    "description": {
+      "auto": "Levels on a narrow window, list + detail on a wide one.",
+      "list-detail": "The list on the left and the chosen item on the right.",
+      "table-panel": "A table of items; the chosen one opens in a panel beside it.",
+      "item-page": "The list first; each item opens as a page of its own.",
+      "levels": "One level at a time: the list, then the item, then its groups."
+    },
+    "inUse": "This browser uses: {style}.",
+    "inUseAutomatic": "This browser uses: {style} (automatic)."
+  },
   "interfaceMode": {
     "switch": "Advanced mode",
     "help": "Off, the screens show what you need to receive and see satellite images. On, every setting, editor and tool is shown. Switching changes no setting.",

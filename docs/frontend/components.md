@@ -188,6 +188,22 @@ Pipelines editors above are the advanced mode, unchanged.
 - **Live states in the advanced editor.** `PipelineInstancesEditor` follows the `pipelines.state` channel too, so a
   reception just saved no longer says *Not applied yet* until the section is reopened.
 
+## Layout style
+
+Task 323 ([ADR-038](../architecture/decisions/ADR-038-layout-styles-for-collection-screens.md), rule in
+[layout-styles.md](layout-styles.md#preference)), `src/shared/layoutStyle/` and the option in
+`modules/configuration/LayoutStylePicker.tsx` (styles in `styles/components/layout-style.css`).
+
+- **`layoutStyle.ts`** — `LayoutStyleChoice` (`auto` and the four styles), the stored value (`swr.layoutStyle`, guarded
+  storage access, anything else means `auto`) and `resolveLayoutStyle(choice, narrow)`.
+- **`LayoutStyleProvider` / `useLayoutStyle`** — the choice, `setChoice` and the resolved `style` (`levels` up to 880 px,
+  `list-detail` above, on every resize while the choice is `auto`); in `Providers` and `TestProviders`. Every shell and
+  screen of the layout-style tasks reads `style` from this hook.
+- **`LayoutStylePicker`** — the option *Layout of list screens* in Configuration → General, in both modes (panel
+  `layoutStyle` of the registry): a radio group of buttons with `aria-checked`, a drawing and a sentence each, saved at
+  once, and the line naming the style in use. Tests: `shared/layoutStyle/layoutStyle.test.tsx`,
+  `modules/configuration/layoutStyle.test.tsx`.
+
 ## Interface mode
 
 Task 254 ([ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md), rule and classification in

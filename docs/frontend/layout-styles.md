@@ -9,7 +9,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 
 | Part | Task | State |
 |---|---|---|
-| Preference and resolver | 323 | Pending |
+| Preference and resolver | 323 | Implemented |
 | Screen description and detail body | 324 | Pending |
 | Item routes, *list + detail*, Plugin Manager | 325 | Pending |
 | *Levels* and the automatic phone layout | 326 | Pending |

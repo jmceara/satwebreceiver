@@ -8,6 +8,7 @@ import { ToastProvider } from '../components/ToastProvider';
 import { I18nProvider } from '../i18n/I18nProvider';
 import type { Language } from '../i18n/language';
 import { InterfaceModeProvider, type InterfaceMode } from '../shared/interfaceMode';
+import { LayoutStyleProvider } from '../shared/layoutStyle';
 
 /** A WebSocket client whose connection state the test sets; it never opens a network connection. */
 export interface FakeSocketClient extends SocketClient {
@@ -53,7 +54,9 @@ export function TestProviders({ children, socketClient, language, mode }: TestPr
     <I18nProvider initialLanguage={language}>
       <ConnectionProvider client={socketClient ?? fallback}>
         <InterfaceModeProvider initialMode={mode}>
-          <ToastProvider>{children}</ToastProvider>
+          <LayoutStyleProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </LayoutStyleProvider>
         </InterfaceModeProvider>
       </ConnectionProvider>
     </I18nProvider>

@@ -51,7 +51,7 @@ describe('the mode registry', () => {
     // Network: what a station behind a reverse proxy needs is simple, the TLS tuning is advanced.
     const simpleNetwork = Object.entries(FIELD_MODES.network).filter(([, mode]) => mode === 'simple').map(([option]) => option);
     expect(simpleNetwork.sort()).toEqual(['allowedHosts', 'listenAddress', 'port', 'trustedProxies']);
-    expect(PANEL_MODES).toEqual({ interfaceMode: 'simple', retention: 'advanced', retentionSimple: 'simple', enhancedProducts: 'simple', publicGallery: 'simple', mapLayers: 'simple', mapGridStep: 'advanced', processingHistory: 'advanced' });
+    expect(PANEL_MODES).toEqual({ interfaceMode: 'simple', layoutStyle: 'simple', retention: 'advanced', retentionSimple: 'simple', enhancedProducts: 'simple', publicGallery: 'simple', mapLayers: 'simple', mapGridStep: 'advanced', processingHistory: 'advanced' });
   });
 
   it('reads an option by its key, an unknown section or option as advanced', () => {

@@ -193,6 +193,8 @@ describe('the Configuration page in the Simple mode', () => {
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     const toggle = screen.getByRole('switch', { name: 'Advanced mode' });
     expect(toggle).not.toBeChecked();
+    // The layout of list screens (task 323) is listed in this mode too, and only in General.
+    expect(screen.getByRole('radiogroup', { name: 'Layout of list screens' })).toBeInTheDocument();
     // Every option of General is advanced: no field and no Save button in the Simple mode.
     expect(screen.queryByRole('textbox', { name: /Data directory/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
@@ -358,6 +360,7 @@ describe('the Configuration page in the Advanced mode', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
     await settle();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
+    expect(screen.getByRole('radiogroup', { name: 'Layout of list screens' })).toBeInTheDocument();
     expect(sections()).toHaveLength(15);
     await go('Network');
     expect(screen.getByRole('textbox', { name: /Certificate file/ })).toBeInTheDocument();

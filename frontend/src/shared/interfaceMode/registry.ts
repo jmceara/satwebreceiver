@@ -192,6 +192,8 @@ export const FIELD_MODES: {
 export const PANEL_MODES = {
   /** The interface mode switch itself (Configuration → General). */
   interfaceMode: 'simple',
+  /** The layout style of the list screens (task 323, Configuration → General), in both modes. */
+  layoutStyle: 'simple',
   /** The retention policy editor of task 171 (Configuration → Storage). */
   retention: 'advanced',
   /** The ready retention choices of task 257 (Configuration → Storage): clean what is not an image, what is incomplete,

@@ -33,6 +33,7 @@ import {
 import type { EnhancedProductsApi } from '../../api/enhancedProducts';
 import { useCan } from '../../app/permissions';
 import { EnhancedProductsPanel } from './EnhancedProductsPanel';
+import { LayoutStylePicker } from './LayoutStylePicker';
 import { PublicGalleryPanel } from './PublicGalleryPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
@@ -240,6 +241,11 @@ export function ConfigurationPage({
             {current === 'general' && (
               <AdvancedOnly panel="interfaceMode">
                 <InterfaceModeSwitch />
+              </AdvancedOnly>
+            )}
+            {current === 'general' && (
+              <AdvancedOnly panel="layoutStyle">
+                <LayoutStylePicker />
               </AdvancedOnly>
             )}
             {mode === 'simple' && (current === 'pipelines' || current === 'sdr') && (

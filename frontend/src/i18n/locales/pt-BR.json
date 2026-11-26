@@ -105,6 +105,26 @@
     "configuration": "Configuration",
     "administration": "Administration"
   },
+  "layoutStyle": {
+    "title": "Disposição das telas de lista",
+    "help": "Como as telas que listam itens (receptores, satélites, pipelines e outras) são organizadas. Guardado só neste navegador.",
+    "choice": {
+      "auto": "Automática",
+      "list-detail": "Lista + detalhe",
+      "table-panel": "Tabela + painel lateral",
+      "item-page": "Uma página por item",
+      "levels": "Níveis"
+    },
+    "description": {
+      "auto": "Níveis em janela estreita, lista + detalhe em janela larga.",
+      "list-detail": "A lista à esquerda e o item escolhido à direita.",
+      "table-panel": "Uma tabela de itens; o escolhido abre num painel ao lado.",
+      "item-page": "Primeiro a lista; cada item abre como uma página própria.",
+      "levels": "Um nível por vez: a lista, depois o item, depois seus grupos."
+    },
+    "inUse": "Este navegador usa: {style}.",
+    "inUseAutomatic": "Este navegador usa: {style} (automática)."
+  },
   "interfaceMode": {
     "switch": "Modo avançado",
     "help": "Desligado, as telas mostram o que você precisa para receber e ver imagens de satélite. Ligado, mostra todas as configurações, editores e ferramentas. Trocar o modo não altera nenhuma configuração.",

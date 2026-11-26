@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* The layout style option of Configuration → General (task 323, ADR-038). */
+.layout-style { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-4); }
+.layout-style-title { margin: 0; font-weight: 600; }
+.layout-style-choices { display: grid; gap: var(--space-2); }
+.layout-style-choice {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-3);
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: var(--radius-lg); text-align: left; font: inherit; cursor: pointer;
+}
+.layout-style-choice:hover { background: var(--surface-2); }
+.layout-style-choice[aria-checked="true"] { border-color: var(--acc-info-fg); box-shadow: inset 0 0 0 1px var(--acc-info-fg); }
+.layout-style-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.layout-style-name { font-weight: 600; }
+.layout-style-now { margin: 0; }
+.layout-drawing { flex: none; }
+.layout-drawing-frame { fill: var(--surface-2); stroke: var(--border); }
+.layout-drawing-line { stroke: var(--border); }
+.layout-drawing-dashed { stroke-dasharray: 2 2; }
+.layout-drawing-line-fill { fill: var(--surface-3); }
+.layout-drawing-mark { fill: var(--acc-info-fg); }

@@ -7,6 +7,7 @@ import { socket, type SocketClient } from '../api';
 import { ToastProvider } from '../components/ToastProvider';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { InterfaceModeProvider } from '../shared/interfaceMode';
+import { LayoutStyleProvider } from '../shared/layoutStyle';
 import { SessionProvider } from './SessionProvider';
 
 interface ProvidersProps {
@@ -26,7 +27,9 @@ export function Providers({ children, socketClient = socket }: ProvidersProps) {
       <SessionProvider>
         <ConnectionProvider client={socketClient}>
           <InterfaceModeProvider>
-            <ToastProvider>{children}</ToastProvider>
+            <LayoutStyleProvider>
+              <ToastProvider>{children}</ToastProvider>
+            </LayoutStyleProvider>
           </InterfaceModeProvider>
         </ConnectionProvider>
       </SessionProvider>
