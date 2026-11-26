@@ -104,7 +104,8 @@
     "logs": "Logs",
     "configuration": "Configuration",
     "administration": "Administration",
-    "retentionPolicies": "Retention Policies"
+    "retentionPolicies": "Retention Policies",
+    "enhancedProductRules": "Enhanced Product Rules"
   },
   "collection": {
     "flow": "Flow",
@@ -3145,11 +3146,9 @@
     "rules": "Rules",
     "none": "No rule: nothing is made by itself.",
     "column": {
-      "rule": "Rule",
       "makes": "Makes",
       "selects": "Selects",
-      "state": "State",
-      "actions": "Actions"
+      "state": "State"
     },
     "kind": {
       "enhanced": "Enhanced image",
@@ -3183,8 +3182,6 @@
     "ruleCounts": "{done} made, {failed} failed, {givenUp} given up since the start.",
     "lastMade": "Last made {time} UTC.",
     "lastError": "Last problem: {reason}",
-    "enable": "Rule {name} on",
-    "edit": "Edit",
     "duplicate": "Duplicate",
     "copyName": "{name} (copy)",
     "remove": "Remove",
@@ -3201,7 +3198,6 @@
     "manual": "Open Image Enhancement to enhance one image by hand",
     "form": {
       "newTitle": "New rule",
-      "editTitle": "Edit the rule",
       "id": "Identifier",
       "idHelp": "Lowercase letters, digits and hyphens; it names the product line of the outputs and cannot be changed later.",
       "idInvalid": "Use lowercase letters, digits and hyphens, starting with a letter or a digit, at most 64 characters.",
@@ -5942,5 +5938,44 @@
     "saved": "The public gallery was saved.",
     "saveFailed": "The public gallery could not be saved.",
     "daysInvalid": "Use a whole number from 1 to 365."
+  },
+  "enhancedProductRules": {
+    "purpose": "The rules that colour the images by themselves as they arrive, each switched on or off, previewed and run again over stored images.",
+    "noun": {
+      "one": "rule",
+      "many": "rules"
+    },
+    "section": {
+      "overview": "Overview",
+      "settings": "Settings",
+      "preview": "Preview"
+    },
+    "group": {
+      "rule": "Rule",
+      "recipe": "What it makes",
+      "images": "Images it reads",
+      "map": "Map layers and legend"
+    },
+    "allRegions": "Any region",
+    "switchOn": "Switch on",
+    "switchOff": "Switch off",
+    "add": "New rule",
+    "sentence": "Makes {makes} from {selects}.",
+    "made": "Made",
+    "lastMade": "Last made",
+    "lastError": "Last problem",
+    "notCounted": "Not counted: the runner is not running",
+    "neverMade": "Nothing made since the start",
+    "noLayers": "None",
+    "masterOff": "The master switch Colour images like Goestools is off",
+    "off": "The master switch Colour images like Goestools is off: no rule runs.",
+    "masterLink": "Open Configuration, Images",
+    "atLimit": "At most {count} rules: remove one to add another.",
+    "settingsNote": "The rule is saved alone and applies to the next image that arrives. Its preview, on a recent image, is in the Preview section once saved.",
+    "previewNote": "What the saved rule makes of a recent image it selects, at most 512 pixels on the longest side. Nothing is stored.",
+    "viewOnly": "Changing a rule needs the permission to process images.",
+    "emptyTitle": "No rule",
+    "moved": "The {count} rules are not edited here any more: each one is switched on or off, edited, previewed and back-filled in the Enhanced Product Rules screen, where New rule adds one.",
+    "movedLink": "Open Enhanced Product Rules"
   }
 }

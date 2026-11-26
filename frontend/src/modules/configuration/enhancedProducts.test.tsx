@@ -1,102 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import type { EnhancedProductsApi, EnhancedProductsState, RuleDefinition, RuleView } from '../../api/enhancedProducts';
+import type { EnhancedProductsApi } from '../../api/enhancedProducts';
 import { isEnhancedProductsState } from '../../api/enhancedProducts';
 import { ApiClientError } from '../../api/errors';
-import type { BuiltinTable } from '../../api/imageTables';
 import type { InterfaceMode } from '../../shared/interfaceMode';
 import { PermissionsProvider } from '../../app/permissions';
+import { accessibilityViolations } from '../../test/axe';
+import { renderCollectionScreen, type StyleOptions } from '../../test/collection';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
-import { EnhancedProductsPanel, utcOf } from './EnhancedProductsPanel';
-
-function rule(id: string, change: Partial<RuleView> = {}): RuleView {
-  return {
-    id,
-    name: `Channel ${id}`,
-    enabled: true,
-    kind: 'enhanced',
-    satellites: ['goes-19'],
-    regions: ['FD'],
-    channels: ['13'],
-    products: [],
-    recipe: { type: 'chain', steps: [{ id: 'gradient', parameters: { preset: 'goestools-ir' } }] },
-    overlay: { borders: true, states: true, grid: false, colour: 'white' },
-    legend: false,
-    waitMinutes: 5,
-    problem: null,
-    needs: [],
-    status: { done: 4, skipped: 1, failed: 0, givenUp: 0, replaced: 0, lastError: null, lastMade: '2026-11-19T12:00:00Z' },
-    ...change,
-  };
-}
-
-const FC = rule('fc', {
-  name: 'False colour (FC)',
-  kind: 'false-colour',
-  channels: [],
-  recipe: { type: 'composition', example: 'false-colour-fc' },
-  needs: ['2', '13'],
-});
-const BROKEN = rule('broken', { problem: { field: 'recipe.steps', reason: 'step 1: unknown operation' } });
-
-function stateOf(change: Partial<EnhancedProductsState> = {}): EnhancedProductsState {
-  return {
-    enabled: true,
-    running: true,
-    counters: { waiting: 1, done: 22, skipped: 5, givenUp: 1, failed: 0, dropped: 0 },
-    backfill: null,
-    rules: [rule('ch13-enhanced'), FC, BROKEN],
-    compositions: [{ id: 'false-colour-fc', title: 'False colour (FC)', note: 'Example', requires: ['2', '13'] }],
-    composites: [{ id: 'fc-ir-cold-tops-blend', title: 'Cold tops over FC', note: 'Visual', requires: ['2', '13'] }],
-    maxRules: 32,
-    maxBackfillDays: 31,
-    ...change,
-  };
-}
-
-const TABLES: { builtin: readonly BuiltinTable[] } = {
-  builtin: [
-    {
-      id: 'goestools-ir',
-      kind: 'gradient',
-      title: 'Goestools infrared',
-      description: '',
-      unit: 'K',
-      range: null,
-      transparent: false,
-      credit: { source: '', author: '', license: '', url: '', note: '' },
-    },
-  ],
-};
-
-function services(state: EnhancedProductsState = stateOf()) {
-  const api = {
-    getState: vi.fn(() => Promise.resolve(state)),
-    setEnabled: vi.fn(() => Promise.resolve(state)),
-    saveRule: vi.fn((id: string, definition: RuleDefinition) => Promise.resolve({ ...rule(id), ...definition })),
-    removeRule: vi.fn(() => Promise.resolve(null)),
-    reset: vi.fn(() => Promise.resolve(state)),
-    preview: vi.fn(() =>
-      Promise.resolve({
-        ok: false as const,
-        retryAfterSeconds: null,
-        error: new ApiClientError({ kind: 'api', code: 'image.product_not_found', message: 'No product of the last seven days is selected by this rule.', status: 404 }),
-      }),
-    ),
-    countBackfill: vi.fn(() => Promise.resolve({ count: 12, truncated: false })),
-    startBackfill: vi.fn(() =>
-      Promise.resolve({ rule: 'ch13-enhanced', from: '', to: '', total: 12, processed: 0, made: 0, skipped: 0, failed: 0, running: true, cancelled: false }),
-    ),
-    cancelBackfill: vi.fn(() => Promise.resolve(null)),
-  } satisfies EnhancedProductsApi;
-  return api;
-}
+import { EnhancedProductRulesPage } from '../enhanced-product-rules/EnhancedProductRulesPage';
+import { utcOf } from '../enhanced-product-rules/ruleModel';
+import { services, stateOf, tables } from '../enhanced-product-rules/rulesFakes';
+import { EnhancedProductsPanel } from './EnhancedProductsPanel';
 
 function wrap(ui: ReactElement, mode: InterfaceMode = 'simple', language?: 'en' | 'pt-BR') {
   return (
@@ -111,55 +32,94 @@ const settle = () =>
     for (let step = 0; step < 10; step += 1) await Promise.resolve();
   });
 
-describe('the enhanced products panel', () => {
-  it('says what the master switch does, the counters and every rule with its state', async () => {
-    render(wrap(<EnhancedProductsPanel api={services()} tables={() => Promise.resolve(TABLES)} />));
+/** The rules screen (task 340), where the rules of the former panel are listed, switched and edited. */
+async function show(api: EnhancedProductsApi, options: StyleOptions = {}) {
+  const view = renderCollectionScreen(<EnhancedProductRulesPage api={api} tables={tables} />, 'enhanced-product-rules', options);
+  await waitFor(() => {
+    expect(document.querySelector('[data-style], .empty-state')).not.toBeNull();
+  });
+  await settle();
+  return view;
+}
+
+describe('the enhanced products panel of Configuration → Images', () => {
+  it('says what the master switch does, the counters, and links to the rules', async () => {
+    render(wrap(<EnhancedProductsPanel api={services()} />));
     await settle();
     expect(screen.getByTestId('enhanced-products-state').textContent).toContain('2 rules make their products');
     const counters = screen.getByTestId('enhanced-products-counters');
     expect(within(counters).getByText('Products made').nextSibling?.textContent).toBe('22');
-    const rules = screen.getByTestId('enhanced-products-rules');
-    expect(within(rules).getByText('False colour (FC)', { selector: 'th' })).toBeInTheDocument();
-    expect(within(rules).getByText(/needs channels 2, 13/)).toBeInTheDocument();
-    expect(within(rules).getByText('Cannot run')).toBeInTheDocument();
-    expect(within(rules).getByText(/recipe.steps: step 1: unknown operation/)).toBeInTheDocument();
+    // The rules are edited in their own screen since task 340 (ADR-038 decision 8).
+    expect(screen.getByTestId('enhanced-products-moved').textContent).toContain('The 3 rules are not edited here any more');
+    expect(screen.getByRole('link', { name: 'Open Enhanced Product Rules' })).toHaveAttribute('href', '/enhanced-product-rules');
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('says that nothing runs while the master switch is off', async () => {
+    render(wrap(<EnhancedProductsPanel api={services(stateOf({ enabled: false }))} />));
+    await settle();
+    expect(screen.getByTestId('enhanced-products-state').textContent).toContain('no rule runs');
+  });
+
+  it('shows the progress of a running back-fill and cancels it in the Advanced mode', async () => {
+    const running = services(
+      stateOf({ backfill: { rule: 'fc', from: '', to: '', total: 10, processed: 4, made: 3, skipped: 1, failed: 0, running: true, cancelled: false } }),
+    );
+    render(wrap(<EnhancedProductsPanel api={running} />, 'advanced'));
+    await settle();
+    expect(screen.getByTestId('enhanced-products-backfill').textContent).toContain('Back-fill of fc: 4 of 10 images, 3 made');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the back-fill' }));
+    await settle();
+    expect(running.cancelBackfill).toHaveBeenCalled();
+  });
+
+  it('is accessible in both themes', async () => {
+    await expectAccessibleInBothThemes(wrap(<EnhancedProductsPanel api={services()} />, 'advanced'));
+  });
+});
+
+describe('the rules of the enhanced products (the former panel, on the screen of task 340)', () => {
+  it('lists every rule with what it reads and its state, and only switches them in the Simple mode', async () => {
+    await show(services(), { mode: 'simple', path: '/enhanced-product-rules/fc' });
+    expect(screen.getAllByText('False colour (FC)').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/needs channels 2, 13/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Cannot run: recipe.steps: step 1: unknown operation/).length).toBeGreaterThan(0);
     // The Simple mode switches a rule on or off; the editor is the Advanced way.
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Switch off' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Duplicate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New rule' })).toBeNull();
     expect(screen.getByText(/Switch to the Advanced mode/)).toBeInTheDocument();
   });
 
   it('says that nothing runs while the master switch is off', async () => {
-    render(wrap(<EnhancedProductsPanel api={services(stateOf({ enabled: false }))} tables={() => Promise.resolve(TABLES)} />));
-    await settle();
+    await show(services(stateOf({ enabled: false })), { mode: 'simple' });
     expect(screen.getByTestId('enhanced-products-state').textContent).toContain('no rule runs');
   });
 
   it('turns a rule off by saving it with its flag', async () => {
     const api = services();
-    render(wrap(<EnhancedProductsPanel api={api} tables={() => Promise.resolve(TABLES)} />));
-    await settle();
-    fireEvent.click(screen.getByRole('switch', { name: 'Rule Channel ch13-enhanced on' }));
+    await show(api, { mode: 'simple', path: '/enhanced-product-rules/ch13-enhanced' });
+    fireEvent.click(screen.getByRole('button', { name: 'Switch off' }));
     await settle();
     expect(api.saveRule).toHaveBeenCalledWith('ch13-enhanced', expect.objectContaining({ enabled: false, name: 'Channel ch13-enhanced' }));
   });
 
-  it('edits a rule in the Advanced mode and sends what the form says', async () => {
+  it('edits a rule in the Advanced mode and sends what the Settings section says', async () => {
     const api = services();
-    render(wrap(<EnhancedProductsPanel api={api} tables={() => Promise.resolve(TABLES)} />, 'advanced'));
-    await settle();
-    const row = screen.getByTestId('enhanced-products-rules').querySelector('tr[data-rule="ch13-enhanced"]') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
-    await settle();
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByRole('textbox', { name: /Identifier/ })).toBeDisabled();
-    fireEvent.change(within(dialog).getByRole('textbox', { name: /Channels/ }), { target: { value: '13, 14' } });
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'M1' }));
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Latitude and longitude grid' }));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save the rule' }));
+    await show(api, { mode: 'advanced', path: '/enhanced-product-rules/ch13-enhanced/settings' });
+    for (const toggle of document.querySelectorAll<HTMLButtonElement>('.detail-group-toggle[aria-expanded="false"]')) fireEvent.click(toggle);
+    fireEvent.change(screen.getByRole('textbox', { name: /^Channels/ }), { target: { value: '13, 14' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'M1' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Latitude and longitude grid' }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
+    });
     await settle();
     expect(api.saveRule).toHaveBeenCalledWith(
       'ch13-enhanced',
       expect.objectContaining({
+        enabled: true,
         channels: ['13', '14'],
         regions: ['FD', 'M1'],
         overlay: { borders: true, states: true, grid: true, colour: 'white' },
@@ -168,7 +128,7 @@ describe('the enhanced products panel', () => {
     );
   });
 
-  it('refuses an invalid form before sending it and shows the server reason after', async () => {
+  it('refuses an invalid new rule before sending it and shows the server reason after', async () => {
     const api = services();
     api.saveRule.mockImplementationOnce(() =>
       Promise.reject(
@@ -181,11 +141,10 @@ describe('the enhanced products panel', () => {
         }),
       ),
     );
-    render(wrap(<EnhancedProductsPanel api={api} tables={() => Promise.resolve(TABLES)} />, 'advanced'));
+    await show(api, { mode: 'advanced' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'New rule' })[0] as HTMLElement);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Add a rule' }));
-    await settle();
-    const dialog = screen.getByRole('dialog');
+    const dialog = screen.getByRole('dialog', { name: 'New rule' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save the rule' }));
     await settle();
     expect(api.saveRule).not.toHaveBeenCalled();
@@ -200,27 +159,22 @@ describe('the enhanced products panel', () => {
 
   it('previews a rule and says when no recent image is selected', async () => {
     const api = services();
-    render(wrap(<EnhancedProductsPanel api={api} tables={() => Promise.resolve(TABLES)} />, 'advanced'));
+    const { router } = await show(api, { mode: 'advanced', path: '/enhanced-product-rules/fc' });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview on a recent image' }));
     await settle();
-    const row = screen.getByTestId('enhanced-products-rules').querySelector('tr[data-rule="fc"]') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
-    await settle();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Preview on a recent image' }));
-    await settle();
+    expect(router.state.location.pathname).toBe('/enhanced-product-rules/fc/preview');
     expect(api.preview).toHaveBeenCalledWith(
       expect.objectContaining({ recipe: { type: 'composition', example: 'false-colour-fc' } }),
       512,
       expect.anything(),
     );
-    expect(screen.getByText('No product of the last seven days is selected by this rule.')).toBeInTheDocument();
+    expect(await screen.findByText('No product of the last seven days is selected by this rule.')).toBeInTheDocument();
   });
 
   it('counts a back-fill before starting it, and shows the progress of a running one', async () => {
     const api = services();
-    render(wrap(<EnhancedProductsPanel api={api} tables={() => Promise.resolve(TABLES)} />, 'advanced'));
-    await settle();
-    const row = screen.getByTestId('enhanced-products-rules').querySelector('tr[data-rule="ch13-enhanced"]') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { name: 'Back-fill' }));
+    const view = await show(api, { mode: 'advanced', path: '/enhanced-product-rules/ch13-enhanced' });
+    fireEvent.click(screen.getByRole('button', { name: 'Back-fill' }));
     await settle();
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('button', { name: 'Start the back-fill' })).toBeDisabled();
@@ -233,13 +187,16 @@ describe('the enhanced products panel', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start the back-fill' }));
     await settle();
     expect(api.startBackfill).toHaveBeenCalledWith('ch13-enhanced', '2026-11-18T00:00:00Z', '2026-11-19T00:00:00Z');
+    view.unmount();
 
     const running = services(
       stateOf({ backfill: { rule: 'fc', from: '', to: '', total: 10, processed: 4, made: 3, skipped: 1, failed: 0, running: true, cancelled: false } }),
     );
-    render(wrap(<EnhancedProductsPanel api={running} tables={() => Promise.resolve(TABLES)} />, 'advanced'));
-    await settle();
+    await show(running, { mode: 'advanced', path: '/enhanced-product-rules/fc' });
     expect(screen.getByTestId('enhanced-products-backfill').textContent).toContain('Back-fill of fc: 4 of 10 images, 3 made');
+    // The rule being back-filled is Running; no other back-fill starts meanwhile.
+    expect(screen.getAllByText('Running').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Back-fill' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel the back-fill' }));
     await settle();
     expect(running.cancelBackfill).toHaveBeenCalled();
@@ -247,8 +204,7 @@ describe('the enhanced products panel', () => {
 
   it('resets the rules to the defaults after a confirmation', async () => {
     const api = services();
-    render(wrap(<EnhancedProductsPanel api={api} tables={() => Promise.resolve(TABLES)} />, 'advanced'));
-    await settle();
+    await show(api, { mode: 'advanced' });
     fireEvent.click(screen.getByRole('button', { name: 'Reset to the defaults' }));
     await settle();
     expect(api.reset).not.toHaveBeenCalled();
@@ -257,16 +213,33 @@ describe('the enhanced products panel', () => {
     expect(api.reset).toHaveBeenCalled();
   });
 
-  it('speaks Brazilian Portuguese', async () => {
-    render(wrap(<EnhancedProductsPanel api={services()} tables={() => Promise.resolve(TABLES)} />, 'advanced', 'pt-BR'));
+  it('removes a rule after a confirmation and opens the list', async () => {
+    const api = services();
+    const { router } = await show(api, { mode: 'advanced', path: '/enhanced-product-rules/fc' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await settle();
-    expect(screen.getByRole('heading', { name: 'Produtos realçados (imagens coloridas como no Goestools)' })).toBeInTheDocument();
-    expect(screen.getByText('Não pode ser executada')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Reprocessar' }).length).toBeGreaterThan(0);
+    expect(api.removeRule).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await settle();
+    expect(api.removeRule).toHaveBeenCalledWith('fc');
+    expect(router.state.location.pathname).toBe('/enhanced-product-rules');
   });
 
-  it('is accessible in both themes', async () => {
-    await expectAccessibleInBothThemes(wrap(<EnhancedProductsPanel api={services()} tables={() => Promise.resolve(TABLES)} />, 'advanced'));
+  it('speaks Brazilian Portuguese', async () => {
+    await show(services(), { mode: 'advanced', language: 'pt-BR', path: '/enhanced-product-rules/broken' });
+    expect(screen.getAllByText(/Não pode ser executada/).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Reprocessar' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Nova regra' }).length).toBeGreaterThan(0);
+  });
+
+  it('has no accessibility violation in either theme', async () => {
+    for (const theme of ['light', 'dark'] as const) {
+      document.documentElement.dataset.theme = theme;
+      const view = await show(services(), { mode: 'advanced', path: '/enhanced-product-rules/ch13-enhanced' });
+      expect(await accessibilityViolations(document.body), theme).toEqual([]);
+      view.unmount();
+    }
+    delete document.documentElement.dataset.theme;
   });
 
   it('reads a datetime-local value as UTC and accepts the state the server sends', () => {
@@ -279,33 +252,30 @@ describe('the enhanced products panel', () => {
 
 describe('enhanced products permissions', () => {
   it('shows the rules without the switches and editing buttons to a user without images.process', async () => {
-    render(
-      wrap(
-        <PermissionsProvider granted={new Set(['config.view'])}>
-          <EnhancedProductsPanel api={services()} tables={() => Promise.resolve(TABLES)} />
-        </PermissionsProvider>,
-        'advanced',
-      ),
+    renderCollectionScreen(
+      <PermissionsProvider granted={new Set(['images.view'])}>
+        <EnhancedProductRulesPage api={services()} tables={tables} />
+      </PermissionsProvider>,
+      'enhanced-product-rules',
+      { mode: 'advanced', path: '/enhanced-product-rules/ch13-enhanced/settings' },
     );
-    await settle();
-    const row = screen.getByTestId('enhanced-products-rules').querySelector('tr[data-rule="ch13-enhanced"]') as HTMLElement;
-    expect(row).not.toBeNull();
-    expect(within(row).queryByRole('button', { name: 'Edit' })).toBeNull();
-    expect(within(row).queryByRole('checkbox')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Reset to defaults' })).toBeNull();
+    expect(await screen.findByText('Changing a rule needs the permission to process images.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Switch off' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Duplicate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reset to the defaults' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New rule' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
   it('shows them to a user with images.process', async () => {
-    render(
-      wrap(
-        <PermissionsProvider granted={new Set(['config.view', 'images.process'])}>
-          <EnhancedProductsPanel api={services()} tables={() => Promise.resolve(TABLES)} />
-        </PermissionsProvider>,
-        'advanced',
-      ),
+    renderCollectionScreen(
+      <PermissionsProvider granted={new Set(['images.view', 'images.process'])}>
+        <EnhancedProductRulesPage api={services()} tables={tables} />
+      </PermissionsProvider>,
+      'enhanced-product-rules',
+      { mode: 'advanced', path: '/enhanced-product-rules/ch13-enhanced' },
     );
-    await settle();
-    const row = screen.getByTestId('enhanced-products-rules').querySelector('tr[data-rule="ch13-enhanced"]') as HTMLElement;
-    expect(within(row).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Duplicate' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch off' })).toBeInTheDocument();
   });
 });

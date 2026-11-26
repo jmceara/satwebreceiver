@@ -9,6 +9,7 @@ import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
+import { Textarea } from '../../components/Textarea';
 import { useI18n } from '../../i18n/useI18n';
 import { useMediaQuery } from '../../layout/useMediaQuery';
 import { ChoiceList } from '../../modules/configuration/ChoiceList';
@@ -144,6 +145,7 @@ function SettingRow({ field, draft, error, showKey, onChange }: SettingRowProps)
         {key}
         <span className="detail-setting-value">{only?.label}</span>
         {field.help !== undefined && <p className="field-help">{field.help}</p>}
+        {problem}
       </div>
     );
   }
@@ -242,6 +244,17 @@ function SettingRow({ field, draft, error, showKey, onChange }: SettingRowProps)
           />
           {control.unit !== undefined && <span className="detail-setting-unit">{control.unit}</span>}
         </span>
+      ) : control.lines !== undefined ? (
+        <Textarea
+          {...common}
+          className="mono"
+          rows={control.lines}
+          value={String(draft)}
+          maxLength={control.maxLength}
+          onChange={(event) => {
+            onChange(event.currentTarget.value);
+          }}
+        />
       ) : (
         <Input
           {...common}

@@ -22,6 +22,7 @@ import { galleryParams } from '../modules/image-gallery/galleryView';
 import { GALLERY_PATH, ImageViewerPage } from '../modules/image-viewer/ImageViewerPage';
 import { PipelineManagerPage } from '../modules/pipeline-manager/PipelineManagerPage';
 import { RetentionPoliciesPage } from '../modules/retention-policies/RetentionPoliciesPage';
+import { EnhancedProductRulesPage } from '../modules/enhanced-product-rules/EnhancedProductRulesPage';
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { ProductCatalogPage } from '../modules/product-catalog/ProductCatalogPage';
 import { ReceptionHistoryPage } from '../modules/reception-history/ReceptionHistoryPage';
@@ -104,6 +105,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'plugin-manager': () => <PluginManagerPage />,
   'pipeline-manager': () => <PipelineManagerPage />,
   'retention-policies': () => <RetentionPoliciesPage />,
+  'enhanced-product-rules': () => <EnhancedProductRulesPage />,
   'latest-images': () => <LatestImagesPage />,
   'image-gallery': () => <ImageGalleryPage />,
   'image-viewer': () => <ImageViewerPage />,

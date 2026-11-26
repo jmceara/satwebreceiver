@@ -38,6 +38,9 @@ export const MODULE_MODES = {
   administration: 'simple',
   // The retention policies (task 339): the Advanced editor of Configuration → Storage as a collection screen.
   'retention-policies': 'advanced',
+  // The rules of the automatic enhanced products (task 340): both modes switch a rule on or off; the editor fields
+  // (`images.enhancementRules.<rule>.<option>`, not listed below) and the other actions are advanced.
+  'enhanced-product-rules': 'simple',
 } as const satisfies Record<string, InterfaceMode>;
 
 export type ModuleId = keyof typeof MODULE_MODES;
@@ -171,7 +174,7 @@ export const FIELD_MODES: {
     animationMaxFrames: 'advanced',
     animationFfmpegPath: 'advanced',
     animationMaxExportMib: 'advanced',
-    // The master switch of the automatic enhanced products (task 249) and their rules, edited by their panel.
+    // The master switch of the automatic enhanced products (task 249); the rules, edited by their screen (task 340).
     enhancedProducts: 'simple',
     enhancementRules: 'advanced',
     // The switches of task 252, compatibility aliases the form keeps and never shows since task 249.
@@ -202,8 +205,8 @@ export const PANEL_MODES = {
   /** The ready retention choices of task 257 (Configuration → Storage): clean what is not an image, what is incomplete,
    * what is old or beyond a size, each an ordinary policy confirmed through its preview. */
   retentionSimple: 'simple',
-  /** The automatic enhanced products of task 249 (Configuration → Images): the state and the rules on or off; their
-   * editor, the back-fill and the reset show in the Advanced mode only. */
+  /** The automatic enhanced products of task 249 (Configuration → Images): the state, the counters and the back-fill
+   * progress; since task 340 the rules are the Enhanced Product Rules screen, which the panel links to. */
   enhancedProducts: 'simple',
   /** The public gallery of task 274 (Configuration → Images): on or off, the products shown, the title, the age window
    * and the station position, in both modes. */

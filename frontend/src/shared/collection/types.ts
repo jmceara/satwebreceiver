@@ -224,7 +224,8 @@ export type SettingControl =
       readonly max?: number | undefined;
       readonly step?: number | undefined;
     }
-  | { readonly type: 'text'; readonly maxLength?: number | undefined };
+  /** One line, or with `lines` a box of that many lines (the steps of a rule as JSON, task 340). */
+  | { readonly type: 'text'; readonly maxLength?: number | undefined; readonly lines?: number | undefined };
 
 export interface SettingField {
   /** Option key for the mode registry and the Advanced mode (`plugins.goesHritStoreLritFiles`). */

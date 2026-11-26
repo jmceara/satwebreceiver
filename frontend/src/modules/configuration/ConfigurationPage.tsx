@@ -313,7 +313,7 @@ export function ConfigurationPage({
             {current === 'storage' && <BackupPanel api={backups} />}
             {current === 'images' && (
               <AdvancedOnly panel="enhancedProducts">
-                <EnhancedProductsPanel api={enhancedProducts} onChanged={reload} />
+                <EnhancedProductsPanel api={enhancedProducts} />
               </AdvancedOnly>
             )}
             {current === 'images' && (

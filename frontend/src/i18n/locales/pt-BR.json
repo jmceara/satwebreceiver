@@ -104,7 +104,8 @@
     "logs": "Logs",
     "configuration": "Configuration",
     "administration": "Administration",
-    "retentionPolicies": "Retention Policies"
+    "retentionPolicies": "Retention Policies",
+    "enhancedProductRules": "Enhanced Product Rules"
   },
   "collection": {
     "flow": "Fluxo",
@@ -3145,11 +3146,9 @@
     "rules": "Regras",
     "none": "Nenhuma regra: nada é feito sozinho.",
     "column": {
-      "rule": "Regra",
       "makes": "Faz",
       "selects": "Seleciona",
-      "state": "Estado",
-      "actions": "Ações"
+      "state": "Estado"
     },
     "kind": {
       "enhanced": "Imagem realçada",
@@ -3183,8 +3182,6 @@
     "ruleCounts": "{done} feitos, {failed} com falha, {givenUp} abandonados desde o início.",
     "lastMade": "Último feito em {time} UTC.",
     "lastError": "Último problema: {reason}",
-    "enable": "Regra {name} ligada",
-    "edit": "Editar",
     "duplicate": "Duplicar",
     "copyName": "{name} (cópia)",
     "remove": "Remover",
@@ -3201,7 +3198,6 @@
     "manual": "Abrir Realce de Imagens para realçar uma imagem manualmente",
     "form": {
       "newTitle": "Nova regra",
-      "editTitle": "Editar a regra",
       "id": "Identificador",
       "idHelp": "Letras minúsculas, dígitos e hífens; nomeia a linha de produtos das saídas e não pode ser mudado depois.",
       "idInvalid": "Use letras minúsculas, dígitos e hífens, começando por letra ou dígito, no máximo 64 caracteres.",
@@ -5942,5 +5938,44 @@
     "saved": "A galeria pública foi salva.",
     "saveFailed": "Não foi possível salvar a galeria pública.",
     "daysInvalid": "Use um número inteiro de 1 a 365."
+  },
+  "enhancedProductRules": {
+    "purpose": "As regras que colorem as imagens sozinhas à medida que chegam, cada uma ligada ou desligada, pré-visualizada e executada de novo sobre imagens armazenadas.",
+    "noun": {
+      "one": "regra",
+      "many": "regras"
+    },
+    "section": {
+      "overview": "Visão geral",
+      "settings": "Configurações",
+      "preview": "Pré-visualização"
+    },
+    "group": {
+      "rule": "Regra",
+      "recipe": "O que produz",
+      "images": "Imagens que lê",
+      "map": "Camadas do mapa e legenda"
+    },
+    "allRegions": "Qualquer região",
+    "switchOn": "Ligar",
+    "switchOff": "Desligar",
+    "add": "Nova regra",
+    "sentence": "Produz {makes} a partir de {selects}.",
+    "made": "Produzidos",
+    "lastMade": "Último produzido",
+    "lastError": "Último problema",
+    "notCounted": "Não contado: o executor não está em execução",
+    "neverMade": "Nada produzido desde o início",
+    "noLayers": "Nenhuma",
+    "masterOff": "A chave geral Colorir imagens como o Goestools está desligada",
+    "off": "A chave geral Colorir imagens como o Goestools está desligada: nenhuma regra é executada.",
+    "masterLink": "Abrir Configuration, Imagens",
+    "atLimit": "No máximo {count} regras: remova uma para adicionar outra.",
+    "settingsNote": "A regra é salva sozinha e vale para a próxima imagem que chegar. Sua pré-visualização, numa imagem recente, fica na seção Pré-visualização depois de salva.",
+    "previewNote": "O que a regra salva produz de uma imagem recente que ela seleciona, com no máximo 512 pixels no lado maior. Nada é armazenado.",
+    "viewOnly": "Alterar uma regra exige a permissão de processar imagens.",
+    "emptyTitle": "Nenhuma regra",
+    "moved": "As {count} regras não são mais editadas aqui: cada uma é ligada ou desligada, editada, pré-visualizada e reprocessada na tela Enhanced Product Rules, onde Nova regra adiciona uma.",
+    "movedLink": "Abrir Enhanced Product Rules"
   }
 }

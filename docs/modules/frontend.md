@@ -393,6 +393,15 @@ shows one sentence with a link (`RetentionMoved`), and `APPLICATION_RETENTION` m
 `retentionForm.test.tsx` (the former panel tests on the screen), `retentionPolicies.test.tsx` (the four styles, the Settings
 section, both languages).
 
+**Since task 340** the rules of the automatic enhanced products are the module *Enhanced Product Rules*
+(`src/modules/enhanced-product-rules/`: `EnhancedProductRulesPage`, `ruleModel.ts` with the editor model moved from the panel
+(`buildRule`, `formOf`, `utcOf`) and the Settings groups, `RuleDialogs.tsx` with the *New rule* editor, the back-fill dialog and
+`BackfillProgress`), a collection screen ([layout styles](../frontend/layout-styles.md#enhanced-product-rules-task-340)).
+`EnhancedProductsPanel` of Configuration → Images keeps the state, the counters and the back-fill progress and links to the screen.
+Texts: groups `enhancedProducts` and `enhancedProductRules`. Tests: `enhancedProducts.test.tsx` (the panel, and the former panel
+tests on the screen), `enhancedProductRules.test.tsx` (the four styles, the Settings section, the model, both languages); fixtures
+in `rulesFakes.ts`.
+
 **Pipeline instance editor (task 207).** `PipelineInstancesEditor` and `PipelineInstanceForm` (`src/modules/configuration/`)
 edit `pipelines.instances` as a table and a guided form ([components](../frontend/components.md)); `pipelineInstances.ts`
 keeps the rows and their checks and `fieldModel.ts` the `pipelineInstances` editor kind. Plugin, pipeline, source,

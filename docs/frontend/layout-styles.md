@@ -170,6 +170,7 @@ is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay
 | Pipeline Manager | pipeline instances | Overview (with the flow), Settings (reception group first, then one group per stage), Stages, History | the editor of Configuration → Pipelines, which keeps a link |
 | Administration (users) | users of the station | Overview, Role, Sessions | the *Users* and *Sessions* tabs of Administration (task 333) |
 | Retention Policies | retention policies | Overview, Settings, Runs | the policy editor of Configuration → Storage, which keeps a link (task 339) |
+| Enhanced Product Rules | rules of the automatic enhanced products | Overview, Settings, Preview (Advanced) | the rules of the *Enhanced products* panel of Configuration → Images, which keeps a link (task 340) |
 | Others | see the audit below | | |
 
 ### Receivers (task 327)
@@ -315,12 +316,12 @@ Every module of the registry (`frontend/src/app/modules.ts`) and every section o
 | Configuration → Antenna | Not a collection | Edited by the Antenna Alignment pages; the form keeps it |
 | Configuration → Storage: retention policies (Advanced) | Collection, migrated (task 339) | Policies with an enabled state, a schedule, a preview, a run and a history of runs. Now the module *Retention Policies* ([below](#retention-policies-task-339)); the section keeps its options and *Cleaning up stored files* (Simple) |
 | Configuration → Storage: backups | Not a collection | Stored files with four row actions (download, verify, restore, remove) and no settings or sections; the operations are section-wide (one at a time, the outcome of the last, a file chosen on the computer) |
-| Configuration → Images: rules of the automatic enhanced products | Collection, not migrated | Rules with an on/off state, what each made, an editor, preview, duplicate, remove and back-fill. Task 340; the master switch, the runner counters and the public gallery stay in the section |
+| Configuration → Images: rules of the automatic enhanced products | Collection, migrated (task 340) | Rules with an on/off state, what each made, an editor, preview, duplicate, remove and back-fill. Now the module *Enhanced Product Rules* ([below](#enhanced-product-rules-task-340)); the master switch, the runner counters, the back-fill progress and the public gallery stay in the section |
 | Configuration → Images: public gallery | Not a collection | One option of the section (`images.publicGallery`) edited as a form |
 
 A collection that is not a module becomes a module of the registry with `collection: true` (ADR-038 *Amendment 1*, task 339,
-accepted by the owner on 2026-11-26): the retention policies are the module *Retention Policies*; task 340 does the same
-for the rules.
+accepted by the owner on 2026-11-26): the retention policies are the module *Retention Policies*; the rules of the enhanced
+products the module *Enhanced Product Rules* (task 340).
 
 ### Administration: users (task 333)
 
@@ -385,6 +386,46 @@ of the screen) and the backups; where the editor was, the Advanced mode shows on
 Extensions of the shared parts made for it: the `choices` control of a Settings field (`SetChoice`, a value that is a list; the draft
 is the sorted list, so an edit back to the stored set is no change) and a `shownWhen` that is a test of the values the block holds
 (`SettingCondition`).
+
+### Enhanced product rules (task 340)
+
+`EnhancedProductRulesPage`, `ruleModel.ts` and `RuleDialogs.tsx` (`frontend/src/modules/enhanced-product-rules/`), the module
+`enhanced-product-rules` of the registry (Images group after Image Enhancement, **Simple** mode, permission `images.view`; ADR-038
+*Amendment 1*). Items are the rules of `GET /api/v1/images/enhanced-products` (`/enhanced-product-rules/<rule>/<section>`, the
+identifier as the id). State: *Warning* with *Cannot run* and the problem of the server when the rule cannot run; *Stopped* (reason
+*Off*) while off, or (reason: the master switch is off) while the master switch *Colour images like Goestools* is off; *Running* while
+the back-fill of the station works on it; *Available* otherwise. Tag: the product kind. Description: what it reads (satellites,
+regions, channels, Level 2+ products or the channels a recipe needs). Summary: what it makes, what it made since the start, when it
+last made something. Actions, with `images.process`: *Switch off* or *Switch on* in both modes (the quick action of *table-panel*;
+the rule is saved with its flag, as the switch of the former panel did); in the Advanced mode also *Preview on a recent image* (opens
+the Preview section and runs it), *Duplicate* (the editor dialog with a copy; disabled at the limit of rules), *Back-fill* (the
+dialog of task 249: a UTC range, the count, the start; disabled while a back-fill runs or the rule cannot run) and *Remove* (asks;
+the list opens after it). *New rule* (Advanced, `images.process`, below the limit) keeps the editor dialog with its preview of the
+unsaved rule and opens the new rule. The toolbar holds the state of the master switch with a link to Configuration → Images, the
+progress of a back-fill with *Cancel the back-fill* (Advanced), *Reset to the defaults* (asks; Advanced), the limit when it is
+reached, the Simple mode hint, and the link to Image Enhancement.
+
+- **Overview**: one sentence (what it makes from what it reads), then identifier, state, kind, what it makes, what it reads, map
+  layers and their colour, legend, the wait (a recipe of several channels), made, last made, the last problem and why it cannot run.
+- **Settings** (with `images.process`; otherwise one sentence says the permission is needed): the fields of the editor in four groups
+  (`ruleSettingsGroups`): *Rule* (identifier as a fact, name, kind), *What it makes* (type, colour table, the steps as JSON in a box
+  of six lines, the recipe of a composition or of a composite, the wait), *Images it reads* (satellites, regions as a set with *Any
+  region*, channels, Level 2+ products), *Map layers and legend* (three switches, the colour, the legend). Fields that do not apply are
+  not drawn (`shownWhen`: the colour table, channels and products of a chain, the steps of *Other steps*, the recipe of its type, the
+  wait of a recipe). The keys `images.enhancementRules.<rule>.<option>` are not in the mode registry, so every field is advanced: the
+  Simple mode shows the hidden count. The save builds the rule as the editor does (`formWithChanges`, `buildRule`: the problems on their
+  fields) and sends it alone (`PUT …/rules/{id}`) with its on/off flag unchanged; the server's problems go to their fields by path
+  (`optionOfProblem`: `recipe.example` to the recipe in effect, `recipe.steps` to the colour table or the steps).
+- **Preview** (Advanced, `images.process`): what the stored rule makes of a recent image it selects (`POST …/preview`, 512 px), with a
+  link to that image, or the reason there is none. The editor dialog previews an unsaved new rule; an edit in Settings is previewed
+  once saved.
+
+**Configuration → Images (task 340)** keeps the master switch (a field of the form, with its *Save*), the *Enhanced products* panel with
+the state, the notes, the counters of the runner and the progress of a back-fill (one at a time for the station, with *Cancel* in the
+Advanced mode), and the public gallery; where the rules were, one sentence and a link to the screen.
+
+Extensions of the shared parts made for it: the `text` control takes `lines` (a box of that many lines in the mono font) and a field
+drawn as a fact (one choice) shows the problem the server found in it.
 
 ## Full-screen field modes (phone)
 
@@ -490,6 +531,7 @@ mode stays: no reading, waiting for the first reading, receiver closed, gain ref
   value again after a reload (8 cases). Administration is not in it: the test station has no administrator, so its address shows
   the first-access form; its four styles are covered by `administration.test.tsx`. Retention Policies is not in it either: the test
   station has no policy, so its address shows the empty state (the phone audit covers that route); its four styles are covered by
-  `retentionPolicies.test.tsx`.
+  `retentionPolicies.test.tsx`. Enhanced Product Rules is not in it: its list is covered at 360 px by the phone audit (the test
+  station has the default rules) and its four styles by `enhancedProductRules.test.tsx`.
 - Real phone checks of the field views (Android Chrome with the Fullscreen API, iPhone Safari with the
   fixed view) are recorded by tasks 334 and 335.

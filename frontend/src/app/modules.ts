@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   type LucideIcon,
+  Palette,
   Puzzle,
   Radio,
   Satellite,
@@ -138,6 +139,8 @@ const MODULE_PERMISSIONS: Record<ModuleId, Permission> = {
   'image-animation': 'images.view',
   'product-catalog': 'images.view',
   'image-enhancement': 'images.process',
+  // Reading the rules is `images.view` on the server; changing them `images.process` (`docs/security/authorization.md`).
+  'enhanced-product-rules': 'images.view',
   'system-monitor': 'monitor.view',
   logs: 'logs.view',
   configuration: 'config.view',
@@ -205,6 +208,13 @@ export const MODULES: readonly ModuleEntry[] = [
   // It works on one image, reached from the viewer, so it has no menu item of its own (task 271); the address without a
   // product redirects to the gallery.
   { ...entry('image-enhancement', '/image-enhancement', 'modules.imageEnhancement', Sparkles, 'images', 7), state: 'available', inMenu: false },
+  // Delivered (task 340): the rules of the automatic enhanced products, until then a panel of Configuration → Images, as
+  // a collection screen: `/enhanced-product-rules/<rule>/<section>` (ADR-038 Amendment 1).
+  {
+    ...entry('enhanced-product-rules', '/enhanced-product-rules', 'modules.enhancedProductRules', Palette, 'images', 8),
+    state: 'available',
+    collection: true,
+  },
   // Delivered (task 157): every measurement of the monitor with its recent history.
   { ...entry('system-monitor', '/system-monitor', 'modules.systemMonitor', Activity, 'system', 1), state: 'available' },
   // Delivered (task 156): the log followed live and read back from its files, with filters, search, export and the diagnostic bundle.

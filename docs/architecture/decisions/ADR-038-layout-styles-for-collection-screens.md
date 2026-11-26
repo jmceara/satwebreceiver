@@ -86,8 +86,11 @@ described here and is reversible (the alternative below needs a change of `app/r
   **Advanced** mode (the editor was the Advanced panel `retention` of ADR-026), permission `config.view` (the permission
   of `GET /api/v1/storage/retention`; changing a policy still needs `storage.manage` and running one `retention.run`, as
   the server rules). The Simple *Cleaning up stored files* panel stays in Configuration → Storage.
-- **Enhanced product rules (task 340).** The same rule applies: a module of its own in the *Images* or *Processing* group
-  with the mode and permission of the rules editor; task 340 names it.
+- **Enhanced product rules (task 340).** Module `enhanced-product-rules`, route `/enhanced-product-rules/<rule>/<section>`,
+  name *Enhanced Product Rules* (the same in both languages), group *Images* after Image Enhancement, **Simple** mode (the
+  rules panel `enhancedProducts` was simple: both modes switch a rule on or off; the editor fields and the other actions
+  are advanced), permission `images.view` (the permission of `GET /api/v1/images/enhanced-products`; changing a rule still
+  needs `images.process`). Configuration → Images keeps the master switch, the counters and the back-fill progress.
 - **Alternative not taken.** An item route under Configuration (`/configuration/storage/<policy>/<section>`): it keeps
   the policies inside the section they are stored in, but needs a second address scheme in `app/routes.tsx`, a
   Configuration page that is a collection screen only for some sections, and its own phone audit route.

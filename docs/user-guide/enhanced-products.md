@@ -1,8 +1,9 @@
 # Enhanced products (colour images like Goestools)
 
 The station can make coloured products **by itself** as images arrive, the way a Goestools station does with `goesproc`: the
-enhanced infrared images, the false colour and the Level 2+ products in colour, all with the map borders. You find it in
-**Configuration → Images**: the switch **Colour images like Goestools** and, below the form, the **Enhanced products** panel.
+enhanced infrared images, the false colour and the Level 2+ products in colour, all with the map borders. The switch **Colour images
+like Goestools**, the counters and the progress of a back-fill are in **Configuration → Images** (the **Enhanced products** panel, below
+the form); the rules are in the **Enhanced Product Rules** screen (menu *Images*), which the panel links to.
 
 Every product is a **derived version**: it is listed next to its original in the **Image Gallery**, in **Latest Images** and in the
 **animations**, and it opens in the **Image Viewer**. The originals are never changed. A coloured product is a picture to look at, a
@@ -28,9 +29,12 @@ A **rule** says which images it takes and what it makes from them. The station s
 | False colour (FC) | channels 2 and 13 of one scan | the false colour (wx-star table and channel 02 curve), with borders |
 | Level 2+ rules (SST, LST, CAPE, TPW, rainfall rate, cloud top temperature and height) | the Level 2+ product of that code | the product in colour in its unit, with borders |
 
-The panel lists every rule with what it makes, what it takes, whether it is **on**, what it made since the application started and the
-last problem. Each rule has a switch: turn a rule **off** and it makes nothing more (what it made stays). A rule that **cannot run** (for
-example an operation that does not exist) says why and is never run.
+The **Enhanced Product Rules** screen lists every rule with what it makes, what it takes, its state, what it made since the application
+started and when it last made something; it is drawn in the layout style chosen in Configuration → General
+([layout styles](layout-styles.md)). A rule that runs is *Available*, a rule that is off or whose master switch is off is *Stopped*, the rule
+being back-filled is *Running*, and a rule that **cannot run** (for example an operation that does not exist) is a *Warning* that says why;
+it is never run. Open a rule for its **Overview** (what it does, what it made, the last problem). In both modes, **Switch off** or **Switch
+on** a rule: off, it makes nothing more (what it made stays).
 
 A rule of **several channels** (the false colour) waits for the other channels of the scan; when one does not complete within the wait
 (5 minutes by default) the scan is **given up** and the panel and the log say which channel was missing. A channel with no calibration
@@ -38,24 +42,27 @@ cannot be coloured by a gradient in kelvin: it is counted as failed and nothing 
 
 ## Editing rules (Advanced mode)
 
-Turn on **Advanced mode** (Configuration → General) to edit the rules:
+Turn on **Advanced mode** (Configuration → General) to edit the rules in the screen:
 
-- **Edit** a rule: its name, the product kind, what it makes (a **colour table** of the catalog, other **steps** written as in Image
+- The **Settings** section of a rule edits its name, the product kind, what it makes (a **colour table** of the catalog, other **steps** written as in Image
   Enhancement, a built-in **composition** such as the false colour, or a built-in **composite** such as the blend of the false colour with
   the cold tops), the satellites, regions, channels or Level 2+ product codes it takes (empty takes any), the **map layers** (borders,
-  states and provinces, a grid) and their colour, the **legend and caption band**, and the wait of a rule of several channels.
-- **Preview on a recent image** shows what the rule makes on the most recent image of the last seven days it takes, with a link to that
+  states and provinces, a grid) and their colour, the **legend and caption band**, and the wait of a rule of several channels. **Save**
+  saves that rule alone; a problem is shown on its field. The identifier is not changed.
+- **Preview on a recent image** (an action of the rule, and its **Preview** section) shows what the rule makes on the most recent image of the last seven days it takes, with a link to that
   image. Nothing is stored.
-- **Add a rule**, **Duplicate** a rule, **Remove** a rule (the products it made are kept), **Reset to the defaults** (your own rules are
-  removed; the products already made are kept).
+- **New rule** (above the list) and **Duplicate** open the editor in a dialog, which can preview the new rule before it is saved. **Remove**
+  a rule asks first (the products it made are kept). **Reset to the defaults**, above the list, asks first (your own rules are removed;
+  the products already made are kept).
 - A changed rule applies to the next image that arrives. When it makes a product again from an image it already used, the new product
   **replaces** the one it made before.
 
 ## Back-fill
 
 A rule works on the images that arrive after it is on. To make its products for images already stored, use **Back-fill** (Advanced mode):
-choose a start and an end in UTC (at most 31 days), **Count the images** to see how many it would work on, then **Start the back-fill**. The
-panel shows its progress and can cancel it. It runs whether the rule is on or not, never by itself, and the images that arrive meanwhile keep
+an action of the rule in the screen: choose a start and an end in UTC (at most 31 days), **Count the images** to see how many it would work
+on, then **Start the back-fill**. One back-fill runs at a time: the screen and the Configuration → Images panel show its progress and can
+cancel it. It runs whether the rule is on or not, never by itself, and the images that arrive meanwhile keep
 their place. A scan whose other channels are not stored is skipped.
 
 ## Where the products appear
@@ -71,8 +78,8 @@ their place. A scan whose other channels are not stored is skipped.
 ## Disk and retention
 
 The products are stored as **lossless PNG** files (the gallery and the viewer show a JPEG preview). A retention policy of the *derived*
-files can keep only some days of one rule: give it the **Rule of the enhanced products** (for example `fc`) in Configuration → Storage
-(Advanced mode). See [retention](retention.md).
+files can keep only some days of one rule: give it the **Rule of the enhanced products** (for example `fc`) in the **Retention Policies**
+screen (Advanced mode). See [retention](retention.md).
 
 ## It never slows reception
 
