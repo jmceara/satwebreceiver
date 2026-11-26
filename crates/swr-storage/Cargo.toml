@@ -11,6 +11,9 @@ publish.workspace = true
 
 [dependencies]
 async-channel.workspace = true
+# Raw DEFLATE of the backup archive entries (task 030): already in the graph; the container is the
+# project's own code (docs/modules/swr-storage.md#backup-and-restore).
+miniz_oxide.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

@@ -437,6 +437,17 @@ sink factory gives it to the store when a reception starts ([app.md](app.md#prod
 layout is the existing `general.dataDir` (restart required; a change never moves files), not a second key. Additive;
 the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the schema sample of the API.
 
+**Backup options (task 030).** `storage.backupIntervalHours` (`u64`, default 24, 0 to 8 760, unit `h`; `0` turns the
+automatic backup off) and `storage.backupKeep` (`u64`, default 7, 1 to 100): read by the backup scheduler at each
+check and after each automatic backup ([swr-storage](swr-storage.md#backup-and-restore)); `restart_required: false`.
+Additive; the schema version stays 2. Tests: `tests/validation.rs`, the schema sample of the API.
+
+**Backup document (task 030).** `swr_config::backup`: `backup_document(&Settings)` (the stored document without any
+field marked `secret`), `restore_document(bytes)` (a JSON object of at most 4 MiB, schema version not newer than
+`SCHEMA_VERSION`, migrated by `migration::migrate` when older; `BackupDocumentError`), `keep_machine_local` (the
+`MACHINE_LOCAL` options, `database` and `general.dataDir`, taken from the current document). The validation of a
+restored document is the manager's (`dry_run`, then `apply_document`).
+
 **Retention options (task 171).** `storage.retentionPolicies` (`BTreeMap<String, RetentionPolicy>`, at most
 `MAX_RETENTION_POLICIES` = 32, default `{}`: **no policy, nothing is ever deleted**; descriptor kind `retentionPolicies`, a map
 kind, `restart_required: false`) and `storage.retentionIntervalMinutes` (`u64`, default 60, 5 to 10 080, unit `min`,

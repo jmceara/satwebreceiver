@@ -147,7 +147,7 @@ pub use security::{
     MIN_RATE_LIMIT_READ_PER_MINUTE, MIN_RATE_LIMIT_WRITE_PER_MINUTE, MIN_SESSION_IDLE_MINUTES,
     MIN_SESSION_LIFETIME_DAYS, Security,
 };
-pub use storage::{KeptKinds, MAX_MIN_FREE_MIB, Storage};
+pub use storage::{KeptKinds, MAX_BACKUP_INTERVAL_HOURS, MAX_BACKUP_KEEP, MAX_MIN_FREE_MIB, Storage};
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments
 /// it and adds a migration step; an additive option with a default does not.

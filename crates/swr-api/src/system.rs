@@ -175,6 +175,7 @@ struct Inner {
     orbital: Option<crate::orbital::OrbitalServices>,
     magnetic: Option<Arc<crate::magnetic::MagneticServices>>,
     retention: Option<swr_storage::retention::Retention>,
+    backups: Option<swr_storage::backup::Backups>,
     product_types: Arc<Vec<ProductTypeInfo>>,
     products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
@@ -240,6 +241,7 @@ impl ApiContext {
                 orbital: None,
                 magnetic: None,
                 retention: None,
+                backups: None,
                 product_types: Arc::new(Vec::new()),
                 products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
@@ -576,6 +578,17 @@ impl ApiContext {
 
     pub(crate) fn retention(&self) -> Option<&swr_storage::retention::Retention> {
         self.inner.retention.as_ref()
+    }
+
+    /// The same with the backups (task 030): the backup resources. Without them they answer
+    /// `api.not_implemented`.
+    #[must_use]
+    pub fn with_backups(self, backups: swr_storage::backup::Backups) -> Self {
+        self.rebuild(|inner| inner.backups = Some(backups))
+    }
+
+    pub(crate) fn backups(&self) -> Option<&swr_storage::backup::Backups> {
+        self.inner.backups.as_ref()
     }
 
     /// The same with the product types the receiving plugin can deliver (task 257), for the

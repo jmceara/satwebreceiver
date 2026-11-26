@@ -829,6 +829,30 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the backup scheduler at each check (task 030): a change applies to the next
+        // automatic backup. 0 turns the automatic backup off.
+        restart_required: false,
+        minimum: Some(0),
+        maximum: Some(crate::schema::MAX_BACKUP_INTERVAL_HOURS.cast_signed()),
+        unit: Some("h"),
+        ..Spec::new(
+            "storage.backupIntervalHours",
+            FieldKind::Integer,
+            "config.storage.backupIntervalHours",
+        )
+    },
+    Spec {
+        // Read after each automatic backup (task 030).
+        restart_required: false,
+        minimum: Some(1),
+        maximum: Some(crate::schema::MAX_BACKUP_KEEP.cast_signed()),
+        ..Spec::new(
+            "storage.backupKeep",
+            FieldKind::Integer,
+            "config.storage.backupKeep",
+        )
+    },
+    Spec {
         // Read when a thumbnail is made (task 089); thumbnails already made keep their size until
         // they are regenerated.
         restart_required: false,

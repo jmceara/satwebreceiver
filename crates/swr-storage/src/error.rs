@@ -40,6 +40,18 @@ pub const ERROR_CODES: &[&str] = &[
     "storage.retention_stopped",
     "storage.retention_invalid_request",
     "storage.retention_failed",
+    // The backups (task 030): `backup::BackupError`.
+    "storage.backup_not_found",
+    "storage.backup_busy",
+    "storage.backup_confirmation_required",
+    "storage.backup_stopped",
+    "storage.backup_invalid",
+    "storage.backup_newer",
+    "storage.backup_configuration_invalid",
+    "storage.backup_database_invalid",
+    "storage.backup_restore_failed",
+    "storage.backup_rollback_failed",
+    "storage.backup_io",
 ];
 
 /// Errors of the Storage Manager.
@@ -123,6 +135,7 @@ mod tests {
 
     #[test]
     fn every_variant_code_is_listed_and_valid() {
+        use crate::backup::BackupError as B;
         use crate::products::Rejection;
         let codes = [
             StorageError::NotImplemented.code(),
@@ -152,7 +165,22 @@ mod tests {
             crate::retention::RetentionError::InvalidRequest.code(),
             crate::retention::RETENTION_FAILED,
         ];
-        assert_eq!(&ERROR_CODES[database..], retention);
+        let backups = database + retention.len();
+        assert_eq!(&ERROR_CODES[database..backups], retention);
+        let backup = [
+            B::NotFound.code(),
+            B::Busy.code(),
+            B::ConfirmationRequired.code(),
+            B::Stopped.code(),
+            B::Invalid(String::new()).code(),
+            B::Newer(String::new()).code(),
+            B::ConfigurationInvalid(String::new()).code(),
+            B::DatabaseInvalid(String::new()).code(),
+            B::RestoreFailed(String::new()).code(),
+            B::RollbackFailed(String::new()).code(),
+            B::Io(String::new()).code(),
+        ];
+        assert_eq!(&ERROR_CODES[backups..], backup);
         assert_eq!(
             StorageError::from(crate::db::DbError::Busy).code(),
             "storage.database_busy"

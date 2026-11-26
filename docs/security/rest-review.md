@@ -144,6 +144,16 @@ rules); `{id}` is a policy identifier looked up in the configuration. `DigestReq
 fields (fixed in this review); a digest that is not the one of the current preview is refused. Enabling and running need the digest of the
 current preview. A run is handed to the retention thread (one at a time); the preview reads only. History pages bounded.
 
+### Backups
+
+`src/backup.rs` (task 030). `{id}` is parsed character by character as a backup identifier before it names a file
+(anything else is `404 storage.backup_not_found`). A restore needs `{"confirm": true}` (`ConfirmRequest` refuses unknown
+fields) or `?confirm=true` (any other query is refused). Operations are handed to the backup thread, one at a time
+(`409 storage.backup_busy`). The two upload paths are the documented exception to API-6 and to the 64 KiB body limit: the
+handler accepts only `application/vnd.satwebreceiver.backup` or `application/octet-stream` (`415`), refuses a declared or
+received length above 512 MiB (`413`) while streaming to a file the storage names, and the storage then runs the
+validation chain of [backup.md](../operations/backup.md#validation-chain); host and origin checks apply as everywhere.
+
 ### Animations and comparisons
 
 `src/animations.rs`, `src/compositions.rs` (tasks 222, 250). Requests name product lines or products; the server
@@ -296,6 +306,14 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/storage/retention/policies/{id}/preview` | `config.view` | `id` | [Retention](#retention) |
 | `POST` | `/api/v1/storage/retention/policies/{id}/enable` | `storage.manage` | `id` | [Retention](#retention) |
 | `POST` | `/api/v1/storage/retention/policies/{id}/disable` | `storage.manage` | `id` | [Retention](#retention) |
+| `GET` | `/api/v1/backups` | `config.view` | — | [Backups](#backups) |
+| `POST` | `/api/v1/backups` | `backup.manage` | — | [Backups](#backups) |
+| `DELETE` | `/api/v1/backups/{id}` | `backup.manage` | `id` | [Backups](#backups) |
+| `GET` | `/api/v1/backups/{id}/download` | `backup.manage` | `id` | [Backups](#backups) |
+| `POST` | `/api/v1/backups/{id}/verify` | `backup.manage` | `id` | [Backups](#backups) |
+| `POST` | `/api/v1/backups/{id}/restore` | `backup.manage` | `id` | [Backups](#backups) |
+| `POST` | `/api/v1/backups/upload/verify` | `backup.manage` | — | [Backups](#backups) |
+| `POST` | `/api/v1/backups/upload/restore` | `backup.manage` | `confirm` | [Backups](#backups) |
 | `POST` | `/api/v1/storage/retention/policies/{id}/run` | `retention.run` | `id` | [Retention](#retention) |
 | `GET` | `/api/v1/storage/retention/runs` | `config.view` | — | [Retention](#retention) |
 | `GET` | `/api/v1/storage/retention/product-types` | `config.view` | — | [Retention](#retention) |

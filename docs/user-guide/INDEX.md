@@ -28,6 +28,7 @@ Available:
 | [image-enhancement.md](image-enhancement.md) | Image Enhancement: building a chain of operations (invert, crop, rotate, flip, levels), the preview and the comparison with the original, editing a stored product with its map and legend, storing a version, where versions appear (the gallery, type Enhanced) and what a version is not |
 | [image-viewer.md](image-viewer.md) | The Image Viewer: opening an image from the gallery, fit to the window, full screen and its keys, the product information, the metadata and history panel, **Edit** of a derived product and what *display rendition* means |
 | [retention.md](retention.md) | Retention policies: keeping only recent files, the preview before enabling or running a policy, and the run history |
+| [backup-restore.md](backup-restore.md) | Backups: the automatic schedule, making, downloading, verifying, restoring and deleting a backup, and what each message means |
 | [product-catalog.md](product-catalog.md) | The Product Catalog: what each channel and product kind is, the counts and times from your images, searching, and where the descriptions come from |
 | [logs.md](logs.md) | Logs: following the log live, reading the history of the files, filtering by category and level, searching, exporting and the diagnostic bundle for a support request |
 | [reception-history.md](reception-history.md) | Reception History: the receptions the station recorded, how each one ended, its statistics and products, and what an interrupted reception means |

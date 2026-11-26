@@ -43,7 +43,7 @@ function document(): ConfigDocument {
       network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, trustedProxies: [] },
       interface: { language: 'en' },
       plugins: { goesHritStoreLritFiles: false },
-      storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60, ...KEPT },
+      storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60, ...KEPT, backupIntervalHours: 24, backupKeep: 7 },
       images: {
         thumbnailSize: 256,
         previewMaxSide: 2048,
@@ -218,7 +218,7 @@ describe('the Configuration page in the Simple mode', () => {
     expect(keep).toHaveAccessibleDescription(/Already stored files are not deleted/);
     expect(screen.queryByRole('group', { name: 'Kinds to store' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /EMWIN text/ })).toBeNull();
-    expect(screen.getByText('7 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
+    expect(screen.getByText('8 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
     // The retention policy editor is advanced: it is named, not shown. The Simple mode shows its ready choices (task 257).
     expect(screen.getByText(/More retention rules .* are edited in the Advanced mode \(Configuration, General\)\./)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Cleaning up stored files' })).toBeInTheDocument();
@@ -237,6 +237,8 @@ describe('the Configuration page in the Simple mode', () => {
       retentionPolicies: RETENTION_POLICIES,
       retentionIntervalMinutes: 60,
       ...KEPT,
+      backupIntervalHours: 24,
+      backupKeep: 7,
     });
   });
 

@@ -148,6 +148,9 @@ export const FIELD_MODES: {
     // The policy editor with every selector; its simple form is task 257.
     retentionPolicies: 'advanced',
     retentionIntervalMinutes: 'advanced',
+    // The automatic backup (task 030): its interval in both modes, the number kept in the Advanced.
+    backupIntervalHours: 'simple',
+    backupKeep: 'advanced',
     // What is stored (task 255): one switch in the Simple mode, the list of kinds in the Advanced.
     keepOnlyImages: 'simple',
     keepOriginalImageFiles: 'advanced',

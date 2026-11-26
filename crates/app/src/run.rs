@@ -877,6 +877,18 @@ fn services(
     if let Some(service) = retention {
         services.push(Box::new(service));
     }
+    // The backups (task 030): after the retention in the list, so they stop before the database.
+    let backups = crate::backup::start(
+        &database,
+        storage.as_ref().map(|(store, _)| store),
+        paths.data_dir.clone(),
+        configuration,
+        &product_threads,
+    );
+    let backup_resource = backups.as_ref().map(crate::backup::BackupService::backups);
+    if let Some(service) = backups {
+        services.push(Box::new(service));
+    }
     // After the images and before the pipelines in the list, so that it stops after the pipelines
     // (it records how they ended) and before the database.
     services.push(Box::new(reception_recorder));
@@ -916,6 +928,7 @@ fn services(
                 images: image_resources,
                 product_rules,
                 retention: retention_resource,
+                backups: backup_resource,
                 catalogs,
                 quality: database.clone(),
                 receptions: (database, reception_events),
@@ -1078,6 +1091,8 @@ struct ApiResources {
     product_rules: Option<swr_image::AutoProducts>,
     /// The retention (task 171).
     retention: Option<swr_storage::retention::Retention>,
+    /// The backups (task 030).
+    backups: Option<swr_storage::backup::Backups>,
     /// The IQ recordings (task 064).
     recordings: swr_dsp::recording::Recordings,
     /// The spectrum service (task 048).
@@ -1188,7 +1203,7 @@ fn build_monitor(
 
 /// The Web API: last in the order, so that it stops first and no request arrives while the
 /// other services stop.
-#[allow(clippy::too_many_arguments)] // the composition root hands each service its part
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // the composition root hands each service its part
 fn api_server(
     plan: ListenPlan,
     platform: Platform,
@@ -1271,6 +1286,10 @@ fn api_server(
     };
     let context = match resources.product_rules {
         Some(runner) => context.with_enhanced_products(runner),
+        None => context,
+    };
+    let context = match resources.backups {
+        Some(backups) => context.with_backups(backups),
         None => context,
     };
     let context = match resources.retention {

@@ -16,6 +16,8 @@ pub const DEFAULT_MAX_HEADER_BYTES: usize = 16 * 1024;
 pub const DEFAULT_MAX_QUERY_BYTES: usize = 4 * 1024;
 /// Default duration limit of one request.
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Duration limit of the upload of a backup file (task 030): 512 MiB at about 7 Mbit/s.
+pub const UPLOAD_REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// Default limit of one incoming WebSocket message: 16 KiB.
 pub const DEFAULT_WS_MAX_MESSAGE_BYTES: usize = 16 * 1024;

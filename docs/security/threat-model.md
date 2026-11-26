@@ -48,7 +48,7 @@ host administrator is out of scope.
 | T13 | B3 | Crafted frame or packet causes a crash, hang or memory exhaustion in a parser [DoS, Elevation] | FILE-4, OPS-3 |
 | T14 | B3 | Crafted LRIT/HRIT header names a path outside the products directory [Tampering] | FILE-1, FILE-4 |
 | T15 | B3 | Signal flood (strong carrier, continuous valid frames) fills the disk [DoS] | OPS-3, OPS-6 |
-| T16 | B4 | Malicious backup overwrites configuration, credentials or files outside the data directory [Tampering, Elevation] | FILE-1, FILE-3, OPS-5 |
+| T16 | B4 | Malicious backup overwrites configuration, credentials or files outside the data directory [Tampering, Elevation] | FILE-1, FILE-3, OPS-5; task 030: the validation chain of [backup.md](../operations/backup.md#validation-chain), files written only in the staging directory under names chosen by the code, the credential store never part of a backup |
 | T17 | B4 | Oversized or malformed IQ upload exhausts memory or disk [DoS] | FILE-3, API-3, OPS-3 |
 | T18 | B4, B1 | Paths or names from an upload or request used in a shell command [Elevation] | FILE-2, FILE-1 |
 | T19 | B5 | Device returns malformed data or sizes to the driver [Tampering, DoS] | FILE-4, OPS-3 |

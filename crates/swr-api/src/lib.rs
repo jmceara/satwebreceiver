@@ -36,6 +36,7 @@ mod products;
 mod public_gallery;
 mod alignment;
 mod auth;
+mod backup;
 mod authorization;
 mod certificate;
 mod magnetic;

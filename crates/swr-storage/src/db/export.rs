@@ -273,6 +273,26 @@ pub fn import(
     known: &[Migration],
     input: &mut impl BufRead,
 ) -> Result<ExportSummary, DbError> {
+    load(session, known, input, false)
+}
+
+/// Replaces every record of the store by those of an export at the same schema version (a
+/// restore, task 030), in one transaction with the foreign keys checked at its end: all or
+/// nothing. The store information row of the target is kept.
+pub fn replace(
+    session: &mut dyn Session,
+    known: &[Migration],
+    input: &mut impl BufRead,
+) -> Result<ExportSummary, DbError> {
+    load(session, known, input, true)
+}
+
+fn load(
+    session: &mut dyn Session,
+    known: &[Migration],
+    input: &mut impl BufRead,
+    replacing: bool,
+) -> Result<ExportSummary, DbError> {
     let header = next_line(input)?.ok_or(DbError::ExportInvalid("empty"))?;
     if header.get("format").and_then(Value::as_str) != Some(EXPORT_FORMAT)
         || header.get("formatVersion").and_then(Value::as_u64) != Some(EXPORT_FORMAT_VERSION)
@@ -309,8 +329,14 @@ pub fn import(
     super::contract::transaction(session, |session| {
         session.defer_constraints()?;
         for table in &targets {
-            if table == "store_info" {
-                session.execute("DELETE FROM store_info", &[])?;
+            if table == STORE_INFO {
+                if !replacing {
+                    session.execute("DELETE FROM store_info", &[])?;
+                }
+                continue;
+            }
+            if replacing {
+                session.execute(&format!("DELETE FROM {table}"), &[])?;
                 continue;
             }
             let rows =
@@ -319,17 +345,22 @@ pub fn import(
                 return Err(DbError::NotEmpty);
             }
         }
-        import_rows(session, &targets, input, version)
+        import_rows(session, &targets, input, version, replacing)
     })
 }
+
+/// The table of the store information: one row describing the store itself.
+const STORE_INFO: &str = "store_info";
 
 fn import_rows(
     session: &mut dyn Session,
     targets: &[String],
     input: &mut impl BufRead,
     version: u32,
+    keep_store_info: bool,
 ) -> Result<ExportSummary, DbError> {
-    let mut statement: Option<(String, usize)> = None;
+    // The insert of the current table and its width; no statement while the rows are skipped.
+    let mut statement: Option<(Option<String>, usize)> = None;
     let mut seen = Vec::new();
     let mut rows = 0u64;
     loop {
@@ -354,10 +385,9 @@ fn import_rows(
                 return Err(DbError::ExportInvalid("columns"));
             }
             let names: Vec<&str> = columns.iter().map(String::as_str).collect();
-            statement = Some((
-                super::contract::insert_statement(table, &names),
-                columns.len(),
-            ));
+            let insert = (!(keep_store_info && table == STORE_INFO))
+                .then(|| super::contract::insert_statement(table, &names));
+            statement = Some((insert, columns.len()));
             seen.push(table.to_owned());
         } else if let Some(values) = line.get("row").and_then(Value::as_array) {
             let (sql, width) = statement.as_ref().ok_or(DbError::ExportInvalid("row"))?;
@@ -365,7 +395,9 @@ fn import_rows(
                 return Err(DbError::ExportInvalid("row width"));
             }
             let values = values.iter().map(decode).collect::<Result<Vec<_>, _>>()?;
-            super::contract::execute(session, sql, &values)?;
+            if let Some(sql) = sql {
+                super::contract::execute(session, sql, &values)?;
+            }
             rows += 1;
         } else if line.get("end").and_then(Value::as_bool) == Some(true) {
             if line.get("rows").and_then(Value::as_u64) != Some(rows) {

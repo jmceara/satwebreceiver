@@ -684,6 +684,30 @@ with one `fields` entry per problem at `storage.retentionPolicies.<id>.<option>`
 Task 249: a policy may carry `rule` (an identifier): the derived versions one rule of automatic enhanced products made
 (see below). It is in the body and the answer only when set; a change of it is a change of the selection.
 
+### Backups
+
+Task 030 ([swr-storage](swr-storage.md#backup-and-restore), [backup.md](../operations/backup.md)),
+`crates/swr-api/src/backup.rs`; `501 api.not_implemented` until the composition root injects the backups
+(`ApiContext::with_backups`). Reading the list needs `config.view`; every other route `backup.manage`.
+Making, verifying and restoring are jobs: `202 {requested: true}`, then the list reports how the job ended.
+Contract test `crates/swr-api/tests/backup.rs`.
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /api/v1/backups` | `{backups: [{id, kind, createdAt, size}], status: {running, queued, postponed, nextAutomatic, last}, schedule: {intervalHours, keep}, limits: {maxUploadBytes}}`, newest first; `running`/`queued` `create`, `verify`, `restore` or `upload`; `last` `{kind, source, startedAt, finishedAt, ok, error: {code, detail} \| null, created, verified: {kind, application, createdAt, databaseEngine, configurationSchemaVersion, databaseSchemaVersion, configurationMigrated, databaseMigrated, tables, records, contentBytes} \| null, restored: {safetyBackup, restartRequired, records} \| null}` |
+| `POST /api/v1/backups` | Makes a manual backup: `202`; `409 storage.backup_busy` |
+| `GET /api/v1/backups/{id}/download` | The file, `application/vnd.satwebreceiver.backup`, `Content-Disposition: attachment`, `Cache-Control: no-store`; `404 storage.backup_not_found` for any identifier that is not a stored backup's (rate class heavy) |
+| `POST /api/v1/backups/{id}/verify` | Verifies a stored backup, applying nothing: `202` |
+| `POST /api/v1/backups/{id}/restore` | Body `{confirm: true}`: `202`; `400 storage.backup_confirmation_required` without it |
+| `DELETE /api/v1/backups/{id}` | Removes the file: `204`; `409 storage.backup_busy` while a job runs |
+| `POST /api/v1/backups/upload/verify` | Body: the file (`application/vnd.satwebreceiver.backup` or `application/octet-stream`, else `415`); `413 api.body_too_large` when the declared or received length passes the limit (512 MiB), checked while streaming to a file of the storage's choosing; `202` |
+| `POST /api/v1/backups/upload/restore?confirm=true` | The same, then a restore; `400 storage.backup_confirmation_required` without `confirm=true` |
+
+The two upload paths are the one exception to API-6 (JSON bodies only) and to the 64 KiB body limit of the
+request guard (`backup::UPLOAD_PATHS`): their handler applies its own type allow-list and limit and never
+buffers the body. Their request time limit is `UPLOAD_REQUEST_TIMEOUT` (600 s); the host and origin checks
+still apply.
+
 ### Automatic enhanced products
 
 Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products.md),

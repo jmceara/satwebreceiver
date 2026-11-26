@@ -796,6 +796,51 @@ impl Database {
             .await
     }
 
+    /// Replaces every record of this store by those of a logical snapshot at the same schema
+    /// version (a restore, task 030), in one transaction on the writer thread: all or nothing.
+    /// For a dedicated thread; never call it from a runtime worker.
+    pub(crate) fn replace_blocking(&self, source: PathBuf) -> Result<ExportSummary, DbError> {
+        let known = self.inner.shared.migrations.clone();
+        self.write_blocking(move |session| {
+            let mut input = std::io::BufReader::new(std::fs::File::open(&source)?);
+            export::replace(session, &known, &mut input)
+        })
+    }
+
+    /// [`Database::snapshot`] in its logical form, for a dedicated thread.
+    pub(crate) fn export_blocking(&self, destination: PathBuf) -> Result<ExportSummary, DbError> {
+        let shared = Arc::clone(&self.inner.shared);
+        self.read_blocking(move |session| {
+            export::export_to_file(
+                session,
+                &shared.migrations,
+                &destination,
+                &shared.options.app_version,
+            )
+        })
+    }
+
+    /// The integrity check of [`Database::check_integrity`], for a dedicated thread; the result
+    /// is not recorded in the information.
+    pub(crate) fn integrity_blocking(&self) -> Result<IntegrityReport, DbError> {
+        let shared = Arc::clone(&self.inner.shared);
+        let backend = shared.backend.clone().ok_or(DbError::Unavailable)?;
+        let known = shared.migrations.clone();
+        self.write_blocking(move |session| {
+            let mut findings = backend.integrity(session)?;
+            let applied = migrations::applied(session)?;
+            if let Err(error) = migrations::verify(&applied, &known, session.kind()) {
+                findings.push(error.to_string());
+            }
+            Ok(IntegrityReport::from_findings(findings))
+        })
+    }
+
+    /// The migrations this store knows.
+    pub(crate) fn migrations(&self) -> Vec<Migration> {
+        self.inner.shared.migrations.clone()
+    }
+
     /// Stops the threads: the queued requests are served, the store is marked closed cleanly, and
     /// the threads are joined within `deadline`. Returns whether all of them stopped.
     #[must_use = "false names threads that did not stop"]

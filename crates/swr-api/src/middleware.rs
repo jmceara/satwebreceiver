@@ -62,7 +62,12 @@ pub(crate) async fn envelope(
     }
     request.extensions_mut().insert(route);
 
-    let limit = context.limits().request_timeout;
+    // An upload of a backup (task 030) is bounded by its size limit, not by the request time.
+    let limit = if crate::backup::UPLOAD_PATHS.contains(&path.as_str()) {
+        context.limits().request_timeout.max(crate::limits::UPLOAD_REQUEST_TIMEOUT)
+    } else {
+        context.limits().request_timeout
+    };
     let response = match tokio::time::timeout(limit, next.run(request)).await {
         Ok(response) => response,
         Err(_) => ApiFailure::api(ApiError::RequestTimeout).into_response(),
@@ -281,6 +286,11 @@ fn check(context: &ApiContext, request: &Request) -> Result<(), ApiError> {
         ),
         None => None,
     };
+    // The upload of a backup file (task 030) is the one body that is not JSON: its handler checks
+    // its own type allow-list and size limit, and streams it to a file instead of buffering it.
+    if crate::backup::UPLOAD_PATHS.contains(&request.uri().path()) {
+        return Ok(());
+    }
     if length.is_some_and(|length| length > limits.max_body_bytes as u64) {
         return Err(ApiError::BodyTooLarge);
     }

@@ -37,7 +37,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 | API-3 | Request body size limit (64 KiB default) and request timeouts | M1 |
 | API-4 | Request rate limiting; sign-in throttling per account and per client address ([rate-limiting](rate-limiting.md)) | M4 |
 | API-5 | Errors return a safe message with no internal details; the detail goes to the log | M1 |
-| API-6 | Request bodies require `application/json` (forces a CORS preflight for cross-site requests) | M1 |
+| API-6 | Request bodies require `application/json` (forces a CORS preflight for cross-site requests). Exception: the two backup upload paths (task 030), whose handler accepts only the backup type or `application/octet-stream` (still not a CORS-simple type, so the preflight stays) and its own size limit ([swr-api.md](../modules/swr-api.md#backups)) | M1 |
 
 ## Sessions and credentials
 
@@ -66,7 +66,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 |---|---|---|
 | FILE-1 | Path traversal protection: every external path is normalized and confined to the configured data directories | M1 |
 | FILE-2 | No shell commands built with external data; no external process is started with operator input | M1 |
-| FILE-3 | Uploaded files (backup restore, IQ import, **image tables**) are validated for type, size and content before use. Image tables (task 103): at most 64 KiB, UTF-8 text or a non-interlaced PNG strip of at most 512 pixels (dimensions and decompressed size checked before any allocation), every value range-checked and every count of entries bounded; what is stored is the canonical text the parser produced, never the uploaded bytes, as one small JSON file in `<data>/image-tables/` named by an identifier of lowercase letters, digits and `-` (never a name from the client); a name already taken is refused and nothing is overwritten | First upload task |
+| FILE-3 | Uploaded files (backup restore, IQ import, **image tables**) are validated for type, size and content before use. Backup restore (task 030): declared and detected type, size while receiving, entry count and inflated size, entry names against an allow-list (never a path from the archive), checksums, versions, the configuration through its validation gate and the database restored into a private staging file and integrity-checked, all before anything is applied; the apply is transactional with a safety backup and rollback ([backup.md](../operations/backup.md#validation-chain)). Image tables (task 103): at most 64 KiB, UTF-8 text or a non-interlaced PNG strip of at most 512 pixels (dimensions and decompressed size checked before any allocation), every value range-checked and every count of entries bounded; what is stored is the canonical text the parser produced, never the uploaded bytes, as one small JSON file in `<data>/image-tables/` named by an identifier of lowercase letters, digits and `-` (never a name from the client); a name already taken is refused and nothing is overwritten | First upload task |
 | FILE-4 | Data from the air is untrusted: parsers validate every size and limit, never panic, and are fuzz targets | M1-decoder |
 | FILE-5 | Reference data and recordings are verified against their SHA-256 before use ([reference-data](../development/reference-data.md#large-files)) | M1 |
 

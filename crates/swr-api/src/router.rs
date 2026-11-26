@@ -15,6 +15,7 @@ use swr_auth::Permission;
 use crate::animations;
 use crate::assets;
 use crate::auth;
+use crate::backup;
 use crate::authorization::{Access, Enforcer, Routes, enforce};
 use crate::catalog;
 use crate::certificate;
@@ -178,6 +179,17 @@ pub fn api_routes() -> Routes {
         .get(receptions::RECEPTION_PATH, P::ReceptionsView, receptions::detail)
         .get(receptions::RECEPTION_PRODUCTS_PATH, P::ReceptionsView, receptions::products)
         .get(validation_report::RECEPTION_VALIDATION_REPORT_PATH, P::ReceptionsView, validation_report::report)
+        .class(RateClass::Heavy)
+        .get(backup::BACKUPS_PATH, P::ConfigView, backup::list)
+        .post(backup::BACKUPS_PATH, P::BackupManage, backup::create)
+        .delete(backup::BACKUP_PATH, P::BackupManage, backup::delete)
+        .get(backup::BACKUP_DOWNLOAD_PATH, P::BackupManage, backup::download)
+        .class(RateClass::Heavy)
+        .post(backup::BACKUP_VERIFY_PATH, P::BackupManage, backup::verify)
+        .post(backup::BACKUP_RESTORE_PATH, P::BackupManage, backup::restore)
+        .post(backup::BACKUP_UPLOAD_VERIFY_PATH, P::BackupManage, backup::upload_verify)
+        .class(RateClass::Heavy)
+        .post(backup::BACKUP_UPLOAD_RESTORE_PATH, P::BackupManage, backup::upload_restore)
         .class(RateClass::Heavy)
         .get(retention::RETENTION_PATH, P::ConfigView, retention::status)
         .put(retention::RETENTION_POLICY_PATH, P::StorageManage, retention::save)

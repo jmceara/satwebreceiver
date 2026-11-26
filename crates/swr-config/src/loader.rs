@@ -478,6 +478,29 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    // The automatic backup (task 030): only from the file.
+    for (key, name, target) in [
+        (
+            "storage.backupIntervalHours",
+            "backupIntervalHours",
+            &mut settings.storage.backup_interval_hours,
+        ),
+        ("storage.backupKeep", "backupKeep", &mut settings.storage.backup_keep),
+    ] {
+        let value = storage.and_then(|s| s.get(name)).and_then(Value::as_u64);
+        if let Some(value) = value {
+            *target = value;
+        }
+        origins.push((
+            key,
+            if value.is_some() {
+                Origin::File
+            } else {
+                Origin::Default
+            },
+        ));
+    }
+
     // The `images` section: only from the file.
     let images = section(input.path, document.as_ref(), "images", &mut notes)?;
     let thumbnail = images

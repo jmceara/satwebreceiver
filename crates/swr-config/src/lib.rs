@@ -16,6 +16,7 @@ mod descriptor;
 mod error;
 mod loader;
 mod manager;
+pub mod backup;
 pub mod migration;
 mod persistence;
 mod schema;

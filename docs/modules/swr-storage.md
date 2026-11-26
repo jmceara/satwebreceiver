@@ -23,7 +23,7 @@ reference per file; the **database store** (task 154, [ADR-024](../architecture/
 contract, SQLite backend, migrations, integrity, snapshots and the database threads; and the **stored-file table**
 (migration 2, task 087). The product index repository is delivered (task 088, [Product index](#product-index)); the retention (task 171,
 [Retention](#retention)) is the only deleter of received files, and, with the [lossless compaction](#lossless-compaction)
-(task 223), the only one that stores an original again in another form, and only with an enabled policy. Operator view: [storage.md](../operations/storage.md). The derived versions an enhancement produces are stored by [`derived`](#derived-versions) (task 096).
+(task 223), the only one that stores an original again in another form, and only with an enabled policy. The [backups](#backup-and-restore) (task 030) save the configuration and a logical snapshot of the database, and restore them all or nothing. Operator view: [storage.md](../operations/storage.md). The derived versions an enhancement produces are stored by [`derived`](#derived-versions) (task 096).
 
 ## Layout
 
@@ -529,6 +529,9 @@ what is queued, marks the store closed (`in_use = 0`) and joins the threads.
 - `import(source)`: restores a logical export into a store at the same schema version that holds no record
   (`storage.database_not_empty`), in one transaction with the foreign keys checked at its end; `store_info` is
   replaced.
+- `export::replace` (task 030; `Database::replace_blocking` inside the crate): deletes every record and loads
+  a logical export at the same schema version in one transaction, foreign keys checked at its end: all or
+  nothing; the `store_info` row of the target is kept.
 
 **Export format** `satwebreceiver-database-export`, version 1 (`db::export`): UTF-8 JSON Lines. A header
 (`format`, `formatVersion`, `schemaVersion`, `migrations` as version and name, `source`, `application`,
@@ -561,6 +564,39 @@ part) and a directory are `ReadError::Invalid` before anything is opened, a miss
 range in chunks of at most `CHUNK_BYTES` (64 KiB), one buffer at a time; a file that shrank after it was opened is an I/O error, never a short answer
 taken for a whole one. `checksum()` hashes the file in blocks. Nothing here writes, renames or removes: reading never changes a stored file. The
 callers are on threads that may block; the module takes no lock of the store, so a read never delays a product write.
+
+## Backup and restore
+
+Task 030, `src/backup/` ([backup.md](../operations/backup.md) for the operator view, the validation chain
+and the archive format). `Backups` (clonable handle) over the `Database` and the `ConfigManager`:
+
+- `archive`: the container (format version 1: magic, entries `manifest.json` stored, `configuration.json`
+  and `database.jsonl` raw DEFLATE through `miniz_oxide`, SHA-256 per entry and over the file). `write` goes
+  through `<file>.part` and a rename; `read`/`read_from` check every length against `Limits` before
+  allocating, compare entry names with the allow-list, inflate into staging files named by the code under
+  the declared length, and verify every checksum (`ArchiveError`).
+- `manifest`: `Manifest::to_bytes` and `Manifest::parse` (every field checked; `ManifestError`).
+- `names`: identifiers `backup-<UTC>-<kind>[-n]`, parsed character by character before naming a file.
+- `verify::prepare`: the validation chain; the database export is imported into a private SQLite file at
+  its schema version (`migrations::apply` up to it), migrated, integrity-checked and exported again.
+- `restore::apply`: safety backup, configuration (`ConfigManager::apply_document`), `replace_blocking`,
+  integrity check; rollback of the configuration and of the records on failure.
+- Jobs: `request_create`, `request_verify`, `request_restore(id, confirm)`, `begin_upload` (an `UploadSlot`
+  that reserves the single job slot until submitted or dropped; `create_upload_file`), `run_queued_blocking`;
+  `list`, `path_of`, `delete`, `status` (running, queued, last `JobReport`, next automatic, postponed).
+  One job at a time (`storage.backup_busy`).
+- `Backups::start` spawns `swr-backup` (low priority): queued jobs, then the automatic backup every
+  `storage.backupIntervalHours` (postponed while `BackupOptions::busy` says products wait), pruning automatic
+  backups beyond `storage.backupKeep` and safety backups beyond `SAFETY_KEPT` (3); manual backups are kept.
+- Events `BackupEvent` (created, failed, postponed, removed, verified, restore starting, restored, restore
+  failed), logged by the composition root (`crates/app/src/backup.rs`).
+
+Tests (`src/backup/tests.rs`, no hardware): round trip into an empty data directory, verification of a
+flipped byte, a missing entry and a wrong checksum, the malicious archives (traversal names, extra entry,
+oversized file, compression bombs, truncation, wrong type, newer versions, invalid configuration, corrupt
+database) with nothing applied, an older backup migrated, a failure injected after each apply step rolled
+back, the archive content (no received file, no credential), schedule and kept count, the samples of
+`tests/data/backup/`, and mutated archives (the body of the fuzz target `backup_archive`).
 
 ## Planned
 
@@ -603,6 +639,17 @@ Error type `StorageError` (`src/error.rs`), convertible into `swr_core::Error`.
 | `storage.retention_stopped` | `temporarily_unavailable` | The retention is stopped |
 | `storage.retention_invalid_request` | `invalid_input` | A parameter of a retention request is not valid |
 | `storage.retention_failed` | state reason | The last retention run ended with an error (`Error`) |
+| `storage.backup_not_found` | `not_found` | No backup has this identifier |
+| `storage.backup_busy` | `conflict` | A backup operation is running or waiting |
+| `storage.backup_confirmation_required` | `invalid_input` | A restore was asked for without its confirmation |
+| `storage.backup_stopped` | `temporarily_unavailable` | The backups are stopped |
+| `storage.backup_invalid` | `invalid_input` | The archive is not a valid backup; the detail names the check |
+| `storage.backup_newer` | `invalid_input` | The archive, its manifest or a schema is newer than this version |
+| `storage.backup_configuration_invalid` | `invalid_input` | The configuration document does not pass the validation |
+| `storage.backup_database_invalid` | `invalid_input` | The database export cannot be restored or fails its integrity check |
+| `storage.backup_restore_failed` | `internal` | Applying failed; the previous state was put back |
+| `storage.backup_rollback_failed` | `internal` | Applying failed and putting the previous state back failed too |
+| `storage.backup_io` | `internal` | A backup file cannot be read or written (the system's error kind only) |
 
 ## Tests
 

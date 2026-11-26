@@ -376,6 +376,12 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     if let Some(value) = lookup(document, "storage.keepTextMessages") {
         storage.keep_text_messages = value.as_bool()?;
     }
+    if let Some(value) = lookup(document, "storage.backupIntervalHours") {
+        storage.backup_interval_hours = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "storage.backupKeep") {
+        storage.backup_keep = value.as_u64()?;
+    }
     if let Some(value) = lookup(document, "storage.keepDcsFiles") {
         storage.keep_dcs_files = value.as_bool()?;
     }

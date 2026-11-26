@@ -257,6 +257,11 @@ async fn every_state_changing_route_refuses_a_foreign_content_type_and_an_oversi
                 decl.path
             );
         }
+        // The backup uploads take a file of up to 512 MiB, never JSON: their own limit is tested in
+        // `tests/backup.rs` (task 030, the documented exception to API-6).
+        if decl.path.starts_with("/api/v1/backups/upload/") {
+            continue;
+        }
         let reply = send(
             &app,
             request(&method, &path)

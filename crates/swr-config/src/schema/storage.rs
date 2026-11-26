@@ -22,6 +22,14 @@ pub const DEFAULT_PRODUCTS_DIR: &str = "products";
 pub const DEFAULT_MIN_FREE_MIB: u64 = 512;
 /// Largest accepted minimum free space, in MiB (1 PiB: a bound for the arithmetic, not a goal).
 pub const MAX_MIN_FREE_MIB: u64 = 1 << 30;
+/// Default interval of the automatic backup (task 030), in hours.
+pub const DEFAULT_BACKUP_INTERVAL_HOURS: u64 = 24;
+/// Longest interval of the automatic backup, in hours (one year).
+pub const MAX_BACKUP_INTERVAL_HOURS: u64 = 8760;
+/// Default number of automatic backups kept (task 030).
+pub const DEFAULT_BACKUP_KEEP: u64 = 7;
+/// Largest number of automatic backups kept.
+pub const MAX_BACKUP_KEEP: u64 = 100;
 
 /// `storage` section.
 #[allow(clippy::struct_excessive_bools)] // each kind stored is an independent choice
@@ -54,6 +62,11 @@ pub struct Storage {
     /// With `keep_only_images` off: store the other files (unknown kinds). Absent from the file:
     /// the value of `plugins.goesHritStoreLritFiles`.
     pub keep_other_files: bool,
+    /// Interval of the automatic backup of the settings and the database (task 030), in hours;
+    /// `0` turns the automatic backup off.
+    pub backup_interval_hours: u64,
+    /// Automatic backups kept; the oldest beyond it are removed after each automatic backup.
+    pub backup_keep: u64,
 }
 
 /// The kinds of product a reception stores (task 255), plugin-neutral: the composition root turns
@@ -101,6 +114,8 @@ impl Default for Storage {
             keep_text_messages: true,
             keep_dcs_files: true,
             keep_other_files: true,
+            backup_interval_hours: DEFAULT_BACKUP_INTERVAL_HOURS,
+            backup_keep: DEFAULT_BACKUP_KEEP,
         }
     }
 }
@@ -166,7 +181,7 @@ mod tests {
                 "retentionPolicies": {}, "retentionIntervalMinutes": 60,
                 "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
                 "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
-                "keepOtherFiles": true
+                "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7
             })
         );
         let data = Path::new("/srv/swr");

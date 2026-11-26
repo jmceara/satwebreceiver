@@ -31,7 +31,7 @@ yields it. The complete default document, as the application writes it:
   "sdr": { "scanIntervalSeconds": 3, "simulatedDevicesEnabled": false,
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
-  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512, "keepOnlyImages": true, "retentionPolicies": {}, "retentionIntervalMinutes": 60 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96, "animationFfmpegPath": "", "animationMaxExportMib": 200 }, "monitoring": {},
+  "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512, "keepOnlyImages": true, "retentionPolicies": {}, "retentionIntervalMinutes": 60, "backupIntervalHours": 24, "backupKeep": 7 }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96, "animationFfmpegPath": "", "animationMaxExportMib": 200 }, "monitoring": {},
   "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
@@ -53,7 +53,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `antenna` | Station and antenna alignment | none yet |
 | `pipelines` | Reception pipeline instances | `instances` |
 | `processing` | Decoding and image processing; performance profile overrides | `profileOverrides` |
-| `storage` | Where products are written, the free space they must keep, which kinds are stored, and the retention policies | `productsDir`, `minFreeMib`, `keepOnlyImages`, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles`, `retentionPolicies`, `retentionIntervalMinutes` |
+| `storage` | Where products are written, the free space they must keep, which kinds are stored, and the retention policies | `productsDir`, `minFreeMib`, `keepOnlyImages`, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles`, `retentionPolicies`, `retentionIntervalMinutes`, `backupIntervalHours`, `backupKeep` |
 | `database` | Database engine of the metadata and histories, and how to reach it ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | `backend`, `sqliteFile`, `host`, `port`, `name`, `user`, `tlsMode`, `caFile`, `connectTimeoutSeconds` |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor and the reception quality history | `qualityHistory` |
@@ -106,6 +106,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `storage.keepOtherFiles` | the value of `plugins.goesHritStoreLritFiles` (`true`) | none (only the file, or the list of kinds) | `true` or `false`, read only when `storage.keepOnlyImages` is `false`: store the other files (`unhandled-other`, `emwin-unknown`: kinds the station does not decode). When the file does not give it, it takes `plugins.goesHritStoreLritFiles`. Read when a pipeline instance starts | no | no |
 | `storage.retentionPolicies` | `{}` (no policy: nothing is ever deleted) | none (only the file, or the retention panel of the Configuration page) | Object of at most 32 policies by identifier: selector sets (`satellites`, `productTypes`, `statuses`), one criterion (`maxAge` with a unit from minutes to weeks, `maxTotalMib`, `maxFiles`) and an optional `schedule` of its own (task 257; the shape with `satellite`, `productType` and `maxAgeDays` is still read); shape, rules and the enabling rule in [retention.md](retention.md#policies). Read at each evaluation | no | no |
 | `storage.retentionIntervalMinutes` | `60` | none | Integer 5 to 10080 (minutes): the interval of the scheduled evaluation of the enabled policies that have no `schedule` of their own. Read before each wait | no | no |
+| `storage.backupIntervalHours` | `24` | none | Integer 0 to 8760 (hours): how often the automatic backup runs ([backup.md](backup.md)); `0` turns it off. Read at each check | no | no |
+| `storage.backupKeep` | `7` | none | Integer 1 to 100: automatic backups kept; the oldest beyond it are removed after each automatic backup | no | no |
 | `storage.minFreeMib` | `512` | none (only the file, or the Configuration page) | Integer 0 to 1073741824 (MiB, a JSON number): the free space the volume of the products must keep. Below it new products are **not stored** (counted, logged once, reception goes on, nothing is deleted); near it (less than twice) the storage shows a Warning. `0` turns the guard off ([storage.md](storage.md#disk-space-guard)). Read when a pipeline instance starts | no | no |
 | `images.thumbnailSize` | `256` | none (only the file, or the Configuration page) | Integer 64 to 1024 (pixels, a JSON number): the length of the longer side of a gallery thumbnail. Thumbnails already made keep their size until they are made again (they are regenerable cache, [image gallery](../user-guide/image-gallery.md)) | no | no |
 | `images.previewMaxSide` | `2048` | none (only the file, or the Configuration page) | Integer 512 to 4096 (pixels): the longest side of the preview made from every image. An image that is not larger has a preview of its own size and no zoom tiles. A change applies to the previews asked for from then on ([storage](storage.md#cache-and-renditions)) | no | no |

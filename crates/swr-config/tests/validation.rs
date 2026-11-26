@@ -1251,7 +1251,7 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
             "retentionPolicies": {}, "retentionIntervalMinutes": 60,
             "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
             "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
-            "keepOtherFiles": true
+            "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7
         })
     );
     let relative = validator()
@@ -2179,4 +2179,29 @@ fn the_public_gallery_is_checked_and_read() {
         code_at(&report, "images.publicGallery.products"),
         issue_code::TOO_MANY_ITEMS
     );
+}
+
+/// Task 030: the automatic backup options and their ranges.
+#[test]
+fn the_backup_options_have_defaults_and_ranges() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert_eq!(defaults.settings.storage.backup_interval_hours, 24);
+    assert_eq!(defaults.settings.storage.backup_keep, 7);
+    let off = validator()
+        .validate(&json!({ "storage": { "backupIntervalHours": 0, "backupKeep": 1 } }))
+        .unwrap();
+    assert_eq!(off.settings.storage.backup_interval_hours, 0);
+    assert_eq!(off.settings.storage.backup_keep, 1);
+    for (key, value) in [
+        ("backupIntervalHours", json!(8761)),
+        ("backupKeep", json!(0)),
+        ("backupKeep", json!(101)),
+        ("backupKeep", json!("seven")),
+    ] {
+        let report = report_of(&json!({ "storage": { key: value } }));
+        assert!(
+            report.at(&format!("storage.{key}")).is_some(),
+            "{key}"
+        );
+    }
 }

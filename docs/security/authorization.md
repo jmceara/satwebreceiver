@@ -243,6 +243,14 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/storage/retention/policies/{id}/preview` | `config.view` |
 | `POST` | `/api/v1/storage/retention/policies/{id}/enable` | `storage.manage` |
 | `POST` | `/api/v1/storage/retention/policies/{id}/disable` | `storage.manage` |
+| `GET` | `/api/v1/backups` | `config.view` |
+| `POST` | `/api/v1/backups` | `backup.manage` |
+| `DELETE` | `/api/v1/backups/{id}` | `backup.manage` |
+| `GET` | `/api/v1/backups/{id}/download` | `backup.manage` |
+| `POST` | `/api/v1/backups/{id}/verify` | `backup.manage` |
+| `POST` | `/api/v1/backups/{id}/restore` | `backup.manage` |
+| `POST` | `/api/v1/backups/upload/verify` | `backup.manage` |
+| `POST` | `/api/v1/backups/upload/restore` | `backup.manage` |
 | `POST` | `/api/v1/storage/retention/policies/{id}/run` | `retention.run` |
 | `GET` | `/api/v1/storage/retention/runs` | `config.view` |
 | `GET` | `/api/v1/storage/retention/product-types` | `config.view` |

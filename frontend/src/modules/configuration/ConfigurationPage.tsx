@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { api as applicationApi, socket as applicationSocket } from '../../api';
 import type { ApiClient } from '../../api/client';
 import type { SocketClient } from '../../api/socket';
+import type { BackupApi } from '../../api/backup';
 import type { RetentionApi } from '../../api/retention';
 import type { ConfigDocument, ConfigSaved } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
@@ -35,6 +36,7 @@ import { EnhancedProductsPanel } from './EnhancedProductsPanel';
 import { PublicGalleryPanel } from './PublicGalleryPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
+import { BackupPanel } from './backup/BackupPanel';
 import { RetentionPanel } from './RetentionPanel';
 import { SimpleRetentionPanel } from './SimpleRetentionPanel';
 import { RECEPTION_SECTION } from './receptionMode';
@@ -61,6 +63,7 @@ export function ConfigurationPage({
   api = applicationApi,
   socket = applicationSocket,
   retention,
+  backups,
   enhancedProducts,
   initialSection,
   newReception = false,
@@ -68,6 +71,8 @@ export function ConfigurationPage({
   readonly api?: ConfigurationApi;
   /** The retention resources of the Storage section (task 171); the application's by default. */
   readonly retention?: RetentionApi | undefined;
+  /** The backup resources of the Storage section (task 030); the application's by default. */
+  readonly backups?: BackupApi | undefined;
   /** The automatic enhanced products resources of the Images section (task 249); the application's by default. */
   readonly enhancedProducts?: EnhancedProductsApi | undefined;
   readonly socket?: Pick<SocketClient, 'subscribe'>;
@@ -306,6 +311,7 @@ export function ConfigurationPage({
                 <RetentionPanel api={retention} onChanged={reload} />
               </AdvancedOnly>
             )}
+            {current === 'storage' && <BackupPanel api={backups} />}
             {current === 'images' && (
               <AdvancedOnly panel="enhancedProducts">
                 <EnhancedProductsPanel api={enhancedProducts} onChanged={reload} />

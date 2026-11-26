@@ -4,6 +4,7 @@
 
 mod args;
 mod auth;
+mod backup;
 mod constellation;
 mod database;
 mod datadir;

@@ -1606,6 +1606,7 @@ name = "swr-storage"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "miniz_oxide",
  "rusqlite",
  "serde_json",
  "sha2",

@@ -40,6 +40,9 @@ those engines only. A change takes effect after a restart and never moves the re
 as they arrive. Files already stored are not deleted. In the Advanced mode, **Kinds to store** lists the
 other kinds with a checkbox each, locked while the switch is on
 ([goes-hrit-reception.md](goes-hrit-reception.md#4-where-the-products-are)).
+Below the form, the **Backups** panel makes, downloads, verifies, restores and deletes backups of the settings and
+the database; **Automatic backup interval** sets how often one is made by itself
+([backup-restore.md](backup-restore.md)).
 
 **Images** has the switch **Keep only complete images**, off by default: with it on, an image that arrived with segments or
 lines missing is discarded instead of being stored filled and marked incomplete. The Advanced mode adds **Least share of segments

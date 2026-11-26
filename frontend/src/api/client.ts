@@ -212,6 +212,10 @@ export interface RequestOptions {
   method?: HttpMethod;
   /** Sent as JSON (`application/json`). */
   body?: unknown;
+  /** Sent as is, instead of `body`: a file upload (task 030), with its `contentType`. */
+  rawBody?: Blob;
+  /** The type of `rawBody`; `application/octet-stream` by default. */
+  contentType?: string;
   /** Cancels the request; the client then throws an `aborted` error. */
   signal?: AbortSignal;
   /** Overrides the default time limit. */
@@ -749,7 +753,15 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (!path.startsWith(`${API_PREFIX}/`)) {
       throw new TypeError(`API paths start with ${API_PREFIX}/`);
     }
-    const { method = 'GET', body, signal, timeoutMs = defaultTimeout, headers: extra } = requestOptions;
+    const {
+      method = 'GET',
+      body,
+      rawBody,
+      contentType,
+      signal,
+      timeoutMs = defaultTimeout,
+      headers: extra,
+    } = requestOptions;
     const controller = new AbortController();
     let timedOut = false;
     const timer = setTimeout(() => {
@@ -774,7 +786,10 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         credentials: 'same-origin',
         signal: controller.signal,
       };
-      if (body !== undefined) {
+      if (rawBody !== undefined) {
+        headers['Content-Type'] = contentType ?? 'application/octet-stream';
+        init.body = rawBody;
+      } else if (body !== undefined) {
         headers['Content-Type'] = 'application/json';
         init.body = JSON.stringify(body);
       }
