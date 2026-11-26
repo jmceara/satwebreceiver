@@ -18,7 +18,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Pipeline Manager and Configuration → Pipelines | 330 | Implemented |
 | *Table + side panel* | 331 | Implemented |
 | *A page per item* | 332 | Implemented |
-| Other list screens | 333 | Pending |
+| Other list screens | 333 | Audit done ([below](#audit-of-the-other-screens-task-333)); Administration users implemented; retention policies, enhanced product rules and the Antenna Alignment satellites left to tasks 339–341 |
 | Full-screen *Point* | 334 | Implemented |
 | Full-screen *Signal* | 335 | Implemented |
 | Cross-style audit and user guide | 336 | Pending |
@@ -168,7 +168,8 @@ is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay
 | Satellite Manager | satellite profiles | Overview (verified values with source and date), Transmissions, Receptions | — |
 | Plugin Manager | compiled protocol plugins | Overview, Capabilities, Settings, Pipeline | — |
 | Pipeline Manager | pipeline instances | Overview (with the flow), Settings (reception group first, then one group per stage), Stages, History | the editor of Configuration → Pipelines, which keeps a link |
-| Others | from the audit of task 333 | | |
+| Administration (users) | users of the station | Overview, Role, Sessions | the *Users* and *Sessions* tabs of Administration (task 333) |
+| Others | see the audit below | | |
 
 ### Receivers (task 327)
 
@@ -281,6 +282,65 @@ Extensions of the shared parts made for it: `ScreenDescription.toolbar`; the `li
 `check` (holds the save) and `shownWhen` (drawn only while another field holds a value, not counted as
 hidden); a decimal comma reads as a point; the blocks of a section are keyed by kind, so a notice that
 comes or goes above the Settings block keeps its edits.
+
+### Audit of the other screens (task 333)
+
+Rule: a screen or section whose subject is a list of records of one kind, each with its own state, settings or actions, is a
+collection screen; a log or stream, a read-only report, a gallery or viewer, a chart, and a form of section-wide options are not.
+Every module of the registry (`frontend/src/app/modules.ts`) and every section of Configuration was checked.
+
+| Screen or section | Decision | Reason |
+|---|---|---|
+| Dashboard | Not a collection | An overview of the station, not a list (ADR-038 decision 1) |
+| Receivers (SDR Manager) | Collection | Tasks 327, 328 |
+| Spectrum Analyzer | Not a collection | A live view of one receiver |
+| Antenna Alignment: Station, Antenna, Pointing, Phone, Signal, Assistant | Not a collection | Alignment pages (forms, gauges, a guided flow), out of scope of ADR-038 |
+| Antenna Alignment: Satellite (built-in and defined for pointing) and Orbit (tracked satellites and their elements) | Collection, not migrated | Records of one kind with facts, a state (the age flag of the elements, the target), actions (select, edit, remove, position now) and an add dialog. Task 341 |
+| Antenna Alignment: alignment log (Signal page and assistant step 6) | Not a collection | A log of readings the operator records, newest first, with a comparison of two entries; an entry has no state, settings or sections (adding keeps its dialog, ADR-035) |
+| Reception History | Not a collection | A history of thousands of runs, paged, filtered and sorted on the server with the view in the address; the shells hold every item in memory and filter by name. Its detail (`?id=`) stays a page |
+| Reception Quality | Not a collection | Charts over a time range |
+| Satellite Manager, Plugin Manager, Pipeline Manager | Collection | Tasks 329 and 338, 325, 330 |
+| Latest Images, Image Gallery, Image Viewer, Image Comparison, Image Animation | Not a collection | Images: gallery, viewer and players (ADR-038 decision 1) |
+| Product Catalog | Not a collection | A read-only reference grouped by satellite with a search; a channel has no state, settings or actions of its own |
+| Image Enhancement | Not a collection | A tool on one image; its saved versions and processing history are lists inside that tool |
+| System Monitor | Not a collection | Measurements and their history |
+| Logs | Not a collection | A log stream and its history |
+| Administration: users | Collection, migrated (task 333) | Users with a state, a role, sessions and actions; [below](#administration-users-task-333) |
+| Administration: first access | Not a collection | A form shown while no administrator exists |
+| Configuration → General, Network, Interface, Security, Database, Monitoring, Processing, Plugins | Not a collection | Section-wide options; the host and network lists and the profile overrides are key → value rows of the structured editors (ADR-035 decision 5); the plugin option is one option of the section (Plugin Manager lists the parameters as facts) |
+| Configuration → Reception (Simple mode) | Not a collection | The guided simple setup (ADR-023); its receptions link to the Pipeline Manager (task 330) |
+| Configuration → SDR, Pipelines | Link (decision 8) | Tasks 328, 330 |
+| Configuration → Satellites | Not a collection | The active satellite of each pipeline and the frequency overrides are key → value tables; the profiles are the Satellite Manager's, which shows an override on *Transmissions* |
+| Configuration → Antenna | Not a collection | Edited by the Antenna Alignment pages; the form keeps it |
+| Configuration → Storage: retention policies (Advanced) | Collection, not migrated | Policies with an enabled state, a schedule, a preview, a run and a history of runs, and an editor dialog. Task 339; the section keeps its options and *Cleaning up stored files* (Simple) |
+| Configuration → Storage: backups | Not a collection | Stored files with four row actions (download, verify, restore, remove) and no settings or sections; the operations are section-wide (one at a time, the outcome of the last, a file chosen on the computer) |
+| Configuration → Images: rules of the automatic enhanced products | Collection, not migrated | Rules with an on/off state, what each made, an editor, preview, duplicate, remove and back-fill. Task 340; the master switch, the runner counters and the public gallery stay in the section |
+| Configuration → Images: public gallery | Not a collection | One option of the section (`images.publicGallery`) edited as a form |
+
+A collection that is not a module (the retention policies, the rules) has no route of its own yet: tasks 339 and 340 first decide
+where it lives (a module of the registry or an item route under Configuration) and record that decision before building it.
+
+### Administration: users (task 333)
+
+`UsersScreen.tsx` (`frontend/src/modules/administration/`), drawn by `AdministrationPage` once an administrator exists (the first
+access and the *Administration is not available* states are unchanged). Items are the users (`/administration/<user>/<section>`,
+the user name as the id: names are unique and safe in an address). State: *Available* while enabled, *Stopped* with the reason
+*Disabled*. Tag: *You* on the signed-in user. Alert (information): *Must change password*. Summary: role, last sign-in, live
+sessions. Actions, with `users.manage`: *Disable* (asks) or *Enable*, *Reset password* (its dialog), *End sessions* (asks; disabled
+with no session) and *Delete* (asks; the list opens after it). *Add user* keeps its dialog and opens the new user. The toolbar holds
+*End every other session* (asks, says how many end).
+
+- **Overview**: role, what the role allows, state, password (*Must change password* or chosen by the user), created, last sign-in,
+  sessions.
+- **Role**: the sentence that the station keeps one enabled administrator, then one Settings group with the role (a choice, simple
+  in both modes). The save asks first (*Change the role of …?*, the sessions of the user end); *Cancel* keeps the edit; a refusal of
+  the server (the last administrator) is shown in the section. Without `users.manage` the role is a fact.
+- **Sessions**: the live sessions of that user (`GET /api/v1/sessions` filtered by `userId`), a `live` block: device, address,
+  signed in, last used, latest end, *This session*, *End session* (asks; disabled for the caller's own). With none it says the user
+  is not signed in anywhere; a failed read shows its error with a retry inside the section.
+
+The former *Sessions* tab listed every session of the station on one table; each session is now in its user's section, and the
+number per user is a summary column. The API and the permissions are unchanged.
 
 ## Full-screen field modes (phone)
 

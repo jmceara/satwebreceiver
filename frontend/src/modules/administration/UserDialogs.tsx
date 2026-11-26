@@ -21,7 +21,7 @@ export const ROLE_KEYS: Readonly<Record<UserRole, TranslationKey>> = {
   admin: 'session.role.admin',
 };
 
-const ROLE_HELP_KEYS: Readonly<Record<UserRole, TranslationKey>> = {
+export const ROLE_HELP_KEYS: Readonly<Record<UserRole, TranslationKey>> = {
   viewer: 'administration.roleHelp.viewer',
   operator: 'administration.roleHelp.operator',
   admin: 'administration.roleHelp.admin',

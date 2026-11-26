@@ -58,7 +58,7 @@ and is updated by the task that delivers the module.
 | System | identity | System Monitor | `/system-monitor` | 3 | Available (task 157): general information, CPU (total, application and per core), memory, temperature and storage per volume and category with their current values and history charts (`GET /api/v1/monitor/history/{name}`, then the `monitor.snapshot` channel, no polling; charts pause while the tab is hidden and load again when it is shown), the degradation level and the processing metrics (`threads.*`, `reception.*` and `pipeline.*`), which show `Not Implemented` only while the station publishes none; an unavailable value is a dash and an estimate is marked |
 | System | identity | Logs | `/logs` | 3 | Available (task 156): two tabs under one set of filters (categories as toggle buttons, the least severe level, words to search, and for the history a range of UTC times). **Live** follows the `logs.entries` channel (subscribed with the filter, so the server sends only what matches), newest first, at most 500 entries, with Pause (what arrives meanwhile is counted, not shown), Clear, and notices for entries or messages lost on the way and for a lost connection. **History** reads `GET /api/v1/logs` in pages of 50 with the total, a notice when the read stopped early or only memory is searched, and the exports (text, JSON lines) of the same filters and the diagnostic bundle as downloads. An entry opens to show its fields; levels have a colour and always their name. Security entries are offered only with `logs.security` |
 | System | identity | Configuration | `/configuration` | 3 | Available (task 034); sections without options show `Not Implemented`. The reception setup is simple by default (task 234, [ADR-023](../architecture/decisions/ADR-023-simple-and-advanced-configuration.md)): one *Reception* section (receiver, satellite, products folder, summary, the receptions with *Start*, *Stop* and *Remove*). The interface mode (task 254, [ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md)) decides the options shown in a section, never the sections listed (task 269): both modes list every section, *Reception* included, and open on *General*, which holds the only *Advanced mode* switch; the Simple mode shows the essential options of each section and says how many more the Advanced mode has. The choice is kept per browser (`swr.interfaceMode`) and changes nothing on the station |
-| System | identity | Administration | `/administration` | 12 | Available (task 173, simple): in the menu of users with `administration.view` (administrators). While no administrator exists the page is the **first-access form** ([below](#first-access-and-administration)); afterwards two tabs, *Users* (list, add, role, disable and enable, reset password, end sessions, delete) and *Sessions* (live sessions, end one or every other one). With no credential store it says Administration is not available |
+| System | identity | Administration | `/administration` | 12 | Available (task 173, simple): in the menu of users with `administration.view` (administrators). While no administrator exists the page is the **first-access form** ([below](#first-access-and-administration)); afterwards the users. A collection screen since task 333 (`/administration/<user>/<section>`): each user with Overview, Role (saved after a confirmation) and Sessions (that user's live sessions, end one), the actions disable and enable, reset password, end sessions and delete, *Add user* (a dialog) and *End every other session* above the list. With no credential store it says Administration is not available |
 
 Routes are generated from the module registry (`frontend/src/app/modules.ts`); paths are lowercase English,
 hyphen-separated and stable once published here. Any other path shows the "Page not found" screen inside
@@ -115,16 +115,19 @@ Task 173 ([authentication.md](../security/authentication.md#first-access), user 
   *Password* and *Repeat the password*, with the rules next to the fields and the checks of the server made before the
   request. A wrong or expired code is said at its field; any failure clears the passwords. On success the new
   administrator is signed in, the notice goes and the page becomes the users administration.
-- **Users tab.** A table of the users: name (with *You* on the own row), role (a select; changing it asks first, because the
-  user's sessions end), state (*Enabled* or *Disabled*, and *Must change password*), last sign-in, live sessions and
-  the actions *Disable*/*Enable* (asks), *Reset password* (a dialog: the temporary password twice; the user must choose
-  a new one), *End sessions* (asks; disabled with no session) and *Delete* (asks; cannot be undone). *Add user*
-  opens the dialog: user name, role (with what it can do), first password twice and *Must choose a new password at
-  the first sign-in* (on by default). The server's refusals, such as the last administrator, are shown as an error
-  notification in the language of the interface. The controls need `users.manage` and are not rendered without it.
-- **Sessions tab.** A table of the live sessions: user, device (the user-agent summary), address, signed-in time, last use
-  and the latest end (UTC, with the zone), *This session* on the caller's own, and *End session* (asks; disabled for the
-  own session, which *Sign out* ends). *End every other session* asks and says how many end.
+- **Users** (a collection screen since task 333, [layout-styles.md](layout-styles.md#administration-users-task-333); before it a
+  *Users* and a *Sessions* tab). Each user is an item at `/administration/<user>/<section>`: state *Available* (enabled) or
+  *Stopped* with the reason *Disabled*, the tag *You* on the own user, an information alert *Must change password*, the summary
+  role, last sign-in and live sessions. Actions: *Disable*/*Enable* (disable asks), *Reset password* (a dialog: the temporary
+  password twice; the user must choose a new one), *End sessions* (asks; disabled with no session) and *Delete* (asks; cannot be
+  undone; the list opens after it). Sections: *Overview* (role and what it allows, state, password, created, last sign-in,
+  sessions), *Role* (the choice with its *Save*; the save asks first, because the user's sessions end, and the server's refusal,
+  such as the last administrator, is shown in the section) and *Sessions* (device, address, signed-in time, last use and the
+  latest end in UTC, *This session* on the caller's own, and *End session*, which asks and is disabled for the own session that
+  *Sign out* ends). *Add user* opens the dialog: user name, role (with what it can do), first password twice and *Must choose a
+  new password at the first sign-in* (on by default); the new user opens after it. *End every other session*, above the list,
+  asks and says how many end. The other refusals of the server are an error notification in the language of the interface. The
+  changes need `users.manage` and are not rendered without it (the role is then a fact).
 - **Forced password change.** A user whose password an administrator set sees, after signing in, the screen *Choose a new
   password* (current password, new password twice, *Sign out*) instead of the interface; no module renders and the server
   refuses every other request until it is done.

@@ -6,7 +6,7 @@
 - **Amends:** [ADR-035](ADR-035-sub-records-edited-in-dialogs.md) decision 1, for collection screens.
 - **Related:** [ADR-005](ADR-005-frontend-visual-identity.md) (identity), [ADR-026](ADR-026-global-interface-mode.md)
   (Simple / Advanced mode), [layout-styles.md](../../frontend/layout-styles.md) (the specification),
-  tasks 323–336.
+  tasks 323–336, and 339–341 (from the audit of task 333).
 
 ## Context
 

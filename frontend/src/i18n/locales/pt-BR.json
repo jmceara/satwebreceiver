@@ -5714,11 +5714,6 @@
   },
   "administration": {
     "intro": "O primeiro administrador, os usuários e seus perfis, e as sessões ativas.",
-    "tabsLabel": "Seções da administração",
-    "tabs": {
-      "users": "Usuários",
-      "sessions": "Sessões"
-    },
     "unavailableTitle": "A administração não está disponível",
     "unavailableText": "O armazenamento de credenciais desta estação não pôde ser usado, então não há usuários para gerenciar. Veja o log de segurança da estação.",
     "userName": {
@@ -5748,11 +5743,8 @@
       "submitting": "Criando…"
     },
     "users": {
-      "title": "Usuários",
       "subtitle": "Cada usuário tem um perfil. A estação sempre mantém um administrador habilitado.",
-      "caption": "Usuários da estação",
       "add": "Adicionar usuário",
-      "name": "Usuário",
       "role": "Perfil",
       "status": "Estado",
       "lastSignIn": "Último login",
@@ -5768,11 +5760,6 @@
       "enable": "Habilitar",
       "reset": "Redefinir senha",
       "revoke": "Encerrar sessões",
-      "disableUser": "Desabilitar {name}",
-      "enableUser": "Habilitar {name}",
-      "resetUser": "Redefinir a senha de {name}",
-      "revokeUser": "Encerrar as sessões de {name}",
-      "deleteUser": "Excluir {name}",
       "newTitle": "Adicionar usuário",
       "create": "Adicionar usuário",
       "initialPassword": "Primeira senha",
@@ -5796,13 +5783,17 @@
       "revokeText": "Todo dispositivo em que {name} está conectado é desconectado na próxima requisição.",
       "revokeConfirm": "Encerrar sessões",
       "roleTitle": "Alterar o perfil de {name}?",
-      "roleText": "{name} passa a ser {role}. Todas as sessões de {name} terminam e {name} faz login de novo."
+      "roleText": "{name} passa a ser {role}. Todas as sessões de {name} terminam e {name} faz login de novo.",
+      "allows": "Permite",
+      "password": "Senha",
+      "passwordChosen": "Escolhida pelo usuário",
+      "createdAt": "Criado em",
+      "roleFieldHelp": "Mudar o perfil encerra todas as sessões do usuário, que entra de novo.",
+      "mustChangeText": "{name} precisa escolher uma nova senha na próxima entrada.",
+      "emptyTitle": "Nenhum usuário",
+      "emptyText": "A estação ainda não tem usuário."
     },
     "sessions": {
-      "title": "Sessões ativas",
-      "subtitle": "Quem está conectado, de onde e até quando. Uma sessão encerrada leva seu usuário à tela de login.",
-      "caption": "Sessões ativas",
-      "user": "Usuário",
       "device": "Dispositivo",
       "address": "Endereço",
       "signedIn": "Login em",
@@ -5814,8 +5805,6 @@
       "revoke": "Encerrar sessão",
       "revokeSession": "Encerrar a sessão de {name} em {address}",
       "revokeOthers": "Encerrar todas as outras sessões",
-      "emptyTitle": "Nenhuma sessão ativa",
-      "emptyText": "Ninguém está conectado.",
       "revokedOne": "A sessão de {name} foi encerrada.",
       "revokedOthers": "Todas as outras sessões foram encerradas.",
       "revokeTitle": "Encerrar esta sessão?",
@@ -5823,7 +5812,20 @@
       "revokeOthersTitle": "Encerrar todas as outras sessões?",
       "revokeOthersText_one": "{count} outra sessão termina. Sua própria sessão continua.",
       "revokeOthersText_other": "{count} outras sessões terminam. Sua própria sessão continua.",
-      "revokeConfirm": "Encerrar sessão"
+      "revokeConfirm": "Encerrar sessão",
+      "userEmpty": "{name} não está conectado em nenhum lugar.",
+      "captionOf": "Sessões ativas de {name}",
+      "count_one": "{count} sessão ativa",
+      "count_other": "{count} sessões ativas"
+    },
+    "noun": {
+      "one": "usuário",
+      "many": "usuários"
+    },
+    "section": {
+      "overview": "Visão geral",
+      "role": "Perfil",
+      "sessions": "Sessões"
     }
   },
   "publicGallery": {

@@ -46,6 +46,9 @@ Task 295: Configuration → SDR (receivers of every driver, raw IQ files). Task 
 Pipelines (receptions), Antenna Alignment → Satellite (satellites defined for pointing) and the alignment log (a new
 reading, also on the assistant's step 6). Already dialogs before: retention policies, enhanced products rules, users. Not
 item forms: the orbital data upload (an action) and the key-value rows of the structured editors (decision 5).
+Task 333 ([ADR-038](ADR-038-layout-styles-for-collection-screens.md)): the users of Administration became a collection screen;
+adding a user keeps its dialog, resetting a password keeps its dialog, and the role is edited in the user's *Role* section. The
+audit of the other list screens is in [layout-styles.md](../../frontend/layout-styles.md#screens).
 
 ## Alternatives considered
 

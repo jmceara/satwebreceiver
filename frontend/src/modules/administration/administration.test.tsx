@@ -7,9 +7,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../../api/errors';
 import { isRevokedSessions, isSessionList, isUserCreated, isUserList } from '../../api/guards';
 import type { SessionList, SessionSummary, UserList, UserSummary } from '../../api/types';
+import { PermissionsProvider } from '../../app/permissions';
 import { SessionContext, type Session } from '../../app/session';
 import type { Language } from '../../i18n/language';
+import { CATALOGS } from '../../i18n/catalog';
 import { accessibilityViolations } from '../../test/axe';
+import { renderCollectionScreen, type StyleOptions } from '../../test/collection';
 import { TestProviders } from '../../test/providers';
 import { AdministrationPage, type AdministrationApi } from './AdministrationPage';
 
@@ -78,55 +81,92 @@ function harness(users: UserList = USERS, sessions: SessionList = SESSIONS) {
   return api;
 }
 
-async function open(api: AdministrationApi, language: Language = 'en') {
+/** A signed-in session with authentication active. */
+function signedIn(name: string): Session {
+  return {
+    authenticationActive: true,
+    user: { name, role: 'admin' },
+    ended: false,
+    setup: { open: false, codeRequired: false },
+    setupAdministrator: vi.fn(() => Promise.resolve()),
+    changePassword: vi.fn(() => Promise.resolve()),
+    signIn: vi.fn(() => Promise.resolve()),
+    signOut: vi.fn(() => Promise.resolve()),
+    signOutEverywhere: vi.fn(() => Promise.resolve()),
+  };
+}
+
+async function open(api: AdministrationApi, options: StyleOptions = {}) {
   // No timer turn between keystrokes: these tests type about a hundred characters, which took
   // two seconds alone and passed the five-second limit of a test in a loaded full run.
   const events = userEvent.setup({ delay: null });
-  render(
-    <TestProviders language={language}>
-      <AdministrationPage api={api} />
-    </TestProviders>,
-  );
-  await screen.findByRole('table');
-  return events;
+  const view = renderCollectionScreen(<AdministrationPage api={api} />, 'administration', options);
+  // Every style draws its surface once the users are read; a section opened from the address may name nobody else.
+  await waitFor(() => {
+    expect(document.querySelector('[data-style]')).not.toBeNull();
+  });
+  return { events, ...view };
 }
 
-function row(name: string) {
-  const found = screen.getByRole('rowheader', { name: new RegExp(`^${name}`) }).closest('tr');
-  if (found === null) throw new Error('row');
+/** The detail of the chosen user (the section drawn by the detail body). */
+function detail() {
+  const found = document.querySelector<HTMLElement>('.detail-body');
+  if (found === null) throw new Error('detail');
   return found;
 }
 
-describe('the administration samples', () => {
-  it('are accepted by the guards and refused when a field is wrong', () => {
-    expect(isUserList(USERS)).toBe(true);
-    expect(isUserList({ ...USERS, roles: ['root'] })).toBe(false);
-    expect(isUserList({ users: [{ ...USERS.users[0], enabled: 'yes' }], roles: [] })).toBe(false);
-    expect(isUserCreated(USERS.users[0])).toBe(true);
-    expect(isSessionList(SESSIONS)).toBe(true);
-    expect(isSessionList({ sessions: [{ ...SESSIONS.sessions[0], current: 1 }] })).toBe(false);
-    expect(isRevokedSessions({ revoked: 2 })).toBe(true);
-    expect(isRevokedSessions({})).toBe(false);
-  });
-});
+/** The facts of the Overview, by label. */
+function fact(label: string) {
+  const term = within(detail()).getByText(label);
+  const row = term.closest('.detail-fact, tr, div');
+  if (row === null) throw new Error('fact');
+  return row as HTMLElement;
+}
 
-describe('the Users tab', () => {
-  it('lists every user with role, state, last sign-in and live sessions', async () => {
-    await open(harness());
+/** The confirmation dialog, by its title. */
+function confirmation(title: string | RegExp) {
+  return screen.getByRole('dialog', { name: title });
+}
+
+describe('the users screen (a collection screen since task 333)', () => {
+  it('lists every user with state, role, last sign-in and live sessions, and opens the first one', async () => {
+    const { router } = await open(harness());
     expect(screen.getByRole('heading', { level: 1, name: 'Administration' })).toBeInTheDocument();
-    const ana = row('ana');
-    expect(within(ana).getByRole('combobox', { name: 'Role of ana' })).toHaveValue('admin');
-    expect(within(ana).getByText('Enabled')).toBeInTheDocument();
-    expect(ana).toHaveTextContent('Nov');
-    expect(within(row('caio')).getByText('Disabled')).toBeInTheDocument();
-    expect(within(row('caio')).getByText('Must change password')).toBeInTheDocument();
-    expect(within(row('caio')).getByText('Never')).toBeInTheDocument();
-    expect(within(ana).getAllByRole('cell')[3]).toHaveTextContent('2');
+    for (const name of ['ana', 'bia', 'caio']) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+    expect(router.state.location.pathname).toBe('/administration');
+    // ana is shown first: her overview.
+    expect(fact('Role')).toHaveTextContent('Administrator');
+    expect(fact('State')).toHaveTextContent('Enabled');
+    expect(fact('Last sign-in')).toHaveTextContent('Nov');
+    expect(fact('Sessions')).toHaveTextContent('2');
+    expect(screen.getByRole('tab', { name: 'Role' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Sessions' })).toBeInTheDocument();
+  });
+
+  it('shows a disabled user as Stopped, with the reason, and the password change as an alert', async () => {
+    await open(harness(), { path: '/administration/caio' });
+    expect(screen.getAllByText('Disabled').length).toBeGreaterThan(0);
+    expect(fact('State')).toHaveTextContent('Disabled');
+    expect(fact('Last sign-in')).toHaveTextContent('Never');
+    expect(fact('Password')).toHaveTextContent('Must change password');
+    expect(screen.getByText('caio must choose a new password at the next sign-in.')).toBeInTheDocument();
+  });
+
+  it('marks the signed-in user with the You tag', async () => {
+    const api = harness();
+    renderCollectionScreen(
+      <SessionContext.Provider value={signedIn('ana')}>
+        <AdministrationPage api={api} />
+      </SessionContext.Provider>,
+      'administration',
+    );
+    await screen.findAllByText('caio');
+    expect(screen.getAllByText('You').length).toBeGreaterThan(0);
   });
 
   it('adds a user with the required checks and the change of the first password on by default', async () => {
     const api = harness();
-    const events = await open(api);
+    const { events, router } = await open(api);
     await events.click(screen.getByRole('button', { name: 'Add user' }));
     const dialog = screen.getByRole('dialog');
     await events.click(within(dialog).getByRole('button', { name: 'Add user' }));
@@ -159,12 +199,14 @@ describe('the Users tab', () => {
     });
     expect(await screen.findByText('User dani was added.')).toBeInTheDocument();
     expect(api.getUsers.mock.calls.length).toBeGreaterThan(1);
+    // The new user is opened.
+    expect(router.state.location.pathname).toBe('/administration/dani');
   });
 
   it('shows a user name that exists at the field and keeps the dialog open', async () => {
     const api = harness();
     api.createUser.mockRejectedValueOnce(apiError(409, 'auth.user_exists', 'conflict'));
-    const events = await open(api);
+    const { events } = await open(api);
     await events.click(screen.getByRole('button', { name: 'Add user' }));
     const dialog = screen.getByRole('dialog');
     await events.type(within(dialog).getByLabelText(/^User name/), 'bia');
@@ -175,33 +217,49 @@ describe('the Users tab', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('asks before changing a role, which ends the sessions of the user', async () => {
+  it('saves a new role from the Role section after a confirmation, which ends the sessions of the user', async () => {
     const api = harness();
-    const events = await open(api);
-    await events.selectOptions(within(row('bia')).getByRole('combobox'), 'viewer');
-    const confirm = screen.getByRole('dialog');
+    const { events } = await open(api, { path: '/administration/bia/role' });
+    expect(within(detail()).getByText(/always keeps one enabled administrator/)).toBeInTheDocument();
+    const role = within(detail()).getByRole('combobox', { name: 'Role of bia' });
+    expect(role).toHaveValue('operator');
+    await events.selectOptions(role, 'viewer');
+    await events.click(within(detail()).getByRole('button', { name: 'Save' }));
+    const confirm = confirmation('Change the role of bia?');
     expect(confirm).toHaveTextContent('Every session of bia ends');
-    expect(api.setUserRole).not.toHaveBeenCalled();
     await events.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(api.setUserRole).not.toHaveBeenCalled();
-    expect(within(row('bia')).getByRole('combobox')).toHaveValue('operator');
-    await events.selectOptions(within(row('bia')).getByRole('combobox'), 'viewer');
-    await events.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+    // The edit stays, so the save can be asked again.
+    expect(within(detail()).getByRole('combobox', { name: 'Role of bia' })).toHaveValue('viewer');
+    await events.click(within(detail()).getByRole('button', { name: 'Save' }));
+    await events.click(within(confirmation('Change the role of bia?')).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => {
       expect(api.setUserRole).toHaveBeenCalledWith(2, 'viewer');
     });
     expect(await screen.findByText('bia is now Viewer; their sessions ended.')).toBeInTheDocument();
   });
 
+  it('shows the refusal of a role change in the Role section', async () => {
+    const api = harness();
+    api.setUserRole.mockRejectedValueOnce(apiError(409, 'auth.last_administrator', 'conflict'));
+    const { events } = await open(api, { path: '/administration/ana/role' });
+    await events.selectOptions(within(detail()).getByRole('combobox', { name: 'Role of ana' }), 'viewer');
+    await events.click(within(detail()).getByRole('button', { name: 'Save' }));
+    await events.click(within(confirmation('Change the role of ana?')).getByRole('button', { name: 'Confirm' }));
+    expect(await within(detail()).findByText(/last enabled administrator cannot be disabled, demoted or removed/)).toBeInTheDocument();
+  });
+
   it('disables a user after confirmation and enables one at once', async () => {
     const api = harness();
-    const events = await open(api);
-    await events.click(within(row('bia')).getByRole('button', { name: 'Disable bia' }));
-    await events.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Disable' }));
+    const { events } = await open(api, { path: '/administration/bia' });
+    await events.click(screen.getByRole('button', { name: 'Disable' }));
+    await events.click(within(confirmation('Disable bia?')).getByRole('button', { name: 'Disable' }));
     await waitFor(() => {
       expect(api.setUserEnabled).toHaveBeenCalledWith(2, false);
     });
-    await events.click(within(row('caio')).getByRole('button', { name: 'Enable caio' }));
+    cleanup();
+    const second = await open(api, { path: '/administration/caio' });
+    await second.events.click(screen.getByRole('button', { name: 'Enable' }));
     await waitFor(() => {
       expect(api.setUserEnabled).toHaveBeenCalledWith(3, true);
     });
@@ -210,19 +268,33 @@ describe('the Users tab', () => {
   it('says why the last administrator cannot be removed, in the words of the interface', async () => {
     const api = harness();
     api.deleteUser.mockRejectedValueOnce(apiError(409, 'auth.last_administrator', 'conflict'));
-    const events = await open(api);
-    await events.click(within(row('ana')).getByRole('button', { name: 'Delete ana' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('This cannot be undone.');
-    await events.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    const { events, router } = await open(api, { path: '/administration/ana' });
+    await events.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(confirmation('Delete ana?')).toHaveTextContent('This cannot be undone.');
+    await events.click(within(confirmation('Delete ana?')).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText(/last enabled administrator cannot be disabled, demoted or removed/)).toBeInTheDocument();
     expect(api.deleteUser).toHaveBeenCalledWith(1);
+    // A refused removal keeps the user open.
+    expect(router.state.location.pathname).toBe('/administration/ana');
+  });
+
+  it('returns to the list after a user is deleted', async () => {
+    const api = harness();
+    const { events, router } = await open(api, { path: '/administration/bia' });
+    await events.click(screen.getByRole('button', { name: 'Delete' }));
+    await events.click(within(confirmation('Delete bia?')).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('User bia was deleted.')).toBeInTheDocument();
+    expect(api.deleteUser).toHaveBeenCalledWith(2);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/administration');
+    });
   });
 
   it('resets a password with the same checks and tells the user must change it', async () => {
     const api = harness();
-    const events = await open(api);
-    await events.click(within(row('bia')).getByRole('button', { name: 'Reset the password of bia' }));
-    const dialog = screen.getByRole('dialog');
+    const { events } = await open(api, { path: '/administration/bia' });
+    await events.click(screen.getByRole('button', { name: 'Reset password' }));
+    const dialog = confirmation('Reset the password of bia');
     expect(dialog).toHaveTextContent('must choose a new password at the next sign-in');
     await events.type(within(dialog).getByLabelText(/^Temporary password/), 'bia');
     await events.type(within(dialog).getByLabelText(/^Repeat the password/), 'bia');
@@ -242,10 +314,12 @@ describe('the Users tab', () => {
 
   it('ends the sessions of one user after confirmation, and not when there are none', async () => {
     const api = harness();
-    const events = await open(api);
-    expect(within(row('caio')).getByRole('button', { name: 'End the sessions of caio' })).toBeDisabled();
-    await events.click(within(row('ana')).getByRole('button', { name: 'End the sessions of ana' }));
-    await events.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End sessions' }));
+    const first = await open(api, { path: '/administration/caio' });
+    expect(screen.getByRole('button', { name: 'End sessions' })).toBeDisabled();
+    first.unmount();
+    const { events } = await open(api, { path: '/administration/ana' });
+    await events.click(screen.getByRole('button', { name: 'End sessions' }));
+    await events.click(within(confirmation('End the sessions of ana?')).getByRole('button', { name: 'End sessions' }));
     await waitFor(() => {
       expect(api.revokeUserSessions).toHaveBeenCalledWith(1);
     });
@@ -254,41 +328,55 @@ describe('the Users tab', () => {
   it('shows the failure of the list with a retry', async () => {
     const api = harness();
     api.getUsers.mockRejectedValueOnce(apiError(403, 'auth.forbidden', 'not_permitted'));
-    render(
-      <TestProviders language="en">
-        <AdministrationPage api={api} />
-      </TestProviders>,
-    );
+    renderCollectionScreen(<AdministrationPage api={api} />, 'administration');
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('shows the not found state for an unknown user or section', async () => {
+    const first = await open(harness(), { path: '/administration/nobody' });
+    expect(screen.getByText('Nothing named “nobody” is listed here.')).toBeInTheDocument();
+    first.unmount();
+    await open(harness(), { path: '/administration/ana/nothing' });
+    expect(screen.getByText('There is no section “nothing” here.')).toBeInTheDocument();
+  });
+
+  it('offers no change to a person without users.manage, and shows the role as a fact', async () => {
+    const api = harness();
+    renderCollectionScreen(
+      <PermissionsProvider granted={new Set(['administration.view'])}>
+        <AdministrationPage api={api} />
+      </PermissionsProvider>,
+      'administration',
+      { path: '/administration/bia/role' },
+    );
+    await screen.findAllByText('caio');
+    expect(screen.queryByRole('button', { name: 'Add user' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Disable' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'End every other session' })).toBeNull();
+    expect(within(detail()).queryByRole('combobox')).toBeNull();
+    expect(within(detail()).getByText('Operator')).toBeInTheDocument();
   });
 });
 
-describe('the Sessions tab', () => {
-  async function openSessions(api: AdministrationApi, language: Language = 'en') {
-    const events = await open(api, language);
-    await events.click(screen.getByRole('tab', { name: language === 'en' ? 'Sessions' : 'Sessões' }));
-    await screen.findByRole('table', { name: language === 'en' ? 'Active sessions' : 'Sessões ativas' });
-    return events;
-  }
-
-  it('lists the live sessions with device, address, sign-in, last use and end', async () => {
-    const api = harness();
-    await openSessions(api);
-    const panel = screen.getByRole('tabpanel', { name: 'Sessions' });
-    const bia = within(panel).getByRole('rowheader', { name: 'bia' }).closest('tr');
+describe('the Sessions section', () => {
+  it('lists the live sessions of the user with device, address, sign-in, last use and end', async () => {
+    await open(harness(), { path: '/administration/bia/sessions' });
+    const bia = within(detail()).getByRole('rowheader', { name: /Firefox\/140.0/ }).closest('tr');
     if (bia === null) throw new Error('row');
-    expect(bia).toHaveTextContent('Firefox/140.0');
     expect(bia).toHaveTextContent('192.168.1.20');
-    expect(within(panel).getByText('This session')).toBeInTheDocument();
-    expect(within(panel).getByRole('button', { name: /^End the session of ana/ })).toBeDisabled();
+    expect(within(detail()).getByRole('table', { name: 'Active sessions of bia' })).toBeInTheDocument();
+    cleanup();
+    await open(harness(), { path: '/administration/ana/sessions' });
+    expect(within(detail()).getByText('This session')).toBeInTheDocument();
+    expect(within(detail()).getByRole('button', { name: /^End the session of ana/ })).toBeDisabled();
   });
 
   it('ends one session after confirmation', async () => {
     const api = harness();
-    const events = await openSessions(api);
+    const { events } = await open(api, { path: '/administration/bia/sessions' });
     await events.click(screen.getByRole('button', { name: 'End the session of bia from 192.168.1.20' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('bia is signed out of 192.168.1.20');
-    await events.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End session' }));
+    expect(confirmation('End this session?')).toHaveTextContent('bia is signed out of 192.168.1.20');
+    await events.click(within(confirmation('End this session?')).getByRole('button', { name: 'End session' }));
     await waitFor(() => {
       expect(api.revokeSession).toHaveBeenCalledWith(11);
     });
@@ -297,23 +385,82 @@ describe('the Sessions tab', () => {
 
   it('ends every other session after confirmation, and says how many', async () => {
     const api = harness();
-    const events = await openSessions(api);
+    const { events } = await open(api);
     await events.click(screen.getByRole('button', { name: 'End every other session' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('1 other session ends. Your own session stays.');
-    await events.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End session' }));
+    expect(confirmation('End every other session?')).toHaveTextContent('1 other session ends. Your own session stays.');
+    await events.click(within(confirmation('End every other session?')).getByRole('button', { name: 'End session' }));
     await waitFor(() => {
       expect(api.revokeOtherSessions).toHaveBeenCalledTimes(1);
     });
   });
 
-  it('says so when nobody else is signed in and disables the bulk action', async () => {
+  it('says so when the user is signed in nowhere and disables the bulk action when nobody else is', async () => {
     const api = harness(USERS, { sessions: [session({ id: 10, userName: 'ana', current: true })] });
-    await openSessions(api);
+    await open(api, { path: '/administration/bia/sessions' });
     expect(screen.getByRole('button', { name: 'End every other session' })).toBeDisabled();
-    cleanup();
-    const events = await open(harness(USERS, { sessions: [] }));
-    await events.click(screen.getByRole('tab', { name: 'Sessions' }));
-    expect(await screen.findByText('No active session')).toBeInTheDocument();
+    expect(within(detail()).getByText('bia is not signed in anywhere.')).toBeInTheDocument();
+  });
+
+  it('shows the failure of the sessions in the section with a retry', async () => {
+    const api = harness();
+    api.getSessions.mockRejectedValueOnce(apiError(403, 'auth.forbidden', 'not_permitted'));
+    await open(api, { path: '/administration/bia/sessions' });
+    expect(await within(detail()).findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
+
+describe('the layout styles', () => {
+  it.each(['list-detail', 'table-panel', 'item-page', 'levels'] as const)('lists, opens and changes a user in the %s style', async (style) => {
+    const api = harness();
+    const list = await open(api, { style });
+    expect(document.querySelector(`[data-style="${style}"]`)).not.toBeNull();
+    for (const name of ['ana', 'bia', 'caio']) expect(screen.getAllByText(name).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /Add user/ }).length).toBeGreaterThan(0);
+    list.unmount();
+
+    // The actions of a user, with their confirmation.
+    const item = await open(api, { style, path: '/administration/bia' });
+    expect(screen.getAllByText('Operator').length).toBeGreaterThan(0);
+    await item.events.click(screen.getByRole('button', { name: 'Disable' }));
+    await item.events.click(within(confirmation('Disable bia?')).getByRole('button', { name: 'Disable' }));
+    await waitFor(() => {
+      expect(api.setUserEnabled).toHaveBeenCalledWith(2, false);
+    });
+    item.unmount();
+
+    // The Role section: the save asks first.
+    const role = await open(api, { style, path: '/administration/bia/role' });
+    if (style === 'levels') await role.events.click(screen.getByRole('button', { name: /^Role/ }));
+    await role.events.selectOptions(screen.getByRole('combobox', { name: 'Role of bia' }), 'admin');
+    await role.events.click(screen.getByRole('button', { name: 'Save' }));
+    await role.events.click(within(confirmation('Change the role of bia?')).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => {
+      expect(api.setUserRole).toHaveBeenCalledWith(2, 'admin');
+    });
+    role.unmount();
+
+    // The Sessions section.
+    await open(api, { style, path: '/administration/bia/sessions' });
+    expect(screen.getByRole('button', { name: 'End the session of bia from 192.168.1.20' })).toBeEnabled();
+  });
+
+  it('keeps the address of a user and its section', async () => {
+    const { router } = await open(harness(), { path: '/administration/caio/sessions' });
+    expect(router.state.location.pathname).toBe('/administration/caio/sessions');
+    expect(screen.getByRole('tab', { name: 'Sessions', selected: true })).toBeInTheDocument();
+  });
+});
+
+describe('the administration samples', () => {
+  it('are accepted by the guards and refused when a field is wrong', () => {
+    expect(isUserList(USERS)).toBe(true);
+    expect(isUserList({ ...USERS, roles: ['root'] })).toBe(false);
+    expect(isUserList({ users: [{ ...USERS.users[0], enabled: 'yes' }], roles: [] })).toBe(false);
+    expect(isUserCreated(USERS.users[0])).toBe(true);
+    expect(isSessionList(SESSIONS)).toBe(true);
+    expect(isSessionList({ sessions: [{ ...SESSIONS.sessions[0], current: 1 }] })).toBe(false);
+    expect(isRevokedSessions({ revoked: 2 })).toBe(true);
+    expect(isRevokedSessions({})).toBe(false);
   });
 });
 
@@ -409,29 +556,30 @@ describe('the first access', () => {
 });
 
 describe('both languages and accessibility', () => {
-  it('shows the Brazilian Portuguese texts of the tables', async () => {
-    const api = harness();
-    await open(api, 'pt-BR');
+  it('shows the Brazilian Portuguese texts of the screen', async () => {
+    await open(harness(), { language: 'pt-BR', path: '/administration/ana/role' });
     expect(screen.getByRole('heading', { level: 1, name: 'Administration' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Adicionar usuário' })).toBeInTheDocument();
-    expect(within(row('caio')).getByText('Desabilitado')).toBeInTheDocument();
-    expect(within(row('ana')).getByRole('combobox', { name: 'Perfil de ana' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Sessões' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Perfil de ana' })).toBeInTheDocument();
+    cleanup();
+    await open(harness(), { language: 'pt-BR', path: '/administration/caio' });
+    expect(screen.getAllByText('Desabilitado').length).toBeGreaterThan(0);
   });
 
-  it('has no automated accessibility violations in both themes, with the table and with a dialog open', async () => {
+  it('has the same administration keys in both languages', () => {
+    const keys = (language: 'en' | 'pt-BR') => [...CATALOGS[language].keys()].filter((key) => key.startsWith('administration.')).sort();
+    expect(keys('pt-BR')).toEqual(keys('en'));
+  });
+
+  it('has no automated accessibility violations in both themes, with the screen, the sessions and a dialog open', async () => {
     for (const theme of ['light', 'dark'] as const) {
       document.documentElement.dataset.theme = theme;
-      const events = userEvent.setup();
-      const { unmount } = render(
-        <TestProviders language="en">
-          <AdministrationPage api={harness()} />
-        </TestProviders>,
-      );
-      await screen.findByRole('table');
+      const first = await open(harness(), { path: '/administration/bia/sessions' });
       expect(await accessibilityViolations(document.body), theme).toEqual([]);
-      await events.click(screen.getByRole('button', { name: 'Add user' }));
+      await first.events.click(screen.getByRole('button', { name: 'Add user' }));
       expect(await accessibilityViolations(document.body), theme).toEqual([]);
-      unmount();
+      first.unmount();
     }
     delete document.documentElement.dataset.theme;
   });

@@ -8,9 +8,9 @@
 .admin-facts dt { color: var(--text-muted); }
 .admin-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .admin-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.admin-row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.admin-row-actions .button .icon, .admin-actions .button .icon { width: 15px; height: 15px; }
+.admin-actions .button .icon { width: 15px; height: 15px; }
 .admin-device { max-width: 280px; overflow-wrap: anywhere; }
+.admin-muted { margin: 0; color: var(--text-muted); }
 .playback-table th[scope="row"] .badge { margin-left: var(--space-2); }
 .playback-table td .badge + .badge { margin-left: var(--space-2); }
 .setup-banner { margin-bottom: var(--space-4); }

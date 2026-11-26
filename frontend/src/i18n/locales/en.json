@@ -5714,11 +5714,6 @@
   },
   "administration": {
     "intro": "The first administrator, the users and their roles, and the active sessions.",
-    "tabsLabel": "Administration sections",
-    "tabs": {
-      "users": "Users",
-      "sessions": "Sessions"
-    },
     "unavailableTitle": "Administration is not available",
     "unavailableText": "The credential store of this station could not be used, so there are no users to manage. See the security log of the station.",
     "userName": {
@@ -5748,11 +5743,8 @@
       "submitting": "Creating…"
     },
     "users": {
-      "title": "Users",
       "subtitle": "Each user has one role. The station always keeps one enabled administrator.",
-      "caption": "Users of the station",
       "add": "Add user",
-      "name": "User",
       "role": "Role",
       "status": "State",
       "lastSignIn": "Last sign-in",
@@ -5768,11 +5760,6 @@
       "enable": "Enable",
       "reset": "Reset password",
       "revoke": "End sessions",
-      "disableUser": "Disable {name}",
-      "enableUser": "Enable {name}",
-      "resetUser": "Reset the password of {name}",
-      "revokeUser": "End the sessions of {name}",
-      "deleteUser": "Delete {name}",
       "newTitle": "Add user",
       "create": "Add user",
       "initialPassword": "First password",
@@ -5796,13 +5783,17 @@
       "revokeText": "Every device where {name} is signed in is signed out at its next request.",
       "revokeConfirm": "End sessions",
       "roleTitle": "Change the role of {name}?",
-      "roleText": "{name} becomes {role}. Every session of {name} ends and {name} signs in again."
+      "roleText": "{name} becomes {role}. Every session of {name} ends and {name} signs in again.",
+      "allows": "Allows",
+      "password": "Password",
+      "passwordChosen": "Chosen by the user",
+      "createdAt": "Created",
+      "roleFieldHelp": "Changing the role ends every session of the user, who signs in again.",
+      "mustChangeText": "{name} must choose a new password at the next sign-in.",
+      "emptyTitle": "No users",
+      "emptyText": "The station has no user yet."
     },
     "sessions": {
-      "title": "Active sessions",
-      "subtitle": "Who is signed in, from where, and until when. A session that ends sends its user to the sign-in screen.",
-      "caption": "Active sessions",
-      "user": "User",
       "device": "Device",
       "address": "Address",
       "signedIn": "Signed in",
@@ -5814,8 +5805,6 @@
       "revoke": "End session",
       "revokeSession": "End the session of {name} from {address}",
       "revokeOthers": "End every other session",
-      "emptyTitle": "No active session",
-      "emptyText": "Nobody is signed in.",
       "revokedOne": "The session of {name} ended.",
       "revokedOthers": "Every other session ended.",
       "revokeTitle": "End this session?",
@@ -5823,7 +5812,20 @@
       "revokeOthersTitle": "End every other session?",
       "revokeOthersText_one": "{count} other session ends. Your own session stays.",
       "revokeOthersText_other": "{count} other sessions end. Your own session stays.",
-      "revokeConfirm": "End session"
+      "revokeConfirm": "End session",
+      "userEmpty": "{name} is not signed in anywhere.",
+      "captionOf": "Active sessions of {name}",
+      "count_one": "{count} active session",
+      "count_other": "{count} active sessions"
+    },
+    "noun": {
+      "one": "user",
+      "many": "users"
+    },
+    "section": {
+      "overview": "Overview",
+      "role": "Role",
+      "sessions": "Sessions"
     }
   },
   "publicGallery": {

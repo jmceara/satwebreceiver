@@ -48,8 +48,11 @@ computer's command line ([application](../modules/app.md#authentication)).
 
 ## Users
 
-*Administration*, tab **Users**, lists every user with the role, whether the user is *Enabled*, the last sign-in
-and the number of open sessions. You need to be an administrator; other users do not see the entry.
+**Administration** lists every user with whether the user is enabled, the role, the last sign-in and the
+number of open sessions. You need to be an administrator; other users do not see the entry. The screen follows
+the layout you chose for list screens (*Configuration → General*, *Layout of list screens*): a user opens beside
+the list, in a side panel, on a page of its own or, on a phone, one level at a time. The address names the
+user and the section (`/administration/ana/sessions`), so the browser's back button and a copied link work.
 
 | Role | What it can do |
 |---|---|
@@ -57,11 +60,15 @@ and the number of open sessions. You need to be an administrator; other users do
 | Operator | Also control the reception, process and export images |
 | Administrator | Everything, including users, security and configuration |
 
-- **Add user**: user name, role, first password (twice) and *Must choose a new password at the first sign-in*
-  (on by default, because you hand the password to the user). Tell the user the password in person; it is not
-  shown again.
-- **Role** (the list in the row): the user's sessions end and the user signs in again with the new role. You
-  are asked first.
+A user has three sections: **Overview** (role, what it allows, state, password, when it was created, last
+sign-in and sessions), **Role** and **Sessions**. A disabled user shows the state *Stopped* with the reason
+*Disabled*; a user who must choose a new password shows a notice saying so; your own user has the tag *You*.
+
+- **Add user** (under the list): user name, role, first password (twice) and *Must choose a new password at the
+  first sign-in* (on by default, because you hand the password to the user). Tell the user the password in
+  person; it is not shown again. The new user opens.
+- **Role** (the section): choose the role and press *Save*. You are asked first: the user's sessions end and the
+  user signs in again with the new role.
 - **Disable** and **Enable**: a disabled user cannot sign in and is signed out at once.
 - **Reset password**: you set a temporary password; the user is signed out everywhere and must choose their own
   at the next sign-in (the screen *Choose a new password* comes before anything else).
@@ -73,13 +80,13 @@ and the page says so. Add a second administrator first.
 
 ## Sessions
 
-Tab **Sessions** lists who is signed in: the user, the **device** (the browser's identification), the
-**address** it came from, when it signed in, when it was last used and the latest time it can last (times in
-UTC). Your own row says *This session*.
+The **Sessions** section of a user lists where that user is signed in: the **device** (the browser's
+identification), the **address** it came from, when it signed in, when it was last used and the latest time it
+can last (times in UTC). Your own session says *This session*.
 
 - **End session** signs that device out: its next request goes to the sign-in screen with the notice that the
   session ended. You can end any session but your own (use *Sign out* for that).
-- **End every other session** ends all sessions except yours.
+- **End every other session**, above the list of users, ends all sessions except yours and says how many end.
 
 A session also ends by itself after 8 hours without use or 7 days in all, when the password is changed, and when
 the user's role, state or existence changes.

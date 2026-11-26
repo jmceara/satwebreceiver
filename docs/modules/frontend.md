@@ -873,8 +873,9 @@ authentication is active and the server side are in [swr-auth.md](swr-auth.md) a
   the user); a user with `mustChangePassword` gets `PasswordChangeScreen` instead of the children.
   `ChangePasswordForm` (`app/`) is shared by that screen and the Account page; `validateNewPassword` mirrors the
   server rules (12 to 128 code points, not the user name, both entries equal). The module is
-  `src/modules/administration/`: `AdministrationPage` (first-access form, or the *Users* and *Sessions* tabs),
-  `FirstAccessPanel`, `UsersPanel`, `SessionsPanel`, the dialogs of `UserDialogs.tsx` and the rules of `userRules.ts`;
+  `src/modules/administration/`: `AdministrationPage` (first-access form, or the users as a collection screen
+  since task 333, [layout-styles.md](../frontend/layout-styles.md#administration-users-task-333)),
+  `FirstAccessPanel`, `UsersScreen`, `UserSessions` (the *Sessions* section of a user), the dialogs of `UserDialogs.tsx` and the rules of `userRules.ts`;
   every panel takes its API as a prop (`AdministrationApi`) so tests use simulated clients. `layout/SetupBanner.tsx`
   is the notice of every page; `modules/account/AccountPage.tsx` is the Account route (declared in `app/routes.tsx`
   outside the module registry, so the registry keeps its twenty-one modules). Styles:
