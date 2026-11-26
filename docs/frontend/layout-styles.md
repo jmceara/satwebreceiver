@@ -319,7 +319,7 @@ Every module of the registry (`frontend/src/app/modules.ts`) and every section o
 | Configuration → Images: public gallery | Not a collection | One option of the section (`images.publicGallery`) edited as a form |
 
 A collection that is not a module becomes a module of the registry with `collection: true` (ADR-038 *Amendment 1*, task 339,
-proposed and pending the owner's confirmation): the retention policies are the module *Retention Policies*; task 340 does the same
+accepted by the owner on 2026-11-26): the retention policies are the module *Retention Policies*; task 340 does the same
 for the rules.
 
 ### Administration: users (task 333)

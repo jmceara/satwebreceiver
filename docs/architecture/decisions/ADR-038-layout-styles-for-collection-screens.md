@@ -6,7 +6,7 @@
 - **Amends:** [ADR-035](ADR-035-sub-records-edited-in-dialogs.md) decision 1, for collection screens.
 - **Related:** [ADR-005](ADR-005-frontend-visual-identity.md) (identity), [ADR-026](ADR-026-global-interface-mode.md)
   (Simple / Advanced mode), [layout-styles.md](../../frontend/layout-styles.md) (the specification),
-  tasks 323–336, and 339–341 (from the audit of task 333). Amendment 1 (task 339, proposed): collections that are not
+  tasks 323–336, and 339–341 (from the audit of task 333). Amendment 1 (task 339, accepted 2026-11-26): collections that are not
   modules.
 
 ## Context
@@ -73,7 +73,7 @@ full screen, like an app, during the alignment.
 
 ## Amendment 1 — where a collection that is not a module lives (task 339)
 
-**Status: proposed, pending the owner's confirmation.** Recorded by task 339 while the owner was away; it was built as
+**Status: accepted (2026-11-26).** Recorded by task 339 while the owner was away and confirmed by the owner afterwards; it was built as
 described here and is reversible (the alternative below needs a change of `app/routes.tsx` and moves no data).
 
 - **Decision.** A collection whose records belong to no module (the retention policies of Configuration → Storage, the
