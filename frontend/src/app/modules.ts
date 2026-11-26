@@ -169,6 +169,8 @@ export const MODULES: readonly ModuleEntry[] = [
   {
     ...entry('satellite-manager', '/satellite-manager', 'modules.satelliteManager', Satellite, 'processing', 1),
     state: 'available',
+    // A collection screen since task 329 (route since task 338): `/satellite-manager/<profile>/<section>`.
+    collection: true,
   },
   // Delivered (task 164): it lists exactly the plugins the server registered, and says so when there are none.
   {

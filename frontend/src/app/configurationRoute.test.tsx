@@ -64,3 +64,21 @@ describe('the address of a new reception in Configuration (task 330)', () => {
     expect(router.state.location.pathname).toBe('/configuration');
   });
 });
+
+describe('the item routes of the collection screens (task 338)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    return () => {
+      vi.unstubAllGlobals();
+    };
+  });
+
+  it.each(['/satellite-manager/goes-19/transmissions', '/sdr-manager/rtl-0/settings', '/plugin-manager/goes-hrit', '/pipeline-manager/main/stages'])(
+    'opens %s on its screen, not on the page that is not found',
+    (address) => {
+      const router = open(address, 'advanced');
+      expect(router.state.location.pathname).toBe(address);
+      expect(router.state.matches.at(-1)?.route.path).toMatch(/:item\?\/:section\?$/u);
+    },
+  );
+});
