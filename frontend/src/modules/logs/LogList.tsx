@@ -80,13 +80,17 @@ export function LogList({ entries, label }: LogListProps) {
                       type="button"
                       className="logs-expand"
                       aria-expanded={expanded}
-                      aria-label={t(expanded ? 'logs.detail.hide' : 'logs.detail.show', { time: timeText(entry.time) })}
                       onClick={() => {
                         flip(key);
                       }}
                     >
                       <Icon icon={expanded ? ChevronDown : ChevronRight} />
+                      {/* The name starts with the visible message (WCAG 2.5.3), then says what the button does. */}
                       <span>{entry.message}</span>
+                      <span className="visually-hidden">
+                        {', '}
+                        {t(expanded ? 'logs.detail.hide' : 'logs.detail.show', { time: timeText(entry.time) })}
+                      </span>
                     </button>
                   </td>
                 </tr>

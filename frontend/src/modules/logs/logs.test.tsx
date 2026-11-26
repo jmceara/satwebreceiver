@@ -98,10 +98,13 @@ describe('Logs: the live view', () => {
     expect(rows[2]).toHaveTextContent('device 1 opened');
     expect(screen.getByText('2 entries on screen')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show the details of the entry at 2026-11-11 10:00:01.250' }));
+    // The name starts with the visible message (WCAG 2.5.3, axe label-content-name-mismatch; task 337).
+    const open = screen.getByRole('button', { name: /^device 1 opened, Show the details of the entry at 2026-11-11 10:00:01\.250$/u });
+    expect(open).not.toHaveAttribute('aria-label');
+    fireEvent.click(open);
     expect(screen.getByText('airspy')).toBeInTheDocument();
     expect(screen.getByText('device')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide the details of the entry at 2026-11-11 10:00:01.250' }));
+    fireEvent.click(screen.getByRole('button', { name: /^device 1 opened, Hide the details of the entry at 2026-11-11 10:00:01\.250$/u }));
     expect(screen.queryByText('airspy')).toBeNull();
   });
 
