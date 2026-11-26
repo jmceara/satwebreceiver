@@ -119,7 +119,19 @@
     "save": "Save",
     "saving": "Saving…",
     "saveRefused": "The settings were not saved",
-    "notANumber": "Enter a number."
+    "notANumber": "Enter a number.",
+    "filter": "Filter {noun}",
+    "noMatch": "Nothing matches the filter.",
+    "count_one": "{count} {noun}",
+    "count_other": "{count} {noun}",
+    "sections": "Sections of {name}",
+    "notFoundItem": "Nothing named “{id}” is listed here.",
+    "notFoundSection": "There is no section “{id}” here.",
+    "backToList": "Show the list",
+    "leaveTitle": "Leave without saving?",
+    "leaveText": "The unsaved changes of this item will be lost.",
+    "leaveConfirm": "Leave",
+    "leaveCancel": "Stay"
   },
   "layoutStyle": {
     "title": "Layout of list screens",
@@ -1695,17 +1707,27 @@
     "degrees": "{value} degrees"
   },
   "plugins": {
+    "identifier": "Identifier",
+    "noun": {
+      "one": "plugin",
+      "many": "plugins"
+    },
+    "section": {
+      "overview": "Overview",
+      "capabilities": "Capabilities",
+      "settings": "Settings",
+      "pipeline": "Pipeline"
+    },
+    "parametersNote": "Default values of the plugin. Each pipeline instance that uses it can set its own.",
+    "pipelineHeading": "{name} · {id} · {version}",
+    "linksOf": "Links of {name}",
     "intro": "The protocol plugins compiled into this version, each with its 13 mandatory fields. Plugins are part of the application: they are not installed or removed here.",
-    "listTitle": "Registered plugins",
-    "listLabel": "Registered plugins",
     "contract": "Plugin contract {version}",
-    "open": "Show details of {name}",
     "unnamed": "Plugin without a name",
     "unknownProtocol": "protocol not declared",
     "unknownVersion": "version not declared",
     "emptyTitle": "No plugins are included in this version",
     "emptyText": "Protocol plugins are added with the satellite decoders. Until then nothing can be decoded, and nothing is listed as an example.",
-    "detailTitle": "{name}",
     "metadataRefused": "The metadata of this plugin was refused, so its fields are not shown. The reasons above say which field is wrong.",
     "reasonsLabel": "Reasons",
     "field": "field {field}",
@@ -1730,12 +1752,6 @@
     "validatedOn": "Validated on {platforms}",
     "parameters": "Configuration parameters",
     "noParameters": "This plugin has no configuration parameter.",
-    "parameterKey": "Parameter",
-    "parameterKind": "Type and limits",
-    "parameterUnit": "Unit",
-    "parameterDefault": "Default",
-    "parameterChange": "Change",
-    "noUnit": "—",
     "on": "On",
     "off": "Off",
     "live": "While running",
@@ -1747,10 +1763,7 @@
       "enumeration": "One of: {choices}",
       "text": "Text of up to {max} bytes"
     },
-    "pipelines": "Available pipelines",
     "noPipelines": "This plugin declares no pipeline.",
-    "pipelineLabel": "Pipeline {name}",
-    "linksLabel": "Links",
     "capacityClass": "capacity: {name} class",
     "capacityFixed": "capacity: {count} units",
     "reason": {

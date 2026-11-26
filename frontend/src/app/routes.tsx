@@ -116,8 +116,11 @@ function moduleRoute(module: ModuleEntry): RouteObject {
     </PermissionGate>
   );
   const handle = moduleHandle(module);
-  // The dashboard is the index route of the layout; every other module has its own path.
-  return module.path === '/' ? { index: true, element, handle } : { path: module.path.slice(1), element, handle };
+  // The dashboard is the index route of the layout; every other module has its own path. A collection
+  // screen takes an optional item and section (ADR-038): `/<module>/<item>/<section>`.
+  if (module.path === '/') return { index: true, element, handle };
+  const path = module.collection ? `${module.path.slice(1)}/:item?/:section?` : module.path.slice(1);
+  return { path, element, handle };
 }
 
 /**

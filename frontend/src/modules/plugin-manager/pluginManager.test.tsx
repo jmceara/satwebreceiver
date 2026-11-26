@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import detailSample from '../../../../tests/data/api/plugin-detail.json';
 import listSample from '../../../../tests/data/api/plugins-list.json';
@@ -9,8 +9,9 @@ import { ApiClientError } from '../../api/errors';
 import { isPluginDetail, isPluginList } from '../../api/guards';
 import type { PluginDetail, PluginList, PluginStateName, PluginSummary } from '../../api/types';
 import { CATALOGS } from '../../i18n/catalog';
-import { TestProviders } from '../../test/providers';
-import { expectAccessibleInBothThemes } from '../../test/themes';
+import { accessibilityViolations } from '../../test/axe';
+import { renderCollectionScreen } from '../../test/collection';
+import { installMatchMedia } from '../../test/matchMedia';
 import { type PluginApi, PluginManagerPage } from './PluginManagerPage';
 
 // The samples are verified by the backend tests (crates/swr-api/tests/plugins.rs); they describe
@@ -46,15 +47,14 @@ const settle = () =>
     await Promise.resolve();
   });
 
-async function open(h: Harness, language?: 'pt-BR') {
-  render(
-    <TestProviders language={language}>
-      <PluginManagerPage api={h.api} />
-    </TestProviders>,
-  );
+async function open(h: Harness, options: { language?: 'pt-BR'; path?: string; mode?: 'simple' | 'advanced' } = {}) {
+  const view = renderCollectionScreen(<PluginManagerPage api={h.api} />, 'plugin-manager', options);
   await settle();
   await settle();
+  return view;
 }
+
+const list = () => screen.getByRole('list', { name: 'Plugin Manager' });
 
 function withState(state: PluginStateName): PluginList {
   const [first] = LIST.plugins;
@@ -80,24 +80,76 @@ describe('the plugin samples', () => {
   });
 });
 
+beforeEach(() => {
+  window.localStorage.clear();
+  installMatchMedia(false);
+});
+
 describe('the Plugin Manager screen', () => {
   it('lists every registered plugin with its protocol, version and state', async () => {
     await open(harness());
     expect(screen.getByRole('heading', { level: 1, name: 'Plugin Manager' })).toBeInTheDocument();
-    const list = screen.getByRole('list', { name: 'Registered plugins' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-    const alpha = within(list).getAllByRole('button', { name: /^Test plugin/ })[0];
-    expect(alpha).toHaveTextContent('test-protocol');
-    expect(alpha).toHaveTextContent('0.1.0');
-    expect(alpha).toHaveTextContent('Available');
-    expect(within(list).getByText('Running')).toBeInTheDocument();
-    expect(screen.getByText('Plugin contract 1.0')).toBeInTheDocument();
+    const rows = within(list()).getAllByRole('button');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('test-protocol · 0.1.0');
+    expect(rows[0]).toHaveTextContent('Available');
+    expect(rows[1]).toHaveTextContent('Running');
+    expect(screen.getByText('3 plugins')).toBeInTheDocument();
+    expect(screen.getByText(/Plugin contract 1\.0/u)).toBeInTheDocument();
+  });
+
+  it('opens the first plugin with its overview: description, identifier, version, protocol, hardware, dependencies, compatibility', async () => {
+    const h = harness();
+    await open(h);
+    expect(h.detail).toHaveBeenCalledWith('alpha', expect.anything());
+    expect(within(list()).getAllByRole('button')[0]).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Test-only plugin; never registered by the application.')).toBeInTheDocument();
+    for (const label of ['Identifier', 'Version', 'Protocol', 'Hardware requirements', 'Dependencies', 'Compatibility']) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByText('Sample rate of at least 2 MS/s')).toBeInTheDocument();
+    expect(screen.getByText('Bandwidth of at least 1.2 MHz')).toBeInTheDocument();
+    expect(screen.getByText('Any supported platform')).toBeInTheDocument();
+    expect(screen.getByText('No other plugin needed')).toBeInTheDocument();
+    expect(screen.getByText('Not validated on any platform yet')).toBeInTheDocument();
+    expect(screen.getByText('plugin 1.0 · pipeline 1 · stage 1.5')).toBeInTheDocument();
+  });
+
+  it('opens a plugin and a section straight from the address', async () => {
+    const h = harness();
+    await open(h, { path: '/plugin-manager/beta/capabilities' });
+    expect(h.detail).toHaveBeenCalledWith('beta', expect.anything());
+    expect(screen.getByRole('tab', { name: 'Capabilities' })).toHaveAttribute('aria-selected', 'true');
+    for (const label of ['Supported satellites', 'Capabilities', 'Output formats']) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    expect(screen.getByText('test-satellite')).toBeInTheDocument();
+    expect(screen.getByText('decode-frames')).toBeInTheDocument();
+    expect(screen.getByText('test-file')).toBeInTheDocument();
+  });
+
+  it('shows the declared parameters in Settings and the declared pipelines in Pipeline', async () => {
+    await open(harness(), { path: '/plugin-manager/alpha/settings' });
+    const settings = screen.getByRole('tabpanel');
+    expect(within(settings).getByText('Configuration parameters')).toBeInTheDocument();
+    expect(within(settings).getByText('symbol_rate')).toBeInTheDocument();
+    expect(within(settings).getByText('927,000')).toBeInTheDocument();
+    expect(within(settings).getByText('Bd')).toBeInTheDocument();
+    expect(within(settings).getByText('Number from 1,000 to 1,000,000 · Needs a restart')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Pipeline' }));
+    await settle();
+    const pipeline = screen.getByRole('tabpanel');
+    expect(within(pipeline).getByText('Test chain · alpha-chain · 1.0.0')).toBeInTheDocument();
+    expect(within(pipeline).getByText('convert')).toBeInTheDocument();
+    expect(within(pipeline).getByText('test.convert')).toBeInTheDocument();
+    expect(within(pipeline).getByText('Links of Test chain')).toBeInTheDocument();
+    expect(within(pipeline).getByText('capacity: decode class')).toBeInTheDocument();
   });
 
   it('shows a refused plugin with the Error state and the reason that names the field', async () => {
-    await open(harness());
-    const list = screen.getByRole('list', { name: 'Registered plugins' });
-    const broken = within(list).getAllByRole('button')[2];
+    const { router } = await open(harness());
+    const broken = within(list()).getAllByRole('button')[2];
     if (broken === undefined) throw new Error('three plugins');
     expect(broken).toHaveTextContent('Error');
     expect(broken).toHaveTextContent('A mandatory field is missing.');
@@ -105,69 +157,40 @@ describe('the Plugin Manager screen', () => {
     fireEvent.click(broken);
     await settle();
     await settle();
+    expect(router.state.location.pathname).toBe('/plugin-manager/broken');
     expect(screen.getByText('field outputFormats')).toBeInTheDocument();
     expect(screen.getByText('the mandatory field `outputFormats` is missing')).toBeInTheDocument();
     expect(screen.getByText(/The metadata of this plugin was refused/u)).toBeInTheDocument();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
   });
 
-  it('shows the reasons in the list for a plugin without an identifier', async () => {
-    await open(
-      harness({
-        ...LIST,
-        plugins: [
-          {
-            position: 0,
-            id: null,
-            name: null,
-            protocol: null,
-            version: null,
-            state: 'error',
-            reasons: [{ code: 'plugin.missing_field', field: 'id', message: 'the mandatory field `id` is missing' }],
-          },
-        ],
-      }),
-    );
-    expect(screen.getByText('Plugin without a name')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Show details/u })).toBeNull();
-    expect(screen.getByText('field id')).toBeInTheDocument();
-  });
-
-  it('shows the detail with all fields, the declared parameters and the declared pipelines', async () => {
-    const h = harness();
+  it('shows the reasons of a plugin without an identifier', async () => {
+    const h = harness({
+      ...LIST,
+      plugins: [
+        {
+          position: 0,
+          id: null,
+          name: null,
+          protocol: null,
+          version: null,
+          state: 'error',
+          reasons: [{ code: 'plugin.missing_field', field: 'id', message: 'the mandatory field `id` is missing' }],
+        },
+      ],
+    });
     await open(h);
-    expect(h.detail).toHaveBeenCalledWith('alpha', expect.anything());
-    expect(screen.getByText('Test-only plugin; never registered by the application.')).toBeInTheDocument();
-    for (const label of [
-      'Version',
-      'Protocol',
-      'Supported satellites',
-      'Capabilities',
-      'Output formats',
-      'Hardware requirements',
-      'Dependencies',
-      'Compatibility',
-    ]) {
-      expect(screen.getByText(label)).toBeInTheDocument();
-    }
-    expect(screen.getByText('test-satellite')).toBeInTheDocument();
-    expect(screen.getByText('decode-frames')).toBeInTheDocument();
-    expect(screen.getByText('test-file')).toBeInTheDocument();
-    expect(screen.getByText('Sample rate of at least 2 MS/s')).toBeInTheDocument();
-    expect(screen.getByText('Bandwidth of at least 1.2 MHz')).toBeInTheDocument();
-    expect(screen.getByText('Any supported platform')).toBeInTheDocument();
-    expect(screen.getByText('No other plugin needed')).toBeInTheDocument();
-    expect(screen.getByText('Not validated on any platform yet')).toBeInTheDocument();
-    expect(screen.getByText('plugin 1.0 · pipeline 1 · stage 1.5')).toBeInTheDocument();
-    const table = screen.getByRole('table');
-    expect(within(table).getByText('symbol_rate')).toBeInTheDocument();
-    expect(within(table).getByText('Number from 1,000 to 1,000,000')).toBeInTheDocument();
-    expect(within(table).getByText('Bd')).toBeInTheDocument();
-    expect(within(table).getByText('927,000')).toBeInTheDocument();
-    expect(within(table).getByText('Needs a restart')).toBeInTheDocument();
-    const pipeline = screen.getByRole('region', { name: 'Pipeline Test chain' });
-    expect(within(pipeline).getByText('alpha-chain')).toBeInTheDocument();
-    expect(within(pipeline).getByText('test.convert')).toBeInTheDocument();
-    expect(within(pipeline).getByText('capacity: decode class')).toBeInTheDocument();
+    expect(screen.getAllByText('Plugin without a name').length).toBeGreaterThan(0);
+    expect(screen.getByText('field id')).toBeInTheDocument();
+    expect(h.detail).not.toHaveBeenCalled();
+  });
+
+  it('shows the not found state for an unknown plugin or section', async () => {
+    const { unmount } = await open(harness(), { path: '/plugin-manager/nothing' });
+    expect(screen.getByText('Nothing named “nothing” is listed here.')).toBeInTheDocument();
+    unmount();
+    await open(harness(), { path: '/plugin-manager/alpha/nothing' });
+    expect(screen.getByText('There is no section “nothing” here.')).toBeInTheDocument();
   });
 
   it.each([
@@ -176,15 +199,13 @@ describe('the Plugin Manager screen', () => {
     ['unsupported', 'Unsupported'],
   ] as const)('shows the %s state as text', async (state, text) => {
     await open(harness(withState(state)));
-    const list = screen.getByRole('list', { name: 'Registered plugins' });
-    expect(within(list).getByText(text)).toBeInTheDocument();
+    expect(within(list()).getByText(text)).toBeInTheDocument();
   });
 
   it('says honestly that no plugin is included and lists nothing', async () => {
     await open(harness({ contract: '1.0', plugins: [] }));
     expect(screen.getByText('No plugins are included in this version')).toBeInTheDocument();
-    expect(screen.queryByRole('list', { name: 'Registered plugins' })).toBeNull();
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Plugin Manager' })).toBeNull();
   });
 
   it('shows an error block with a retry when the list cannot be read', async () => {
@@ -216,11 +237,10 @@ describe('the Plugin Manager screen', () => {
   });
 
   it('is in Brazilian Portuguese', async () => {
-    await open(harness(), 'pt-BR');
-    expect(screen.getByRole('list', { name: 'Plugins registrados' })).toBeInTheDocument();
+    await open(harness(), { language: 'pt-BR' });
+    expect(screen.getByRole('tab', { name: 'Visão geral' })).toBeInTheDocument();
     expect(screen.getByText('Falta um campo obrigatório.')).toBeInTheDocument();
     expect(screen.getByText('Requisitos de hardware')).toBeInTheDocument();
-    expect(screen.getByText('Exige reinício')).toBeInTheDocument();
     // The state name is never translated.
     expect(screen.getAllByText('Available').length).toBeGreaterThan(0);
   });
@@ -232,19 +252,15 @@ describe('the Plugin Manager screen', () => {
     expect(keys('en').length).toBeGreaterThan(50);
   });
 
-  it('has no accessibility violation in either theme', async () => {
-    await expectAccessibleInBothThemes(
-      <TestProviders>
-        <PluginManagerPage api={harness().api} />
-      </TestProviders>,
-    );
-  });
-
-  it('has no accessibility violation in either theme when empty', async () => {
-    await expectAccessibleInBothThemes(
-      <TestProviders>
-        <PluginManagerPage api={harness({ contract: '1.0', plugins: [] }).api} />
-      </TestProviders>,
-    );
+  it('has no accessibility violation in either theme, with plugins and empty', async () => {
+    for (const plugins of [LIST, { contract: '1.0', plugins: [] }]) {
+      for (const theme of ['light', 'dark'] as const) {
+        document.documentElement.dataset.theme = theme;
+        const { unmount } = await open(harness(plugins));
+        expect(await accessibilityViolations(document.body), theme).toEqual([]);
+        unmount();
+      }
+    }
+    delete document.documentElement.dataset.theme;
   });
 });

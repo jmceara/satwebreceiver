@@ -119,7 +119,19 @@
     "save": "Salvar",
     "saving": "Salvando…",
     "saveRefused": "As configurações não foram salvas",
-    "notANumber": "Digite um número."
+    "notANumber": "Digite um número.",
+    "filter": "Filtrar {noun}",
+    "noMatch": "Nada corresponde ao filtro.",
+    "count_one": "{count} {noun}",
+    "count_other": "{count} {noun}",
+    "sections": "Seções de {name}",
+    "notFoundItem": "Nada com o nome “{id}” está listado aqui.",
+    "notFoundSection": "Não há a seção “{id}” aqui.",
+    "backToList": "Mostrar a lista",
+    "leaveTitle": "Sair sem salvar?",
+    "leaveText": "As alterações não salvas deste item serão perdidas.",
+    "leaveConfirm": "Sair",
+    "leaveCancel": "Ficar"
   },
   "layoutStyle": {
     "title": "Disposição das telas de lista",
@@ -1695,17 +1707,27 @@
     "degrees": "{value} graus"
   },
   "plugins": {
+    "identifier": "Identificador",
+    "noun": {
+      "one": "plugin",
+      "many": "plugins"
+    },
+    "section": {
+      "overview": "Visão geral",
+      "capabilities": "Capacidades",
+      "settings": "Configurações",
+      "pipeline": "Pipeline"
+    },
+    "parametersNote": "Valores padrão do plugin. Cada instância de pipeline que o usa pode definir os seus.",
+    "pipelineHeading": "{name} · {id} · {version}",
+    "linksOf": "Ligações de {name}",
     "intro": "Os plugins de protocolo compilados nesta versão, cada um com seus 13 campos obrigatórios. Os plugins fazem parte do aplicativo: não são instalados nem removidos aqui.",
-    "listTitle": "Plugins registrados",
-    "listLabel": "Plugins registrados",
     "contract": "Contrato de plugin {version}",
-    "open": "Mostrar detalhes de {name}",
     "unnamed": "Plugin sem nome",
     "unknownProtocol": "protocolo não declarado",
     "unknownVersion": "versão não declarada",
     "emptyTitle": "Nenhum plugin está incluído nesta versão",
     "emptyText": "Os plugins de protocolo chegam com os decodificadores de satélite. Até lá nada pode ser decodificado, e nada é listado como exemplo.",
-    "detailTitle": "{name}",
     "metadataRefused": "Os metadados deste plugin foram recusados, por isso seus campos não são mostrados. Os motivos acima dizem qual campo está errado.",
     "reasonsLabel": "Motivos",
     "field": "campo {field}",
@@ -1730,12 +1752,6 @@
     "validatedOn": "Validado em {platforms}",
     "parameters": "Parâmetros de configuração",
     "noParameters": "Este plugin não tem parâmetro de configuração.",
-    "parameterKey": "Parâmetro",
-    "parameterKind": "Tipo e limites",
-    "parameterUnit": "Unidade",
-    "parameterDefault": "Padrão",
-    "parameterChange": "Alteração",
-    "noUnit": "—",
     "on": "Ligado",
     "off": "Desligado",
     "live": "Durante a execução",
@@ -1747,10 +1763,7 @@
       "enumeration": "Um de: {choices}",
       "text": "Texto de até {max} bytes"
     },
-    "pipelines": "Pipelines disponíveis",
     "noPipelines": "Este plugin não declara nenhum pipeline.",
-    "pipelineLabel": "Pipeline {name}",
-    "linksLabel": "Ligações",
     "capacityClass": "capacidade: classe {name}",
     "capacityFixed": "capacidade: {count} unidades",
     "reason": {

@@ -13,6 +13,7 @@ export function collectionFixture(save: SaveItem = () => Promise.resolve(SAVED))
     title: 'Fixture manager',
     purpose: 'Items that exercise every part of a collection screen.',
     noun: { one: 'item', many: 'items' },
+    empty: { title: 'No items', text: 'Nothing is listed as an example.' },
     summaryColumns: [{ id: 'band', label: 'Band' }],
     items: [
       {

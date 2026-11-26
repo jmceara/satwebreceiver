@@ -138,7 +138,9 @@ describe('saving one item', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({ gain: 32, biasTee: true });
     expect(within(settings).getByRole('textbox', { name: 'Gain' })).toHaveValue('32');
-    expect(dirty).toHaveBeenLastCalledWith(false);
+    await waitFor(() => {
+      expect(dirty).toHaveBeenLastCalledWith(false);
+    });
   });
 
   it('puts the server problems on the fields and shows a hidden field again', async () => {

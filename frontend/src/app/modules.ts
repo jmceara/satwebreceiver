@@ -88,6 +88,11 @@ export interface ModuleEntry {
    * the menu of the Simple mode, and its address opens it under the *Advanced screen* banner.
    */
   readonly mode: InterfaceMode;
+  /**
+   * A collection screen (ADR-038): its route takes an optional item and section,
+   * `/<module>/<item>/<section>`.
+   */
+  readonly collection: boolean;
 }
 
 function entry(
@@ -110,6 +115,7 @@ function entry(
     state: 'notImplemented',
     inMenu: true,
     mode: MODULE_MODES[id],
+    collection: false,
   };
 }
 
@@ -163,6 +169,8 @@ export const MODULES: readonly ModuleEntry[] = [
   {
     ...entry('plugin-manager', '/plugin-manager', 'modules.pluginManager', Puzzle, 'processing', 2),
     state: 'available',
+    // A collection screen since task 325: `/plugin-manager/<plugin>/<section>`.
+    collection: true,
   },
   // Delivered (task 074): it lists exactly the instances the configuration declares, and says so when there are none.
   {

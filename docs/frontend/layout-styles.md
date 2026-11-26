@@ -11,7 +11,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 |---|---|---|
 | Preference and resolver | 323 | Implemented |
 | Screen description and detail body | 324 | Implemented |
-| Item routes, *list + detail*, Plugin Manager | 325 | Pending |
+| Item routes, *list + detail*, Plugin Manager | 325 | Implemented |
 | *Levels* and the automatic phone layout | 326 | Pending |
 | Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Pending |
 | Satellite Manager | 329 | Pending |
@@ -105,6 +105,13 @@ stay above it.
 `/<module>/<item>/<section>`, both parts optional, for every style; the group of a Settings section
 is not in the route. An unknown item or section shows the screen's *not found* state with a link to
 the list. The style never changes the address.
+
+Implementation (task 325): `CollectionScreen` (`frontend/src/shared/collection/`) reads the route
+(`useParams`), resolves the item and section (`resolveRoute`: the first ones when the route names
+none) and draws the shell of the resolved style; a style without a shell yet is drawn as *list-detail*.
+Opening an item or a section pushes a history entry (`collectionPath`), so the back button returns.
+While a Settings section has unsaved edits, any change of path (a row, a tab, a link, the back button)
+is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay* / *Leave*).
 
 ## Screens
 

@@ -424,24 +424,28 @@ the API samples are the shared ones of `tests/data/api/`.
 
 ## Plugin Manager module
 
-Task 164. `PluginManagerPage` (`src/modules/plugin-manager/`) reads `GET /api/v1/plugins` and lists exactly
-the registered plugins, valid or not: name, protocol, version (mono font) and the state with the standard
-`StateBadge` (`Available`, `Running`, `Error` with its first reason, `Unsupported`; the state name is never
-translated). A plugin with an identifier is a button; `PluginDetailCard` then reads
-`GET /api/v1/plugins/{id}` and shows the reasons, the description and the 13 fields: version, protocol,
-supported satellites, capabilities, output formats, hardware requirements, dependencies and compatibility
-(contract versions in the mono font, the validated platforms or *Not validated on any platform yet*), the
-declared configuration parameters as a table (type and limits, unit, default, live or restart) and the
-declared pipelines (stages with their port kinds, links with their capacity). A plugin without an
-identifier shows its reasons in the list. Each reason shows a translated summary of its code
+Task 164; a collection screen since task 325 ([layout-styles.md](../frontend/layout-styles.md)).
+`PluginManagerPage` (`src/modules/plugin-manager/`) reads `GET /api/v1/plugins` and builds a screen
+description (`pluginDescription.tsx`) drawn by `CollectionScreen`: one row per registered plugin, valid or
+not, with name, protocol · version and its standard state (`Available`, `Running`, `Error` with its first
+reason, `Unsupported`; the state name is never translated), and the plugin contract of the server in the
+page subtitle. The chosen plugin (`/plugin-manager/<plugin>/<section>`, the first one by default) is read
+from `GET /api/v1/plugins/{id}` and shown in four sections: *Overview* (description, reasons, identifier,
+version, protocol, hardware requirements, dependencies, compatibility: contract versions in the mono font,
+the validated platforms or *Not validated on any platform yet*), *Capabilities* (supported satellites,
+capabilities, output formats as chips), *Settings* (the declared configuration parameters with default,
+unit, type and limits, live or restart; read only: each pipeline instance sets its own) and *Pipeline*
+(the stages of each declared pipeline with their port kinds, and its links with their capacity). A plugin
+whose metadata was refused has only *Overview* with its reasons; a plugin without an identifier gets the
+route id `unnamed-<position>` and shows its reasons. Each reason shows a translated summary of its code
 (`plugins.reason.*`), the field, and the technical text in English. With no plugin the screen is the empty
 state *No plugins are included in this version*: nothing is listed for demonstration. Loading and errors
 use `LoadingIndicator` and `ErrorBlock` (with retry). Translation keys: `plugins.*` and `errors.plugin.*`;
 both languages have the same keys (tested). Styles: `src/styles/components/plugins.css` (tokens only).
-Tests: `src/modules/plugin-manager/pluginManager.test.tsx` (guards on the shared samples, list, refused
-plugin, plugin without identifier, detail with all fields, parameters and pipelines, each state badge,
-empty state, list and detail errors, Brazilian Portuguese, key parity, accessibility in both themes with
-and without plugins).
+Tests: `src/modules/plugin-manager/pluginManager.test.tsx` (guards on the shared samples, list, the
+address of a plugin and section, refused plugin, plugin without identifier, every former field in its
+section, unknown plugin or section, each state, empty state, list and detail errors, Brazilian Portuguese,
+key parity, accessibility in both themes with and without plugins).
 
 ## Spectrum Analyzer module
 

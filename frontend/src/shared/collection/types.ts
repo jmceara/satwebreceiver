@@ -23,6 +23,8 @@ export interface ScreenDescription {
   /** Up to three summary columns: table columns in *table-panel*, the second line elsewhere. */
   readonly summaryColumns?: readonly SummaryColumn[] | undefined;
   readonly items: readonly CollectionItem[];
+  /** What the screen says when it has no item. */
+  readonly empty: { readonly title: string; readonly text: string };
 }
 
 export interface SummaryColumn {
@@ -52,6 +54,11 @@ export interface CollectionItem {
   readonly alert?: ItemAlertDescription | undefined;
   /** The first is *Overview*. */
   readonly sections: readonly ItemSection[];
+  /**
+   * Shown in place of the sections while the item's detail is read from the server (a loading
+   * indicator, or an error block with its retry).
+   */
+  readonly pending?: ReactNode | undefined;
 }
 
 export interface ItemAction {

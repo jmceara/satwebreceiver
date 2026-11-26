@@ -108,3 +108,49 @@
   .detail-event { grid-template-columns: auto 1fr; }
   .detail-event-text { grid-column: 1 / -1; }
 }
+
+/* Multi-line fact values. */
+.detail-lines { display: flex; flex-direction: column; gap: 2px; }
+
+/* The surface of a collection screen: one per screen, whatever the style (ADR-038 decision 7). */
+.collection-surface {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0;
+}
+
+/* Header of an item, in every style. */
+.collection-item-header { display: flex; flex-direction: column; gap: var(--space-3); }
+.collection-item-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.collection-item-title h2 { font-size: 20px; overflow-wrap: anywhere; }
+.collection-item-description { margin: 0; color: var(--text-muted); }
+.collection-item-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* List + detail (task 325). */
+.collection-list-detail { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
+.collection-list-pane {
+  display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4);
+  border-right: 1px solid var(--border-soft); min-width: 0;
+}
+.collection-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.collection-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-3);
+  width: 100%; padding: var(--space-3); border: none; border-radius: var(--radius-sm);
+  background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.collection-row:hover { background: var(--surface-2); }
+.collection-row:focus-visible { box-shadow: var(--focus-ring); outline: none; }
+.collection-row[aria-current="true"] { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--acc-info-fg); }
+.collection-row > .state-mark { margin-top: 2px; }
+.collection-row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.collection-row-name { font-weight: 600; overflow-wrap: anywhere; }
+.collection-row-description, .collection-row-reason { color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.collection-row-state { color: var(--text-muted); font-size: 12.5px; white-space: nowrap; }
+.collection-count { margin: 0; color: var(--text-muted); font-size: 13px; }
+.collection-detail-pane { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); min-width: 0; }
+.collection-detail-pane > .tab-panel { padding: 0; }
+
+/* Chosen by hand below 880 px, the list stacks above the detail. */
+@media (max-width: 880px) {
+  .collection-list-detail { grid-template-columns: minmax(0, 1fr); }
+  .collection-list-pane { border-right: none; border-bottom: 1px solid var(--border-soft); }
+  .collection-detail-pane { padding: var(--space-4); }
+}

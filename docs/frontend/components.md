@@ -229,6 +229,16 @@ Task 324 ([ADR-038](../architecture/decisions/ADR-038-layout-styles-for-collecti
 - **Test helper** — `test/collection.tsx` (`renderDescription`, `DescriptionView`: every item and section through the
   detail body, no style) and the fixture `test/collectionFixtures.tsx` (every kind and the Simple/Advanced fields). Tests:
   `shared/collection/detailBody.test.tsx`.
+- **`CollectionScreen`** (task 325) — the host: page header, the empty state of the description, the route
+  (`resolveRoute`, `collectionPath`), the shell of the resolved style (only `ListDetailShell` yet; any other style
+  falls back to it), the *not found* state with *Show the list*, and the unsaved-changes dialog (`useBlocker`, so it
+  needs a data router).
+- **`ListDetailShell`** — one surface: filter field, rows as buttons (state mark, name, description, reason, state
+  word; the chosen one with `aria-current`), the count; on the right `ItemHeader` (name, state, tag, description,
+  actions, alert), the section tabs (`Tabs`, a real tablist) and the section; an item's `pending` content replaces
+  the tabs while its detail is read. Below 880 px the list stacks above the detail. Tests:
+  `shared/collection/collectionScreen.test.tsx`; helper `renderDescriptionInStyle` / `renderCollectionScreen` in
+  `test/collection.tsx` (a style chosen by hand, a start address, the router returned).
 
 ## Interface mode
 

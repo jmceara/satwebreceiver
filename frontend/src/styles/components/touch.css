@@ -16,4 +16,7 @@
   /* The links of the RGB composition (task 104) to the files of a scan. */
   .composition-open, .composition-parents a, .viewer-parents a { display: inline-flex; align-items: center; min-height: var(--touch-target); }
   .tab { min-height: var(--touch-target); }
+  /* Collection screens (tasks 324, 325): list rows, group buttons and the link back to the list. */
+  .collection-row, .detail-group-toggle, .detail-group-pick { min-height: var(--touch-target); }
+  .empty-state a { display: inline-flex; align-items: center; min-height: var(--touch-target); }
 }

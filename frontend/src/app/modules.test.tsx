@@ -222,8 +222,16 @@ describe('routes', () => {
   it('are generated from the registry: one per module plus the account page and the not found route, nothing else', () => {
     const children = routes[0]?.children ?? [];
     const paths = children.map((c) => (c.index === true ? '/' : `/${c.path ?? ''}`));
-    // The old address of the waterfall redirects to the analyzer (task 271).
-    expect(paths.sort()).toEqual([...MODULES.map((m) => m.path), '/account', '/*', '/waterfall'].sort());
+    // The old address of the waterfall redirects to the analyzer (task 271). A collection screen takes an
+    // optional item and section (task 325).
+    const expected = MODULES.map((m) => (m.collection ? `${m.path}/:item?/:section?` : m.path));
+    expect(paths.sort()).toEqual([...expected, '/account', '/*', '/waterfall'].sort());
+  });
+
+  it('opens a plugin and a section of the Plugin Manager from its address (task 325)', () => {
+    const router = createMemoryRouter(routes, { initialEntries: ['/plugin-manager/goes-hrit/capabilities'] });
+    expect(router.state.matches.at(-1)?.params).toEqual({ item: 'goes-hrit', section: 'capabilities' });
+    expect(router.state.matches.at(-1)?.route.path).toBe('plugin-manager/:item?/:section?');
   });
 
   it('keeps the old addresses working: the waterfall opens the spectrum analyzer, an enhancement of no image opens the gallery (task 271)', () => {
