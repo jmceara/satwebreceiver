@@ -5,8 +5,8 @@
 > ([GOES HRIT reception](goes-hrit-reception.md#2-set-up-the-reception)).
 
 A **reception** is one processing chain (a plugin's pipeline) fed by one source, for one satellite. You
-create receptions in the **Configuration** page, section **Pipelines**, with lists and switches: you never
-type JSON or any other code. Brazilian Portuguese version: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md).
+create receptions in the **Pipeline Manager**, with lists and switches: you never type JSON or any other code.
+The *Pipelines* section of the Configuration page only links there. Brazilian Portuguese version: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md).
 
 ## Before you start
 
@@ -18,8 +18,7 @@ type JSON or any other code. Brazilian Portuguese version: [creating-a-reception
 
 ## Create one
 
-1. Open **Pipeline Manager** and press **New reception**, or open **Configuration**, section **Pipelines**,
-   and press **Add a reception**.
+1. Open **Pipeline Manager** and press **New reception**.
 2. **Name.** Lowercase letters, digits and hyphens. It identifies the reception in the Pipeline Manager and
    must be different from the other receptions.
 3. **Plugin.** The protocol decoder, for example *GOES-R HRIT*. A plugin that cannot run is listed with its
@@ -56,14 +55,15 @@ state with the reason *source is not connected and configured*. A receiver can f
 
 ## Edit, duplicate and remove
 
-- **Edit** opens the same form. Saving applies at once to a reception that is not running. A reception that
-  is running is never interrupted by a save: it keeps running as it was and is marked **Restart needed** here
-  and in the Pipeline Manager. Restart it there (or stop it and start it again) to use what you saved. Renaming
-  a reception counts as removing it and adding a new one.
+- **Edit**: choose the reception in the Pipeline Manager and open **Settings**
+  ([pipeline-manager.md](pipeline-manager.md#changing-the-settings)). Saving applies at once to a reception
+  that is not running. A reception that is running is never interrupted by a save: it keeps running as it was
+  and is marked **Restart needed**; press **Restart** (or stop it and start it again) to use what you saved.
+  The name cannot be changed: renaming a reception is removing it and adding a new one.
 - **Duplicate** makes a copy under a free name (`name-copy`) that does not start with the application, since
   it shares the source of the original. Choose another source before using both.
-- **Remove** asks for confirmation. A reception that is running or starting cannot be removed: stop it in the
-  Pipeline Manager first. A removed reception disappears from the Pipeline Manager when you save. Products
-  already received are not deleted.
+- **Remove** asks for confirmation. A reception that is running or starting cannot be removed: stop it first.
+  A removed reception disappears from the Pipeline Manager when it is saved. Products already received are not
+  deleted.
 
 If an option is marked, correct it: the page puts each problem the station finds on the control that caused it.

@@ -14,11 +14,25 @@ export interface PipelineListServices {
   readonly socket: Pick<SocketClient, 'subscribe'>;
 }
 
-/** What the screen needs from the application. */
+/**
+ * What the screen needs from the application: the instances and their commands, and the configuration
+ * the receptions are kept in (`pipelines.instances`, task 330) with the lists its settings choose from.
+ */
 export interface PipelineServices extends PipelineListServices {
   readonly api: Pick<
     ApiClient,
-    'getPipelines' | 'getPipeline' | 'commandPipeline' | 'changePipelineParameters'
+    | 'getPipelines'
+    | 'getPipeline'
+    | 'commandPipeline'
+    | 'changePipelineParameters'
+    | 'getConfig'
+    | 'getConfigSchema'
+    | 'validateConfigSection'
+    | 'saveConfigSection'
+    | 'getPlugins'
+    | 'getPlugin'
+    | 'getSdrDevices'
+    | 'getSatellites'
   >;
 }
 

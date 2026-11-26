@@ -335,14 +335,12 @@ describe('the simple flow', () => {
     });
     expect(within(screen.getByRole('row', { name: /goes-19-rtlsdr/ })).getByText('Running')).toBeInTheDocument();
 
-    // The advanced mode shows the same reception and receiver.
+    // The advanced mode edits the same reception in the Pipeline Manager and the receiver in Receivers (tasks 328, 330).
     await press('General');
     fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
     await settle();
     await press('Pipelines');
-    const table = screen.getByRole('table', { name: 'Declared pipeline instances' });
-    expect(within(table).getByRole('row', { name: /goes-19-rtlsdr/ })).toBeInTheDocument();
-    expect(within(table).getByText('Running')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the Pipeline Manager' })).toHaveAttribute('href', '/pipeline-manager');
     await press('SDR');
     expect(screen.getByText(MOVED)).toBeInTheDocument();
   });
@@ -518,11 +516,11 @@ describe('the receptions in the simple view', () => {
     expect(within(tunedRow).getByText('Configured in advanced mode')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /from-file/ })).getByText('Configured in advanced mode')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /^idle/ })).queryByText('Configured in advanced mode')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open the reception tuned-by-hand in advanced mode' }));
+    // The link opens its Settings in the Pipeline Manager, where it is editable (task 330), in the advanced mode.
+    const link = screen.getByRole('link', { name: 'Open the reception tuned-by-hand in advanced mode' });
+    expect(link).toHaveAttribute('href', '/pipeline-manager/tuned-by-hand/settings');
+    fireEvent.click(link);
     await settle();
-    // The link opens the advanced editor of the receptions, where it is editable.
-    const table = screen.getByRole('table', { name: 'Declared pipeline instances' });
-    expect(within(table).getByRole('row', { name: /tuned-by-hand/ })).toBeInTheDocument();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
   });
 

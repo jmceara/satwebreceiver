@@ -16,6 +16,8 @@ export {
   fieldShown,
   MODULE_MODES,
   PANEL_MODES,
+  PIPELINE_PRODUCT_PARAMETERS,
+  PIPELINE_SETTING_MODES,
   RECEIVER_SETTING_MODES,
   panelShown,
   SECTION_MODES,
@@ -24,6 +26,7 @@ export {
   type ConfigSectionId,
   type ModuleId,
   type PanelId,
+  type PipelineSettingId,
   type ReceiverSettingId,
 } from './registry';
 export { useInterfaceMode } from './useInterfaceMode';

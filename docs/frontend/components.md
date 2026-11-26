@@ -119,11 +119,10 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   after 300 ms without change (`SdrSettingsRequest.gain` / `agc`), takes the answer's status as the new value, shows
   the refusal of the command, disables the controls while a pipeline owns the device or the receiver does not accept
   gain changes while streaming, and adds the clipping suggestion.
-- **`PipelineInstancesEditor` and `PipelineInstanceForm`** (task 207) — the `pipelines.instances` option as a table
-  (name, plugin / pipeline, source, satellite, autostart, state) with *Add a reception*, *Edit*, *Duplicate* and
-  *Remove* (confirmed; refused with the reason while the instance runs or starts; saved at once), and the guided form
-  of the reception in its dialog (task 297, ADR-035: `InstanceDialog` with `ItemDialog`, saved from there through
-  `saveItem`; *Add*, *Duplicate* and *New reception* open it with a new row): name (an empty or repeated name is refused at once), plugin `Select`, pipeline `Select` of the
+- **`ReceptionDialog` and `PipelineInstanceForm`** (task 207; the table editor of Configuration → Pipelines was replaced
+  by the Pipeline Manager in task 330, [layout-styles.md](layout-styles.md#pipeline-manager-task-330)) — the guided form
+  of a new reception in its dialog (task 297, ADR-035: `ReceptionDialog` with `ItemDialog`, saved from there through
+  `saveItem`; *New reception* and *Duplicate* of the Pipeline Manager open it with a new row): name (an empty or repeated name is refused at once), plugin `Select`, pipeline `Select` of the
   chosen plugin, source `Select` grouped into configured receivers (with their state) and declared playback files,
   satellite `Select` limited to what the plugin supports, an autostart `Switch` and the parameters of every stage.
   Every list is read from an endpoint (`GET /api/v1/plugins`, `/plugins/{id}`, `/sdr/devices`, `/satellites`,
@@ -185,8 +184,8 @@ Pipelines editors above are the advanced mode, unchanged.
   editor. Confirming saves `storage`, `sdr` (only when it changes) and `pipelines` in that order, each on the revision the
   previous save returned; a problem of the server is shown on the step its path belongs to, and the page says what was
   already saved.
-- **Live states in the advanced editor.** `PipelineInstancesEditor` follows the `pipelines.state` channel too, so a
-  reception just saved no longer says *Not applied yet* until the section is reopened.
+- **Live states.** The Pipeline Manager follows the `pipelines.state` channel, so a reception just saved no longer says
+  *Not applied yet* once the station lists it.
 
 ## Layout style
 

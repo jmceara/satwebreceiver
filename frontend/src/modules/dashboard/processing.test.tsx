@@ -41,9 +41,6 @@ function services(instances: PipelineSummary[], measurements: Measurement[]): Pr
     pipelines: {
       api: {
         getPipelines: () => Promise.resolve({ instances }),
-        getPipeline: () => Promise.reject(new Error('unused')),
-        commandPipeline: () => Promise.reject(new Error('unused')),
-        changePipelineParameters: () => Promise.reject(new Error('unused')),
       },
       socket: { subscribe: () => () => undefined },
     },

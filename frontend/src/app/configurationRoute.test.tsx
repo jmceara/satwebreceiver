@@ -5,13 +5,14 @@ import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { InterfaceMode } from '../shared/interfaceMode';
 import { TestProviders } from '../test/providers';
 import { routes } from './routes';
 
-function open(address: string) {
+function open(address: string, mode?: InterfaceMode) {
   const router = createMemoryRouter(routes, { initialEntries: [address] });
   render(
-    <TestProviders>
+    <TestProviders mode={mode}>
       <RouterProvider router={router} />
     </TestProviders>,
   );
@@ -39,5 +40,27 @@ describe('the address of one receiver in Configuration (task 328)', () => {
     const router = open('/configuration?section=sdr');
     expect(router.state.location.pathname).toBe('/configuration');
     expect(router.state.location.search).toBe('?section=sdr');
+  });
+});
+
+describe('the address of a new reception in Configuration (task 330)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    return () => {
+      vi.unstubAllGlobals();
+    };
+  });
+
+  it('opens the New reception dialog of the Pipeline Manager in the Advanced mode', async () => {
+    const router = open('/configuration?section=pipelines&new=reception', 'advanced');
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/pipeline-manager');
+    });
+    expect(router.state.location.search).toBe('?new=reception');
+  });
+
+  it('keeps the simple Reception setup of Configuration in the Simple mode', () => {
+    const router = open('/configuration?section=pipelines&new=reception', 'simple');
+    expect(router.state.location.pathname).toBe('/configuration');
   });
 });

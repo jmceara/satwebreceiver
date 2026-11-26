@@ -18,8 +18,8 @@ preciso digitar JSON nem qualquer outro código. Versão em inglês: [creating-a
 
 ## Criar uma
 
-1. Abra o **Gerenciador de Pipelines** e pressione **Nova recepção**, ou abra **Configuração**, seção
-   **Pipelines**, e pressione **Adicionar recepção**.
+1. Abra o **Gerenciador de Pipelines** e pressione **Nova recepção**. A seção *Pipelines* da página
+   Configuração apenas aponta para lá.
 2. **Nome.** Letras minúsculas, dígitos e hífens. Identifica a recepção no Gerenciador de Pipelines e deve ser
    diferente do nome das outras.
 3. **Plugin.** O decodificador de protocolo, por exemplo *GOES-R HRIT*. Um plugin que não pode funcionar
@@ -56,7 +56,10 @@ com o motivo *a fonte não está conectada e configurada*. Um receptor alimenta 
 
 ## Editar, duplicar e remover
 
-- **Editar** abre o mesmo formulário. Salvar vale após a próxima reinicialização.
+- **Editar**: escolha a recepção no Gerenciador de Pipelines e abra **Configurações**
+  ([pipeline-manager.md](pipeline-manager.md#changing-the-settings)). Uma recepção em execução continua como
+  estava e fica marcada **Reinício necessário**; pressione **Reiniciar** para usar o que salvou. O nome não pode
+  ser trocado: renomear é remover e adicionar outra.
 - **Duplicar** cria uma cópia com um nome livre (`nome-copy`) que não inicia com o aplicativo, pois compartilha a
   fonte do original. Escolha outra fonte antes de usar as duas.
 - **Remover** pede confirmação. Uma recepção em execução ou iniciando não pode ser removida: pare-a antes no

@@ -74,13 +74,19 @@ The Simple mode opens the Configuration page on its first section, General.
 | SDR (task 269) | `remoteSources` (task 283, Simple since task 287; since task 328 it, `devices` and `playbackFiles` have no editor in the section: one sentence with a link to Receivers stands in the place of the first of them the mode shows, in both modes, and the section's Save keeps them as stored) | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`; `devices` and `playbackFiles` (kept as stored, edited in Receivers) |
 | Satellites (task 269) | `selection` | `frequencyOverrides` |
 | Antenna (task 269) | `station` | `antenna`, `pointing`, `orbitalData` |
-| Pipelines (task 269) | — (the simple *Reception* setup declares the receptions; the section shows a button that opens it, task 293) | `instances` |
+| Pipelines (task 269) | — (the simple *Reception* setup declares the receptions; the section shows a button that opens it, task 293) | `instances` (no editor in the section since task 330: one sentence links to the Pipeline Manager, and the section has no *Save*) |
 | Processing (task 269) | — | `profileOverrides` |
 | Database (task 269) | — (SQLite is the only implemented backend) | every option |
 | Monitoring (task 269) | — | `qualityHistory` |
 | Plugins (task 269) | — | `goesHritStoreLritFiles` |
 | Storage | `productsDir`, `minFreeMib`, `keepOnlyImages` (the *Keep only images* switch, task 255); the *Cleaning up stored files* panel (`retentionSimple`, task 257: four ready choices, each a switch, an ordinary policy confirmed through its preview) | `retentionIntervalMinutes`; the retention policy editor (`retention`, task 171, with the lists and the schedule of task 257); the list of kinds to store, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (one group of checkboxes, `KeptKindsField`, locked while *Keep only images* is on; task 255) |
 | Images | `enhancedProducts` (the *Colour images like Goestools* master switch, task 249); the *Enhanced products* panel (state, counters, each rule switched on or off; its editor, preview, back-fill and reset in the Advanced mode); `discardIncomplete` (the *Keep only complete images* switch, task 256); the *Public gallery* panel (`publicGallery`, task 274: on or off, the page address, the title, the days shown, the approximate location and the products published, in both modes) | `thumbnailSize`, `previewMaxSide`, `tileSize`, `jpegQuality`, `tilesKeepDays`, `animationMaxFrames`, `animationFfmpegPath` (the *ffmpeg program* of the MP4 export, task 222), `animationMaxExportMib`, `enhancementRules` (edited by the panel), `minimumCompletePercent` (*Least share of segments received*, task 256). The switches of task 252 (`colourFalseColour`, `colourInfrared`, `colourRegion*`, `colourWaitMinutes`) are compatibility aliases since task 249: the form keeps them and shows them in no mode |
+
+**Pipeline instance settings (task 330).** The Settings section of an instance in the Pipeline Manager takes the mode of each
+reception field from `PIPELINE_SETTING_MODES` of the registry: the group *Reception* (plugin, pipeline, receiver, satellite, start
+and the pass margins) is simple, *Record the IQ of each pass* is advanced. The stage parameters are advanced except those
+`PIPELINE_PRODUCT_PARAMETERS` lists (`fill_missing`, *Fill missing lines*, simple), which are drawn in the group *Products*. The
+Pipeline Manager itself stays an Advanced module.
 
 **Receiver settings (task 327).** The Settings section of a receiver in the SDR Manager (Receivers) takes the
 mode of each field from `RECEIVER_SETTING_MODES` of the registry: starting, reconnecting, *Apply these settings*,

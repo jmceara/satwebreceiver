@@ -4,7 +4,6 @@ import { useState, type SubmitEvent } from 'react';
 import { Link, useInRouterContext } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
-import type { SocketClient } from '../../api/socket';
 import { isApiClientError } from '../../api/errors';
 import type { ConfigField, ConfigSaved } from '../../api/types';
 import { Alert } from '../../components/Alert';
@@ -35,9 +34,7 @@ import {
 import { issueMessage } from './issueMessage';
 import { FormActions } from './FormActions';
 import { KEEP_ONLY_IMAGES_KEY, KeptKindsField, isKeptKind } from './KeptKindsField';
-import { PipelineInstancesEditor, type InstanceApi } from './PipelineInstancesEditor';
-import type { InstanceRow } from './pipelineInstances';
-import { useItemSave } from './useItemSave';
+import type { InstanceApi } from './ReceptionDialog';
 import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
 
 export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> &
@@ -53,13 +50,9 @@ interface SectionFormProps {
   /** Revision of that document: the save is refused when someone else saved since. */
   readonly revision: string;
   readonly api: SectionApi;
-  /** The channels the SDR device list follows (`sdr.devices`). */
-  readonly socket: Pick<SocketClient, 'subscribe'>;
   readonly onSaved: (saved: ConfigSaved, values: Record<string, unknown>) => void;
   /** The server refused the save because the document changed meanwhile. */
   readonly onConflict: () => void;
-  /** Open the form of a new pipeline instance on arrival ("New reception"). */
-  readonly newReception?: boolean | undefined;
   /**
    * Whether an option is shown (the interface mode, ADR-026); all are by default. A hidden option
    * keeps its stored value and is saved with the section, and it is shown again whenever it has a
@@ -106,14 +99,6 @@ interface FieldErrors {
 
 const NO_ROWS: Readonly<Record<number, string>> = {};
 
-/** The raw playback files the document declares (`sdr.playbackFiles`): the sources a file instance can name. */
-function playbackFilesOf(settings: Record<string, unknown>): Record<string, unknown> {
-  const sdr = settings['sdr'];
-  const files = typeof sdr === 'object' && sdr !== null ? (sdr as Record<string, unknown>)['playbackFiles'] : undefined;
-  return typeof files === 'object' && files !== null && !Array.isArray(files) ? (files as Record<string, unknown>) : {};
-}
-const NO_DETAILS: Readonly<Record<string, string>> = {};
-
 /**
  * The form of one section, generated from the metadata the server sends: a control by field kind,
  * the unit, the range, the default with a reset, and the flags that tell what a change costs. The
@@ -125,10 +110,8 @@ export function SectionForm({
   settings,
   revision,
   api,
-  socket,
   onSaved,
   onConflict,
-  newReception,
   shown,
 }: SectionFormProps) {
   const { t, setLanguage } = useI18n();
@@ -138,7 +121,6 @@ export function SectionForm({
   );
   const [errors, setErrors] = useState<Record<string, FieldErrors>>({});
   const choices = useChoiceData(api, fields);
-  const playbackNames = Object.keys(playbackFilesOf(settings));
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
@@ -226,8 +208,6 @@ export function SectionForm({
     }
   };
 
-  const { saveItem, dialog: itemDialog } = useItemSave({ api, section, fields, settings, revision, onSaved, onConflict });
-
   // The receivers, remote sources and raw IQ files of the SDR section are edited in Receivers
   // (task 328); one sentence with a link stands in the place of the first of them the mode shows.
   const visible = (field: ConfigField) => shown === undefined || shown(field.key) || errors[field.key] !== undefined;
@@ -307,21 +287,8 @@ export function SectionForm({
         // Edited in Receivers, with the receivers (task 328); the document keeps the files as they are.
         return null;
       case 'pipelineInstances':
-        return (
-          <PipelineInstancesEditor
-            rows={Array.isArray(draft) ? (draft as readonly InstanceRow[]) : []}
-            option={optionOf(field)}
-            saveItem={saveItem}
-            maxItems={field.maxItems}
-            nameMaxLength={field.maxLength}
-            rowErrors={rowErrors}
-            problems={errors[field.key]?.details ?? NO_DETAILS}
-            playbackNames={playbackNames}
-            api={api}
-            socket={socket}
-            startNew={newReception}
-          />
-        );
+        // Edited in the Pipeline Manager (task 330); the document keeps the instances as they are.
+        return <PipelinesMoved problem={errors[field.key]?.field} />;
       case 'retention':
         // Shown by the retention panel of the section, never as a control of this form.
         return null;
@@ -500,7 +467,10 @@ export function SectionForm({
       {/* Nothing to save when the mode hides every option of the section (General in the Simple mode). */}
       {fields.some(
         (field) =>
-          !keptHidden(field) && editorOf(field) !== 'playbackFiles' && (shown === undefined || shown(field.key) || errors[field.key] !== undefined),
+          !keptHidden(field) &&
+          editorOf(field) !== 'playbackFiles' &&
+          editorOf(field) !== 'pipelineInstances' &&
+          (shown === undefined || shown(field.key) || errors[field.key] !== undefined),
       ) && (
         <FormActions>
           <Button type="submit" form={`config-form-${section}`} variant="primary" disabled={saving}>
@@ -508,7 +478,6 @@ export function SectionForm({
           </Button>
         </FormActions>
       )}
-      {itemDialog}
       <ConfirmDialog
         open={pending !== null}
         tone="neutral"
@@ -549,6 +518,25 @@ function ReceiversMoved({ problem }: { readonly problem: string | undefined }) {
       <p>
         {t('configuration.receiversMoved')}{' '}
         {routed ? <Link to="/sdr-manager">{t('configuration.receiversMovedLink')}</Link> : <a href="/sdr-manager">{t('configuration.receiversMovedLink')}</a>}
+      </p>
+      {problem !== undefined && <p className="field-error">{problem}</p>}
+    </div>
+  );
+}
+
+/** What stands where the reception editor was (task 330): where the receptions are edited now, and a problem the server still reports. */
+function PipelinesMoved({ problem }: { readonly problem: string | undefined }) {
+  const { t } = useI18n();
+  const routed = useInRouterContext();
+  return (
+    <div className="receivers-moved">
+      <p>
+        {t('configuration.pipelinesMoved')}{' '}
+        {routed ? (
+          <Link to="/pipeline-manager">{t('configuration.pipelinesMovedLink')}</Link>
+        ) : (
+          <a href="/pipeline-manager">{t('configuration.pipelinesMovedLink')}</a>
+        )}
       </p>
       {problem !== undefined && <p className="field-error">{problem}</p>}
     </div>

@@ -1424,7 +1424,9 @@
       "testReceiver": "Receiver: {receiver} (serial: {serial}).",
       "testFailed": "The server could not be reached",
       "full": "At most {maximum} sources."
-    }
+    },
+    "pipelinesMoved": "The receptions are not edited here any more: each one has its settings in the Pipeline Manager, where New reception adds one.",
+    "pipelinesMovedLink": "Open the Pipeline Manager"
   },
   "configLabel": {
     "general": {
@@ -1815,7 +1817,7 @@
     "listLabel": "Pipeline instances",
     "open": "Show details of instance {name}",
     "emptyTitle": "No pipeline instance is configured",
-    "emptyText": "Use New reception to declare one: it is stored under pipelines.instances in satwebreceiver.json. Nothing is listed as an example.",
+    "emptyText": "Use New reception to declare one. Nothing is listed as an example.",
     "chain": "{plugin} / {pipeline}",
     "source": "Source",
     "satellite": "Satellite",
@@ -1883,7 +1885,68 @@
     },
     "newReception": "New reception",
     "resetToDefault": "Reset to default",
-    "resetParameter": "Reset {name} to its default"
+    "resetParameter": "Reset {name} to its default",
+    "notApplied": "Not applied yet",
+    "notAppliedText": "This reception is saved but the station does not list it yet: its stages and history appear once it is applied.",
+    "loadingDetail": "Reading the instance…",
+    "stageNotBuilt": "{stage} (not built yet)",
+    "stageBuilt": "{stage}: {name} {version}",
+    "transition": "{stage}: {previous} → {next}",
+    "noun": {
+      "one": "reception",
+      "many": "receptions"
+    },
+    "section": {
+      "overview": "Overview",
+      "settings": "Settings"
+    },
+    "flow": {
+      "receiver": "Receiver ({state})",
+      "demodulation": "Demodulation",
+      "decoding": "Decoding",
+      "products": "Products"
+    },
+    "overview": {
+      "state": "State",
+      "margins": "Pass margins",
+      "marginsValue": "starts {start} s before, stops {stop} s after",
+      "receiverUnknown": "state not read",
+      "receiverAbsent": "not detected"
+    },
+    "alert": {
+      "openReceiver": "Open the receiver",
+      "notReadyTitle": "The receiver is not ready",
+      "notReadyText": "The receiver of this reception is {state}."
+    },
+    "settings": {
+      "reception": "Reception",
+      "products": "Products",
+      "receiver": "Receiver",
+      "start": "Start",
+      "startHelp": "By hand, with the station, or with each predicted pass of the satellite (the margins are kept around the pass).",
+      "startStation": "With the station",
+      "startPasses": "With the passes",
+      "pluginHelp": "The protocol plugin. Another plugin takes its first pipeline and resets the stage parameters and a satellite it does not support.",
+      "localReceiver": "{name} ({id})",
+      "remoteReceiver": "{name}, {protocol} at {address}",
+      "fileSource": "{name} (raw IQ file)",
+      "defaultValue": "Default: {value}.",
+      "notLive": "While the reception runs, a change applies when it restarts.",
+      "on": "on",
+      "off": "off",
+      "loading": "Reading the configuration…",
+      "failed": "The configuration could not be read, so the settings of this reception cannot be shown.",
+      "cannotView": "Your account cannot see the configuration, so the settings of this reception cannot be shown.",
+      "cannotChange": "Your account cannot change the configuration.",
+      "onlyParameters": "This reception is not in the saved configuration: only the parameters of the running instance are shown.",
+      "unknownStage": "The parameters of stage {stage} are not known to this build; it keeps its defaults.",
+      "pluginFailed": "The plugin {name} could not be read: its pipelines and stage parameters are not shown.",
+      "pluginUnavailable": "The plugin {name} cannot be used.",
+      "problem": {
+        "recordIqNeedsReceiver": "The IQ of a pass can be recorded only from a receiver, not from a raw IQ file.",
+        "badParameter": "A stage parameter has a value that cannot be read."
+      }
+    }
   },
   "stage": {
     "goes-hrit": {
@@ -5041,13 +5104,13 @@
       "openPoint": "Full screen",
       "noSatellite": "No satellite",
       "noReceiver": "No receiver",
-    "options": "Options",
-    "signalView": {
-      "minute": "Quality over the last minute",
-      "minuteNone": "No readings in the last minute yet",
-      "receiverOptions": "Receiver controls"
-    },
-    "pointView": {
+      "options": "Options",
+      "signalView": {
+        "minute": "Quality over the last minute",
+        "minuteNone": "No readings in the last minute yet",
+        "receiverOptions": "Receiver controls"
+      },
+      "pointView": {
         "headingOn": "Heading on target",
         "tiltOn": "Tilt on target",
         "target": "Target {value}°",

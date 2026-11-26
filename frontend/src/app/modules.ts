@@ -181,6 +181,8 @@ export const MODULES: readonly ModuleEntry[] = [
   {
     ...entry('pipeline-manager', '/pipeline-manager', 'modules.pipelineManager', Workflow, 'processing', 3),
     state: 'available',
+    // A collection screen since task 330: `/pipeline-manager/<instance>/<section>`.
+    collection: true,
   },
   // Delivered (task 220): the newest image of every product of a satellite, before the gallery.
   { ...entry('latest-images', '/latest-images', 'modules.latestImages', LayoutGrid, 'images', 1), state: 'available' },

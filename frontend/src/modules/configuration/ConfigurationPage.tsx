@@ -97,7 +97,6 @@ export function ConfigurationPage({
     if (initialSection === undefined) return null;
     return newReception && initialSection === 'pipelines' && mode === 'simple' ? RECEPTION_SECTION : initialSection;
   });
-  const [openNew, setOpenNew] = useState(newReception && chosen === 'pipelines');
   const [saved, setSaved] = useState<{ readonly document: ConfigDocument; readonly of: ConfigDocument } | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
@@ -149,7 +148,6 @@ export function ConfigurationPage({
   const onSaved = (result: ConfigSaved, values: Record<string, unknown>, section: string) => {
     const base = config.data;
     if (base === null) return;
-    setOpenNew(false);
     setSaved((previous) => {
       const latest = previous !== null && previous.of === base ? previous.document : base;
       return {
@@ -229,7 +227,6 @@ export function ConfigurationPage({
           }))}
           current={current}
           onSelect={(section) => {
-            setOpenNew(false);
             setCurrent(section);
           }}
         />
@@ -253,7 +250,6 @@ export function ConfigurationPage({
                 <p>{t('interfaceMode.receptionGuideText')}</p>
                 <Button
                   onClick={() => {
-                    setOpenNew(false);
                     setCurrent(RECEPTION_SECTION);
                   }}
                 >
@@ -277,7 +273,6 @@ export function ConfigurationPage({
                 }}
                 onOpenAdvanced={(section) => {
                   setMode('advanced');
-                  setOpenNew(false);
                   setCurrent(section);
                 }}
               />
@@ -294,8 +289,6 @@ export function ConfigurationPage({
                 settings={document.settings}
                 revision={document.revision}
                 api={api}
-                socket={socket}
-                newReception={openNew && current === 'pipelines'}
                 shown={currentShown ? (key) => fieldShown(mode, key) : undefined}
                 onSaved={(result, values) => {
                   onSaved(result, values, current);

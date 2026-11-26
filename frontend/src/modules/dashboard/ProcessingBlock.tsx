@@ -11,12 +11,12 @@ import { StatGrid, StatTile } from '../../components/StatTile';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { PipelineStateBadge } from '../pipeline-manager/PipelineState';
-import { usePipelines, type PipelineServices } from '../pipeline-manager/usePipelines';
+import { usePipelines, type PipelineListServices } from '../pipeline-manager/usePipelines';
 import { useMonitor, type MonitorServices } from './useMonitor';
 
 /** What the block needs from the application. */
 export interface ProcessingServices {
-  readonly pipelines: PipelineServices;
+  readonly pipelines: PipelineListServices;
   readonly monitor: MonitorServices;
 }
 

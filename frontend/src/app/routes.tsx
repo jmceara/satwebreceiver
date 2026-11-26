@@ -30,7 +30,7 @@ import { SystemMonitorPage } from '../modules/system-monitor/SystemMonitorPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
 import { SdrManagerPage } from '../modules/sdr-manager/SdrManagerPage';
 import { SpectrumPage } from '../modules/spectrum/SpectrumPage';
-import { ModeGate } from '../shared/interfaceMode';
+import { ModeGate, useInterfaceMode } from '../shared/interfaceMode';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -57,16 +57,21 @@ export function moduleHandle(module: ModuleEntry): RouteHandle {
 }
 
 /**
- * The Configuration screen. `?section=pipelines&new=reception` opens the form of a new pipeline
- * instance (the "New reception" action of the Pipeline Manager); the address is read once, on arrival.
- * `?section=sdr&receiver=<id>`, the address of one receiver's configuration, opens its Settings in
- * Receivers (task 328, ADR-038 decision 8): the SDR section no longer edits receivers.
+ * The Configuration screen. `?section=sdr&receiver=<id>`, the address of one receiver's configuration,
+ * opens its Settings in Receivers (task 328, ADR-038 decision 8): the SDR section no longer edits
+ * receivers. The Pipelines section no longer edits receptions either (task 330):
+ * `?section=pipelines&new=reception` opens the *New reception* dialog of the Pipeline Manager in the
+ * Advanced mode, and the simple Reception setup in the Simple mode; the address is read once.
  */
 function ConfigurationRoute() {
   const [params] = useSearchParams();
+  const { mode } = useInterfaceMode();
   const receiver = params.get('receiver');
   if (params.get('section') === 'sdr' && receiver !== null && receiver !== '') {
     return <Navigate to={`/sdr-manager/${encodeURIComponent(receiver)}/settings`} replace />;
+  }
+  if (params.get('section') === 'pipelines' && params.get('new') === 'reception' && mode === 'advanced') {
+    return <Navigate to="/pipeline-manager?new=reception" replace />;
   }
   return (
     <ConfigurationPage

@@ -257,6 +257,35 @@ export const RECEIVER_SETTING_MODES = {
 
 export type ReceiverSettingId = keyof typeof RECEIVER_SETTING_MODES;
 
+/**
+ * The settings of one pipeline instance in the Pipeline Manager (task 330, ADR-038 decision 6): the
+ * fields of an entry of `pipelines.instances`, by setting id. The group *Reception* (plugin, pipeline,
+ * receiver, satellite, how it starts: `autostart` and `passGate` as one choice, and the margins of a
+ * reception started with the passes) is simple; recording the IQ of each pass is advanced. The stage parameters are advanced, except those
+ * listed in `PIPELINE_PRODUCT_PARAMETERS`.
+ */
+export const PIPELINE_SETTING_MODES = {
+  plugin: 'simple',
+  pipeline: 'simple',
+  source: 'simple',
+  satellite: 'simple',
+  start: 'simple',
+  passGateStart: 'simple',
+  passGateStop: 'simple',
+  recordIq: 'advanced',
+} as const satisfies Record<string, InterfaceMode>;
+
+export type PipelineSettingId = keyof typeof PIPELINE_SETTING_MODES;
+
+/**
+ * Stage parameters, by parameter key, that decide what a reception keeps as products: they are drawn
+ * in the group *Products* of an instance with this mode instead of in the group of their stage.
+ * *Fill missing lines* (`fill_missing`, the GOES HRIT file reconstruction) is simple.
+ */
+export const PIPELINE_PRODUCT_PARAMETERS: Readonly<Record<string, InterfaceMode>> = {
+  fill_missing: 'simple',
+};
+
 function isSection(id: string): id is ConfigSectionId {
   return Object.hasOwn(SECTION_MODES, id);
 }

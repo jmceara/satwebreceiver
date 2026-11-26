@@ -15,7 +15,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | *Levels* and the automatic phone layout | 326 | Implemented |
 | Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Receivers screen implemented (327); raw IQ files and the link from Configuration → SDR implemented (328) |
 | Satellite Manager | 329 | Implemented |
-| Pipeline Manager and Configuration → Pipelines | 330 | Pending |
+| Pipeline Manager and Configuration → Pipelines | 330 | Implemented |
 | *Table + side panel* | 331 | Pending |
 | *A page per item* | 332 | Pending |
 | Other list screens | 333 | Pending |
@@ -188,6 +188,42 @@ that match nothing, and the active satellite of each pipeline.
 - **Transmissions**: one block per transmission: frequency in effect (an operator override is marked, with the verified one and
   its source and date as the note), polarization, symbol rate reference, protocol plugin.
 - **Receptions**: the pipelines that use the satellite as their active one (the satellite API names no other reception).
+
+### Pipeline Manager (task 330)
+
+`PipelineManagerPage`, `instanceSections.tsx` and `instanceSettings.ts` (`frontend/src/modules/pipeline-manager/`). Items are the
+instances the station lists, followed by the receptions saved in `pipelines.instances` that it does not list yet (*Stopped*, reason
+*Not applied yet*) (`/pipeline-manager/<instance>/<section>`). State: the standard state with the reason in words. Tag: *Autostart*,
+*Manual start* or *With the passes*. Summary: receiver, satellite, start. Alert, in this order: a refused command or removal; the
+last error, with *Open the receiver* (`/sdr-manager/<source>`) when the source is not ready (the error `pipeline.source_not_ready`,
+the reason *noInput*, or a receiver not detected, failed or disconnected); *The receiver is not ready* with the same link; *Restart
+needed*. Actions: *Start* (disabled while it runs), *Stop*, *Restart* (for an instance the station lists), *Duplicate* and *Remove*
+(asks first; refused while it runs or starts), with `config.change`. *New reception* (the *add* action) keeps the dialog of task 297
+(`ReceptionDialog`); `/pipeline-manager?new=reception` opens it on arrival.
+
+- **Overview**: plugin, pipeline, receiver (a link to it, its state as the note), satellite, start, the pass margins, state with
+  *since*, *Restart needed*, the last error (code and server text, its translation and time as the note); the flow *Receiver
+  (state) → Demodulation → Decoding → Products*.
+- **Settings**: the entry of `pipelines.instances` in groups (`instanceSettingsGroups`): *Reception* (plugin, pipeline, receiver,
+  satellite, *Start*: by hand, with the station or with the passes, and the two margins while it starts with the passes);
+  *Products* (*Record the IQ of each pass* while it starts with the passes, and the stage parameters `PIPELINE_PRODUCT_PARAMETERS`
+  lists: *Fill missing lines*); then one group per stage with parameters. A parameter's label is its translated description, its
+  unit is drawn after the value, its help says the default and, when it is not live, that it applies when the reception restarts;
+  the key `<stage>.<parameter>` is under the label in the Advanced mode. Save: changes that are only live parameters of a running
+  instance, or only parameters of a stopped one, go to `PUT /api/v1/pipelines/{name}/parameters` (applied at once and stored by the
+  station); anything else (a reception field, a parameter that is not live while it runs) goes back into this entry
+  (`applyInstanceChanges`; a new plugin takes its first pipeline and drops the parameters and a satellite it does not support,
+  `withNewPlugin`) and through the per-item save of Configuration (`useItemSave`: validation, the reception confirmation); a running
+  instance then reports *Restart needed* and *Restart* is offered. The server's problems are put on their fields
+  (`placeInstanceProblems`). Read with `config.view`; without it, only the parameters of the running instance are shown, with the
+  values in effect. A choice with one value (a plugin with one pipeline) is drawn as a fact.
+- **Stages**: name and version (or *not built yet*), kind and state, from `GET /api/v1/pipelines/{name}`.
+- **History**: the state changes of the run, newest first, with their reason.
+
+**Configuration → Pipelines (task 330)** edits no reception: one sentence and a link to the Pipeline Manager stand where the editor
+was, and the section has no *Save* (`instances` is its only option). `/configuration?section=pipelines&new=reception` redirects to
+`/pipeline-manager?new=reception` in the Advanced mode and keeps opening the simple *Reception* setup in the Simple mode; *Open in
+advanced mode* of a reception in the simple setup links to `/pipeline-manager/<name>/settings`.
 
 **Raw IQ files (task 328).** Each file declared in `sdr.playbackFiles` is an item with the id `file:sn:<name>` (the
 receiver the file driver lists for it; a declared file the list does not have yet follows the other configured

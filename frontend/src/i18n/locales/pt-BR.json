@@ -1424,7 +1424,9 @@
       "testReceiver": "Receptor: {receiver} (série: {serial}).",
       "testFailed": "Não foi possível alcançar o servidor",
       "full": "No máximo {maximum} fontes."
-    }
+    },
+    "pipelinesMoved": "As recepções não são mais editadas aqui: cada uma tem suas configurações no Pipeline Manager, onde Nova recepção adiciona uma.",
+    "pipelinesMovedLink": "Abrir o Pipeline Manager"
   },
   "configLabel": {
     "general": {
@@ -1815,7 +1817,7 @@
     "listLabel": "Instâncias de pipeline",
     "open": "Mostrar detalhes da instância {name}",
     "emptyTitle": "Nenhuma instância de pipeline está configurada",
-    "emptyText": "Use Nova recepção para declarar uma: ela fica em pipelines.instances no satwebreceiver.json. Nada é listado como exemplo.",
+    "emptyText": "Use Nova recepção para declarar uma. Nada é listado como exemplo.",
     "chain": "{plugin} / {pipeline}",
     "source": "Fonte",
     "satellite": "Satélite",
@@ -1883,7 +1885,68 @@
     },
     "newReception": "Nova recepção",
     "resetToDefault": "Restaurar padrão",
-    "resetParameter": "Restaurar o padrão de {name}"
+    "resetParameter": "Restaurar o padrão de {name}",
+    "notApplied": "Ainda não aplicada",
+    "notAppliedText": "Esta recepção está salva, mas a estação ainda não a lista: seus estágios e histórico aparecem quando ela for aplicada.",
+    "loadingDetail": "Lendo a instância…",
+    "stageNotBuilt": "{stage} (ainda não construído)",
+    "stageBuilt": "{stage}: {name} {version}",
+    "transition": "{stage}: {previous} → {next}",
+    "noun": {
+      "one": "recepção",
+      "many": "recepções"
+    },
+    "section": {
+      "overview": "Visão geral",
+      "settings": "Configurações"
+    },
+    "flow": {
+      "receiver": "Receptor ({state})",
+      "demodulation": "Demodulação",
+      "decoding": "Decodificação",
+      "products": "Produtos"
+    },
+    "overview": {
+      "state": "Estado",
+      "margins": "Margens da passagem",
+      "marginsValue": "inicia {start} s antes, para {stop} s depois",
+      "receiverUnknown": "estado não lido",
+      "receiverAbsent": "não detectado"
+    },
+    "alert": {
+      "openReceiver": "Abrir o receptor",
+      "notReadyTitle": "O receptor não está pronto",
+      "notReadyText": "O receptor desta recepção está {state}."
+    },
+    "settings": {
+      "reception": "Recepção",
+      "products": "Produtos",
+      "receiver": "Receptor",
+      "start": "Início",
+      "startHelp": "À mão, com a estação ou com cada passagem prevista do satélite (as margens são mantidas em torno da passagem).",
+      "startStation": "Com a estação",
+      "startPasses": "Com as passagens",
+      "pluginHelp": "O plugin do protocolo. Outro plugin usa o seu primeiro pipeline e volta ao padrão os parâmetros dos estágios e um satélite que ele não suporta.",
+      "localReceiver": "{name} ({id})",
+      "remoteReceiver": "{name}, {protocol} em {address}",
+      "fileSource": "{name} (arquivo IQ bruto)",
+      "defaultValue": "Padrão: {value}.",
+      "notLive": "Com a recepção em andamento, a mudança vale quando ela reiniciar.",
+      "on": "ligado",
+      "off": "desligado",
+      "loading": "Lendo a configuração…",
+      "failed": "Não foi possível ler a configuração, então as configurações desta recepção não podem ser mostradas.",
+      "cannotView": "Sua conta não pode ver a configuração, então as configurações desta recepção não podem ser mostradas.",
+      "cannotChange": "Sua conta não pode alterar a configuração.",
+      "onlyParameters": "Esta recepção não está na configuração salva: apenas os parâmetros da instância em execução são mostrados.",
+      "unknownStage": "Os parâmetros do estágio {stage} não são conhecidos por esta versão; ele mantém os padrões.",
+      "pluginFailed": "Não foi possível ler o plugin {name}: seus pipelines e parâmetros de estágio não são mostrados.",
+      "pluginUnavailable": "O plugin {name} não pode ser usado.",
+      "problem": {
+        "recordIqNeedsReceiver": "O IQ de uma passagem só pode ser gravado de um receptor, não de um arquivo IQ bruto.",
+        "badParameter": "Um parâmetro de estágio tem um valor que não pode ser lido."
+      }
+    }
   },
   "stage": {
     "goes-hrit": {
@@ -5041,13 +5104,13 @@
       "openPoint": "Tela cheia",
       "noSatellite": "Nenhum satélite",
       "noReceiver": "Nenhum receptor",
-    "options": "Opções",
-    "signalView": {
-      "minute": "Qualidade no último minuto",
-      "minuteNone": "Ainda sem leituras no último minuto",
-      "receiverOptions": "Controles do receptor"
-    },
-    "pointView": {
+      "options": "Opções",
+      "signalView": {
+        "minute": "Qualidade no último minuto",
+        "minuteNone": "Ainda sem leituras no último minuto",
+        "receiverOptions": "Controles do receptor"
+      },
+      "pointView": {
         "headingOn": "Direção no alvo",
         "tiltOn": "Inclinação no alvo",
         "target": "Alvo {value}°",

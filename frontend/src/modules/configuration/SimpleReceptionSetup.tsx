@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useCallback, useState, type ReactNode } from 'react';
+import { Link, useInRouterContext } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
@@ -787,16 +788,12 @@ function Receptions({ api, pipelines, instances, onRemove, onOpenAdvanced }: Rec
                       {advancedOnly && (
                         <span className="simple-advanced">
                           <Badge dot={false}>{t('configuration.simple.advancedOnly')}</Badge>
-                          <Button
-                            variant="ghost"
-                            size="small"
-                            aria-label={t('configuration.simple.openAdvancedNamed', { name: row.name })}
-                            onClick={() => {
+                          <OpenInPipelineManager
+                            name={row.name}
+                            onOpen={() => {
                               onOpenAdvanced('pipelines');
                             }}
-                          >
-                            {t('configuration.simple.openAdvanced')}
-                          </Button>
+                          />
                         </span>
                       )}
                     </th>
@@ -870,5 +867,29 @@ function Receptions({ api, pipelines, instances, onRemove, onOpenAdvanced }: Rec
         }}
       />
     </section>
+  );
+}
+
+/**
+ * The link of a reception configured in the advanced mode: its Settings in the Pipeline Manager (task
+ * 330), with the Advanced mode switched on, as before. A plain address serves where the page is shown alone.
+ */
+function OpenInPipelineManager({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+  const { t } = useI18n();
+  const routed = useInRouterContext();
+  const to = `/pipeline-manager/${encodeURIComponent(name)}/settings`;
+  const props = {
+    className: 'button button-ghost button-small',
+    'aria-label': t('configuration.simple.openAdvancedNamed', { name }),
+    onClick: onOpen,
+  };
+  return routed ? (
+    <Link {...props} to={to}>
+      {t('configuration.simple.openAdvanced')}
+    </Link>
+  ) : (
+    <a {...props} href={to}>
+      {t('configuration.simple.openAdvanced')}
+    </a>
   );
 }

@@ -379,6 +379,11 @@ editors, the guard that no field is unavailable, the choice states, rows, server
 Network, Processing and Satellites sections in both themes) over the shared samples `config-schema.json`,
 `system-platform.json` and `satellites-list.json`.
 
+**Since task 330** the receptions are edited in the Pipeline Manager, a collection screen
+([layout styles](../frontend/layout-styles.md#pipeline-manager-task-330)): `PipelineInstancesEditor` was removed, its dialog is
+`ReceptionDialog` (*New reception* and *Duplicate*), and Configuration → Pipelines shows one sentence with a link. The paragraph
+below describes the form, which is unchanged.
+
 **Pipeline instance editor (task 207).** `PipelineInstancesEditor` and `PipelineInstanceForm` (`src/modules/configuration/`)
 edit `pipelines.instances` as a table and a guided form ([components](../frontend/components.md)); `pipelineInstances.ts`
 keeps the rows and their checks and `fieldModel.ts` the `pipelineInstances` editor kind. Plugin, pipeline, source,
@@ -636,7 +641,13 @@ translated from `reason.key` or its `code` when the key is unknown, and the last
 it is the empty state that names `pipelines.instances` in `satwebreceiver.json`; nothing is listed for
 demonstration.
 
-`PipelineDetailCard` reads `GET /api/v1/pipelines/{name}` and reads it again whenever the state of the
+Since task 330 the screen is a collection screen and `PipelineDetailCard` was replaced by its sections (`instanceSections.tsx`,
+`instanceSettings.ts`; [layout styles](../frontend/layout-styles.md#pipeline-manager-task-330)): the stage parameters are a group of
+the Settings section, and a parameter that is not live is saved in the configuration while the instance runs (instead of being
+locked) and applies at the next restart. `PipelineServices` adds the configuration, plugins, receivers and satellites endpoints;
+the dashboard takes `PipelineListServices`. Tests: `pipelineManager.test.tsx` and `receptions.test.tsx` over
+`src/test/pipelineFixtures.tsx` and `src/test/receptionFixtures.ts`. Before task 330, `PipelineDetailCard` read
+`GET /api/v1/pipelines/{name}` and reads it again whenever the state of the
 instance changes in the live list. It shows the state, the **Start**, **Stop** and **Restart** buttons
 (`POST .../{command}`; all are disabled while a request runs, Start also while the instance is
 `Initializing`, `Running` or `Warning`), the last error, the stage table (a stage that was never built
