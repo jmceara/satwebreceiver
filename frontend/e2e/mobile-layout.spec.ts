@@ -180,6 +180,36 @@ for (const theme of THEMES) {
       await expect(view).toBeHidden();
       await expect(page.getByRole('tab', { name: 'Phone', selected: true })).toBeVisible();
     });
+
+    test('the Signal view covers the screen, stays dark, and passes the audit with its options sheet open', async ({ page }) => {
+      // This station has no receiver: the view says so inside the same shell (the states with a receiver are in antenna-field.spec.ts).
+      await page.goto('/antenna-alignment');
+      await page.getByRole('tab', { name: 'Signal' }).click();
+      await page.getByRole('button', { name: 'Field mode' }).click();
+      const view = page.getByTestId('field-view');
+      await expect(view).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+
+      const box = await view.boundingBox();
+      expect(Math.round(box?.width ?? 0)).toBe(360);
+      expect(Math.round(box?.height ?? 0)).toBe(740);
+      expect(await view.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(11, 14, 20)');
+      await auditScreen(page, 'signal view');
+
+      // The options sheet, when the view offers it in this state.
+      const options = page.getByTestId('field-options');
+      if ((await options.count()) > 0) {
+        await options.click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+        await auditScreen(page, 'signal view with the options sheet');
+        await page.getByRole('dialog').getByRole('button', { name: 'Close' }).first().click();
+      }
+
+      // The X leaves the view and the Signal tab comes back.
+      await page.getByTestId('field-view-exit').click();
+      await expect(view).toBeHidden();
+      await expect(page.getByRole('tab', { name: 'Signal', selected: true })).toBeVisible();
+    });
   });
 }
 

@@ -77,6 +77,8 @@ replaces the stored one, the same one only refreshes when it was fetched, and an
 with the epoch, the offset from it and the age flag. It is an **approximation**: it is as good as the elements are recent. Dating it more than
 400 days from the epoch is refused.
 
+The full-screen views are not part of the layout choice of the list screens ([layout-styles.md](layout-styles.md)); they are opened by the buttons described below.
+
 ## Pointing page
 
 The **Pointing** tab shows the angles from your registered station to the satellite you selected on the *Satellite* tab (a menu lets you look at another one without

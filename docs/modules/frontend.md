@@ -742,6 +742,7 @@ Task 225; rules in [../frontend/design-system.md](../frontend/design-system.md#t
 - **Gallery filters** (`FilterBar`): below 880 px the criteria are in a panel opened by the **Filters**
   button; up to 560 px (`PHONE_QUERY` in `src/layout/useMediaQuery.ts`) the same button opens them in a
   `Modal`.
+- **Layout styles** `e2e/layout-styles.spec.ts` (task 336): the collection screens in the four styles, both themes, 1440 x 900 and 360 x 740, and one receiver's settings saved in each style ([layout-styles.md](../frontend/layout-styles.md#tests)).
 - **Audit** `e2e/mobile-layout.spec.ts`: every route of `MODULES`, both themes, 360 x 740 with touch;
   also the manifest, its icons and the page links, and the gallery and the viewer with synthetic products
   (two columns, filters dialog, swipe, double tap). Component tests of the gestures are in

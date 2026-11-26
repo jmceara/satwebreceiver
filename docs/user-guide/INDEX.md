@@ -37,6 +37,7 @@ Available:
 | [enhanced-products.md](enhanced-products.md) | Enhanced products: the colour images the station makes by itself like Goestools (the master switch, the rules, editing, back-fill, where they appear) |
 | [antenna-alignment.md](antenna-alignment.md) | Antenna Alignment: registering the station (latitude, longitude in decimal degrees or degrees, minutes and seconds, altitude, time zone), using the device's location on request, watching the signal while aiming (spectrum estimate, decoder values, trend, history, optional tone), the alignment log, and what the other pages will be |
 | [remote-sources.md](remote-sources.md) | Using a receiver connected to another computer (rtl_tcp or SpyServer): adding and testing the source, the estimated bandwidth, what *reconnecting* and *read only* mean, and the security advice. Setting up the server computer: [../operations/remote-receivers.md](../operations/remote-receivers.md) |
+| [layout-styles.md](layout-styles.md) | Choosing how the list screens (receivers, satellites, plugins, pipelines, users) are laid out: automatic, list + detail, table + side panel, a page per item or levels; the choice is kept by the browser; what stays the same in every layout |
 | [sdr-configuration.md](sdr-configuration.md) | Finding the receivers (Refresh), configuring each one from its capabilities without typing JSON, and the Bias-T safety rules (live control follows with task 160) |
 
 Planned:

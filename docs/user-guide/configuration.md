@@ -12,6 +12,8 @@ look at them: the menu has the Dashboard, Antenna Alignment (the station and the
 everyday options. **Advanced** shows every screen, section and option: the SDR and signal tools, the
 managers, the system screens, and the fine settings of storage and images.
 
+How the list screens (receivers, satellites, plugins, pipelines, users) are laid out is also chosen in **Configuration → General**, in both modes: see [layout-styles.md](layout-styles.md).
+
 To change it, open **Configuration → General** and turn **Advanced mode** on or off. This is the only
 switch. Changing the mode never changes or loses a setting: an option you do not see in the Simple mode
 keeps its value and is saved as it is. If the station finds a problem in such an option when you save, the

@@ -5,7 +5,7 @@ and *Signal* modes on the phone. Decision: [ADR-038](../architecture/decisions/A
 Work plan: tasks 323–336 (M3). The owner reviewed
 these designs on a private design canvas on 2026-11-26; this document is the reference, not the canvas.
 
-**Status:** in progress. Each task updates the row it delivers.
+**Status:** done (tasks 323–338); the screens left to tasks 339–341 are listed in the audit below. Each task updated the row it delivered.
 
 | Part | Task | State |
 |---|---|---|
@@ -21,7 +21,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Other list screens | 333 | Audit done ([below](#audit-of-the-other-screens-task-333)); Administration users implemented; retention policies, enhanced product rules and the Antenna Alignment satellites left to tasks 339–341 |
 | Full-screen *Point* | 334 | Implemented |
 | Full-screen *Signal* | 335 | Implemented |
-| Cross-style audit and user guide | 336 | Pending |
+| Cross-style audit and user guide | 336 | Implemented: `e2e/layout-styles.spec.ts`, the Signal view in the phone audit, `docs/user-guide/layout-styles.md` |
 
 ## Preference
 
@@ -435,6 +435,15 @@ mode stays: no reading, waiting for the first reading, receiver closed, gain ref
   states, the alert and its link, the actions, every section, the Simple and Advanced settings with the
   hidden count, the save and discard of one item, the unsaved-changes prompt, and the route.
 - Component tests of the preference resolver at 880 and 881 px and of the stored values.
-- The phone audit at 360 × 740 px on every route keeps passing; the two field views are added to it.
+- The phone audit at 360 × 740 px on every route keeps passing; the two field views are added to it (task 336: the *Point* and the
+  *Signal* view, in both themes, in `e2e/mobile-layout.spec.ts`).
+- The cross-style end-to-end spec (task 336, `e2e/layout-styles.spec.ts`, the real binary, Edge): the four collection screens the
+  test station serves (Plugin Manager, Receivers with the simulated receiver, Satellite Manager, Pipeline Manager with one
+  declared reception) in the four styles, in both themes, at 1440 × 900 and 360 × 740 (64 cases). Each case opens the list, opens
+  the first item from it with the style's own control, opens a section from its address, and checks the address (the style never
+  changes it), no horizontal scroll and no `axe-core` violation at each step, in the Advanced mode. A second group saves one
+  receiver's setting (*Wait before the first attempt*) in each style at both widths, confirms the reception question, and finds the
+  value again after a reload (8 cases). Administration is not in it: the test station has no administrator, so its address shows
+  the first-access form; its four styles are covered by `administration.test.tsx`.
 - Real phone checks of the field views (Android Chrome with the Fullscreen API, iPhone Safari with the
   fixed view) are recorded by tasks 334 and 335.
