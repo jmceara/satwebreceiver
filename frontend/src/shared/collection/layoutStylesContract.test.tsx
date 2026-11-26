@@ -4,10 +4,11 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SAVED } from '../../modules/configuration/itemSave';
-import { renderDescriptionInStyle } from '../../test/collection';
+import { renderCollectionScreen, renderDescriptionInStyle } from '../../test/collection';
 import { collectionFixture } from '../../test/collectionFixtures';
 import { installMatchMedia } from '../../test/matchMedia';
 import type { LayoutStyle } from '../layoutStyle';
+import { CollectionScreen } from './CollectionScreen';
 
 /**
  * What every style must do the same (docs/frontend/layout-styles.md#tests): the items and their states, the header,
@@ -105,5 +106,35 @@ describe.each(STYLES)('the %s style', (style) => {
   it('shows the not found state for an unknown item', () => {
     render('/fixture-manager/gamma');
     expect(screen.getByText('Nothing named “gamma” is listed here.')).toBeInTheDocument();
+  });
+});
+
+describe.each(STYLES)('a collection inside a tab of a module, in the %s style (ADR-038 Amendment 2, task 341)', (style) => {
+  const BASE = 'fixture-module/list';
+  const render = (path: string) =>
+    renderCollectionScreen(<CollectionScreen description={{ ...collectionFixture(vi.fn(() => Promise.resolve(SAVED))), module: BASE }} embedded />, BASE, {
+      style,
+      path,
+      mode: 'advanced',
+    });
+
+  it('draws no page header of its own, only the purpose, and keeps its addresses under the tab', async () => {
+    const { router } = render(`/${BASE}`);
+    expect(document.querySelector(`[data-style="${style}"]`)).not.toBeNull();
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(document.querySelector('.collection-purpose')).not.toBeNull();
+    // Element ids made from the base have no slash.
+    for (const element of document.querySelectorAll('[id]')) expect(element.id).not.toContain('/');
+    const opener = screen.getAllByRole('button', { name: /Beta receiver/u })[0] as HTMLElement;
+    fireEvent.click(opener);
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(`/${BASE}/beta`);
+    });
+  });
+
+  it('opens an item and a section from an address under the tab', () => {
+    const { router } = render(`/${BASE}/alpha/stages`);
+    expect(screen.getByText('Demodulator')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/${BASE}/alpha/stages`);
   });
 });

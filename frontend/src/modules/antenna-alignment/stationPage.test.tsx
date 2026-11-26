@@ -9,7 +9,7 @@ import { CATALOGS } from '../../i18n/catalog';
 import { PermissionsProvider } from '../../app/permissions';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
-import { AntennaAlignmentPage } from './AntennaAlignmentPage';
+import { AlignmentInRoute } from '../../test/alignmentRoute';
 import type { LocationService, StationApi } from './StationPage';
 import { EMPTY_STATION, formFromStation, isRegistered, stationFromForm } from './stationModel';
 
@@ -41,7 +41,7 @@ const settle = () =>
 async function open(h: ReturnType<typeof harness>, location?: LocationService | null, language?: 'pt-BR') {
   render(
     <TestProviders language={language}>
-      {location === undefined ? <AntennaAlignmentPage services={h.api} /> : <AntennaAlignmentPage services={h.api} location={location} />}
+      {location === undefined ? <AlignmentInRoute services={h.api} /> : <AlignmentInRoute services={h.api} location={location} />}
     </TestProviders>,
   );
   await settle();
@@ -177,7 +177,7 @@ describe('the Station page', () => {
     const h = harness(stored({ latitude: -23.5, longitude: -46.6 }));
     await expectAccessibleInBothThemes(
       <TestProviders>
-        <AntennaAlignmentPage services={h.api} location={null} />
+        <AlignmentInRoute services={h.api} location={null} />
       </TestProviders>,
     );
   });
@@ -189,7 +189,7 @@ describe('the station screen permissions', () => {
     render(
       <TestProviders>
         <PermissionsProvider granted={new Set(['antenna.view'])}>
-          <AntennaAlignmentPage services={h.api} />
+          <AlignmentInRoute services={h.api} />
         </PermissionsProvider>
       </TestProviders>,
     );

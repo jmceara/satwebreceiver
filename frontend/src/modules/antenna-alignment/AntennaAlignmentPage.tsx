@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CalendarClock, Compass, Crosshair, MapPin, Orbit, Radio, Satellite, Smartphone, Wand } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
 
 import { api } from '../../api';
 import { TabPanel } from '../../components/TabPanel';
@@ -35,6 +36,20 @@ const TAB_ICONS = {
 
 /** The tabs after the Station, in menu order; the Orbit page is delivered (task 110), the Pointing page (task 113), the Passes page (task 208), the Phone page (task 259), the Signal page (task 114) and the Assistant (task 115). */
 const ORDER = ['antenna', 'satellite', 'orbit', 'pointing', 'passes', 'phone', 'signal', 'assistant'] as const;
+
+/** The base address of the module; the Station tab is at it, each other tab at `/antenna-alignment/<tab>` (task 341). */
+const BASE = '/antenna-alignment';
+
+/** The tab an address names: the Station for none, `null` for a name that is not a tab. */
+function tabOf(name: string | undefined): string | null {
+  if (name === undefined || name === 'station') return 'station';
+  return (ORDER as readonly string[]).includes(name) ? name : null;
+}
+
+/** The address of a tab. */
+export function tabPath(tab: string): string {
+  return tab === 'station' ? BASE : `${BASE}/${tab}`;
+}
 
 /** The Antenna Alignment module: the Station page (task 107) and the pages that follow. */
 export function AntennaAlignmentPage({
@@ -73,15 +88,32 @@ export function AntennaAlignmentPage({
   readonly tone?: TonePlayerFactory;
 }) {
   const { t } = useI18n();
-  const [selected, setSelected] = useState('station');
+  const navigate = useNavigate();
+  // The tab is in the address (ADR-038 Amendment 2): `/antenna-alignment/<tab>`, the Station at the base; the
+  // Satellite tab is a collection and takes its item and section after it.
+  const named = useParams<{ tab?: string }>().tab;
+  const selected = tabOf(named) ?? 'station';
   /** Whether the Signal tab opens in the field mode (asked by the assistant on a phone). */
   const [signalField, setSignalField] = useState(false);
   /** Whether the full-screen Point view covers the module (task 334); the tab selected below returns when it is left. */
   const [pointField, setPointField] = useState(false);
+  const setSelected = (id: string) => {
+    if (id !== selected) void navigate(tabPath(id));
+  };
   const select = (id: string) => {
     setSignalField(false);
     setSelected(id);
   };
+  // An address that names no tab opens the Station at its own address.
+  useEffect(() => {
+    if (tabOf(named) === null) void navigate(BASE, { replace: true });
+  }, [named, navigate]);
+  // The field mode of the Signal tab is asked for one visit: leaving the tab (also with the back button) drops it.
+  const [shownTab, setShownTab] = useState(selected);
+  if (shownTab !== selected) {
+    setShownTab(selected);
+    if (shownTab === 'signal') setSignalField(false);
+  }
   const items: TabItem[] = [
     { id: 'station', label: t('antennaAlignment.tabs.station'), icon: MapPin },
     ...ORDER.map((id) => ({

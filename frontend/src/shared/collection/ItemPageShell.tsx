@@ -12,7 +12,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { DetailBody } from './DetailBody';
 import { focusHeading } from './LevelsShell';
 import { ItemHeader, type ShellProps } from './ListDetailShell';
-import { collectionPath } from './route';
+import { collectionIdPrefix, collectionPath } from './route';
 import { StateMark } from './StateMark';
 import type { CollectionItem, ScreenDescription } from './types';
 
@@ -100,7 +100,7 @@ export function ItemPageShell({ description, item, section, itemNamed, notFound,
   const settled = useRef(false);
   const lastOpened = useRef<string | null>(null);
   const page = useRef<HTMLDivElement>(null);
-  const prefix = `collection-${description.module}`;
+  const prefix = collectionIdPrefix(description.module);
   const itemId = item?.id ?? null;
 
   // Opening an item moves the focus to its name, as a screen reader needs; the first draw is left alone

@@ -25,7 +25,7 @@ import { accessibilityViolations } from '../../test/axe';
 import { POINTING, POINTING_ELEMENTS, pointingWith } from '../../test/pointingFixtures';
 import { TestProviders } from '../../test/providers';
 import { AlignmentAssistant, type AssistantApi, type AssistantTab } from './AlignmentAssistant';
-import { AntennaAlignmentPage } from './AntennaAlignmentPage';
+import { AlignmentInRoute } from '../../test/alignmentRoute';
 import { SUMMARY_PREFIX } from './assistantModel';
 
 const LIST = listSample as SatelliteList;
@@ -239,7 +239,7 @@ describe('starting and resuming', () => {
     const h = harness();
     render(
       <TestProviders>
-        <AntennaAlignmentPage assistantServices={h.api} assistantCompact location={null} />
+        <AlignmentInRoute assistantServices={h.api} assistantCompact location={null} />
       </TestProviders>,
     );
     fireEvent.click(screen.getByRole('tab', { name: en('antennaAlignment.tabs.assistant') }));

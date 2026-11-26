@@ -228,8 +228,10 @@ describe('routes', () => {
     const children = routes[0]?.children ?? [];
     const paths = children.map((c) => (c.index === true ? '/' : `/${c.path ?? ''}`));
     // The old address of the waterfall redirects to the analyzer (task 271). A collection screen takes an
-    // optional item and section (task 325).
-    const expected = MODULES.map((m) => (m.collection ? `${m.path}/:item?/:section?` : m.path));
+    // optional item and section (task 325); a module with routed tabs takes the tab first (task 341).
+    const expected = MODULES.map((m) =>
+      m.tabbed ? `${m.path}/:tab?/:item?/:section?` : m.collection ? `${m.path}/:item?/:section?` : m.path,
+    );
     expect(paths.sort()).toEqual([...expected, '/account', '/*', '/waterfall'].sort());
   });
 
@@ -237,6 +239,12 @@ describe('routes', () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/plugin-manager/goes-hrit/capabilities'] });
     expect(router.state.matches.at(-1)?.params).toEqual({ item: 'goes-hrit', section: 'capabilities' });
     expect(router.state.matches.at(-1)?.route.path).toBe('plugin-manager/:item?/:section?');
+  });
+
+  it('opens a satellite and a section of the Satellite tab of Antenna Alignment from its address (task 341)', () => {
+    const router = createMemoryRouter(routes, { initialEntries: ['/antenna-alignment/satellite/goes-19/elements'] });
+    expect(router.state.matches.at(-1)?.params).toEqual({ tab: 'satellite', item: 'goes-19', section: 'elements' });
+    expect(router.state.matches.at(-1)?.route.path).toBe('antenna-alignment/:tab?/:item?/:section?');
   });
 
   it('keeps the old addresses working: the waterfall opens the spectrum analyzer, an enhancement of no image opens the gallery (task 271)', () => {

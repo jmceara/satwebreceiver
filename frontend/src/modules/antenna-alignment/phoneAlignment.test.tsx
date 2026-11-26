@@ -12,7 +12,7 @@ import indicatorsCss from '../../styles/components/indicators.css?raw';
 import { accessibilityViolations } from '../../test/axe';
 import { POINTING, POINTING_ELEMENTS, pointingWith } from '../../test/pointingFixtures';
 import { TestProviders } from '../../test/providers';
-import { AntennaAlignmentPage } from './AntennaAlignmentPage';
+import { AlignmentInRoute } from '../../test/alignmentRoute';
 import type { PhoneApi, PhoneDevice } from './PhoneAlignment';
 import { CALIBRATION_KEY, type CalibrationStore, type OrientationSample } from './phoneSensors';
 import { PositionError, type DetectedPosition, type OrientationSource, type PositionService } from './phoneSources';
@@ -163,9 +163,9 @@ async function open(h: ReturnType<typeof harness>) {
   const t = h.language === 'pt-BR' ? pt : en;
   const view = render(
     <TestProviders language={h.language}>
-      <AntennaAlignmentPage
+      <AlignmentInRoute
         services={h.api}
-        satelliteServices={{ ...h.api }}
+        satelliteServices={{ ...h.api, deleteOrbital: vi.fn(), getOrbitalPosition: vi.fn() }}
         orbitServices={{ ...h.api, uploadOrbital: vi.fn(), deleteOrbital: vi.fn(), getOrbitalPosition: vi.fn() }}
         pointingServices={h.api}
         phoneServices={h.api}

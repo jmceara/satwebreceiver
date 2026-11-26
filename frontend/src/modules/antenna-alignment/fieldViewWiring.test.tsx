@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TestProviders } from '../../test/providers';
-import { AntennaAlignmentPage } from './AntennaAlignmentPage';
+import { AlignmentInRoute } from '../../test/alignmentRoute';
 import type { PhoneApi } from './PhoneAlignment';
 
 // The full-screen views of the phone (tasks 334 and 335) swap each other inside the module: this checks the wiring of the
@@ -29,7 +29,7 @@ const api = {
 function renderModule() {
   return render(
     <TestProviders>
-      <AntennaAlignmentPage phoneServices={api} pointingServices={api} location={null} phoneDevice={{ orientation: null, position: null, wake: null, store: null }} />
+      <AlignmentInRoute phoneServices={api} pointingServices={api} location={null} phoneDevice={{ orientation: null, position: null, wake: null, store: null }} />
     </TestProviders>,
   );
 }

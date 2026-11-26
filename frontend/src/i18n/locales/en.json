@@ -4577,11 +4577,9 @@
       "beamwidthFormula": "Estimate only: 70 × wavelength ÷ diameter, in degrees. The factor {factor} is typical; the real beamwidth depends on the feed, the blockage and the surface of the dish, so measure it on the Signal page."
     },
     "satellite": {
-      "title": "Satellite to point at",
       "intro": "Choose the satellite the antenna will be pointed at. Built-in satellites carry verified data with its source and date; satellites you define here are for pointing only (they have no reception plugin) and are marked as yours.",
       "stationHint": "Register the station to see whether each geostationary satellite is above the horizon.",
-      "listLabel": "Satellites",
-      "empty": "No satellite is listed. Define one below.",
+      "empty": "Define a satellite for pointing with the button below.",
       "builtin": "Built-in, verified",
       "operator": "Defined by you, pointing only",
       "orbit": "Orbit",
@@ -4606,10 +4604,9 @@
       "visible": "Above the horizon, elevation about {value}° (approximate)",
       "belowHorizon": "Below the horizon from the station (elevation about {value}°): it cannot be received here",
       "unknownNoStation": "Unknown: the station is not registered",
-      "unknownOrbit": "Not calculated: this orbit needs orbital elements (not delivered yet)",
+      "unknownOrbit": "Not calculated here: this satellite moves across the sky; its passes are in the Passes tab",
       "visibilityNote": "Approximate: spherical Earth, station altitude ignored. Pointing angles come with the pointing calculations.",
       "select": "Point at this satellite",
-      "selectLabel": "Point at {name}",
       "selected": "Selected",
       "selectedStatus": "Pointing at {name}",
       "noTarget": "No satellite is selected.",
@@ -4620,7 +4617,6 @@
       "notTransmittingTitle": "The selected satellite is not transmitting",
       "notTransmittingText": "Its verified status is \"{status}\".",
       "formTitleNew": "Define a satellite for pointing",
-      "formTitleEdit": "Edit {name}",
       "formHelp": "Only for pointing. It cannot be received: there is no reception plugin for it.",
       "id": "Identifier",
       "idHelp": "Lowercase letters, digits and hyphens.",
@@ -4629,12 +4625,9 @@
       "formNorad": "NORAD catalog number",
       "formNotes": "Notes",
       "add": "Add satellite",
-      "update": "Save changes",
       "cancelEdit": "Cancel",
       "edit": "Edit",
-      "editLabel": "Edit {name}",
       "remove": "Remove",
-      "removeLabel": "Remove {name}",
       "saving": "Saving…",
       "saved": "Saved.",
       "saveFailed": "The change was not saved. Check the fields.",
@@ -4649,7 +4642,33 @@
         "invalidNorad": "Enter a whole number from 1 to 999999999.",
         "tooLong": "This text is too long.",
         "tooMany": "At most 16 satellites can be defined."
-      }
+      },
+      "screenTitle": "Satellites",
+      "noun": {
+        "one": "satellite",
+        "many": "satellites"
+      },
+      "emptyTitle": "No satellite is listed",
+      "section": {
+        "overview": "Overview",
+        "elements": "Orbital elements",
+        "settings": "Settings"
+      },
+      "source": "Source",
+      "elementsState": "State",
+      "elementsInvalid": "The stored orbital elements cannot be used.",
+      "elementsReading": "Reading the orbital elements",
+      "elementsNoNorad": "This satellite has no NORAD catalog number, so no orbital elements can be stored for it.",
+      "elementsIntro": "The elements stored for catalog number {norad}. They are fetched and uploaded in the Orbit tab.",
+      "positionHeading": "Position from the elements",
+      "deleteElements": "Delete the elements",
+      "settingsGroup": "Satellite",
+      "targetTag": "{source} · Target",
+      "descriptionNorad": "NORAD {id}",
+      "removeTitle": "Remove {name}?",
+      "removeText": "The satellite is removed from the ones you defined for pointing. Its stored orbital elements are kept.",
+      "removeTarget": "It is the selected satellite, so no satellite will be selected.",
+      "orbitLink": "Fetch or upload orbital elements in the Orbit tab."
     },
     "orbit": {
       "title": "Orbital data",
@@ -4744,9 +4763,7 @@
         "storedTitle": "Stored"
       },
       "satellites": {
-        "title": "Satellites and their orbital elements",
-        "intro": "The satellites the station tracks and the elements stored for each one.",
-        "listLabel": "Satellites",
+        "title": "Orbital elements of the satellites",
         "empty": "The station tracks no satellite. Register one in the Satellite tab.",
         "timeLabel": "Time for the position (UTC, optional)",
         "timeHelp": "Empty means now. Format 2026-11-19T12:00:00Z, at most 400 days from the epoch of the elements.",
@@ -4761,12 +4778,14 @@
           "other": "Other (orbital elements)"
         },
         "noradId": "NORAD catalog number",
-        "noradNone": "No NORAD number — add one in the Satellite tab",
         "noElements": "No orbital elements stored",
         "noElementsHelp": "Fetch or upload elements to calculate its position. Nothing is assumed in their place.",
         "otherTitle": "Stored for satellites that are not registered",
         "otherText": "These elements belong to catalog numbers that no registered satellite uses. They are kept until you delete them.",
-        "otherName": "Catalog number {norad}"
+        "otherName": "Catalog number {norad}",
+        "moved_one": "The elements of the satellite the station tracks are in the Satellite tab, in its Orbital elements section.",
+        "moved_other": "The elements of each of the {count} satellites the station tracks are in the Satellite tab, in its Orbital elements section.",
+        "movedLink": "Open the satellites"
       },
       "elements": {
         "epoch": "Epoch (UTC)",
@@ -4792,7 +4811,8 @@
         "ageHours_one": "{count} hour",
         "ageHours_other": "{count} hours",
         "ageDays_one": "{count} day",
-        "ageDays_other": "{count} days"
+        "ageDays_other": "{count} days",
+        "showRaw": "Show the text as stored"
       },
       "position": {
         "button": "Position now",

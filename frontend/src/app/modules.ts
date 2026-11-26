@@ -95,6 +95,11 @@ export interface ModuleEntry {
    * `/<module>/<item>/<section>`.
    */
   readonly collection: boolean;
+  /**
+   * A module whose tabs have addresses (ADR-038 Amendment 2): `/<module>/<tab>`, the first tab at
+   * `/<module>`, and a collection tab takes its item and section after the tab.
+   */
+  readonly tabbed: boolean;
 }
 
 function entry(
@@ -118,6 +123,7 @@ function entry(
     inMenu: true,
     mode: MODULE_MODES[id],
     collection: false,
+    tabbed: false,
   };
 }
 
@@ -166,7 +172,8 @@ export const MODULES: readonly ModuleEntry[] = [
     state: 'available',
   },
   // Delivered (task 107): the Station page; the other pages of the module say they are not delivered.
-  { ...entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 3), state: 'available' },
+  // Tabs with addresses since task 341; the Satellite tab is a collection: `/antenna-alignment/satellite/<satellite>/<section>`.
+  { ...entry('antenna-alignment', '/antenna-alignment', 'modules.antennaAlignment', Compass, 'reception', 3), state: 'available', tabbed: true },
   // Delivered (task 170): the receptions the station recorded, with their statistics and products.
   { ...entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 4), state: 'available' },
   // Delivered (task 227): charts of the reception quality from the history and the live monitor.

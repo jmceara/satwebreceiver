@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
 import { presentApiError } from '../../api/present';
@@ -18,6 +19,7 @@ import { Input } from '../../components/Input';
 import { StateBadge } from '../../components/StateBadge';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
+import type { FactRow } from '../../shared/collection';
 import { useCommand } from '../spectrum/useCommand';
 import { useOrbitText } from './OrbitReports';
 import { humanAge, utcTimeOf } from './orbitModel';
@@ -31,7 +33,11 @@ interface Props {
   readonly onChanged: () => void;
 }
 
-/** The tracked satellites with the elements stored for each, and the stored sets nobody tracks any more. */
+/**
+ * The stored sets that no satellite tracks (task 110). Since task 341 the elements of a tracked satellite are
+ * in the *Orbital elements* section of that satellite, on the Satellite tab (ADR-038 Amendment 2); this card
+ * says so and links there.
+ */
 export function OrbitSatellites({ api, overview, onChanged }: Props) {
   const { t } = useI18n();
   const [timeText, setTimeText] = useState('');
@@ -42,73 +48,21 @@ export function OrbitSatellites({ api, overview, onChanged }: Props) {
     <Card>
       <CardHeader title={t('antennaAlignment.orbit.satellites.title')} />
       <CardBody>
-        <p>{t('antennaAlignment.orbit.satellites.intro')}</p>
-        <div className="orbit-time">
-          <Field
-            label={t('antennaAlignment.orbit.satellites.timeLabel')}
-            help={t('antennaAlignment.orbit.satellites.timeHelp')}
-            error={timeProblem}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                type="text"
-                inputMode="text"
-                autoComplete="off"
-                spellCheck={false}
-                value={timeText}
-                onChange={(event) => {
-                  setTimeText(event.target.value);
-                }}
-              />
-            )}
-          </Field>
-        </div>
-        {overview.satellites.length === 0 ? (
-          <p className="field-note">{t('antennaAlignment.orbit.satellites.empty')}</p>
-        ) : (
-          <ul aria-label={t('antennaAlignment.orbit.satellites.listLabel')} className="satellite-list">
-            {overview.satellites.map((satellite) => (
-              <li key={satellite.id} data-testid={`orbit-satellite-${satellite.id}`}>
-                <h3>
-                  {satellite.name}{' '}
-                  <Badge tone={satellite.kind === 'builtin' ? 'info' : 'attention'}>
-                    {t(`antennaAlignment.orbit.satellites.kinds.${satellite.kind}` as TranslationKey)}
-                  </Badge>
-                </h3>
-                <dl>
-                  <dt>{t('antennaAlignment.orbit.satellites.orbit')}</dt>
-                  <dd>{t(`antennaAlignment.orbit.satellites.orbits.${satellite.orbit}` as TranslationKey)}</dd>
-                  <dt>{t('antennaAlignment.orbit.satellites.noradId')}</dt>
-                  <dd>{satellite.noradId === null ? t('antennaAlignment.orbit.satellites.noradNone') : String(satellite.noradId)}</dd>
-                </dl>
-                {satellite.elements === null ? (
-                  <>
-                    <p>
-                      <strong>{t('antennaAlignment.orbit.satellites.noElements')}</strong>
-                    </p>
-                    <p className="field-note">{t('antennaAlignment.orbit.satellites.noElementsHelp')}</p>
-                  </>
-                ) : (
-                  <ElementsView
-                    api={api}
-                    elements={satellite.elements}
-                    name={satellite.name}
-                    at={at}
-                    timeValid={time !== null}
-                    onChanged={onChanged}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        <p data-testid="orbit-moved">
+          {overview.satellites.length === 0
+            ? t('antennaAlignment.orbit.satellites.empty')
+            : t('antennaAlignment.orbit.satellites.moved', { count: overview.satellites.length })}{' '}
+          <Link to={SATELLITES_PATH}>{t('antennaAlignment.orbit.satellites.movedLink')}</Link>
+        </p>
         {overview.other.length > 0 && (
           <section aria-labelledby="orbit-other-title" className="orbit-block">
             <h3 id="orbit-other-title" className="orbit-subheading">
               {t('antennaAlignment.orbit.satellites.otherTitle')}
             </h3>
             <p className="field-note">{t('antennaAlignment.orbit.satellites.otherText')}</p>
+            <div className="orbit-time">
+              <PositionTimeField text={timeText} problem={timeProblem} onChange={setTimeText} />
+            </div>
             <ul aria-labelledby="orbit-other-title" className="satellite-list">
               {overview.other.map((elements) => {
                 const name =
@@ -133,6 +87,133 @@ export function OrbitSatellites({ api, overview, onChanged }: Props) {
       </CardBody>
     </Card>
   );
+}
+
+/** The address of the satellites of the Satellite tab, where each one's elements are. */
+const SATELLITES_PATH = '/antenna-alignment/satellite';
+
+/** The optional UTC time a position is calculated for (empty means now). */
+export function PositionTimeField({
+  text,
+  problem,
+  onChange,
+}: {
+  readonly text: string;
+  readonly problem: string | undefined;
+  readonly onChange: (text: string) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <Field label={t('antennaAlignment.orbit.satellites.timeLabel')} help={t('antennaAlignment.orbit.satellites.timeHelp')} error={problem}>
+      {(control) => (
+        <Input
+          {...control}
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          spellCheck={false}
+          value={text}
+          onChange={(event) => {
+            onChange(event.target.value);
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
+/** The facts of a stored set as rows of the detail body (task 341): the values `ElementsView` shows. */
+export function useElementsRows(): (elements: OrbitalElements) => FactRow[] {
+  const { t, formatNumber } = useI18n();
+  const text = useOrbitText();
+  return (elements) => {
+    const number = (value: number | null, digits: number) =>
+      value === null ? null : formatNumber(value, { maximumFractionDigits: digits });
+    const inclination = number(elements.inclinationDeg, 4);
+    const eccentricity = number(elements.eccentricity, 7);
+    const meanMotion = number(elements.meanMotionRevPerDay, 8);
+    const rows: FactRow[] = [];
+    if (!elements.valid) {
+      rows.push({
+        id: 'invalid',
+        label: t('antennaAlignment.satellite.elementsState'),
+        value: (
+          <StateBadge
+            state="Error"
+            reason={t('antennaAlignment.orbit.elements.invalidReason', {
+              reason: text.message(elements.problem ?? '', elements.problem ?? ''),
+            })}
+          />
+        ),
+      });
+    }
+    if (elements.valid && elements.epoch !== null) {
+      rows.push({ id: 'epoch', label: t('antennaAlignment.orbit.elements.epoch'), value: text.time(elements.epoch), mono: true });
+    }
+    if (elements.valid && elements.ageSeconds !== null) {
+      rows.push({
+        id: 'age',
+        label: t('antennaAlignment.orbit.elements.age'),
+        value: (
+          <span data-testid={`orbit-age-${String(elements.noradId)}`}>
+            <span>{text.age(elements.ageSeconds)}</span> <AgeFlag state={elements.ageState} days={elements.warnAfterDays} />
+          </span>
+        ),
+      });
+    }
+    rows.push(
+      { id: 'source', label: t('antennaAlignment.orbit.elements.source'), value: text.source(elements.source) },
+      {
+        id: 'fetched',
+        label: t('antennaAlignment.orbit.elements.fetched'),
+        value: `${text.time(elements.fetchedAt)} (${text.age(elements.fetchedAgeSeconds)})`,
+      },
+      {
+        id: 'format',
+        label: t('antennaAlignment.orbit.elements.format'),
+        value: t(`antennaAlignment.orbit.source.formats.${elements.format}` as TranslationKey),
+      },
+    );
+    if (elements.geosynchronous !== null) {
+      rows.push({
+        id: 'geosynchronous',
+        label: t('antennaAlignment.orbit.elements.geosynchronous'),
+        value: t(elements.geosynchronous ? 'antennaAlignment.orbit.elements.yes' : 'antennaAlignment.orbit.elements.no'),
+      });
+    }
+    if (inclination !== null) {
+      rows.push({
+        id: 'inclination',
+        label: t('antennaAlignment.orbit.elements.inclination'),
+        value: t('antennaAlignment.orbit.elements.degrees', { value: inclination }),
+        mono: true,
+      });
+    }
+    if (eccentricity !== null) {
+      rows.push({ id: 'eccentricity', label: t('antennaAlignment.orbit.elements.eccentricity'), value: eccentricity, mono: true });
+    }
+    if (meanMotion !== null) {
+      rows.push({
+        id: 'meanMotion',
+        label: t('antennaAlignment.orbit.elements.meanMotion'),
+        value: t('antennaAlignment.orbit.elements.revPerDay', { value: meanMotion }),
+        mono: true,
+      });
+    }
+    rows.push({
+      id: 'raw',
+      label: t('antennaAlignment.orbit.elements.raw'),
+      value: (
+        <details className="orbit-raw">
+          <summary>{t('antennaAlignment.orbit.elements.showRaw')}</summary>
+          <pre tabIndex={0} role="region" aria-label={t('antennaAlignment.orbit.elements.raw')}>
+            {elements.raw}
+          </pre>
+        </details>
+      ),
+    });
+    return rows;
+  };
 }
 
 interface ElementsViewProps {
@@ -290,7 +371,7 @@ function ElementsView({ api, elements, name, at, timeValid, onChanged }: Element
 }
 
 /** The age flag of a set: fresh, or the standard Warning state with its reason. */
-function AgeFlag({ state, days }: { readonly state: 'fresh' | 'warning' | null; readonly days: number }) {
+export function AgeFlag({ state, days }: { readonly state: 'fresh' | 'warning' | null; readonly days: number }) {
   const { t } = useI18n();
   if (state === 'warning') {
     return <StateBadge state="Warning" reason={t('antennaAlignment.orbit.elements.oldReason', { days })} />;
@@ -300,7 +381,7 @@ function AgeFlag({ state, days }: { readonly state: 'fresh' | 'warning' | null; 
 }
 
 /** A position calculated from the elements: always with the epoch, the offset from it and the age flag. */
-function PositionView({ position }: { readonly position: OrbitalPosition }) {
+export function PositionView({ position }: { readonly position: OrbitalPosition }) {
   const { t, formatNumber } = useI18n();
   const text = useOrbitText();
   const km = (value: number) => formatNumber(value, { maximumFractionDigits: 1 });

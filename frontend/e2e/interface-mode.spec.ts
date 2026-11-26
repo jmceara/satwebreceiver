@@ -83,12 +83,13 @@ test('Antenna Alignment opens in the Simple mode without the banner, on every pa
   await page.goto('/antenna-alignment');
   await expect(page.getByRole('heading', { level: 1, name: 'Antenna Alignment' })).toBeVisible();
   await expect(menu(page).getByRole('link', { name: 'Antenna Alignment' })).toHaveAttribute('aria-current', 'page');
-  const tabs = page.getByRole('tablist', { name: 'Antenna alignment pages' }).getByRole('tab');
-  const names = await tabs.allTextContents();
+  const pages = page.getByRole('tablist', { name: 'Antenna alignment pages' });
+  const names = await pages.getByRole('tab').allTextContents();
   expect(names.length).toBeGreaterThan(1);
+  // The tabs of the module only: a page may have tabs of its own (the sections of a satellite, task 341).
   for (const name of names) {
-    await page.getByRole('tab', { name }).click();
-    await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+    await pages.getByRole('tab', { name, exact: true }).click();
+    await expect(pages.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByText('Advanced screen'), name).toHaveCount(0);
   }
   expect(await page.evaluate(() => window.localStorage.getItem('swr.interfaceMode'))).not.toBe('advanced');

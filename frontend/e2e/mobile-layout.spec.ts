@@ -213,6 +213,33 @@ for (const theme of THEMES) {
   });
 }
 
+test.describe('the satellites of Antenna Alignment on a 360 px touch screen (task 341)', () => {
+  test('the Satellite tab, a satellite, its orbital elements and the Orbit tab pass the audit at their addresses', async ({ page }) => {
+    await page.goto('/antenna-alignment/satellite');
+    const surface = page.locator('[data-style="levels"]');
+    await expect(surface).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Satellite', selected: true })).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+    await auditScreen(page, 'satellite list');
+
+    // A satellite opened from the list has its own address under the tab.
+    await surface.locator('.levels-row').first().click();
+    await expect(surface.locator('[data-level="1"]')).toBeVisible();
+    await expect(page).toHaveURL(/\/antenna-alignment\/satellite\/[^/]+$/u);
+    await auditScreen(page, 'satellite');
+
+    await page.goto(`${new URL(page.url()).pathname}/elements`);
+    await expect(surface.locator('[data-level="2"]')).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+    await auditScreen(page, 'orbital elements');
+
+    await page.goto('/antenna-alignment/orbit');
+    await expect(page.getByTestId('orbit-moved')).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+    await auditScreen(page, 'orbit tab');
+  });
+});
+
 test.describe('the table and page styles on a 360 px touch screen (tasks 331 and 332)', () => {
   const choose = async (page: Page, style: string) => {
     await page.addInitScript((value) => {

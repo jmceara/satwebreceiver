@@ -7,7 +7,7 @@ import { renderDescriptionInStyle } from '../../test/collection';
 import { collectionFixture } from '../../test/collectionFixtures';
 import { installMatchMedia } from '../../test/matchMedia';
 import { accessibilityViolations } from '../../test/axe';
-import { collectionPath, resolveRoute } from './CollectionScreen';
+import { collectionIdPrefix, collectionPath, resolveRoute } from './CollectionScreen';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -26,6 +26,13 @@ describe('item routes', () => {
     expect(resolveRoute(description, 'beta', undefined).section?.id).toBe('overview');
     expect(resolveRoute(description, 'gamma', undefined).item).toBeNull();
     expect(resolveRoute(description, 'alpha', 'nothing').section).toBeNull();
+  });
+
+  it('keeps the parts of a base that is a tab of a module, and plain element ids (task 341)', () => {
+    expect(collectionPath('antenna-alignment/satellite')).toBe('/antenna-alignment/satellite');
+    expect(collectionPath('antenna-alignment/satellite', 'my sat', 'elements')).toBe('/antenna-alignment/satellite/my%20sat/elements');
+    expect(collectionIdPrefix('antenna-alignment/satellite')).toBe('collection-antenna-alignment-satellite');
+    expect(collectionIdPrefix('fixture-manager')).toBe('collection-fixture-manager');
   });
 
   it('shows the first item when the route names none', () => {

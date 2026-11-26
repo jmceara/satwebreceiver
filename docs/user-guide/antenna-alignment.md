@@ -1,9 +1,9 @@
 # Antenna Alignment
 
 **Antenna Alignment** (menu *Reception*) collects the tools that help point a dish. It is in the menu in
-both the Simple and the Advanced mode, with every page. Today the **Station**,
-**Antenna**, **Satellite**, **Orbit**, **Pointing** and **Signal** pages exist. The tab *Assistant* says **Not Implemented**: they are shown so
-you can see what is coming, and nothing on them is simulated.
+both the Simple and the Advanced mode, with every page: **Station**, **Antenna**, **Satellite**, **Orbit**, **Pointing**, **Passes**,
+**Phone**, **Signal** and the **Alignment assistant**. Each tab has its own web address (`/antenna-alignment/orbit`, the Station at
+`/antenna-alignment`), so a bookmark opens it and the browser's *back* button returns to the tab you were on.
 
 ## Registering the station
 
@@ -53,9 +53,11 @@ and a finer alignment.
 
 ## Orbit page
 
-The **Orbit** tab keeps the **orbital elements** (TLE or OMM) of the satellites the station knows: the built-in ones and the ones you
-defined with a NORAD number in the *Satellite* tab. Elements describe where a satellite is; a geostationary satellite drifts a little from its
-nominal longitude, and any other satellite can only be located from them. The later pointing pages read what this page keeps.
+The **Orbit** tab fetches and uploads the **orbital elements** (TLE or OMM) of the satellites the station knows: the built-in ones and the
+ones you defined with a NORAD number in the *Satellite* tab. Elements describe where a satellite is; a geostationary satellite drifts a little
+from its nominal longitude, and any other satellite can only be located from them. The pointing pages read what is stored. The elements of
+each satellite are shown in its **Orbital elements** section on the *Satellite* tab ([below](#choosing-the-satellite)); the Orbit tab keeps
+the elements stored for catalog numbers that no satellite of the station uses, until you delete them.
 
 **Fetching from the network is off.** The station makes no outbound request until you turn on *Allow fetching orbital data from the network*.
 The default source is CelesTrak (one request per satellite, `https://celestrak.org/NORAD/elements/gp.php?CATNR=<number>&FORMAT=json`); other
@@ -69,7 +71,7 @@ its location, is sent. If this build has no HTTP client the page says *Unsupport
 (up to 60 KiB). Every entry is checked (line checksums, ranges, a date that makes sense); one bad entry does not hide the good ones, which
 are stored, and the bad ones are listed with the reason. Elements of satellites the station does not track are read and ignored.
 
-**Age.** Each satellite shows the **epoch** of its elements and their **age** counted from that epoch (not from the download), a *Fresh*
+**Age.** Each set shows the **epoch** of its elements and their **age** counted from that epoch (not from the download), a *Fresh*
 badge or a *Warning* when the age passes the threshold, where they came from (a source or *upload*) and the original text. A newer set
 replaces the stored one, the same one only refreshes when it was fetched, and an older one never replaces a newer one.
 
@@ -118,14 +120,23 @@ buildings around you, joined by straight lines: a pass must clear them. The same
 ## Choosing the satellite
 
 Open the **Satellite** tab. It lists the built-in satellites with the data that was checked against a technical source (longitude,
-NORAD catalog number, status), each with the source and the date of the check, and the satellites you define yourself.
+NORAD catalog number, status), each with the source and the date of the check, and the satellites you define yourself. The list is drawn in
+the [layout of list screens](layout-styles.md) you chose, like the receivers or the plugins: each satellite has its own address,
+`/antenna-alignment/satellite/<satellite>`, and the sections **Overview**, **Orbital elements** and, for one you defined, **Settings**. Its
+state is *Stopped* when its verified status is not *transmitting*, *Warning* when its orbital elements are older than the warning age, and
+*Error* when the stored elements cannot be used. The line above the list says which satellite is selected.
 
-- Press **Point at this satellite** to choose it; the choice is kept. A satellite that is not transmitting is chosen only with a warning that says so.
+- Press **Point at this satellite** to choose it; the choice is kept and the satellite is tagged *Target*. A satellite that is not transmitting is chosen only with a warning that says so.
 - With the station registered, each geostationary satellite shows whether it is **above the horizon** and its approximate elevation. A satellite **below the horizon** is flagged and cannot be received
   from your station. The value is approximate (spherical Earth, station altitude ignored); the pointing angles come with the pointing calculations. Without a station, or for an orbit that needs orbital
   elements, the page says it cannot tell and shows nothing instead.
-- **Define a satellite for pointing** adds your own (identifier, name, and either a longitude for a geostationary satellite or a NORAD number for another orbit, plus notes). These are marked
-  *Defined by you, pointing only*: there is no reception plugin for them, so they can be pointed at but not received. You can edit or remove them; a built-in identifier cannot be reused.
+- **Define a satellite for pointing** adds your own in a dialog (identifier, name, and either a longitude for a geostationary satellite or a NORAD number for another orbit, plus notes). These are marked
+  *Defined by you, pointing only*: there is no reception plugin for them, so they can be pointed at but not received. A built-in identifier cannot be reused, and at most 16 can be defined.
+- **Edit** opens the satellite's **Settings** section: change the name, the orbit, the longitude or the NORAD number and the notes, then *Save* (the identifier stays). **Remove** asks first; removing the
+  selected satellite leaves none selected, and its stored orbital elements are kept on the *Orbit* tab.
+- **Orbital elements** shows the elements stored for the satellite's NORAD number: epoch, age with its *Fresh* badge or *Warning*, source, format, the values and the original text. **Position now**
+  calculates its approximate position (now, or at a UTC time you type), as on the Orbit tab. **Delete the elements** asks first. A satellite with no NORAD number has no elements; fetch or upload them on the
+  *Orbit* tab.
 
 ## Watching the signal while you aim
 

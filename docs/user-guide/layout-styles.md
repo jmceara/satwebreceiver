@@ -1,7 +1,8 @@
 # Layout of list screens
 
 Some screens are lists of things: the **receivers**, the **satellites**, the **plugins**, the **pipeline
-instances** (the receptions) and, in Administration, the **users**. They all work the same way: you choose
+instances** (the receptions), in Administration the **users**, and the satellites to point at on the *Satellite*
+tab of **Antenna Alignment**, where the list is drawn under the tabs of that page. They all work the same way: you choose
 an item, you see its state, its actions and its information, and you change its settings in the same
 place. What changes between the layouts is only *where* things are placed on the screen. You can pick the
 one you like best.

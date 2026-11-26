@@ -12,7 +12,7 @@ import { POINTING, POINTING_ELEMENTS, pointingWith } from '../../test/pointingFi
 import { TestProviders } from '../../test/providers';
 import indicatorsCss from '../../styles/components/indicators.css?raw';
 import alignmentCss from '../../styles/components/alignment.css?raw';
-import { AntennaAlignmentPage } from './AntennaAlignmentPage';
+import { AlignmentInRoute } from '../../test/alignmentRoute';
 import type { PointingApi } from './PointingPage';
 import { dishDiameterM, firstFrequencyHz, pointingQuery, tabForError, toleranceOf } from './pointingModel';
 
@@ -79,7 +79,7 @@ const settle = () =>
 async function open(h: ReturnType<typeof harness>, language?: 'pt-BR') {
   const view = render(
     <TestProviders language={language}>
-      <AntennaAlignmentPage services={h.api} satelliteServices={{ ...h.api }} orbitServices={{ ...h.api, refreshOrbital: vi.fn(), uploadOrbital: vi.fn(), deleteOrbital: vi.fn(), getOrbitalPosition: vi.fn() }} pointingServices={h.api} location={null} />
+      <AlignmentInRoute services={h.api} satelliteServices={{ ...h.api, deleteOrbital: vi.fn(), getOrbitalPosition: vi.fn() }} orbitServices={{ ...h.api, refreshOrbital: vi.fn(), uploadOrbital: vi.fn(), deleteOrbital: vi.fn(), getOrbitalPosition: vi.fn() }} pointingServices={h.api} location={null} />
     </TestProviders>,
   );
   fireEvent.click(screen.getByRole('tab', { name: (language === 'pt-BR' ? pt : en)('antennaAlignment.tabs.pointing') }));

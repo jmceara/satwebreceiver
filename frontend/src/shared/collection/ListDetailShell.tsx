@@ -12,6 +12,7 @@ import { DetailBody } from './DetailBody';
 import { ItemAlert } from './ItemAlert';
 import { StateMark } from './StateMark';
 import type { CollectionItem, ItemSection, ScreenDescription } from './types';
+import { collectionIdPrefix } from './route';
 
 export interface ShellProps {
   readonly description: ScreenDescription;
@@ -76,7 +77,7 @@ export function ListDetailShell({ description, item, section, notFound, onOpenIt
   const { t } = useI18n();
   const [filter, setFilter] = useState('');
   const shown = description.items.filter((candidate) => matches(candidate, filter));
-  const prefix = `collection-${description.module}`;
+  const prefix = collectionIdPrefix(description.module);
   const count = description.items.length;
 
   return (

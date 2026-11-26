@@ -7,7 +7,7 @@
 - **Related:** [ADR-005](ADR-005-frontend-visual-identity.md) (identity), [ADR-026](ADR-026-global-interface-mode.md)
   (Simple / Advanced mode), [layout-styles.md](../../frontend/layout-styles.md) (the specification),
   tasks 323–336, and 339–341 (from the audit of task 333). Amendment 1 (task 339, accepted 2026-11-26): collections that are not
-  modules.
+  modules. Amendment 2 (task 341, accepted 2026-11-26): a collection inside a tab of a module.
 
 ## Context
 
@@ -94,6 +94,27 @@ described here and is reversible (the alternative below needs a change of `app/r
 - **Alternative not taken.** An item route under Configuration (`/configuration/storage/<policy>/<section>`): it keeps
   the policies inside the section they are stored in, but needs a second address scheme in `app/routes.tsx`, a
   Configuration page that is a collection screen only for some sections, and its own phone audit route.
+
+## Amendment 2 — a collection inside a tab of a module (task 341)
+
+**Status: accepted (2026-11-26).** Recorded and built by task 341 under the autonomy the owner gave for that session; it is
+reversible (the tabs of Antenna Alignment keep their content and the configuration and API do not change).
+
+- **Decision.** A collection that is one tab of a module that is not a collection screen is drawn in that tab by the same
+  host, *embedded*: no second page header (the module's header and tabs stay above it), the purpose and the toolbar under
+  the tabs. The tabs of such a module get addresses, `/<module>/<tab>`, with the first tab at `/<module>`; the collection
+  tab takes the item and section of decision 4 after the tab, `/<module>/<tab>/<item>/<section>`. A module whose tabs are
+  routed so is marked `tabbed` in the registry (route `/<module>/:tab?/:item?/:section?`). A tab change pushes a history
+  entry, so the back button returns to the former tab.
+- **Antenna Alignment (task 341).** Shape (a) of the task: the *Satellite* tab draws one collection of the satellites that
+  can be pointed at (built-in and the operator's), route `/antenna-alignment/satellite/<satellite>/<section>`, with the
+  sections *Overview*, *Orbital elements* (the elements stored for that satellite, the position from them and their
+  delete) and, for a satellite of the operator, *Settings* (decision 5: the former edit dialog; *Add a satellite* keeps its
+  dialog). The *Orbit* tab keeps the section-wide subjects: the network policy, the refresh, the upload and the stored sets
+  that no satellite tracks, and says where the elements of a tracked satellite are now (decision 8). The other tabs are
+  not lists and do not change.
+- **Alternative not taken.** Shape (b), one collection per tab: the same satellites would be listed twice, side by side,
+  once for pointing and once for their elements.
 
 ## Consequences
 

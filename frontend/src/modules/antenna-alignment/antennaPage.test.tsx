@@ -8,7 +8,7 @@ import type { ConfigDocument, ConfigSaved } from '../../api/types';
 import { CATALOGS } from '../../i18n/catalog';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
-import { AntennaAlignmentPage } from './AntennaAlignmentPage';
+import { AlignmentInRoute } from '../../test/alignmentRoute';
 import type { AntennaApi } from './AntennaPage';
 import {
   EMPTY_ANTENNA,
@@ -47,7 +47,7 @@ const settle = () =>
 async function open(h: ReturnType<typeof harness>, language?: 'pt-BR') {
   render(
     <TestProviders language={language}>
-      <AntennaAlignmentPage services={h.api} location={null} />
+      <AlignmentInRoute services={h.api} location={null} />
     </TestProviders>,
   );
   fireEvent.click(screen.getByRole('tab', { name: (language === 'pt-BR' ? pt : en)('antennaAlignment.tabs.antenna') }));
@@ -218,7 +218,7 @@ describe('the Antenna page', () => {
     const h = harness(stored({ type: 'dish', diameterM: 1.2, frontEnd: [{ kind: 'lna' }] }));
     await expectAccessibleInBothThemes(
       <TestProviders>
-        <AntennaAlignmentPage services={h.api} location={null} />
+        <AlignmentInRoute services={h.api} location={null} />
       </TestProviders>,
     );
   });

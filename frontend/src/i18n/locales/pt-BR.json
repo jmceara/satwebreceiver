@@ -4577,11 +4577,9 @@
       "beamwidthFormula": "Apenas uma estimativa: 70 × comprimento de onda ÷ diâmetro, em graus. O fator {factor} é típico; a abertura real depende do alimentador, do bloqueio e da superfície da parabólica, por isso meça-a na página Sinal."
     },
     "satellite": {
-      "title": "Satélite para apontar",
       "intro": "Escolha o satélite para o qual a antena será apontada. Os satélites internos trazem dados verificados com fonte e data; os que você define aqui servem só para apontamento (não têm plugin de recepção) e aparecem marcados como seus.",
       "stationHint": "Cadastre a estação para ver se cada satélite geoestacionário está acima do horizonte.",
-      "listLabel": "Satélites",
-      "empty": "Nenhum satélite listado. Defina um abaixo.",
+      "empty": "Defina um satélite para apontamento com o botão abaixo.",
       "builtin": "Interno, verificado",
       "operator": "Definido por você, só apontamento",
       "orbit": "Órbita",
@@ -4606,10 +4604,9 @@
       "visible": "Acima do horizonte, elevação de cerca de {value}° (aproximada)",
       "belowHorizon": "Abaixo do horizonte a partir da estação (elevação de cerca de {value}°): não pode ser recebido aqui",
       "unknownNoStation": "Desconhecida: a estação não está cadastrada",
-      "unknownOrbit": "Não calculada: esta órbita precisa de elementos orbitais (ainda não entregues)",
+      "unknownOrbit": "Não calculada aqui: este satélite se move pelo céu; as passagens dele estão na aba Passagens",
       "visibilityNote": "Aproximada: Terra esférica, altitude da estação ignorada. Os ângulos de apontamento vêm com os cálculos de apontamento.",
       "select": "Apontar para este satélite",
-      "selectLabel": "Apontar para {name}",
       "selected": "Selecionado",
       "selectedStatus": "Apontando para {name}",
       "noTarget": "Nenhum satélite selecionado.",
@@ -4620,7 +4617,6 @@
       "notTransmittingTitle": "O satélite selecionado não está transmitindo",
       "notTransmittingText": "Sua situação verificada é \"{status}\".",
       "formTitleNew": "Definir um satélite para apontamento",
-      "formTitleEdit": "Editar {name}",
       "formHelp": "Só para apontamento. Não pode ser recebido: não há plugin de recepção para ele.",
       "id": "Identificador",
       "idHelp": "Letras minúsculas, dígitos e hifens.",
@@ -4629,12 +4625,9 @@
       "formNorad": "Número de catálogo NORAD",
       "formNotes": "Observações",
       "add": "Adicionar satélite",
-      "update": "Salvar alterações",
       "cancelEdit": "Cancelar",
       "edit": "Editar",
-      "editLabel": "Editar {name}",
       "remove": "Remover",
-      "removeLabel": "Remover {name}",
       "saving": "Salvando…",
       "saved": "Salvo.",
       "saveFailed": "A alteração não foi salva. Verifique os campos.",
@@ -4649,7 +4642,33 @@
         "invalidNorad": "Informe um número inteiro de 1 a 999999999.",
         "tooLong": "Este texto é longo demais.",
         "tooMany": "No máximo 16 satélites podem ser definidos."
-      }
+      },
+      "screenTitle": "Satélites",
+      "noun": {
+        "one": "satélite",
+        "many": "satélites"
+      },
+      "emptyTitle": "Nenhum satélite listado",
+      "section": {
+        "overview": "Visão geral",
+        "elements": "Elementos orbitais",
+        "settings": "Configurações"
+      },
+      "source": "Origem",
+      "elementsState": "Estado",
+      "elementsInvalid": "Os elementos orbitais armazenados não podem ser usados.",
+      "elementsReading": "Lendo os elementos orbitais",
+      "elementsNoNorad": "Este satélite não tem número de catálogo NORAD, então nenhum elemento orbital pode ser armazenado para ele.",
+      "elementsIntro": "Os elementos armazenados para o número de catálogo {norad}. Eles são buscados e enviados na aba Órbita.",
+      "positionHeading": "Posição a partir dos elementos",
+      "deleteElements": "Excluir os elementos",
+      "settingsGroup": "Satélite",
+      "targetTag": "{source} · Alvo",
+      "descriptionNorad": "NORAD {id}",
+      "removeTitle": "Remover {name}?",
+      "removeText": "O satélite é removido dos que você definiu para apontamento. Os elementos orbitais armazenados são mantidos.",
+      "removeTarget": "É o satélite selecionado, então nenhum satélite ficará selecionado.",
+      "orbitLink": "Busque ou envie elementos orbitais na aba Órbita."
     },
     "orbit": {
       "title": "Dados orbitais",
@@ -4744,9 +4763,7 @@
         "storedTitle": "Guardados"
       },
       "satellites": {
-        "title": "Satélites e seus elementos orbitais",
-        "intro": "Os satélites que a estação acompanha e os elementos guardados para cada um.",
-        "listLabel": "Satélites",
+        "title": "Elementos orbitais dos satélites",
         "empty": "A estação não acompanha nenhum satélite. Cadastre um na aba Satélite.",
         "timeLabel": "Hora da posição (UTC, opcional)",
         "timeHelp": "Vazio significa agora. Formato 2026-11-19T12:00:00Z, no máximo 400 dias da época dos elementos.",
@@ -4761,12 +4778,14 @@
           "other": "Outra (elementos orbitais)"
         },
         "noradId": "Número de catálogo NORAD",
-        "noradNone": "Sem número NORAD — informe um na aba Satélite",
         "noElements": "Nenhum elemento orbital guardado",
         "noElementsHelp": "Busque ou envie elementos para calcular a posição. Nada é suposto no lugar deles.",
         "otherTitle": "Guardados para satélites que não estão cadastrados",
         "otherText": "Estes elementos pertencem a números de catálogo que nenhum satélite cadastrado usa. Ficam guardados até você apagá-los.",
-        "otherName": "Número de catálogo {norad}"
+        "otherName": "Número de catálogo {norad}",
+        "moved_one": "Os elementos do satélite que a estação acompanha estão na aba Satélite, na seção Elementos orbitais dele.",
+        "moved_other": "Os elementos de cada um dos {count} satélites que a estação acompanha estão na aba Satélite, na seção Elementos orbitais de cada um.",
+        "movedLink": "Abrir os satélites"
       },
       "elements": {
         "epoch": "Época (UTC)",
@@ -4792,7 +4811,8 @@
         "ageHours_one": "{count} hora",
         "ageHours_other": "{count} horas",
         "ageDays_one": "{count} dia",
-        "ageDays_other": "{count} dias"
+        "ageDays_other": "{count} dias",
+        "showRaw": "Mostrar o texto armazenado"
       },
       "position": {
         "button": "Posição agora",

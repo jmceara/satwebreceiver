@@ -15,6 +15,7 @@ import { ItemHeader, matches, type ShellProps } from './ListDetailShell';
 import { SidePanel } from './SidePanel';
 import { StateMark } from './StateMark';
 import type { CollectionItem, ItemAction } from './types';
+import { collectionIdPrefix } from './route';
 
 /** An item that asks for a look: a warning or an error, or an alert that is not just information. */
 export function needsAttention(item: CollectionItem): boolean {
@@ -53,7 +54,7 @@ export function TablePanelShell({ description, item, section, itemNamed, notFoun
   const hasQuick = description.items.some((candidate) => quickAction(candidate) !== undefined);
   const open = itemNamed && item !== null;
   const openId = open ? item.id : null;
-  const prefix = `collection-${description.module}`;
+  const prefix = collectionIdPrefix(description.module);
   const count = description.items.length;
 
   useEffect(() => {

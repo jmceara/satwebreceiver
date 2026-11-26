@@ -112,6 +112,9 @@
 /* Multi-line fact values. */
 .detail-lines { display: flex; flex-direction: column; gap: 2px; }
 
+/* The purpose of a collection drawn inside a tab of a module (ADR-038 Amendment 2), where the module's header is the title. */
+.collection-purpose { margin-bottom: var(--space-3); color: var(--text-muted); font-size: 14.5px; }
+
 /* Screen-wide controls under the title (the Refresh search of Receivers and its outcome). */
 .collection-toolbar {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); min-width: 0;

@@ -132,9 +132,11 @@ function moduleRoute(module: ModuleEntry): RouteObject {
   );
   const handle = moduleHandle(module);
   // The dashboard is the index route of the layout; every other module has its own path. A collection
-  // screen takes an optional item and section (ADR-038): `/<module>/<item>/<section>`.
+  // screen takes an optional item and section (ADR-038): `/<module>/<item>/<section>`; a module with
+  // routed tabs takes the tab first (Amendment 2): `/<module>/<tab>/<item>/<section>`.
   if (module.path === '/') return { index: true, element, handle };
-  const path = module.collection ? `${module.path.slice(1)}/:item?/:section?` : module.path.slice(1);
+  const base = module.path.slice(1);
+  const path = module.tabbed ? `${base}/:tab?/:item?/:section?` : module.collection ? `${base}/:item?/:section?` : base;
   return { path, element, handle };
 }
 

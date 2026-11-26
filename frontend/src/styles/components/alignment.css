@@ -254,3 +254,7 @@
 .pass-sky-rise { fill: var(--surface); stroke: var(--acc-success-fg); stroke-width: 2.5; }
 .pass-sky-set { fill: var(--surface); stroke: var(--acc-error-fg); stroke-width: 2.5; }
 .pass-sky-top { fill: var(--acc-attention-fg); stroke: var(--surface); stroke-width: 1; }
+
+/* The screen-wide notices of the satellites (task 341): one column above the collection. */
+.satellite-toolbar { display: flex; flex-direction: column; gap: var(--space-2); flex: 1 1 100%; min-width: 0; }
+.satellite-toolbar > p { margin: 0; }

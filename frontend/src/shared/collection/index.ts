@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export { CollectionScreen, collectionPath, resolveRoute } from './CollectionScreen';
+export { CollectionScreen, collectionIdPrefix, collectionPath, resolveRoute } from './CollectionScreen';
 export { DetailBody } from './DetailBody';
 export { ItemAlert } from './ItemAlert';
 export { ItemPageShell } from './ItemPageShell';

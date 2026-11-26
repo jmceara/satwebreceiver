@@ -156,7 +156,8 @@ the list. The style never changes the address.
 Implementation (task 325): `CollectionScreen` (`frontend/src/shared/collection/`) reads the route
 (`useParams`), resolves the item and section (`resolveRoute`: the first ones when the route names
 none) and draws the shell of the resolved style; a style without a shell yet is drawn as *list-detail*.
-Opening an item or a section pushes a history entry (`collectionPath`), so the back button returns.
+Opening an item or a section pushes a history entry (`collectionPath`), so the back button returns. A collection in a tab of a
+module (ADR-038 *Amendment 2*) has the tab as its base: `/<module>/<tab>/<item>/<section>` (task 341).
 While a Settings section has unsaved edits, any change of path (a row, a tab, a link, the back button)
 is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay* / *Leave*).
 
@@ -171,6 +172,7 @@ is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay
 | Administration (users) | users of the station | Overview, Role, Sessions | the *Users* and *Sessions* tabs of Administration (task 333) |
 | Retention Policies | retention policies | Overview, Settings, Runs | the policy editor of Configuration → Storage, which keeps a link (task 339) |
 | Enhanced Product Rules | rules of the automatic enhanced products | Overview, Settings, Preview (Advanced) | the rules of the *Enhanced products* panel of Configuration → Images, which keeps a link (task 340) |
+| Antenna Alignment → Satellite (a tab) | satellites to point at, built-in and the operator's | Overview, Orbital elements, Settings (operator) | the edit dialog of a satellite, and the tracked satellites of the Orbit tab, which keeps a sentence and a link (task 341) |
 | Others | see the audit below | | |
 
 ### Receivers (task 327)
@@ -297,7 +299,7 @@ Every module of the registry (`frontend/src/app/modules.ts`) and every section o
 | Receivers (SDR Manager) | Collection | Tasks 327, 328 |
 | Spectrum Analyzer | Not a collection | A live view of one receiver |
 | Antenna Alignment: Station, Antenna, Pointing, Phone, Signal, Assistant | Not a collection | Alignment pages (forms, gauges, a guided flow), out of scope of ADR-038 |
-| Antenna Alignment: Satellite (built-in and defined for pointing) and Orbit (tracked satellites and their elements) | Collection, not migrated | Records of one kind with facts, a state (the age flag of the elements, the target), actions (select, edit, remove, position now) and an add dialog. Task 341 |
+| Antenna Alignment: Satellite (built-in and defined for pointing) and Orbit (tracked satellites and their elements) | Collection, migrated (task 341) | Records of one kind with facts, a state (the age flag of the elements, the target), actions (select, edit, remove, position now) and an add dialog. One collection in the Satellite tab with the elements as a section ([below](#antenna-alignment-satellites-task-341)); the Orbit tab keeps its section-wide subjects |
 | Antenna Alignment: alignment log (Signal page and assistant step 6) | Not a collection | A log of readings the operator records, newest first, with a comparison of two entries; an entry has no state, settings or sections (adding keeps its dialog, ADR-035) |
 | Reception History | Not a collection | A history of thousands of runs, paged, filtered and sorted on the server with the view in the address; the shells hold every item in memory and filter by name. Its detail (`?id=`) stays a page |
 | Reception Quality | Not a collection | Charts over a time range |
@@ -321,7 +323,8 @@ Every module of the registry (`frontend/src/app/modules.ts`) and every section o
 
 A collection that is not a module becomes a module of the registry with `collection: true` (ADR-038 *Amendment 1*, task 339,
 accepted by the owner on 2026-11-26): the retention policies are the module *Retention Policies*; the rules of the enhanced
-products the module *Enhanced Product Rules* (task 340).
+products the module *Enhanced Product Rules* (task 340). A collection that is one tab of a module is drawn in that tab, with routed
+tabs (ADR-038 *Amendment 2*, task 341): the satellites of Antenna Alignment.
 
 ### Administration: users (task 333)
 
@@ -427,6 +430,50 @@ Advanced mode), and the public gallery; where the rules were, one sentence and a
 Extensions of the shared parts made for it: the `text` control takes `lines` (a box of that many lines in the mono font) and a field
 drawn as a fact (one choice) shows the problem the server found in it.
 
+### Antenna Alignment: satellites (task 341)
+
+`SatellitePage.tsx` (`frontend/src/modules/antenna-alignment/`), drawn by the *Satellite* tab of `AntennaAlignmentPage` through
+`CollectionScreen` with `embedded` (ADR-038 *Amendment 2*, shape (a) of the task). **Host.** `embedded` draws no page header (the
+module's header and tabs are above it), only the purpose (`.collection-purpose`) and the toolbar; the base of the addresses is the tab,
+`antenna-alignment/satellite` (`collectionPath` keeps each part of a base, `collectionIdPrefix` turns its `/` into `-` for the element
+ids). **Tabs with addresses.** The module is `tabbed` in the registry: route `/antenna-alignment/:tab?/:item?/:section?`; the Station is
+at `/antenna-alignment` (`/antenna-alignment/station` too), every other tab at `/antenna-alignment/<tab>`; a tab change pushes an entry, an
+address naming no tab is replaced by the base. The field mode asked for the Signal tab lasts one visit (leaving the tab drops it, the back
+button too). The full-screen *Point* view is state of the page, as before.
+
+Items are the satellites that can be pointed at (`candidates`: the built-in profiles first, then the operator's;
+`/antenna-alignment/satellite/<satellite>/<section>`, the identifier as the id). State: *Error* (reason: the stored elements cannot be
+used) when its set is invalid; *Stopped* with the verified status as the reason when that status is not *transmitting*; *Warning* with
+the age reason when its elements are older than the warning age; *Available* otherwise. Tag: *Built-in* or *Defined by you*, with
+*· Target* on the selected one. Description: the orbit with the longitude, or with the NORAD number. Summary: orbit, NORAD number,
+visibility from the station. Alert (the target only): below the horizon, or not transmitting. Actions: *Point at this satellite*
+(primary, the quick action of *table-panel*; *Selected* and disabled on the target), *Edit* (opens Settings) and *Remove* (asks; says when
+it is the target, which is then cleared; the list opens after it) for an operator satellite, all with `config.change`; *Position now*
+for a usable set (opens *Orbital elements* and calculates); *Delete the elements* (asks) with `satellites.manage`. *Define a satellite
+for pointing* keeps its dialog (task 297, ADR-035, now for a new satellite only: the limit of 16 and the identifier checked before the
+request) and opens the new satellite. The toolbar holds the station hint, the line of the target (*Pointing at …*, a target no longer
+listed, or none), the conflict with *Reload*, the satellites a built-in one hides, the outcome of the last save, the visibility note and a
+link to the Orbit tab.
+
+- **Overview**: source (*Built-in, verified* or *Defined by you, pointing only*), orbit, longitude and NORAD number with the source and
+  date of the verified value as the note, status, visibility from the station, notes.
+- **Orbital elements**: the elements stored for the satellite's NORAD number (the orbital overview, read beside the configuration and
+  the profiles; while it is read a loading indicator, a failure an error block with its retry, in the section only). Facts: state of an
+  unusable set, epoch, age with the *Fresh* badge or the *Warning* state, source, fetched, format, geosynchronous, inclination,
+  eccentricity, mean motion, and the original text in a closed `details`. A live block: the UTC time of the position (empty is now; one
+  field for the screen), *Position now* and the position (`PositionView`) or the error by code. No elements: one sentence (no NORAD
+  number, or none stored and how to get them).
+- **Settings** (an operator satellite, with `config.change`): one group *Satellite*: identifier (a fact), name, orbit, longitude
+  (geostationary) or NORAD number (other orbit), notes in three lines; every field simple (`mode: 'simple'`, the dialog was in both
+  modes). The save checks the satellite as the dialog does (`satelliteFromForm`: problems on their fields) and stores the `antenna`
+  section with that satellite replaced and the others, the target and the other pointing keys as stored; the server's problems go to
+  their fields (`fieldOfPath`), a conflict is said in the save bar and the toolbar.
+
+**Orbit tab (task 341)** keeps the network policy, the refresh and its report, the upload, and the sets that no satellite tracks (time
+field, facts, *Position now*, delete). Where the tracked satellites were, one sentence says how many there are and that their elements
+are on the Satellite tab, with a link (`orbit-moved`). Each save of the satellites reads the orbital overview again, as the tracked list
+follows them.
+
 ## Full-screen field modes (phone)
 
 Common rules: opened by one large button on the *Phone* and *Signal* tabs of Antenna Alignment; a
@@ -521,7 +568,8 @@ mode stays: no reading, waiting for the first reading, receiver closed, gain ref
   hidden count, the save and discard of one item, the unsaved-changes prompt, and the route.
 - Component tests of the preference resolver at 880 and 881 px and of the stored values.
 - The phone audit at 360 × 740 px on every route keeps passing; the two field views are added to it (task 336: the *Point* and the
-  *Signal* view, in both themes, in `e2e/mobile-layout.spec.ts`).
+  *Signal* view, in both themes, in `e2e/mobile-layout.spec.ts`), and the satellites of Antenna Alignment (task 341: the list,
+  a satellite, its *Orbital elements* and the Orbit tab, at their addresses, in *levels*).
 - The cross-style end-to-end spec (task 336, `e2e/layout-styles.spec.ts`, the real binary, Edge): the four collection screens the
   test station serves (Plugin Manager, Receivers with the simulated receiver, Satellite Manager, Pipeline Manager with one
   declared reception) in the four styles, in both themes, at 1440 × 900 and 360 × 740 (64 cases). Each case opens the list, opens
@@ -532,6 +580,8 @@ mode stays: no reading, waiting for the first reading, receiver closed, gain ref
   the first-access form; its four styles are covered by `administration.test.tsx`. Retention Policies is not in it either: the test
   station has no policy, so its address shows the empty state (the phone audit covers that route); its four styles are covered by
   `retentionPolicies.test.tsx`. Enhanced Product Rules is not in it: its list is covered at 360 px by the phone audit (the test
-  station has the default rules) and its four styles by `enhancedProductRules.test.tsx`.
+  station has the default rules) and its four styles by `enhancedProductRules.test.tsx`. The satellites of Antenna Alignment are
+  not in it: the phone audit covers their addresses and `satellitePage.test.tsx` their four styles; the embedded host and a base that
+  is a tab are in `layoutStylesContract.test.tsx` (task 341).
 - Real phone checks of the field views (Android Chrome with the Fullscreen API, iPhone Safari with the
   fixed view) are recorded by tasks 334 and 335.

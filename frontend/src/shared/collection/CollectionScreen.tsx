@@ -13,11 +13,11 @@ import { useLayoutStyle, type LayoutStyle } from '../layoutStyle';
 import { ItemPageShell } from './ItemPageShell';
 import { LevelsShell } from './LevelsShell';
 import { ListDetailShell, type ShellProps } from './ListDetailShell';
-import { collectionPath, resolveRoute } from './route';
+import { collectionIdPrefix, collectionPath, resolveRoute } from './route';
 import { TablePanelShell } from './TablePanelShell';
 import type { ScreenDescription } from './types';
 
-export { collectionPath, resolveRoute };
+export { collectionIdPrefix, collectionPath, resolveRoute };
 
 /** The shell of each style. */
 const SHELLS: Readonly<Record<LayoutStyle, ComponentType<ShellProps>>> = {
@@ -32,8 +32,18 @@ const SHELLS: Readonly<Record<LayoutStyle, ComponentType<ShellProps>>> = {
  * layout style, and renders the shell of that style. The style never changes the address. Leaving an
  * item or a section with unsaved settings asks first, for the links, the tabs, closing the side panel and
  * the browser's back button alike.
+ *
+ * `embedded` draws the screen inside a tab of a module (ADR-038 Amendment 2): the module's header and
+ * tabs are above it, so it draws no page header of its own, only the purpose and the toolbar; the base
+ * of its addresses is then the tab (`antenna-alignment/satellite`).
  */
-export function CollectionScreen({ description }: { readonly description: ScreenDescription }) {
+export function CollectionScreen({
+  description,
+  embedded = false,
+}: {
+  readonly description: ScreenDescription;
+  readonly embedded?: boolean | undefined;
+}) {
   const { t } = useI18n();
   const params = useParams<{ item?: string; section?: string }>();
   const navigate = useNavigate();
@@ -48,7 +58,11 @@ export function CollectionScreen({ description }: { readonly description: Screen
 
   const header = (
     <>
-      <PageHeader title={description.title} subtitle={description.purpose} />
+      {embedded ? (
+        <p className="collection-purpose">{description.purpose}</p>
+      ) : (
+        <PageHeader title={description.title} subtitle={description.purpose} />
+      )}
       {description.toolbar !== undefined && <div className="collection-toolbar">{description.toolbar}</div>}
     </>
   );

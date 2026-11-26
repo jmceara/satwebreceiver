@@ -19,7 +19,7 @@ import { PermissionsProvider } from '../../app/permissions';
 import { CATALOGS } from '../../i18n/catalog';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
-import { AntennaAlignmentPage } from './AntennaAlignmentPage';
+import { AlignmentInRoute } from '../../test/alignmentRoute';
 import type { OrbitApi } from './OrbitPage';
 import {
   UPLOAD_LIMIT_BYTES,
@@ -97,7 +97,10 @@ function overviewOf(patch: Partial<OrbitalOverview['fetch']> = {}, rest: Partial
       { id: 'leo-2', name: 'No Elements', kind: 'operator', orbit: 'other', noradId: 12345, elements: null },
       { id: 'leo-3', name: 'No Number', kind: 'operator', orbit: 'other', noradId: null, elements: null },
     ],
-    other: [elements({ noradId: 99999, name: null, raw: 'other raw' })],
+    other: [
+      elements({ noradId: 99999, name: null, raw: 'other raw' }),
+      elements({ noradId: 25544, name: 'ISS', ageSeconds: 10 * 86_400, ageState: 'warning', source: 'upload', format: 'tle', geosynchronous: false, raw: TLE }),
+    ],
     ...rest,
   };
 }
@@ -177,7 +180,7 @@ const settle = () =>
 async function open(h: ReturnType<typeof harness>, language?: 'pt-BR') {
   render(
     <TestProviders language={language}>
-      <AntennaAlignmentPage services={h.api} satelliteServices={{ ...h.api, getSatellites: vi.fn() }} orbitServices={h.api} location={null} />
+      <AlignmentInRoute services={h.api} satelliteServices={{ ...h.api, getSatellites: vi.fn() }} orbitServices={h.api} location={null} />
     </TestProviders>,
   );
   fireEvent.click(screen.getByRole('tab', { name: (language === 'pt-BR' ? pt : en)(`antennaAlignment.tabs.orbit`) }));
@@ -439,15 +442,25 @@ describe('the upload of a file', () => {
   });
 });
 
-describe('the satellites and their orbital elements', () => {
+describe('the orbital elements on the Orbit tab (task 341)', () => {
+  it('says the elements of the tracked satellites are on the Satellite tab, with a link there', async () => {
+    await open(harness());
+    const moved = screen.getByTestId('orbit-moved');
+    expect(moved.textContent).toContain(en(`${KEY}satellites.moved_other`, { count: 4 }));
+    expect(within(moved).getByRole('link', { name: en(`${KEY}satellites.movedLink`) })).toHaveAttribute('href', '/antenna-alignment/satellite');
+    // The tracked satellites are not listed here any more.
+    expect(screen.queryByTestId('orbit-satellite-leo-1')).toBeNull();
+    expect(screen.queryByText('LEO One')).toBeNull();
+  });
+
   it('shows the age next to the elements and the standard Warning state for old ones', async () => {
     await open(harness());
-    const fresh = card('orbit-satellite-example-geo-1');
-    expect(fresh.getByTestId('orbit-age-41866').textContent).toContain('25 hours');
+    const fresh = card('orbit-other-99999');
+    expect(fresh.getByTestId('orbit-age-99999').textContent).toContain('25 hours');
     expect(fresh.getByText(en(`${KEY}elements.fresh`))).toBeTruthy();
     expect(fresh.queryByText('Warning')).toBeNull();
     expect(fresh.getByText(/Nov 17, 2026.*12:00:00.*UTC/u)).toBeTruthy();
-    const old = card('orbit-satellite-leo-1');
+    const old = card('orbit-other-25544');
     expect(old.getByTestId('orbit-age-25544').textContent).toContain('10 days');
     expect(old.getByText('Warning')).toBeTruthy();
     expect(old.getByText(en(`${KEY}elements.oldReason`, { days: 7 }))).toBeTruthy();
@@ -457,7 +470,7 @@ describe('the satellites and their orbital elements', () => {
 
   it('shows the original text in a collapsible block', async () => {
     await open(harness());
-    const details = within(screen.getByTestId('orbit-satellite-leo-1')).getByText(en(`${KEY}elements.raw`)).closest('details');
+    const details = within(screen.getByTestId('orbit-other-25544')).getByText(en(`${KEY}elements.raw`)).closest('details');
     expect(details).not.toBeNull();
     expect(details?.open).toBe(false);
     const raw = within(details as HTMLElement).getByRole('region', { name: en(`${KEY}elements.raw`) });
@@ -465,28 +478,17 @@ describe('the satellites and their orbital elements', () => {
     expect(raw.textContent).toBe(TLE);
   });
 
-  it('says plainly when a satellite has no elements or no NORAD number, and invents nothing', async () => {
-    await open(harness());
-    const none = card('orbit-satellite-leo-2');
-    expect(none.getByText(en(`${KEY}satellites.noElements`))).toBeTruthy();
-    expect(none.queryByTestId('orbit-age-12345')).toBeNull();
-    expect(none.queryByRole('button', { name: /Position now/u })).toBeNull();
-    const unnumbered = card('orbit-satellite-leo-3');
-    expect(unnumbered.getByText(en(`${KEY}satellites.noradNone`))).toBeTruthy();
-    expect(unnumbered.getByText(en(`${KEY}satellites.noElements`))).toBeTruthy();
-  });
-
   it('shows an invalid stored set as such, with the reason, and no position action', async () => {
-    const bad = elements({ noradId: 25544, valid: false, problem: 'orbital.bad_checksum', epoch: null, ageSeconds: null, ageState: null, geosynchronous: null, inclinationDeg: null, eccentricity: null, meanMotionRevPerDay: null });
+    const bad = elements({ noradId: 25544, name: 'ISS', valid: false, problem: 'orbital.bad_checksum', epoch: null, ageSeconds: null, ageState: null, geosynchronous: null, inclinationDeg: null, eccentricity: null, meanMotionRevPerDay: null });
     const base = overviewOf();
-    const overview = { ...base, satellites: base.satellites.map((s) => (s.id === 'leo-1' ? { ...s, elements: bad } : s)) };
+    const overview = { ...base, other: base.other.map((set) => (set.noradId === 25544 ? bad : set)) };
     await open(harness({ overview }));
-    const view = card('orbit-satellite-leo-1');
+    const view = card('orbit-other-25544');
     expect(view.getByText('Error')).toBeTruthy();
     expect(view.getByText(en(`${KEY}elements.invalidReason`, { reason: en('errors.orbital.bad_checksum') }))).toBeTruthy();
     expect(view.queryByTestId('orbit-age-25544')).toBeNull();
     expect(view.queryByRole('button', { name: /Position now/u })).toBeNull();
-    expect(view.getByRole('button', { name: en(`${KEY}delete.label`, { name: 'LEO One' }) })).toBeTruthy();
+    expect(view.getByRole('button', { name: en(`${KEY}delete.label`, { name: 'ISS' }) })).toBeTruthy();
   });
 
   it('lists the sets of satellites that are not registered, with their delete action', async () => {
@@ -501,6 +503,7 @@ describe('the satellites and their orbital elements', () => {
     await open(harness({ overview: overviewOf({}, { satellites: [], other: [] }) }));
     expect(screen.getByText(en(`${KEY}satellites.empty`))).toBeTruthy();
     expect(screen.queryByText(en(`${KEY}satellites.otherTitle`))).toBeNull();
+    expect(screen.queryByLabelText(en(`${KEY}satellites.timeLabel`))).toBeNull();
   });
 });
 
@@ -510,7 +513,7 @@ describe('the position from the elements', () => {
   it('shows the position with the epoch, the offset from it and the age flag, labelled as approximate', async () => {
     const h = harness();
     await open(h);
-    fireEvent.click(positionButton('LEO One'));
+    fireEvent.click(positionButton('ISS'));
     await settle();
     expect(h.getOrbitalPosition).toHaveBeenCalledWith(25544, undefined);
     const view = within(screen.getByTestId('orbit-position'));
@@ -529,7 +532,7 @@ describe('the position from the elements', () => {
   it('shows no Warning for a position near the epoch and says "at the epoch"', async () => {
     const h = harness({ position: { ...POSITION, ageState: 'fresh', offsetSeconds: 12, time: '2026-11-17T12:00:12Z' } });
     await open(h);
-    fireEvent.click(positionButton('LEO One'));
+    fireEvent.click(positionButton('ISS'));
     await settle();
     const view = within(screen.getByTestId('orbit-position'));
     expect(view.queryByText('Warning')).toBeNull();
@@ -540,7 +543,7 @@ describe('the position from the elements', () => {
   it('says before the epoch for a time before it', async () => {
     const h = harness({ position: { ...POSITION, offsetSeconds: -3 * 3600, ageState: 'fresh' } });
     await open(h);
-    fireEvent.click(positionButton('LEO One'));
+    fireEvent.click(positionButton('ISS'));
     await settle();
     expect(screen.getByTestId('orbit-position-offset').textContent).toBe(en(`${KEY}position.before`, { age: '3 hours' }));
   });
@@ -551,10 +554,10 @@ describe('the position from the elements', () => {
     const input = screen.getByLabelText(en(`${KEY}satellites.timeLabel`));
     fireEvent.change(input, { target: { value: '2026-11-19 12:00' } });
     expect(screen.getByText(en(`${KEY}satellites.timeInvalid`))).toBeTruthy();
-    expect(positionButton('LEO One').disabled).toBe(true);
+    expect(positionButton('ISS').disabled).toBe(true);
     fireEvent.change(input, { target: { value: '2026-11-19T12:00:00Z' } });
-    expect(positionButton('LEO One').disabled).toBe(false);
-    fireEvent.click(positionButton('LEO One'));
+    expect(positionButton('ISS').disabled).toBe(false);
+    fireEvent.click(positionButton('ISS'));
     await settle();
     expect(h.getOrbitalPosition).toHaveBeenCalledTimes(1);
     expect(h.getOrbitalPosition).toHaveBeenCalledWith(25544, '2026-11-19T12:00:00Z');
@@ -563,7 +566,7 @@ describe('the position from the elements', () => {
   it('shows the error of the server by its code', async () => {
     const h = harness({ position: apiError('orbital.time_out_of_range', 400) });
     await open(h);
-    fireEvent.click(positionButton('LEO One'));
+    fireEvent.click(positionButton('ISS'));
     await settle();
     const alert = screen.getByText(en(`${KEY}position.failedTitle`)).closest('.alert');
     expect(alert?.textContent).toContain(en('errors.orbital.time_out_of_range'));
@@ -577,15 +580,15 @@ describe('deleting stored elements', () => {
   it('asks first, and deletes only after the confirmation', async () => {
     const h = harness();
     await open(h);
-    fireEvent.click(deleteButton('LEO One'));
+    fireEvent.click(deleteButton('ISS'));
     const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.getByText(en(`${KEY}delete.text`, { name: 'LEO One', norad: '25544' }))).toBeTruthy();
+    expect(dialog.getByText(en(`${KEY}delete.text`, { name: 'ISS', norad: '25544' }))).toBeTruthy();
     expect(h.deleteOrbital).not.toHaveBeenCalled();
     fireEvent.click(dialog.getByRole('button', { name: en('common.cancel') }));
     await settle();
     expect(h.deleteOrbital).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.click(deleteButton('LEO One'));
+    fireEvent.click(deleteButton('ISS'));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en(`${KEY}delete.button`) }));
     await settle();
     expect(h.deleteOrbital).toHaveBeenCalledWith(25544);
@@ -596,7 +599,7 @@ describe('deleting stored elements', () => {
   it('shows why the elements were not deleted, by code', async () => {
     const h = harness({ remove: apiError('orbital.not_found', 404, 'not_found') });
     await open(h);
-    fireEvent.click(deleteButton('LEO One'));
+    fireEvent.click(deleteButton('ISS'));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: en(`${KEY}delete.button`) }));
     await settle();
     const alert = screen.getByText(en(`${KEY}delete.failedTitle`)).closest('.alert');
@@ -621,11 +624,11 @@ describe('languages and accessibility', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const h = harness({ overview: overviewOf({ enabled: true, lastRefresh: report() }) });
     await open(h, 'pt-BR');
-    fireEvent.click(screen.getByRole('button', { name: pt(`${KEY}position.buttonLabel`).replace('{name}', 'LEO One') }));
+    fireEvent.click(screen.getByRole('button', { name: pt(`${KEY}position.buttonLabel`).replace('{name}', 'ISS') }));
     await settle();
     expect(screen.getByText(pt(`${KEY}source.title`))).toBeTruthy();
     expect(screen.getByText(pt(`${KEY}source.policy`))).toBeTruthy();
-    expect(screen.getAllByText(pt(`${KEY}satellites.noElements`))).toHaveLength(2);
+    expect(screen.getByTestId('orbit-moved').textContent).toContain(pt(`${KEY}satellites.moved_other`).replace('{count}', '4'));
     expect(screen.getByTestId('orbit-position')).toBeTruthy();
     const missing = warn.mock.calls.filter((call) => String(call[0]).startsWith('Missing translation'));
     expect(missing).toEqual([]);
@@ -663,7 +666,7 @@ describe('languages and accessibility', () => {
   it('has no accessibility violation with a position, an upload result and the unsupported state shown', async () => {
     const h = harness({ overview: overviewOf({ enabled: true, available: false }) });
     await open(h);
-    fireEvent.click(screen.getByRole('button', { name: en(`${KEY}position.buttonLabel`, { name: 'LEO One' }) }));
+    fireEvent.click(screen.getByRole('button', { name: en(`${KEY}position.buttonLabel`, { name: 'ISS' }) }));
     await settle();
     expect(screen.getByTestId('orbit-position')).toBeTruthy();
     for (const theme of ['light', 'dark'] as const) {
@@ -679,7 +682,7 @@ describe('the orbit screen permissions', () => {
     render(
       <TestProviders>
         <PermissionsProvider granted={new Set(granted)}>
-          <AntennaAlignmentPage services={h.api} satelliteServices={{ ...h.api, getSatellites: vi.fn() }} orbitServices={h.api} location={null} />
+          <AlignmentInRoute services={h.api} satelliteServices={{ ...h.api, getSatellites: vi.fn() }} orbitServices={h.api} location={null} />
         </PermissionsProvider>
       </TestProviders>,
     );
