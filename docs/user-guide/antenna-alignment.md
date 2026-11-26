@@ -159,7 +159,12 @@ Everything on it works over **HTTPS**: browsers give the location and the sensor
    the tilt and the dashed line of the target elevation. A
    plain instruction says *Turn right 12°*, *Turn left* or *ON TARGET*; the tilt gauge says *Raise* or *Lower* the same way. The tolerance is half the beamwidth estimate of your dish; without a dish
    diameter it is ±3°, and the page says so. A phone that gives no heading (a relative sensor) shows the tilt only and says why; a browser with no sensor shows the target angles only.
-   *Calibrate phone* and *Check my location* move to the calibration and the location cards below; *Go to signal* opens the Signal tab. Without a usable station position there is no target: the page says so in a
+   *Calibrate phone* and *Check my location* move to the calibration and the location cards below; *Go to signal* opens the Signal tab.
+   **Full screen** (the green button above them) opens the same guidance as an app: a dark screen with no menu, with *Point* selected in the *1 · Point / 2 · Signal* control. At the top it has one large
+   instruction (*Turn right 23°*, then *Raise 6°*, then *ON TARGET*) with the other axis on the line below, amber while the phone is outside the tolerance and green when both axes are inside it, then the compass dial with the
+   target on its ring, and a tilt level from the horizon to the zenith with the tolerance band, the current tilt and the target. *Start sensors* starts the sensors as on the tab. The compass icon in the top bar
+   opens the calibration over the screen. The back gesture of the phone or the X leaves it. Browsers that have the Fullscreen API also hide their own bars; iPhone Safari does not have it, and the view then
+   covers the page without hiding the browser bar. The values are estimates, as on the tab. Without a usable station position there is no target: the page says so in a
    *Stopped* state and the dials show nothing to point at; a browser with no sensor shows the target and the state *Unsupported*.
 5. **Calibration** (kept in this browser, never sent to the server; *Reset the calibration* clears it):
    - *Compass:* draw a figure 8 in the air. The phone's own accuracy is shown when the platform reports it (iOS does, Android does not: then the page says it gives none).
@@ -170,7 +175,7 @@ Everything on it works over **HTTPS**: browsers give the location and the sensor
      chosen edge pointing to the satellite. Then put the phone on a level surface and press *Zero the tilt here*.
 
 **Limits.** The metal of a dish, a tripod or a mast disturbs the magnetic sensor and the heading can be wrong by many degrees near it; the readings are an aid, not a measurement. The screen is
-kept on while the page is open, if the browser allows it. This page has not been checked on a real phone yet: see the task log.
+kept on while the page is open, if the browser allows it. This page, and its full-screen view, have not been checked on a real phone yet: see the task log.
 
 ## Alignment assistant
 

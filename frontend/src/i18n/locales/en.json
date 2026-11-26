@@ -5014,6 +5014,25 @@
       "sourceNote": "The second reading minus the first. A value a reading did not have is shown as a dash and is not compared.",
       "open": "Record a reading"
     },
+    "fieldView": {
+      "label": "Full-screen alignment",
+      "exit": "Leave full screen",
+      "modes": "Mode",
+      "point": "1 · Point",
+      "signal": "2 · Signal",
+      "openPoint": "Full screen",
+      "noSatellite": "No satellite",
+      "pointView": {
+        "headingOn": "Heading on target",
+        "tiltOn": "Tilt on target",
+        "target": "Target {value}°",
+        "tilt": "Tilt {value}°",
+        "tolerance": "Tolerance ±{value}°",
+        "estimate": "Estimates from the phone sensors and the orbit, not measurements.",
+        "levelMin": "0°",
+        "levelMax": "90°"
+      }
+    },
     "field": {
       "open": "Field mode",
       "title": "Field mode",

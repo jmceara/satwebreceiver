@@ -5014,6 +5014,25 @@
       "sourceNote": "A segunda leitura menos a primeira. Um valor que uma leitura não teve aparece como um traço e não é comparado.",
       "open": "Registrar uma leitura"
     },
+    "fieldView": {
+      "label": "Alinhamento em tela cheia",
+      "exit": "Sair da tela cheia",
+      "modes": "Modo",
+      "point": "1 · Apontar",
+      "signal": "2 · Sinal",
+      "openPoint": "Tela cheia",
+      "noSatellite": "Nenhum satélite",
+      "pointView": {
+        "headingOn": "Direção no alvo",
+        "tiltOn": "Inclinação no alvo",
+        "target": "Alvo {value}°",
+        "tilt": "Inclinação {value}°",
+        "tolerance": "Tolerância ±{value}°",
+        "estimate": "Estimativas dos sensores do celular e da órbita, não medições.",
+        "levelMin": "0°",
+        "levelMax": "90°"
+      }
+    },
     "field": {
       "open": "Modo campo",
       "title": "Modo campo",

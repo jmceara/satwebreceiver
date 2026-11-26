@@ -5,7 +5,7 @@ and *Signal* modes on the phone. Decision: [ADR-038](../architecture/decisions/A
 Work plan: tasks 323–336 (M3). The owner reviewed
 these designs on a private design canvas on 2026-11-26; this document is the reference, not the canvas.
 
-**Status:** specified, not implemented. Each task updates the row it delivers.
+**Status:** in progress. Each task updates the row it delivers.
 
 | Part | Task | State |
 |---|---|---|
@@ -19,7 +19,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | *Table + side panel* | 331 | Pending |
 | *A page per item* | 332 | Pending |
 | Other list screens | 333 | Pending |
-| Full-screen *Point* | 334 | Pending |
+| Full-screen *Point* | 334 | Implemented |
 | Full-screen *Signal* | 335 | Pending |
 | Cross-style audit and user guide | 336 | Pending |
 
@@ -167,6 +167,35 @@ holds the tone, the vibration, the gain control in use, the bias tee and the oth
 ADR-029, the colour thresholds and the link to the full Signal page. Every state of the current field
 mode stays: no reading, waiting for the first reading, receiver closed, gain refused with *Restore* and
 *Keep*, the persistence note.
+
+### Implementation of the shell and of Point (task 334)
+
+- **Shell** (`FieldView.tsx`, shared with task 335): a `role="region"` layer fixed at `inset: 0` and `100dvh`,
+  `z-index` 55, with the interface tokens mapped onto the `--field-*` tokens of `tokens.css`, which hold the
+  values of the dark theme in both themes (`styles/components/field-view.css`). While it is open the module
+  renders only the view; leaving returns to the tab that was selected. The top bar has the X, the satellite
+  (and, from task 335, the receiver) as one line, and one icon button; below it the *1 · Point / 2 · Signal*
+  control (two buttons with `aria-pressed`), the content, and the line of the screen lock with the messages of
+  the field mode (`antennaAlignment.field.wake.*`).
+- **Browser side** (`useFieldSession.ts`): `requestFullscreen()` on the document element where it exists (the
+  document element, not the view, so that dialogs rendered into `body` still show); iPhone Safari has no such
+  API and only the fixed layer applies. One history entry carries the key `swrFieldView`; a pop of the history
+  (the back gesture) or the browser leaving full screen leaves the view; the X calls the same exit and the
+  entry is removed with `history.back()`. The instances that follow each other (the mode switch) share one
+  session, left one microtask after the last one unmounts.
+- **Bottom sheet** (`FieldSheet.tsx`): rendered inside the view (not in a portal, so it also shows in full
+  screen), the rest of the view `inert` while it is open, focus into the sheet and back to the button that
+  opened it, Esc, the close button and a tap on the dark area close it.
+- **Point** (`PointField.tsx`): reads the configuration, the satellite profiles and the pointing of the saved
+  target, and uses the model of the Phone tab (`phonePointing.ts`, also used by `PhoneAlignment`): the
+  instruction is the first axis outside the tolerance, the azimuth first, then the elevation, the other axis
+  on the second line; both inside gives *ON TARGET* in green with the tolerance on the second line. A missing
+  reading says why (no heading yet, no tilt yet, declination needed), and the status of the sensors
+  (*Unsupported*, not a secure page, waiting, relative sensor) is shown as on the tab. *Start sensors* is a
+  button, since some phones ask a permission on a tap. The compass dial is `HeadingDial`, the tilt level is
+  `TiltLevel` (0° to 90°, the band around the target, a thick marker for the tilt and a dashed tick for the
+  target). Calibration opens in the sheet from the top bar. *Signal* (the control or *Go to signal*) opens the
+  field mode of the Signal tab until task 335.
 
 ## Tests
 

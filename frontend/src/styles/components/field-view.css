@@ -1,0 +1,99 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/*
+ * The full-screen field views of the phone (tasks 334 and 335, ADR-038 decision 9; docs/frontend/layout-styles.md): a fixed
+ * layer of 100dvh that covers the whole screen, with the dark tokens in both themes. It is a fixed layer whether or not the
+ * browser also goes into full screen. The interface tokens are mapped onto the dark ones, so the components inside keep
+ * their own rules; the --phone-* tokens are mapped again because they were resolved on :root.
+ */
+.field-view {
+  --bg: var(--field-bg); --surface: var(--field-surface); --surface-2: var(--field-surface-2); --surface-3: var(--field-surface-3);
+  --border: var(--field-border); --border-soft: var(--field-border-soft); --text: var(--field-text); --text-muted: var(--field-text-muted);
+  --text-faint: var(--field-text-faint);
+  --acc-info: var(--field-info); --acc-info-fg: var(--field-info-fg); --acc-info-solid: var(--field-info);
+  --acc-success: var(--field-success); --acc-success-fg: var(--field-success-fg); --acc-success-solid: var(--field-success);
+  --acc-attention: var(--field-attention); --acc-attention-fg: var(--field-attention-fg); --acc-attention-solid: var(--field-attention);
+  --acc-error: var(--field-error); --acc-error-fg: var(--field-error-fg);
+  --on-accent: var(--field-on-accent);
+  --phone-bg: var(--surface); --phone-fg: var(--text); --phone-muted: var(--text-muted); --phone-faint: var(--text-faint);
+  --phone-line: var(--border); --phone-tile: var(--surface-2); --phone-button: var(--surface-2); --phone-dial: var(--surface-2);
+  --phone-inner: var(--border); --phone-tick: var(--text); --phone-degrees: var(--text-muted); --phone-hub: var(--text-faint);
+  --phone-go: var(--acc-success-fg); --phone-go-bg: color-mix(in srgb, var(--acc-success) 16%, var(--surface));
+  --phone-warn: var(--acc-attention-fg); --phone-bad: var(--acc-error-fg);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--acc-info);
+  color-scheme: dark;
+  position: fixed; inset: 0; z-index: 55; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text); min-width: 0;
+}
+.field-view-main { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.field-view-bar {
+  display: grid; grid-template-columns: var(--touch-target) minmax(0, 1fr) var(--touch-target); align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border);
+}
+.field-view-subtitle { margin: 0; text-align: center; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field-view-action { display: flex; justify-content: flex-end; }
+.field-view-icon {
+  display: inline-flex; align-items: center; justify-content: center; width: var(--touch-target); height: var(--touch-target); padding: 0;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: var(--text); cursor: pointer;
+}
+.field-view-icon:focus-visible, .field-view-mode:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.field-view-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); margin: var(--space-2) var(--space-3) 0; padding: var(--space-1); border-radius: var(--radius); background: var(--surface-2); }
+.field-view-mode {
+  min-height: var(--touch-target); border: none; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted);
+  font: inherit; font-weight: 600; cursor: pointer;
+}
+.field-view-mode[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.field-view-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
+.field-view-wake { margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); font-size: 12px; color: var(--text-muted); text-align: center; }
+
+/* The bottom sheet: the calibration of the Point mode and the options of the Signal mode. */
+.field-sheet-backdrop { position: absolute; inset: 0; z-index: 2; display: flex; align-items: flex-end; background: var(--overlay); }
+.field-sheet {
+  width: 100%; max-height: 85%; display: flex; flex-direction: column; border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border: 1px solid var(--border); border-bottom: none; background: var(--surface); box-shadow: var(--shadow-lg);
+}
+.field-sheet:focus { outline: none; }
+.field-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+.field-sheet-title { margin: 0; font-size: 18px; font-weight: 700; }
+.field-sheet-body { overflow-y: auto; padding: var(--space-3) var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+
+/* Point. */
+.field-point { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; margin: 0 auto; width: 100%; max-width: 34rem; }
+.field-point-main { margin: 0; text-align: center; font-size: clamp(32px, 11vw, 44px); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.field-point-main.phone-off { color: var(--phone-warn); }
+.field-point-main.phone-on { color: var(--phone-go); }
+.field-point-second { margin: 0; text-align: center; font-size: 18px; font-weight: 600; color: var(--text-muted); min-height: 1.4em; overflow-wrap: anywhere; }
+.field-point-dial { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.field-point-dial .indicator-svg { width: min(300px, 78vw); max-height: 36dvh; }
+.field-point-line { margin: 0; text-align: center; font-family: var(--font-mono); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.field-point-level { display: flex; flex-direction: column; gap: var(--space-1); }
+.field-point-level .indicator-svg { max-width: 340px; margin: 0 auto; }
+.field-point-levelrow { display: flex; justify-content: space-between; gap: var(--space-3); font-family: var(--font-mono); font-size: 16px; font-weight: 600; max-width: 340px; width: 100%; margin: 0 auto; }
+.field-point-actions { display: flex; flex-direction: column; gap: var(--space-2); }
+.field-view .field-note { color: var(--text-muted); text-align: center; }
+
+/* The compass, the tilt level and the buttons use the --phone-* tokens mapped above. */
+.field-view .indicator-dial { fill: var(--phone-dial); stroke: var(--phone-line); stroke-width: 3; }
+.field-view .dial-inner { fill: none; stroke: var(--phone-inner); stroke-width: 1; }
+.field-view .indicator-tick { stroke: var(--phone-faint); stroke-width: 1; }
+.field-view .indicator-tick-major { stroke: var(--phone-tick); stroke-width: 2.5; }
+.field-view .indicator-text { fill: var(--phone-fg); }
+.field-view .indicator-text-muted, .field-view .dial-degrees { fill: var(--phone-degrees); }
+.field-view .indicator-mark { font-size: 20px; font-weight: 600; }
+.field-view .dial-north { fill: var(--phone-bad); }
+.field-view .dial-degrees { font-size: 13px; font-weight: 500; }
+.field-view .indicator-band { fill: color-mix(in srgb, var(--phone-go) 55%, transparent); stroke: none; }
+.field-view .dial-target { fill: var(--phone-go); stroke: var(--phone-bg); }
+.field-view .dial-target-line { stroke: var(--phone-go); }
+.field-view .dial-turn { stroke: var(--phone-warn); }
+.field-view .dial-pointer { fill: var(--phone-fg); stroke: none; }
+.field-view .dial-centre { fill: var(--phone-bg); stroke: var(--phone-hub); }
+.field-view .dial-heading { fill: var(--phone-fg); font-family: var(--font-body); font-weight: 600; }
+.field-view .dial-state { fill: var(--phone-warn); }
+.field-view .dial-state-on { fill: var(--phone-go); }
+.field-view .level-rail { stroke: var(--phone-line); stroke-width: 4; stroke-linecap: round; }
+.field-view .level-tick { stroke: var(--phone-faint); stroke-width: 2; }
+.field-view .level-band { fill: color-mix(in srgb, var(--phone-go) 55%, transparent); }
+.field-view .level-target { stroke: var(--phone-go); stroke-width: 2; stroke-dasharray: 4 3; }
+.field-view .level-marker { fill: var(--phone-fg); }
+.field-view .level-marker-on { fill: var(--phone-go); }

@@ -131,6 +131,30 @@
   --gallery-on-accent: #0A0D12;
   --gallery-scrim: rgb(0 0 0 / .72);
   --gallery-glass: rgb(8 10 16 / .58);
+
+  /*
+   * The full-screen field views of the phone (tasks 334 and 335, ADR-038 decision 9): dark in both themes, with the values of the
+   * dark theme. The view maps the interface tokens onto these (components/field-view.css), so the components inside it keep
+   * their own rules.
+   */
+  --field-bg: #0B0E14;
+  --field-surface: #12161F;
+  --field-surface-2: #1B2130;
+  --field-surface-3: #232B3D;
+  --field-border: #262E3E;
+  --field-border-soft: #1A2030;
+  --field-text: #E8EBF1;
+  --field-text-muted: #8B93A8;
+  --field-text-faint: #8189A0;
+  --field-info: #63A7DA;
+  --field-info-fg: #9CCBEE;
+  --field-success: #3ECF8E;
+  --field-success-fg: #7FE8B9;
+  --field-attention: #F0B22C;
+  --field-attention-fg: #F6C863;
+  --field-error: #F2596B;
+  --field-error-fg: #F68C99;
+  --field-on-accent: #0A0D12;
 }
 
 :root[data-theme="dark"] {

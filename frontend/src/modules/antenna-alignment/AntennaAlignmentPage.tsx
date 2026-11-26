@@ -13,6 +13,7 @@ import { AntennaPage } from './AntennaPage';
 import { OrbitPage, type OrbitApi } from './OrbitPage';
 import { PassesPage, type PassesApi } from './PassesPage';
 import { PhoneAlignment, type PhoneApi, type PhoneDevice } from './PhoneAlignment';
+import { PointField } from './PointField';
 import { PointingPage, type PointingApi } from './PointingPage';
 import { SatellitePage, type SatelliteApi } from './SatellitePage';
 import { SignalPage, type SignalServices } from './SignalPage';
@@ -75,6 +76,8 @@ export function AntennaAlignmentPage({
   const [selected, setSelected] = useState('station');
   /** Whether the Signal tab opens in the field mode (asked by the assistant on a phone). */
   const [signalField, setSignalField] = useState(false);
+  /** Whether the full-screen Point view covers the module (task 334); the tab selected below returns when it is left. */
+  const [pointField, setPointField] = useState(false);
   const select = (id: string) => {
     setSignalField(false);
     setSelected(id);
@@ -87,6 +90,24 @@ export function AntennaAlignmentPage({
       icon: TAB_ICONS[id],
     })),
   ];
+  if (pointField) {
+    return (
+      <PointField
+        api={phoneServices}
+        device={phoneDevice}
+        mode="point"
+        onMode={() => {
+          // The Signal mode of the full-screen view is the field mode of the Signal tab until task 335 gives it its own view.
+          setPointField(false);
+          setSignalField(true);
+          setSelected('signal');
+        }}
+        onExit={() => {
+          setPointField(false);
+        }}
+      />
+    );
+  }
   return (
     <>
       <PageHeader title={t('modules.antennaAlignment')} />
@@ -116,7 +137,14 @@ export function AntennaAlignmentPage({
       <TabPanel idPrefix={ID_PREFIX} id="phone" selected={selected === 'phone'}>
         {/* Mounted only while its tab is shown: the sensors and the screen lock run only while the page is open. */}
         {selected === 'phone' && (
-          <PhoneAlignment api={phoneServices} onOpenTab={setSelected} {...(phoneDevice === undefined ? {} : { device: phoneDevice })} />
+          <PhoneAlignment
+            api={phoneServices}
+            onOpenTab={setSelected}
+            onOpenField={() => {
+              setPointField(true);
+            }}
+            {...(phoneDevice === undefined ? {} : { device: phoneDevice })}
+          />
         )}
       </TabPanel>
       <TabPanel idPrefix={ID_PREFIX} id="signal" selected={selected === 'signal'}>

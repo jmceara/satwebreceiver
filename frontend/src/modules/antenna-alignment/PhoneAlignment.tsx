@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { Maximize2 } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 
 import type { ApiClient } from '../../api/client';
@@ -12,6 +13,7 @@ import { CardHeader } from '../../components/CardHeader';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { Field } from '../../components/Field';
 import { HeadingDial } from '../../components/HeadingDial';
+import { Icon } from '../../components/Icon';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { Select } from '../../components/Select';
 import { StateBadge } from '../../components/StateBadge';
@@ -22,17 +24,14 @@ import { PhoneCalibrationCard, type MagneticApi } from './PhoneCalibrationCard';
 import { PhoneLocation } from './PhoneLocation';
 import { PhoneOrbit } from './PhoneOrbit';
 import { PointingFailure, type PointingApi } from './PointingPage';
-import { firstFrequencyHz, pointingQuery, toleranceOf, type PointingTab } from './pointingModel';
+import { pointingQuery, type PointingTab } from './pointingModel';
+import { phonePointing } from './phonePointing';
 import {
   FALLBACK_TOLERANCE_DEG,
-  calibratedTilt,
   clearCalibration,
   compassQuality,
   loadCalibration,
-  magneticFromTrue,
   saveCalibration,
-  tiltGuidance,
-  turnGuidance,
   DEFAULT_CALIBRATION,
   type CalibrationStore,
   type PhoneCalibration,
@@ -58,7 +57,8 @@ export interface PhoneDevice {
   readonly store?: CalibrationStore | null;
 }
 
-function browserDevice(): PhoneDevice {
+/** The sensors, location and wake lock of this browser. */
+export function browserDevice(): PhoneDevice {
   return { orientation: browserOrientationSource(), position: browserPositionService(), wake: browserWakeRequest() };
 }
 
@@ -69,10 +69,12 @@ interface PageProps {
   readonly api: PhoneApi;
   readonly device?: PhoneDevice;
   readonly onOpenTab?: ((tab: PointingTab | 'signal') => void) | undefined;
+  /** Opens the full-screen Point view (task 334); the button is absent without it. */
+  readonly onOpenField?: (() => void) | undefined;
 }
 
 /** The phone page of the coarse alignment (task 259): where to point, and the phone's heading and tilt against it. */
-export function PhoneAlignment({ api, device, onOpenTab }: PageProps) {
+export function PhoneAlignment({ api, device, onOpenTab, onOpenField }: PageProps) {
   const loadConfig = useCallback((signal: AbortSignal) => api.getConfig({ signal }), [api]);
   const loadOverview = useCallback((signal: AbortSignal) => api.getOrbital({ signal }), [api]);
   const loadProfiles = useCallback((signal: AbortSignal) => api.getSatellites({ signal }), [api]);
@@ -99,6 +101,7 @@ export function PhoneAlignment({ api, device, onOpenTab }: PageProps) {
       reloadConfig={config.reload}
       reloadOverview={overview.reload}
       onOpenTab={onOpenTab}
+      onOpenField={onOpenField}
     />
   );
 }
@@ -113,9 +116,10 @@ interface ViewProps {
   readonly reloadConfig: () => void;
   readonly reloadOverview: () => void;
   readonly onOpenTab: ((tab: PointingTab | 'signal') => void) | undefined;
+  readonly onOpenField: (() => void) | undefined;
 }
 
-function PhoneView({ api, features, section, revision, overview, profiles, reloadConfig, reloadOverview, onOpenTab }: ViewProps) {
+function PhoneView({ api, features, section, revision, overview, profiles, reloadConfig, reloadOverview, onOpenTab, onOpenField }: ViewProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const target = readPointing(section.pointing).target;
@@ -138,28 +142,10 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
     setCalibration(DEFAULT_CALIBRATION);
   };
 
-  // Where to point. The magnetic azimuth is the server's when it has a declination; else the one typed in this browser.
-  const trueAzimuth = data !== null && data.azimuth.defined ? data.azimuth.trueDeg : null;
-  const serverDeclination = data?.magneticDeclination ?? null;
-  let magneticTarget: number | null = null;
-  let magneticFrom: 'server' | 'browser' | null = null;
-  if (data !== null && data.azimuth.magneticDeg !== null) {
-    magneticTarget = data.azimuth.magneticDeg;
-    magneticFrom = 'server';
-  } else if (trueAzimuth !== null && calibration.declinationDeg !== null) {
-    magneticTarget = magneticFromTrue(trueAzimuth, calibration.declinationDeg);
-    magneticFrom = 'browser';
-  }
-  const elevationTarget = data === null ? null : data.elevation.usedDeg;
-  const antenna = section.antenna;
-  const tolerance = data === null ? null : toleranceOf(antenna, firstFrequencyHz(profiles, data.satellite.id));
-  const toleranceDeg = tolerance !== null && tolerance.ok ? tolerance.halfDeg : FALLBACK_TOLERANCE_DEG;
-
+  // Where to point and how far the phone is from it (the model shared with the full-screen view).
   const reading = sensors.status === 'live' ? sensors.reading : null;
-  const heading = reading?.headingDeg ?? null;
-  const tilt = reading === null ? null : calibratedTilt(reading.tiltDeg, calibration);
-  const turn = heading !== null && magneticTarget !== null ? turnGuidance(heading, magneticTarget, toleranceDeg) : null;
-  const lift = tilt !== null && elevationTarget !== null ? tiltGuidance(tilt, elevationTarget, toleranceDeg) : null;
+  const { trueAzimuth, serverDeclination, magneticTarget, magneticFrom, elevationTarget, tolerance, toleranceDeg, heading, tilt, turn, lift } =
+    phonePointing({ data, calibration, reading, antenna: section.antenna, profiles });
 
   const one = (value: number) => formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const whole = (value: number) => formatNumber(Math.round(value), { maximumFractionDigits: 0 });
@@ -304,6 +290,11 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
             </div>
 
             <div className="phone-panel-buttons">
+              {onOpenField !== undefined && (
+                <button type="button" className="phone-big-button phone-big-button-go" onClick={onOpenField} data-testid="phone-open-field">
+                  <Icon icon={Maximize2} /> {t('antennaAlignment.fieldView.openPoint')}
+                </button>
+              )}
               {sensors.status === 'live' || sensors.status === 'waiting' || sensors.status === 'noData' ? (
                 <button type="button" className="phone-big-button" onClick={sensors.stop}>
                   {t('antennaAlignment.phone.sensors.stop')}
@@ -441,7 +432,7 @@ const SENSOR_STATES: Readonly<Record<SensorStatus, 'Running' | 'Stopped' | 'Init
 };
 
 /** What the sensors are doing, in words, with the reason when they are not running. */
-function SensorStatusView({ status, needsPermission }: { readonly status: SensorStatus; readonly needsPermission: boolean }) {
+export function SensorStatusView({ status, needsPermission }: { readonly status: SensorStatus; readonly needsPermission: boolean }) {
   const { t } = useI18n();
   const keys: Record<SensorStatus, TranslationKey> = {
     insecure: 'antennaAlignment.phone.sensors.statusInsecure',

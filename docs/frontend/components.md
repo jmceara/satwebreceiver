@@ -866,6 +866,7 @@ Two more indicators in `components/`, reusable by the alignment assistant (task 
 |---|---|
 | `HeadingDial` | A 360 degree dial that **turns** so the current heading is always at the top (a fixed pointer), with N, E, S and W, the **target** as a solid mark with a dashed line and a tolerance band, a thick **turn arc** from the heading to the target the short way (never drawn on target), and the heading and the state in the middle: *ON TARGET* or the degrees to turn with an arrow. No heading draws the target alone; no target draws the heading alone |
 | `TiltGauge` | A quarter dial from the horizon to the zenith with a thick square-ended needle at the tilt, a thin dashed target line and a tolerance band; a tilt below the horizon keeps the needle on the dial and the page writes the value |
+| `TiltLevel` | The tilt of the full-screen Point view (task 334): a horizontal rail from the horizon (0°) to the zenith (90°) with the tolerance as a band around the target, a thin dashed tick for the target and a thick marker for the tilt, so shape and not colour tells them apart; the view writes the values beside it |
 
 `indicatorGeometry.ts` gained `shortestTurnDegrees`. Tests: `components/phoneIndicators.test.tsx`. The page that uses them: [modules/frontend.md](../modules/frontend.md#antenna-alignment-module-task-107).
 

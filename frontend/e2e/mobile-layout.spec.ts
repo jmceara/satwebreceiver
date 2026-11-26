@@ -137,6 +137,52 @@ test.describe('collection screens on a 360 px touch screen (task 326)', () => {
   });
 });
 
+/** The audit of one screen on the phone: no horizontal scroll, touch-sized targets, no accessibility violation. */
+async function auditScreen(page: Page, label: string): Promise<void> {
+  const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+  expect(overflow.scroll, `${label}: horizontal page scroll`).toBeLessThanOrEqual(overflow.inner);
+  expect(await auditTargets(page), `${label}: controls smaller than 44 x 44 px`).toEqual([]);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`), label).toEqual([]);
+}
+
+for (const theme of THEMES) {
+  test.describe(`full-screen field views on a 360 px touch screen, ${theme} theme (tasks 334 and 335)`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((value) => {
+        window.localStorage.setItem('swr.theme', value);
+      }, theme);
+    });
+
+    test('the Point view covers the screen, stays dark, and passes the audit with its sheet open', async ({ page }) => {
+      await page.goto('/antenna-alignment');
+      await page.getByRole('tab', { name: 'Phone' }).click();
+      await page.getByTestId('phone-open-field').click();
+      const view = page.getByTestId('field-view');
+      await expect(view).toBeVisible();
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+
+      // A fixed layer over the whole viewport, with no application menu, dark whatever the theme.
+      const box = await view.boundingBox();
+      expect(box).not.toBeNull();
+      expect(Math.round(box?.width ?? 0)).toBe(360);
+      expect(Math.round(box?.height ?? 0)).toBe(740);
+      expect(await view.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgb(11, 14, 20)');
+      await auditScreen(page, 'point view');
+
+      await page.getByTestId('field-point-calibrate').click();
+      await expect(page.getByRole('dialog', { name: 'Calibration' })).toBeVisible();
+      await auditScreen(page, 'point view with the calibration sheet');
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+      // The X leaves the view and the Phone tab comes back.
+      await page.getByTestId('field-view-exit').click();
+      await expect(view).toBeHidden();
+      await expect(page.getByRole('tab', { name: 'Phone', selected: true })).toBeVisible();
+    });
+  });
+}
+
 test.describe('configuration menu on a 360 px touch screen', () => {
   test('every section button is fully on screen and no two buttons overlap', async ({ page }) => {
     // Advanced mode lists every section of Configuration, the longest menu.
