@@ -406,6 +406,8 @@ export function directParameterChanges(
     const found = findParameter(stages, option);
     if (found === null) return null;
     if (active && !found.parameter.live) return null;
+    // A stage parameter is never a set of values (the `choices` fields of task 339).
+    if (typeof value === 'object') return null;
     out.push({ stage: found.stage, key: found.parameter.key, value });
   }
   return out.length > 0 ? out : null;

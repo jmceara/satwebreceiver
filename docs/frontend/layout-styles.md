@@ -5,7 +5,7 @@ and *Signal* modes on the phone. Decision: [ADR-038](../architecture/decisions/A
 Work plan: tasks 323–336 (M3). The owner reviewed
 these designs on a private design canvas on 2026-11-26; this document is the reference, not the canvas.
 
-**Status:** done (tasks 323–338); the screens left to tasks 339–341 are listed in the audit below. Each task updated the row it delivered.
+**Status:** done (tasks 323–339); the screens left to tasks 340–341 are listed in the audit below. Each task updated the row it delivered.
 
 | Part | Task | State |
 |---|---|---|
@@ -18,7 +18,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Pipeline Manager and Configuration → Pipelines | 330 | Implemented |
 | *Table + side panel* | 331 | Implemented |
 | *A page per item* | 332 | Implemented |
-| Other list screens | 333 | Audit done ([below](#audit-of-the-other-screens-task-333)); Administration users implemented; retention policies, enhanced product rules and the Antenna Alignment satellites left to tasks 339–341 |
+| Other list screens | 333, 339 | Audit done ([below](#audit-of-the-other-screens-task-333)); Administration users implemented; retention policies implemented (339, [below](#retention-policies-task-339)); enhanced product rules and the Antenna Alignment satellites left to tasks 340–341 |
 | Full-screen *Point* | 334 | Implemented |
 | Full-screen *Signal* | 335 | Implemented |
 | Cross-style audit and user guide | 336 | Implemented: `e2e/layout-styles.spec.ts`, the Signal view in the phone audit, `docs/user-guide/layout-styles.md` |
@@ -57,7 +57,7 @@ One component draws a section of any kind, in every style, without inner cards:
 | Kind | Content |
 |---|---|
 | Facts | Label and value rows; a value may carry a note (source and date of a verified value); values in the mono font when they are operational values; optional flow of steps (*Receiver → Demodulation → Decoding → Products*) |
-| Settings | Groups of fields (switch, choice, number with unit, text); one sentence of help per field; the option key under the label in the Advanced mode only |
+| Settings | Groups of fields (switch, choice, number with unit, text, and a set chosen with checkboxes with *All* first, task 339); one sentence of help per field; the option key under the label in the Advanced mode only |
 | Stages | Number, name, kind and state (or data types when there is no state) |
 | Chips | Groups of short labels; an unsupported capability is drawn dashed |
 | Events | Time, state mark and text, newest first |
@@ -169,6 +169,7 @@ is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay
 | Plugin Manager | compiled protocol plugins | Overview, Capabilities, Settings, Pipeline | — |
 | Pipeline Manager | pipeline instances | Overview (with the flow), Settings (reception group first, then one group per stage), Stages, History | the editor of Configuration → Pipelines, which keeps a link |
 | Administration (users) | users of the station | Overview, Role, Sessions | the *Users* and *Sessions* tabs of Administration (task 333) |
+| Retention Policies | retention policies | Overview, Settings, Runs | the policy editor of Configuration → Storage, which keeps a link (task 339) |
 | Others | see the audit below | | |
 
 ### Receivers (task 327)
@@ -312,13 +313,14 @@ Every module of the registry (`frontend/src/app/modules.ts`) and every section o
 | Configuration → SDR, Pipelines | Link (decision 8) | Tasks 328, 330 |
 | Configuration → Satellites | Not a collection | The active satellite of each pipeline and the frequency overrides are key → value tables; the profiles are the Satellite Manager's, which shows an override on *Transmissions* |
 | Configuration → Antenna | Not a collection | Edited by the Antenna Alignment pages; the form keeps it |
-| Configuration → Storage: retention policies (Advanced) | Collection, not migrated | Policies with an enabled state, a schedule, a preview, a run and a history of runs, and an editor dialog. Task 339; the section keeps its options and *Cleaning up stored files* (Simple) |
+| Configuration → Storage: retention policies (Advanced) | Collection, migrated (task 339) | Policies with an enabled state, a schedule, a preview, a run and a history of runs. Now the module *Retention Policies* ([below](#retention-policies-task-339)); the section keeps its options and *Cleaning up stored files* (Simple) |
 | Configuration → Storage: backups | Not a collection | Stored files with four row actions (download, verify, restore, remove) and no settings or sections; the operations are section-wide (one at a time, the outcome of the last, a file chosen on the computer) |
 | Configuration → Images: rules of the automatic enhanced products | Collection, not migrated | Rules with an on/off state, what each made, an editor, preview, duplicate, remove and back-fill. Task 340; the master switch, the runner counters and the public gallery stay in the section |
 | Configuration → Images: public gallery | Not a collection | One option of the section (`images.publicGallery`) edited as a form |
 
-A collection that is not a module (the retention policies, the rules) has no route of its own yet: tasks 339 and 340 first decide
-where it lives (a module of the registry or an item route under Configuration) and record that decision before building it.
+A collection that is not a module becomes a module of the registry with `collection: true` (ADR-038 *Amendment 1*, task 339,
+proposed and pending the owner's confirmation): the retention policies are the module *Retention Policies*; task 340 does the same
+for the rules.
 
 ### Administration: users (task 333)
 
@@ -341,6 +343,48 @@ with no session) and *Delete* (asks; the list opens after it). *Add user* keeps 
 
 The former *Sessions* tab listed every session of the station on one table; each session is now in its user's section, and the
 number per user is a summary column. The API and the permissions are unchanged.
+
+### Retention policies (task 339)
+
+`RetentionPoliciesPage`, `policySettings.ts` and `RetentionDialogs.tsx` (`frontend/src/modules/retention-policies/`), the module
+`retention-policies` of the registry (System group, Advanced mode, permission `config.view`; ADR-038 *Amendment 1*). Items are the
+policies of `GET /api/v1/storage/retention` (`/retention-policies/<policy>/<section>`, the identifier as the id: lowercase letters,
+digits and hyphens). State: *Stopped* (reason *Disabled*) while disabled; enabled, *Running* while its run is in progress (the
+`runningPolicy` of the status) and *Available* otherwise. Tag: the action (*Delete*, *Compact (lossless)*). Description: what it acts on
+(files, satellites, types, status, rule). Summary: the limit in words, the schedule, the last run (time and outcome). Actions, as the
+panel had them: *Enable…* (only through the preview dialog, which sends the digest of that preview) or *Disable* (at once), with
+`storage.manage`; *Run now…* (through the preview; disabled while the policy is disabled or any run is in progress; the quick action
+of *table-panel*), with `retention.run`; *Remove* (asks; no file is deleted; the list opens after it), with `storage.manage`.
+*Add policy* keeps the editor dialog of task 257 (`RetentionPolicyForm`, ADR-035) and opens the new policy. The toolbar holds the
+introduction, the state of the retention service with its reason, *Refresh* and the next scheduled evaluation. The preview dialog is
+unchanged: the files, oldest first, at most 50 (`PREVIEW_ROWS`) and how many more, a missing file and the derived versions said, the
+estimate of a compaction.
+
+- **Overview**: the policy in words (`policySentence`), then identifier, state, action, what it acts on, the limit, the schedule and
+  the last run with its counts as the note.
+- **Settings** (with `storage.manage`; otherwise one sentence says the permission is needed): the fields of the editor in four groups
+  (`policySettingsGroups`): *Policy* (the identifier as a fact, name, action), *Files it acts on* (files, satellites, product types,
+  status, rule of the enhanced products), *Limit* (criterion and the number of each criterion with its unit), *Schedule* (check every,
+  period). The sets are checkbox lists with *All* (the `choices` control); a field that does not apply is not drawn (`shownWhen` with a
+  test of several fields: a compaction has no files, status or criterion choice and its number is an age; the rule only for derived
+  versions; one number for the criterion in effect). The save turns the changes into the policy as the editor does
+  (`formWithChanges`: a compaction acts on the received products by age with no status), checks it as the editor does (`draftOf`:
+  the problems on their fields), and sends it alone (`PUT …/policies/{id}`); the server's problems are put on their fields by path
+  (`criterion` on the number in effect). A sentence above the groups says a policy whose files or limit change is saved disabled. When
+  the lists cannot be read, a sentence says so and the stored choices stay visible. The live sentence under the editor is in the
+  *Add policy* dialog; the Settings section shows the stored policy in words in its Overview.
+- **Runs**: the runs of the policy among the latest 100 of the station (`RUN_ROWS`; the API filters no policy), newest first, as
+  events: the outcome as a state (*Completed* Available, *Stopped*, *Interrupted* Warning, *Error* with its detail, in progress
+  Running), who started it, the rule, files removed or compacted, space released, files left as received and errors. The former
+  panel showed the latest 20 runs of every policy in one table; a run of a removed policy is no longer listed.
+
+**Configuration → Storage (task 339)** keeps `retentionIntervalMinutes` and the other options with its *Save* (the policies are sent as
+stored), the *Cleaning up stored files* panel of the Simple mode (its four choices are policies under fixed identifiers and are items
+of the screen) and the backups; where the editor was, the Advanced mode shows one sentence and a link to the screen (`RetentionMoved`).
+
+Extensions of the shared parts made for it: the `choices` control of a Settings field (`SetChoice`, a value that is a list; the draft
+is the sorted list, so an edit back to the stored set is no change) and a `shownWhen` that is a test of the values the block holds
+(`SettingCondition`).
 
 ## Full-screen field modes (phone)
 
@@ -444,6 +488,8 @@ mode stays: no reading, waiting for the first reading, receiver closed, gain ref
   changes it), no horizontal scroll and no `axe-core` violation at each step, in the Advanced mode. A second group saves one
   receiver's setting (*Wait before the first attempt*) in each style at both widths, confirms the reception question, and finds the
   value again after a reload (8 cases). Administration is not in it: the test station has no administrator, so its address shows
-  the first-access form; its four styles are covered by `administration.test.tsx`.
+  the first-access form; its four styles are covered by `administration.test.tsx`. Retention Policies is not in it either: the test
+  station has no policy, so its address shows the empty state (the phone audit covers that route); its four styles are covered by
+  `retentionPolicies.test.tsx`.
 - Real phone checks of the field views (Android Chrome with the Fullscreen API, iPhone Safari with the
   fixed view) are recorded by tasks 334 and 335.

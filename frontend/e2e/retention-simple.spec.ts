@@ -118,20 +118,48 @@ test('fits a phone screen of 360 px without a horizontal scroll and without acce
   expect(results.violations).toEqual([]);
 });
 
-test('lists the choice as an ordinary policy in the Advanced mode, whose form is lists and drop-downs', async ({ page }) => {
-  await page.goto('/configuration?section=storage');
-  await page.evaluate(() => {
+test('lists the choice as an ordinary policy in the Retention Policies screen, whose settings are lists and drop-downs', async ({ page }) => {
+  // The policies are edited in the Retention Policies screen since task 339, an Advanced screen.
+  await page.addInitScript(() => {
     window.localStorage.setItem('swr.interfaceMode', 'advanced');
+    window.localStorage.setItem('swr.layoutStyle', 'list-detail');
   });
-  await page.reload();
-  const table = page.getByRole('table', { name: 'Retention policies' });
-  await expect(table.getByRole('row', { name: /Delete files that are not images/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Edit the policy Delete files that are not images' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Edit retention policy' });
-  await expect(dialog.getByRole('checkbox', { name: /EMWIN text/ })).toBeChecked();
-  await expect(dialog.getByRole('checkbox', { name: 'DCS', exact: true })).toBeChecked();
-  await expect(dialog.getByRole('checkbox', { name: 'All types' })).not.toBeChecked();
-  await expect(dialog.getByText(/^In words: Delete received files of any satellite, types .*EMWIN text.*, older than 5 minutes, checked every 1 hour\.$/)).toBeVisible();
+  await page.goto('/retention-policies');
+  await expect(page.locator('[data-style="list-detail"]').getByText('Delete files that are not images').first()).toBeVisible();
+  await page.goto('/retention-policies/simple-non-images');
+  await expect(page.getByText(/^Delete received files of any satellite, types .*EMWIN text.*, older than 5 minutes, checked every 1 hour\.$/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Files it acts on' }).click();
+  await expect(page.getByRole('checkbox', { name: /EMWIN text/ })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'DCS', exact: true })).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'All types' })).not.toBeChecked();
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
+});
+
+test('the Retention Policies screen fits a phone of 360 px at every level, with touch-sized checkboxes', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.addInitScript(() => {
+    window.localStorage.setItem('swr.interfaceMode', 'advanced');
+  });
+  const audit = async (label: string) => {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, `${label}: horizontal scroll`).toBeLessThanOrEqual(0);
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations, label).toEqual([]);
+  };
+  // Automatic layout on a phone: levels.
+  await page.goto('/retention-policies');
+  await expect(page.locator('[data-style="levels"] [data-level="0"]')).toBeVisible();
+  await audit('list');
+  await page.goto('/retention-policies/simple-non-images/settings');
+  await expect(page.locator('[data-style="levels"] [data-level="2"]')).toBeVisible();
+  await audit('settings');
+  await page.getByRole('button', { name: /^Files it acts on/ }).click();
+  await expect(page.getByRole('checkbox', { name: /EMWIN text/ })).toBeVisible();
+  await audit('group of the files');
+  // Each checkbox is taken by its label, at least 44 px high.
+  const heights = await page.locator('.detail-settings label.kind-option').evaluateAll((labels) => labels.map((label) => Math.round(label.getBoundingClientRect().height)));
+  expect(heights.length).toBeGreaterThan(0);
+  expect(heights.filter((height) => height < 44), 'checkbox labels lower than 44 px').toEqual([]);
 });

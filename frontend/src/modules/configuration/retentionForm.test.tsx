@@ -1,27 +1,35 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type { RetentionApi } from '../../api/retention';
 import { accessibilityViolations } from '../../test/axe';
-import { TestProviders } from '../../test/providers';
-import { RetentionPanel } from './RetentionPanel';
+import { renderCollectionScreen } from '../../test/collection';
+import { RetentionPoliciesPage } from '../retention-policies/RetentionPoliciesPage';
 import { fakeRetention, policyOf } from './retentionFakes';
 
+/** The Retention Policies screen (task 339) at an address, once the policies are read. */
+async function showScreen(api: RetentionApi, path = '/retention-policies') {
+  renderCollectionScreen(<RetentionPoliciesPage api={api} />, 'retention-policies', { path });
+  await waitFor(() => {
+    expect(document.querySelector('[data-style], .empty-state')).not.toBeNull();
+  });
+}
+
 async function openEditor(api: RetentionApi) {
-  render(
-    <TestProviders>
-      <RetentionPanel api={api} />
-    </TestProviders>,
-  );
-  await screen.findByRole('table', { name: 'Retention policies' }).catch(() => screen.findByText('No retention policy: every received file is kept.'));
-  fireEvent.click(screen.getByRole('button', { name: 'Add policy' }));
+  await showScreen(api);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Add policy' })[0] as HTMLElement);
   const dialog = await screen.findByRole('dialog', { name: 'New retention policy' });
   // The lists arrive after the editor opens.
   await within(dialog).findByRole('checkbox', { name: 'GOES-19' });
   await within(dialog).findByRole('checkbox', { name: /EMWIN text/ });
   return dialog;
+}
+
+/** Opens every group of a Settings section drawn with groups that open and close. */
+function openGroups() {
+  for (const toggle of document.querySelectorAll<HTMLButtonElement>('.detail-group-toggle[aria-expanded="false"]')) fireEvent.click(toggle);
 }
 
 const check = (dialog: HTMLElement, name: string | RegExp) => {
@@ -132,7 +140,7 @@ describe('the retention policy form (task 257)', () => {
     expect(within(dialog).getByRole('checkbox', { name: 'Any status' })).toBeChecked();
   });
 
-  it('shows the sets of a stored policy, keeps a satellite no profile describes, and sizes in GiB', async () => {
+  it('shows the sets of a stored policy in its Settings, keeps a satellite no profile describes, and sizes in GiB', async () => {
     const policy = policyOf('keep', {
       name: 'Keep',
       satellites: ['goes-19', 'goes-99'],
@@ -141,41 +149,31 @@ describe('the retention policy form (task 257)', () => {
       maxTotalMib: 20_480,
       schedule: { every: 2, unit: 'days' },
     });
-    render(
-      <TestProviders>
-        <RetentionPanel api={fakeRetention([policy])} />
-      </TestProviders>,
-    );
-    await screen.findByRole('table', { name: 'Retention policies' });
-    fireEvent.click(screen.getByRole('button', { name: 'Edit the policy Keep' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit retention policy' });
-    await within(dialog).findByRole('checkbox', { name: 'GOES-19' });
-    expect(within(dialog).getByRole('checkbox', { name: 'GOES-19' })).toBeChecked();
-    expect(within(dialog).getByRole('checkbox', { name: 'goes-99' })).toBeChecked();
-    expect(within(dialog).getByRole('checkbox', { name: 'GOES-18' })).not.toBeChecked();
-    expect(within(dialog).getByRole('checkbox', { name: /EMWIN text/ })).toBeChecked();
-    expect(within(dialog).getByLabelText(/^Maximum total size/)).toHaveValue('20');
-    expect(within(dialog).getByLabelText('Size unit')).toHaveValue('GiB');
-    expect(within(dialog).getByLabelText(/^Check every/)).toHaveValue('2');
-    expect(within(dialog).getByLabelText('Check period')).toHaveValue('days');
+    await showScreen(fakeRetention([policy]), '/retention-policies/keep');
+    // The Overview says the policy in words.
     expect(
-      within(dialog).getByText('Delete received files of GOES-19 and goes-99, types EMWIN text, beyond the newest 20 GiB, checked every 2 days.'),
+      await screen.findByText('Delete received files of GOES-19 and goes-99, types EMWIN text, beyond the newest 20 GiB, checked every 2 days.'),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    openGroups();
+    await screen.findByRole('checkbox', { name: 'GOES-19' });
+    expect(screen.getByRole('checkbox', { name: 'GOES-19' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'goes-99' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'GOES-18' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /EMWIN text/ })).toBeChecked();
+    expect(screen.getByLabelText(/^Maximum total size/)).toHaveValue('20');
+    expect(screen.getByLabelText('Size unit')).toHaveValue('GiB');
+    expect(screen.getByLabelText(/^Check every/)).toHaveValue('2');
+    expect(screen.getByLabelText('Check period')).toHaveValue('days');
   });
 
   it('says when the lists cannot be loaded and still lets a stored choice be seen', async () => {
     const api = { ...fakeRetention([policyOf('p', { name: 'P', productTypes: ['emwin-text'] })]), getRetentionProductTypes: () => Promise.reject(new Error('down')) };
-    render(
-      <TestProviders>
-        <RetentionPanel api={api} />
-      </TestProviders>,
-    );
-    await screen.findByRole('table', { name: 'Retention policies' });
-    fireEvent.click(screen.getByRole('button', { name: 'Edit the policy P' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit retention policy' });
-    await within(dialog).findByText('The lists could not be loaded');
+    await showScreen(api, '/retention-policies/p/settings');
+    await screen.findByText(/^The lists could not be loaded/);
+    openGroups();
     // The type the policy names is kept (as stored) and can be cleared.
-    expect(within(dialog).getByRole('checkbox', { name: /^EMWIN text/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^EMWIN text/ })).toBeChecked();
   });
 
   it('refuses a number out of range before sending, at its field', async () => {

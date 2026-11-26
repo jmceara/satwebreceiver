@@ -103,7 +103,8 @@
     "systemMonitor": "System Monitor",
     "logs": "Logs",
     "configuration": "Configuration",
-    "administration": "Administration"
+    "administration": "Administration",
+    "retentionPolicies": "Retention Policies"
   },
   "collection": {
     "flow": "Flow",
@@ -3263,37 +3264,22 @@
     "intro": "Without an enabled policy nothing received is ever deleted or changed. A policy is saved disabled and is enabled, or run, only after you review the files it would act on. Removed files cannot be recovered.",
     "unavailable": "The retention is not available",
     "none": "No retention policy: every received file is kept.",
-    "caption": "Retention policies",
     "target": "Applies to",
     "criterion": "Rule",
     "status": "Status",
-    "actions": "Actions",
     "on": "Enabled",
     "off": "Disabled",
     "anySatellite": "any satellite",
     "anyType": "any product type",
     "ofRule": "rule {rule}",
-    "editPolicy": "Edit the policy {name}",
-    "enablePolicy": "Enable the policy {name}",
-    "disablePolicy": "Disable the policy {name}",
-    "runPolicy": "Run the policy {name} now",
-    "removePolicy": "Remove the policy {name}",
     "enable": "Enable…",
     "disable": "Disable",
     "run": "Run now…",
     "add": "Add policy",
     "refresh": "Refresh",
     "nextRun": "Next scheduled evaluation: {time}",
-    "history": "Run history",
-    "historyCaption": "Retention runs, newest first",
-    "noRuns": "No retention run yet.",
-    "started": "Started (UTC)",
-    "policy": "Policy",
     "trigger": "Started by",
     "outcome": "Outcome",
-    "files": "Files removed or compacted",
-    "released": "Space released",
-    "errors": "Errors",
     "triggers": {
       "manual": "Operator",
       "scheduled": "Schedule"
@@ -3329,7 +3315,6 @@
     },
     "form": {
       "newTitle": "New retention policy",
-      "editTitle": "Edit retention policy",
       "savedDisabled": "A new policy, or one whose files or limit change, is saved disabled.",
       "notSaved": "The policy was not saved",
       "id": "Identifier",
@@ -3410,7 +3395,6 @@
       "delete": "Delete",
       "compactLossless": "Compact (lossless)"
     },
-    "skipped": "Left as received",
     "units": {
       "minutes_one": "minute",
       "minutes_other": "minutes",
@@ -3509,6 +3493,38 @@
       "isOn": "On: checked every hour. Switch it off to change it.",
       "viewOnly": "Changing what is deleted needs the permission to manage the storage."
     }
+  },
+  "retentionPolicies": {
+    "purpose": "The rules that delete or compact stored files, each enabled or run only after you review what it would act on.",
+    "noun": {
+      "one": "policy",
+      "many": "policies"
+    },
+    "section": {
+      "overview": "Overview",
+      "settings": "Settings",
+      "runs": "Runs"
+    },
+    "group": {
+      "policy": "Policy",
+      "files": "Files it acts on",
+      "limit": "Limit",
+      "schedule": "Schedule"
+    },
+    "schedule": "Schedule",
+    "lastRun": "Last run",
+    "lastRunText": "{time} · {outcome}",
+    "neverRun": "Never run",
+    "runsUnknown": "Not known: the runs could not be read",
+    "runInProgress": "In progress",
+    "runText": "{outcome}, started by {trigger}. Rule: {criterion}. Files removed or compacted: {files}; space released: {released}; left as received: {skipped}; errors: {errors}.",
+    "runsNote": "The runs of this policy among the latest {count} runs of the station, newest first.",
+    "noRuns": "This policy has not run among the latest runs of the station.",
+    "remove": "Remove",
+    "viewOnly": "Changing a policy needs the permission to manage the storage.",
+    "emptyTitle": "No retention policy",
+    "moved": "The retention policies are not edited here any more: each one has its settings, its preview and its runs in the Retention Policies screen, where Add policy adds one.",
+    "movedLink": "Open Retention Policies"
   },
   "backup": {
     "title": "Backups",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../../api/errors';
@@ -20,10 +20,9 @@ import {
 } from '../../api/retention';
 import { accessibilityViolations } from '../../test/axe';
 import { PermissionsProvider } from '../../app/permissions';
-import { TestProviders } from '../../test/providers';
-import { expectAccessibleInBothThemes } from '../../test/themes';
+import { renderCollectionScreen, type StyleOptions } from '../../test/collection';
+import { RetentionPoliciesPage } from '../retention-policies/RetentionPoliciesPage';
 import { editorOf, fromDraft, toDraft } from './fieldModel';
-import { RetentionPanel } from './RetentionPanel';
 
 const POLICY: RetentionPolicy = {
   id: 'old-images',
@@ -182,13 +181,24 @@ function fakeApi(status: RetentionStatus = STATUS): RetentionApi & { readonly ca
   };
 }
 
-async function show(api: RetentionApi) {
-  render(
-    <TestProviders>
-      <RetentionPanel api={api} />
-    </TestProviders>,
-  );
-  await screen.findByRole('table', { name: 'Retention policies' });
+/**
+ * The Retention Policies screen (task 339, until then the panel of Configuration → Storage), in the
+ * list + detail style unless a test chooses another; it waits until the policies are read.
+ */
+async function show(api: RetentionApi, options: StyleOptions = {}) {
+  const view = renderCollectionScreen(<RetentionPoliciesPage api={api} />, 'retention-policies', options);
+  await waitFor(() => {
+    // A style draws its surface once the policies are read; with none, the empty state stands alone.
+    expect(document.querySelector('[data-style], .empty-state')).not.toBeNull();
+  });
+  return view;
+}
+
+/** The section the detail body draws. */
+function detail() {
+  const found = document.querySelector<HTMLElement>('.detail-body');
+  if (found === null) throw new Error('detail');
+  return found;
 }
 
 describe('retention api', () => {
@@ -295,29 +305,30 @@ describe('retention api', () => {
     expect(fromDraft(field as never, toDraft(field as never, stored))).toEqual({ ok: true, value: stored });
   });
 });
-
-describe('RetentionPanel', () => {
-  it('lists the policies with their target, criterion and flag, and the run history', async () => {
-    await show(fakeApi());
-    const policies = screen.getByRole('table', { name: 'Retention policies' });
-    const row = within(policies).getByRole('row', { name: /Old images/ });
+describe('the Retention Policies screen (the panel of Configuration → Storage until task 339)', () => {
+  it('lists the policies with their target, criterion and flag, and the runs of each', async () => {
+    await show(fakeApi(), { path: '/retention-policies/old-images' });
     // The satellite is named by its profile once the lists are loaded.
-    expect(await within(row).findByText('Received products · GOES-19 · any product type')).toBeTruthy();
-    expect(within(row).getByText(/Checked every 1 hour/)).toBeTruthy();
-    expect(within(row).getByText('the last 30 days')).toBeTruthy();
-    expect(within(row).getByText('Disabled')).toBeTruthy();
+    expect((await screen.findAllByText('Received products · GOES-19 · any product type')).length).toBeGreaterThan(0);
+    expect(within(detail()).getByText(/Checked every 1 hour/)).toBeTruthy();
+    expect(within(detail()).getByText('the last 30 days')).toBeTruthy();
+    expect(within(detail()).getByText('Disabled')).toBeTruthy();
     // A disabled policy cannot be run.
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Run the policy Old images now' }).disabled).toBe(true);
-    const history = screen.getByRole('table', { name: 'Retention runs, newest first' });
-    expect(within(history).getAllByText('Completed')).toHaveLength(2);
-    expect(within(history).getByText('5 MiB')).toBeTruthy();
-    expect(screen.getByText('Stopped')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Run now/ }).disabled).toBe(true);
+    // The state of the retention service is above the list.
+    expect(within(document.querySelector<HTMLElement>('.collection-toolbar') ?? document.body).getByText('Stopped')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
+    const events = within(detail());
+    expect(events.getByText(/^Completed, started by Operator\./)).toBeTruthy();
+    expect(events.getByText(/space released: 5 MiB/)).toBeTruthy();
+    // The run of another policy is in that policy's section.
+    expect(events.queryByText(/Compact \(lossless\)/)).toBeNull();
   });
 
   it('enables a policy only after showing its preview, with the digest of that preview', async () => {
     const api = fakeApi();
     await show(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Enable the policy Old images' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Enable/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Enable Old images' });
     const confirm = within(dialog).getByRole('button', { name: 'Enable the policy' });
     await within(dialog).findByText('3 files, 3 MiB (from the stored references), are selected now, oldest first.');
@@ -342,7 +353,7 @@ describe('RetentionPanel', () => {
         Promise.reject(new ApiClientError({ kind: 'api', code: 'storage.database_busy', message: 'The database is busy.', status: 503 })),
     };
     await show(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Enable the policy Old images' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Enable/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Enable Old images' });
     await within(dialog).findByText('The database is busy.');
     const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Enable the policy' });
@@ -354,7 +365,9 @@ describe('RetentionPanel', () => {
   it('runs an enabled policy only after its preview and disables it directly', async () => {
     const api = fakeApi({ ...STATUS, state: 'Available', policies: [{ ...POLICY, enabled: true }] });
     await show(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Run the policy Old images now' }));
+    // Enabled and not running: Available.
+    expect(screen.getAllByText('Available').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /^Run now/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Run Old images now' });
     await within(dialog).findByText(/3 files, 3 MiB/);
     await act(async () => {
@@ -363,10 +376,19 @@ describe('RetentionPanel', () => {
     });
     expect(api.calls['run']).toHaveBeenCalledWith('old-images', 'd1');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Disable the policy Old images' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
       await Promise.resolve();
     });
     expect(api.calls['disable']).toHaveBeenCalledWith('old-images');
+  });
+
+  it('shows a policy whose run is in progress as Running, and no other run can start', async () => {
+    const other = { ...POLICY, id: 'other', name: 'Other', enabled: true };
+    await show(fakeApi({ ...STATUS, state: 'Running', runningPolicy: 'old-images', policies: [{ ...POLICY, enabled: true }, other] }), {
+      path: '/retention-policies/other',
+    });
+    expect(screen.getAllByText('Running').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /^Run now/ })).toBeDisabled();
   });
 
   it('creates a policy from the editor and shows the problems the server reports at their field', async () => {
@@ -379,13 +401,9 @@ describe('RetentionPanel', () => {
     });
     const save = vi.fn<RetentionApi['saveRetentionPolicy']>(() => Promise.reject(refused));
     const api = { ...fakeApi({ ...STATUS, policies: [] }), saveRetentionPolicy: save };
-    render(
-      <TestProviders>
-        <RetentionPanel api={api} />
-      </TestProviders>,
-    );
+    await show(api);
     await screen.findByText('No retention policy: every received file is kept.');
-    fireEvent.click(screen.getByRole('button', { name: 'Add policy' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add policy' })[0] as HTMLElement);
     const dialog = await screen.findByRole('dialog', { name: 'New retention policy' });
     // Checked here before sending: an identifier and a whole number.
     fireEvent.change(within(dialog).getByLabelText(/Identifier/), { target: { value: 'Bad Id' } });
@@ -415,19 +433,32 @@ describe('RetentionPanel', () => {
     expect(await within(dialog).findByText('The number is outside the accepted range ({minimum} to {maximum}).')).toBeTruthy();
   });
 
-  it('lists a compaction with its action and rule, and the history with the files left as received', async () => {
-    await show(fakeApi({ ...STATUS, policies: [POLICY, COMPACTION] }));
-    const policies = screen.getByRole('table', { name: 'Retention policies' });
-    const row = within(policies).getByRole('row', { name: /Compact old images/ });
-    expect(within(row).getByText('Compact (lossless)')).toBeTruthy();
-    expect(within(row).getByText('images older than 30 days')).toBeTruthy();
-    const history = screen.getByRole('table', { name: 'Retention runs, newest first' });
-    const run = within(history).getByRole('row', { name: /Compact old images/ });
+  it('opens a new policy once it is saved', async () => {
+    const api = { ...fakeApi({ ...STATUS, policies: [] }) };
+    const { router } = await show(api);
+    await screen.findByText('No retention policy: every received file is kept.');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add policy' })[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog', { name: 'New retention policy' });
+    fireEvent.change(within(dialog).getByLabelText(/Identifier/), { target: { value: 'old-images' } });
+    fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: 'Old images' } });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/retention-policies/old-images');
+    });
+  });
+
+  it('lists a compaction with its action and rule, and its runs with the files left as received', async () => {
+    await show(fakeApi({ ...STATUS, policies: [POLICY, COMPACTION] }), { path: '/retention-policies/compact-old' });
+    expect(screen.getAllByText('Compact (lossless)').length).toBeGreaterThan(0);
+    expect(within(detail()).getByText('images older than 30 days')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
     // Files compacted, space saved, files left as received, errors.
-    expect(within(run).getByText('40')).toBeTruthy();
-    expect(within(run).getByText('2 MiB')).toBeTruthy();
-    expect(within(run).getByText('7')).toBeTruthy();
-    expect(within(run).getByText(/Compact \(lossless\) · maxAge=30 days/)).toBeTruthy();
+    const run = within(detail()).getByText(/^Completed, started by Schedule\./);
+    expect(run).toHaveTextContent('Rule: Compact (lossless) · maxAge=30 days');
+    expect(run).toHaveTextContent('Files removed or compacted: 40; space released: 2 MiB; left as received: 7; errors: 1.');
   });
 
   it('shows the preview of a compaction with its estimate before it can be enabled or run', async () => {
@@ -436,7 +467,7 @@ describe('RetentionPanel', () => {
       previewRetentionPolicy: vi.fn(() => Promise.resolve(COMPACTION_PREVIEW)),
     };
     await show(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Run the policy Compact old images now' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Run now/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Run Compact old images now' });
     await within(dialog).findByText('These images will be stored again as lossless WebP');
     expect(within(dialog).getByText('3 images, 3 MiB (from the stored references), are selected now, oldest first.')).toBeTruthy();
@@ -458,7 +489,7 @@ describe('RetentionPanel', () => {
     const none = { ...COMPACTION_PREVIEW, estimate: null };
     const api = { ...fakeApi({ ...STATUS, policies: [COMPACTION] }), previewRetentionPolicy: vi.fn(() => Promise.resolve(none)) };
     await show(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Enable the policy Compact old images' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Enable/ }));
     const dialog = await screen.findByRole('dialog', { name: 'Enable Compact old images' });
     await within(dialog).findByText(/No estimate could be made/);
     expect(within(dialog).getByText(/compacts what it selects then/)).toBeTruthy();
@@ -467,13 +498,9 @@ describe('RetentionPanel', () => {
   it('offers a compaction in the editor with its area and rule fixed, and saves it', async () => {
     const save = vi.fn<RetentionApi['saveRetentionPolicy']>(() => Promise.resolve(COMPACTION));
     const api = { ...fakeApi({ ...STATUS, policies: [] }), saveRetentionPolicy: save };
-    render(
-      <TestProviders>
-        <RetentionPanel api={api} />
-      </TestProviders>,
-    );
+    await show(api);
     await screen.findByText('No retention policy: every received file is kept.');
-    fireEvent.click(screen.getByRole('button', { name: 'Add policy' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add policy' })[0] as HTMLElement);
     const dialog = await screen.findByRole('dialog', { name: 'New retention policy' });
     const action = within(dialog).getByLabelText('Action');
     expect((action as HTMLSelectElement).value).toBe('delete');
@@ -519,13 +546,9 @@ describe('RetentionPanel', () => {
       Promise.resolve({ id, name: 'Old FC', enabled: false, action: 'delete', area: 'derived', satellites: [], productTypes: [], statuses: [], rule: 'fc', maxAge: { value: 7, unit: 'days' }, digest: 'd' }),
     );
     const api = { ...fakeApi({ ...STATUS, policies: [] }), saveRetentionPolicy: save };
-    render(
-      <TestProviders>
-        <RetentionPanel api={api} />
-      </TestProviders>,
-    );
+    await show(api);
     await screen.findByText('No retention policy: every received file is kept.');
-    fireEvent.click(screen.getByRole('button', { name: 'Add policy' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add policy' })[0] as HTMLElement);
     const dialog = await screen.findByRole('dialog', { name: 'New retention policy' });
     // The rule only selects derived versions: the field appears with that area.
     expect(within(dialog).queryByLabelText(/Rule of the enhanced products/)).toBeNull();
@@ -555,10 +578,10 @@ describe('RetentionPanel', () => {
     });
   });
 
-  it('removes a policy after a confirmation that says no file is deleted', async () => {
+  it('removes a policy after a confirmation that says no file is deleted, and returns to the list', async () => {
     const api = fakeApi();
-    await show(api);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove the policy Old images' }));
+    const { router } = await show(api, { path: '/retention-policies/old-images' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     const dialog = await screen.findByRole('dialog', { name: 'Remove the policy?' });
     expect(within(dialog).getByText('The policy Old images is removed; no file is deleted.')).toBeTruthy();
     await act(async () => {
@@ -566,6 +589,9 @@ describe('RetentionPanel', () => {
       await Promise.resolve();
     });
     expect(api.calls['remove']).toHaveBeenCalledWith('old-images');
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/retention-policies');
+    });
   });
 
   it('reads the application resources once, not again at every render', async () => {
@@ -579,11 +605,7 @@ describe('RetentionPanel', () => {
     );
     vi.stubGlobal('fetch', fetch);
     try {
-      render(
-        <TestProviders>
-          <RetentionPanel />
-        </TestProviders>,
-      );
+      renderCollectionScreen(<RetentionPoliciesPage />, 'retention-policies');
       await screen.findByText('No retention policy: every received file is kept.');
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 50));
@@ -596,13 +618,16 @@ describe('RetentionPanel', () => {
   });
 
   it('is operable from the keyboard and has no accessibility violation in either theme', async () => {
-    await expectAccessibleInBothThemes(
-      <TestProviders>
-        <RetentionPanel api={fakeApi()} />
-      </TestProviders>,
-    );
+    for (const theme of ['light', 'dark'] as const) {
+      document.documentElement.dataset.theme = theme;
+      const view = await show(fakeApi());
+      await screen.findAllByText('Received products · GOES-19 · any product type');
+      expect(await accessibilityViolations(document.body), theme).toEqual([]);
+      view.unmount();
+    }
+    delete document.documentElement.dataset.theme;
     await show(fakeApi());
-    const enable = screen.getByRole('button', { name: 'Enable the policy Old images' });
+    const enable = screen.getByRole('button', { name: /^Enable/ });
     enable.focus();
     expect(document.activeElement).toBe(enable);
     fireEvent.click(enable);
@@ -614,30 +639,32 @@ describe('RetentionPanel', () => {
 describe('retention permissions', () => {
   it('shows the policies without the operate buttons to a user without storage.manage and retention.run', async () => {
     const api = fakeApi();
-    render(
-      <TestProviders>
-        <PermissionsProvider granted={new Set(['config.view'])}>
-          <RetentionPanel api={api} />
-        </PermissionsProvider>
-      </TestProviders>,
+    renderCollectionScreen(
+      <PermissionsProvider granted={new Set(['config.view'])}>
+        <RetentionPoliciesPage api={api} />
+      </PermissionsProvider>,
+      'retention-policies',
+      { path: '/retention-policies/old-images/settings' },
     );
-    await screen.findByRole('table', { name: 'Retention policies' });
+    expect(await screen.findByText('Changing a policy needs the permission to manage the storage.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add policy' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Run / })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Delete / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Run now/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Enable/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
   });
 
   it('shows them to a user who holds the permissions', async () => {
     const api = fakeApi();
-    render(
-      <TestProviders>
-        <PermissionsProvider granted={new Set(['config.view', 'storage.manage', 'retention.run'])}>
-          <RetentionPanel api={api} />
-        </PermissionsProvider>
-      </TestProviders>,
+    renderCollectionScreen(
+      <PermissionsProvider granted={new Set(['config.view', 'storage.manage', 'retention.run'])}>
+        <RetentionPoliciesPage api={api} />
+      </PermissionsProvider>,
+      'retention-policies',
     );
-    await screen.findByRole('table', { name: 'Retention policies' });
-    expect(screen.getByRole('button', { name: 'Add policy' })).toBeInTheDocument();
+    expect((await screen.findAllByRole('button', { name: 'Add policy' })).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /^Run now/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
   });
 });

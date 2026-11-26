@@ -103,7 +103,8 @@
     "systemMonitor": "System Monitor",
     "logs": "Logs",
     "configuration": "Configuration",
-    "administration": "Administration"
+    "administration": "Administration",
+    "retentionPolicies": "Retention Policies"
   },
   "collection": {
     "flow": "Fluxo",
@@ -3263,37 +3264,22 @@
     "intro": "Sem uma política habilitada nada recebido é apagado nem alterado. Uma política é salva desabilitada e só é habilitada, ou executada, depois que você revisa os arquivos sobre os quais ela agiria. Arquivos removidos não podem ser recuperados.",
     "unavailable": "A retenção não está disponível",
     "none": "Nenhuma política de retenção: todo arquivo recebido é mantido.",
-    "caption": "Políticas de retenção",
     "target": "Aplica-se a",
     "criterion": "Regra",
     "status": "Situação",
-    "actions": "Ações",
     "on": "Habilitada",
     "off": "Desabilitada",
     "anySatellite": "qualquer satélite",
     "anyType": "qualquer tipo de produto",
     "ofRule": "regra {rule}",
-    "editPolicy": "Editar a política {name}",
-    "enablePolicy": "Habilitar a política {name}",
-    "disablePolicy": "Desabilitar a política {name}",
-    "runPolicy": "Executar agora a política {name}",
-    "removePolicy": "Remover a política {name}",
     "enable": "Habilitar…",
     "disable": "Desabilitar",
     "run": "Executar agora…",
     "add": "Adicionar política",
     "refresh": "Atualizar",
     "nextRun": "Próxima avaliação agendada: {time}",
-    "history": "Histórico de execuções",
-    "historyCaption": "Execuções da retenção, mais recentes primeiro",
-    "noRuns": "Nenhuma execução da retenção ainda.",
-    "started": "Início (UTC)",
-    "policy": "Política",
     "trigger": "Iniciada por",
     "outcome": "Resultado",
-    "files": "Arquivos removidos ou compactados",
-    "released": "Espaço liberado",
-    "errors": "Erros",
     "triggers": {
       "manual": "Operador",
       "scheduled": "Agendamento"
@@ -3329,7 +3315,6 @@
     },
     "form": {
       "newTitle": "Nova política de retenção",
-      "editTitle": "Editar política de retenção",
       "savedDisabled": "Uma política nova, ou cujos arquivos ou limite mudam, é salva desabilitada.",
       "notSaved": "A política não foi salva",
       "id": "Identificador",
@@ -3410,7 +3395,6 @@
       "delete": "Apagar",
       "compactLossless": "Compactar (sem perdas)"
     },
-    "skipped": "Mantidos como recebidos",
     "units": {
       "minutes_one": "minuto",
       "minutes_other": "minutos",
@@ -3509,6 +3493,38 @@
       "isOn": "Ligada: verificada a cada hora. Desligue para mudar.",
       "viewOnly": "Mudar o que é apagado exige a permissão de gerenciar o armazenamento."
     }
+  },
+  "retentionPolicies": {
+    "purpose": "As regras que apagam ou compactam arquivos armazenados, cada uma habilitada ou executada só depois que você revisa sobre o que ela agiria.",
+    "noun": {
+      "one": "política",
+      "many": "políticas"
+    },
+    "section": {
+      "overview": "Visão geral",
+      "settings": "Configurações",
+      "runs": "Execuções"
+    },
+    "group": {
+      "policy": "Política",
+      "files": "Arquivos sobre os quais age",
+      "limit": "Limite",
+      "schedule": "Agenda"
+    },
+    "schedule": "Agenda",
+    "lastRun": "Última execução",
+    "lastRunText": "{time} · {outcome}",
+    "neverRun": "Nunca executada",
+    "runsUnknown": "Desconhecida: as execuções não puderam ser lidas",
+    "runInProgress": "Em andamento",
+    "runText": "{outcome}, iniciada por {trigger}. Regra: {criterion}. Arquivos removidos ou compactados: {files}; espaço liberado: {released}; mantidos como recebidos: {skipped}; erros: {errors}.",
+    "runsNote": "As execuções desta política entre as {count} execuções mais recentes da estação, da mais nova para a mais antiga.",
+    "noRuns": "Esta política não foi executada entre as execuções mais recentes da estação.",
+    "remove": "Remover",
+    "viewOnly": "Mudar uma política exige a permissão de gerenciar o armazenamento.",
+    "emptyTitle": "Nenhuma política de retenção",
+    "moved": "As políticas de retenção não são mais editadas aqui: cada uma tem suas configurações, sua prévia e suas execuções na tela Retention Policies, onde Adicionar política adiciona uma.",
+    "movedLink": "Abrir Retention Policies"
   },
   "backup": {
     "title": "Backups",

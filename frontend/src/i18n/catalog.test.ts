@@ -67,6 +67,7 @@ describe('names that are the same in every language (ADR-001)', () => {
     'Logs',
     'Configuration',
     'Administration',
+    'Retention Policies',
   ];
   const STATES = ['Available', 'Running', 'Stopped', 'Initializing', 'Warning', 'Error', 'Not Implemented', 'Unsupported'];
 

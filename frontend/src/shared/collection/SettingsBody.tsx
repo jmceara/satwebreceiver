@@ -11,6 +11,7 @@ import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { useI18n } from '../../i18n/useI18n';
 import { useMediaQuery } from '../../layout/useMediaQuery';
+import { ChoiceList } from '../../modules/configuration/ChoiceList';
 import { fieldMode, shownIn, useInterfaceMode, type InterfaceMode } from '../interfaceMode';
 import type { GroupNavigation, SettingField, SettingsBlock, SettingsGroup, SettingValue } from './types';
 
@@ -29,10 +30,24 @@ const GROUP_LIST_QUERY = '(max-width: 640px)';
 
 type Draft = boolean | string;
 
-const toDraft = (value: SettingValue): Draft => (typeof value === 'boolean' ? value : String(value));
+/** A set is held as its values in order, as text, so an edit that comes back to the stored set is no change. */
+const toDraft = (value: SettingValue): Draft =>
+  typeof value === 'boolean' ? value : typeof value === 'object' ? JSON.stringify([...value].sort()) : String(value);
+
+/** The values of a set held as a draft. */
+function setOf(draft: Draft): readonly string[] {
+  if (typeof draft !== 'string') return [];
+  try {
+    const parsed: unknown = JSON.parse(draft);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 /** The value a draft stands for, or `null` when a number cannot be read. */
 function fromDraft(field: SettingField, draft: Draft): SettingValue | null {
+  if (field.control.type === 'choices') return setOf(draft);
   if (field.control.type === 'number') {
     // A decimal comma (pt-BR) reads as a point.
     const text = String(draft).trim().replace(',', '.');
@@ -58,9 +73,11 @@ function storedValues(groups: readonly SettingsGroup[]): (option: string) => Set
 
 /** Whether the condition of a field holds for the values the block has now. */
 function conditionHolds(field: SettingField, valueOf: (option: string) => SettingValue | undefined): boolean {
-  if (field.shownWhen === undefined) return true;
-  const current = valueOf(field.shownWhen.option);
-  return current !== undefined && field.shownWhen.values.some((value) => String(value) === String(current));
+  const condition = field.shownWhen;
+  if (condition === undefined) return true;
+  if (typeof condition === 'function') return condition(valueOf);
+  const current = valueOf(condition.option);
+  return current !== undefined && condition.values.some((value) => String(value) === String(current));
 }
 
 /**
@@ -127,6 +144,40 @@ function SettingRow({ field, draft, error, showKey, onChange }: SettingRowProps)
         {key}
         <span className="detail-setting-value">{only?.label}</span>
         {field.help !== undefined && <p className="field-help">{field.help}</p>}
+      </div>
+    );
+  }
+
+  if (field.control.type === 'choices') {
+    const control = field.control;
+    const labelId = `${id}-label`;
+    return (
+      <div
+        className={error === undefined ? 'detail-setting field' : 'detail-setting field has-error'}
+        data-option={field.key}
+        role="group"
+        aria-labelledby={labelId}
+        aria-describedby={describedBy}
+      >
+        <span className="field-label" id={labelId}>
+          {field.label}
+        </span>
+        {key}
+        <ChoiceList
+          groups={control.groups}
+          selected={setOf(draft)}
+          allLabel={control.allLabel}
+          emptyText={control.emptyText}
+          onChange={(selected) => {
+            onChange(JSON.stringify([...selected].sort()));
+          }}
+        />
+        {field.help !== undefined && (
+          <p className="field-help" id={helpId}>
+            {field.help}
+          </p>
+        )}
+        {problem}
       </div>
     );
   }

@@ -154,3 +154,82 @@ describe('screen-wide controls and live blocks', () => {
     expect(screen.getByRole('button', { name: 'Tune now' }).closest('.detail-live')).not.toBeNull();
   });
 });
+
+describe('a set chosen with checkboxes and a condition on several fields (task 339)', () => {
+  function sets(save = vi.fn(() => Promise.resolve(SAVED))): SettingsBlock {
+    return {
+      kind: 'settings',
+      save,
+      groups: [
+        {
+          id: 'what',
+          label: 'What',
+          fields: [
+            {
+              key: 'x.kind',
+              option: 'kind',
+              label: 'Kind',
+              mode: 'simple',
+              control: { type: 'choice', choices: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
+              value: 'a',
+            },
+            {
+              key: 'x.colours',
+              option: 'colours',
+              label: 'Colours',
+              help: 'Nothing chosen is every colour.',
+              mode: 'simple',
+              control: {
+                type: 'choices',
+                groups: [{ title: 'Warm', choices: [{ value: 'red', label: 'Red', hint: '3 stored' }, { value: 'amber', label: 'Amber' }] }],
+                allLabel: 'Every colour',
+              },
+              value: ['red'],
+            },
+            {
+              key: 'x.size',
+              option: 'size',
+              label: 'Size',
+              mode: 'simple',
+              control: { type: 'number' },
+              value: 2,
+              // Drawn for kind B with red chosen only.
+              shownWhen: (valueOf) => {
+                const colours = valueOf('colours');
+                return valueOf('kind') === 'b' && Array.isArray(colours) && colours.includes('red');
+              },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  it('draws the set as checkboxes with All, saves it in order, and an edit back to the stored set is no change', () => {
+    const save = vi.fn(() => Promise.resolve(SAVED));
+    renderBody(sets(save));
+    const group = screen.getByRole('group', { name: 'Colours' });
+    const help = screen.getByText('Nothing chosen is every colour.');
+    expect(group.getAttribute('aria-describedby')?.split(' ')).toContain(help.id);
+    expect(screen.getByRole('checkbox', { name: 'Every colour' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Red.*3 stored/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Amber' }));
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Amber' }));
+    expect(screen.getByText('No unsaved changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Amber' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(save).toHaveBeenCalledWith({ colours: ['amber', 'red'] });
+  });
+
+  it('draws a field whose condition reads several fields only while it holds', () => {
+    renderBody(sets());
+    expect(screen.queryByLabelText('Size')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'b' } });
+    expect(screen.getByLabelText('Size')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Red/ }));
+    expect(screen.queryByLabelText('Size')).toBeNull();
+    // Nothing chosen is All again.
+    expect(screen.getByRole('checkbox', { name: 'Every colour' })).toBeChecked();
+  });
+});

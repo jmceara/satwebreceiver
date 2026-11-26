@@ -368,7 +368,10 @@ describe('the Configuration page in the Advanced mode', () => {
     await go('Storage');
     expect(screen.getByRole('textbox', { name: /Retention evaluation interval/ })).toHaveValue('60');
     expect(screen.queryByText(/more options? of this section/)).toBeNull();
-    expect(h.getRetention).toHaveBeenCalled();
+    // The policies are edited in their own screen since task 339 (ADR-038 decision 8): the section links to it
+    // and no longer reads them.
+    expect(screen.getByRole('link', { name: 'Open Retention Policies' })).toHaveAttribute('href', '/retention-policies');
+    expect(h.getRetention).not.toHaveBeenCalled();
     await go('Images');
     expect(screen.getByRole('textbox', { name: /JPEG quality/ })).toHaveValue('85');
   });

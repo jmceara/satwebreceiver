@@ -36,6 +36,8 @@ export const MODULE_MODES = {
   configuration: 'simple',
   // Securing the station and its users is not an advanced task: it is in the Simple mode too.
   administration: 'simple',
+  // The retention policies (task 339): the Advanced editor of Configuration → Storage as a collection screen.
+  'retention-policies': 'advanced',
 } as const satisfies Record<string, InterfaceMode>;
 
 export type ModuleId = keyof typeof MODULE_MODES;
@@ -194,7 +196,8 @@ export const PANEL_MODES = {
   interfaceMode: 'simple',
   /** The layout style of the list screens (task 323, Configuration → General), in both modes. */
   layoutStyle: 'simple',
-  /** The retention policy editor of task 171 (Configuration → Storage). */
+  /** Where the retention policy editor of task 171 was (Configuration → Storage): since task 339 a link to the
+   * Retention Policies screen. */
   retention: 'advanced',
   /** The ready retention choices of task 257 (Configuration → Storage): clean what is not an image, what is incomplete,
    * what is old or beyond a size, each an ordinary policy confirmed through its preview. */

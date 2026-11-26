@@ -6,7 +6,8 @@
 - **Amends:** [ADR-035](ADR-035-sub-records-edited-in-dialogs.md) decision 1, for collection screens.
 - **Related:** [ADR-005](ADR-005-frontend-visual-identity.md) (identity), [ADR-026](ADR-026-global-interface-mode.md)
   (Simple / Advanced mode), [layout-styles.md](../../frontend/layout-styles.md) (the specification),
-  tasks 323–336, and 339–341 (from the audit of task 333).
+  tasks 323–336, and 339–341 (from the audit of task 333). Amendment 1 (task 339, proposed): collections that are not
+  modules.
 
 ## Context
 
@@ -69,6 +70,27 @@ full screen, like an app, during the alignment.
    as the estimate it is.
 10. **Tests.** Each collection screen is tested in the four styles through one shared helper; the
     phone layout audit (`e2e/mobile-layout.spec.ts`) keeps running on every route.
+
+## Amendment 1 — where a collection that is not a module lives (task 339)
+
+**Status: proposed, pending the owner's confirmation.** Recorded by task 339 while the owner was away; it was built as
+described here and is reversible (the alternative below needs a change of `app/routes.tsx` and moves no data).
+
+- **Decision.** A collection whose records belong to no module (the retention policies of Configuration → Storage, the
+  rules of the automatic enhanced products of Configuration → Images) becomes a **module of the registry** with
+  `collection: true`, in the group of its subject, with the mode and the permission of the editor it replaces. The
+  routing scheme of decision 4 does not change. The Configuration section keeps its section-wide options and its *Save*
+  and shows one sentence and a link where the editor was (decision 8).
+- **Retention policies (task 339).** Module `retention-policies`, route `/retention-policies/<policy>/<section>`, name
+  *Retention Policies* (a module name, the same in both languages, ADR-001), group *System* after Administration,
+  **Advanced** mode (the editor was the Advanced panel `retention` of ADR-026), permission `config.view` (the permission
+  of `GET /api/v1/storage/retention`; changing a policy still needs `storage.manage` and running one `retention.run`, as
+  the server rules). The Simple *Cleaning up stored files* panel stays in Configuration → Storage.
+- **Enhanced product rules (task 340).** The same rule applies: a module of its own in the *Images* or *Processing* group
+  with the mode and permission of the rules editor; task 340 names it.
+- **Alternative not taken.** An item route under Configuration (`/configuration/storage/<policy>/<section>`): it keeps
+  the policies inside the section they are stored in, but needs a second address scheme in `app/routes.tsx`, a
+  Configuration page that is a collection screen only for some sections, and its own phone audit route.
 
 ## Consequences
 

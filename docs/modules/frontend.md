@@ -384,6 +384,15 @@ Network, Processing and Satellites sections in both themes) over the shared samp
 `ReceptionDialog` (*New reception* and *Duplicate*), and Configuration → Pipelines shows one sentence with a link. The paragraph
 below describes the form, which is unchanged.
 
+**Since task 339** the retention policies are the module *Retention Policies* (`src/modules/retention-policies/`:
+`RetentionPoliciesPage`, `policySettings.ts`, `RetentionDialogs.tsx`), a collection screen
+([layout styles](../frontend/layout-styles.md#retention-policies-task-339)): `RetentionPanel` was removed, Configuration → Storage
+shows one sentence with a link (`RetentionMoved`), and `APPLICATION_RETENTION` moved to `applicationRetention.ts`. The editor
+(`RetentionPolicyForm`), its model (`retentionModel.ts`), the lists (`useRetentionChoices`) and the Simple panel stay in
+`src/modules/configuration/`. Texts: groups `retention` and `retentionPolicies`. Tests: `retention.test.tsx` and
+`retentionForm.test.tsx` (the former panel tests on the screen), `retentionPolicies.test.tsx` (the four styles, the Settings
+section, both languages).
+
 **Pipeline instance editor (task 207).** `PipelineInstancesEditor` and `PipelineInstanceForm` (`src/modules/configuration/`)
 edit `pipelines.instances` as a table and a guided form ([components](../frontend/components.md)); `pipelineInstances.ts`
 keeps the rows and their checks and `fieldModel.ts` the `pipelineInstances` editor kind. Plugin, pipeline, source,

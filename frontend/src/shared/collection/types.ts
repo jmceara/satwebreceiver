@@ -192,10 +192,29 @@ export interface EventsBlock {
   readonly empty?: string | undefined;
 }
 
-export type SettingValue = boolean | number | string;
+/** A value of a field; a set chosen with checkboxes (`choices`) is a list of values, empty for *All*. */
+export type SettingValue = boolean | number | string | readonly string[];
+
+/** One value of a `choices` field, with an optional line of help (*120 files stored*). */
+export interface SetChoice {
+  readonly value: string;
+  readonly label: string;
+  readonly hint?: string | undefined;
+}
 
 export type SettingControl =
   | { readonly type: 'switch' }
+  /**
+   * A set chosen with checkboxes, with *All* first: nothing chosen means all (task 339, the lists of
+   * task 257). The groups may have a title (*Images*, *Other files*).
+   */
+  | {
+      readonly type: 'choices';
+      readonly groups: readonly { readonly title?: string | undefined; readonly choices: readonly SetChoice[] }[];
+      readonly allLabel: string;
+      /** Shown when there is nothing to choose from. */
+      readonly emptyText?: string | undefined;
+    }
   /** A choice with one value (the driver fixes it) is drawn as a fact. */
   | { readonly type: 'choice'; readonly choices: readonly { readonly value: string; readonly label: string }[] }
   | {
@@ -230,8 +249,17 @@ export interface SettingField {
    * values (the stages of a gain in the *stages* mode). A field hidden so is not counted as one
    * the Advanced mode shows, and its value is still sent when it changed.
    */
-  readonly shownWhen?: { readonly option: string; readonly values: readonly SettingValue[] } | undefined;
+  readonly shownWhen?: SettingCondition | undefined;
 }
+
+/**
+ * When a field is drawn: another field (by option name) holds one of these values, or a test of the
+ * values the block holds now, for a field that depends on more than one (task 339: the limit of a
+ * retention policy depends on its action and its criterion).
+ */
+export type SettingCondition =
+  | { readonly option: string; readonly values: readonly SettingValue[] }
+  | ((valueOf: (option: string) => SettingValue | undefined) => boolean);
 
 export interface SettingsGroup {
   readonly id: string;

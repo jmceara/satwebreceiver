@@ -23,4 +23,7 @@
   .collection-segment, .collection-segmented .tab, .collection-table-name, .page-row, .side-panel-close {
     min-height: var(--touch-target); min-width: var(--touch-target);
   }
+  /* The checkbox lists of the retention policies (tasks 257, 339): the label is the target the finger takes. */
+  .kind-option { min-height: var(--touch-target); align-items: center; }
+  .kind-option input { margin-top: 0; }
 }

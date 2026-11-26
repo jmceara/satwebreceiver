@@ -4,10 +4,12 @@ The station keeps every file it receives until you decide otherwise. A **retenti
 for you, for example "keep the GOES-19 images of the last 30 days", or stores old images again in a smaller form
 without losing a pixel ([compacting images](#compacting-images)). Removed files cannot be recovered.
 
-Where: **Configuration → Storage**. The **Simple mode** shows four ready choices ([below](#the-ready-choices-simple-mode)); the
-**Advanced mode** (turn on **Advanced mode** in **Configuration → General**; see
-[configuration.md](configuration.md#simple-and-advanced-mode)) shows the full panel **Retention policies**. Technical
-reference: [../operations/retention.md](../operations/retention.md).
+Where: the **Simple mode** shows four ready choices in **Configuration → Storage** ([below](#the-ready-choices-simple-mode)).
+Every policy, those choices included, is in the **Retention Policies** screen (menu *System*), an Advanced screen: turn on
+**Advanced mode** in **Configuration → General** ([configuration.md](configuration.md#simple-and-advanced-mode)) to see it in
+the menu; **Configuration → Storage** links to it. The screen lists the policies; each one opens on its **Overview** (what it
+does in words, its limit, its schedule and its last run), with its **Settings** and its **Runs**. It follows the layout of list
+screens you chose ([layout-styles.md](layout-styles.md)). Technical reference: [../operations/retention.md](../operations/retention.md).
 
 ## The ready choices (Simple mode)
 
@@ -27,12 +29,12 @@ Switching a choice on **deletes nothing**. The station shows *This would delete 
 - **Cancel** leaves everything as it was.
 
 A choice that is on shows *On: checked every hour*; switch it off to change its number. Each choice is an ordinary
-retention policy: the Advanced mode lists it (as *Delete files that are not images* and so on) and can change it.
+retention policy: the **Retention Policies** screen lists it (as *Delete files that are not images* and so on) and can change it.
 Removed files cannot be recovered.
 
-## Creating a policy (Advanced mode)
+## Creating a policy
 
-1. Select **Add policy**.
+1. In **Retention Policies**, select **Add policy**.
 2. Give it an identifier (lowercase letters, digits and hyphens; it cannot be changed later) and a name.
 3. Choose the **action**: *Delete*, or *Compact (lossless)* ([below](#compacting-images)).
 4. Choose the files: *Received products*, *Derived versions* or both. Then tick the **satellites** (from your satellite
@@ -47,14 +49,18 @@ Removed files cannot be recovered.
    it starts at the interval of the section, 1 hour by default).
 7. Read the sentence under the form: it says in plain words what the policy does, for example *Delete received files of
    GOES-19 and GOES-18, types EMWIN text and DCS, older than 12 hours, checked every 1 hour.*
-8. Select **Save**. The policy is saved **disabled**: nothing is removed yet.
+8. Select **Save**. The policy is saved **disabled**: nothing is removed yet, and the screen opens it.
+
+To change a policy, open it and its **Settings**: the same fields in four groups (*Policy*, *Files it acts on*, *Limit*,
+*Schedule*), with **Save** and **Discard** at the end; the identifier cannot be changed. Leaving the policy with changes not
+saved asks first. A problem is shown at its field.
 
 Two policies cannot set the same kind of limit on exactly the same files. Policies made before this version keep working:
 their single satellite and product type appear ticked in the lists, and saving them stores the new form.
 
 ## Enabling a policy
 
-Select **Enable…**. A window lists the files the policy would remove now, oldest first, with how many and how much
+Open the policy and select **Enable…**. A window lists the files the policy would remove now, oldest first, with how many and how much
 space. A file that is no longer on disk is shown as *Unavailable (missing)*. Check the list, then select **Enable the
 policy**. From then on the policy runs at its own schedule (*Check every*; every 60 minutes for a policy that has none:
 *Retention evaluation interval* in the same section).
@@ -64,9 +70,10 @@ enabling it. Renaming it or changing how often it is checked keeps it enabled.
 
 ## Running a policy now
 
-For an enabled policy, select **Run now…**, check the list and select **Delete these files now**. The result appears
-in **Run history**: when it ran, who started it, how it ended, how many files were removed, the space released and
-the errors.
+For an enabled policy, select **Run now…**, check the list and select **Delete these files now**. While it runs the policy
+shows *Running*, and no other policy can be run. The result appears in the **Runs** of the policy: when it ran, who started it,
+how it ended, how many files were removed, the space released and the errors (the runs of a policy among the latest 100 of
+the station).
 
 ## Compacting images
 
@@ -78,7 +85,7 @@ or fewer; other products and 10-bit images are left as they are.
 
 The window of **Enable…** and **Run now…** lists the images and how large they are now, and shows an **estimated
 saving** made by really encoding a few of them (it says "estimate from N samples"; the run records the real saving).
-After a run, the **Run history** shows how many files were compacted, the space saved and how many were *left as
+After a run, the **Runs** of the policy show how many files were compacted, the space saved and how many were *left as
 received*. The picture, its thumbnails and its zoom do not change; the file is no longer the PNG that was received, so
 the download of the image is a WebP file. Each compaction is in the image's history ("Compacted (lossless)", with the
 sizes before and after). A compaction cannot be undone, but no pixel is lost.
@@ -98,8 +105,8 @@ are not touched. Two policies can coexist when they select different files or di
 
 ## Disabling or removing
 
-**Disable** stops the policy (a run in progress stops after its current batch). **Delete** removes the policy only:
-no file is deleted or changed.
+**Disable** stops the policy (a run in progress stops after its current batch); a disabled policy shows *Stopped*, an
+enabled one *Available*. **Remove** asks first and removes the policy only: no file is deleted or changed.
 
 ## What is never removed
 

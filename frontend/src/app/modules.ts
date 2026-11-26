@@ -3,6 +3,7 @@
 import type { Permission } from './permissionCatalog';
 import {
   Activity,
+  Archive,
   AudioWaveform,
   ChartLine,
   BookOpen,
@@ -141,6 +142,8 @@ const MODULE_PERMISSIONS: Record<ModuleId, Permission> = {
   logs: 'logs.view',
   configuration: 'config.view',
   administration: 'administration.view',
+  // Reading the policies and their runs is `config.view` on the server (`docs/security/authorization.md`).
+  'retention-policies': 'config.view',
 };
 
 export const MODULES: readonly ModuleEntry[] = [
@@ -213,6 +216,13 @@ export const MODULES: readonly ModuleEntry[] = [
     ...entry('administration', '/administration', 'modules.administration', ShieldCheck, 'system', 4),
     state: 'available',
     // The users as a collection screen since task 333: `/administration/<user>/<section>`.
+    collection: true,
+  },
+  // Delivered (task 339): the retention policies, until then the Advanced editor of Configuration → Storage, as a
+  // collection screen: `/retention-policies/<policy>/<section>` (ADR-038).
+  {
+    ...entry('retention-policies', '/retention-policies', 'modules.retentionPolicies', Archive, 'system', 5),
+    state: 'available',
     collection: true,
   },
 ];

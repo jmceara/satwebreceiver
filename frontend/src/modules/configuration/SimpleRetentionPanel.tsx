@@ -21,7 +21,7 @@ import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../components/bytes';
 import { useToast } from '../../components/toastContext';
 import { useI18n } from '../../i18n/useI18n';
-import { APPLICATION_RETENTION } from './RetentionPanel';
+import { APPLICATION_RETENTION } from './applicationRetention';
 import { SIZE_FACTOR, typesOfGroup, wholeNumber, type SizeUnit } from './retentionModel';
 import { useRetentionChoices } from './useRetentionChoices';
 

@@ -38,7 +38,7 @@ import { PublicGalleryPanel } from './PublicGalleryPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
 import { BackupPanel } from './backup/BackupPanel';
-import { RetentionPanel } from './RetentionPanel';
+import { RetentionMoved } from './RetentionMoved';
 import { SimpleRetentionPanel } from './SimpleRetentionPanel';
 import { RECEPTION_SECTION } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
@@ -307,7 +307,7 @@ export function ConfigurationPage({
             )}
             {current === 'storage' && (
               <AdvancedOnly panel="retention" hint={t('interfaceMode.retentionHint')}>
-                <RetentionPanel api={retention} onChanged={reload} />
+                <RetentionMoved />
               </AdvancedOnly>
             )}
             {current === 'storage' && <BackupPanel api={backups} />}
