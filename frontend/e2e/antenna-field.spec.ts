@@ -109,13 +109,20 @@ test.describe('Field mode on the simulated receiver', () => {
       expect(violations.map((violation) => violation.id), theme).toEqual([]);
     }
 
+    // The options sheet fits the phone width and has no accessibility violations either.
+    await page.getByTestId('field-options').click();
+    await expect(page.getByRole('dialog', { name: 'Options' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((violation) => violation.id)).toEqual([]);
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
     // Record position: the entry keeps the gain the receiver applied.
     await page.getByTestId('field-record').click();
     await expect(page.getByTestId('field-recorded')).toContainText('gain 13 dB');
 
     // Leaving the field mode without keeping the gain puts the configured one back.
     await expect(page.getByTestId('gain-persistence')).toContainText('Leaving this page puts back 10 dB');
-    await page.getByRole('button', { name: 'Full page' }).click();
+    await page.getByRole('button', { name: 'Leave full screen' }).click();
     await expect.poll(() => appliedGain(page)).toEqual({ overallDb: 10 });
 
     // Kept: leaving no longer restores.
@@ -123,7 +130,7 @@ test.describe('Field mode on the simulated receiver', () => {
     await page.getByRole('button', { name: 'Increase gain' }).click();
     await expect(page.getByTestId('gain-value')).toHaveText('10.5 dB');
     await page.getByRole('button', { name: 'Keep this gain' }).click();
-    await page.getByRole('button', { name: 'Full page' }).click();
+    await page.getByRole('button', { name: 'Leave full screen' }).click();
     await page.waitForTimeout(500);
     expect(await appliedGain(page)).toEqual({ overallDb: 10.5 });
 

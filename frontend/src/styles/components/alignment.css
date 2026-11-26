@@ -22,9 +22,6 @@
 
 /* Field mode of the alignment signal (task 260): one hand, sun or rain. Phone width first; very large
  * values; the word and the percentage carry the meaning, the colour only repeats it. */
-.field-mode { display: flex; flex-direction: column; gap: var(--space-4); max-width: 34rem; margin: 0 auto; min-width: 0; }
-.field-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.field-title { margin: 0; font-size: 18px; font-weight: 700; }
 .field-mode-label { color: var(--text-muted); font-size: 14px; font-weight: 600; }
 .field-note { margin: 0; color: var(--text-muted); font-size: 14px; }
 .field-quality { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
@@ -33,12 +30,9 @@
 .field-word-weak { color: var(--acc-error-fg); }
 .field-word-fair { color: var(--acc-attention-fg); }
 .field-word-good, .field-word-excellent { color: var(--acc-success-fg); }
-.field-bar { position: relative; width: 100%; height: 48px; border: 2px solid var(--text); border-radius: var(--radius); background: var(--surface-2); overflow: hidden; }
-.field-bar-fill { height: 100%; background: var(--text-muted); }
 .field-fill-weak { background: var(--acc-error); }
 .field-fill-fair { background: var(--acc-attention); }
 .field-fill-good, .field-fill-excellent { background: var(--acc-success); }
-.field-bar-tick { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--text); transform: translateX(-1px); }
 .field-source { margin: 0; font-size: 15px; font-weight: 600; }
 .field-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
 .field-tile { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-3); border: 2px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); text-align: center; min-width: 0; }
@@ -69,7 +63,6 @@
 .field-warn { color: var(--acc-attention-fg); }
 .field-gain-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .field-record { display: flex; flex-direction: column; gap: var(--space-2); }
-.field-options { display: flex; flex-direction: column; gap: var(--space-3); }
 .field-thresholds summary { cursor: pointer; font-weight: 600; }
 .field-thresholds { display: flex; flex-direction: column; gap: var(--space-3); }
 .field-threshold-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-2); }
@@ -225,33 +218,6 @@
 .phone-panel .tilt-needle-on { stroke: var(--phone-go); }
 .phone-panel .indicator-hub { fill: var(--phone-hub); }
 
-/* The signal screen inside the panel. */
-.field-panel .field-percent { font-family: var(--font-body); font-weight: 600; font-size: clamp(80px, 28vw, 120px); color: var(--phone-fg); }
-.field-panel .field-word { font-weight: 600; }
-.field-panel .field-word-none { color: var(--phone-muted); }
-.field-panel .field-word-weak { color: var(--phone-bad); }
-.field-panel .field-word-fair { color: var(--phone-warn); }
-.field-panel .field-word-good, .field-panel .field-word-excellent { color: var(--phone-go); }
-.field-panel .field-bar { border: 2px solid var(--phone-line); border-radius: var(--radius); background: var(--phone-button); }
-.field-panel .field-fill-weak { background: var(--phone-bad); }
-.field-panel .field-fill-fair { background: var(--phone-warn); }
-.field-panel .field-fill-good, .field-panel .field-fill-excellent { background: var(--phone-go); }
-.field-panel .field-bar-tick { background: var(--phone-muted); }
-.field-panel .field-source { color: var(--phone-muted); }
-.field-panel .field-tile { border: none; border-radius: var(--radius); background: var(--phone-tile); }
-.field-panel .field-tile-value { font-family: var(--font-body); font-weight: 600; }
-.field-panel .field-ok, .field-panel .field-trend-rising { color: var(--phone-go); }
-.field-panel .field-bad, .field-panel .field-trend-falling { color: var(--phone-bad); }
-.field-panel .field-trend-steady, .field-panel .field-trend-unknown { color: var(--phone-muted); }
-.field-panel .field-gain { border: none; border-radius: var(--radius-lg); background: var(--phone-tile); }
-.field-panel .field-gain-button { background: var(--phone-button); color: var(--phone-fg); border: 3px solid var(--phone-faint); border-radius: var(--radius-lg); }
-.field-panel .field-gain-button[aria-disabled="true"] { opacity: .35; border-style: dashed; }
-.field-panel .field-range { background: var(--phone-inner); }
-.field-panel .field-range i { background: var(--phone-fg); }
-.field-panel .field-range-labels, .field-panel .field-message { color: var(--phone-muted); }
-.field-panel .field-warn { color: var(--phone-warn); }
-
-/* The magnetic model and the mounting figure of the calibration (owner review 2026-11-21). */
 .phone-model { margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); overflow-wrap: anywhere; min-width: 0; }
 .phone-model-title { margin: 0 0 var(--space-2); font-weight: 600; }
 .mount-figure { margin: var(--space-3) 0; }

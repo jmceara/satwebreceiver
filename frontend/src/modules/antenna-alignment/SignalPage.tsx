@@ -36,7 +36,7 @@ import { DEFAULT_BAND_WIDTH_HZ, bandAround, parseNumber, widthAccepted } from '.
 import { useCommand } from '../spectrum/useCommand';
 import { AlignmentLog } from './AlignmentLog';
 import { browserTonePlayer, type TonePlayer, type TonePlayerFactory } from './alignmentTone';
-import { FieldSignal, ReceiverPanel, type FieldDevice } from './FieldSignal';
+import { FieldSignal, FieldSignalWaiting, ReceiverPanel, type FieldDevice } from './FieldSignal';
 import { runningBandOf } from './runningBand';
 import { bestOf, toneFor, trendOf, type Trend } from './signal';
 import { useAlignmentSignal } from './useAlignmentSignal';
@@ -102,6 +102,8 @@ interface SignalPageProps {
   readonly hideLog?: boolean;
   /** The wake lock and vibration of the field mode (tests give their own). */
   readonly fieldDevice?: FieldDevice;
+  /** Switches from the Signal mode of the full-screen view to its Point mode (task 335); the Point button does nothing without it. */
+  readonly onOpenPoint?: (() => void) | undefined;
 }
 
 /**
@@ -112,7 +114,7 @@ interface SignalPageProps {
  * pipeline; a source that has nothing says so, and nothing is shown for it. The page reads the
  * signal only while it is open.
  */
-export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTonePlayer, initialField = false, hideLog = false, fieldDevice }: SignalPageProps) {
+export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTonePlayer, initialField = false, hideLog = false, fieldDevice, onOpenPoint }: SignalPageProps) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const devices = useSdrDevices(services);
@@ -165,6 +167,20 @@ export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTone
   }, [snr, sound]);
 
   const header = <p className="alignment-note">{t('antennaAlignment.signal.intro')}</p>;
+  // The full-screen view is on screen from the first render, so that a change of mode keeps the full screen and the history entry.
+  const leaveField = () => {
+    setField(false);
+  };
+  if (field && devices.status !== 'ready') {
+    return (
+      <FieldSignalWaiting
+        {...(devices.status === 'error' ? { error: devices.error, onRetry: devices.reload } : {})}
+        onExit={leaveField}
+        onPoint={onOpenPoint}
+        {...(fieldDevice === undefined ? {} : { browser: fieldDevice })}
+      />
+    );
+  }
   if (devices.status === 'loading') return <LoadingIndicator />;
   if (devices.status === 'error') return <ErrorBlock error={devices.error} onRetry={devices.reload} />;
 
@@ -180,6 +196,7 @@ export function SignalPage({ services = APPLICATION_SERVICES, tone = browserTone
         onExit={() => {
           setField(false);
         }}
+        onPoint={onOpenPoint}
         {...(fieldDevice === undefined ? {} : { browser: fieldDevice })}
       />
     );

@@ -108,6 +108,10 @@ test.describe('Live receiver settings while a pipeline receives', () => {
     }
     expect((await status(page)).settings?.gain).toEqual({ overallDb: 22 });
 
+    // The switches are in the options sheet of the full-screen view; it stays open for the rest of the test.
+    await page.getByTestId('field-options').click();
+    await expect(page.getByRole('dialog', { name: 'Options' })).toBeVisible();
+
     // The AGC on, then off: the gain buttons lock while it is on.
     await toggle(page, 'Automatic gain control (AGC)');
     await expect(page.getByRole('switch', { name: 'Automatic gain control (AGC)' })).toBeChecked();

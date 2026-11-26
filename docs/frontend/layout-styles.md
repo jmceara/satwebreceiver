@@ -20,7 +20,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | *A page per item* | 332 | Pending |
 | Other list screens | 333 | Pending |
 | Full-screen *Point* | 334 | Implemented |
-| Full-screen *Signal* | 335 | Pending |
+| Full-screen *Signal* | 335 | Implemented |
 | Cross-style audit and user guide | 336 | Pending |
 
 ## Preference
@@ -195,7 +195,34 @@ mode stays: no reading, waiting for the first reading, receiver closed, gain ref
   button, since some phones ask a permission on a tap. The compass dial is `HeadingDial`, the tilt level is
   `TiltLevel` (0° to 90°, the band around the target, a thick marker for the tilt and a dashed tick for the
   target). Calibration opens in the sheet from the top bar. *Signal* (the control or *Go to signal*) opens the
-  field mode of the Signal tab until task 335.
+  Signal mode (task 335).
+
+### Implementation of Signal (task 335)
+
+- **Where it lives.** `FieldSignal.tsx` is the content of the Signal mode, drawn in the shell of task 334 (`FieldView`) with
+  `mode="signal"`. The Signal tab's *Field mode* button, the assistant and the *Signal* control of the Point mode all open it
+  (`SignalPage`, `initialField`); it is on screen from the first render, with a loading or error state inside the shell
+  (`FieldSignalWaiting`) while the receivers are read, so a change of mode never leaves full screen. The X and the *Full page*
+  button of the sheet return to the full Signal page; the *1 · Point* control opens the Point view (`onOpenPoint`).
+- **Top bar.** The satellite of the running pipeline that reads from the chosen receiver (`useRunningSatellite`, the same rule as
+  the band of the full page) and the receiver, as one line; the icon button opens the options sheet.
+- **Content, top to bottom.** The arc gauge (`FieldGauge.tsx`): a half circle from 0 % to 100 % filled to the score in the colour
+  of its word, a mark at each threshold (`data-mark`), a dot at the best score of the visit, the percent and the word written in
+  the middle, and `role="meter"` with the value text on the wrapper. The line saying where the score comes from; the trend and the
+  best; the line of the last minute (`QualityLine`): one reading a second, at most 60 of them (`LAST_MINUTE_READINGS`), held in
+  component state only, never stored; the *Viterbi per frame* tile with its goal of 500 and the SNR tile in one row; the
+  *Restore* and *Keep* actions with the persistence note; the indicator line.
+- **Dock.** Fixed at the bottom while the content scrolls: the gain with the large − and + buttons and its range, the line that says
+  what the receiver does (locked and why, at a limit, receiving), *Record position* with its confirmation, and the refusal of a
+  command with its reason. Every state of the earlier field mode is kept: no reading, waiting, receiver closed, no source, no
+  receiver, gain refused, the persistence note.
+- **Options sheet** (`FieldSheet`): tone and vibration (off by default), the stage the gain buttons move (receivers that set the
+  gain by stage), the AGC and Bias-T switches of ADR-029 with their locks and the Bias-T confirmation, the colour thresholds
+  (applied at once to the marks and the words), and the *Full page* button. Behaviour, defaults and permissions are those of the
+  earlier field mode; only the place changed. `ReceiverPanel` of the full page is composed from the same parts
+  (`GainControls`, `GainExtras`, `StageChoice`, `ReceiverSwitches`) and looks as before.
+- **Leaving.** The live gain is read while the view is open: leaving it, by the X, the *Full page* button, the *Point* control or
+  the back gesture, puts the configured gain back unless *Keep this gain* was pressed, as before.
 
 ## Tests
 

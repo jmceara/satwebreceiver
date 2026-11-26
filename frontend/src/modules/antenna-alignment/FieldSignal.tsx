@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowDown, ArrowUp, Minus, Plus } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowDown, ArrowUp, Minus, Plus, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import { presentApiError } from '../../api/present';
@@ -11,14 +11,20 @@ import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Field } from '../../components/Field';
+import { ErrorBlock } from '../../components/ErrorBlock';
 import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
+import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { MISSING_VALUE } from '../../components/Value';
 import { useI18n } from '../../i18n/useI18n';
 import { UnsupportedValue } from '../configuration/SdrDeviceForm';
+import { deviceTitle } from '../sdr/SdrDeviceList';
 import type { TonePlayer, TonePlayerFactory } from './alignmentTone';
+import { QualityGauge, QualityLine } from './FieldGauge';
+import { FieldSheet } from './FieldSheet';
+import { FieldView } from './FieldView';
 import {
   VITERBI_GOAL,
   loadThresholds,
@@ -34,17 +40,22 @@ import { CONTINUOUS_STEP_DB, isOpen, nextValue, positionOf, type GainControl } f
 import type { LiveSwitch } from './liveSwitches';
 import { HISTORY_LIMIT, bestOf, trendOf, type Trend } from './signal';
 import { useLiveGain, type LiveGainServices, type LiveGainState } from './useLiveGain';
-import { browserWakeRequest, useWakeLock, type WakeRequest } from './useWakeLock';
+import { useRunningSatellite } from './useRunningSatellite';
+import { browserWakeRequest, type WakeRequest } from './useWakeLock';
 
 /** What the field mode needs from the application. */
 export interface FieldServices extends LiveGainServices {
-  readonly api: LiveGainServices['api'] & Pick<ApiClient, 'recordAlignment'>;
+  readonly api: LiveGainServices['api'] & Pick<ApiClient, 'recordAlignment' | 'getPipelines' | 'getSatellites'>;
 }
 
 /** Points of the score the trend needs to call a change (the score moves in whole percent). */
 const TREND_THRESHOLD_PERCENT = 4;
 /** Length of the vibration when the quality word improves, milliseconds. */
 const VIBRATION_MS = 80;
+/** The line of the last minute holds one reading a second, at most this many: a minute. In memory only, never stored. */
+export const LAST_MINUTE_READINGS = 60;
+/** Milliseconds between two readings of the line of the last minute. */
+export const LAST_MINUTE_STEP_MS = 1000;
 
 const TREND_ICONS = { rising: ArrowUp, falling: ArrowDown, steady: Minus, unknown: Minus } as const;
 const WORD_ORDER: readonly QualityWord[] = ['weak', 'fair', 'good', 'excellent'];
@@ -77,21 +88,80 @@ export interface FieldSignalProps {
   readonly synchronized: boolean | null;
   readonly failed: boolean;
   readonly tone: TonePlayerFactory;
+  /** Leaves the view, back to the full Signal page. */
   readonly onExit: () => void;
+  /** Switches to the Point mode of the full-screen view; without it the Point button does nothing. */
+  readonly onPoint?: (() => void) | undefined;
   readonly browser?: FieldDevice;
 }
 
 /**
- * The field mode of the alignment signal (task 260): for a phone held in one hand, in sun or rain.
- * A very large quality score with its word and bar, the decoder figure Goestools users know and the
- * spectrum SNR, each saying where it comes from; trend and best of the session; the live gain of the
- * receiver within its declared limits; record position; optional tone and vibration; the screen kept on.
+ * The full-screen Signal mode of the phone (tasks 260 and 335), for a phone held in one hand, in sun or rain. In the shell of
+ * the full-screen view: an arc gauge with the quality percent, its word, the thresholds and the best of the session; the
+ * trend; the line of the last minute; the decoder figure Goestools users know against its goal and the spectrum SNR, each
+ * saying where it comes from; at the bottom the live gain of the receiver within its declared limits and *Record this
+ * position*. The tone, the vibration, the other controls of the receiver and the colour thresholds are in a bottom sheet.
  */
-export function FieldSignal({ services, device, signal, synchronized, failed, tone, onExit, browser }: FieldSignalProps) {
+export function FieldSignal(props: FieldSignalProps) {
+  const { device } = props;
+  const satellite = useRunningSatellite(props.services, device?.id ?? null);
+  if (device === null) return <FieldSignalView {...props} satellite={satellite} live={null} />;
+  return <WithLive key={device.id} {...props} device={device} satellite={satellite} />;
+}
+
+/** The full-screen view while the list of receivers is read, or when it could not be: the shell is there from the start. */
+export function FieldSignalWaiting({
+  error,
+  onRetry,
+  onExit,
+  onPoint,
+  browser,
+}: {
+  readonly error?: unknown;
+  readonly onRetry?: () => void;
+  readonly onExit: () => void;
+  readonly onPoint?: (() => void) | undefined;
+  readonly browser?: FieldDevice;
+}) {
+  const { t } = useI18n();
+  const [features] = useState<FieldDevice>(() => browser ?? browserDevice());
+  return (
+    <FieldView
+      mode="signal"
+      onMode={() => {
+        onPoint?.();
+      }}
+      onExit={onExit}
+      subtitle={t('antennaAlignment.field.title')}
+      wake={features.wakeLock}
+    >
+      {onRetry === undefined ? <LoadingIndicator /> : <ErrorBlock error={error} onRetry={onRetry} />}
+    </FieldView>
+  );
+}
+
+/** The live gain of the receiver is read while the view is open; a change of receiver starts it again. */
+function WithLive(props: FieldSignalProps & { readonly device: SdrDevice; readonly satellite: string | null }) {
+  const live = useLiveGain(props.services, props.device);
+  return <FieldSignalView {...props} live={live} />;
+}
+
+function FieldSignalView({
+  services,
+  device,
+  signal,
+  synchronized,
+  failed,
+  tone,
+  onExit,
+  onPoint,
+  browser,
+  satellite,
+  live,
+}: FieldSignalProps & { readonly satellite: string | null; readonly live: LiveGainState | null }) {
   const i18n = useI18n();
   const { t, formatNumber } = i18n;
   const [features] = useState<FieldDevice>(() => browser ?? browserDevice());
-  const wake = useWakeLock(features.wakeLock);
   const [thresholds, setThresholds] = useState<QualityThresholds>(() => loadThresholds());
   // A chosen receiver that is not open receives nothing: no decoder figure is live.
   const receiverOpen = device === null || isOpen(device.availability.lifecycle);
@@ -108,6 +178,18 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
   }
   const trend: Trend = trendOf(scores, TREND_THRESHOLD_PERCENT);
   const best = bestOf(scores);
+
+  // The line of the last minute: one reading a second, at most a minute of them, in memory only.
+  const [minute, setMinute] = useState<readonly (number | null)[]>([]);
+  const lastReading = useRef<number | null>(null);
+  const percent = score?.percent ?? null;
+  useEffect(() => {
+    if (signal === null) return;
+    const now = Date.now();
+    if (lastReading.current !== null && now - lastReading.current < LAST_MINUTE_STEP_MS) return;
+    lastReading.current = now;
+    setMinute((current) => [...current, percent].slice(-LAST_MINUTE_READINGS));
+  }, [signal, percent]);
 
   // Opt-in tone and vibration, both off by default.
   const [sound, setSound] = useState(false);
@@ -152,134 +234,86 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
   const viterbi = receiverOpen && signal?.decoder.state === 'available' ? viterbiPerFrame(signal.decoder.channelErrorRatePercent.value) : null;
   const snr = signal?.spectrum.state === 'measuring' ? signal.spectrum.snrDb : null;
 
-  return (
-    <div className="field-mode" data-testid="field-mode">
-      <div className="field-top">
-        <h2 className="field-title">{t('antennaAlignment.field.title')}</h2>
-        <Button variant="secondary" onClick={onExit}>
-          {t('antennaAlignment.field.exit')}
-        </Button>
-      </div>
+  const [sheet, setSheet] = useState(false);
+  const subtitle = [satellite, device === null ? t('antennaAlignment.fieldView.noReceiver') : deviceTitle(device, t('sdr.card.unknownModel'))]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
+  const quality = t('antennaAlignment.field.quality');
+  const wordText = word === null ? t('antennaAlignment.field.noScore') : t(`antennaAlignment.field.words.${word}`);
 
-      {/* The signal screen of the approved mockup: a dark panel from the score to the record button. */}
-      <div className="phone-panel field-panel">
-      <section className="field-quality" aria-labelledby="field-quality-label">
-        <div id="field-quality-label" className="field-mode-label">
-          {t('antennaAlignment.field.quality')}
-        </div>
-        <div className={`field-percent field-word-${word ?? 'none'}`} data-testid="field-percent">
-          {score === null ? MISSING_VALUE : `${formatNumber(score.percent)}%`}
-        </div>
-        <div className={`field-word field-word-${word ?? 'none'}`} data-testid="field-word">
-          {word === null ? t('antennaAlignment.field.noScore') : t(`antennaAlignment.field.words.${word}`)}
-        </div>
-        <div
-          className="field-bar"
-          role="meter"
-          aria-label={t('antennaAlignment.field.quality')}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={score?.percent ?? 0}
-          aria-valuetext={score === null || word === null ? t('antennaAlignment.field.noScore') : `${formatNumber(score.percent)}% ${t(`antennaAlignment.field.words.${word}`)}`}
-        >
-          <div className={`field-bar-fill field-fill-${word ?? 'none'}`} style={{ width: `${String(score?.percent ?? 0)}%` }} />
-          {(['fair', 'good', 'excellent'] as const).map((name) => (
-            <span key={name} className="field-bar-tick" style={{ left: `${String(thresholds[name])}%` }} aria-hidden="true" />
-          ))}
-        </div>
-        <p className="field-source" data-testid="field-source">
-          {score === null
-            ? signal === null
-              ? failed
-                ? t('antennaAlignment.signal.failed')
-                : t('antennaAlignment.field.waiting')
-              : t('antennaAlignment.field.noSource')
-            : t(`antennaAlignment.field.source.${score.source}`)}
-        </p>
-        <p className="field-note">{t('antennaAlignment.field.indicator')}</p>
-      </section>
+  const options = (
+    <button
+      type="button"
+      className="field-view-icon"
+      aria-label={t('antennaAlignment.fieldView.options')}
+      title={t('antennaAlignment.fieldView.options')}
+      aria-haspopup="dialog"
+      onClick={() => {
+        setSheet(true);
+      }}
+      data-testid="field-options"
+    >
+      <Icon icon={SlidersHorizontal} />
+    </button>
+  );
 
-      <div className="field-tiles">
-        <section className="field-tile" aria-labelledby="field-viterbi-label">
-          <div id="field-viterbi-label" className="field-mode-label">
-            {t('antennaAlignment.field.viterbi', { goal: formatNumber(VITERBI_GOAL) })}
-          </div>
-          <div className={`field-tile-value${viterbi === null ? '' : viterbi < VITERBI_GOAL ? ' field-ok' : ' field-bad'}`} data-testid="field-viterbi">
-            {viterbi === null ? MISSING_VALUE : formatNumber(viterbi)}
-          </div>
-          <div className="field-mode-label">
-            {viterbi === null
-              ? t('antennaAlignment.field.viterbiNone')
-              : viterbi < VITERBI_GOAL
-                ? t('antennaAlignment.field.viterbiGood')
-                : t('antennaAlignment.field.viterbiHigh')}
-          </div>
-          <div className="field-mode-label">{t('antennaAlignment.field.viterbiSource')}</div>
-        </section>
-        <section className="field-tile" aria-labelledby="field-snr-label">
-          <div id="field-snr-label" className="field-mode-label">
-            {t('antennaAlignment.field.snr')}
-          </div>
-          <div className="field-tile-value" data-testid="field-snr">
-            {snr === null ? MISSING_VALUE : formatNumber(snr, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}
-          </div>
-          <div className="field-mode-label">{t('antennaAlignment.field.snrSource')}</div>
-          {snr === null && signal !== null && signal.spectrum.state !== 'measuring' && (
-            <div className="field-mode-label">{t(`antennaAlignment.signal.spectrumState.${signal.spectrum.state}`)}</div>
-          )}
-        </section>
-      </div>
-
-      <div className="field-trend">
-        <span className={`field-trend-word field-trend-${trend}`} data-testid="field-trend">
-          <Icon icon={TREND_ICONS[trend]} />
-          {t(`antennaAlignment.signal.trend.${trend}`)}
-        </span>
-        <span data-testid="field-best">
-          {t('antennaAlignment.field.best', { value: best === null ? MISSING_VALUE : `${formatNumber(best)}%` })}
-        </span>
-      </div>
-
-      {device === null ? (
+  const dock = (
+    <div className="field-dock" data-testid="field-dock">
+      {device === null || live === null ? (
         <section className="field-gain">
           <div className="field-mode-label">{t('antennaAlignment.field.gain.title')}</div>
           <p className="field-message">{t('antennaAlignment.field.gain.lock.noDevice')}</p>
         </section>
       ) : (
         <Can permission="sdr.control">
-          <ReceiverPanel key={device.id} services={services} device={device} />
+          <section className="field-gain" aria-labelledby="field-gain-label" data-testid="field-gain">
+            <GainControls live={live} />
+          </section>
         </Can>
       )}
-
       <Can permission="sdr.control">
         <RecordButton services={services} device={device} />
       </Can>
-      </div>
+      {device !== null && live !== null && (
+        <Can permission="sdr.control">
+          <GainExtras live={live} part="error" />
+        </Can>
+      )}
+    </div>
+  );
 
-      <div className="field-options">
-        <Switch
-          label={t('antennaAlignment.field.sound')}
-          help={t('antennaAlignment.field.soundHelp')}
-          checked={sound}
-          onChange={(event) => {
-            switchSound(event.target.checked);
-          }}
-        />
-        {soundUnavailable && <Alert tone="attention">{t('antennaAlignment.signal.soundUnavailable')}</Alert>}
-        <Switch
-          label={t('antennaAlignment.field.vibration')}
-          help={features.vibrate === null ? t('antennaAlignment.field.vibrationUnavailable') : t('antennaAlignment.field.vibrationHelp')}
-          checked={vibration}
-          disabled={features.vibrate === null}
-          onChange={(event) => {
-            setVibration(event.target.checked);
-          }}
-        />
-        <p className="field-note" data-testid="field-wake">
-          {t(`antennaAlignment.field.wake.${wake}`)}
-        </p>
-      </div>
-
+  const optionsSheet = (
+    <FieldSheet
+      open={sheet}
+      title={t('antennaAlignment.fieldView.options')}
+      closeLabel={t('common.close')}
+      onClose={() => {
+        setSheet(false);
+      }}
+    >
+      <Switch
+        label={t('antennaAlignment.field.sound')}
+        help={t('antennaAlignment.field.soundHelp')}
+        checked={sound}
+        onChange={(event) => {
+          switchSound(event.target.checked);
+        }}
+      />
+      {soundUnavailable && <Alert tone="attention">{t('antennaAlignment.signal.soundUnavailable')}</Alert>}
+      <Switch
+        label={t('antennaAlignment.field.vibration')}
+        help={features.vibrate === null ? t('antennaAlignment.field.vibrationUnavailable') : t('antennaAlignment.field.vibrationHelp')}
+        checked={vibration}
+        disabled={features.vibrate === null}
+        onChange={(event) => {
+          setVibration(event.target.checked);
+        }}
+      />
+      {device !== null && live !== null && (
+        <Can permission="sdr.control">
+          <ReceiverOptions live={live} />
+        </Can>
+      )}
       <ThresholdsEditor
         value={thresholds}
         onSave={(next) => {
@@ -288,7 +322,115 @@ export function FieldSignal({ services, device, signal, synchronized, failed, to
           setThresholds(next);
         }}
       />
-    </div>
+      <Button variant="secondary" onClick={onExit} data-testid="field-full-page">
+        {t('antennaAlignment.field.exit')}
+      </Button>
+    </FieldSheet>
+  );
+
+  return (
+    <FieldView
+      mode="signal"
+      onMode={() => {
+        onPoint?.();
+      }}
+      onExit={onExit}
+      subtitle={subtitle}
+      action={options}
+      dock={dock}
+      sheet={optionsSheet}
+      wake={features.wakeLock}
+    >
+      <div className="field-signal" data-testid="field-mode">
+        <section className="field-quality" aria-labelledby="field-quality-label">
+          <div id="field-quality-label" className="field-mode-label field-quality-title">
+            {quality}
+          </div>
+          <div
+            className="field-gauge"
+            role="meter"
+            aria-labelledby="field-quality-label"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={score?.percent ?? 0}
+            aria-valuetext={score === null || word === null ? t('antennaAlignment.field.noScore') : `${formatNumber(score.percent)}% ${wordText}`}
+          >
+            <QualityGauge percent={score?.percent ?? null} word={word} thresholds={thresholds} best={best} />
+            <div className="field-gauge-readout">
+              <div className={`field-percent field-word-${word ?? 'none'}`} data-testid="field-percent">
+                {score === null ? MISSING_VALUE : `${formatNumber(score.percent)}%`}
+              </div>
+              <div className={`field-word field-word-${word ?? 'none'}`} data-testid="field-word">
+                {wordText}
+              </div>
+            </div>
+          </div>
+          <p className="field-source" data-testid="field-source">
+            {score === null
+              ? signal === null
+                ? failed
+                  ? t('antennaAlignment.signal.failed')
+                  : t('antennaAlignment.field.waiting')
+                : t('antennaAlignment.field.noSource')
+              : t(`antennaAlignment.field.source.${score.source}`)}
+          </p>
+        </section>
+
+        <div className="field-trend">
+          <span className={`field-trend-word field-trend-${trend}`} data-testid="field-trend">
+            <Icon icon={TREND_ICONS[trend]} />
+            {t(`antennaAlignment.signal.trend.${trend}`)}
+          </span>
+          <span data-testid="field-best">
+            {t('antennaAlignment.field.best', { value: best === null ? MISSING_VALUE : `${formatNumber(best)}%` })}
+          </span>
+        </div>
+
+        <div className="field-minute-block">
+          <div className="field-mode-label">{t('antennaAlignment.fieldView.signalView.minute')}</div>
+          <QualityLine scores={minute} slots={LAST_MINUTE_READINGS} />
+        </div>
+
+        <div className="field-tiles">
+          <section className="field-tile" aria-labelledby="field-viterbi-label">
+            <div id="field-viterbi-label" className="field-mode-label">
+              {t('antennaAlignment.field.viterbi', { goal: formatNumber(VITERBI_GOAL) })}
+            </div>
+            <div className={`field-tile-value${viterbi === null ? '' : viterbi < VITERBI_GOAL ? ' field-ok' : ' field-bad'}`} data-testid="field-viterbi">
+              {viterbi === null ? MISSING_VALUE : formatNumber(viterbi)}
+            </div>
+            <div className="field-mode-label">
+              {viterbi === null
+                ? t('antennaAlignment.field.viterbiNone')
+                : viterbi < VITERBI_GOAL
+                  ? t('antennaAlignment.field.viterbiGood')
+                  : t('antennaAlignment.field.viterbiHigh')}
+            </div>
+            <div className="field-mode-label">{t('antennaAlignment.field.viterbiSource')}</div>
+          </section>
+          <section className="field-tile" aria-labelledby="field-snr-label">
+            <div id="field-snr-label" className="field-mode-label">
+              {t('antennaAlignment.field.snr')}
+            </div>
+            <div className="field-tile-value" data-testid="field-snr">
+              {snr === null ? MISSING_VALUE : formatNumber(snr, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}
+            </div>
+            <div className="field-mode-label">{t('antennaAlignment.field.snrSource')}</div>
+            {snr === null && signal !== null && signal.spectrum.state !== 'measuring' && (
+              <div className="field-mode-label">{t(`antennaAlignment.signal.spectrumState.${signal.spectrum.state}`)}</div>
+            )}
+          </section>
+        </div>
+
+        {device !== null && live !== null && (
+          <Can permission="sdr.control">
+            <GainExtras live={live} part="restore" />
+          </Can>
+        )}
+
+        <p className="field-note">{t('antennaAlignment.field.indicator')}</p>
+      </div>
+    </FieldView>
   );
 }
 
@@ -307,16 +449,48 @@ function controlValue(control: GainControl, value: number, formatNumber: (value:
   return control.unit === 'dB' ? `${formatNumber(value, { maximumFractionDigits: 2 })} dB` : formatNumber(value);
 }
 
+/** The text of the control the gain buttons move. */
+function controlNameOf(control: GainControl | null, t: ReturnType<typeof useI18n>['t']): string {
+  if (control === null) return '';
+  if (control.kind === 'overall') return t('antennaAlignment.field.gain.overall');
+  if (control.kind === 'preset') return t('antennaAlignment.field.gain.preset', { name: control.name ?? '' });
+  return t('antennaAlignment.field.gain.stage', { name: control.name ?? '', unit: control.unit === 'dB' ? 'dB' : t('antennaAlignment.field.gain.index') });
+}
+
+/** The choice of the stage the buttons move, when the receiver applies its gain by stage. */
+function StageChoice({ live }: { readonly live: LiveGainState }) {
+  const { t } = useI18n();
+  const { stages } = live.gain;
+  if (stages.length <= 1) return null;
+  return (
+    <Field label={t('antennaAlignment.field.gain.stageChoice')}>
+      {(fieldControl) => (
+        <Select
+          {...fieldControl}
+          value={live.stage ?? stages[0]}
+          onChange={(event) => {
+            live.setStage(event.target.value);
+          }}
+        >
+          {stages.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Field>
+  );
+}
+
 /**
- * The receiver controls of the Signal tab: the live gain (minus and plus within the receiver's limits)
- * and, since task 262, the AGC and Bias-T switches, each with the reason when it is locked. While a
- * pipeline receives, what the station lets change applies to the running reception (ADR-029).
+ * The gain buttons: the live gain (minus and plus within the receiver's limits) with the range under the value, and the
+ * line that says what the receiver does (locked and why, at a limit, receiving). `beforeRow` sits between the title and the
+ * buttons (the stage choice of the full page).
  */
-export function ReceiverPanel({ services, device }: { readonly services: Pick<FieldServices, 'api' | 'socket'>; readonly device: SdrDevice }) {
-  const i18n = useI18n();
-  const { t, formatNumber } = i18n;
-  const live = useLiveGain(services, device);
-  const { control, lock, stages, pipeline } = live.gain;
+function GainControls({ live, beforeRow }: { readonly live: LiveGainState; readonly beforeRow?: ReactNode }) {
+  const { t, formatNumber } = useI18n();
+  const { control, lock, pipeline } = live.gain;
   const down = control === null ? null : nextValue(control, -1);
   const up = control === null ? null : nextValue(control, 1);
   const atMin = control !== null && down === null;
@@ -370,42 +544,15 @@ export function ReceiverPanel({ services, device }: { readonly services: Pick<Fi
   } else if (pipeline !== null) message = t('antennaAlignment.field.gain.receiving', { pipeline });
   else message = t('antennaAlignment.field.gain.live');
 
-  const controlName =
-    control === null
-      ? ''
-      : control.kind === 'overall'
-        ? t('antennaAlignment.field.gain.overall')
-        : control.kind === 'preset'
-          ? t('antennaAlignment.field.gain.preset', { name: control.name ?? '' })
-          : t('antennaAlignment.field.gain.stage', { name: control.name ?? '', unit: control.unit === 'dB' ? 'dB' : t('antennaAlignment.field.gain.index') });
-
   return (
-    <section className="field-gain" aria-labelledby="field-gain-label" data-testid="field-gain">
+    <>
       <div className="field-gain-head">
         <span id="field-gain-label" className="field-mode-label">
           {t('antennaAlignment.field.gain.title')}
         </span>
-        {control !== null && <span className="field-mode-label">{controlName}</span>}
+        {control !== null && <span className="field-mode-label">{controlNameOf(control, t)}</span>}
       </div>
-      {stages.length > 1 && (
-        <Field label={t('antennaAlignment.field.gain.stageChoice')}>
-          {(fieldControl) => (
-            <Select
-              {...fieldControl}
-              value={live.stage ?? stages[0]}
-              onChange={(event) => {
-                live.setStage(event.target.value);
-              }}
-            >
-              {stages.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      )}
+      {beforeRow}
       {control !== null && live.phase === 'ready' && (
         <div className="field-gain-row">
           <button
@@ -445,15 +592,31 @@ export function ReceiverPanel({ services, device }: { readonly services: Pick<Fi
       <p className={`field-message${warn ? ' field-warn' : ''}`} data-testid="gain-message">
         {message}
       </p>
-      {control?.continuous === true && (
+    </>
+  );
+}
+
+/**
+ * What follows the gain buttons: the refusal with its reason, *Restore* and *Keep*, and what happens to the gain on leaving.
+ * The full-screen view shows the refusal in its dock (`error`) and the rest with the readings (`restore`).
+ */
+function GainExtras({ live, part = 'all' }: { readonly live: LiveGainState; readonly part?: 'all' | 'error' | 'restore' }) {
+  const i18n = useI18n();
+  const { t, formatNumber } = i18n;
+  const { control, lock } = live.gain;
+  const showError = part !== 'restore';
+  const showRestore = part !== 'error';
+  return (
+    <div className="field-gain-extras">
+      {showRestore && control?.continuous === true && (
         <p className="field-note">{t('antennaAlignment.field.gain.continuous', { step: formatNumber(CONTINUOUS_STEP_DB) })}</p>
       )}
-      {live.error !== null && (
+      {showError && live.error !== null && (
         <Alert tone="error" title={live.errorOf === 'switch' ? t('antennaAlignment.field.switches.refused') : t('antennaAlignment.field.gain.refused')}>
           {presentApiError(live.error, i18n).message}
         </Alert>
       )}
-      {control !== null && (
+      {showRestore && control !== null && (
         <>
           <div className="field-gain-actions">
             <Button disabled={live.previous === null || live.pending || lock !== null} onClick={live.restorePrevious} data-testid="gain-restore">
@@ -472,6 +635,32 @@ export function ReceiverPanel({ services, device }: { readonly services: Pick<Fi
           </p>
         </>
       )}
+    </div>
+  );
+}
+
+/** The receiver controls of the bottom sheet: which stage the buttons move, and the AGC and Bias-T switches (task 335). */
+function ReceiverOptions({ live }: { readonly live: LiveGainState }) {
+  const { t } = useI18n();
+  return (
+    <div className="field-receiver-options" role="group" aria-label={t('antennaAlignment.fieldView.signalView.receiverOptions')}>
+      <StageChoice live={live} />
+      {live.phase === 'ready' && <ReceiverSwitches live={live} />}
+    </div>
+  );
+}
+
+/**
+ * The receiver controls of the Signal tab: the live gain (minus and plus within the receiver's limits)
+ * and, since task 262, the AGC and Bias-T switches, each with the reason when it is locked. While a
+ * pipeline receives, what the station lets change applies to the running reception (ADR-029).
+ */
+export function ReceiverPanel({ services, device }: { readonly services: Pick<FieldServices, 'api' | 'socket'>; readonly device: SdrDevice }) {
+  const live = useLiveGain(services, device);
+  return (
+    <section className="field-gain" aria-labelledby="field-gain-label" data-testid="field-gain">
+      <GainControls live={live} beforeRow={<StageChoice live={live} />} />
+      <GainExtras live={live} />
       {live.phase === 'ready' && <ReceiverSwitches live={live} />}
     </section>
   );
@@ -641,7 +830,7 @@ function ThresholdsEditor({ value, onSave }: { readonly value: QualityThresholds
   const parsed: QualityThresholds = { fair: Number(draft.fair), good: Number(draft.good), excellent: Number(draft.excellent) };
   const valid = thresholdsValid(parsed);
   return (
-    <details className="field-thresholds">
+    <details className="field-thresholds" open>
       <summary>{t('antennaAlignment.field.thresholds.title')}</summary>
       <p className="field-note">{t('antennaAlignment.field.thresholds.help')}</p>
       <div className="field-threshold-inputs">

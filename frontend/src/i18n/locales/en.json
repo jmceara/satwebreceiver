@@ -5022,7 +5022,14 @@
       "signal": "2 · Signal",
       "openPoint": "Full screen",
       "noSatellite": "No satellite",
-      "pointView": {
+      "noReceiver": "No receiver",
+    "options": "Options",
+    "signalView": {
+      "minute": "Quality over the last minute",
+      "minuteNone": "No readings in the last minute yet",
+      "receiverOptions": "Receiver controls"
+    },
+    "pointView": {
         "headingOn": "Heading on target",
         "tiltOn": "Tilt on target",
         "target": "Target {value}°",

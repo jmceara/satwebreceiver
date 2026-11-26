@@ -21,6 +21,8 @@ interface FieldViewProps {
   readonly subtitle: string;
   /** The one icon button of the top bar. */
   readonly action?: ReactNode;
+  /** What stays at the bottom while the content scrolls (the gain and the record button of the Signal mode). */
+  readonly dock?: ReactNode;
   /** A bottom sheet (`FieldSheet`), shown over the view. */
   readonly sheet?: ReactNode;
   /** Asks the browser to keep the screen on; `null` when it cannot. */
@@ -34,7 +36,7 @@ interface FieldViewProps {
  * button), the *1 · Point / 2 · Signal* control, the content, and the state of the screen lock. The Fullscreen API and
  * the history entry for the back gesture are managed by `useFieldSession`.
  */
-export function FieldView({ mode, onMode, onExit, subtitle, action, sheet, wake, children }: FieldViewProps) {
+export function FieldView({ mode, onMode, onExit, subtitle, action, dock, sheet, wake, children }: FieldViewProps) {
   const { t } = useI18n();
   useFieldSession(onExit);
   const lock = useWakeLock(wake);
@@ -66,7 +68,11 @@ export function FieldView({ mode, onMode, onExit, subtitle, action, sheet, wake,
             </button>
           ))}
         </div>
-        <div className="field-view-body">{children}</div>
+        {/* The body scrolls when the screen is short: a scrolling region takes the focus, so the keyboard can scroll it. */}
+        <div className="field-view-body" tabIndex={0}>
+          {children}
+        </div>
+        {dock !== undefined && <div className="field-view-dock">{dock}</div>}
         <p className="field-view-wake" data-testid="field-view-wake">
           {t(`antennaAlignment.field.wake.${lock}`)}
         </p>

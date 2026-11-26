@@ -43,6 +43,7 @@
   font: inherit; font-weight: 600; cursor: pointer;
 }
 .field-view-mode[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+.field-view-body:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
 .field-view-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-3); }
 .field-view-wake { margin: 0; padding: var(--space-1) var(--space-3) var(--space-2); font-size: 12px; color: var(--text-muted); text-align: center; }
 
@@ -97,3 +98,55 @@
 .field-view .level-target { stroke: var(--phone-go); stroke-width: 2; stroke-dasharray: 4 3; }
 .field-view .level-marker { fill: var(--phone-fg); }
 .field-view .level-marker-on { fill: var(--phone-go); }
+
+/* Signal (task 335): the arc gauge, the line of the last minute, the tiles, and the dock with the gain and the record button. */
+.field-view-dock { border-top: 1px solid var(--border); padding: var(--space-3) var(--space-3) var(--space-2); background: var(--bg); }
+.field-dock { display: flex; flex-direction: column; gap: var(--space-2); max-height: 40dvh; overflow-y: auto; min-width: 0; margin: 0 auto; width: 100%; max-width: 34rem; }
+.field-dock .field-gain { padding: var(--space-3); border: none; border-radius: var(--radius-lg); background: var(--surface-2); gap: var(--space-2); }
+.field-dock .field-message { min-height: 0; font-size: 13px; color: var(--text-muted); }
+.field-dock .field-message.field-warn { color: var(--phone-warn); }
+.field-dock .field-gain-button { min-height: 64px; background: var(--phone-button); color: var(--phone-fg); border: 3px solid var(--phone-faint); border-radius: var(--radius-lg); }
+.field-dock .field-gain-button[aria-disabled="true"] { opacity: .35; border-style: dashed; }
+.field-dock .field-range { background: var(--surface-3); }
+.field-dock .field-range i { background: var(--phone-fg); }
+.field-dock .field-range-labels { color: var(--text-muted); }
+.field-gain-extras { display: flex; flex-direction: column; gap: var(--space-2); }
+.field-receiver-options { display: flex; flex-direction: column; gap: var(--space-3); }
+.field-view .field-switches { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.field-signal { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; margin: 0 auto; width: 100%; max-width: 34rem; }
+.field-quality { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); text-align: center; }
+.field-gauge { position: relative; width: min(100%, 260px); }
+.field-gauge-svg { display: block; width: 100%; height: auto; }
+.field-gauge-track { fill: none; stroke: var(--surface-3); stroke-width: 22; stroke-linecap: round; }
+.field-gauge-fill { fill: none; stroke: var(--text-muted); stroke-width: 22; stroke-linecap: round; background: none; }
+.field-gauge-fill.field-fill-weak { stroke: var(--phone-bad); }
+.field-gauge-fill.field-fill-fair { stroke: var(--phone-warn); }
+.field-gauge-fill.field-fill-good, .field-gauge-fill.field-fill-excellent { stroke: var(--phone-go); }
+.field-gauge-mark { stroke: var(--phone-fg); stroke-width: 3; }
+.field-gauge-best { fill: var(--phone-fg); stroke: var(--phone-bg); stroke-width: 3; }
+.field-gauge-readout { position: absolute; left: 0; right: 0; bottom: 4%; display: flex; flex-direction: column; align-items: center; gap: 0; }
+.field-view .field-percent { font-family: var(--font-body); font-weight: 600; font-size: clamp(48px, 16vw, 64px); line-height: 1; color: var(--phone-fg); }
+.field-view .field-word { font-weight: 700; font-size: clamp(20px, 6vw, 26px); letter-spacing: .04em; }
+.field-view .field-word-none { color: var(--phone-muted); }
+.field-view .field-word-weak { color: var(--phone-bad); }
+.field-view .field-word-fair { color: var(--phone-warn); }
+.field-view .field-word-good, .field-view .field-word-excellent { color: var(--phone-go); }
+.field-view .field-percent.field-word-none, .field-view .field-percent.field-word-weak, .field-view .field-percent.field-word-fair, .field-view .field-percent.field-word-good, .field-view .field-percent.field-word-excellent { color: var(--phone-fg); }
+.field-view .field-source { color: var(--text-muted); font-size: 13px; font-weight: 600; }
+.field-view .field-trend { font-size: 16px; }
+.field-view .field-trend-word { font-size: 18px; }
+.field-view .field-trend-rising { color: var(--phone-go); }
+.field-view .field-trend-falling { color: var(--phone-bad); }
+.field-view .field-trend-steady, .field-view .field-trend-unknown { color: var(--phone-muted); }
+.field-minute-block { display: flex; flex-direction: column; gap: var(--space-1); }
+.field-minute { display: block; width: 100%; height: 56px; }
+.field-minute-base { stroke: var(--phone-line); stroke-width: 1; }
+.field-minute-line { stroke: var(--acc-info-fg); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.field-view .field-tile { border: none; border-radius: var(--radius); background: var(--phone-tile); padding: var(--space-2); }
+.field-view .field-tile-value { font-family: var(--font-body); font-weight: 600; font-size: clamp(28px, 9vw, 36px); }
+.field-view .field-ok { color: var(--phone-go); }
+.field-view .field-bad { color: var(--phone-bad); }
+.field-view .field-mode-label { color: var(--text-muted); }
+.field-view .field-tile .field-mode-label { font-size: 12px; }
+.field-view .field-warn { color: var(--phone-warn); }

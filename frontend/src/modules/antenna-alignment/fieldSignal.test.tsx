@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../../api/errors';
 import type {
   AlignmentEntry,
   AlignmentEntryRequest,
   AlignmentSignal,
+  PipelineList,
   SatelliteList,
   SdrAppliedGain,
   SdrCapabilities,
@@ -120,8 +121,8 @@ function harness(options: Options = {}) {
     rescanSdrDevices: vi.fn(),
     getSdrCapabilities: vi.fn(() => Promise.resolve(answer)),
     probeSdrDevice: vi.fn(),
-    getSatellites: vi.fn(() => Promise.resolve(NO_SATELLITES)),
-    getPipelines: vi.fn(() => Promise.resolve({ instances: [] })),
+    getSatellites: vi.fn((): Promise<SatelliteList> => Promise.resolve(NO_SATELLITES)),
+    getPipelines: vi.fn((): Promise<PipelineList> => Promise.resolve({ instances: [] })),
     getSignalQuality: vi.fn(() => Promise.resolve(QUALITY)),
     setQualityBand: vi.fn(),
     clearQualityBand: vi.fn(),
@@ -198,6 +199,12 @@ async function ready() {
   });
 }
 
+/** The tone, the vibration, the receiver switches and the thresholds are in the bottom sheet of the full-screen view (task 335). */
+async function openOptions() {
+  await userEvent.click(await screen.findByTestId('field-options'));
+  return screen.getByRole('dialog', { name: 'Options' });
+}
+
 function press(testId: string) {
   fireEvent.pointerDown(screen.getByTestId(testId));
   fireEvent.pointerUp(screen.getByTestId(testId));
@@ -221,7 +228,7 @@ describe('the field quality readout', () => {
     expect(screen.getByTestId('field-viterbi')).toHaveTextContent('—');
     expect(screen.getByText('No decoder is running')).toBeInTheDocument();
     expect(screen.getByText(/not a calibrated measurement/)).toBeInTheDocument();
-    expect(screen.getByTestId('field-wake')).toHaveTextContent(/cannot keep the screen on/);
+    expect(screen.getByTestId('field-view-wake')).toHaveTextContent(/cannot keep the screen on/);
   });
 
   it('scores the decoder when it runs, as the Viterbi figure Goestools users know', async () => {
@@ -285,8 +292,9 @@ describe('the field quality readout', () => {
     const h = harness();
     const view = render(page(h, undefined, browser));
     await waitFor(() => {
-      expect(screen.getByTestId('field-wake')).toHaveTextContent('The screen stays on');
+      expect(screen.getByTestId('field-view-wake')).toHaveTextContent('The screen stays on');
     });
+    await openOptions();
     expect(screen.getByRole('switch', { name: /Vibrate/ })).not.toBeChecked();
     expect(screen.getByRole('switch', { name: /Tone/ })).not.toBeChecked();
     view.unmount();
@@ -304,9 +312,16 @@ describe('the field quality readout', () => {
     expect(screen.getByRole('button', { name: 'Aumentar ganho' })).toBeInTheDocument();
   });
 
-  it('returns to the full page', async () => {
+  it('returns to the full page with the X and with the link of the sheet', async () => {
+    const first = render(page(harness()));
+    await screen.findByTestId('field-mode');
+    await userEvent.click(screen.getByRole('button', { name: 'Leave full screen' }));
+    expect(screen.queryByTestId('field-mode')).toBeNull();
+    expect(screen.getByRole('button', { name: /Field mode/ })).toBeInTheDocument();
+    first.unmount();
     render(page(harness()));
-    await userEvent.click(await screen.findByRole('button', { name: 'Full page' }));
+    await openOptions();
+    await userEvent.click(screen.getByRole('button', { name: 'Full page' }));
     expect(screen.queryByTestId('field-mode')).toBeNull();
     expect(screen.getByRole('button', { name: /Field mode/ })).toBeInTheDocument();
   });
@@ -570,6 +585,7 @@ describe('while a pipeline receives (task 262)', () => {
     const h = harness({ owner: { pipeline: 'goes-19-hrit', liveSettings: ['gain'] }, biasTee: true });
     render(page(h));
     await ready();
+    await openOptions();
     const agc = screen.getByRole('switch', { name: 'Automatic gain control (AGC)' });
     const bias = screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' });
     expect(agc).toBeDisabled();
@@ -584,6 +600,7 @@ describe('the AGC and Bias-T switches (task 262)', () => {
     const h = harness({ agcModes: [], biasTee: false });
     render(page(h));
     await ready();
+    await openOptions();
     expect(screen.getByTestId('field-agc')).toHaveTextContent('Unsupported');
     expect(screen.getByTestId('field-agc')).toHaveTextContent('This receiver has no AGC.');
     expect(screen.getByTestId('field-bias')).toHaveTextContent('Unsupported');
@@ -594,6 +611,7 @@ describe('the AGC and Bias-T switches (task 262)', () => {
     const h = harness();
     render(page(h));
     await ready();
+    await openOptions();
     const agc = screen.getByRole('switch', { name: 'Automatic gain control (AGC)' });
     expect(agc).not.toBeChecked();
     await userEvent.click(agc);
@@ -610,6 +628,7 @@ describe('the AGC and Bias-T switches (task 262)', () => {
     const h = harness({ biasTee: true });
     render(page(h));
     await ready();
+    await openOptions();
     await userEvent.click(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' }));
     expect(screen.getByText('Power the antenna input?')).toBeInTheDocument();
     expect(screen.getByTestId('field-bias-limits')).toHaveTextContent('Output: 4.5 V.');
@@ -632,6 +651,7 @@ describe('the AGC and Bias-T switches (task 262)', () => {
     const h = harness({ biasTee: true });
     const view = render(page(h));
     await ready();
+    await openOptions();
     await userEvent.click(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' }));
     await userEvent.click(screen.getByRole('button', { name: 'Switch it on' }));
     await waitFor(() => {
@@ -656,6 +676,7 @@ describe('the AGC and Bias-T switches (task 262)', () => {
     );
     render(page(h));
     await ready();
+    await openOptions();
     await userEvent.click(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' }));
     expect(await screen.findByText('The setting was not changed')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' })).not.toBeChecked();
@@ -664,6 +685,7 @@ describe('the AGC and Bias-T switches (task 262)', () => {
   it('is in Brazilian Portuguese', async () => {
     render(page(harness({ biasTee: true, owner: { pipeline: 'goes-19-hrit', liveSettings: ['gain', 'agc', 'biasTee'] } }), 'pt-BR'));
     await ready();
+    await userEvent.click(screen.getByTestId('field-options'));
     expect(screen.getByRole('switch', { name: 'Controle automático de ganho (AGC)' })).toBeInTheDocument();
     expect(screen.getByTestId('field-bias')).toHaveTextContent('Vale para a recepção em andamento de goes-19-hrit');
   });
@@ -674,6 +696,7 @@ describe('the AGC and Bias-T switches (task 262)', () => {
       document.documentElement.dataset.theme = theme;
       const view = render(page(harness({ biasTee: true, owner: { pipeline: 'goes-19-hrit', liveSettings: ['gain', 'agc', 'biasTee'] } })));
       await ready();
+      await userEvent.click(screen.getByTestId('field-options'));
       expect(screen.getByTestId('field-switches')).toBeInTheDocument();
       expect(await accessibilityViolations(document.body), theme).toEqual([]);
       view.unmount();
@@ -694,5 +717,246 @@ describe('the full Signal page (task 262)', () => {
     await ready();
     expect(screen.getByRole('switch', { name: 'Automatic gain control (AGC)' })).toBeEnabled();
     expect(screen.getByRole('switch', { name: 'Bias-T (power to the antenna LNA)' })).toBeEnabled();
+  });
+});
+
+describe('the full-screen Signal view (task 335)', () => {
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('is the view of the shell: no page header, the Signal mode selected, the receiver named in the top bar', async () => {
+    render(page(harness()));
+    await screen.findByTestId('field-mode');
+    expect(screen.getByTestId('field-view')).toBeInTheDocument();
+    expect(screen.getByTestId('field-view-mode-signal')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('field-view-mode-point')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('field-view-subtitle')).toHaveTextContent('Simulated receiver');
+    expect(screen.getByRole('button', { name: 'Leave full screen' })).toBeInTheDocument();
+  });
+
+  it('is on screen from the first render, while the receivers are read, so a change of mode keeps the full screen', () => {
+    const h = harness();
+    h.api.getSdrDevices.mockImplementation(() => new Promise(() => undefined));
+    render(page(h));
+    expect(screen.getByTestId('field-view')).toBeInTheDocument();
+    expect(screen.getByTestId('field-view-mode-signal')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Leave full screen' })).toBeInTheDocument();
+  });
+
+  it('keeps the view and offers a retry when the receivers cannot be read', async () => {
+    const h = harness();
+    h.api.getSdrDevices.mockRejectedValueOnce(
+      new ApiClientError({ kind: 'api', code: 'api.internal', message: 'x', status: 500, errorClass: 'internal', requestId: 'r' }),
+    );
+    render(page(h));
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('field-mode')).toBeInTheDocument();
+    expect(screen.getByTestId('field-view')).toBeInTheDocument();
+  });
+
+  it('names the satellite of the running pipeline before the receiver', async () => {
+    const h = harness();
+    h.api.getSatellites.mockResolvedValue({
+      revision: 'r',
+      profiles: [{ profile: { id: 'goes-19', name: 'GOES-19', synthetic: false }, effectiveTransmissions: [{ id: 'hrit', frequencyHz: 1_694_100_000, profileFrequencyHz: 1_694_000_000, overridden: false }] }],
+      skipped: [],
+      ignoredOverrides: [],
+      selections: [],
+      suggestion: null,
+    } as unknown as SatelliteList);
+    h.api.getPipelines.mockResolvedValue({
+      instances: [
+        {
+          name: 'goes19-hrit',
+          plugin: 'goes-hrit',
+          pipeline: 'hrit',
+          source: ID,
+          satellite: 'goes-19',
+          autostart: false,
+          state: { name: 'Running', reason: null, since: '2026-11-21T12:00:00.000Z' },
+          lastError: null,
+        },
+      ],
+    } as unknown as PipelineList);
+    render(page(h));
+    await waitFor(() => {
+      expect(screen.getByTestId('field-view-subtitle')).toHaveTextContent('GOES-19 · Simulated receiver');
+    });
+  });
+
+  it('switches to the Point mode with the control of the shell', async () => {
+    const onPoint = vi.fn();
+    const h = harness();
+    render(
+      <TestProviders>
+        <SignalPage services={h.services} tone={() => null} initialField fieldDevice={NO_BROWSER} onOpenPoint={onPoint} />
+      </TestProviders>,
+    );
+    await screen.findByTestId('field-mode');
+    await userEvent.click(screen.getByTestId('field-view-mode-point'));
+    expect(onPoint).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [5.1, '34%', 'weak', 'WEAK'],
+    [5.25, '35%', 'fair', 'FAIR'],
+    [9.6, '64%', 'fair', 'FAIR'],
+    [9.75, '65%', 'good', 'GOOD'],
+    [13.35, '89%', 'good', 'GOOD'],
+    [13.5, '90%', 'excellent', 'EXCELLENT'],
+  ] as const)('writes the word and colours the gauge at a score of %s dB (%s)', async (snr, percent, kind, word) => {
+    render(page(harness({ signal: () => signalOf(null, snr) })));
+    await waitFor(() => {
+      expect(screen.getByTestId('field-percent')).toHaveTextContent(percent);
+    });
+    expect(screen.getByTestId('field-word')).toHaveTextContent(word);
+    expect(screen.getByTestId('field-word')).toHaveClass(`field-word-${kind}`);
+    const fill = screen.getByTestId('field-mode').querySelector('[data-part="fill"]');
+    expect(fill).toHaveClass(`field-fill-${kind}`);
+    expect(screen.getByRole('meter', { name: 'Signal quality' })).toHaveAttribute('aria-valuetext', `${percent} ${word}`);
+  });
+
+  it('marks the thresholds on the arc and the best score of the session, and moves the marks with the thresholds', async () => {
+    render(page(harness({ signal: () => signalOf(null, 12) })));
+    await waitFor(() => {
+      expect(screen.getByTestId('field-percent')).toHaveTextContent('80%');
+    });
+    const gauge = screen.getByTestId('field-mode').querySelector('svg.field-gauge-svg');
+    expect(gauge?.querySelector('[data-mark="fair"]')).toHaveAttribute('data-at', '35');
+    expect(gauge?.querySelector('[data-mark="good"]')).toHaveAttribute('data-at', '65');
+    expect(gauge?.querySelector('[data-mark="excellent"]')).toHaveAttribute('data-at', '90');
+    expect(gauge?.querySelector('[data-part="best"]')).toHaveAttribute('data-at', '80');
+    expect(screen.getByTestId('field-best')).toHaveTextContent('Best: 80%');
+    // The thresholds are in the sheet; a saved change applies at once to the marks and the word.
+    await openOptions();
+    await userEvent.clear(screen.getByLabelText('Good from (%)'));
+    await userEvent.type(screen.getByLabelText('Good from (%)'), '85');
+    await userEvent.clear(screen.getByLabelText('Excellent from (%)'));
+    await userEvent.type(screen.getByLabelText('Excellent from (%)'), '95');
+    await userEvent.click(screen.getByRole('button', { name: 'Use these thresholds' }));
+    expect(gauge?.querySelector('[data-mark="good"]')).toHaveAttribute('data-at', '85');
+    expect(screen.getByTestId('field-word')).toHaveTextContent('FAIR');
+  });
+
+  it('says rising when the score climbs, and keeps the best of the climb', async () => {
+    let poll = 0;
+    render(
+      page(
+        harness({
+          signal: () => {
+            const snr = Math.min(14, 2 + poll);
+            poll += 1;
+            return signalOf(null, snr);
+          },
+        }),
+      ),
+    );
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('field-trend')).toHaveTextContent('rising');
+      },
+      { timeout: 8_000 },
+    );
+    expect(screen.getByTestId('field-best')).not.toHaveTextContent('—');
+  }, 12_000);
+
+  it('draws the last minute from one reading a second and holds at most 60 of them, in memory only', async () => {
+    // Every read is a new second, and the receiver answers at once: the line fills up and stops at a minute.
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      now += 1_000;
+      return now;
+    });
+    const store = vi.spyOn(Storage.prototype, 'setItem');
+    render(page(harness({ signal: () => ({ ...signalOf(null, 12), minIntervalMs: 1 }) })));
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('field-minute')).toHaveAttribute('data-readings', '60');
+      },
+      { timeout: 10_000 },
+    );
+    expect(screen.getByRole('img', { name: 'Quality over the last minute' })).toBeInTheDocument();
+    // Never stored: nothing of the line reaches the browser storage.
+    expect(store.mock.calls.filter(([key]) => /minute|reading|history/i.test(key))).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.getByTestId('field-minute')).toHaveAttribute('data-readings', '60');
+  }, 15_000);
+
+  it('says there are no readings in the last minute before the first one', async () => {
+    render(page(harness()));
+    expect(await screen.findByRole('img', { name: 'No readings in the last minute yet' })).toBeInTheDocument();
+  });
+
+  it('keeps the gain and the record button at the bottom, in the dock, and the options in a sheet', async () => {
+    render(page(harness()));
+    await ready();
+    const dock = screen.getByTestId('field-dock');
+    expect(dock).toContainElement(screen.getByTestId('gain-down'));
+    expect(dock).toContainElement(screen.getByTestId('gain-up'));
+    expect(dock).toContainElement(screen.getByTestId('gain-value'));
+    expect(dock).toContainElement(screen.getByTestId('gain-min'));
+    expect(dock).toContainElement(screen.getByTestId('field-record'));
+    expect(screen.getByTestId('field-mode')).not.toContainElement(screen.getByTestId('field-record'));
+    // The sheet is not there until it is asked for, and the defaults are off.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const sheet = await openOptions();
+    expect(within(sheet).getByRole('switch', { name: /Tone/ })).not.toBeChecked();
+    expect(within(sheet).getByRole('switch', { name: /Vibrate/ })).not.toBeChecked();
+    expect(within(sheet).getByRole('switch', { name: 'Automatic gain control (AGC)' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Full page' })).toBeInTheDocument();
+  });
+
+  it('opens and closes the sheet with the focus where the person left it', async () => {
+    render(page(harness()));
+    await ready();
+    const button = screen.getByTestId('field-options');
+    button.focus();
+    await userEvent.click(button);
+    const sheet = screen.getByRole('dialog', { name: 'Options' });
+    expect(sheet).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByTestId('field-view').querySelector<HTMLElement>('.field-view-main')?.inert).toBe(true);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByTestId('field-view').querySelector<HTMLElement>('.field-view-main')?.inert).toBe(false);
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it('chooses the gain stage in the sheet, and the buttons then move that stage', async () => {
+    const gain: SdrGainModel = {
+      stages: [
+        { name: 'lna', scale: { kind: 'decibels', values: { kind: 'list', values: [0, 3.7, 7.7, 12.5, 15.7] } } },
+        { name: 'vga', scale: { kind: 'index', max: 15 } },
+      ],
+      overall: null,
+      presets: [],
+    };
+    const applied: SdrAppliedGain = { stages: [{ stage: 'lna', db: 7.7, index: null }, { stage: 'vga', db: null, index: 5 }] };
+    render(page(harness({ gain, applied })));
+    await ready();
+    expect(screen.getByTestId('gain-value')).toHaveTextContent('7.7 dB');
+    // The choice is not on the main view: it is in the sheet.
+    expect(screen.queryByLabelText('Stage the buttons change')).toBeNull();
+    const sheet = await openOptions();
+    await userEvent.selectOptions(within(sheet).getByLabelText('Stage the buttons change'), 'vga');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(screen.getByTestId('gain-value')).toHaveTextContent('5');
+    expect(screen.getByTestId('gain-value')).not.toHaveTextContent('dB');
+  });
+
+  it('has no accessibility violations with the options sheet open, in either theme', async () => {
+    for (const theme of ['light', 'dark'] as const) {
+      document.documentElement.dataset.theme = theme;
+      const view = render(page(harness({ biasTee: true })));
+      await ready();
+      await openOptions();
+      expect(await accessibilityViolations(document.body), theme).toEqual([]);
+      view.unmount();
+    }
+    delete document.documentElement.dataset.theme;
   });
 });

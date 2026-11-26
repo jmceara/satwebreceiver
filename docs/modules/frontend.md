@@ -573,6 +573,8 @@ returns to the front, said in words when the browser cannot or refuses); thresho
 (`useAlignmentSignal`), so the field mode adds no polling. A chosen receiver that is not open (lifecycle other than `connected` or `streaming`) scores 0 % with the source
 *The receiver is not open* and shows no Viterbi figure, whatever the decoder last held (task 301).
 
+**Full-screen Signal mode (task 335).** The field mode is drawn in the shell of the full-screen view (`FieldView`; [../frontend/layout-styles.md](../frontend/layout-styles.md#implementation-of-signal-task-335)): `FieldSignal` is its content, `FieldGauge.tsx` has the arc gauge and the line of the last minute, the gain, the record button and the refusals are in the dock, and the tone, vibration, stage choice, AGC and Bias-T switches and thresholds are in `FieldSheet`. `SignalPage` shows it from the first render (`FieldSignalWaiting` while the receivers load), takes `onOpenPoint`, and `AntennaAlignmentPage` swaps it with `PointField`. The testids of the earlier field mode are kept; the switches and the thresholds moved into the sheet.
+
 Score (`qualityOf`): with a decoder, 100 % at 100 Viterbi corrections per frame or fewer down to 0 % at 2 000, held below *fair* while the decoder does not synchronize; otherwise the spectrum SNR, 0 % at
 0 dB to 100 % at 15 dB; otherwise no score. It is an indicator, not a calibrated measurement, and the page says so and names the source.
 

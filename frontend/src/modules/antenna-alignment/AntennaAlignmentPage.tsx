@@ -97,7 +97,7 @@ export function AntennaAlignmentPage({
         device={phoneDevice}
         mode="point"
         onMode={() => {
-          // The Signal mode of the full-screen view is the field mode of the Signal tab until task 335 gives it its own view.
+          // The Signal mode of the full-screen view is the field mode of the Signal tab.
           setPointField(false);
           setSignalField(true);
           setSelected('signal');
@@ -150,7 +150,16 @@ export function AntennaAlignmentPage({
       <TabPanel idPrefix={ID_PREFIX} id="signal" selected={selected === 'signal'}>
         {/* Mounted only while its tab is shown: the signal is read only while the page is open. */}
         {selected === 'signal' && (
-          <SignalPage {...(signal === undefined ? {} : { services: signal })} {...(tone === undefined ? {} : { tone })} initialField={signalField} />
+          <SignalPage
+            {...(signal === undefined ? {} : { services: signal })}
+            {...(tone === undefined ? {} : { tone })}
+            initialField={signalField}
+            onOpenPoint={() => {
+              // The Point mode of the full-screen view replaces the Signal one; leaving it returns to the full Signal page.
+              setSignalField(false);
+              setPointField(true);
+            }}
+          />
         )}
       </TabPanel>
       <TabPanel idPrefix={ID_PREFIX} id="assistant" selected={selected === 'assistant'}>

@@ -281,12 +281,17 @@ describe('opening and leaving the full-screen Point view', () => {
     expect(text('field-view-wake')).toBe(en('antennaAlignment.field.wake.unsupported'));
   });
 
-  it('goes to the signal field mode with the Signal button and with the Signal mode of the control', async () => {
-    await openView(harness());
-    fireEvent.click(screen.getByTestId('field-point-signal'));
-    await settle();
-    expect(screen.queryByTestId('field-view')).toBeNull();
-    expect(screen.getByRole('tab', { name: en('antennaAlignment.tabs.signal'), selected: true })).toBeTruthy();
+  it('goes to the Signal mode with the Go to signal button and with the control of the shell', async () => {
+    for (const control of ['field-point-signal', 'field-view-mode-signal']) {
+      const view = await openView(harness());
+      fireEvent.click(screen.getByTestId(control));
+      await settle();
+      // The Signal tab is selected and its field mode is the full-screen view, there from the first render.
+      expect(screen.getByRole('tab', { name: en('antennaAlignment.tabs.signal'), selected: true })).toBeTruthy();
+      expect(screen.getByTestId('field-view-mode-signal').getAttribute('aria-pressed')).toBe('true');
+      expect(screen.queryByTestId('field-point')).toBeNull();
+      view.unmount();
+    }
   });
 });
 

@@ -5022,7 +5022,14 @@
       "signal": "2 · Sinal",
       "openPoint": "Tela cheia",
       "noSatellite": "Nenhum satélite",
-      "pointView": {
+      "noReceiver": "Nenhum receptor",
+    "options": "Opções",
+    "signalView": {
+      "minute": "Qualidade no último minuto",
+      "minuteNone": "Ainda sem leituras no último minuto",
+      "receiverOptions": "Controles do receptor"
+    },
+    "pointView": {
         "headingOn": "Direção no alvo",
         "tiltOn": "Inclinação no alvo",
         "target": "Alvo {value}°",

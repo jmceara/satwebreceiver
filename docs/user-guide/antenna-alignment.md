@@ -203,25 +203,31 @@ After finishing you can **review the steps** or **start a new alignment**.
 
 ## Field mode: aiming with a phone
 
-Press **Field mode** on the Signal tab when you hold the phone in one hand and turn the antenna with the other. **Full page** goes back.
+Press **Field mode** on the Signal tab when you hold the phone in one hand and turn the antenna with the other. It opens a full-screen view like an app: dark, with no
+menu, the screen kept on, and the browser's own bars hidden where the browser allows it (iPhone Safari does not). The top bar has the **X** that leaves, the satellite that the
+running reception is receiving (when there is one) and the receiver, and an **options** button. The **1 · Point / 2 · Signal** control switches to the compass and tilt guidance of the
+[Phone page](#phone-coarse-alignment) and back; the back gesture of the phone or the X returns to the full Signal tab.
 
-- **Signal quality.** A large percentage with a word (weak, fair, good, excellent) and a bar. It is an **indicator** to compare positions, not a calibrated
+The reading is the largest thing on the screen, and the gain and **Record position** stay at the bottom while the rest scrolls. **Options** opens a sheet from the bottom
+with the tone, the vibration, the AGC and Bias-T switches (and the stage the gain buttons move), the colour thresholds and a **Full page** button.
+
+- **Signal quality.** A large percentage with a word (weak, fair, good, excellent) inside an arc gauge, with a mark at each threshold and a dot at the best value of this visit. It is an **indicator** to compare positions, not a calibrated
   measurement, and the line below says what it was scored from:
   - when a reception is decoding, the **decoder**: its channel error rate, expressed as the Viterbi corrections per frame that Goestools shows. 100 % is 100
     corrections or fewer, 0 % is 2 000 or more; a decoder that is not synchronized stays below *fair*;
   - otherwise the **spectrum estimate**: the SNR of the band you selected on the full page, 0 % at 0 dB, 100 % at 15 dB;
   - with neither, no score is shown.
-  The words start at 35 % (fair), 65 % (good) and 90 % (excellent). Change them under **Colour thresholds**; they are kept in this browser.
+  The words start at 35 % (fair), 65 % (good) and 90 % (excellent). Change them under **Colour thresholds** in the options; the marks move with them, and they are kept in this browser.
 - **Viterbi per frame (goal below 500).** The number Goestools users know, from the decoder's error rate. Below 500 is a good lock. A dash when no decoder runs.
-- **SNR.** The spectrum estimate in dB. **Trend** and **Best** follow the score of this visit.
+- **SNR.** The spectrum estimate in dB. **Trend** and **Best** follow the score of this visit. Under them a line shows the quality over the **last minute**: one reading a second, kept only while the view is open and never stored.
 - **Record position** adds an entry to the alignment log with the readings and the gain the station reads at that moment.
-- **Tone** and **Vibrate when the quality improves** are off until you switch them on. The page asks the browser to keep the screen on and says whether it could.
+- **Tone** and **Vibrate when the quality improves**, in the options, are off until you switch them on. The view asks the browser to keep the screen on and says whether it could.
 
 ### Changing the gain while receiving
 
 The **−** and **+** buttons change the gain of the running receiver by the receiver's own step, within its own **minimum and maximum**, which are shown with the
 current value. Hold a button to repeat. The value shown is the one the receiver reports after the change. At a limit the button is shown dashed and the page says so.
-For a receiver whose gain is set by stage you choose the stage; a preset moves its index.
+For a receiver whose gain is set by stage you choose the stage in the options; a preset moves its index.
 
 **While a reception decodes.** When a pipeline is receiving with the receiver, the gain still changes live: the page says *Applies to the running reception of …*,
 the reception keeps running on the same frequency, and the decoder figures (Viterbi, quality) show the effect. Each change is recorded with the reception and listed on
@@ -233,7 +239,7 @@ its driver does not accept a gain change while receiving (stop the stream in the
 
 ### AGC and Bias-T
 
-Below the gain, two switches, shown only for what the receiver has (otherwise *Unsupported*):
+In the options sheet, two switches, shown only for what the receiver has (otherwise *Unsupported*):
 
 - **Automatic gain control (AGC).** On, the receiver sets its own gain and the gain buttons are locked. Like the gain, the AGC you try is put back when you leave the
   field mode, unless you press **Keep this gain**.
