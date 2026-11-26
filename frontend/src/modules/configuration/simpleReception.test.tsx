@@ -43,6 +43,9 @@ const SCHEMA: ConfigSchema = schemaSample;
 
 const SINCE = '2026-11-15T12:00:00.000Z';
 
+/** What stands in Configuration → SDR where the receiver editors were (task 328). */
+const MOVED = /each one has its settings in the SDR Manager/;
+
 beforeEach(() => {
   window.localStorage.clear();
 });
@@ -203,13 +206,13 @@ describe('the interface mode on the reception setup', () => {
       await open();
       // SDR is listed in both modes (task 269); its editor is advanced.
       await press('SDR');
-      expect(screen.queryByRole('heading', { name: 'Receivers' })).toBeNull();
+      expect(screen.getByText(MOVED)).toBeInTheDocument();
       await press('General');
       fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
       await settle();
       expect(screen.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
       await press('SDR');
-      expect(screen.getByRole('heading', { name: 'Receivers' })).toBeInTheDocument();
+      expect(screen.getByText(MOVED)).toBeInTheDocument();
     } finally {
       getItem.mockRestore();
       setItem.mockRestore();
@@ -242,8 +245,8 @@ describe('the interface mode on the reception setup', () => {
 
   it('opens a deep link to SDR in the Simple mode with its options named, and shows the editor in the Advanced mode', async () => {
     await open({}, { initialSection: 'sdr' });
-    // The editors of the devices are advanced options: the Simple mode says so instead of showing them.
-    expect(screen.queryByRole('heading', { name: 'Receivers' })).toBeNull();
+    // The receiver editors moved to Receivers: both modes show the sentence and the link; the Simple mode also says what it hides.
+    expect(screen.getByText(MOVED)).toBeInTheDocument();
     expect(screen.getByText(/more options of this section are shown in the Advanced mode/)).toBeInTheDocument();
     expect(screen.queryByText('Advanced screen')).toBeNull();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBeNull();
@@ -252,7 +255,7 @@ describe('the interface mode on the reception setup', () => {
     await settle();
     await press('SDR');
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
-    expect(screen.getByRole('heading', { name: 'Receivers' })).toBeInTheDocument();
+    expect(screen.getByText(MOVED)).toBeInTheDocument();
   });
 });
 
@@ -341,7 +344,7 @@ describe('the simple flow', () => {
     expect(within(table).getByRole('row', { name: /goes-19-rtlsdr/ })).toBeInTheDocument();
     expect(within(table).getByText('Running')).toBeInTheDocument();
     await press('SDR');
-    expect(screen.getByRole('heading', { name: 'Receivers' })).toBeInTheDocument();
+    expect(screen.getByText(MOVED)).toBeInTheDocument();
   });
 
   it('saves the folder first, derives the Airspy settings and powers the cable only after the warning is confirmed', async () => {

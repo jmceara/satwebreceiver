@@ -1085,6 +1085,8 @@
     "noOptions": "This section has no editable option in this version.",
     "save": "Save",
     "itemSaving": "Saving…",
+    "receiversMoved": "The receivers, the remote sources and the raw IQ files are not edited here any more: each one has its settings in the SDR Manager.",
+    "receiversMovedLink": "Open the SDR Manager",
     "receivers": {
       "title": "Receivers",
       "intro": "Every receiver the station can use: the ones plugged into this computer and the ones served over the network. Configure or Edit opens its settings in a window; each change is saved from there.",
@@ -2166,7 +2168,7 @@
       "rate": "Sample rate: {rate} MS/s (the closest the receiver supports). The gain starts low; raise it in the gain controls.",
       "refusedTitle": "The receiver refused this configuration",
       "unknownTitle": "The capabilities are not known",
-      "unknown": "The station has not read what this receiver supports, so it cannot choose a first configuration. Open the SDR device configuration and read it from the device."
+      "unknown": "The station has not read what this receiver supports, so it cannot choose a first configuration. Open the receiver in the SDR Manager and read it from the device."
     },
     "axis": {
       "frequencyUnit": "MHz",
@@ -5445,6 +5447,10 @@
       "one": "receiver",
       "many": "receivers"
     },
+    "addFile": "Add a raw IQ file",
+    "file": {
+      "nameFixed": "The name identifies the file in the receptions that use it. To change it, remove the file and add it again."
+    },
     "emptyText": "No receiver is detected or configured. Plug one in and press Refresh, or add a remote receiver.",
     "section": {
       "overview": "Overview",
@@ -5456,7 +5462,8 @@
     "group": {
       "connection": "Connection",
       "reception": "Reception",
-      "calibration": "Calibration"
+      "calibration": "Calibration",
+      "file": "File"
     },
     "bandwidthSet": "Set a value",
     "bandwidthValue": "Bandwidth value",
@@ -5475,7 +5482,8 @@
       "address": "Address or serial"
     },
     "connection": {
-      "local": "On this computer"
+      "local": "On this computer",
+      "file": "Raw IQ file"
     },
     "notDetectedText": "This receiver is configured but the station does not detect it now. Its settings can still be changed; they apply when it is detected.",
     "capabilities": {
@@ -5491,7 +5499,7 @@
     "settings": {
       "cannotView": "Your account cannot see the station configuration, so the settings of this receiver are not shown.",
       "cannotChange": "Your account cannot change the station configuration.",
-      "file": "A raw IQ file has no receiver settings here: its file, rate and frequency are in Configuration, SDR, Raw IQ files.",
+      "file": "This file comes from the recordings or playback folder and is not declared in the configuration, so it has no settings here. A raw IQ file is declared with Add a raw IQ file.",
       "failed": "The settings could not be read. Open the page again to try once more.",
       "loading": "Reading the settings…",
       "estimateNeedsRate": "Choose the sample rate in Reception and save to see the network use."

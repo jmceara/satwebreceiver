@@ -1085,6 +1085,8 @@
     "noOptions": "Esta seção não tem opção editável nesta versão.",
     "save": "Salvar",
     "itemSaving": "Salvando…",
+    "receiversMoved": "Os receptores, as fontes remotas e os arquivos IQ brutos não são mais editados aqui: cada um tem suas configurações no SDR Manager.",
+    "receiversMovedLink": "Abrir o SDR Manager",
     "receivers": {
       "title": "Receptores",
       "intro": "Todos os receptores que a estação pode usar: os conectados a este computador e os servidos pela rede. Configurar ou Editar abre as configurações em uma janela; cada alteração é salva ali.",
@@ -2166,7 +2168,7 @@
       "rate": "Taxa de amostragem: {rate} MS/s (a mais próxima que o receptor suporta). O ganho começa baixo; aumente-o nos controles de ganho.",
       "refusedTitle": "O receptor recusou esta configuração",
       "unknownTitle": "As capacidades não são conhecidas",
-      "unknown": "A estação não leu o que este receptor suporta, então não pode escolher uma primeira configuração. Abra a configuração de dispositivos SDR e leia do dispositivo."
+      "unknown": "A estação não leu o que este receptor suporta, então não pode escolher uma primeira configuração. Abra o receptor no SDR Manager e leia do dispositivo."
     },
     "axis": {
       "frequencyUnit": "MHz",
@@ -5445,6 +5447,10 @@
       "one": "receptor",
       "many": "receptores"
     },
+    "addFile": "Adicionar um arquivo IQ bruto",
+    "file": {
+      "nameFixed": "O nome identifica o arquivo nas recepções que o usam. Para mudá-lo, remova o arquivo e adicione-o de novo."
+    },
     "emptyText": "Nenhum receptor detectado ou configurado. Conecte um e pressione Atualizar, ou adicione um receptor remoto.",
     "section": {
       "overview": "Visão geral",
@@ -5456,7 +5462,8 @@
     "group": {
       "connection": "Conexão",
       "reception": "Recepção",
-      "calibration": "Calibração"
+      "calibration": "Calibração",
+      "file": "Arquivo"
     },
     "bandwidthSet": "Definir um valor",
     "bandwidthValue": "Valor da largura de banda",
@@ -5475,7 +5482,8 @@
       "address": "Endereço ou número de série"
     },
     "connection": {
-      "local": "Neste computador"
+      "local": "Neste computador",
+      "file": "Arquivo IQ bruto"
     },
     "notDetectedText": "Este receptor está configurado, mas a estação não o detecta agora. As configurações ainda podem ser alteradas; elas valem quando ele for detectado.",
     "capabilities": {
@@ -5491,7 +5499,7 @@
     "settings": {
       "cannotView": "Sua conta não pode ver a configuração da estação, então as configurações deste receptor não são mostradas.",
       "cannotChange": "Sua conta não pode alterar a configuração da estação.",
-      "file": "Um arquivo IQ bruto não tem configurações de receptor aqui: o arquivo, a taxa e a frequência ficam em Configuração, SDR, Arquivos IQ brutos.",
+      "file": "Este arquivo vem da pasta de gravações ou de reprodução e não está declarado na configuração, então não tem configurações aqui. Um arquivo IQ bruto é declarado com Adicionar um arquivo IQ bruto.",
       "failed": "Não foi possível ler as configurações. Abra a página novamente para tentar outra vez.",
       "loading": "Lendo as configurações…",
       "estimateNeedsRate": "Escolha a taxa de amostragem em Recepção e salve para ver o uso de rede."

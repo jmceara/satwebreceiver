@@ -2,9 +2,6 @@
 
 import { useState } from 'react';
 
-import { Alert } from '../../components/Alert';
-import { Button } from '../../components/Button';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Field } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
 import { FrequencyInput } from '../../components/FrequencyInput';
@@ -22,20 +19,6 @@ import {
   type PlaybackRow,
   type RowReason,
 } from './playbackFiles';
-
-interface PlaybackFilesEditorProps {
-  readonly rows: readonly PlaybackRow[];
-  /** The formats and limits the server describes for the entries. */
-  readonly metadata: PlaybackMetadata;
-  /** Why a row was refused when saving was attempted, by row. */
-  readonly rowErrors: Readonly<Record<number, string>>;
-  /** The problems the server reported, by their path inside the field (`<name>.sampleRate`). */
-  readonly problems: Readonly<Record<string, string>>;
-  /** The option name of the field in its section (`playbackFiles`). */
-  readonly option: string;
-  /** Saves the section with the files replaced (ADR-035: each file is saved from its dialog). */
-  readonly saveItem: SaveItem;
-}
 
 /** A whole number typed as text; `null` while the text is not one inside the accepted range. */
 function parseInteger(text: string, minimum: number | null, maximum: number | null): number | null {
@@ -234,7 +217,7 @@ function PlaybackForm({
 }
 
 /** The dialog of one file (ADR-035): a copy of the rows, saved with this file changed or added. */
-function PlaybackDialog({
+export function PlaybackDialog({
   index,
   rows: savedRows,
   metadata,
@@ -296,137 +279,5 @@ function PlaybackDialog({
         }}
       />
     </ItemDialog>
-  );
-}
-
-/**
- * The editor of `sdr.playbackFiles` (ADR-018): a table of the declared raw IQ files with add, edit and
- * remove (confirmed), and a form for the one being edited. The formats and the limits come from the
- * metadata of the field; the rules are the server's, which answers with the problems by control.
- */
-export function PlaybackFilesEditor({ rows, metadata, rowErrors, problems, option, saveItem }: PlaybackFilesEditorProps) {
-  const { t, formatNumber } = useI18n();
-  // The file of the open dialog: an index, `'new'`, or none.
-  const [editing, setEditing] = useState<number | 'new' | null>(null);
-  const [removing, setRemoving] = useState<number | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const full = metadata.maxItems !== null && rows.length >= metadata.maxItems;
-
-  const cell = (value: number | null) => (value === null ? '—' : formatNumber(value));
-  const hasProblem = (row: PlaybackRow) =>
-    Object.keys(problems).some((key) => key === row.name.trim() || key.startsWith(`${row.name.trim()}.`));
-
-  return (
-    <div className="playback-files">
-      {rows.length === 0 ? (
-        <p className="sdr-unavailable">{t('configuration.playback.empty')}</p>
-      ) : (
-        <div className="playback-scroll">
-          <table className="playback-table">
-            <caption className="visually-hidden">{t('configuration.playback.caption')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('configuration.playback.name')}</th>
-                <th scope="col">{t('configuration.playback.path')}</th>
-                <th scope="col">{t('configuration.playback.format')}</th>
-                <th scope="col">{t('configuration.playback.sampleRate')}</th>
-                <th scope="col">{t('configuration.playback.frequencyHz')}</th>
-                <th scope="col">{t('configuration.playback.actions')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => {
-                const error = rowErrors[index] ?? (hasProblem(row) ? t('configuration.parse.rowProblems') : undefined);
-                return (
-                  <tr key={index} className={error === undefined ? undefined : 'has-error'}>
-                    <th scope="row">
-                      {row.name === '' ? '—' : row.name}
-                      {error !== undefined && <span className="field-error">{error}</span>}
-                    </th>
-                    <td className="playback-path">{row.path === '' ? '—' : row.path}</td>
-                    <td>{row.format === '' ? '—' : row.format}</td>
-                    <td>{cell(row.sampleRate)}</td>
-                    <td>{cell(row.frequencyHz)}</td>
-                    <td>
-                      <div className="sdr-card-actions">
-                        <Button
-                          aria-label={t('configuration.playback.editFile', { name: row.name })}
-                          onClick={() => {
-                            setEditing(index);
-                          }}
-                        >
-                          {t('sdr.card.edit')}
-                        </Button>
-                        <Button
-                          variant="danger"
-                          aria-label={t('configuration.playback.removeFile', { name: row.name })}
-                          onClick={() => {
-                            setRemoving(index);
-                          }}
-                        >
-                          {t('sdr.configured.remove')}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <div className="structured-actions">
-        <Button
-          disabled={full}
-          onClick={() => {
-            setEditing('new');
-          }}
-        >
-          {t('configuration.playback.add')}
-        </Button>
-        {full && <span className="field-help">{t('configuration.playback.full', { maximum: formatNumber(metadata.maxItems) })}</span>}
-      </div>
-
-      {removeError !== null && (
-        <Alert tone="error" title={t('configuration.notSaved')}>
-          {removeError}
-        </Alert>
-      )}
-
-      {editing !== null && (editing === 'new' || editing < rows.length) && (
-        <PlaybackDialog
-          key={editing}
-          index={editing === 'new' ? null : editing}
-          rows={rows}
-          metadata={metadata}
-          option={option}
-          saveItem={saveItem}
-          onClose={() => {
-            setEditing(null);
-          }}
-        />
-      )}
-
-      <ConfirmDialog
-        open={removing !== null}
-        title={t('configuration.playback.removeTitle')}
-        message={t('configuration.playback.removeText', { name: removing === null ? '' : (rows[removing]?.name ?? '') })}
-        confirmLabel={t('sdr.configured.remove')}
-        cancelLabel={t('common.cancel')}
-        closeLabel={t('common.close')}
-        onCancel={() => {
-          setRemoving(null);
-        }}
-        onConfirm={() => {
-          const index = removing;
-          setRemoving(null);
-          if (index === null) return;
-          setRemoveError(null);
-          void saveItem({ [option]: rowsToJson(rows.filter((_, at) => at !== index)) }).then((result) => {
-            if (!result.ok && !result.cancelled) setRemoveError(result.message ?? t('configuration.saveFailed'));
-          });
-        }}
-      />
-    </div>
   );
 }

@@ -13,10 +13,13 @@ You do not need this page to receive a satellite: the simple setup (**Configurat
 [GOES HRIT reception](goes-hrit-reception.md#2-set-up-the-reception)) chooses a receiver, adds it with settings the
 decoder accepts, and keeps the **Bias-T off** unless you switch on its one switch there, behind the same warning as
 below. To set every option of a receiver yourself, turn on **Advanced mode** in **Configuration → General**: the
-**SDR** section appears.
+**SDR Manager** and the **SDR** section of Configuration appear.
 
-Open **Configuration → SDR** (advanced mode). The **Detected devices** panel lists every receiver the station sees, with its model,
-driver, serial number (only its last characters are shown), state and, when a pipeline is using it, which one.
+Open the **SDR Manager** (menu *Reception*, advanced mode). It lists every receiver the station knows: the ones
+plugged into this computer, the remote sources, the receivers you configured that are not plugged in now and the raw
+IQ files you declared. Each shows its state, its connection, its address (a serial number only by its last characters)
+and, when a pipeline is using it, which one. **Configuration → SDR** keeps only the options that are not about one
+receiver and a link to this screen.
 
 - **Refresh** searches again right now. Use it after you plug a receiver in; the list also follows the receivers
   by itself every few seconds. While the search runs the button is disabled. If a search ran a moment ago, or is
@@ -26,37 +29,46 @@ driver, serial number (only its last characters are shown), state and, when a pi
   receiver is installed and built into the station, and the permissions: on Linux the user that runs the station
   needs a udev rule for the receiver; on Windows the receiver uses the WinUSB driver (installed with Zadig) and no
   other program may hold it.
-- **Configure** (on a receiver that has no settings yet) adds it to the configuration and opens its form. **Edit**
-  opens the form of one that is already configured. The entry is named after the receiver; you type nothing for it.
+- Choose a receiver and open its **Settings**: they are kept for that receiver, even when it has none yet. The receiver
+  is named after its identifier; you type nothing for it.
 
-### The form of a receiver
+### The settings of a receiver
 
-The form is generated from the capabilities the receiver reports. If the station has not read them yet and the
-receiver is free, it reads them for you by opening the receiver for a moment (nothing is changed on it). If it cannot
-(the receiver is in use, or was not detected) it says so, and the startup and reconnection options below still work.
+The settings are generated from the capabilities the receiver reports, in groups: **Connection** (a remote source's
+address, starting and reconnecting), **Reception** and **Calibration** (the settings particular to the model). If the
+station has not read the capabilities yet and the receiver is free, **Read from the device** opens it for a moment
+(nothing is changed on it). If it cannot (the receiver is in use, or was not detected) the screen says so, and the
+startup and reconnection options below still work.
 
 - **Startup:** connect when the station starts, and record IQ when the station starts.
 - **Reconnection:** reconnect automatically after an unexpected disconnection, the wait before the first attempt and
-  the longest wait between attempts, in milliseconds.
+  the longest wait between attempts.
 - **Receiver settings:** turn on *Apply these settings when the device connects* to keep the values below and apply
   them every time the receiver connects. They start from the GOES HRIT frequency and rate (or the nearest values the
   receiver accepts). The center frequency, the sample rate, the bandwidth, the sample format, the gain (a preset, one
   value for all stages, or each stage with a slider and a number showing its unit, range and step), the automatic gain
   control and any setting particular to the model are all offered **only as the receiver supports them**. What the
   receiver does not have is shown as **Unsupported**, never hidden and never simulated. A value the receiver does
-  not accept is marked and the section cannot be saved until it is fixed.
+  not accept is marked and cannot be saved until it is fixed.
 - **Bias-T:** a switch with a warning before it powers the antenna input (see [Bias-T safety](#bias-t-safety)), or
   *Unsupported* when the receiver has none the station can control.
 
-Press **Done** to close the form, then **Save** at the bottom of the section: nothing is stored until you save, and
-the section is saved like every other (the station checks it and tells you which control has a problem).
+Press **Save** at the bottom of the settings: nothing is stored until you save, **Discard** drops your edits, and the
+station checks the change and tells you which control has a problem. Leaving the receiver with unsaved edits asks first.
 
 ### Receivers that are not plugged in
 
-A configured receiver that is not detected is listed under **Configured devices** as **Disconnected**. You can still
-edit it: the form uses what the receiver supported when the station last read it (since the application started) and
-says so, or shows only the startup and reconnection options when it never read it. **Remove** deletes its settings
+A configured receiver that is not detected is listed as **Not detected**. You can still edit its settings: they apply
+when it is detected. The screen uses what the receiver supported when the station last read it (since the application
+started), or shows only the startup and reconnection options when it never read it. **Remove** deletes its settings
 after a confirmation; the receiver itself is not touched.
+
+### Raw IQ files
+
+A raw recording from another tool is a receiver too once it is declared (see [IQ recording](iq-recording.md#playing-a-recording-back)):
+press **Add a raw IQ file**, or choose the file in the list to see its path, format, sample rate, center frequency and the
+reception that uses it, and to change them in its **Settings**. **Remove** stops declaring the file; the file itself is
+not deleted, and a pipeline that uses it can no longer start.
 
 ## SDR Manager
 

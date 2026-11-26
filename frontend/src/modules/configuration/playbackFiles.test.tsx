@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import schemaSample from '../../../../tests/data/api/config-schema.json';
-import { ApiClientError } from '../../api/errors';
 import { isConfigSchema } from '../../api/guards';
 import type { ConfigDocument, ConfigField, ConfigSchema } from '../../api/types';
-import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
 import { INTERFACE_MODE_KEY } from '../../shared/interfaceMode';
 import { ConfigurationPage, type ConfigurationApi } from './ConfigurationPage';
@@ -36,11 +34,11 @@ interface Options {
 }
 
 function harness(options: Options = {}) {
-  const schema: ConfigSchema = { ...schemaSample, sections: ['sdr'], fields: [options.field ?? PLAYBACK] };
+  const schema: ConfigSchema = { ...schemaSample, sections: ['sdr'], fields: (schemaSample.fields as unknown as ConfigField[]).filter((field) => field.key.startsWith('sdr.')) };
   const document: ConfigDocument = {
     revision: '00ab-1',
     restartPending: [],
-    settings: { sdr: { playbackFiles: options.stored ?? {} } },
+    settings: { sdr: { playbackFiles: options.stored ?? {}, devices: {}, remoteSources: [], scanIntervalSeconds: 3, simulatedDevicesEnabled: false, maxConnectedDevices: 4 } },
   };
   const save = vi.fn<ConfigurationApi['saveConfigSection']>(() =>
     options.saved !== undefined
@@ -94,27 +92,6 @@ const press = async (name: string | RegExp) => {
   await settle();
 };
 
-/** Types into a control found by the start of its label (a required label ends with a mark). */
-const type = (label: string, value: string) => {
-  fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
-};
-
-/** Saves the open file dialog (ADR-035: each file is saved from its own dialog). */
-async function save() {
-  const dialog = screen.getAllByRole('dialog').find((candidate) => within(candidate).queryByRole('button', { name: 'Save' }) !== null);
-  if (dialog === undefined) throw new Error('no dialog with a Save button');
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
-  await settle();
-  await settle();
-  const confirm = screen.queryByRole('button', { name: 'Save the change' });
-  if (confirm !== null) await press('Save the change');
-}
-
-/** The `playbackFiles` value of the last save. */
-function saved(h: ReturnType<typeof harness>): unknown {
-  return (h.save.mock.calls.at(-1)?.[1] as { playbackFiles: unknown } | undefined)?.playbackFiles;
-}
-
 describe('the playback files model', () => {
   it('reads the formats and limits from the metadata the server sends', () => {
     expect(editorOf(PLAYBACK)).toBe('playbackFiles');
@@ -160,151 +137,31 @@ describe('the playback files model', () => {
   });
 });
 
-describe('the playback files editor', () => {
-  it('lists the declared files in a table', async () => {
+describe('Configuration → SDR (task 328)', () => {
+  it('has no receiver, remote source or raw IQ file editor, and links to the SDR Manager', async () => {
     await open({ stored: STORED });
-    const table = screen.getByRole('table', { name: 'Declared raw IQ files' });
-    const rows = within(table).getAllByRole('row');
-    expect(rows).toHaveLength(3);
-    expect(within(rows[1] as HTMLElement).getByText('noaa19')).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText('playback/noaa19.raw')).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText('cs16')).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText('2,048,000')).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText('137,100,000')).toBeInTheDocument();
+    expect(screen.getByText(/each one has its settings in the SDR Manager/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open the SDR Manager' })).toHaveAttribute('href', '/sdr-manager');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a file' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add a remote receiver' })).toBeNull();
+    expect(screen.queryByText('noaa19')).toBeNull();
+    // The options that are not about one receiver stay, with the Save of the section.
+    expect(screen.getByLabelText(/^Device scan interval/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
   });
 
-  it('says so when no file is declared, and offers no JSON text', async () => {
-    await open();
-    expect(screen.getByText('No raw IQ file declared.')).toBeInTheDocument();
-    expect(document.querySelector('textarea')).toBeNull();
-  });
-
-  it('adds a file by its path and saves the expected JSON', async () => {
-    const h = await open();
-    await press('Add a file');
-    type('Name', 'noaa19');
-    type('Path', 'playback/noaa19.raw');
-    fireEvent.change(screen.getByLabelText(/^Sample format/), { target: { value: 'cs16' } });
-    type('Sample rate', '2048000');
-    // The unit is megahertz at first: 137.1 MHz.
-    type('Center frequency', '137.1');
-    await save();
-    expect(saved(h)).toEqual({
-      noaa19: { path: 'playback/noaa19.raw', format: 'cs16', sampleRate: 2_048_000, frequencyHz: 137_100_000 },
-    });
-  });
-
-  it('offers exactly the formats of the metadata', async () => {
-    const field: ConfigField = {
-      ...PLAYBACK,
-      items: {
-        key: PLAYBACK.items?.key ?? null,
-        value: {
-          ...(PLAYBACK.items?.value as NonNullable<ConfigField['items']>['value']),
-          options: (PLAYBACK.items?.value.options ?? []).map((option) =>
-            option.name === 'format' ? { ...option, item: { ...option.item, values: ['cf32', 'ci8'] } } : option,
-          ),
-        },
-      },
-    };
-    await open({ field });
-    await press('Add a file');
-    const options = within(screen.getByLabelText(/^Sample format/)).getAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['cf32', 'ci8']);
-  });
-
-  it('converts the center frequency from kilohertz to hertz', async () => {
-    const h = await open();
-    await press('Add a file');
-    type('Name', 'lw');
-    type('Path', 'playback/lw.raw');
-    type('Sample rate', '48000');
-    fireEvent.change(screen.getByLabelText(/^Frequency unit/), { target: { value: 'kHz' } });
-    type('Center frequency', '198.5');
-    await save();
-    expect(saved(h)).toEqual({ lw: { path: 'playback/lw.raw', format: 'cu8', sampleRate: 48_000, frequencyHz: 198_500 } });
-  });
-
-  it('refuses a name another file already has, and saves nothing', async () => {
+  it('saves the section with the receivers, the sources and the files exactly as stored', async () => {
     const h = await open({ stored: STORED });
-    await press('Add a file');
-    type('Name', 'noaa19');
-    expect(screen.getByText('Another file already has this name.')).toBeInTheDocument();
-    type('Path', 'playback/other.raw');
-    type('Sample rate', '1000');
-    type('Center frequency', '100');
-    await save();
-    expect(h.save).not.toHaveBeenCalled();
-    expect(screen.getAllByText('Another file already has this name.').length).toBeGreaterThan(0);
-  });
-
-  it('refuses a file without a sample rate, and says which', async () => {
-    const h = await open();
-    await press('Add a file');
-    type('Name', 'a');
-    type('Path', 'playback/a.raw');
-    type('Center frequency', '100');
-    await save();
-    expect(h.save).not.toHaveBeenCalled();
-    expect(screen.getAllByText('Enter the sample rate as a whole number.').length).toBeGreaterThan(0);
-  });
-
-  it('edits a file and keeps the others as they were', async () => {
-    const h = await open({ stored: STORED });
-    await press('Edit the file meteor');
-    type('Path', 'playback/meteor-2.raw');
-    await save();
-    expect(saved(h)).toEqual({ ...STORED, meteor: { ...STORED.meteor, path: 'playback/meteor-2.raw' } });
-  });
-
-  it('asks before removing a file', async () => {
-    const h = await open({ stored: STORED });
-    await press('Remove the file noaa19');
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText(/The file noaa19 is no longer declared/)).toBeInTheDocument();
-    await press('Cancel');
-    expect(screen.getByText('noaa19')).toBeInTheDocument();
-    await press('Remove the file noaa19');
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
-    await settle();
-    await settle();
-    // Removed and saved at once, without the page's Save.
-    expect(saved(h)).toEqual({ meteor: STORED.meteor });
-    expect(screen.queryByText('noaa19')).not.toBeInTheDocument();
-  });
-
-  it('puts each problem of the server on the control that caused it', async () => {
-    const problems = new ApiClientError({
-      kind: 'api',
-      code: 'config.invalid',
-      message: 'invalid',
-      status: 400,
-      errorClass: 'invalid_input',
-      fields: [
-        { field: 'sdr.playbackFiles.noaa19.sampleRate', code: 'config.out_of_range', message: 'Rate refused.' },
-        { field: 'sdr.playbackFiles.noaa19.path', code: 'config.invalid_format', message: 'Path refused.' },
-      ],
-    });
-    await open({ stored: STORED, saved: problems });
-    await press('Edit the file noaa19');
-    await save();
-    // The dialog stays open with the problems on their controls.
-    // The message of the server is shown by its code, as everywhere in the Configuration module.
-    const rate = screen.getByLabelText(/^Sample rate/);
-    const path = screen.getByLabelText(/^Path/);
-    expect(rate).toHaveAccessibleDescription(/outside the accepted range/);
-    expect(path).toHaveAccessibleDescription(/does not have the required format/);
-    expect(rate).toBeInvalid();
-    expect(path).toBeInvalid();
-    expect(screen.getByLabelText(/^Sample format/)).not.toBeInvalid();
-  });
-
-  it('has no accessibility violations, with the form open, in both themes', async () => {
-    await open({ stored: STORED });
-    await press('Edit the file noaa19');
-    for (const theme of ['light', 'dark']) {
-      document.documentElement.dataset['theme'] = theme;
-      expect(await accessibilityViolations(document.body)).toEqual([]);
-    }
+    fireEvent.change(screen.getByLabelText(/^Device scan interval/), { target: { value: '5' } });
+    await press('Save');
+    const confirm = screen.queryByRole('button', { name: 'Save the change' });
+    if (confirm !== null) await press('Save the change');
+    const values = h.save.mock.calls.at(-1)?.[1] as Record<string, unknown>;
+    expect(values['playbackFiles']).toEqual(STORED);
+    expect(values['devices']).toEqual({});
+    expect(values['remoteSources']).toEqual([]);
+    expect(values['scanIntervalSeconds']).toBe(5);
   });
 });
+

@@ -84,12 +84,10 @@ time without losing anything.
   its verified frequency is filled in. Type the corrected frequency in MHz or kHz (with `.` or `,`).
   **Use the verified frequency** puts the verified value back; remove the entry to stop overriding.
 
-- **SDR → Device entries:** the receivers the station detects, each configured with a form generated from its
-  capabilities, with a **Refresh** button and no JSON ([SDR configuration](sdr-configuration.md)).
-
-- **SDR → Raw playback files:** the raw IQ files from other tools, in a table with *Add a file*, *Edit* and
-  *Remove*; each file has a name, a path, a sample format, a sample rate and a center frequency, with the
-  units next to the number ([IQ recording](iq-recording.md#playing-a-recording-back)).
+- **SDR:** only the options that are not about one receiver (how often the station searches for receivers, the
+  simulated receivers and the most receivers connected at once), with a link to the **SDR Manager**. The receivers, the
+  remote sources and the raw IQ files are edited there, each in its own *Settings*
+  ([SDR configuration](sdr-configuration.md), [IQ recording](iq-recording.md#playing-a-recording-back)).
 
 Pipeline instances are still edited as JSON text in this version; their own screen replaces it.
 

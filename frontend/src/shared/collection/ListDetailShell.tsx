@@ -117,6 +117,11 @@ export function ListDetailShell({ description, item, section, notFound, onOpenIt
         <p className="collection-count">
           {t('collection.count', { count, noun: count === 1 ? description.noun.one : description.noun.many })}
         </p>
+        {description.add !== undefined && (
+          <Button variant="secondary" onClick={description.add.onAdd}>
+            {description.add.label}
+          </Button>
+        )}
       </div>
       <div className="collection-detail-pane">
         {item === null || section === null ? (

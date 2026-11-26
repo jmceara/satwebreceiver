@@ -9,7 +9,7 @@ Dashboard and in the list of sources of a reception. Two protocols are supported
 | **rtl_tcp** | `rtl_tcp`, from the RTL-SDR packages | 1234 | One client at a time. Sends the whole band as 8-bit samples |
 | **SpyServer** | Airspy SpyServer | 5555 | Several clients, one of which controls the receiver. Can send a smaller band |
 
-Remote sources are an *Advanced mode* setting (the switch at the end of the Configuration page).
+Remote sources are added and edited in the **SDR Manager**, an *Advanced mode* screen (the switch at the end of the Configuration page).
 
 ## Security first
 
@@ -19,22 +19,22 @@ to say who may connect. The station only connects to the addresses you write her
 
 ## Adding a source
 
-1. Open **Configuration**, choose **SDR** and find **Remote SDR sources**.
-2. Press **Add a remote source**, then fill in:
+1. Open the **SDR Manager** (menu *Reception*). **Configuration → SDR** has a link to it.
+2. Press **Add a remote receiver**, then fill in:
    - **Name**: how the source is called in the interface.
    - **Identifier**: letters, digits and hyphens. It names the receiver (`rtltcp:net:<identifier>`) and cannot be changed
      once the source is saved.
    - **Protocol**, **Host** (a name or an IP address, without `http://` or a port) and **Port**.
    - The time limits and the reconnection policy (below). The defaults suit most networks.
-3. Press **Done**, then **Save**. The source is listed at once, without restarting the station.
-4. Press **Test connection** on the saved source. The station opens it once and tells you what the server greets with
+3. Press **Save** in the window. The source is listed at once, without restarting the station.
+4. Choose the saved source in the list and press **Test connection**. The station opens it once and tells you what the server greets with
    (for an rtl_tcp server the tuner and the number of gain steps), or why it could not be reached: the name is unknown,
    nothing listens on that port, the server did not answer in time, it is busy with another client, or it does not speak
    this protocol. The test needs the changes to be saved first, and it needs a free place among the connected devices.
 
 ### The estimated bandwidth
 
-The form shows an **estimate** of the data the server sends, for a sample rate you choose. rtl_tcp sends two bytes per
+The source's **Settings** show an **estimate** of the data the server sends, for a sample rate you choose. rtl_tcp sends two bytes per
 sample, so 2.4 million samples a second are about 38 Mbit/s. A SpyServer sends the band after its *decimation* and in
 the format you chose (8 bits are half of 16 bits). A Raspberry Pi 3, or a Wi-Fi link, may not carry a high rate
 reliably. This is an estimate, not a measurement: once the source is connected, the SDR Manager and the Dashboard show
@@ -48,7 +48,7 @@ change at any time.
 
 ## Using a source
 
-In the **SDR Manager** the source is a card marked *Remote · rtl_tcp* (or *SpyServer*), with its address. **Connect** it
+In the **SDR Manager** the source is an item of the list marked *Remote · rtl_tcp* (or *SpyServer*), with its address. **Connect** it
 like any receiver, then configure and tune it. In a reception (**Configuration**, **Pipelines**), choose it in the list
 of sources: it is listed with its address and its state.
 

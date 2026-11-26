@@ -85,11 +85,12 @@ The places where the original recording lost samples are marked again during pla
 the same as during the reception. Files outside the `recordings` and `playback` folders are never played.
 
 A raw recording from another tool (no SigMF description) is played once it is declared in the
-`sdr.playbackFiles` option. On the Configuration page, open *SDR → Raw playback files*, press *Add a file* and
+`sdr.playbackFiles` option. Open the SDR Manager, press *Add a raw IQ file* and
 fill in the name, the path, the sample format, the sample rate (samples per second) and the center frequency
 (in MHz or kHz); no JSON is typed. The path is typed: it lies inside the `playback` folder of the data directory
 (for example `playback/noaa19.raw`), where you copy the file, and the application is restarted to read the
-change. The file then appears as the receiver `file:sn:<name>`. SigMF recordings need no declaration: they
+change. The file then appears as the receiver `file:sn:<name>`; choose it in the SDR Manager to change its path, format, rate or
+frequency in its *Settings*, or to remove it (the file itself is not deleted). SigMF recordings need no declaration: they
 already appear as receivers. The same option can be written in `satwebreceiver.json`
 ([how](../operations/configuration.md#raw-playback-files)).
 

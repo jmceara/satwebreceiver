@@ -13,7 +13,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Screen description and detail body | 324 | Implemented |
 | Item routes, *list + detail*, Plugin Manager | 325 | Implemented |
 | *Levels* and the automatic phone layout | 326 | Implemented |
-| Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Receivers screen implemented (327); raw IQ files and the link from Configuration → SDR pending (328) |
+| Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Receivers screen implemented (327); raw IQ files and the link from Configuration → SDR implemented (328) |
 | Satellite Manager | 329 | Pending |
 | Pipeline Manager and Configuration → Pipelines | 330 | Pending |
 | *Table + side panel* | 331 | Pending |
@@ -171,6 +171,25 @@ receiver), *Search again* (not detected), *Test connection* (remote), *Remove* (
 - **History**: the connection changes the screen sees while it is open (`connectionHistory.ts`: life
   cycle, state, attempt, reason; at most 20 per receiver). The station keeps no connection history; the
   section says so.
+
+**Raw IQ files (task 328).** Each file declared in `sdr.playbackFiles` is an item with the id `file:sn:<name>` (the
+receiver the file driver lists for it; a declared file the list does not have yet follows the other configured
+receivers, *Not detected*). Summary: *Raw IQ file*, its path, the reception (`pipelines.instances`, `source.file`) or
+pipeline that uses it. Overview: the usual facts plus the group *File* (path, format, sample rate, center frequency,
+used by). Settings: one group *File* (`playbackSettings.ts`): path, sample format, sample rate and center frequency
+in MHz, with the checks of the dialog before the save and the server's problems on their fields; the name is a fact
+(a rename is a remove and an add). *Remove* asks first and says the file itself is not deleted. *Add a raw IQ file*
+(toolbar) keeps the dialog of task 206 (`PlaybackFileDialog`). A file the file driver lists that is not declared (a
+SigMF recording) says it has no settings. The live Controls are not offered for a file. Every receiver, remote
+source and raw IQ file option of the schema is editable here; a test walks the options (`sdrManager.test.tsx`).
+
+**Configuration → SDR (task 328)** edits no receiver: where the editors were, one sentence and a link to the SDR
+Manager, in both modes; `scanIntervalSeconds`, `simulatedDevicesEnabled` and `maxConnectedDevices` stay with the
+section's *Save*, which keeps `devices`, `remoteSources` and `playbackFiles` as stored. The address
+`/configuration?section=sdr&receiver=<id>` redirects to `/sdr-manager/<id>/settings`.
+
+The *add* action of a screen description is drawn by every shell: a button under the list in *list + detail* (the
+*levels* style draws its own row) and in the empty state.
 
 Extensions of the shared parts made for it: `ScreenDescription.toolbar`; the `live` block kind; a field's
 `check` (holds the save) and `shownWhen` (drawn only while another field holds a value, not counted as

@@ -59,9 +59,15 @@ export function moduleHandle(module: ModuleEntry): RouteHandle {
 /**
  * The Configuration screen. `?section=pipelines&new=reception` opens the form of a new pipeline
  * instance (the "New reception" action of the Pipeline Manager); the address is read once, on arrival.
+ * `?section=sdr&receiver=<id>`, the address of one receiver's configuration, opens its Settings in
+ * Receivers (task 328, ADR-038 decision 8): the SDR section no longer edits receivers.
  */
 function ConfigurationRoute() {
   const [params] = useSearchParams();
+  const receiver = params.get('receiver');
+  if (params.get('section') === 'sdr' && receiver !== null && receiver !== '') {
+    return <Navigate to={`/sdr-manager/${encodeURIComponent(receiver)}/settings`} replace />;
+  }
   return (
     <ConfigurationPage
       initialSection={params.get('section') ?? undefined}

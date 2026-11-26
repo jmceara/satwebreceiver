@@ -64,9 +64,10 @@ test('adds, tests and connects a remote source, then follows the server through 
   const fake = new FakeRtlTcp();
   await fake.start();
   try {
-    // Adds the source in the Configuration screen.
+    // Configuration → SDR sends the administrator to the Receivers screen (task 328).
     await page.goto('/configuration?section=sdr');
-    await expect(page.getByRole('heading', { name: 'Receivers' })).toBeVisible();
+    await page.getByRole('link', { name: 'Open the SDR Manager' }).click();
+    await expect(page).toHaveURL(/\/sdr-manager$/);
     // The receiver is added in its own dialog (task 295, ADR-035), saved from there.
     await page.getByRole('button', { name: 'Add a remote receiver' }).click();
     const dialog = page.getByRole('dialog', { name: 'New remote receiver' });
@@ -78,19 +79,19 @@ test('adds, tests and connects a remote source, then follows the server through 
     await dialog.getByText('More connection options').click();
     await dialog.getByLabel(/^First wait between attempts/).fill('0.5');
     // A source is tested once saved: there is no test button for it yet.
-    await expect(page.getByRole('button', { name: 'Test the connection to Shed receiver' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Test connection' })).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('button', { name: 'Save the change' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('Configuration saved.').first()).toBeVisible();
 
-    // Tests the saved source: the server greets with its tuner.
-    await page.getByRole('button', { name: 'Test the connection to Shed receiver' }).click();
+    // Tests the saved source from its item: the server greets with its tuner.
+    await page.getByRole('list', { name: 'SDR Manager' }).getByRole('button', { name: /Shed receiver/ }).click();
+    await page.getByRole('button', { name: 'Test connection' }).click();
     await expect(page.getByText(/The server answered in \d+ ms/)).toBeVisible();
     await expect(page.getByText(/Receiver: .*R820T/)).toBeVisible();
 
     // Connects it from the SDR Manager: it is listed as a remote source, by its name and address.
-    await page.goto('/sdr-manager');
     await expect(page.getByRole('heading', { level: 2, name: 'Shed receiver' })).toBeVisible();
     await expect(page.getByText(`127.0.0.1:${String(fake.port)}`, { exact: true })).toBeVisible();
     await expect(page.getByText('Remote · rtl_tcp').first()).toBeVisible();

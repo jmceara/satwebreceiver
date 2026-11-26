@@ -4,6 +4,7 @@ import { Inbox, SearchX } from 'lucide-react';
 import { useCallback, useState, type ComponentType } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router';
 
+import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { useI18n } from '../../i18n/useI18n';
@@ -49,7 +50,17 @@ export function CollectionScreen({ description }: { readonly description: Screen
       <>
         {header}
         <div className="collection-surface">
-          <EmptyState icon={Inbox} title={description.empty.title}>
+          <EmptyState
+            icon={Inbox}
+            title={description.empty.title}
+            action={
+              description.add === undefined ? undefined : (
+                <Button variant="secondary" onClick={description.add.onAdd}>
+                  {description.add.label}
+                </Button>
+              )
+            }
+          >
             {description.empty.text}
           </EmptyState>
         </div>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState, type SubmitEvent } from 'react';
+import { Link, useInRouterContext } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
 import type { SocketClient } from '../../api/socket';
@@ -36,12 +37,7 @@ import { FormActions } from './FormActions';
 import { KEEP_ONLY_IMAGES_KEY, KeptKindsField, isKeptKind } from './KeptKindsField';
 import { PipelineInstancesEditor, type InstanceApi } from './PipelineInstancesEditor';
 import type { InstanceRow } from './pipelineInstances';
-import { PlaybackFilesEditor } from './PlaybackFilesEditor';
-import { playbackMetadata, type PlaybackRow } from './playbackFiles';
-import { ReceiversEditor } from './ReceiversEditor';
 import { useItemSave } from './useItemSave';
-import { rowsFromJson as remotesFromJson } from './remoteSources';
-import type { EntriesJson } from './sdrEntry';
 import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
 
 export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> &
@@ -117,12 +113,6 @@ function playbackFilesOf(settings: Record<string, unknown>): Record<string, unkn
   return typeof files === 'object' && files !== null && !Array.isArray(files) ? (files as Record<string, unknown>) : {};
 }
 const NO_DETAILS: Readonly<Record<string, string>> = {};
-
-/** `pipelines.instances` of the document: the receptions that use each receiver (task 296). */
-function pipelineInstancesOf(settings: Record<string, unknown>): unknown {
-  const pipelines = settings['pipelines'];
-  return typeof pipelines === 'object' && pipelines !== null ? (pipelines as Record<string, unknown>)['instances'] : undefined;
-}
 
 /**
  * The form of one section, generated from the metadata the server sends: a control by field kind,
@@ -238,8 +228,8 @@ export function SectionForm({
 
   const { saveItem, dialog: itemDialog } = useItemSave({ api, section, fields, settings, revision, onSaved, onConflict });
 
-  // The receivers of the SDR section are one list (task 295): the device entries and the remote
-  // sources are edited together, where the first of the two the mode shows would be.
+  // The receivers, remote sources and raw IQ files of the SDR section are edited in Receivers
+  // (task 328); one sentence with a link stands in the place of the first of them the mode shows.
   const visible = (field: ConfigField) => shown === undefined || shown(field.key) || errors[field.key] !== undefined;
   const devicesField = fields.find((field) => editorOf(field) === 'sdrDevices');
   const remoteField = fields.find((field) => editorOf(field) === 'remoteSources');
@@ -312,32 +302,10 @@ export function SectionForm({
         );
       case 'sdrDevices':
       case 'remoteSources':
-        return (
-          <ReceiversEditor
-            entries={devicesField === undefined ? {} : (valueAt(settings, devicesField) as EntriesJson | undefined) ?? {}}
-            remotes={remoteField === undefined ? [] : remotesFromJson(valueAt(settings, remoteField))}
-            showLocal={devicesField !== undefined && visible(devicesField)}
-            devicesOption={devicesField === undefined ? null : optionOf(devicesField)}
-            remoteOption={remoteField === undefined ? null : optionOf(remoteField)}
-            remoteMax={remoteField?.maxItems ?? null}
-            services={{ api, socket }}
-            saveItem={saveItem}
-            instances={pipelineInstancesOf(settings)}
-          />
-        );
-      case 'playbackFiles': {
-        const metadata = playbackMetadata(field);
-        return metadata === null ? null : (
-          <PlaybackFilesEditor
-            rows={Array.isArray(draft) ? (draft as readonly PlaybackRow[]) : []}
-            metadata={metadata}
-            rowErrors={rowErrors}
-            problems={errors[field.key]?.details ?? NO_DETAILS}
-            option={optionOf(field)}
-            saveItem={saveItem}
-          />
-        );
-      }
+        return <ReceiversMoved problem={errors[field.key]?.field} />;
+      case 'playbackFiles':
+        // Edited in Receivers, with the receivers (task 328); the document keeps the files as they are.
+        return null;
       case 'pipelineInstances':
         return (
           <PipelineInstancesEditor
@@ -426,7 +394,7 @@ export function SectionForm({
       <FormGrid>
         {fields.map((field) => {
           // The retention policies are edited by their panel; the form keeps them as they are.
-          if (keptHidden(field)) return null;
+          if (keptHidden(field) || editorOf(field) === 'playbackFiles') return null;
           if (shown !== undefined && !shown(field.key) && errors[field.key] === undefined) return null;
           // The kinds stored (task 255) are one list of checkboxes, at the place of the first one.
           if (isKeptKind(field.key)) {
@@ -532,7 +500,7 @@ export function SectionForm({
       {/* Nothing to save when the mode hides every option of the section (General in the Simple mode). */}
       {fields.some(
         (field) =>
-          !keptHidden(field) && (shown === undefined || shown(field.key) || errors[field.key] !== undefined),
+          !keptHidden(field) && editorOf(field) !== 'playbackFiles' && (shown === undefined || shown(field.key) || errors[field.key] !== undefined),
       ) && (
         <FormActions>
           <Button type="submit" form={`config-form-${section}`} variant="primary" disabled={saving}>
@@ -568,5 +536,21 @@ function ResetButton({ field, onReset }: { readonly field: ConfigField; readonly
     <Button type="button" variant="ghost" size="small" onClick={onReset} aria-label={t('configuration.resetField', { name: t(label(field)) })}>
       {t('configuration.reset')}
     </Button>
+  );
+}
+
+/** What stands where the receiver editors were (task 328): where they are now, and a problem the server still reports. */
+function ReceiversMoved({ problem }: { readonly problem: string | undefined }) {
+  const { t } = useI18n();
+  // The page is always inside the router of the application; a plain address serves where it is shown alone.
+  const routed = useInRouterContext();
+  return (
+    <div className="receivers-moved">
+      <p>
+        {t('configuration.receiversMoved')}{' '}
+        {routed ? <Link to="/sdr-manager">{t('configuration.receiversMovedLink')}</Link> : <a href="/sdr-manager">{t('configuration.receiversMovedLink')}</a>}
+      </p>
+      {problem !== undefined && <p className="field-error">{problem}</p>}
+    </div>
   );
 }

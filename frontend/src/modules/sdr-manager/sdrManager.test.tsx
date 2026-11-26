@@ -17,12 +17,19 @@ import type {
   SdrDevice,
   SdrDeviceList,
   SdrDeviceStatus,
+  SdrRemoteTest,
+  SdrRescan,
   SdrSettingsRequest,
   SdrStatusChanged,
 } from '../../api/types';
 import { PermissionsProvider } from '../../app/permissions';
 import { accessibilityViolations } from '../../test/axe';
+import { createTranslator } from '../../i18n/translate';
 import { renderCollectionScreen } from '../../test/collection';
+import { rowsFromJson as remotesFromJson } from '../configuration/remoteSources';
+import { playbackMetadata } from '../configuration/playbackFiles';
+import { applyPlaybackChanges, playbackSettingsGroups } from './playbackSettings';
+import { receiverSettingsGroups } from './receiverSettings';
 import { SdrManagerPage } from './SdrManagerPage';
 import type { SdrManagerServices } from './services';
 
@@ -119,6 +126,10 @@ interface HarnessOptions {
   /** `sdr.devices` and `sdr.remoteSources` as stored. */
   readonly devices?: Record<string, unknown>;
   readonly remoteSources?: readonly Record<string, unknown>[];
+  /** `sdr.playbackFiles` as stored. */
+  readonly playbackFiles?: Record<string, unknown>;
+  /** `pipelines.instances` as stored. */
+  readonly instances?: Record<string, unknown>;
 }
 
 function harness(options: HarnessOptions = {}): Harness {
@@ -126,7 +137,10 @@ function harness(options: HarnessOptions = {}): Harness {
   const document: ConfigDocument = {
     revision: 'r1',
     restartPending: [],
-    settings: { sdr: { devices: options.devices ?? {}, remoteSources: options.remoteSources ?? [] } },
+    settings: {
+      sdr: { devices: options.devices ?? {}, remoteSources: options.remoteSources ?? [], playbackFiles: options.playbackFiles ?? {} },
+      pipelines: { instances: options.instances ?? {} },
+    },
   };
   const api = {
     getConfig: vi.fn(() => Promise.resolve(document)),
@@ -904,5 +918,340 @@ describe('Receivers: the settings of a receiver', () => {
     await user.click(await screen.findByRole('button', { name: /Reception/ }));
     expect(await screen.findByLabelText('Center frequency')).toBeInTheDocument();
     expect(screen.queryByLabelText('Host')).toBeNull();
+  });
+});
+
+const FILE_ID = 'file:sn:noaa19';
+/** The files of `sdr.playbackFiles` as stored. */
+const FILES = {
+  noaa19: { path: 'playback/noaa19.raw', format: 'cs16', sampleRate: 2_048_000, frequencyHz: 137_100_000 },
+  meteor: { path: 'playback/meteor.raw', format: 'cu8', sampleRate: 1_024_000, frequencyHz: 137_900_000 },
+};
+/** The device the file driver lists for a declared file. */
+const FILE_DEVICE = device({
+  id: FILE_ID,
+  driver: 'file',
+  manufacturer: null,
+  model: 'IQ file',
+  serial: 'noaa19',
+  simulated: false,
+  availability: { state: 'free', lifecycle: 'detected', standardState: 'Available', reason: null, owner: null },
+});
+const filePath = (id: string) => `/sdr-manager/${encodeURIComponent(id)}/settings`;
+/** The `playbackFiles` value of the last save. */
+const savedFiles = (h: Harness) => savedSdr(h)['playbackFiles'];
+
+/** Saves the open Settings section and accepts the confirmation of a change that affects the reception, if one is asked. */
+async function saveFile(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  const confirm = await screen.findByRole('dialog').catch(() => null);
+  if (confirm !== null) await user.click(within(confirm).getByRole('button', { name: 'Save the change' }));
+}
+
+describe('Receivers: raw IQ files (task 328)', () => {
+  it('lists each declared file as a receiver, with its state, file, format and the reception that uses it', async () => {
+    const user = userEvent.setup();
+    const h = harness({
+      list: listOf(device(), FILE_DEVICE),
+      playbackFiles: FILES,
+      instances: { 'noaa-apt': { plugin: 'apt', source: { file: 'noaa19' } } },
+    });
+    renderPage(h);
+    await user.click(await screen.findByText('noaa19'));
+    const body = shown();
+    expect(within(body).getByText('playback/noaa19.raw')).toBeInTheDocument();
+    expect(within(body).getByText('cs16')).toBeInTheDocument();
+    expect(within(body).getByText('2,048,000 S/s')).toBeInTheDocument();
+    expect(within(body).getByText('noaa-apt')).toBeInTheDocument();
+    // The live controls are not offered for a file.
+    expect(screen.queryByRole('tab', { name: 'Controls' })).toBeNull();
+  });
+
+  it('lists a declared file the device list does not have yet, and says a file without a declaration has no settings', async () => {
+    const user = userEvent.setup();
+    const stray = device({ ...FILE_DEVICE, id: 'file:sn:stray', serial: 'stray' });
+    const h = harness({ list: listOf(device(), stray), playbackFiles: FILES });
+    renderPage(h, { path: filePath('file:sn:stray') });
+    expect(await screen.findByText(/is not declared in the configuration, so it has no settings here/)).toBeInTheDocument();
+    expect(screen.getAllByText('meteor').length).toBeGreaterThan(0);
+    await user.click(screen.getAllByText('meteor')[0] as HTMLElement);
+    expect(await screen.findAllByText('Not detected')).not.toHaveLength(0);
+  });
+
+  it('edits the settings of a file and saves this file alone, the others as stored', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(FILE_DEVICE), playbackFiles: FILES });
+    renderPage(h, { path: filePath(FILE_ID) });
+    const path = await screen.findByLabelText('Path');
+    await user.clear(path);
+    await user.type(path, 'playback/noaa19-b.raw');
+    const frequency = screen.getByLabelText('Center frequency');
+    expect(frequency).toHaveValue('137.1');
+    await user.clear(frequency);
+    await user.type(frequency, '137.62');
+    await user.selectOptions(screen.getByLabelText('Sample format'), 'cf32');
+    await saveFile(user);
+    await waitFor(() => {
+      expect(h.api.saveConfigSection).toHaveBeenCalledTimes(1);
+    });
+    expect(savedFiles(h)).toEqual({
+      noaa19: { path: 'playback/noaa19-b.raw', format: 'cf32', sampleRate: 2_048_000, frequencyHz: 137_620_000 },
+      meteor: FILES.meteor,
+    });
+  });
+
+  it('checks the rate before the save, and puts a refusal of the server on its field', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(FILE_DEVICE), playbackFiles: FILES });
+    h.api.saveConfigSection.mockRejectedValueOnce(
+      new ApiClientError({
+        kind: 'api',
+        code: 'config.invalid',
+        message: 'invalid',
+        status: 400,
+        errorClass: 'invalid_input',
+        requestId: 'r',
+        fields: [{ field: 'sdr.playbackFiles.noaa19.path', code: 'config.invalid_format', message: 'Path refused.' }],
+      }),
+    );
+    renderPage(h, { path: filePath(FILE_ID) });
+    const rate = await screen.findByLabelText('Sample rate');
+    await user.clear(rate);
+    await user.type(rate, '0');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await user.clear(rate);
+    await user.type(rate, '2400000');
+    const path = screen.getByLabelText('Path');
+    await user.clear(path);
+    await user.type(path, 'elsewhere/a.raw');
+    await saveFile(user);
+    expect(await screen.findByLabelText('Path')).toHaveAccessibleDescription(/does not have the required format/);
+    expect(screen.getByText('2 unsaved changes')).toBeInTheDocument();
+  });
+
+  it('adds a file from its dialog, refuses a name another file has, and saves the expected entry', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(device()), playbackFiles: FILES });
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Add a raw IQ file' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New raw IQ file' });
+    const type = (label: string, value: string) => {
+      fireEvent.change(within(dialog).getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+    };
+    type('Name', 'noaa19');
+    expect(within(dialog).getByText('Another file already has this name.')).toBeInTheDocument();
+    type('Name', 'noaa18');
+    type('Path', 'playback/noaa18.raw');
+    type('Sample rate', '2048000');
+    type('Center frequency', '137.9125');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(h.api.saveConfigSection).toHaveBeenCalledTimes(1);
+    });
+    expect(savedFiles(h)).toEqual({
+      ...FILES,
+      noaa18: { path: 'playback/noaa18.raw', format: 'cu8', sampleRate: 2_048_000, frequencyHz: 137_912_500 },
+    });
+  });
+
+  it('removes a file after asking, and says the file itself is not deleted', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(FILE_DEVICE), playbackFiles: FILES });
+    renderPage(h, { path: filePath(FILE_ID) });
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/The file noaa19 is no longer declared for playback/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => {
+      expect(savedFiles(h)).toEqual({ meteor: FILES.meteor });
+    });
+  });
+
+  it('has no accessibility violation with the file settings open, in both themes', async () => {
+    const h = harness({ list: listOf(FILE_DEVICE), playbackFiles: FILES });
+    renderPage(h, { path: filePath(FILE_ID) });
+    expect(await screen.findByLabelText('Path')).toBeInTheDocument();
+    for (const theme of ['light', 'dark']) {
+      document.documentElement.dataset['theme'] = theme;
+      expect(await accessibilityViolations(document.body), theme).toEqual([]);
+    }
+    delete document.documentElement.dataset['theme'];
+  });
+});
+
+describe('Receivers: every receiver option of the schema is editable (task 328)', () => {
+  const texts = { t: createTranslator({ language: 'en', development: false }).t, formatNumber: (value: number) => String(value) };
+
+  it('offers a field for each option of a raw IQ file the schema describes, and writes each back', () => {
+    const field = SCHEMA.fields.find((entry) => entry.key === 'sdr.playbackFiles');
+    const metadata = field === undefined ? null : playbackMetadata(field);
+    if (field === undefined || metadata === null) throw new Error('the schema describes no playback files');
+    const described = (field.items?.value.options ?? []).map((option) => option.name).sort();
+    expect(described).toEqual(['format', 'frequencyHz', 'path', 'sampleRate']);
+    const rows = [{ name: 'a', path: 'p', format: 'cu8', sampleRate: 1, frequencyHz: 1 }];
+    const groups = playbackSettingsGroups({ rows, index: 0, metadata }, texts);
+    const offered = groups.flatMap((group) => group.fields.map((entry) => entry.option));
+    for (const option of described) expect(offered, option).toContain(`file:${option}`);
+    // The name of an entry is its key: a fact, and a rename is a remove and an add.
+    expect(groups[0]?.fields[0]?.control.type).toBe('choice');
+    const changes = {
+      'file:path': 'q',
+      'file:format': 'cf32',
+      'file:sampleRate': 2,
+      'file:frequencyHz': 3,
+    };
+    const applied = applyPlaybackChanges({ rows, index: 0 }, 'playbackFiles', changes);
+    expect(applied).toEqual({ ok: true, changes: { playbackFiles: { a: { path: 'q', format: 'cf32', sampleRate: 2, frequencyHz: 3_000_000 } } } });
+  });
+
+  it('offers a field for each option of an entry of sdr.devices and of a row of sdr.remoteSources', () => {
+    // The schema describes both as opaque entries; their options are those of the structs of
+    // `crates/swr-config/src/schema/sdr.rs`, written here by their path in the stored entry.
+    const DEVICE_OPTIONS = [
+      'connectAtStartup',
+      'recordAtStartup',
+      'biasTee',
+      'reconnect.enabled',
+      'reconnect.initialIntervalMs',
+      'reconnect.maxIntervalMs',
+      'settings.frequencyHz',
+      'settings.sampleRate',
+      'settings.bandwidthHz',
+      'settings.gain',
+      'settings.agc',
+      'settings.format',
+    ];
+    const REMOTE_OPTIONS = [
+      'id',
+      'name',
+      'protocol',
+      'host',
+      'port',
+      'format',
+      'biasTeeFork',
+      'connectTimeoutS',
+      'inactivityTimeoutS',
+      'reconnectEnabled',
+      'initialIntervalS',
+      'maxIntervalS',
+    ];
+    const caps = SIMULATED.capabilities as SdrCapabilities;
+    const entry = { ...STORED, settings: { ...STORED.settings, bandwidthHz: 200_000, agc: 'auto' } };
+    const input = {
+      deviceId: DEVICE_ID,
+      entries: { [DEVICE_ID]: entry },
+      remotes: remotesFromJson([SHED_SOURCE]),
+      remoteIndex: -1,
+      capabilities: caps,
+      needs: null,
+    };
+    const offered = receiverSettingsGroups(input, texts).flatMap((group) => group.fields.map((field) => field.option));
+    for (const path of DEVICE_OPTIONS) {
+      expect(
+        offered.some((option) => option === `device:${path}` || option.startsWith(`device:${path}.`)),
+        path,
+      ).toBe(true);
+    }
+    const remote = { ...input, deviceId: 'rtltcp:net:shed', entries: {}, remoteIndex: 0 };
+    const remoteOffered = receiverSettingsGroups(remote, texts).flatMap((group) => group.fields.map((field) => field.option));
+    for (const key of REMOTE_OPTIONS) expect(remoteOffered, key).toContain(`remote:${key}`);
+  });
+});
+
+describe('Receivers: Refresh and remote sources (moved from Configuration → SDR, task 328)', () => {
+  it('disables Refresh with a progress text while the search runs, then shows what it found', async () => {
+    const user = userEvent.setup();
+    let finish: (value: SdrRescan) => void = () => undefined;
+    const h = harness({ list: listOf() });
+    h.api.rescanSdrDevices.mockReturnValue(
+      new Promise<SdrRescan>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Refresh' }));
+    const busy = await screen.findByRole('button', { name: 'Searching…' });
+    expect(busy).toBeDisabled();
+    await act(async () => {
+      finish({ ...listOf(device()), scan: { added: 1, removed: 0, changed: 0, postponedDrivers: [] } });
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('Search finished: 1 added, 0 removed.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    expect(h.api.rescanSdrDevices).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when nothing changed and when a driver was postponed', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf() });
+    h.api.rescanSdrDevices.mockResolvedValue({ ...listOf(), scan: { added: 0, removed: 0, changed: 0, postponedDrivers: ['airspy'] } });
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('Search finished: no change.')).toBeInTheDocument();
+    expect(screen.getByText(/The search of airspy was postponed/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['api.rescan_in_progress', 409, 'Another search is running. Wait for it to finish.'],
+    ['api.rescan_rate_limited', 429, 'A search finished a moment ago. Wait a few seconds and try again.'],
+  ])('shows the reason of a refusal (%s)', async (code, httpStatus, message) => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf() });
+    h.api.rescanSdrDevices.mockRejectedValue(new ApiClientError({ kind: 'api', code, message: 'refused', status: httpStatus }));
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByText('The search did not run')).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  });
+
+  it('adds a remote source with the defaults of its protocol from its dialog', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(device()) });
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Add a remote receiver' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New remote receiver' });
+    const type = (label: string, value: string) => {
+      fireEvent.change(within(dialog).getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+    };
+    type('Name', 'Roof Pi');
+    type('Identifier', 'roof');
+    type('Host', '192.168.1.20');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    // A source that is new affects no reception, but the confirmation is accepted if the station asks it.
+    const confirm = await screen.findByRole('button', { name: 'Save the change' }).catch(() => null);
+    if (confirm !== null) fireEvent.click(confirm);
+    await waitFor(() => {
+      expect(h.api.saveConfigSection).toHaveBeenCalledTimes(1);
+    });
+    expect(savedSdr(h)['remoteSources']).toEqual([
+      {
+        id: 'roof',
+        name: 'Roof Pi',
+        protocol: 'rtltcp',
+        host: '192.168.1.20',
+        port: 1234,
+        connectTimeoutMs: 5000,
+        inactivityTimeoutMs: 5000,
+        reconnect: { enabled: true, initialIntervalMs: 2000, maxIntervalMs: 60000 },
+        options: { 'rtltcp.biasTeeFork': false },
+      },
+    ]);
+  });
+
+  it('tests the saved source and shows what the server greets with, or why it cannot be reached', async () => {
+    const user = userEvent.setup();
+    const answers: SdrRemoteTest[] = [
+      { sourceId: 'shed', protocol: 'rtltcp', host: 'pi.lan', port: 1234, ok: true, elapsedMs: 42, server: { manufacturer: 'rtl_tcp', model: 'R820T (29 gains)', serial: null }, reason: null },
+      { sourceId: 'shed', protocol: 'rtltcp', host: 'pi.lan', port: 1234, ok: false, elapsedMs: 3, server: null, reason: { code: 'sdr.connection_refused', message: 'refused' } },
+    ];
+    const h = harness({ list: listOf(remote()), remoteSources: [SHED_SOURCE] });
+    for (const answer of answers) h.api.testRemoteSource.mockResolvedValueOnce(answer);
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Test connection' }));
+    expect(h.api.testRemoteSource).toHaveBeenCalledWith('shed');
+    expect(await screen.findByText('The server answered in 42 ms')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(await screen.findByText('The server could not be reached')).toBeInTheDocument();
   });
 });

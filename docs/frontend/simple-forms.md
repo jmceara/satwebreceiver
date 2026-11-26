@@ -71,7 +71,7 @@ The Simple mode opens the Configuration page on its first section, General.
 | Interface | `language` | — |
 | Security (task 269) | `sessionIdleMinutes`, `sessionLifetimeDays` | — |
 | Reception | the simple setup of task 234 (a section of its own, not a schema section) | — |
-| SDR (task 269) | `remoteSources` (task 283, Simple since task 287; the simple *Reception* setup replaces the device editor but has no place for a network receiver; since task 295 shown as the remote receivers of the one receiver list, each edited in its dialog without the receiver settings) | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`, `devices`, `playbackFiles` |
+| SDR (task 269) | `remoteSources` (task 283, Simple since task 287; since task 328 it, `devices` and `playbackFiles` have no editor in the section: one sentence with a link to Receivers stands in the place of the first of them the mode shows, in both modes, and the section's Save keeps them as stored) | `scanIntervalSeconds`, `simulatedDevicesEnabled`, `maxConnectedDevices`; `devices` and `playbackFiles` (kept as stored, edited in Receivers) |
 | Satellites (task 269) | `selection` | `frequencyOverrides` |
 | Antenna (task 269) | `station` | `antenna`, `pointing`, `orbitalData` |
 | Pipelines (task 269) | — (the simple *Reception* setup declares the receptions; the section shows a button that opens it, task 293) | `instances` |
@@ -86,7 +86,8 @@ The Simple mode opens the Configuration page on its first section, General.
 mode of each field from `RECEIVER_SETTING_MODES` of the registry: starting, reconnecting, *Apply these settings*,
 the frequency, the gain mode, the overall and preset gains, the AGC, the Bias-T and the connection of a remote
 source are simple; the sample rate, the bandwidth, the stream format, the per-stage gains, the reconnection
-intervals and the settings particular to a model are advanced. The SDR Manager itself stays an Advanced module.
+intervals and the settings particular to a model are advanced. The SDR Manager itself stays an Advanced module. The Settings of a raw IQ file (task 328) are advanced as the
+`playbackFiles` option was: its fields use the `sdr.receiver.file.*` keys with the mode set on the field.
 
 **Panels of the viewer (task 246).** The *Map layers* card of the Image Viewer (`mapLayers`: the switches for the borders and coastlines, the states and provinces and the graticule) is a **Simple** panel: it is off by default and is the only way to see the map over a colour image. The step of the graticule (`mapGridStep`, 5, 10, 15 or 30 degrees) is **Advanced** and a hint says so in Simple mode.
 

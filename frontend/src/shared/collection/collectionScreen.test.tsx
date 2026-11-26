@@ -66,6 +66,37 @@ describe('item routes', () => {
     expect(screen.getByText('There is no section “nothing” here.')).toBeInTheDocument();
   });
 
+  it('offers the add action of the screen in the list of the list + detail style', () => {
+    let added = 0;
+    renderDescriptionInStyle({
+      ...collectionFixture(),
+      add: {
+        label: 'Add a fixture',
+        onAdd: () => {
+          added += 1;
+        },
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a fixture' }));
+    expect(added).toBe(1);
+  });
+
+  it('offers the add action when the screen has no item yet', () => {
+    let added = 0;
+    renderDescriptionInStyle({
+      ...collectionFixture(),
+      items: [],
+      add: {
+        label: 'Add a fixture',
+        onAdd: () => {
+          added += 1;
+        },
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a fixture' }));
+    expect(added).toBe(1);
+  });
+
   it('says so when the screen has no item', () => {
     renderDescriptionInStyle({ ...collectionFixture(), items: [] });
     expect(screen.getByText('No items')).toBeInTheDocument();

@@ -351,12 +351,13 @@ no list has stays selectable, marked *(not available)*. A list or map field is a
 the drafts as rows and only refuses an empty row, a missing or repeated key, a value that is not a whole
 number or a frequency, each on its row. There is no JSON text area any more (task 207 removed the last one, with
 `parseObject` and `configuration.badJson`): a field the server did not describe is shown as unavailable with its
-stored value kept, and a test over the backend schema sample asserts that none is. The playback files have their
-own editor (`PlaybackFilesEditor`, task 206): a table of the declared files and a form whose formats, ranges and
+stored value kept, and a test over the backend schema sample asserts that none is. The playback files are edited
+in the Receivers screen (task 328; the editor of Configuration → SDR, `PlaybackFilesEditor`, task 206, was removed):
+each declared file is a receiver with a form whose formats, ranges and
 limits are read from the `options` of the field metadata (`playbackFiles.ts` keeps the rows and the checks of a
 row; a server of metadata version 2 or less sends no `options`, and the field is then shown as unavailable). The
 row checks only refuse an empty or repeated name, an empty path and a missing number; the problems of the server
-are placed on the control by their path (`<name>.sampleRate`). Tests: `playbackFiles.test.tsx`.
+are placed on the control by their path (`<name>.sampleRate`). Tests: `playbackFiles.test.tsx` (model and the link of Configuration → SDR), `sdrManager.test.tsx` (the screen).
 
 Save flow: shape check, `POST /config/validate` (problems shown next to each field, translated by code with
 the parameters of the rule; `locateProblem` puts `option[index]` on that list row and `option.<key>` on the
@@ -662,8 +663,8 @@ Portuguese, key parity, accessibility in both themes). User description:
 part of each device of `GET /api/v1/sdr/devices` and of its status (`SdrDevice.remote`, `SdrDeviceStatus.remote` and
 `readOnly`; the guards accept an older server that sends none). The screens hold no logic of the protocols.
 
-- **Editor.** `sdr.remoteSources` has its own editor in the SDR section (`RemoteSourcesEditor`, `remoteSources.ts`;
-  Advanced mode, [mode registry](../frontend/simple-forms.md)): the draft is one `RemoteSourceRow` per entry, times typed
+- **Editor.** `sdr.remoteSources` is edited in the Receivers screen since task 328 (the SDR section of Configuration shows a
+  link; `RemoteSourcesEditor.tsx` keeps the connection fields, `remoteSources.ts` the rows; [mode registry](../frontend/simple-forms.md)): the draft is one `RemoteSourceRow` per entry, times typed
   in seconds, the options of the protocol only (`rtltcp.biasTeeFork`, `spyserver.format`; an option this version does
   not know is kept), the identifier free only while the source is new. The row checks refuse only an empty or repeated
   identifier, an empty name or host, a port or a time that is not a number; the problems of the server (`<row>.host`)

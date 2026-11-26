@@ -83,17 +83,15 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   (cable, driver, permissions per platform, the user guide) and an `actions` slot per card. `DeviceStateBadge` shows
   `Disconnected` for a configured device that is not detected.
 - **SDR Manager (task 160)** — `frontend/src/modules/sdr-manager/`: `SdrManagerPage` (the list of `SdrDeviceList` with the per-card actions *Details*, *Connect* and *Disconnect*), `DeviceDetail` (status card, capabilities card, controls) and `ControlsCard`. The controls are generated from the capabilities the driver reported: frequency, sample rate, bandwidth, gain stages, AGC and Bias-T. A feature the receiver lacks is shown as `Unsupported` (never hidden, never simulated); a setting the unit cannot change while it receives is disabled with the reason; a receiver a pipeline owns is locked and names the pipeline. The Bias-T switch asks for a confirmation (`ConfirmDialog`) before it is sent and is switched off without one. The screen sends only the fields that changed (`controlDraft.ts`), except for a receiver that was never configured, whose first request carries the frequency, the sample rate and the gain together. Gain and AGC reuse `GainControls` and `AgcControl` of the configuration form, so the two screens present them alike.
-- **`ReceiversEditor`** (task 295, [ADR-035](../architecture/decisions/ADR-035-sub-records-edited-in-dialogs.md)) —
-  Configuration → SDR shows **one list of the receivers of every driver** (`sdr.devices` and `sdr.remoteSources`
-  together, at the place of the first of the two the mode shows): the devices of `SdrDeviceList` (detected, configured
-  or remote) and a card for an entry or a source the list does not have (*Disconnected*, the address of a source). Per
-  card: *Configure* (no entry) or *Edit*, *Test connection* for a remote one (administrator; it opens the saved source)
-  and *Remove* (confirmed; removes the entry and the source, saved at once). *Add a remote receiver* opens an empty
-  dialog. **One dialog per receiver** (`ReceiverDialog`): the *Connection* of a remote one
-  (`RemoteConnectionFields`: name, identifier while new, protocol, address, the protocol's option, the times and the
-  reconnection under *More connection options*, the no-encryption warning), then `SdrDeviceForm` (Advanced mode, once
-  the source is saved and with its protocol unchanged). The entry key is the device identifier, never typed; a remote
-  receiver's is `<protocol>:net:<id>`. A remote source gets an entry only when its receiver settings were changed.
+- **`ReceiverDialog`** (`configuration/ReceiverDialog.tsx`; task 295, [ADR-035](../architecture/decisions/ADR-035-sub-records-edited-in-dialogs.md);
+  the list of `ReceiversEditor` was removed in task 328) — the dialog of *Add a remote receiver* of the Receivers screen
+  (SDR Manager): the *Connection* of a remote source (`RemoteConnectionFields`: name, identifier while new, protocol,
+  address, the protocol's option, the times and the reconnection under *More connection options*, the no-encryption
+  warning), saved from the dialog through `saveItem`. The settings of an existing receiver are edited in its *Settings*
+  section (`sdr-manager/receiverSettings.ts`), not in this dialog; the branch of the dialog that edited an existing device
+  is no longer reached. `remoteDeviceId` is the device identifier of a source (`<protocol>:net:<id>`). Configuration → SDR
+  no longer lists receivers: `SectionForm` shows one sentence and a link to the SDR Manager (`ReceiversMoved`) where the
+  receiver editors were, and keeps `devices`, `remoteSources` and `playbackFiles` as stored when the section is saved.
 - **`ItemDialog` and `saveItem`** (task 295, `ItemDialog.tsx`, `itemSave.ts`; reused by task 297) — the dialog of one
   item: *Cancel* discards, *Save* calls `saveItem(changes)` from `SectionForm`, which sends the section **as stored**
   with only the dialog's options replaced (an unsaved edit of the page is not sent), validates first, asks the
@@ -150,13 +148,15 @@ of `sdr.devices` (ADR-018) holds no device logic: the forms are generated from t
   state of a driver the build cannot open), the last failure in plain words, the receiver behind the address and the
   warning when it changed; `RemoteLive` adds the measured data rate and the *Read only* notice of a SpyServer another
   client controls (the controls are disabled and show the server's values).
-- **`PlaybackFilesEditor`** (task 206; dialogs since task 295) — the declared raw IQ files of `sdr.playbackFiles` as a
-  table (name, path, format, sample rate, frequency) with *Add a file*, *Edit* and *Remove* (confirmed, saved at once),
-  and the dialog of one file, saved from there (`ItemDialog`): name (an empty or repeated name is refused at once), path typed (inside the `recordings` or
+- **`PlaybackFileDialog`** (`configuration/PlaybackFileDialog.tsx`; task 206, dialogs since task 295; the table of
+  `PlaybackFilesEditor` was removed in task 328) — the dialog of *Add a raw IQ file* of the Receivers screen, saved from
+  there (`ItemDialog`): name (an empty or repeated name is refused at once), path typed (inside the `recordings` or
   `playback` folder of the data directory), sample format as a `Select` of the formats the server lists, sample rate
   as a whole number in samples per second, and the center frequency as a `FrequencyInput` (MHz or kHz, kept as hertz).
-  Formats and limits come from the `options` of the field metadata, never from lists in the component. The draft is one
-  row per file; the problems of the server are placed on the control by their path (`<name>.sampleRate`).
+  Formats and limits come from the `options` of the field metadata, never from lists in the component. The settings of a
+  declared file are edited in its *Settings* section (`sdr-manager/playbackSettings.ts`: one group *File* with path,
+  format, sample rate and center frequency in MHz; the name is a fact; `applyPlaybackChanges` writes the changed fields
+  back into the entry and `placePlaybackProblems` puts the server's `<name>.sampleRate` on its field).
 - **Capabilities** are read when the form opens; when unknown and the device is free they are read from the device once
   (the probe), and the notice says whether they are live, the last known or unknown.
 

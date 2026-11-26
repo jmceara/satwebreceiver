@@ -31,7 +31,9 @@ import {
 import { editorOf, optionOf, valueAt } from '../configuration/fieldModel';
 import { CANCELLED, refused, type SaveItem } from '../configuration/itemSave';
 import { receiverNeeds } from '../configuration/receiverAdvice';
-import { ReceiverDialog, remoteDeviceId } from '../configuration/ReceiversEditor';
+import { PlaybackDialog } from '../configuration/PlaybackFileDialog';
+import { playbackMetadata, rowsFromJson as playbackFromJson, rowsToJson as playbackToJson } from '../configuration/playbackFiles';
+import { ReceiverDialog, remoteDeviceId } from '../configuration/ReceiverDialog';
 import { RemoteTestResult, useRemoteTests, useRowReasonText } from '../configuration/RemoteSourcesEditor';
 import { estimateBitsPerSecond, rowsFromJson as remotesFromJson, rowsToJson, type RemoteSourceRow } from '../configuration/remoteSources';
 import { entryFromJson, type EntriesJson } from '../configuration/sdrEntry';
@@ -44,6 +46,13 @@ import { useCommand } from '../spectrum/useCommand';
 import { useConnectionHistory } from './connectionHistory';
 import { ControlsCard } from './ControlsCard';
 import { capabilityBlocks, historyBlock, isOpen, overviewBlocks, receiverState, unlistedOverview } from './receiverSections';
+import {
+  applyPlaybackChanges,
+  instancesUsingFile,
+  placePlaybackProblems,
+  playbackDeviceId,
+  playbackSettingsGroups,
+} from './playbackSettings';
 import { applyReceiverChanges, biasTurnsOn, placeProblems, receiverSettingsGroups, type ReceiverSettingsInput } from './receiverSettings';
 import type { SdrManagerServices } from './services';
 
@@ -121,7 +130,8 @@ function useChosenStatus(services: SdrManagerServices, device: SdrDevice | null)
  * The SDR Manager as the Receivers collection screen (task 327, ADR-038): every receiver the station
  * can use — detected on this computer, remote sources, and configured receivers that are not
  * detected — with its state; the chosen one (`/sdr-manager/<receiver>/<section>`) shows its
- * Overview, its Settings (the receiver dialog of Configuration → SDR in groups, saved here),
+ * Overview, its Settings (the receiver dialog of Configuration → SDR in groups, saved here; a raw IQ file
+ * declared in `sdr.playbackFiles` is an item too, task 328),
  * its live Controls once it is open, its Capabilities and the connection History seen meanwhile.
  * The screen holds no device logic: it renders what the station reports and forwards commands.
  */
@@ -153,12 +163,16 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
   const sdrFields = (schema.data?.fields ?? []).filter((field) => field.key.startsWith('sdr.'));
   const devicesField = sdrFields.find((field) => editorOf(field) === 'sdrDevices');
   const remoteField = sdrFields.find((field) => editorOf(field) === 'remoteSources');
+  const playbackField = sdrFields.find((field) => editorOf(field) === 'playbackFiles');
+  const playbackMeta = playbackField === undefined ? null : playbackMetadata(playbackField);
   const settings = config.data?.settings ?? {};
+  const files = playbackField === undefined ? [] : playbackFromJson(valueAt(settings, playbackField));
   const entries: EntriesJson = devicesField === undefined ? {} : ((valueAt(settings, devicesField) as EntriesJson | undefined) ?? {});
   const remotes: readonly RemoteSourceRow[] = remoteField === undefined ? [] : remotesFromJson(valueAt(settings, remoteField));
   const options = {
     devices: devicesField === undefined ? null : optionOf(devicesField),
     remotes: remoteField === undefined ? null : optionOf(remoteField),
+    files: playbackField === undefined ? null : optionOf(playbackField),
   };
   const remoteMax = remoteField?.maxItems ?? null;
   const configReady = config.data !== null && schema.data !== null;
@@ -182,8 +196,9 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
   const listedDevices = list?.devices ?? [];
   const listedIds = new Set(listedDevices.map((device) => device.id));
   const remoteIndexOf = (id: string) => remotes.findIndex((row) => remoteDeviceId(row) === id);
+  const fileIndexOf = (id: string) => files.findIndex((file) => playbackDeviceId(file.name) === id);
   // Configured receivers the list does not have (not plugged in, or a source not listed yet).
-  const unlisted = [...Object.keys(entries), ...remotes.map(remoteDeviceId)].filter(
+  const unlisted = [...Object.keys(entries), ...remotes.map(remoteDeviceId), ...files.map((file) => playbackDeviceId(file.name))].filter(
     (id, index, all) => !listedIds.has(id) && all.indexOf(id) === index,
   );
   const itemIds = [...listedDevices.map((device) => device.id), ...unlisted];
@@ -211,6 +226,7 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
   const [commandFor, setCommandFor] = useState<string | null>(null);
 
   const [adding, setAdding] = useState(false);
+  const [addingFile, setAddingFile] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const bias = useAskFirst();
@@ -234,11 +250,13 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
         })();
   const nameOf = (id: string) => {
     const device = listedDevices.find((entry) => entry.id === id);
+    const file = files[fileIndexOf(id)];
+    if (file !== undefined) return file.name;
     if (device !== undefined) return deviceTitle(device, t('sdr.card.unknownModel'));
     const row = remotes[remoteIndexOf(id)];
-    return row === undefined ? id : row.name;
+    return row === undefined ? (files[fileIndexOf(id)]?.name ?? id) : row.name;
   };
-  const configured = (id: string) => Object.hasOwn(entries, id) || remoteIndexOf(id) >= 0;
+  const configured = (id: string) => Object.hasOwn(entries, id) || remoteIndexOf(id) >= 0 || fileIndexOf(id) >= 0;
   const texts = { t, formatNumber };
 
   const remove = async (id: string) => {
@@ -248,6 +266,8 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
     }
     const index = remoteIndexOf(id);
     if (options.remotes !== null && index >= 0) changes[options.remotes] = rowsToJson(remotes.filter((_, at) => at !== index));
+    const fileIndex = fileIndexOf(id);
+    if (options.files !== null && fileIndex >= 0) changes[options.files] = playbackToJson(files.filter((_, at) => at !== fileIndex));
     const result = await saveItem(changes);
     if (result.ok) {
       void navigate(collectionPath('sdr-manager'));
@@ -256,13 +276,35 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
     if (!result.cancelled) setRemoveError(result.message ?? t('configuration.parse.rowProblems'));
   };
 
+  /** The save of the Settings of a raw IQ file: its fields back into its entry of `sdr.playbackFiles`. */
+  const saveFile =
+    (index: number, option: string): SaveItem =>
+    async (changes) => {
+      if (!mayChange) return refused(t('receivers.settings.cannotChange'));
+      const applied = applyPlaybackChanges({ rows: files, index }, option, changes);
+      if (!applied.ok) return refused(t(`configuration.parse.${applied.reason}`));
+      const result = await saveItem(applied.changes);
+      if (result.ok || result.cancelled) return result;
+      const placed = placePlaybackProblems(result.details, files[index]?.name ?? '', option);
+      const message = [result.message, ...placed.rest].filter((part) => part !== null).join(' ');
+      return {
+        ...result,
+        details: placed.details,
+        message: message !== '' ? message : Object.keys(placed.details).length > 0 ? null : t('configuration.saveFailed'),
+      };
+    };
+
   /** The Settings section of the chosen receiver. */
   const settingsBlocks = (id: string, device: SdrDevice | null): SectionBlock[] => {
     if (!mayViewConfig) return [{ kind: 'text', text: t('receivers.settings.cannotView') }];
-    if (device?.driver === 'file') return [{ kind: 'text', text: t('receivers.settings.file') }];
     if (!configReady) {
       return [{ kind: 'text', text: config.status === 'error' || schema.status === 'error' ? t('receivers.settings.failed') : t('receivers.settings.loading') }];
     }
+    const fileIndex = fileIndexOf(id);
+    if (fileIndex >= 0 && playbackMeta !== null && options.files !== null) {
+      return [{ kind: 'settings', groups: playbackSettingsGroups({ rows: files, index: fileIndex, metadata: playbackMeta }, texts), save: saveFile(fileIndex, options.files) }];
+    }
+    if (device?.driver === 'file' || fileIndex >= 0) return [{ kind: 'text', text: t('receivers.settings.file') }];
     const remoteIndex = remoteIndexOf(id);
     const input: ReceiverSettingsInput = {
       deviceId: id,
@@ -461,17 +503,28 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
     const device = listedDevices.find((entry) => entry.id === id) ?? null;
     const row = remotes[remoteIndexOf(id)];
     const remote = device?.remote ?? null;
+    const file = files[fileIndexOf(id)];
+    const isFile = file !== undefined || device?.driver === 'file';
     const address =
-      remote !== null
-        ? addressOf(remote.host, remote.port)
+      file !== undefined
+        ? file.path
+        : remote !== null
+          ? addressOf(remote.host, remote.port)
+          : row !== undefined
+            ? addressOf(row.host, Number(row.port) || 0)
+            : device === null
+              ? id
+              : (device.serial ?? t('sdr.card.noSerial'));
+    const connection = isFile
+      ? t('receivers.connection.file')
+      : remote !== null
+        ? protocolName(remote.protocol)
         : row !== undefined
-          ? addressOf(row.host, Number(row.port) || 0)
-          : device === null
-            ? id
-            : (device.serial ?? t('sdr.card.noSerial'));
-    const connection =
-      remote !== null ? protocolName(remote.protocol) : row !== undefined ? protocolName(row.protocol) : t('receivers.connection.local');
+          ? protocolName(row.protocol)
+          : t('receivers.connection.local');
     const owner = device?.availability.owner ?? null;
+    const users = file === undefined ? [] : instancesUsingFile(instancesOf(settings), file.name);
+    const usedBy = owner !== null ? owner.pipeline : users.length > 0 ? users.join(', ') : '—';
     const base = {
       id,
       name: nameOf(id),
@@ -480,12 +533,14 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
       tag:
         device?.simulated === true
           ? t('sdr.card.simulated')
-          : remote !== null || row !== undefined
+          : isFile
+            ? connection
+            : remote !== null || row !== undefined
             ? t('sdr.remote.badge', { protocol: connection })
             : configured(id)
               ? t('sdr.card.configured')
               : undefined,
-      summary: { connection, address, usedBy: owner === null ? '—' : owner.pipeline },
+      summary: { connection, address, usedBy },
     };
     const ids = SECTION_IDS.filter((section) => section !== 'controls' || (device !== null && canControl && device.driver !== 'file'));
     if (id !== chosenId) {
@@ -497,6 +552,20 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
         ? unlistedOverview(id, row ?? null, lastScan, texts)
         : overviewBlocks({ device, status: status.value, lastScan }, texts);
     if (test !== undefined) overview.push({ kind: 'live', content: <RemoteTestResult test={test} /> });
+    if (file !== undefined) {
+      const frequencyMhz = file.frequencyHz === null ? '—' : formatNumber(file.frequencyHz / 1e6, { maximumFractionDigits: 6 });
+      overview.push({
+        kind: 'facts',
+        heading: t('receivers.group.file'),
+        rows: [
+          { id: 'file-path', label: t('configuration.playback.path'), value: file.path === '' ? '—' : file.path, mono: true },
+          { id: 'file-format', label: t('configuration.playback.format'), value: file.format === '' ? '—' : file.format, mono: true },
+          { id: 'file-rate', label: t('configuration.playback.sampleRate'), value: file.sampleRate === null ? '—' : t('sdr.units.sps', { value: formatNumber(file.sampleRate) }) },
+          { id: 'file-frequency', label: t('configuration.playback.frequency'), value: frequencyMhz, unit: file.frequencyHz === null ? undefined : 'MHz' },
+          { id: 'file-used', label: t('sdrManager.status.owner'), value: usedBy },
+        ],
+      });
+    }
     const sections: ItemSection[] = ids.map((section): ItemSection => {
       switch (section) {
         case 'overview':
@@ -536,6 +605,8 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
   };
 
   const full = remoteMax !== null && remotes.length >= remoteMax;
+  const filesLimit = playbackMeta?.maxItems ?? null;
+  const filesFull = filesLimit !== null && files.length >= filesLimit;
   const toolbar = (
     <>
       {canControl && (
@@ -547,7 +618,19 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
         </Button>
       )}
       <span className="sdr-last-scan">{lastScan === null ? t('sdr.detected.neverScanned') : t('sdr.detected.lastScan', { time: lastScan })}</span>
+      {mayChange && configReady && playbackMeta !== null && (
+        <Button
+          variant="secondary"
+          disabled={filesFull}
+          onClick={() => {
+            setAddingFile(true);
+          }}
+        >
+          {t('receivers.addFile')}
+        </Button>
+      )}
       {full && <span className="field-help">{t('configuration.remote.full', { maximum: formatNumber(remoteMax) })}</span>}
+      {filesLimit !== null && filesFull && <span className="field-help">{t('configuration.playback.full', { maximum: formatNumber(filesLimit) })}</span>}
       <RescanResult outcome={devices.outcome} />
     </>
   );
@@ -599,10 +682,26 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
           }}
         />
       )}
+      {addingFile && playbackMeta !== null && options.files !== null && (
+        <PlaybackDialog
+          index={null}
+          rows={files}
+          metadata={playbackMeta}
+          option={options.files}
+          saveItem={saveItem}
+          onClose={() => {
+            setAddingFile(false);
+          }}
+        />
+      )}
       <ConfirmDialog
         open={removing !== null}
-        title={t('configuration.receivers.removeTitle')}
-        message={t('configuration.receivers.removeText', { name: removing === null ? '' : nameOf(removing) })}
+        title={removing !== null && fileIndexOf(removing) >= 0 ? t('configuration.playback.removeTitle') : t('configuration.receivers.removeTitle')}
+        message={
+          removing !== null && fileIndexOf(removing) >= 0
+            ? t('configuration.playback.removeText', { name: nameOf(removing) })
+            : t('configuration.receivers.removeText', { name: removing === null ? '' : nameOf(removing) })
+        }
         confirmLabel={t('sdr.configured.remove')}
         cancelLabel={t('common.cancel')}
         closeLabel={t('common.close')}
