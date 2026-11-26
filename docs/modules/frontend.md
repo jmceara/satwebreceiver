@@ -408,8 +408,9 @@ alert on the marked instance only).
 
 Task 165. `SatelliteManagerPage` (`src/modules/satellite-manager/`) reads `GET /api/v1/satellites` and shows the
 active satellite of each pipeline (a configured selection, or the first-use suggestion marked as not
-applied), the profiles as a list of buttons (status badge, *Suggested*, *Synthetic example, not real data*,
-the pipelines that use it) and, for the chosen profile, `ProfileDetail`: the operator, version, orbit and
+applied), the profiles as the items of a collection screen since task 329 (`satelliteDescription.tsx`: status as the
+state, *Active* or *Suggested*, *Synthetic example, not real data*) and, for the chosen profile, its sections Overview,
+Transmissions and Receptions: the operator, version, orbit and
 status with the **source and verification date of every verified value**, and a table of transmissions
 with the frequency in effect (an operator override is badged and shows the verified value next to it).
 **Select as active satellite** sends `PUT /api/v1/satellites/selection/default` with the revision of the

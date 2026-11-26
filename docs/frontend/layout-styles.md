@@ -14,7 +14,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Item routes, *list + detail*, Plugin Manager | 325 | Implemented |
 | *Levels* and the automatic phone layout | 326 | Implemented |
 | Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Receivers screen implemented (327); raw IQ files and the link from Configuration → SDR implemented (328) |
-| Satellite Manager | 329 | Pending |
+| Satellite Manager | 329 | Implemented |
 | Pipeline Manager and Configuration → Pipelines | 330 | Pending |
 | *Table + side panel* | 331 | Pending |
 | *A page per item* | 332 | Pending |
@@ -171,6 +171,23 @@ receiver), *Search again* (not detected), *Test connection* (remote), *Remove* (
 - **History**: the connection changes the screen sees while it is open (`connectionHistory.ts`: life
   cycle, state, attempt, reason; at most 20 per receiver). The station keeps no connection history; the
   section says so.
+
+### Satellite Manager (task 329)
+
+`SatelliteManagerPage` and `satelliteDescription.tsx` (`frontend/src/modules/satellite-manager/`). Items are the profiles
+(`/satellite-manager/<profile>/<section>`); the state is the standard state of the operational status (transmitting
+*Available*, standby *Warning*, not transmitting *Stopped*, decommissioned *Unsupported*) with the status in words as the
+reason; the tag is *Active* (a pipeline uses it) or *Suggested*; a synthetic profile has an alert saying so. Summary: orbit
+and position, downlink frequency in effect, protocol plugin. The action *Select as active satellite* (`satellites.manage`) is
+the disabled *Active satellite* once it is the one of pipeline `default`; it keeps the revision check, the conflict notice
+and the not-transmitting notice of before. Above the list (the toolbar): those notices, the files not accepted, the overrides
+that match nothing, and the active satellite of each pipeline.
+
+- **Overview**: operator, profile version, orbit, longitude or orbital data reference, operational status, each verified value
+  with *Source* and *Checked on* as its note; who selected it.
+- **Transmissions**: one block per transmission: frequency in effect (an operator override is marked, with the verified one and
+  its source and date as the note), polarization, symbol rate reference, protocol plugin.
+- **Receptions**: the pipelines that use the satellite as their active one (the satellite API names no other reception).
 
 **Raw IQ files (task 328).** Each file declared in `sdr.playbackFiles` is an item with the id `file:sn:<name>` (the
 receiver the file driver lists for it; a declared file the list does not have yet follows the other configured

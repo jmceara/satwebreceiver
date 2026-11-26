@@ -1651,6 +1651,22 @@
   },
   "satellites": {
     "intro": "Um perfil de satélite descreve um satélite à parte do protocolo que o decodifica. Cada valor verificado mostra sua fonte e a data da verificação.",
+    "noun": {
+      "one": "satélite",
+      "many": "satélites"
+    },
+    "summary": {
+      "orbit": "Órbita e posição",
+      "frequency": "Frequência de downlink"
+    },
+    "section": {
+      "overview": "Visão geral",
+      "receptions": "Recepções"
+    },
+    "active": "Ativo",
+    "activeSatellite": "Satélite ativo",
+    "syntheticText": "Os valores deste perfil são um exemplo feito para testes, não dados publicados por um operador.",
+    "noReceptions": "Nenhum pipeline usa este satélite como ativo.",
     "listTitle": "Perfis de satélite",
     "listLabel": "Perfis de satélite",
     "emptyTitle": "Nenhum perfil de satélite está incluído nesta versão",

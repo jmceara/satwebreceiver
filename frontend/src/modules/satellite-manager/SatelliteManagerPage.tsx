@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Satellite } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
 import { api as applicationApi } from '../../api';
@@ -9,20 +8,17 @@ import { isApiClientError } from '../../api/errors';
 import { presentApiError } from '../../api/present';
 import type { SatelliteSelected } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
+import { useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
-import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { CardBody } from '../../components/CardBody';
-import { CardHeader } from '../../components/CardHeader';
-import { EmptyState } from '../../components/EmptyState';
 import { ErrorBlock } from '../../components/ErrorBlock';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { useToast } from '../../components/toastContext';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
-import { ProfileDetail } from './ProfileDetail';
+import { CollectionScreen, type ScreenDescription } from '../../shared/collection';
+import { satelliteItem } from './satelliteDescription';
 import { StatusBadge } from './StatusBadge';
 
 export type SatelliteApi = Pick<ApiClient, 'getSatellites' | 'selectSatellite'>;
@@ -31,36 +27,34 @@ export type SatelliteApi = Pick<ApiClient, 'getSatellites' | 'selectSatellite'>;
 export const DEFAULT_PIPELINE_ID = 'default';
 
 /**
- * The Satellite Manager: the loaded profiles with their verified data, sources and dates, the
- * active satellite of each pipeline, and the selection. It lists only what the server loaded: with
- * no profile it says so instead of showing examples.
+ * The Satellite Manager as a collection screen (task 329, ADR-038): the loaded profiles with their
+ * status, the chosen one (`/satellite-manager/<profile>/<section>`) in the sections Overview,
+ * Transmissions and Receptions, every verified value with its source and date. The active satellite
+ * of each pipeline and the notices of the list are above the list. It lists only what the server
+ * loaded: with no profile it says so instead of showing examples.
  */
 export function SatelliteManagerPage({ api = applicationApi }: { readonly api?: SatelliteApi }) {
-  const { t } = useI18n();
   const i18n = useI18n();
+  const { t, formatNumber } = i18n;
   const toasts = useToast();
+  const canSelect = useCan('satellites.manage');
   const load = useCallback((signal: AbortSignal) => api.getSatellites({ signal }), [api]);
   const list = useRequest(load);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [silent, setSilent] = useState<SatelliteSelected | null>(null);
 
-  const header = <PageHeader title={t('modules.satelliteManager')} subtitle={t('satellites.intro')} />;
   if (list.data === null) {
     return (
       <>
-        {header}
+        <PageHeader title={t('modules.satelliteManager')} subtitle={t('satellites.intro')} />
         {list.status === 'error' ? <ErrorBlock error={list.error} onRetry={list.reload} /> : <LoadingIndicator />}
       </>
     );
   }
 
   const data = list.data;
-  const defaultSelection = data.selections.find((selection) => selection.pipelineId === DEFAULT_PIPELINE_ID);
-  const shownId = openId ?? defaultSelection?.profileId ?? data.profiles[0]?.profile.id ?? null;
-  const shown = data.profiles.find((view) => view.profile.id === shownId) ?? null;
   const nameOf = (id: string | null) => data.profiles.find((view) => view.profile.id === id)?.profile.name ?? id ?? '';
 
   const select = async (profileId: string) => {
@@ -83,9 +77,8 @@ export function SatelliteManagerPage({ api = applicationApi }: { readonly api?: 
     }
   };
 
-  return (
-    <>
-      {header}
+  const toolbar = (
+    <div className="satellite-notices">
       {conflict && (
         <Alert tone="error" title={t('satellites.conflictTitle')}>
           <p>{t('satellites.conflictText')}</p>
@@ -107,9 +100,7 @@ export function SatelliteManagerPage({ api = applicationApi }: { readonly api?: 
       )}
       {silent !== null && (
         <Alert tone="attention" title={t('satellites.notTransmittingTitle')}>
-          {t('satellites.notTransmittingText', {
-            status: t(`satellites.status.${silent.status}` as TranslationKey),
-          })}
+          {t('satellites.notTransmittingText', { status: t(`satellites.status.${silent.status}` as TranslationKey) })}
         </Alert>
       )}
       {data.skipped.length > 0 && (
@@ -130,98 +121,63 @@ export function SatelliteManagerPage({ api = applicationApi }: { readonly api?: 
           <ul>
             {data.ignoredOverrides.map((ignored) => (
               <li key={ignored.key}>
-                <code>{ignored.key}</code>:{' '}
-                {t(`satellites.ignoredReason.${ignored.reason}` as TranslationKey)}
+                <code>{ignored.key}</code>: {t(`satellites.ignoredReason.${ignored.reason}` as TranslationKey)}
               </li>
             ))}
           </ul>
         </Alert>
       )}
-      <div className="satellite-layout">
-        <Card>
-          <CardHeader title={t('satellites.selectionTitle')} />
-          <CardBody>
-            <ul className="satellite-selections">
-              {data.selections.map((selection) => (
-                <li key={selection.pipelineId}>
-                  <strong>{t('satellites.pipeline', { id: selection.pipelineId })}</strong>
-                  {selection.profileId === null ? (
-                    <p>{t('satellites.noSelection')}</p>
-                  ) : (
-                    <p>
-                      {nameOf(selection.profileId)}{' '}
-                      {selection.status !== null && <StatusBadge status={selection.status} />}
-                      <span className="satellite-provenance">
-                        {selection.source === 'configured'
-                          ? t('satellites.sourceConfigured')
-                          : t('satellites.sourceSuggested')}
-                      </span>
-                    </p>
-                  )}
-                  {selection.staleProfileId !== null && (
-                    <p>{t('satellites.stale', { id: selection.staleProfileId })}</p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </CardBody>
-        </Card>
-        {data.profiles.length === 0 ? (
-          <Card>
-            <CardBody>
-              <EmptyState icon={Satellite} title={t('satellites.emptyTitle')}>
-                {t('satellites.emptyText')}
-              </EmptyState>
-            </CardBody>
-          </Card>
-        ) : (
-          <>
-            <Card>
-              <CardHeader title={t('satellites.listTitle')} />
-              <CardBody>
-                <ul className="satellite-list" aria-label={t('satellites.listLabel')}>
-                  {data.profiles.map((view) => (
-                    <li key={view.profile.id}>
-                      <button
-                        type="button"
-                        className="satellite-item"
-                        aria-pressed={view.profile.id === shownId}
-                        title={t('satellites.open', { name: view.profile.name })}
-                        onClick={() => {
-                          setOpenId(view.profile.id);
-                        }}
-                      >
-                        <span className="satellite-item-name">{view.profile.name}</span>
-                        <span className="satellite-item-operator">{view.profile.operator}</span>
-                        <span className="satellite-item-badges">
-                          <StatusBadge status={view.profile.status.value} />
-                          {view.suggested && <Badge tone="info">{t('satellites.suggested')}</Badge>}
-                          {view.profile.synthetic && <Badge tone="attention">{t('satellites.synthetic')}</Badge>}
-                        </span>
-                        {view.selectedBy.length > 0 && (
-                          <span className="satellite-provenance">
-                            {t('satellites.inUse', { pipelines: view.selectedBy.join(', ') })}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </CardBody>
-            </Card>
-            {shown === null ? (
-              <p>{t('satellites.noDetail')}</p>
-            ) : (
-              <ProfileDetail
-                view={shown}
-                pipelineId={DEFAULT_PIPELINE_ID}
-                busy={busy}
-                onSelect={() => void select(shown.profile.id)}
-              />
-            )}
-          </>
-        )}
-      </div>
-    </>
+      <section aria-label={t('satellites.selectionTitle')}>
+        <h2 className="satellite-subtitle">{t('satellites.selectionTitle')}</h2>
+        <ul className="satellite-selections">
+          {data.selections.map((selection) => (
+            <li key={selection.pipelineId}>
+              <strong>{t('satellites.pipeline', { id: selection.pipelineId })}</strong>
+              {selection.profileId === null ? (
+                <p>{t('satellites.noSelection')}</p>
+              ) : (
+                <p>
+                  {nameOf(selection.profileId)} {selection.status !== null && <StatusBadge status={selection.status} />}
+                  <span className="satellite-provenance">
+                    {selection.source === 'configured' ? t('satellites.sourceConfigured') : t('satellites.sourceSuggested')}
+                  </span>
+                </p>
+              )}
+              {selection.staleProfileId !== null && <p>{t('satellites.stale', { id: selection.staleProfileId })}</p>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
+
+  const texts = { t, formatNumber };
+  const description: ScreenDescription = {
+    module: 'satellite-manager',
+    title: t('modules.satelliteManager'),
+    purpose: t('satellites.intro'),
+    noun: { one: t('satellites.noun.one'), many: t('satellites.noun.many') },
+    summaryColumns: [
+      { id: 'orbit', label: t('satellites.summary.orbit') },
+      { id: 'frequency', label: t('satellites.summary.frequency') },
+      { id: 'plugin', label: t('satellites.plugin') },
+    ],
+    items: data.profiles.map((view) =>
+      satelliteItem(
+        {
+          view,
+          pipelineId: DEFAULT_PIPELINE_ID,
+          busy,
+          canSelect,
+          onSelect: () => {
+            void select(view.profile.id);
+          },
+        },
+        texts,
+      ),
+    ),
+    empty: { title: t('satellites.emptyTitle'), text: t('satellites.emptyText') },
+    toolbar,
+  };
+  return <CollectionScreen description={description} />;
 }

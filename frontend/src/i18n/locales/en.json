@@ -1651,6 +1651,22 @@
   },
   "satellites": {
     "intro": "A satellite profile describes one satellite apart from the protocol that decodes it. Every verified value shows its source and the date it was checked.",
+    "noun": {
+      "one": "satellite",
+      "many": "satellites"
+    },
+    "summary": {
+      "orbit": "Orbit and position",
+      "frequency": "Downlink frequency"
+    },
+    "section": {
+      "overview": "Overview",
+      "receptions": "Receptions"
+    },
+    "active": "Active",
+    "activeSatellite": "Active satellite",
+    "syntheticText": "The values of this profile are an example made for tests, not data published by an operator.",
+    "noReceptions": "No pipeline uses this satellite as its active one.",
     "listTitle": "Satellite profiles",
     "listLabel": "Satellite profiles",
     "emptyTitle": "No satellite profiles are included in this version",

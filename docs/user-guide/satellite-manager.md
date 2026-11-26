@@ -9,10 +9,10 @@ decodes it).
 
 - **Active satellite.** One line per pipeline (today only the pipeline called `default`): the satellite,
   its status, and whether it was selected by you or is only a suggestion.
-- **Satellite profiles.** One card per profile with the operator and the status. *Suggested* marks the
+- **Satellite profiles.** One row per profile with the operator and the status; *Active* marks the one a pipeline uses. *Suggested* marks the
   profile the application would propose; *Synthetic example, not real data* marks an invented example
   that is never real information.
-- **Details.** Choose a profile to see its values. **Every verified value shows where it was checked and
+- **Details.** Choose a profile to see its values in three sections: *Overview*, *Transmissions* (one block per transmission) and *Receptions* (the pipelines that use it). **Every verified value shows where it was checked and
   the date of the check** (*Source* and *Checked on*). If a value is old or you doubt it, the source tells
   you where to look.
 
