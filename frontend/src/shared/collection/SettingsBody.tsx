@@ -30,7 +30,8 @@ const toDraft = (value: SettingValue): Draft => (typeof value === 'boolean' ? va
 /** The value a draft stands for, or `null` when a number cannot be read. */
 function fromDraft(field: SettingField, draft: Draft): SettingValue | null {
   if (field.control.type === 'number') {
-    const text = String(draft).trim();
+    // A decimal comma (pt-BR) reads as a point.
+    const text = String(draft).trim().replace(',', '.');
     if (text === '') return null;
     const number = Number(text);
     return Number.isFinite(number) ? number : null;
@@ -45,19 +46,35 @@ function problemOf(details: Readonly<Record<string, Readonly<Record<string, stri
   return own[''] ?? Object.values(own)[0];
 }
 
+/** The stored values of the fields of the groups, by option name. */
+function storedValues(groups: readonly SettingsGroup[]): (option: string) => SettingValue | undefined {
+  const values = new Map(groups.flatMap((group) => group.fields.map((field) => [field.option, field.value] as const)));
+  return (option) => values.get(option);
+}
+
+/** Whether the condition of a field holds for the values the block has now. */
+function conditionHolds(field: SettingField, valueOf: (option: string) => SettingValue | undefined): boolean {
+  if (field.shownWhen === undefined) return true;
+  const current = valueOf(field.shownWhen.option);
+  return current !== undefined && field.shownWhen.values.some((value) => String(value) === String(current));
+}
+
 /**
  * The visible part of the groups in a mode: in the Simple mode an advanced field is not drawn unless
- * the server found a problem in it, and a group with no field left is not listed.
+ * the server found a problem in it, and a group with no field left is not listed. A field whose
+ * condition does not hold (`shownWhen`) is not drawn and not counted.
  */
 export function visibleGroups(
   groups: readonly SettingsGroup[],
   mode: InterfaceMode,
   hasProblem: (field: SettingField) => boolean = () => false,
+  valueOf: (option: string) => SettingValue | undefined = storedValues(groups),
 ): { readonly groups: readonly SettingsGroup[]; readonly hidden: number } {
   let hidden = 0;
   const shown: SettingsGroup[] = [];
   for (const group of groups) {
     const fields = group.fields.filter((field) => {
+      if (!conditionHolds(field, valueOf)) return false;
       const visible = shownIn(mode, modeOf(field)) || hasProblem(field);
       if (!visible) hidden += 1;
       return visible;
@@ -230,7 +247,21 @@ export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyP
   }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
-  const { groups, hidden } = visibleGroups(block.groups, mode, (field) => problemOf(details, field) !== undefined);
+  const byOption = new Map(fields.map((field) => [field.option, field] as const));
+  /** The value a field holds now: its draft when it can be read, else what is stored. */
+  const currentOf = (option: string): SettingValue | undefined => {
+    const field = byOption.get(option);
+    if (field === undefined) return undefined;
+    const draft = drafts[option];
+    return draft === undefined ? stored(field) : (fromDraft(field, draft) ?? undefined);
+  };
+  /** The problem the field's own check finds in its edited value. */
+  const checkOf = (field: SettingField): string | undefined => {
+    if (field.check === undefined || drafts[field.option] === undefined) return undefined;
+    const value = currentOf(field.option);
+    return value === undefined ? undefined : field.check(value);
+  };
+  const { groups, hidden } = visibleGroups(block.groups, mode, (field) => problemOf(details, field) !== undefined, currentOf);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(groups[0] === undefined ? [] : [groups[0].id]));
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -242,7 +273,10 @@ export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyP
     setDetails({});
     setMessage(null);
   };
-  const unreadable = changed.some((field) => fromDraft(field, drafts[field.option] ?? '') === null);
+  const shownNow = new Set(groups.flatMap((group) => group.fields.map((field) => field.option)));
+  const unreadable = changed.some(
+    (field) => fromDraft(field, drafts[field.option] ?? '') === null || (shownNow.has(field.option) && checkOf(field) !== undefined),
+  );
   const save = async () => {
     const changes: Record<string, SettingValue> = {};
     for (const field of changed) {
@@ -275,7 +309,7 @@ export function SettingsBody({ block, navigation, onDirtyChange }: SettingsBodyP
         key={field.option}
         field={field}
         draft={drafts[field.option] ?? toDraft(stored(field))}
-        error={problemOf(details, field)}
+        error={problemOf(details, field) ?? checkOf(field)}
         showKey={showKey}
         onChange={(draft) => {
           edit(field, draft);

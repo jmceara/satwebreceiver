@@ -52,7 +52,7 @@ interface ReceiversEditorProps {
   readonly instances: unknown;
 }
 
-type ReceiverServices = SdrDeviceServices & {
+export type ReceiverServices = SdrDeviceServices & {
   readonly api: SdrDeviceServices['api'] & RemoteSourcesApi & Pick<ApiClient, 'getPlugins' | 'getPlugin'>;
 };
 
@@ -288,7 +288,7 @@ interface ReceiverDialogProps {
  * receiver settings (startup, reconnection, frequency, rate, format, gain, Bias-T), with the network
  * use estimated from the chosen rate and format. Cancel discards; Save stores this receiver only.
  */
-function ReceiverDialog({
+export function ReceiverDialog({
   deviceId,
   device,
   name,

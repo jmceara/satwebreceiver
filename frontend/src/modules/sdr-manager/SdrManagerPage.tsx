@@ -1,118 +1,222 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
 
-import { api, socket } from '../../api';
-import { useCan } from '../../app/permissions';
+import { api as applicationApi, socket as applicationSocket } from '../../api';
 import { isApiClientError } from '../../api/errors';
+import { isSdrStatusChanged } from '../../api/guards';
 import { presentApiError } from '../../api/present';
-import type { SdrDevice } from '../../api/types';
-import { Alert } from '../../components/Alert';
+import { SDR_STATUS_CHANNEL, type SdrDevice, type SdrDeviceStatus } from '../../api/types';
+import { useRequest } from '../../api/useRequest';
+import { useCan } from '../../app/permissions';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorBlock } from '../../components/ErrorBlock';
+import { Icon } from '../../components/Icon';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
-import { SdrDeviceList } from '../sdr/SdrDeviceList';
+import {
+  CollectionScreen,
+  collectionPath,
+  type CollectionItem,
+  type ItemAction,
+  type ItemAlertDescription,
+  type ItemSection,
+  type ScreenDescription,
+  type SectionBlock,
+} from '../../shared/collection';
+import { editorOf, optionOf, valueAt } from '../configuration/fieldModel';
+import { CANCELLED, refused, type SaveItem } from '../configuration/itemSave';
+import { receiverNeeds } from '../configuration/receiverAdvice';
+import { ReceiverDialog, remoteDeviceId } from '../configuration/ReceiversEditor';
+import { RemoteTestResult, useRemoteTests, useRowReasonText } from '../configuration/RemoteSourcesEditor';
+import { estimateBitsPerSecond, rowsFromJson as remotesFromJson, rowsToJson, type RemoteSourceRow } from '../configuration/remoteSources';
+import { entryFromJson, type EntriesJson } from '../configuration/sdrEntry';
+import { usePluginMetadata } from '../configuration/SimpleReceptionSetup';
+import { useItemSave } from '../configuration/useItemSave';
+import { addressOf, protocolName, remoteStateOf } from '../sdr/remote';
+import { RescanResult, deviceTitle, useDeviceReason } from '../sdr/SdrDeviceList';
 import { useSdrDevices } from '../sdr/useSdrDevices';
 import { useCommand } from '../spectrum/useCommand';
-import { DeviceDetail, isOpen } from './DeviceDetail';
+import { useConnectionHistory } from './connectionHistory';
+import { ControlsCard } from './ControlsCard';
+import { capabilityBlocks, historyBlock, isOpen, overviewBlocks, receiverState, unlistedOverview } from './receiverSections';
+import { applyReceiverChanges, biasTurnsOn, placeProblems, receiverSettingsGroups, type ReceiverSettingsInput } from './receiverSettings';
 import type { SdrManagerServices } from './services';
 
-const APPLICATION_SERVICES: SdrManagerServices = { api, socket };
+export { isOpen };
 
-interface DeviceActionsProps {
-  readonly services: SdrManagerServices;
-  readonly device: SdrDevice;
-  readonly selected: boolean;
-  readonly onSelect: () => void;
-  /** Runs after a connect or a disconnect: the list is read again (the channel repeats it). */
-  readonly onChanged: () => void;
+const APPLICATION_SERVICES: SdrManagerServices = { api: applicationApi, socket: applicationSocket };
+
+const SECTION_IDS = ['overview', 'settings', 'controls', 'capabilities', 'history'] as const;
+type SectionId = (typeof SECTION_IDS)[number];
+
+/** `pipelines.instances` of the document: the receptions that use each receiver (task 296). */
+function instancesOf(settings: Record<string, unknown>): unknown {
+  const pipelines = settings['pipelines'];
+  return typeof pipelines === 'object' && pipelines !== null ? (pipelines as Record<string, unknown>)['instances'] : undefined;
 }
 
-/** The buttons of one device card: Details, and Connect or Disconnect according to the device's state. */
-function DeviceActions({ services, device, selected, onSelect, onChanged }: DeviceActionsProps) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const connect = useCommand(() => services.api.connectSdrDevice(device.id));
-  const disconnect = useCommand(() => services.api.disconnectSdrDevice(device.id));
-  const open = isOpen(device);
-  // A remote source that is reconnecting is owned: Disconnect cancels the reconnection.
-  const held = open || device.availability.lifecycle === 'reconnecting' || device.availability.lifecycle === 'connecting';
-  const owner = device.availability.owner;
-  const busy = connect.pending || disconnect.pending;
-  const canControl = useCan('sdr.control');
-  // A Connect to a remote source that does not answer is not a refusal: the source is now reconnecting and its card
-  // says why and when the next attempt is.
-  const asked = connect.error ?? disconnect.error;
-  const failure = isApiClientError(asked) && asked.code === 'device.reconnecting' ? null : asked;
-  const name = device.remote?.name ?? device.model ?? device.driver;
-  return (
-    <>
-      <Button
-        variant={selected ? 'primary' : 'secondary'}
-        aria-pressed={selected}
-        aria-label={t('sdrManager.actions.detailsOf', { name })}
-        onClick={onSelect}
-      >
-        {t('sdrManager.actions.details')}
-      </Button>
-      {canControl && device.detected && !held && (
-        <Button
-          disabled={busy || owner !== null}
-          aria-label={t('sdrManager.actions.connectOf', { name })}
-          onClick={() => {
-            void connect.run().then(() => {
-              onChanged();
-            });
-          }}
-        >
-          {connect.pending ? t('sdrManager.actions.connecting') : t('sdrManager.actions.connect')}
-        </Button>
-      )}
-      {canControl && held && (
-        <Button
-          disabled={busy || owner !== null}
-          aria-label={t('sdrManager.actions.disconnectOf', { name })}
-          onClick={() => {
-            void disconnect.run().then((answer) => {
-              if (answer !== null) onChanged();
-            });
-          }}
-        >
-          {disconnect.pending ? t('sdrManager.actions.disconnecting') : t('sdrManager.actions.disconnect')}
-        </Button>
-      )}
-      {open && owner !== null && <p className="sdrm-note">{t('sdrManager.actions.ownedNote', { pipeline: owner.pipeline })}</p>}
-      {failure !== null && (
-        <Alert tone="error" title={t('sdrManager.actions.refusedTitle')}>
-          {presentApiError(failure, i18n).message}
-        </Alert>
-      )}
-    </>
+/** A question the save waits on (the Bias-T, as the dialog asked it): `ask` resolves with the answer. */
+function useAskFirst() {
+  const pending = useRef<((go: boolean) => void) | null>(null);
+  const [asking, setAsking] = useState(false);
+  const ask = useCallback(
+    () =>
+      new Promise<boolean>((resolve) => {
+        pending.current = resolve;
+        setAsking(true);
+      }),
+    [],
   );
-}
-
-/** The time of the last scan, in UTC as the configuration screen shows it; `null` before the first scan. */
-function scanText(lastScan: string | null, format: (value: Date, reference: 'utc') => string): string | null {
-  if (lastScan === null) return null;
-  const date = new Date(lastScan);
-  return Number.isNaN(date.getTime()) ? lastScan : format(date, 'utc');
+  const answer = useCallback((go: boolean) => {
+    setAsking(false);
+    const resolve = pending.current;
+    pending.current = null;
+    resolve?.(go);
+  }, []);
+  return { asking, ask, answer };
 }
 
 /**
- * The SDR Manager: the detected devices, and for the one the operator picks its status, what its
- * driver reports it supports and the controls generated from that. The screen holds no device logic:
- * it renders capabilities and forwards commands to the SDR Control API, which answers each refusal
- * with its reason.
+ * The status of the chosen receiver: read when it changes and kept current by the `sdr.status`
+ * channel; none for a receiver the list does not have.
+ */
+function useChosenStatus(services: SdrManagerServices, device: SdrDevice | null) {
+  const id = device?.id ?? null;
+  const lifecycle = device?.availability.lifecycle ?? null;
+  const { api, socket } = services;
+  const load = useCallback(
+    async (signal: AbortSignal) => (id === null ? null : { id, value: await api.getSdrDeviceStatus(id, { signal }) }),
+    // The life cycle comes from the device list; a change of it reads the status again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [api, id, lifecycle],
+  );
+  const request = useRequest(load);
+  const [pushed, setPushed] = useState<{ readonly id: string; readonly lifecycle: string | null; readonly value: SdrDeviceStatus } | null>(null);
+  useEffect(() => {
+    if (id === null) return undefined;
+    return socket.subscribe(SDR_STATUS_CHANNEL, isSdrStatusChanged, {
+      onEvent: (event) => {
+        const mine = event.data.devices.find((entry) => entry.device === id);
+        if (mine !== undefined) setPushed({ id, lifecycle, value: mine });
+      },
+    });
+  }, [socket, id, lifecycle]);
+  const accept = useCallback(
+    (value: SdrDeviceStatus) => {
+      if (id !== null) setPushed({ id, lifecycle, value });
+    },
+    [id, lifecycle],
+  );
+  const own = pushed !== null && pushed.id === id && pushed.lifecycle === lifecycle ? pushed.value : null;
+  const value = own ?? (request.data !== null && request.data.id === id ? request.data.value : null);
+  return { value, error: request.status === 'error' ? request.error : null, reload: request.reload, accept };
+}
+
+/**
+ * The SDR Manager as the Receivers collection screen (task 327, ADR-038): every receiver the station
+ * can use — detected on this computer, remote sources, and configured receivers that are not
+ * detected — with its state; the chosen one (`/sdr-manager/<receiver>/<section>`) shows its
+ * Overview, its Settings (the receiver dialog of Configuration → SDR in groups, saved here),
+ * its live Controls once it is open, its Capabilities and the connection History seen meanwhile.
+ * The screen holds no device logic: it renders what the station reports and forwards commands.
  */
 export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly services?: SdrManagerServices }) {
-  const { t, formatDateTime } = useI18n();
+  const i18n = useI18n();
+  const { t, formatDateTime, formatNumber } = i18n;
+  const params = useParams<{ item?: string }>();
+  const navigate = useNavigate();
+  const { api } = services;
   const devices = useSdrDevices(services);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const canControl = useCan('sdr.control');
+  const mayViewConfig = useCan('config.view');
+  const mayChange = useCan('config.change');
+  const deviceReason = useDeviceReason();
+  const rowReasonText = useRowReasonText();
+  const remoteTests = useRemoteTests(api);
+
+  // The configuration the settings are kept in, read only by an account that may see it.
+  const loadSchema = useCallback(
+    (signal: AbortSignal) => (mayViewConfig ? api.getConfigSchema({ signal }) : Promise.resolve(null)),
+    [api, mayViewConfig],
+  );
+  const loadConfig = useCallback(
+    (signal: AbortSignal) => (mayViewConfig ? api.getConfig({ signal }) : Promise.resolve(null)),
+    [api, mayViewConfig],
+  );
+  const schema = useRequest(loadSchema);
+  const config = useRequest(loadConfig);
+  const sdrFields = (schema.data?.fields ?? []).filter((field) => field.key.startsWith('sdr.'));
+  const devicesField = sdrFields.find((field) => editorOf(field) === 'sdrDevices');
+  const remoteField = sdrFields.find((field) => editorOf(field) === 'remoteSources');
+  const settings = config.data?.settings ?? {};
+  const entries: EntriesJson = devicesField === undefined ? {} : ((valueAt(settings, devicesField) as EntriesJson | undefined) ?? {});
+  const remotes: readonly RemoteSourceRow[] = remoteField === undefined ? [] : remotesFromJson(valueAt(settings, remoteField));
+  const options = {
+    devices: devicesField === undefined ? null : optionOf(devicesField),
+    remotes: remoteField === undefined ? null : optionOf(remoteField),
+  };
+  const remoteMax = remoteField?.maxItems ?? null;
+  const configReady = config.data !== null && schema.data !== null;
+  const { saveItem, dialog: saveDialog } = useItemSave({
+    api,
+    section: 'sdr',
+    fields: sdrFields,
+    settings,
+    revision: config.data?.revision ?? '',
+    onSaved: () => {
+      config.reload();
+    },
+    onConflict: () => {
+      config.reload();
+    },
+  });
+  const plugins = usePluginMetadata(api);
+
+  const list = devices.status === 'ready' ? devices.list : null;
+  const history = useConnectionHistory(list);
+  const listedDevices = list?.devices ?? [];
+  const listedIds = new Set(listedDevices.map((device) => device.id));
+  const remoteIndexOf = (id: string) => remotes.findIndex((row) => remoteDeviceId(row) === id);
+  // Configured receivers the list does not have (not plugged in, or a source not listed yet).
+  const unlisted = [...Object.keys(entries), ...remotes.map(remoteDeviceId)].filter(
+    (id, index, all) => !listedIds.has(id) && all.indexOf(id) === index,
+  );
+  const itemIds = [...listedDevices.map((device) => device.id), ...unlisted];
+  const chosenId = params.item ?? itemIds[0] ?? null;
+  const chosenDevice = listedDevices.find((device) => device.id === chosenId) ?? null;
+  const chosenKnown = chosenId !== null && itemIds.includes(chosenId);
+
+  // The detail of the chosen receiver: its capabilities (read again when it opens or closes) and status.
+  const chosenLifecycle = chosenDevice?.availability.lifecycle ?? null;
+  // Kept with the receiver it was asked for, so a reload for another one never shows the old answer.
+  const loadCapabilities = useCallback(
+    async (signal: AbortSignal) =>
+      chosenId === null || !chosenKnown ? null : { id: chosenId, answer: await api.getSdrCapabilities(chosenId, { signal }) },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [api, chosenId, chosenKnown, chosenLifecycle],
+  );
+  const capabilities = useRequest(loadCapabilities);
+  const capsAnswer = capabilities.data !== null && capabilities.data.id === chosenId ? capabilities.data.answer : null;
+  const caps = capsAnswer?.capabilities ?? null;
+  const status = useChosenStatus(services, chosenDevice);
+  const probe = useCommand(() => api.probeSdrDevice(chosenId ?? ''));
+  const connect = useCommand(() => api.connectSdrDevice(chosenId ?? ''));
+  const disconnect = useCommand(() => api.disconnectSdrDevice(chosenId ?? ''));
+  // A command's failure belongs to the receiver it was sent to.
+  const [commandFor, setCommandFor] = useState<string | null>(null);
+
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const bias = useAskFirst();
 
   const header = <PageHeader title={t('modules.sdrManager')} subtitle={t('sdrManager.intro')} />;
-  if (devices.status !== 'ready') {
+  if (devices.status !== 'ready' || list === null) {
     return (
       <>
         {header}
@@ -120,33 +224,417 @@ export function SdrManagerPage({ services = APPLICATION_SERVICES }: { readonly s
       </>
     );
   }
-  const { list } = devices;
-  const selected = list.devices.find((entry) => entry.id === chosen) ?? null;
+
+  const lastScan =
+    list.lastScan === null
+      ? null
+      : (() => {
+          const date = new Date(list.lastScan);
+          return Number.isNaN(date.getTime()) ? list.lastScan : formatDateTime(date, 'utc');
+        })();
+  const nameOf = (id: string) => {
+    const device = listedDevices.find((entry) => entry.id === id);
+    if (device !== undefined) return deviceTitle(device, t('sdr.card.unknownModel'));
+    const row = remotes[remoteIndexOf(id)];
+    return row === undefined ? id : row.name;
+  };
+  const configured = (id: string) => Object.hasOwn(entries, id) || remoteIndexOf(id) >= 0;
+  const texts = { t, formatNumber };
+
+  const remove = async (id: string) => {
+    const changes: Record<string, unknown> = {};
+    if (options.devices !== null && Object.hasOwn(entries, id)) {
+      changes[options.devices] = Object.fromEntries(Object.entries(entries).filter(([key]) => key !== id));
+    }
+    const index = remoteIndexOf(id);
+    if (options.remotes !== null && index >= 0) changes[options.remotes] = rowsToJson(remotes.filter((_, at) => at !== index));
+    const result = await saveItem(changes);
+    if (result.ok) {
+      void navigate(collectionPath('sdr-manager'));
+      return;
+    }
+    if (!result.cancelled) setRemoveError(result.message ?? t('configuration.parse.rowProblems'));
+  };
+
+  /** The Settings section of the chosen receiver. */
+  const settingsBlocks = (id: string, device: SdrDevice | null): SectionBlock[] => {
+    if (!mayViewConfig) return [{ kind: 'text', text: t('receivers.settings.cannotView') }];
+    if (device?.driver === 'file') return [{ kind: 'text', text: t('receivers.settings.file') }];
+    if (!configReady) {
+      return [{ kind: 'text', text: config.status === 'error' || schema.status === 'error' ? t('receivers.settings.failed') : t('receivers.settings.loading') }];
+    }
+    const remoteIndex = remoteIndexOf(id);
+    const input: ReceiverSettingsInput = {
+      deviceId: id,
+      entries,
+      remotes,
+      remoteIndex,
+      capabilities: caps,
+      needs:
+        plugins.status === 'success'
+          ? receiverNeeds(instancesOf(settings), id, plugins.data)
+          : plugins.status === 'error'
+            ? receiverNeeds(instancesOf(settings), id, [])
+            : null,
+    };
+    const groups = receiverSettingsGroups(input, texts);
+    const fieldOptions = groups.flatMap((group) => group.fields.map((field) => field.option));
+    const save: SaveItem = async (changes) => {
+      if (!mayChange) return refused(t('receivers.settings.cannotChange'));
+      if (biasTurnsOn(changes) && !(await bias.ask())) return CANCELLED;
+      const applied = applyReceiverChanges(input, options, changes);
+      if (!applied.ok) {
+        return refused(applied.reason === 'incompleteDevice' ? t('configuration.parse.incompleteDevice') : rowReasonText(applied.reason));
+      }
+      const result = await saveItem(applied.changes);
+      if (result.ok || result.cancelled) return result;
+      const placed = placeProblems(result.details, input, options, fieldOptions);
+      const message = [result.message, ...placed.rest].filter((part) => part !== null).join(' ');
+      return {
+        ...result,
+        details: placed.details,
+        message: message !== '' ? message : Object.keys(placed.details).length > 0 ? null : t('configuration.saveFailed'),
+      };
+    };
+    const blocks: SectionBlock[] = [];
+    if (capabilities.status === 'loading' && capsAnswer === null) blocks.push({ kind: 'text', text: t('sdr.form.loadingCapabilities') });
+    else if (capabilities.status === 'error') blocks.push({ kind: 'text', text: t('sdr.form.capabilitiesFailed') });
+    else if (capsAnswer?.source === 'lastKnown') {
+      const observed = capsAnswer.observedAt === null ? null : new Date(capsAnswer.observedAt);
+      blocks.push({
+        kind: 'text',
+        text: t('sdr.form.lastKnown', { time: observed === null || Number.isNaN(observed.getTime()) ? '—' : formatDateTime(observed, 'utc') }),
+      });
+    } else if (caps === null) blocks.push({ kind: 'text', text: t('sdr.form.receiverNeedsCapabilities') });
+    const row = remotes[remoteIndex];
+    if (row !== undefined) {
+      // As the dialog says it: the protocols have no password and no encryption.
+      blocks.push({ kind: 'text', text: `${t('configuration.remote.noSecurityTitle')}. ${t('configuration.remote.noSecurity')}` });
+      const rate = entryFromJson(entries[id]).settings?.sampleRate ?? null;
+      const bits = rate === null ? null : estimateBitsPerSecond(row.protocol, rate, 1, row.format);
+      blocks.push({
+        kind: 'facts',
+        heading: t('configuration.remote.estimateTitle'),
+        rows: [
+          {
+            id: 'estimate',
+            label: row.protocol === 'spyserver' ? t('configuration.remote.estimateSpyserver') : t('configuration.remote.estimateRtltcp'),
+            value:
+              bits === null
+                ? t('receivers.settings.estimateNeedsRate')
+                : t('configuration.remote.estimateResult', {
+                    mbit: formatNumber(bits / 1e6, { maximumFractionDigits: 1 }),
+                    mbyte: formatNumber(bits / 8e6, { maximumFractionDigits: 1 }),
+                  }),
+            note: `${t('configuration.remote.estimateBadge')} · ${t('sdr.advice.network')}`,
+          },
+        ],
+      });
+    }
+    blocks.push({ kind: 'settings', groups, save });
+    return blocks;
+  };
+
+  /** The live controls of the chosen receiver: offered once it is open and its capabilities are known. */
+  const controlsBlocks = (device: SdrDevice): SectionBlock[] => {
+    // A closed receiver says how to reach its controls first, whatever is known of its capabilities.
+    if (!isOpen(device)) return [{ kind: 'text', text: t('sdrManager.controls.connectFirst') }];
+    if (caps === null) return [{ kind: 'text', text: t('sdrManager.capabilities.unknown') }];
+    if (status.value === null) {
+      return [{ kind: 'live', content: status.error === null ? <LoadingIndicator /> : <ErrorBlock error={status.error} onRetry={status.reload} /> }];
+    }
+    return [
+      {
+        kind: 'live',
+        summary: t('receivers.controls.summary'),
+        content: (
+          <ControlsCard services={services} device={device} status={status.value} capabilities={caps} onStatus={status.accept} />
+        ),
+      },
+    ];
+  };
+
+  const actionsOf = (id: string, device: SdrDevice | null): ItemAction[] => {
+    const actions: ItemAction[] = [];
+    const busy = connect.pending || disconnect.pending;
+    if (device !== null && canControl) {
+      const open = isOpen(device);
+      const lifecycle = device.availability.lifecycle;
+      // A remote source that is reconnecting is owned: Disconnect cancels the reconnection.
+      const held = open || lifecycle === 'reconnecting' || lifecycle === 'connecting';
+      const owner = device.availability.owner;
+      const remote = remoteStateOf(device);
+      if (device.detected && !held) {
+        actions.push({
+          id: 'connect',
+          primary: true,
+          label: connect.pending
+            ? t('sdrManager.actions.connecting')
+            : remote === 'waiting' || remote === 'failed'
+              ? t('receivers.actions.reconnectNow')
+              : t('sdrManager.actions.connect'),
+          disabled: busy || owner !== null,
+          onAct: () => {
+            setCommandFor(id);
+            void connect.run().then(() => {
+              devices.reload();
+            });
+          },
+        });
+      }
+      if (held) {
+        actions.push({
+          id: 'disconnect',
+          label: disconnect.pending ? t('sdrManager.actions.disconnecting') : t('sdrManager.actions.disconnect'),
+          disabled: busy || owner !== null,
+          onAct: () => {
+            setCommandFor(id);
+            void disconnect.run().then((answer) => {
+              if (answer !== null) devices.reload();
+            });
+          },
+        });
+      }
+      if (capsAnswer?.source === 'unknown' && device.detected && owner === null && !open) {
+        actions.push({
+          id: 'probe',
+          label: probe.pending ? t('sdr.form.probing') : t('sdr.form.probe'),
+          disabled: probe.pending,
+          onAct: () => {
+            setCommandFor(id);
+            void probe.run().then((answer) => {
+              if (answer !== null) capabilities.reload();
+            });
+          },
+        });
+      }
+    }
+    if (device === null && canControl) {
+      actions.push({ id: 'search', label: devices.refreshing ? t('sdr.detected.refreshing') : t('receivers.actions.searchAgain'), disabled: devices.refreshing, onAct: devices.refresh });
+    }
+    const row = remotes[remoteIndexOf(id)];
+    if (row !== undefined && mayChange) {
+      const test = remoteTests.tests[row.id];
+      actions.push({
+        id: 'test',
+        label: test?.kind === 'running' ? t('configuration.remote.testing') : t('configuration.remote.test'),
+        disabled: test?.kind === 'running',
+        onAct: () => {
+          remoteTests.run(row.id);
+        },
+      });
+    }
+    if (mayChange && configured(id)) {
+      actions.push({
+        id: 'remove',
+        danger: true,
+        label: t('sdr.configured.remove'),
+        onAct: () => {
+          setRemoveError(null);
+          setRemoving(id);
+        },
+      });
+    }
+    return actions;
+  };
+
+  const alertOf = (id: string, device: SdrDevice | null): ItemAlertDescription | undefined => {
+    const failure = connect.error ?? disconnect.error ?? probe.error;
+    // A Connect to a remote source that does not answer is not a refusal: the source is now reconnecting.
+    if (commandFor === id && failure !== null && !(isApiClientError(failure) && failure.code === 'device.reconnecting')) {
+      return { tone: 'error', title: t('sdrManager.actions.refusedTitle'), text: presentApiError(failure, i18n).message };
+    }
+    if (removing === null && removeError !== null && configured(id)) {
+      return { tone: 'error', title: t('receivers.removeFailed'), text: removeError };
+    }
+    if (device !== null && device.availability.standardState === 'Error') {
+      return { tone: 'error', title: t('receivers.alert.errorTitle'), text: deviceReason(device) ?? t('sdr.reason.unknown') };
+    }
+    if (device !== null && isOpen(device) && device.availability.owner !== null) {
+      return { tone: 'info', title: t('receivers.alert.ownedTitle'), text: t('sdrManager.actions.ownedNote', { pipeline: device.availability.owner.pipeline }) };
+    }
+    return undefined;
+  };
+
+  const sectionLabel = (section: SectionId) => t(`receivers.section.${section}`);
+  const itemOf = (id: string): CollectionItem => {
+    const device = listedDevices.find((entry) => entry.id === id) ?? null;
+    const row = remotes[remoteIndexOf(id)];
+    const remote = device?.remote ?? null;
+    const address =
+      remote !== null
+        ? addressOf(remote.host, remote.port)
+        : row !== undefined
+          ? addressOf(row.host, Number(row.port) || 0)
+          : device === null
+            ? id
+            : (device.serial ?? t('sdr.card.noSerial'));
+    const connection =
+      remote !== null ? protocolName(remote.protocol) : row !== undefined ? protocolName(row.protocol) : t('receivers.connection.local');
+    const owner = device?.availability.owner ?? null;
+    const base = {
+      id,
+      name: nameOf(id),
+      description: `${connection} · ${address}`,
+      state: receiverState(device, device === null ? null : deviceReason(device), texts),
+      tag:
+        device?.simulated === true
+          ? t('sdr.card.simulated')
+          : remote !== null || row !== undefined
+            ? t('sdr.remote.badge', { protocol: connection })
+            : configured(id)
+              ? t('sdr.card.configured')
+              : undefined,
+      summary: { connection, address, usedBy: owner === null ? '—' : owner.pipeline },
+    };
+    const ids = SECTION_IDS.filter((section) => section !== 'controls' || (device !== null && canControl && device.driver !== 'file'));
+    if (id !== chosenId) {
+      return { ...base, sections: ids.map((section) => ({ id: section, label: sectionLabel(section), blocks: [] })) };
+    }
+    const test = row === undefined ? undefined : remoteTests.tests[row.id];
+    const overview: SectionBlock[] =
+      device === null
+        ? unlistedOverview(id, row ?? null, lastScan, texts)
+        : overviewBlocks({ device, status: status.value, lastScan }, texts);
+    if (test !== undefined) overview.push({ kind: 'live', content: <RemoteTestResult test={test} /> });
+    const sections: ItemSection[] = ids.map((section): ItemSection => {
+      switch (section) {
+        case 'overview':
+          return { id: section, label: sectionLabel(section), blocks: overview };
+        case 'settings':
+          return { id: section, label: sectionLabel(section), blocks: settingsBlocks(id, device) };
+        case 'controls':
+          return { id: section, label: sectionLabel(section), blocks: device === null ? [] : controlsBlocks(device) };
+        case 'capabilities':
+          return {
+            id: section,
+            label: sectionLabel(section),
+            blocks:
+              caps === null || capsAnswer === null
+                ? [
+                    {
+                      kind: 'text',
+                      text:
+                        capabilities.status === 'error'
+                          ? t('sdr.form.capabilitiesFailed')
+                          : capabilities.status === 'loading'
+                            ? t('sdr.form.loadingCapabilities')
+                            : t('sdrManager.capabilities.unknown'),
+                    },
+                  ]
+                : capabilityBlocks(caps, capsAnswer.source, texts),
+          };
+        case 'history':
+          return {
+            id: section,
+            label: sectionLabel(section),
+            blocks: [{ kind: 'text', text: t('receivers.history.note') }, historyBlock(history[id] ?? [], texts)],
+          };
+      }
+    });
+    return { ...base, actions: actionsOf(id, device), alert: alertOf(id, device), sections };
+  };
+
+  const full = remoteMax !== null && remotes.length >= remoteMax;
+  const toolbar = (
+    <>
+      {canControl && (
+        <Button variant="secondary" onClick={devices.refresh} disabled={devices.refreshing} aria-busy={devices.refreshing}>
+          <span className={devices.refreshing ? 'sdr-spin' : undefined}>
+            <Icon icon={RefreshCw} />
+          </span>
+          {devices.refreshing ? t('sdr.detected.refreshing') : t('sdr.detected.refresh')}
+        </Button>
+      )}
+      <span className="sdr-last-scan">{lastScan === null ? t('sdr.detected.neverScanned') : t('sdr.detected.lastScan', { time: lastScan })}</span>
+      {full && <span className="field-help">{t('configuration.remote.full', { maximum: formatNumber(remoteMax) })}</span>}
+      <RescanResult outcome={devices.outcome} />
+    </>
+  );
+
+  const description: ScreenDescription = {
+    module: 'sdr-manager',
+    title: t('modules.sdrManager'),
+    purpose: t('sdrManager.intro'),
+    noun: { one: t('receivers.noun.one'), many: t('receivers.noun.many') },
+    add:
+      options.remotes !== null && mayChange && configReady && !full
+        ? {
+            label: t('configuration.receivers.addRemote'),
+            onAdd: () => {
+              setAdding(true);
+            },
+          }
+        : undefined,
+    summaryColumns: [
+      { id: 'connection', label: t('receivers.fact.connection') },
+      { id: 'address', label: t('receivers.summary.address') },
+      { id: 'usedBy', label: t('sdrManager.status.owner') },
+    ],
+    items: itemIds.map(itemOf),
+    empty: { title: t('sdr.detected.emptyTitle'), text: t('receivers.emptyText') },
+    toolbar,
+  };
+
   return (
     <>
-      {header}
-      <div className="sdrm-layout">
-        <h2 className="sdr-heading">{t('sdrManager.listTitle')}</h2>
-        <SdrDeviceList
-          devices={list.devices}
-          refreshing={devices.refreshing}
-          outcome={devices.outcome}
-          onRefresh={devices.refresh}
-          lastScan={scanText(list.lastScan, formatDateTime)}
-          actions={(device) => (
-            <DeviceActions
-              services={services}
-              device={device}
-              selected={device.id === selected?.id}
-              onSelect={() => {
-                setChosen(device.id);
-              }}
-              onChanged={devices.reload}
-            />
-          )}
+      <CollectionScreen description={description} />
+      {saveDialog}
+      {adding && (
+        <ReceiverDialog
+          deviceId={null}
+          device={null}
+          name=""
+          entries={entries}
+          remotes={remotes}
+          remoteIndex={null}
+          showLocal
+          devicesOption={options.devices}
+          remoteOption={options.remotes}
+          services={services}
+          saveItem={saveItem}
+          instances={instancesOf(settings)}
+          onClose={() => {
+            setAdding(false);
+          }}
         />
-        {selected !== null && <DeviceDetail key={selected.id} services={services} device={selected} />}
-      </div>
+      )}
+      <ConfirmDialog
+        open={removing !== null}
+        title={t('configuration.receivers.removeTitle')}
+        message={t('configuration.receivers.removeText', { name: removing === null ? '' : nameOf(removing) })}
+        confirmLabel={t('sdr.configured.remove')}
+        cancelLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
+        onCancel={() => {
+          setRemoving(null);
+        }}
+        onConfirm={() => {
+          const id = removing;
+          setRemoving(null);
+          if (id !== null) void remove(id);
+        }}
+      />
+      <ConfirmDialog
+        open={bias.asking}
+        tone="danger"
+        title={t('sdr.form.biasConfirmTitle')}
+        message={
+          <>
+            <p>{t('sdr.form.biasConfirmText')}</p>
+            <p>{t('sdr.form.biasConfirmCheck')}</p>
+          </>
+        }
+        confirmLabel={t('sdr.form.biasConfirmYes')}
+        cancelLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
+        onCancel={() => {
+          bias.answer(false);
+        }}
+        onConfirm={() => {
+          bias.answer(true);
+        }}
+      />
     </>
   );
 }

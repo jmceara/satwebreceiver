@@ -91,25 +91,25 @@ test('adds, tests and connects a remote source, then follows the server through 
 
     // Connects it from the SDR Manager: it is listed as a remote source, by its name and address.
     await page.goto('/sdr-manager');
-    await expect(page.getByText('Shed receiver')).toBeVisible();
-    await expect(page.getByText(`127.0.0.1:${String(fake.port)}`)).toBeVisible();
-    await expect(page.getByText('Remote · rtl_tcp')).toBeVisible();
-    await page.getByRole('button', { name: 'Connect Shed receiver' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Shed receiver' })).toBeVisible();
+    await expect(page.getByText(`127.0.0.1:${String(fake.port)}`, { exact: true })).toBeVisible();
+    await expect(page.getByText('Remote · rtl_tcp').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByText('Connected.', { exact: true })).toBeVisible();
 
     // The server stops: the station says it is reconnecting, why, and when it tries again.
     await fake.stop();
-    await expect(page.getByText(/Reconnecting: attempt \d+/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/Reconnecting: attempt \d+/).first()).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(/^Last failure: /)).toBeVisible();
 
     // The server returns on the same port: the source is connected again without a click.
     await fake.start(fake.port);
     await expect(page.getByText('Connected.', { exact: true })).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Disconnect Shed receiver' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible();
 
     // Disconnects it.
-    await page.getByRole('button', { name: 'Disconnect Shed receiver' }).click();
-    await expect(page.getByRole('button', { name: 'Connect Shed receiver' })).toBeVisible();
+    await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
   } finally {
     await fake.stop();
   }

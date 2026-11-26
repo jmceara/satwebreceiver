@@ -3,7 +3,11 @@
 import type { ApiClient } from '../../api/client';
 import type { SocketClient } from '../../api/socket';
 
-/** What the SDR Manager needs from the application: the REST client of the device control and the WebSocket client. */
+/**
+ * What the Receivers screen (the SDR Manager) needs from the application: the REST client of the
+ * device control, the configuration it edits the receiver settings in (task 327), the test of a
+ * remote source, the plugins whose requirements give the recommendations, and the WebSocket client.
+ */
 export interface SdrManagerServices {
   readonly api: Pick<
     ApiClient,
@@ -15,6 +19,13 @@ export interface SdrManagerServices {
     | 'connectSdrDevice'
     | 'disconnectSdrDevice'
     | 'changeSdrSettings'
+    | 'getConfig'
+    | 'getConfigSchema'
+    | 'validateConfigSection'
+    | 'saveConfigSection'
+    | 'testRemoteSource'
+    | 'getPlugins'
+    | 'getPlugin'
   >;
   readonly socket: Pick<SocketClient, 'subscribe'>;
 }

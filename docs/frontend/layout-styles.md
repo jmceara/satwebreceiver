@@ -13,7 +13,7 @@ these designs on a private design canvas on 2026-11-26; this document is the ref
 | Screen description and detail body | 324 | Implemented |
 | Item routes, *list + detail*, Plugin Manager | 325 | Implemented |
 | *Levels* and the automatic phone layout | 326 | Implemented |
-| Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Pending |
+| Receivers (SDR Manager and Configuration → SDR) | 327, 328 | Receivers screen implemented (327); raw IQ files and the link from Configuration → SDR pending (328) |
 | Satellite Manager | 329 | Pending |
 | Pipeline Manager and Configuration → Pipelines | 330 | Pending |
 | *Table + side panel* | 331 | Pending |
@@ -131,11 +131,51 @@ is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay
 
 | Screen | Items | Sections | Absorbs |
 |---|---|---|---|
-| Receivers (SDR Manager) | local receivers, remote sources, configured receivers not detected, raw IQ files | Overview, Settings, Capabilities, History | the editors of Configuration → SDR, which keeps a link |
+| Receivers (SDR Manager) | local receivers, remote sources, configured receivers not detected, raw IQ files | Overview, Settings, Controls, Capabilities, History | the editors of Configuration → SDR, which keeps a link |
 | Satellite Manager | satellite profiles | Overview (verified values with source and date), Transmissions, Receptions | — |
 | Plugin Manager | compiled protocol plugins | Overview, Capabilities, Settings, Pipeline | — |
 | Pipeline Manager | pipeline instances | Overview (with the flow), Settings (reception group first, then one group per stage), Stages, History | the editor of Configuration → Pipelines, which keeps a link |
 | Others | from the audit of task 333 | | |
+
+### Receivers (task 327)
+
+`SdrManagerPage` (`frontend/src/modules/sdr-manager/`) describes the screen; the items are the devices of
+`GET /api/v1/sdr/devices` (detected, remote sources, configured and not detected) followed by the entries of
+`sdr.devices` and `sdr.remoteSources` the list does not have. State: the standard state of the device, with
+the reason in words (*Reconnecting: attempt N*, *Not detected*, *Disconnected*); a source whose driver the
+build cannot open shows that driver's state. Summary: connection (*On this computer* or the protocol),
+address or masked serial, the reception that uses it. Actions of the chosen item: *Connect* (*Reconnect now*
+for a source that is waiting or failed), *Disconnect*, *Read from the device* (unknown capabilities, free
+receiver), *Search again* (not detected), *Test connection* (remote), *Remove* (asks first). The toolbar holds
+*Refresh*, the time of the last search and its outcome; *Add a remote receiver* keeps its dialog of task 295.
+
+- **Overview**: state, driver, connection (the remote facts: address, state with the countdown, last
+  failure, receiver behind the address), masked serial, manufacturer, firmware, used by, temperature, lost
+  samples, last failure, last search; the data rate and the read-only notice of a remote source.
+- **Settings**: the receiver dialog of task 295 in three groups (`receiverSettings.ts`): *Connection* (the
+  remote connection, starting, reconnecting), *Reception* (*Apply these settings*, frequency typed in MHz,
+  sample rate, bandwidth, format, gain mode and the fields of the chosen mode, AGC, Bias-T) and *Calibration*
+  (the settings the driver declares for the model). Each field has its mode in `RECEIVER_SETTING_MODES` of the
+  registry; a value the driver fixes or does not have is a fact; the recommendations of task 296 are in the
+  help of the sample rate and the bandwidth, the suggested rate is marked in its choices; the network estimate
+  of a remote source is a fact above the groups (from the stored rate). The save turns the changed fields
+  back into this entry of `sdr.devices` and this row of `sdr.remoteSources` (`applyReceiverChanges`), asks
+  before switching the Bias-T on, and goes through the per-item save of Configuration (`useItemSave`:
+  validation, confirmation of a change that affects the reception); the problems of the server are put on
+  their fields (`placeProblems`). Read only with `config.view`; saved with `config.change`.
+- **Controls** (with `sdr.control`): the live controls of an open receiver (`ControlsCard`, applied at once,
+  no save bar); a closed receiver says to connect first. This section is beyond the four of the table: the
+  live tuning existed in the SDR Manager and is not a stored setting.
+- **Capabilities**: where they come from, the supported and unsupported features as chips (unsupported
+  dashed), the accepted values as facts.
+- **History**: the connection changes the screen sees while it is open (`connectionHistory.ts`: life
+  cycle, state, attempt, reason; at most 20 per receiver). The station keeps no connection history; the
+  section says so.
+
+Extensions of the shared parts made for it: `ScreenDescription.toolbar`; the `live` block kind; a field's
+`check` (holds the save) and `shownWhen` (drawn only while another field holds a value, not counted as
+hidden); a decimal comma reads as a point; the blocks of a section are keyed by kind, so a notice that
+comes or goes above the Settings block keeps its edits.
 
 ## Full-screen field modes (phone)
 

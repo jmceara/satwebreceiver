@@ -215,6 +215,48 @@ export const PANEL_MODES = {
 
 export type PanelId = keyof typeof PANEL_MODES;
 
+/**
+ * The settings of one receiver in the Receivers screen (task 327, ADR-038 decision 6): the fields of
+ * an entry of `sdr.devices` and of `sdr.remoteSources`, by setting id. Starting, reconnecting, the
+ * frequency, the gain and the Bias-T are simple; the sample rate, the bandwidth, the stream format,
+ * the per-stage gains, the reconnection intervals and the settings particular to a model are tuning.
+ * The connection of a remote source is simple, as `sdr.remoteSources` is.
+ */
+export const RECEIVER_SETTING_MODES = {
+  connectAtStartup: 'simple',
+  recordAtStartup: 'simple',
+  reconnectEnabled: 'simple',
+  reconnectInitial: 'advanced',
+  reconnectMax: 'advanced',
+  remember: 'simple',
+  frequency: 'simple',
+  sampleRate: 'advanced',
+  bandwidth: 'advanced',
+  format: 'advanced',
+  gainMode: 'simple',
+  gainOverall: 'simple',
+  gainStage: 'advanced',
+  gainPreset: 'simple',
+  gainPresetIndex: 'simple',
+  agc: 'simple',
+  biasTee: 'simple',
+  deviceSetting: 'advanced',
+  remoteName: 'simple',
+  remoteId: 'simple',
+  remoteProtocol: 'simple',
+  remoteHost: 'simple',
+  remotePort: 'simple',
+  remoteFormat: 'simple',
+  remoteBiasTeeFork: 'simple',
+  remoteConnectTimeout: 'simple',
+  remoteInactivityTimeout: 'simple',
+  remoteReconnect: 'simple',
+  remoteInitialInterval: 'simple',
+  remoteMaxInterval: 'simple',
+} as const satisfies Record<string, InterfaceMode>;
+
+export type ReceiverSettingId = keyof typeof RECEIVER_SETTING_MODES;
+
 function isSection(id: string): id is ConfigSectionId {
   return Object.hasOwn(SECTION_MODES, id);
 }

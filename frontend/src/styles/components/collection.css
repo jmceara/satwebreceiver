@@ -112,6 +112,12 @@
 /* Multi-line fact values. */
 .detail-lines { display: flex; flex-direction: column; gap: 2px; }
 
+/* Screen-wide controls under the title (the Refresh search of Receivers and its outcome). */
+.collection-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); min-width: 0;
+}
+.collection-toolbar > .alert, .collection-toolbar > [role='status'] { flex: 1 1 100%; }
+
 /* The surface of a collection screen: one per screen, whatever the style (ADR-038 decision 7). */
 .collection-surface {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0;

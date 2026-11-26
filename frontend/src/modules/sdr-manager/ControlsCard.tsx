@@ -6,9 +6,6 @@ import { presentApiError } from '../../api/present';
 import type { SdrCapabilities, SdrDevice, SdrDeviceStatus } from '../../api/types';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { CardBody } from '../../components/CardBody';
-import { CardHeader } from '../../components/CardHeader';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Field } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
@@ -48,7 +45,8 @@ function Freezable({ off, children }: { readonly off: boolean; readonly children
 }
 
 /**
- * The controls of an open device, generated from what its driver reports it supports: a control the
+ * The live controls of an open device (the *Controls* section of a receiver since task 327, drawn
+ * in the detail body without a card of its own), generated from what its driver reports it supports: a control the
  * receiver lacks is shown as `Unsupported`, one it cannot change while receiving is disabled with
  * the reason, and the screen holds no device logic: the values go to the SDR Control API, which
  * validates them against the open device and answers with the refusal and its reason.
@@ -104,9 +102,7 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
   };
 
   return (
-    <Card>
-      <CardHeader title={t('sdrManager.controls.title')} />
-      <CardBody>
+    <>
         <div className="sdrm-controls">
           <p className="sdrm-note">{first ? t('sdrManager.controls.firstHelp') : t('sdrManager.controls.help')}</p>
           {readOnly && <p className="sdrm-note">{t('sdr.remote.readOnlyControls')}</p>}
@@ -346,7 +342,6 @@ export function ControlsCard({ services, device, status, capabilities, onStatus 
             });
           }}
         />
-      </CardBody>
-    </Card>
+    </>
   );
 }

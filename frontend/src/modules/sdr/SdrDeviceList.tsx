@@ -158,7 +158,7 @@ export function SdrDeviceList({ devices, refreshing, outcome, onRefresh, lastSca
 }
 
 /** What the last Refresh came to: the changes it found, or why it did not run. */
-function RescanResult({ outcome }: { readonly outcome: RescanOutcome | null }) {
+export function RescanResult({ outcome }: { readonly outcome: RescanOutcome | null }) {
   const { t } = useI18n();
   if (outcome === null) return null;
   switch (outcome.kind) {

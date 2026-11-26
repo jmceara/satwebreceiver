@@ -147,7 +147,12 @@ export const MODULES: readonly ModuleEntry[] = [
   // The dashboard is delivered (task 023): its general information is real; its other blocks say so.
   { ...entry('dashboard', '/', 'modules.dashboard', LayoutDashboard, 'top', 1), state: 'available' },
   // Delivered (task 160): the detected devices, their capabilities, status and the controls the driver supports.
-  { ...entry('sdr-manager', '/sdr-manager', 'modules.sdrManager', Radio, 'reception', 1), state: 'available' },
+  {
+    ...entry('sdr-manager', '/sdr-manager', 'modules.sdrManager', Radio, 'reception', 1),
+    state: 'available',
+    // The Receivers collection screen since task 327: `/sdr-manager/<receiver>/<section>`.
+    collection: true,
+  },
   // Delivered (tasks 049 and 050): the live spectrum of a connected receiver and, on the same screen, its waterfall (one
   // subscription feeds both; task 271 left one menu entry, `/waterfall` redirects here); with no receiver it says so.
   {

@@ -45,6 +45,8 @@ function blockSummary(block: SectionBlock, mode: InterfaceMode, t: TranslateFn):
       return block.groups.map((group) => group.label).join(', ');
     case 'text':
       return '';
+    case 'live':
+      return block.summary ?? '';
   }
 }
 

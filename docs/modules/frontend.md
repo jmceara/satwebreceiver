@@ -447,6 +447,25 @@ address of a plugin and section, refused plugin, plugin without identifier, ever
 section, unknown plugin or section, each state, empty state, list and detail errors, Brazilian Portuguese,
 key parity, accessibility in both themes with and without plugins).
 
+## SDR Manager module (Receivers)
+
+A collection screen since task 327 ([layout-styles.md](../frontend/layout-styles.md#receivers-task-327)):
+`/sdr-manager/<receiver>/<section>`. `SdrManagerPage` (`src/modules/sdr-manager/`) reads the device list
+(`useSdrDevices`, with the `sdr.devices` channel), the configuration (`GET /api/v1/config` and its schema,
+only with `config.view`) and, for the chosen receiver, its capabilities and its status (`sdr.status`
+channel). The sections are built by `receiverSections.tsx` (Overview, Capabilities, History),
+`receiverSettings.ts` (the Settings groups, the save mapping and the placement of the server's problems)
+and `ControlsCard.tsx` (the live controls, drawn without a card of its own); `connectionHistory.ts` keeps
+the connection changes seen meanwhile. The per-item save is shared with Configuration (`useItemSave.tsx`).
+The services (`services.ts`) add to the device control `getConfig`, `getConfigSchema`,
+`validateConfigSection`, `saveConfigSection`, `testRemoteSource`, `getPlugins` and `getPlugin`.
+Translation keys: `sdrManager.*`, `receivers.*` and the `sdr.*` keys of the receiver dialog. Tests:
+`sdrManager.test.tsx` (list, sections, live controls, Bias-T, owner pipeline, remote sources, settings in
+groups with the save and its confirmation, a refusal on its field, the Simple mode, the gain modes, a
+configured receiver not detected, remove, history, levels style, accessibility, Brazilian Portuguese),
+`receiverSettings.test.ts` (one fixture per driver kind, modes, facts, checks, save mapping, problems),
+`connectionHistory.test.ts`, and the browser tests `e2e/sdr-manager.spec.ts` and `e2e/remote-sources.spec.ts`.
+
 ## Spectrum Analyzer module
 
 Task 049. `SpectrumPage` (`src/modules/spectrum/`) takes `services` (`{ api, socket }`, the application's by

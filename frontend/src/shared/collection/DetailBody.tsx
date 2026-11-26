@@ -153,6 +153,13 @@ function Block({
       return <Events block={block} />;
     case 'settings':
       return <SettingsBody block={block} navigation={navigation} onDirtyChange={onDirtyChange} />;
+    case 'live':
+      return (
+        <div className="detail-block detail-live">
+          {block.heading !== undefined && <h3 className="detail-heading">{block.heading}</h3>}
+          {block.content}
+        </div>
+      );
   }
 }
 
@@ -171,11 +178,19 @@ interface DetailBodyProps {
  * hairlines, never a card inside the body.
  */
 export function DetailBody({ section, navigation = { type: 'disclosure' }, only, onDirtyChange }: DetailBodyProps) {
+  // Keyed by kind and its count among the blocks of that kind, not by position: a block that comes or
+  // goes above (a notice while something is read) must not remount the Settings block and drop its edits.
+  const seen = new Map<string, number>();
+  const keys = section.blocks.map((block) => {
+    const count = seen.get(block.kind) ?? 0;
+    seen.set(block.kind, count + 1);
+    return `${block.kind}-${String(count)}`;
+  });
   return (
     <div className="detail-body" data-section={section.id}>
       {section.blocks.map((block, index) =>
         only !== undefined && block.kind !== only ? null : (
-          <Fragment key={`${block.kind}-${String(index)}`}>
+          <Fragment key={keys[index]}>
             <Block block={block} navigation={navigation} onDirtyChange={onDirtyChange} />
           </Fragment>
         ),

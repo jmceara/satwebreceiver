@@ -5440,6 +5440,75 @@
       }
     }
   },
+  "receivers": {
+    "noun": {
+      "one": "receiver",
+      "many": "receivers"
+    },
+    "emptyText": "No receiver is detected or configured. Plug one in and press Refresh, or add a remote receiver.",
+    "section": {
+      "overview": "Overview",
+      "settings": "Settings",
+      "controls": "Controls",
+      "capabilities": "Capabilities",
+      "history": "History"
+    },
+    "group": {
+      "connection": "Connection",
+      "reception": "Reception",
+      "calibration": "Calibration"
+    },
+    "bandwidthSet": "Set a value",
+    "bandwidthValue": "Bandwidth value",
+    "state": {
+      "notDetected": "Not detected",
+      "reconnecting": "Reconnecting: attempt {attempt}"
+    },
+    "fact": {
+      "connection": "Connection",
+      "lastFailure": "Last failure",
+      "lastSearch": "Last search",
+      "identifier": "Identifier",
+      "revision": "Capabilities revision"
+    },
+    "summary": {
+      "address": "Address or serial"
+    },
+    "connection": {
+      "local": "On this computer"
+    },
+    "notDetectedText": "This receiver is configured but the station does not detect it now. Its settings can still be changed; they apply when it is detected.",
+    "capabilities": {
+      "supported": "Supported",
+      "unsupported": "Unsupported",
+      "none": "None"
+    },
+    "history": {
+      "note": "The connection changes seen while this page is open, newest first. The station keeps no connection history, so nothing older is shown.",
+      "empty": "No connection change since this page was opened.",
+      "lifecycle": "Life cycle: {lifecycle}"
+    },
+    "settings": {
+      "cannotView": "Your account cannot see the station configuration, so the settings of this receiver are not shown.",
+      "cannotChange": "Your account cannot change the station configuration.",
+      "file": "A raw IQ file has no receiver settings here: its file, rate and frequency are in Configuration, SDR, Raw IQ files.",
+      "failed": "The settings could not be read. Open the page again to try once more.",
+      "loading": "Reading the settings…",
+      "estimateNeedsRate": "Choose the sample rate in Reception and save to see the network use."
+    },
+    "controls": {
+      "summary": "Tuning, gain and Bias-T"
+    },
+    "actions": {
+      "reconnectNow": "Reconnect now",
+      "searchAgain": "Search again"
+    },
+    "removeFailed": "The receiver was not removed",
+    "alert": {
+      "errorTitle": "The receiver is in error",
+      "ownedTitle": "In use by a reception"
+    }
+  },
   "sdrManager": {
     "intro": "The receivers the station detected, what each one supports and its settings. Only what the receiver reports it can do is offered; the rest says Unsupported.",
     "actions": {

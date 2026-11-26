@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import capabilitiesSample from '../../../../tests/data/api/sdr-capabilities.json';
+import schemaSample from '../../../../tests/data/api/config-schema.json';
 import { ApiClientError } from '../../api/errors';
 import type { SocketSubscriber } from '../../api/socket';
+import { isConfigSchema } from '../../api/guards';
 import type {
+  ConfigDocument,
+  ConfigSchema,
   SdrCapabilities,
   SdrCapabilitiesAnswer,
   SdrDevice,
@@ -18,9 +22,14 @@ import type {
 } from '../../api/types';
 import { PermissionsProvider } from '../../app/permissions';
 import { accessibilityViolations } from '../../test/axe';
-import { TestProviders } from '../../test/providers';
+import { renderCollectionScreen } from '../../test/collection';
 import { SdrManagerPage } from './SdrManagerPage';
 import type { SdrManagerServices } from './services';
+
+if (!isConfigSchema(schemaSample)) throw new Error('unexpected sample');
+/** The SDR section of the recorded schema: the receiver settings are kept in `sdr.devices` and `sdr.remoteSources`. */
+const SAMPLE = schemaSample as unknown as ConfigSchema;
+const SCHEMA: ConfigSchema = { ...SAMPLE, fields: SAMPLE.fields.filter((field) => field.key.startsWith('sdr.')) };
 
 const DEVICE_ID = 'simulated:sn:demo';
 /** The capabilities the simulated driver reports (recorded body of `GET …/capabilities`). */
@@ -103,11 +112,30 @@ interface Harness {
   readonly channels: Map<string, SocketSubscriber<never>>;
 }
 
-function harness(
-  options: { list?: SdrDeviceList; status?: SdrDeviceStatus; capabilities?: SdrCapabilitiesAnswer } = {},
-): Harness {
+interface HarnessOptions {
+  readonly list?: SdrDeviceList;
+  readonly status?: SdrDeviceStatus;
+  readonly capabilities?: SdrCapabilitiesAnswer;
+  /** `sdr.devices` and `sdr.remoteSources` as stored. */
+  readonly devices?: Record<string, unknown>;
+  readonly remoteSources?: readonly Record<string, unknown>[];
+}
+
+function harness(options: HarnessOptions = {}): Harness {
   const current = { status: options.status ?? status() };
+  const document: ConfigDocument = {
+    revision: 'r1',
+    restartPending: [],
+    settings: { sdr: { devices: options.devices ?? {}, remoteSources: options.remoteSources ?? [] } },
+  };
   const api = {
+    getConfig: vi.fn(() => Promise.resolve(document)),
+    getConfigSchema: vi.fn(() => Promise.resolve(SCHEMA)),
+    validateConfigSection: vi.fn(() => Promise.resolve({ valid: true, issues: [] })),
+    saveConfigSection: vi.fn(() => Promise.resolve({ revision: 'r2', changedSections: ['sdr'], restartPending: [], warnings: [] })),
+    testRemoteSource: vi.fn(),
+    getPlugins: vi.fn(() => Promise.resolve({ contract: '1.0', plugins: [] })),
+    getPlugin: vi.fn(),
     getSdrDevices: vi.fn(() => Promise.resolve(options.list ?? listOf(device()))),
     rescanSdrDevices: vi.fn(),
     getSdrCapabilities: vi.fn(() => Promise.resolve(options.capabilities ?? SIMULATED)),
@@ -148,74 +176,85 @@ function harness(
   return { services, api: api, channels };
 }
 
-function renderPage(h: Harness, language?: 'en' | 'pt-BR') {
-  return render(
-    <TestProviders language={language}>
-      <SdrManagerPage services={h.services} />
-    </TestProviders>,
-  );
+function renderPage(
+  h: Harness,
+  options: { language?: 'en' | 'pt-BR'; path?: string; style?: 'list-detail' | 'levels'; mode?: 'simple' | 'advanced' } = {},
+) {
+  // The SDR Manager is an Advanced screen: it is rendered in that mode unless a test says otherwise.
+  return renderCollectionScreen(<SdrManagerPage services={h.services} />, 'sdr-manager', { mode: 'advanced', ...options });
 }
 
-async function openDetails(user: ReturnType<typeof userEvent.setup>, name = 'Simulated receiver') {
-  await user.click(await screen.findByRole('button', { name: `Details of ${name}` }));
+/** Opens a section of the chosen receiver (the first one, or the one the address names). */
+async function openSection(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(await screen.findByRole('tab', { name: label }));
+}
+
+/** The section shown now. */
+function shown(): HTMLElement {
+  return document.querySelector('.detail-body') as HTMLElement;
 }
 
 const refusal = (code: string, message: string) =>
   new ApiClientError({ kind: 'api', code, message, status: 409, errorClass: 'conflict', requestId: 'r' });
 
 describe('SDR Manager: the list and the detail', () => {
-  it('lists the devices with their facts, and shows the capabilities and the status of the chosen one', async () => {
+  it('lists the devices with their facts, and shows the status and the capabilities of the chosen one', async () => {
     const user = userEvent.setup();
     renderPage(harness());
-    expect(await screen.findByText('Simulated receiver')).toBeInTheDocument();
-    expect(screen.getByText('Simulated')).toBeInTheDocument();
-    expect(screen.getByText('****demo')).toBeInTheDocument();
-    await openDetails(user);
-    const capabilities = (await screen.findByText('Capabilities')).closest('.card') as HTMLElement;
-    expect(within(capabilities).getByText(/Read by probing the receiver/)).toBeInTheDocument();
-    expect(within(capabilities).getByText('auto')).toBeInTheDocument();
-    expect(within(capabilities).getByText('Supported')).toBeInTheDocument();
-    const state = (await screen.findByText('Temperature')).closest('div') as HTMLElement;
-    expect(within(state).getByText('°C')).toBeInTheDocument();
-    expect(screen.getByText(/Detected by the driver of the station: 2 events, 4,096 samples/)).toBeInTheDocument();
+    expect((await screen.findAllByText('Simulated receiver')).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Simulated').length).toBeGreaterThan(0);
+    // The Overview: the masked serial, the live values.
+    expect(await within(shown()).findByText('****demo')).toBeInTheDocument();
+    const temperature = (await within(shown()).findByText('Temperature')).closest('div') as HTMLElement;
+    expect(await within(temperature).findByText('°C')).toBeInTheDocument();
+    expect(within(shown()).getByText(/Detected by the driver of the station: 2 events, 4,096 samples/)).toBeInTheDocument();
+    await openSection(user, 'Capabilities');
+    expect(await within(shown()).findByText(/Read by probing the receiver/)).toBeInTheDocument();
+    expect(within(shown()).getByText('auto')).toBeInTheDocument();
   });
 
   it('shows every feature the receiver lacks as Unsupported and offers no control for it', async () => {
     const user = userEvent.setup();
     const h = harness({ capabilities: BARE, status: status({ biasTee: { support: 'unsupported', enabled: null, provenance: null, storedChoice: null }, temperature: { supported: false, valueC: null }, sampleLoss: null }) });
     renderPage(h);
-    await openDetails(user);
-    const settings = (await screen.findByText('Settings')).closest('.card') as HTMLElement;
+    // The status says it of the temperature and of the lost samples.
+    await waitFor(() => {
+      expect(within(shown()).getAllByText('Unsupported')).toHaveLength(2);
+    });
+    await openSection(user, 'Controls');
     // Bandwidth, gain, AGC and Bias-T: said, never hidden, never simulated.
-    expect(within(settings).getAllByText('Unsupported').length).toBeGreaterThanOrEqual(4);
-    expect(within(settings).queryByRole('switch')).not.toBeInTheDocument();
-    expect(within(settings).queryByLabelText('Bandwidth')).not.toBeInTheDocument();
-    expect(within(settings).queryByLabelText(/Automatic gain control/)).not.toBeInTheDocument();
-    // The status says the same of the temperature and of the lost samples.
-    const facts = (await screen.findByText('Lost samples')).closest('dl') as HTMLElement;
-    expect(within(facts).getAllByText('Unsupported')).toHaveLength(2);
+    await waitFor(() => {
+      expect(within(shown()).getAllByText('Unsupported').length).toBeGreaterThanOrEqual(4);
+    });
+    expect(within(shown()).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(shown()).queryByLabelText('Bandwidth')).not.toBeInTheDocument();
+    expect(within(shown()).queryByLabelText(/Automatic gain control/)).not.toBeInTheDocument();
+    // The capabilities list them as unsupported, drawn apart from the supported ones.
+    await openSection(user, 'Capabilities');
+    expect(within(shown()).getAllByText('Unsupported').length).toBeGreaterThanOrEqual(4);
   });
 
-  it('does not offer the controls of a receiver whose capabilities were never read', async () => {
+  it('does not offer the controls of a receiver whose capabilities were never read, and probes a free one on demand', async () => {
     const user = userEvent.setup();
     const closed = device({ capabilities: 'unknown' });
     const unknown: SdrCapabilitiesAnswer = { device: DEVICE_ID, source: 'unknown', observedAt: null, capabilities: null };
     const h = harness({ list: listOf({ ...closed, availability: CLOSED.availability }), capabilities: unknown });
     renderPage(h);
-    await openDetails(user);
-    expect(await screen.findByText('The capabilities are not known')).toBeInTheDocument();
+    await openSection(user, 'Capabilities');
+    expect(await within(shown()).findByText(/never reported them/)).toBeInTheDocument();
+    await openSection(user, 'Controls');
     expect(screen.queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+    // A closed receiver says first how to reach its controls (found by the browser test).
+    expect(within(shown()).getByText('Connect the receiver to see its settings and change them.')).toBeInTheDocument();
     // A free receiver can be probed to read them.
     await user.click(screen.getByRole('button', { name: 'Read from the device' }));
     expect(h.api.probeSdrDevice).toHaveBeenCalledWith(DEVICE_ID);
   });
 
   it('follows the sdr.status channel', async () => {
-    const user = userEvent.setup();
     const h = harness();
     renderPage(h);
-    await openDetails(user);
-    await screen.findByText('Settings');
+    expect(await screen.findByText('41.5')).toBeInTheDocument();
     const pushed: SdrStatusChanged = {
       event: 'statusChanged',
       devices: [status({ temperature: { supported: true, valueC: 55 } })],
@@ -225,6 +264,12 @@ describe('SDR Manager: the list and the detail', () => {
     });
     expect(await screen.findByText('55')).toBeInTheDocument();
   });
+
+  it('opens the receiver and the section the address names', async () => {
+    renderPage(harness({ list: listOf(device(), remote()) }), { path: `/sdr-manager/${encodeURIComponent(REMOTE_ID)}/capabilities` });
+    expect(await screen.findByRole('heading', { name: 'Shed receiver', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Capabilities' })).toHaveAttribute('aria-selected', 'true');
+  });
 });
 
 describe('SDR Manager: commands', () => {
@@ -232,12 +277,12 @@ describe('SDR Manager: commands', () => {
     const user = userEvent.setup();
     const h = harness({ list: listOf(CLOSED) });
     renderPage(h);
-    const connect = await screen.findByRole('button', { name: 'Connect Simulated receiver' });
+    const connect = await screen.findByRole('button', { name: 'Connect' });
     // The list the station answers after the command: the receiver is open.
     h.api.getSdrDevices.mockResolvedValue(listOf(device()));
     await user.click(connect);
     expect(h.api.connectSdrDevice).toHaveBeenCalledWith(DEVICE_ID);
-    await user.click(await screen.findByRole('button', { name: 'Disconnect Simulated receiver' }));
+    await user.click(await screen.findByRole('button', { name: 'Disconnect' }));
     expect(h.api.disconnectSdrDevice).toHaveBeenCalledWith(DEVICE_ID);
   });
 
@@ -246,7 +291,7 @@ describe('SDR Manager: commands', () => {
     const h = harness({ list: listOf(CLOSED) });
     h.api.connectSdrDevice.mockRejectedValueOnce(refusal('sdr.device_busy', 'busy'));
     renderPage(h);
-    await user.click(await screen.findByRole('button', { name: 'Connect Simulated receiver' }));
+    await user.click(await screen.findByRole('button', { name: 'Connect' }));
     expect(await screen.findByText('The receiver is open in another program.')).toBeInTheDocument();
   });
 
@@ -254,7 +299,7 @@ describe('SDR Manager: commands', () => {
     const user = userEvent.setup();
     const h = harness();
     renderPage(h);
-    await openDetails(user);
+    await openSection(user, 'Controls');
     const frequency = await screen.findByLabelText('Center frequency');
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
     await user.clear(frequency);
@@ -269,7 +314,7 @@ describe('SDR Manager: commands', () => {
     const user = userEvent.setup();
     const h = harness({ capabilities: BARE });
     renderPage(h);
-    await openDetails(user);
+    await openSection(user, 'Controls');
     const frequency = await screen.findByLabelText('Center frequency');
     await user.clear(frequency);
     await user.type(frequency, '5');
@@ -293,7 +338,7 @@ describe('SDR Manager: commands', () => {
       }),
     );
     renderPage(h);
-    await openDetails(user);
+    await openSection(user, 'Controls');
     const frequency = await screen.findByLabelText('Center frequency');
     await user.clear(frequency);
     await user.type(frequency, '100');
@@ -305,7 +350,7 @@ describe('SDR Manager: commands', () => {
     const user = userEvent.setup();
     const h = harness({ status: status({ settings: null }) });
     renderPage(h);
-    await openDetails(user);
+    await openSection(user, 'Controls');
     expect(await screen.findByText(/never configured/)).toBeInTheDocument();
     expect(h.api.changeSdrSettings).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Apply the first configuration' }));
@@ -323,7 +368,7 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
     const user = userEvent.setup();
     const h = harness();
     renderPage(h);
-    await openDetails(user);
+    await openSection(user, 'Controls');
     await user.click(await screen.findByRole('switch', { name: /Bias-T/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/can be damaged/)).toBeInTheDocument();
@@ -341,7 +386,7 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
     const on = status({ biasTee: { support: 'supported', enabled: true, provenance: 'commanded', storedChoice: true } });
     const h = harness({ status: on });
     renderPage(h);
-    await openDetails(user);
+    await openSection(user, 'Controls');
     const toggle = await screen.findByRole('switch', { name: /Bias-T/ });
     expect(toggle).toBeChecked();
     expect(screen.getByText(/last one commanded, not a measurement/)).toBeInTheDocument();
@@ -358,10 +403,10 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
       availability: { state: 'owned', lifecycle: 'streaming', standardState: 'Running', reason: null, owner: { pipeline: 'goes-main' } },
     });
     renderPage(harness({ list: listOf(owned) }));
-    await openDetails(user);
+    expect(await screen.findByText('The pipeline goes-main is using this receiver: stop it to disconnect.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled();
+    await openSection(user, 'Controls');
     expect(await screen.findByText('Settings are locked')).toBeInTheDocument();
-    expect(screen.getAllByText(/goes-main/).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: 'Disconnect Simulated receiver' })).toBeDisabled();
     expect(screen.getByLabelText('Center frequency')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
   });
@@ -379,11 +424,11 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
     });
     const h = harness({ list: listOf(owned) });
     renderPage(h);
-    await openDetails(user);
+    await openSection(user, 'Controls');
     expect(await screen.findByText('Receiving: only gain, AGC and Bias-T can change')).toBeInTheDocument();
     expect(screen.getByLabelText('Center frequency')).toBeDisabled();
     expect(screen.getByLabelText('Sample rate')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Disconnect Simulated receiver' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeEnabled();
     expect(screen.getByRole('switch', { name: 'Power the antenna input (Bias-T)' })).toBeEnabled();
     // A change of the AGC alone is sent, and only it.
@@ -400,7 +445,7 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
       availability: { state: 'owned', lifecycle: 'streaming', standardState: 'Running', reason: null, owner: { pipeline: 'goes-main', liveSettings: [] } },
     });
     renderPage(harness({ list: listOf(owned) }));
-    await openDetails(user);
+    await openSection(user, 'Controls');
     expect(await screen.findByText('Settings are locked')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Automatic gain control' })).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Power the antenna input (Bias-T)' })).toBeDisabled();
@@ -412,7 +457,7 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
       availability: { state: 'owned', lifecycle: 'streaming', standardState: 'Running', reason: null, owner: null },
     });
     renderPage(harness({ list: listOf(streaming), capabilities: BARE }));
-    await openDetails(user);
+    await openSection(user, 'Controls');
     expect(await screen.findByLabelText('Sample rate')).toBeDisabled();
     expect(screen.getByLabelText('Center frequency')).toBeEnabled();
     expect(screen.getAllByText('This receiver cannot change this setting while it receives.').length).toBeGreaterThan(0);
@@ -420,11 +465,19 @@ describe('SDR Manager: Bias-T and the owner pipeline', () => {
 });
 
 describe('SDR Manager: accessibility', () => {
-  it('has no detectable violation with the detail open', async () => {
+  it('has no detectable violation with the controls open', async () => {
     const user = userEvent.setup();
     const { container } = renderPage(harness());
-    await openDetails(user);
+    await openSection(user, 'Controls');
     await screen.findByLabelText('Center frequency');
+    expect(await accessibilityViolations(container)).toEqual([]);
+  });
+
+  it('has no detectable violation with the settings open', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage(harness({ devices: { [DEVICE_ID]: STORED } }));
+    await openSection(user, 'Settings');
+    await screen.findByRole('button', { name: 'Save' });
     expect(await accessibilityViolations(container)).toEqual([]);
   });
 });
@@ -432,11 +485,11 @@ describe('SDR Manager: accessibility', () => {
 describe('SDR Manager: language', () => {
   it('renders in Brazilian Portuguese', async () => {
     const user = userEvent.setup();
-    renderPage(harness(), 'pt-BR');
-    await user.click(await screen.findByRole('button', { name: 'Detalhes de Simulated receiver' }));
-    expect(await screen.findByText('Capacidades')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeInTheDocument();
-    expect(screen.getByText('Temperatura')).toBeInTheDocument();
+    renderPage(harness(), { language: 'pt-BR' });
+    expect(await screen.findByText('Temperatura')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Capacidades' })).toBeInTheDocument();
+    await openSection(user, 'Controles');
+    expect(await screen.findByRole('button', { name: 'Aplicar' })).toBeInTheDocument();
   });
 });
 
@@ -446,26 +499,26 @@ export type _Capabilities = SdrCapabilities;
 describe('SDR Manager: permissions', () => {
   it('shows the devices without the operate controls to a user who cannot control the SDR, and with them to one who can', async () => {
     const h = harness({ list: listOf(CLOSED) });
-    const view = render(
-      <TestProviders>
-        <PermissionsProvider granted={new Set(['sdr.view'])}>
-          <SdrManagerPage services={h.services} />
-        </PermissionsProvider>
-      </TestProviders>,
+    const view = renderCollectionScreen(
+      <PermissionsProvider granted={new Set(['sdr.view'])}>
+        <SdrManagerPage services={h.services} />
+      </PermissionsProvider>,
+      'sdr-manager',
     );
-    expect(await screen.findByText('Simulated receiver')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Details of Simulated receiver' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Connect Simulated receiver' })).toBeNull();
+    expect((await screen.findAllByText('Simulated receiver')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Refresh/ })).toBeNull();
+    // Nor the live controls, nor the configuration it cannot read.
+    expect(screen.queryByRole('tab', { name: 'Controls' })).toBeNull();
+    expect(h.api.getConfig).not.toHaveBeenCalled();
     view.unmount();
-    render(
-      <TestProviders>
-        <PermissionsProvider granted={new Set(['sdr.view', 'sdr.control'])}>
-          <SdrManagerPage services={h.services} />
-        </PermissionsProvider>
-      </TestProviders>,
+    renderCollectionScreen(
+      <PermissionsProvider granted={new Set(['sdr.view', 'sdr.control'])}>
+        <SdrManagerPage services={h.services} />
+      </PermissionsProvider>,
+      'sdr-manager',
     );
-    expect(await screen.findByRole('button', { name: 'Connect Simulated receiver' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Connect' })).toBeInTheDocument();
   });
 });
 
@@ -520,7 +573,7 @@ const reconnecting = (extra: Partial<NonNullable<SdrDevice['remote']>> = {}) =>
 describe('SDR Manager: remote sources', () => {
   it('shows where a remote source is, under the name its administrator gave it', async () => {
     renderPage(harness({ list: listOf(remote()) }));
-    expect(await screen.findByText('Shed receiver')).toBeInTheDocument();
+    expect((await screen.findAllByText('Shed receiver')).length).toBeGreaterThan(0);
     expect(screen.getByText('Remote · rtl_tcp')).toBeInTheDocument();
     expect(screen.getByText('pi.lan:1234')).toBeInTheDocument();
     expect(screen.getByText('Not connected.')).toBeInTheDocument();
@@ -541,8 +594,8 @@ describe('SDR Manager: remote sources', () => {
       expect(await screen.findByText('Reconnecting: attempt 3, next try in 8 s.')).toBeInTheDocument();
       expect(screen.getByText('Last failure: The server refused the connection: nothing listens on that port.')).toBeInTheDocument();
       // Nothing to connect: the source is owned, and Disconnect cancels the reconnection.
-      expect(screen.queryByRole('button', { name: 'Connect Shed receiver' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Disconnect Shed receiver' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
       await act(async () => {
         await vi.advanceTimersByTimeAsync(5000);
       });
@@ -568,7 +621,7 @@ describe('SDR Manager: remote sources', () => {
         ),
       }),
     );
-    expect(await screen.findByText('Not Implemented')).toBeInTheDocument();
+    expect((await screen.findAllByText('Not Implemented')).length).toBeGreaterThan(0);
     expect(screen.getByText('This build does not include the driver of this protocol.')).toBeInTheDocument();
     expect(screen.queryByText('Connected.')).toBeNull();
   });
@@ -604,10 +657,10 @@ describe('SDR Manager: remote sources', () => {
       }),
     });
     renderPage(h);
-    await openDetails(user, 'Shed receiver');
     expect(await screen.findByText('Data received: 32.8 Mbit/s')).toBeInTheDocument();
     expect(screen.getByText('Read only')).toBeInTheDocument();
     expect(screen.getByText('Another client controls this receiver')).toBeInTheDocument();
+    await openSection(user, 'Controls');
     // The server's values are shown and none can be changed from here.
     expect(screen.getByRole('textbox', { name: 'Center frequency' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
@@ -621,10 +674,235 @@ describe('SDR Manager: remote sources', () => {
       new ApiClientError({ kind: 'api', code: 'device.reconnecting', message: 'reconnecting', status: 503, errorClass: 'temporarily_unavailable', requestId: 'r' }),
     );
     renderPage(h);
-    await user.click(await screen.findByRole('button', { name: 'Connect Shed receiver' }));
+    await user.click(await screen.findByRole('button', { name: 'Connect' }));
     await waitFor(() => {
       expect(h.api.getSdrDevices).toHaveBeenCalledTimes(2);
     });
     expect(screen.queryByText('The station refused the command')).toBeNull();
+  });
+});
+
+// ---- receiver settings (task 327) -----------------------------------------------------------------
+
+/** An entry of `sdr.devices` for the simulated receiver, with its receiver settings. */
+const STORED = {
+  connectAtStartup: true,
+  reconnect: { enabled: true, initialIntervalMs: 1000, maxIntervalMs: 30000 },
+  settings: {
+    frequencyHz: 137_100_000,
+    sampleRate: 2_400_000,
+    bandwidthHz: null,
+    gain: { mode: 'overall', db: 20 },
+    agc: null,
+    format: 'cs16',
+    deviceSettings: {},
+  },
+  biasTee: false,
+  recordAtStartup: false,
+};
+
+/** A source of `sdr.remoteSources` as stored. */
+const SHED_SOURCE = {
+  id: 'shed',
+  name: 'Shed receiver',
+  protocol: 'rtltcp',
+  host: 'pi.lan',
+  port: 1234,
+  connectTimeoutMs: 5000,
+  inactivityTimeoutMs: 5000,
+  reconnect: { enabled: true, initialIntervalMs: 2000, maxIntervalMs: 60000 },
+  options: { 'rtltcp.biasTeeFork': false },
+};
+
+/** The `sdr` section the last save sent. */
+function savedSdr(h: Harness): Record<string, unknown> {
+  const call = h.api.saveConfigSection.mock.calls.at(-1) as [string, Record<string, unknown>, string];
+  expect(call[0]).toBe('sdr');
+  return call[1];
+}
+
+/** Saves the Settings section and accepts the confirmation of a change that affects the reception. */
+async function saveSettings(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save the change' }));
+}
+
+describe('Receivers: the settings of a receiver', () => {
+  it('edits the settings of Configuration → SDR in groups and saves this receiver alone, with the reception confirmation', async () => {
+    const user = userEvent.setup();
+    const other = { ...STORED, connectAtStartup: false };
+    const h = harness({ devices: { [DEVICE_ID]: STORED, 'rtlsdr:sn:other': other } });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings` });
+    // Groups: connection, reception, calibration (the settings particular to the model).
+    expect(await screen.findByRole('button', { name: 'Connection' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Reception' }));
+    await user.click(screen.getByRole('button', { name: 'Calibration' }));
+    expect(screen.getByLabelText('Frequency correction (ppm)')).toBeInTheDocument();
+    // The frequency is typed in megahertz, as in the dialog.
+    const frequency = screen.getByLabelText('Center frequency');
+    expect(frequency).toHaveValue('137.1');
+    await user.clear(frequency);
+    await user.type(frequency, '137.9');
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+    await saveSettings(user);
+    await waitFor(() => {
+      expect(h.api.saveConfigSection).toHaveBeenCalledTimes(1);
+    });
+    const devices = savedSdr(h)['devices'] as Record<string, { settings: { frequencyHz: number; gain: unknown } }>;
+    expect(devices[DEVICE_ID]?.settings.frequencyHz).toBe(137_900_000);
+    expect(devices[DEVICE_ID]?.settings.gain).toEqual({ mode: 'overall', db: 20 });
+    // The other receiver is sent as stored.
+    expect(devices['rtlsdr:sn:other']).toEqual(other);
+  });
+
+  it('declines the save when the confirmation is cancelled', async () => {
+    const user = userEvent.setup();
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings` });
+    await user.click(await screen.findByRole('switch', { name: 'Connect when the station starts' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(h.api.saveConfigSection).not.toHaveBeenCalled();
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+  });
+
+  it('puts a refusal of the server on the field it is about', async () => {
+    const user = userEvent.setup();
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    h.api.saveConfigSection.mockRejectedValueOnce(
+      new ApiClientError({
+        kind: 'api',
+        code: 'config.invalid',
+        message: 'invalid',
+        status: 400,
+        errorClass: 'invalid_input',
+        requestId: 'r',
+        fields: [{ field: `sdr.devices.${DEVICE_ID}.reconnect.maxIntervalMs`, code: 'config.out_of_range', message: 'Too long.' }],
+      }),
+    );
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings` });
+    await user.click(await screen.findByRole('switch', { name: 'Connect when the station starts' }));
+    await saveSettings(user);
+    expect(await screen.findByLabelText('Longest wait between attempts')).toHaveAccessibleDescription(/outside the accepted range/);
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+  });
+
+  it('checks a value the receiver does not accept before the save', async () => {
+    const user = userEvent.setup();
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings` });
+    await user.click(await screen.findByRole('button', { name: 'Reception' }));
+    const frequency = screen.getByLabelText('Center frequency');
+    await user.clear(frequency);
+    await user.type(frequency, '0.5');
+    expect(screen.getByText('Enter a value the receiver accepts.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('asks before a save switches the Bias-T on, and sends nothing when it is cancelled', async () => {
+    const user = userEvent.setup();
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings` });
+    await user.click(await screen.findByRole('button', { name: 'Reception' }));
+    await user.click(screen.getByRole('switch', { name: 'Power the antenna input (Bias-T)' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/can be damaged/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(h.api.validateConfigSection).not.toHaveBeenCalled();
+  });
+
+  it('in the Simple mode hides the sample rate and the stages, and says how many settings Advanced has', async () => {
+    const user = userEvent.setup();
+    const stages = { ...STORED, settings: { ...STORED.settings, gain: { mode: 'stages', stages: [{ stage: 'lna', db: 10 }, { stage: 'vga', index: 3 }] } } };
+    const h = harness({ devices: { [DEVICE_ID]: stages } });
+    renderCollectionScreen(<SdrManagerPage services={h.services} />, 'sdr-manager', {
+      path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings`,
+      mode: 'simple',
+    });
+    await user.click(await screen.findByRole('button', { name: 'Reception' }));
+    expect(screen.getByLabelText('Center frequency')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Sample rate')).toBeNull();
+    expect(screen.queryByLabelText('Gain of stage lna')).toBeNull();
+    expect(screen.getByText(/more settings are shown in Advanced mode/)).toBeInTheDocument();
+  });
+
+  it('shows the stages of the gain only in the stages mode', async () => {
+    const user = userEvent.setup();
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings` });
+    await user.click(await screen.findByRole('button', { name: 'Reception' }));
+    expect(screen.queryByLabelText('Gain of stage lna')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Gain control'), 'stages');
+    expect(screen.getByLabelText('Gain of stage lna')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Overall gain')).toBeNull();
+  });
+
+  it('edits the connection of a remote source and saves the list of sources with this one changed', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(remote()), remoteSources: [SHED_SOURCE] });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(REMOTE_ID)}/settings` });
+    const host = await screen.findByLabelText('Host');
+    expect(host).toHaveValue('pi.lan');
+    // The SpyServer format belongs to the other protocol.
+    expect(screen.queryByLabelText('Format sent over the network')).toBeNull();
+    await user.clear(host);
+    await user.type(host, 'shed.lan');
+    await saveSettings(user);
+    await waitFor(() => {
+      expect(h.api.saveConfigSection).toHaveBeenCalledTimes(1);
+    });
+    const sources = savedSdr(h)['remoteSources'] as { host: string; port: number }[];
+    expect(sources).toHaveLength(1);
+    expect(sources[0]?.host).toBe('shed.lan');
+    expect(sources[0]?.port).toBe(1234);
+    expect(savedSdr(h)['devices']).toEqual({});
+  });
+
+  it('lists a configured receiver that is not detected, with its settings', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(device()), devices: { 'rtlsdr:sn:0042': STORED } });
+    renderPage(h);
+    expect(await screen.findByText('rtlsdr:sn:0042')).toBeInTheDocument();
+    await user.click(screen.getByText('rtlsdr:sn:0042'));
+    expect(await screen.findByText(/configured but the station does not detect it now/)).toBeInTheDocument();
+    expect(screen.getAllByText('Not detected').length).toBeGreaterThan(0);
+    await openSection(user, 'Settings');
+    expect(await screen.findByRole('switch', { name: 'Connect when the station starts' })).toBeChecked();
+  });
+
+  it('removes a configured receiver after asking', async () => {
+    const user = userEvent.setup();
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    renderPage(h);
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save the change' }));
+    await waitFor(() => {
+      expect(savedSdr(h)['devices']).toEqual({});
+    });
+  });
+
+  it('records the connection changes seen while the page is open', async () => {
+    const user = userEvent.setup();
+    const h = harness({ list: listOf(CLOSED) });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/history` });
+    expect(await screen.findByText('No connection change since this page was opened.')).toBeInTheDocument();
+    act(() => {
+      (h.channels.get('sdr.devices') as unknown as { onEvent: (event: { data: unknown }) => void }).onEvent({
+        data: { ...listOf(device()), event: 'devicesChanged', detected: [], removed: [] },
+      });
+    });
+    expect(await screen.findByText('Life cycle: connected')).toBeInTheDocument();
+    await openSection(user, 'Overview');
+  });
+
+  it('draws the same receiver in the levels style, one level per group', async () => {
+    const user = userEvent.setup();
+    const h = harness({ devices: { [DEVICE_ID]: STORED } });
+    renderPage(h, { path: `/sdr-manager/${encodeURIComponent(DEVICE_ID)}/settings`, style: 'levels' });
+    await user.click(await screen.findByRole('button', { name: /Reception/ }));
+    expect(await screen.findByLabelText('Center frequency')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Host')).toBeNull();
   });
 });

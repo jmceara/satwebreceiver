@@ -5440,6 +5440,75 @@
       }
     }
   },
+  "receivers": {
+    "noun": {
+      "one": "receptor",
+      "many": "receptores"
+    },
+    "emptyText": "Nenhum receptor detectado ou configurado. Conecte um e pressione Atualizar, ou adicione um receptor remoto.",
+    "section": {
+      "overview": "Visão geral",
+      "settings": "Configurações",
+      "controls": "Controles",
+      "capabilities": "Capacidades",
+      "history": "Histórico"
+    },
+    "group": {
+      "connection": "Conexão",
+      "reception": "Recepção",
+      "calibration": "Calibração"
+    },
+    "bandwidthSet": "Definir um valor",
+    "bandwidthValue": "Valor da largura de banda",
+    "state": {
+      "notDetected": "Não detectado",
+      "reconnecting": "Reconectando: tentativa {attempt}"
+    },
+    "fact": {
+      "connection": "Conexão",
+      "lastFailure": "Última falha",
+      "lastSearch": "Última busca",
+      "identifier": "Identificador",
+      "revision": "Revisão das capacidades"
+    },
+    "summary": {
+      "address": "Endereço ou número de série"
+    },
+    "connection": {
+      "local": "Neste computador"
+    },
+    "notDetectedText": "Este receptor está configurado, mas a estação não o detecta agora. As configurações ainda podem ser alteradas; elas valem quando ele for detectado.",
+    "capabilities": {
+      "supported": "Suportado",
+      "unsupported": "Não suportado",
+      "none": "Nenhum"
+    },
+    "history": {
+      "note": "As mudanças de conexão vistas enquanto esta página está aberta, da mais recente para a mais antiga. A estação não guarda histórico de conexão, então nada anterior é mostrado.",
+      "empty": "Nenhuma mudança de conexão desde que esta página foi aberta.",
+      "lifecycle": "Ciclo de vida: {lifecycle}"
+    },
+    "settings": {
+      "cannotView": "Sua conta não pode ver a configuração da estação, então as configurações deste receptor não são mostradas.",
+      "cannotChange": "Sua conta não pode alterar a configuração da estação.",
+      "file": "Um arquivo IQ bruto não tem configurações de receptor aqui: o arquivo, a taxa e a frequência ficam em Configuração, SDR, Arquivos IQ brutos.",
+      "failed": "Não foi possível ler as configurações. Abra a página novamente para tentar outra vez.",
+      "loading": "Lendo as configurações…",
+      "estimateNeedsRate": "Escolha a taxa de amostragem em Recepção e salve para ver o uso de rede."
+    },
+    "controls": {
+      "summary": "Sintonia, ganho e Bias-T"
+    },
+    "actions": {
+      "reconnectNow": "Reconectar agora",
+      "searchAgain": "Buscar novamente"
+    },
+    "removeFailed": "O receptor não foi removido",
+    "alert": {
+      "errorTitle": "O receptor está em erro",
+      "ownedTitle": "Em uso por uma recepção"
+    }
+  },
   "sdrManager": {
     "intro": "Os receptores que a estação detectou, o que cada um suporta e suas configurações. Só é oferecido o que o receptor informa poder fazer; o resto aparece como Unsupported.",
     "actions": {

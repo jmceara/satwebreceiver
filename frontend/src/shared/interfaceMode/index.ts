@@ -16,6 +16,7 @@ export {
   fieldShown,
   MODULE_MODES,
   PANEL_MODES,
+  RECEIVER_SETTING_MODES,
   panelShown,
   SECTION_MODES,
   sectionMode,
@@ -23,5 +24,6 @@ export {
   type ConfigSectionId,
   type ModuleId,
   type PanelId,
+  type ReceiverSettingId,
 } from './registry';
 export { useInterfaceMode } from './useInterfaceMode';

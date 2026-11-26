@@ -38,7 +38,12 @@ export function CollectionScreen({ description }: { readonly description: Screen
     setDirty(value);
   }, []);
 
-  const header = <PageHeader title={description.title} subtitle={description.purpose} />;
+  const header = (
+    <>
+      <PageHeader title={description.title} subtitle={description.purpose} />
+      {description.toolbar !== undefined && <div className="collection-toolbar">{description.toolbar}</div>}
+    </>
+  );
   if (description.items.length === 0) {
     return (
       <>

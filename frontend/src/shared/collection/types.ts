@@ -25,6 +25,11 @@ export interface ScreenDescription {
   readonly items: readonly CollectionItem[];
   /** What the screen says when it has no item. */
   readonly empty: { readonly title: string; readonly text: string };
+  /**
+   * Screen-wide controls and their outcome, drawn under the page title in every style and with no
+   * item too (the *Refresh* search of Receivers, its result and the time of the last search).
+   */
+  readonly toolbar?: ReactNode | undefined;
 }
 
 export interface SummaryColumn {
@@ -87,7 +92,7 @@ export interface ItemSection {
   readonly blocks: readonly SectionBlock[];
 }
 
-export type SectionBlock = FactsBlock | SettingsBlock | StagesBlock | ChipsBlock | EventsBlock | TextBlock;
+export type SectionBlock = FactsBlock | SettingsBlock | StagesBlock | ChipsBlock | EventsBlock | TextBlock | LiveBlock;
 
 /** The kinds a section is drawn with (docs/frontend/layout-styles.md#detail-body). */
 export type BlockKind = SectionBlock['kind'];
@@ -95,6 +100,18 @@ export type BlockKind = SectionBlock['kind'];
 export interface TextBlock {
   readonly kind: 'text';
   readonly text: string;
+}
+
+/**
+ * Controls that act on a running thing at once, with no save bar (the live tuning of an open
+ * receiver): the screen draws them, the body gives them their place. Never stored settings.
+ */
+export interface LiveBlock {
+  readonly kind: 'live';
+  readonly heading?: string | undefined;
+  readonly content: ReactNode;
+  /** What *levels* says of the block in the row of its section (*Tuning, gain and Bias-T*). */
+  readonly summary?: string | undefined;
 }
 
 export interface FactRow {
@@ -198,6 +215,17 @@ export interface SettingField {
   readonly value: SettingValue;
   /** Overrides the registry (`fieldMode(key)`), for fields the registry does not list. */
   readonly mode?: InterfaceMode | undefined;
+  /**
+   * A check made before the save (a value outside what the receiver accepts): the problem in one
+   * sentence, or `undefined`. The save waits while a check fails; the server still judges the rest.
+   */
+  readonly check?: ((value: SettingValue) => string | undefined) | undefined;
+  /**
+   * The field is drawn only while another field of the block (by option name) holds one of these
+   * values (the stages of a gain in the *stages* mode). A field hidden so is not counted as one
+   * the Advanced mode shows, and its value is still sent when it changed.
+   */
+  readonly shownWhen?: { readonly option: string; readonly values: readonly SettingValue[] } | undefined;
 }
 
 export interface SettingsGroup {
