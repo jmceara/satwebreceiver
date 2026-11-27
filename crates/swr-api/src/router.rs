@@ -36,6 +36,7 @@ use crate::pipelines;
 use crate::platform;
 use crate::plugins;
 use crate::recordings;
+use crate::recovery;
 use crate::response::ApiFailure;
 use crate::satellites;
 use crate::sdr;
@@ -109,6 +110,8 @@ pub fn api_routes() -> Routes {
         .delete(users::SESSIONS_PATH, P::UsersManage, users::revoke_other_sessions)
         .delete(users::SESSION_PATH, P::UsersManage, users::revoke_session)
         .get(SYSTEM_PLATFORM_PATH, P::MonitorView, platform::system_platform)
+        .get(recovery::RECOVERY_PATH, P::DashboardView, recovery::list)
+        .post(recovery::RECOVERY_ACKNOWLEDGE_PATH, P::PipelinesControl, recovery::acknowledge)
         .get(monitor::MONITOR_SNAPSHOT_PATH, P::MonitorView, monitor::snapshot)
         .get(monitor::MONITOR_HISTORY_PATH, P::MonitorView, monitor::history)
         .get(storage::STORAGE_STATUS_PATH, P::MonitorView, storage::status)

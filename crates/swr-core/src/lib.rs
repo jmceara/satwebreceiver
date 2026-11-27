@@ -10,6 +10,7 @@ mod metrics;
 mod net;
 mod platform;
 mod queue;
+pub mod recovery;
 mod redact;
 mod service;
 mod shutdown;

@@ -281,6 +281,30 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.general.log_level = value.unwrap_or(defaults.general.log_level);
     origins.push(("general.logLevel", origin));
 
+    // The recovery after an unexpected shutdown (task 158): only from the file. The shape and
+    // the range were checked above.
+    let file_origin = |found: bool| if found { Origin::File } else { Origin::Default };
+    let resume = general
+        .and_then(|g| g.get("resumeAfterUnexpectedShutdown"))
+        .and_then(Value::as_bool);
+    settings.general.resume_after_unexpected_shutdown =
+        resume.unwrap_or(defaults.general.resume_after_unexpected_shutdown);
+    origins.push((
+        "general.resumeAfterUnexpectedShutdown",
+        file_origin(resume.is_some()),
+    ));
+    let limit = general
+        .and_then(|g| g.get("crashLoopLimit"))
+        .and_then(Value::as_u64);
+    settings.general.crash_loop_limit = limit.unwrap_or(defaults.general.crash_loop_limit);
+    origins.push(("general.crashLoopLimit", file_origin(limit.is_some())));
+    let window = general
+        .and_then(|g| g.get("crashLoopWindowMinutes"))
+        .and_then(Value::as_u64);
+    settings.general.crash_loop_window_minutes =
+        window.unwrap_or(defaults.general.crash_loop_window_minutes);
+    origins.push(("general.crashLoopWindowMinutes", file_origin(window.is_some())));
+
     settings.network = load_network(input, network, &defaults.network, &mut origins)?;
 
     // The language has no environment variable or command-line argument: only the file sets it.

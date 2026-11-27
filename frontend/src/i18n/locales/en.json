@@ -383,6 +383,10 @@
     },
     "network": {
       "remote_requires_authentication": "The configured listening address is not local, but no administrator exists yet, so the station listens on this computer only. Create an administrator to allow access from other devices."
+    },
+    "system": {
+      "unexpected_shutdown": "The previous run ended unexpectedly: see the recovery report on the Dashboard.",
+      "recovery_report_not_found": "There is no open recovery report with this identifier."
     }
   },
   "pages": {
@@ -1443,7 +1447,10 @@
   "configLabel": {
     "general": {
       "dataDir": "Data directory",
-      "logLevel": "Log level"
+      "logLevel": "Log level",
+      "resumeAfterUnexpectedShutdown": "Resume after an unexpected shutdown",
+      "crashLoopLimit": "Unexpected shutdowns before resuming stops",
+      "crashLoopWindowMinutes": "Window of the unexpected shutdowns"
     },
     "interface": {
       "language": "Interface language"
@@ -1542,7 +1549,10 @@
   "config": {
     "general": {
       "dataDir": "Where the application keeps its files. Takes effect after a restart.",
-      "logLevel": "The least important message that is recorded."
+      "logLevel": "The least important message that is recorded.",
+      "resumeAfterUnexpectedShutdown": "After a power cut or a crash, brings back what was running before. Read at startup.",
+      "crashLoopLimit": "Above this number of unexpected shutdowns within the window, the previous state is not resumed. Read at startup.",
+      "crashLoopWindowMinutes": "The period in which the unexpected shutdowns are counted, in minutes. Read at startup."
     },
     "interface": {
       "language": "Language of the web interface, kept on the server for every browser."
@@ -5997,5 +6007,52 @@
     "emptyTitle": "No rule",
     "moved": "The {count} rules are not edited here any more: each one is switched on or off, edited, previewed and back-filled in the Enhanced Product Rules screen, where New rule adds one.",
     "movedLink": "Open Enhanced Product Rules"
+  },
+  "recovery": {
+    "title": "The previous run ended unexpectedly",
+    "summary": "Detected at the start on {time}. The configuration, the database and the files were verified.",
+    "withProblems": "Something needs your attention.",
+    "withoutProblems": "Nothing was lost.",
+    "counts": "Files handled: {files}. States restored: {restored} of {states}.",
+    "showDetails": "Show the details",
+    "hideDetails": "Hide the details",
+    "acknowledge": "Acknowledge",
+    "detailsTitle": "Recovery report",
+    "previousRun": "Run that ended",
+    "resume": "Operating state",
+    "unknown": "Unknown",
+    "checksTitle": "Verifications",
+    "filesTitle": "Files",
+    "noFiles": "No incomplete file was found.",
+    "filesNotListed": "{count} more files, listed in the log.",
+    "statesTitle": "Restored states",
+    "noStates": "No operating state was recorded before the stop.",
+    "stateRestored": "restored",
+    "stateNotRestored": "not restored: {reason}",
+    "decision": {
+      "resumed": "Resumed as before the stop.",
+      "disabled": "Not resumed: resuming after an unexpected shutdown is turned off.",
+      "crashLoop": "Not resumed: {count} unexpected shutdowns in {minutes} minutes.",
+      "unavailable": "Not resumed: the database is not available."
+    },
+    "subject": {
+      "configuration": "Configuration",
+      "database": "Database",
+      "files": "Files"
+    },
+    "outcome": {
+      "passed": "passed",
+      "recovered": "recovered",
+      "problems": "problems remain",
+      "unavailable": "could not be verified"
+    },
+    "action": {
+      "removed": "temporary file removed",
+      "keptIncomplete": "kept, marked incomplete",
+      "quarantined": "moved to quarantine",
+      "restored": "original restored",
+      "completed": "interrupted operation completed",
+      "unresolved": "left in place, undecided"
+    }
   }
 }

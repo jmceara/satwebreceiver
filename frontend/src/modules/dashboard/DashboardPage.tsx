@@ -10,8 +10,10 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { GeneralInformation } from './GeneralInformation';
 import { ProcessingBlock, type ProcessingServices } from './ProcessingBlock';
+import { APPLICATION_RECOVERY, RecoveryNotice } from './RecoveryNotice';
 import { ResourcesBlock } from './ResourcesBlock';
 import { SdrBlock, type SdrBlockServices } from './SdrBlock';
+import type { RecoveryApi } from '../../api/recovery';
 import type { MonitorServices } from './useMonitor';
 import { useSystemOverview, type DashboardServices } from './useSystemOverview';
 
@@ -21,18 +23,22 @@ const APPLICATION_SDR: SdrBlockServices = { api, socket };
 
 /**
  * The Dashboard: the general information block and the resources block (CPU, memory, temperature)
- * with the real data of the backend, the SDR block and the processing block. Nothing is simulated.
+ * with the real data of the backend, the SDR block and the processing block, preceded by the report
+ * of a recovery after an unexpected shutdown while one is open. Nothing is simulated.
  */
 export function DashboardPage({
   services = APPLICATION_SERVICES,
   monitorServices = APPLICATION_MONITOR,
   sdrServices = APPLICATION_SDR,
   processingServices = { pipelines: { api, socket }, monitor: monitorServices },
+  recoveryServices = APPLICATION_RECOVERY,
 }: {
   readonly services?: DashboardServices;
   readonly monitorServices?: MonitorServices;
   readonly sdrServices?: SdrBlockServices;
   readonly processingServices?: ProcessingServices;
+  /** The recovery reports (task 158); the application's by default. */
+  readonly recoveryServices?: RecoveryApi | undefined;
 }) {
   const { t } = useI18n();
   const overview = useSystemOverview(services);
@@ -41,6 +47,7 @@ export function DashboardPage({
     <>
       <PageHeader title={t('modules.dashboard')} />
       <div className="dashboard">
+        <RecoveryNotice services={recoveryServices} />
         <Card>
           <CardHeader title={t('dashboard.generalTitle')} />
           <CardBody>

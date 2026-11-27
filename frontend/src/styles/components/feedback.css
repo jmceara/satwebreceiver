@@ -49,3 +49,16 @@
 .dashboard-block { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
 .dashboard-block p { margin: 0; color: var(--text-muted); }
 @media (max-width: 1040px) { .dashboard-blocks { grid-template-columns: 1fr; } }
+
+/* The report of a recovery after an unexpected shutdown on the Dashboard (task 158). Tokens only. */
+.recovery-notice { display: flex; flex-direction: column; gap: var(--space-3); }
+.recovery-notice .alert-body p { margin: 0; }
+.recovery-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.recovery-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-3); }
+.recovery-facts dt { color: var(--text-muted); }
+.recovery-facts dd { margin: 0; overflow-wrap: anywhere; }
+.recovery-heading { margin: var(--space-3) 0 var(--space-1); font-size: 14px; }
+.recovery-list { margin: 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+.recovery-list li { overflow-wrap: anywhere; }
+.recovery-detail { color: var(--text-muted); }
+@media (max-width: 480px) { .recovery-facts { grid-template-columns: 1fr; } }

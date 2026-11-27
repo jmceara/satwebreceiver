@@ -430,6 +430,33 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read at startup by the recovery after an unexpected shutdown (task 158).
+        ..Spec::new(
+            "general.resumeAfterUnexpectedShutdown",
+            FieldKind::Boolean,
+            "config.general.resumeAfterUnexpectedShutdown",
+        )
+    },
+    Spec {
+        minimum: Some(crate::schema::MIN_CRASH_LOOP_LIMIT.cast_signed()),
+        maximum: Some(crate::schema::MAX_CRASH_LOOP_LIMIT.cast_signed()),
+        ..Spec::new(
+            "general.crashLoopLimit",
+            FieldKind::Integer,
+            "config.general.crashLoopLimit",
+        )
+    },
+    Spec {
+        minimum: Some(crate::schema::MIN_CRASH_LOOP_WINDOW_MINUTES.cast_signed()),
+        maximum: Some(crate::schema::MAX_CRASH_LOOP_WINDOW_MINUTES.cast_signed()),
+        unit: Some("min"),
+        ..Spec::new(
+            "general.crashLoopWindowMinutes",
+            FieldKind::Integer,
+            "config.general.crashLoopWindowMinutes",
+        )
+    },
+    Spec {
         // Applied at once: the interface reads it from the server and switches language.
         restart_required: false,
         ..Spec::new(
@@ -1359,11 +1386,12 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)] // one assertion per rule, with the list of file-only options
     fn descriptors_carry_defaults_limits_flags_and_description_keys() {
         for field in fields() {
             assert_ne!(field.default, Value::Null, "{}", field.key);
             assert_eq!(field.description_key, format!("config.{}", field.key));
-            // Only the file sets the language, the satellite, pipeline, SDR, plugin, storage and security options: no
+            // Only the file sets the language, the recovery, the satellite, pipeline, SDR, plugin, storage and security options: no
             // environment variable.
             assert!(
                 field
@@ -1380,6 +1408,13 @@ mod tests {
                     || field.key.starts_with("storage.")
                     || field.key.starts_with("database.")
                     || field.key.starts_with("security.")
+                    // The recovery after an unexpected shutdown (task 158): only the file.
+                    || matches!(
+                        field.key,
+                        "general.resumeAfterUnexpectedShutdown"
+                            | "general.crashLoopLimit"
+                            | "general.crashLoopWindowMinutes"
+                    )
                     // Certificates, redirect and proxies (task 124): only the file.
                     || matches!(
                         field.key,

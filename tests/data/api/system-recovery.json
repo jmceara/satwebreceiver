@@ -1,0 +1,51 @@
+{
+  "reports": [
+    {
+      "checks": [
+        {
+          "detail": "valid",
+          "outcome": "passed",
+          "subject": "configuration"
+        },
+        {
+          "detail": "integrity check found 2 problems",
+          "outcome": "problems",
+          "subject": "database"
+        },
+        {
+          "detail": "1 handled",
+          "outcome": "recovered",
+          "subject": "files"
+        }
+      ],
+      "detectedAt": "2026-11-13T12:00:00.000Z",
+      "files": [
+        {
+          "action": "removed",
+          "detail": "3 partial product writes",
+          "participant": "products",
+          "path": "tmp"
+        }
+      ],
+      "filesNotListed": 0,
+      "id": 1,
+      "previousStartedAt": "2026-11-13T11:00:00.000Z",
+      "previousVersion": "0.4.0",
+      "problems": true,
+      "resume": {
+        "crashCount": 4,
+        "crashWindowMinutes": 30,
+        "decision": "crashLoop"
+      },
+      "states": [
+        {
+          "intended": "running",
+          "participant": "pipelines",
+          "reason": "repeated unexpected shutdowns",
+          "restored": false,
+          "subject": "goes-19-hrit"
+        }
+      ]
+    }
+  ]
+}

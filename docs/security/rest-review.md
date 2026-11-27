@@ -57,7 +57,9 @@ refused, every issue named); `PUT` needs `If-Match` with the revision (`428`/`41
 `RestartRequest` now refuse unknown fields (fixed in this review). Secrets come back as `{"set": bool}`. The
 configuration document is returned as the operator wrote it to holders of `config.view`, including any path the
 operator configured; the server never adds a path of its own. The restart needs `system.restart` and
-`{"confirm": true}`.
+`{"confirm": true}`. The recovery reports (`src/recovery.rs`, task 158): the list takes no input and names files
+relative to the data directory only (no absolute path, host or secret); the acknowledgement takes no body, and an `id`
+that is not an integer of an open report answers `404 system.recovery_report_not_found`.
 
 ### Authentication
 
@@ -233,6 +235,8 @@ Every route of the registry, with its access and section. Path parameters are op
 | `DELETE` | `/api/v1/sessions` | `users.manage` | — | [Authentication](#authentication) |
 | `DELETE` | `/api/v1/sessions/{id}` | `users.manage` | `id` | [Authentication](#authentication) |
 | `GET` | `/api/v1/system/platform` | `monitor.view` | — | [System and configuration](#system-and-configuration) |
+| `GET` | `/api/v1/system/recovery` | `dashboard.view` | — | [System and configuration](#system-and-configuration) |
+| `POST` | `/api/v1/system/recovery/{id}/acknowledge` | `pipelines.control` | `id` | [System and configuration](#system-and-configuration) |
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` | `name` | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/storage/status` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |

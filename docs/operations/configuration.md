@@ -44,7 +44,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 
 | Section | Purpose | Options in this version |
 |---|---|---|
-| `general` | Data directory and logging | `dataDir`, `logLevel` |
+| `general` | Data directory, logging and the recovery after an unexpected shutdown | `dataDir`, `logLevel`, `resumeAfterUnexpectedShutdown`, `crashLoopLimit`, `crashLoopWindowMinutes` |
 | `network` | Listening address, port, accepted host names, HTTPS, trusted reverse proxies | `listenAddress`, `port`, `allowedHosts`, `https`, `certificateFile`, `privateKeyFile`, `httpRedirectPort`, `trustedProxies` |
 | `interface` | Web interface defaults | `language` |
 | `security` | Authentication and sessions (never secrets) | `sessionIdleMinutes`, `sessionLifetimeDays` |
@@ -73,6 +73,9 @@ option are also available to the program as field descriptors ([swr-config](../m
 |---|---|---|---|---|---|
 | `general.dataDir` | `data` | `SATWEBRECEIVER_DATA_DIR` (and `--data-dir`) | Non-empty path of at most 4096 bytes. A relative value in the file is relative to the file's directory; elsewhere to the working directory | yes | no |
 | `general.logLevel` | `information` | `SATWEBRECEIVER_GENERAL_LOG_LEVEL` | `error`, `warning`, `information`, `debug`, `trace` (any case) | yes | no |
+| `general.resumeAfterUnexpectedShutdown` | `true` | none (only the file, or the Configuration page) | `true` or `false`: after an unexpected shutdown, resume the operating state of the previous run ([recovery](recovery.md#operating-state)) | yes | no |
+| `general.crashLoopLimit` | `3` | none | Integer 1 to 20: above this number of unexpected shutdowns within the window, the operating state is not resumed | yes | no |
+| `general.crashLoopWindowMinutes` | `30` | none | Integer 1 to 1440, minutes | yes | no |
 | `network.listenAddress` | `0.0.0.0` | `SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS` | IPv4 or IPv6 address (not a host name). Any address is valid in the file and is always used ([ADR-031](../architecture/decisions/ADR-031-open-network-access-by-default.md), [network-security.md](../security/network-security.md#listening-and-remote-access)) | yes | no |
 | `network.port` | `8790` | `SATWEBRECEIVER_NETWORK_PORT` | Integer 1 to 65535 (a JSON number in the file) | yes | no |
 | `network.allowedHosts` | none | `SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS` | List of host names (letters, digits, hyphens and dots, at most 253 bytes each) accepted in the `Host` header besides `localhost` and the loopback addresses: a JSON array of texts in the file, comma-separated in the variable, at most 64 entries. Needed to reach the server by a name, for example `receiver.local`; behind a reverse proxy, the public name. Also names the generated HTTPS certificate covers (names and IPv4 addresses) | yes | no |

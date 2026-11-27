@@ -520,6 +520,15 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = text("general.logLevel") {
         general.log_level = LogLevel::parse(value?)?;
     }
+    if let Some(value) = lookup(document, "general.resumeAfterUnexpectedShutdown") {
+        general.resume_after_unexpected_shutdown = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "general.crashLoopLimit") {
+        general.crash_loop_limit = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "general.crashLoopWindowMinutes") {
+        general.crash_loop_window_minutes = value.as_u64()?;
+    }
     let mut network = Network::default();
     if let Some(value) = text("network.listenAddress") {
         network.listen_address = value?.parse().ok()?;

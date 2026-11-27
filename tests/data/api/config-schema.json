@@ -45,6 +45,60 @@
     },
     {
       "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.general.resumeAfterUnexpectedShutdown",
+      "environment": null,
+      "items": null,
+      "key": "general.resumeAfterUnexpectedShutdown",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 3,
+      "descriptionKey": "config.general.crashLoopLimit",
+      "environment": null,
+      "items": null,
+      "key": "general.crashLoopLimit",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 20,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 30,
+      "descriptionKey": "config.general.crashLoopWindowMinutes",
+      "environment": null,
+      "items": null,
+      "key": "general.crashLoopWindowMinutes",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 1440,
+      "minimum": 1,
+      "restartRequired": true,
+      "secret": false,
+      "unit": "min"
+    },
+    {
+      "affectsReception": false,
       "default": "en",
       "descriptionKey": "config.interface.language",
       "environment": null,

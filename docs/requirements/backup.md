@@ -3,7 +3,8 @@
 ## Implement
 
 Backup of the settings; backup of the metadata; backup of the important histories; restore;
-integrity verification; recovery from invalid configurations; recovery after unexpected shutdown.
+integrity verification; recovery from invalid configurations; recovery after unexpected shutdown
+([../operations/recovery.md](../operations/recovery.md#unexpected-shutdown), task 158).
 
 ## Outside automatic backup
 

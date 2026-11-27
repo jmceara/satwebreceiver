@@ -985,3 +985,32 @@ fn the_public_gallery_comes_from_the_file_and_is_off_by_default() {
     assert!(!gallery.show_station_location);
     assert!(on.origins.contains(&("images.publicGallery", Origin::File)));
 }
+
+/// Task 158: the recovery options come from the file only, with their defaults, and a value out
+/// of range is refused.
+#[test]
+fn the_recovery_options_are_read_from_the_file_with_defaults() {
+    let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
+    assert!(defaults.settings.general.resume_after_unexpected_shutdown);
+    assert_eq!(defaults.settings.general.crash_loop_limit, 3);
+    assert_eq!(defaults.settings.general.crash_loop_window_minutes, 30);
+    assert!(
+        defaults
+            .origins
+            .contains(&("general.crashLoopLimit", Origin::Default))
+    );
+    let set = from_file(
+        r#"{ "general": { "resumeAfterUnexpectedShutdown": false, "crashLoopLimit": 5,
+             "crashLoopWindowMinutes": 120 } }"#,
+    )
+    .unwrap();
+    assert!(!set.settings.general.resume_after_unexpected_shutdown);
+    assert_eq!(set.settings.general.crash_loop_limit, 5);
+    assert_eq!(set.settings.general.crash_loop_window_minutes, 120);
+    assert!(
+        set.origins
+            .contains(&("general.resumeAfterUnexpectedShutdown", Origin::File))
+    );
+    assert!(from_file(r#"{ "general": { "crashLoopLimit": 0 } }"#).is_err());
+    assert!(from_file(r#"{ "general": { "crashLoopWindowMinutes": 1441 } }"#).is_err());
+}

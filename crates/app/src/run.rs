@@ -144,6 +144,7 @@ fn create_admin(options: &Options, user: &str) -> ExitStatus {
     status
 }
 
+#[allow(clippy::too_many_lines)] // the startup sequence of the station, step after step
 fn serve(options: &Options) -> ExitStatus {
     let cli = CommandLine {
         data_dir: options.data_dir.clone(),
@@ -175,6 +176,13 @@ fn serve(options: &Options) -> ExitStatus {
     if let Err(error) = datadir::prepare(&data_dir) {
         return startup_failure(&format!("data directory is not usable: {error}"));
     }
+    // The run marker (task 158): taken before anything else writes to the data directory, held
+    // for the whole run and removed as the last step of the clean shutdown.
+    let swr_storage::recovery::Acquired { marker, previous } =
+        match crate::recovery::take_marker(&data_dir, SystemTime::now()) {
+            Ok(acquired) => acquired,
+            Err(error) => return startup_failure(&error.to_string()),
+        };
     let settings = LogSettings {
         level: tracing_level(loaded.settings.general.log_level),
         directory: Some(data_dir.join(LOG_DIR)),
@@ -187,10 +195,18 @@ fn serve(options: &Options) -> ExitStatus {
                 std::io::stderr(),
                 "error: cannot initialize logging: {error}"
             );
+            let _ = marker.release();
             return ExitStatus::Fatal;
         }
     };
     report_open(&outcome, &open_notes, &store);
+    let startup = crate::recovery::detect(
+        previous,
+        &data_dir,
+        &loaded.settings.general,
+        &outcome,
+        SystemTime::now(),
+    );
     // The effective document goes through the same validation gate as every later change,
     // with the data directory resolved: a rejected document ends the run before anything starts.
     let mut loaded = loaded;
@@ -204,6 +220,7 @@ fn serve(options: &Options) -> ExitStatus {
         }
         Err(error) => {
             let status = reject_configuration(&error);
+            release_marker(marker);
             if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
                 let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
             }
@@ -239,11 +256,21 @@ fn serve(options: &Options) -> ExitStatus {
         &configuration.startup().processing.profile_overrides,
     );
     report_platform(&platform);
-    let status = start(&paths, platform, &configuration, logging.buffer());
+    let status = start(&paths, platform, &configuration, logging.buffer(), startup);
+    // The process reached the end of its shutdown sequence: the next start is a clean one.
+    release_marker(marker);
     if !logging.shutdown(LOG_FLUSH_TIMEOUT) {
         let _ = writeln!(std::io::stderr(), "error: log writer did not stop in time");
     }
     status
+}
+
+/// Removes the run marker at the end of an orderly stop; a failure is logged and the next start
+/// reports an unexpected shutdown.
+fn release_marker(marker: swr_storage::recovery::RunMarker) {
+    if let Err(error) = marker.release() {
+        swr_logging::system!(warn, %error, "the run marker cannot be removed");
+    }
 }
 
 /// The configuration read at startup.
@@ -495,6 +522,7 @@ fn start(
     platform: Platform,
     configuration: &Arc<ConfigManager>,
     logs: Arc<swr_logging::RecentBuffer>,
+    startup: crate::recovery::Startup,
 ) -> ExitStatus {
     banner(paths);
     let runtime = match build_runtime(&platform) {
@@ -526,7 +554,16 @@ fn start(
             return ExitStatus::Startup;
         }
     };
-    let services = services(paths, platform, configuration, catalogs, plan, runtime.handle(), logs);
+    let services = services(
+        paths,
+        platform,
+        configuration,
+        catalogs,
+        plan,
+        runtime.handle(),
+        logs,
+        startup,
+    );
     let status = runtime.block_on(supervise(services));
     runtime.shutdown_timeout(RUNTIME_GRACE);
     status
@@ -611,7 +648,7 @@ fn build_runtime(platform: &Platform) -> std::io::Result<tokio::runtime::Runtime
 }
 
 /// Services in startup order. Each module task adds its service here.
-#[allow(clippy::too_many_lines)] // the composition root lists every service in start order
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)] // the composition root lists every service in start order
 fn services(
     paths: &Paths,
     platform: Platform,
@@ -620,6 +657,7 @@ fn services(
     plan: ListenPlan,
     runtime: &tokio::runtime::Handle,
     logs: Arc<swr_logging::RecentBuffer>,
+    startup: crate::recovery::Startup,
 ) -> Vec<Box<dyn Service>> {
     let now = SystemTime::now();
     // The state of the listen plan is set once the authentication-active predicate is read.
@@ -655,6 +693,17 @@ fn services(
     ))) {
         swr_logging::system!(warn, "the database is not monitored: {error}");
     }
+    // Recovery after an unexpected shutdown (task 158): the database and the incomplete files are
+    // verified here, before any module that uses them is built; the states are resumed by the
+    // recovery service once the others have started.
+    let recovery = crate::recovery::verify(
+        startup,
+        &database,
+        runtime,
+        &crate::recovery::file_participants(&paths.data_dir, &paths.products_dir, &database),
+    );
+    let open_recovery_reports = crate::recovery::open_reports(&database);
+    let recovery_reports = swr_api::RecoveryServices::new(Some(database.clone()));
     let recording_threads = threads.clone();
     let spectrum_threads = threads.clone();
     let pipeline_threads = threads.clone();
@@ -906,6 +955,16 @@ fn services(
         ),
         // After the instances: it stops first, ending the reception it started.
         Box::new(pass_gate),
+        // After every module that may restore a state; before the Web API.
+        Box::new(crate::recovery::RecoveryService::new(
+            recovery,
+            open_recovery_reports,
+            Vec::new(),
+            database.clone(),
+            recovery_reports.clone(),
+            status.clone(),
+            runtime.clone(),
+        )),
     ]);
     services.extend(api_server(
             plan,
@@ -929,6 +988,7 @@ fn services(
                 product_rules,
                 retention: retention_resource,
                 backups: backup_resource,
+                recovery: recovery_reports,
                 catalogs,
                 quality: database.clone(),
                 receptions: (database, reception_events),
@@ -1093,6 +1153,8 @@ struct ApiResources {
     retention: Option<swr_storage::retention::Retention>,
     /// The backups (task 030).
     backups: Option<swr_storage::backup::Backups>,
+    /// The recovery reports (task 158).
+    recovery: swr_api::RecoveryServices,
     /// The IQ recordings (task 064).
     recordings: swr_dsp::recording::Recordings,
     /// The spectrum service (task 048).
@@ -1292,6 +1354,7 @@ fn api_server(
         Some(backups) => context.with_backups(backups),
         None => context,
     };
+    let context = context.with_recovery(resources.recovery);
     let context = match resources.retention {
         Some(retention) => context.with_retention(retention),
         None => context,

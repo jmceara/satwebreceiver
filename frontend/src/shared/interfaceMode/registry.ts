@@ -91,7 +91,14 @@ export const FIELD_MODES: {
   readonly monitoring: Readonly<Record<string, InterfaceMode>>;
   readonly plugins: Readonly<Record<OptionsOf<'plugins'>, InterfaceMode>>;
 } = {
-  general: { dataDir: 'advanced', logLevel: 'advanced' },
+  // The recovery after an unexpected shutdown (task 158) is tuning: the defaults suit a station.
+  general: {
+    dataDir: 'advanced',
+    logLevel: 'advanced',
+    resumeAfterUnexpectedShutdown: 'advanced',
+    crashLoopLimit: 'advanced',
+    crashLoopWindowMinutes: 'advanced',
+  },
   // A station behind a reverse proxy needs its host names and trusted proxies (tasks 124 and 269);
   // the certificate files and the redirect port are TLS tuning.
   network: {

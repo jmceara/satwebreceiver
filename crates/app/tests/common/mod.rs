@@ -124,6 +124,21 @@ impl Running {
         );
     }
 
+    /// Ends the process abruptly, as a crash or a power cut would (no shutdown sequence runs),
+    /// and returns the output.
+    pub fn kill(mut self) -> Outcome {
+        let _ = self.child.kill();
+        let status = self.child.wait().expect("wait succeeds");
+        if let Some(reader) = self.reader.take() {
+            let _ = reader.join();
+        }
+        self.seen.extend(self.lines.try_iter());
+        Outcome {
+            status,
+            stdout: self.seen.join("\n"),
+        }
+    }
+
     /// Requests a clean stop as an operator would, waits for the exit and returns the output.
     pub fn terminate(mut self) -> Outcome {
         request_termination(&self.child);

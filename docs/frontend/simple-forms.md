@@ -66,7 +66,7 @@ The Simple mode opens the Configuration page on its first section, General.
 
 | Section | Simple | Advanced |
 |---|---|---|
-| General | the *Advanced mode* switch | `dataDir`, `logLevel` |
+| General | the *Advanced mode* switch | `dataDir`, `logLevel`, `resumeAfterUnexpectedShutdown`, `crashLoopLimit`, `crashLoopWindowMinutes` (task 158) |
 | Network (task 269) | `listenAddress`, `port`, `allowedHosts`, `trustedProxies` (a station behind a reverse proxy needs its host names and trusted proxies, [network security](../security/network-security.md#reverse-proxy)) | `https`, `certificateFile`, `privateKeyFile`, `httpRedirectPort` |
 | Interface | `language` | — |
 | Security (task 269) | `sessionIdleMinutes`, `sessionLifetimeDays` | — |

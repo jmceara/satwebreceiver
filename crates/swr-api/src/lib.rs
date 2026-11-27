@@ -47,6 +47,7 @@ mod quality;
 mod rate_limit;
 mod receptions;
 mod recordings;
+mod recovery;
 mod redirect;
 mod response;
 mod retention;
@@ -111,6 +112,10 @@ pub use public_gallery::{
     PUBLIC_GALLERY_TILES_PATH,
 };
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
+pub use recovery::{
+    RECOVERY_ACKNOWLEDGE_PATH, RECOVERY_PATH, REPORT_NOT_FOUND, RecoveryServices,
+    UNEXPECTED_SHUTDOWN, warning_reason,
+};
 pub use products::{
     PRODUCT_PATH, PRODUCT_THUMBNAIL_PATH, PRODUCTS_PATH, PRODUCTS_REINDEX_CANCEL_PATH, PRODUCTS_REINDEX_PATH,
     PRODUCTS_FACETS_PATH, PRODUCTS_LATEST_PATH, PRODUCTS_SERIES_PATH, PRODUCTS_STATUS_PATH,

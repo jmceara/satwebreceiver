@@ -70,7 +70,11 @@ pub use antenna_unit::{
     MAX_ANTENNA_NOTES_CHARS, MAX_ANTENNA_TEXT_CHARS, MAX_FRONT_END_ITEMS,
     MIN_ANTENNA_DIMENSION_M, MOUNTS, POLARIZATIONS,
 };
-pub use general::{DEFAULT_DATA_DIR, General, LogLevel};
+pub use general::{
+    DEFAULT_DATA_DIR, General,
+    LogLevel, MAX_CRASH_LOOP_LIMIT, MAX_CRASH_LOOP_WINDOW_MINUTES, MIN_CRASH_LOOP_LIMIT,
+    MIN_CRASH_LOOP_WINDOW_MINUTES,
+};
 pub use interface::{Interface, InterfaceLanguage};
 pub use network::{DEFAULT_PORT, HttpsMode, MAX_TLS_PATH_BYTES, Network};
 pub(crate) use pipelines::instances_from_value;

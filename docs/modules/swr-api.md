@@ -684,6 +684,19 @@ with one `fields` entry per problem at `storage.retentionPolicies.<id>.<option>`
 Task 249: a policy may carry `rule` (an identifier): the derived versions one rule of automatic enhanced products made
 (see below). It is in the body and the answer only when set; a change of it is a change of the selection.
 
+### Recovery reports
+
+Task 158 ([recovery](../operations/recovery.md#unexpected-shutdown)), `crates/swr-api/src/recovery.rs`. The
+composition root injects `RecoveryServices` (`ApiContext::with_recovery`), which the recovery service fills
+once the startup is complete; while a report is open the system state is `Warning`
+(`system.unexpected_shutdown`). Contract test `crates/swr-api/tests/recovery.rs`, sample
+`tests/data/api/system-recovery.json`.
+
+| Endpoint | Meaning |
+|---|---|
+| `GET /api/v1/system/recovery` (`dashboard.view`) | `{reports: [{id, detectedAt, previousStartedAt, previousVersion, problems, checks: [{subject, outcome, detail}], files: [{participant, path, action, detail}], filesNotListed, resume: {decision, crashCount, crashWindowMinutes}, states: [{participant, subject, intended, restored, reason}]}]}`, oldest first; empty after a clean start and without the service. `subject` `configuration`, `database`, `files`; `outcome` `passed`, `recovered`, `problems`, `unavailable`; `action` `removed`, `keptIncomplete`, `quarantined`, `restored`, `completed`, `unresolved`; `decision` `resumed`, `disabled`, `crashLoop`, `unavailable`. `id` 0 is a report the database could not keep |
+| `POST /api/v1/system/recovery/{id}/acknowledge` (`pipelines.control`) | `204`; the state returns to `Running` when no report is left open. `404 system.recovery_report_not_found` for an identifier that is not an open report; `501 api.not_implemented` without the service |
+
 ### Backups
 
 Task 030 ([swr-storage](swr-storage.md#backup-and-restore), [backup.md](../operations/backup.md)),

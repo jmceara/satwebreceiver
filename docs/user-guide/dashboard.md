@@ -17,6 +17,29 @@ Five values, kept up to date while the page is open:
 
 A value the computer could not tell is shown as **—**. It never means zero; it means *not available*.
 
+## Recovery after an unexpected shutdown
+
+When the previous run ended without its normal stop (a power cut, a crash, a forced stop), the next
+start checks the configuration, the database and the files left half written, and the Dashboard
+opens with a notice at the top: **The previous run ended unexpectedly**. It says when it was detected,
+whether something needs your attention, how many files were handled and how many operating states
+were restored. The system state shows `Warning` while the notice is open.
+
+**Show the details** opens the recovery report:
+
+| Part | What it says |
+|---|---|
+| Run that ended | When it had started and its version; *Unknown* when the stop left no readable record |
+| Operating state | Whether what was running before was resumed, or why not: resuming is turned off, the database is not available, or the station stopped unexpectedly several times in a short period |
+| Verifications | Configuration, Database and Files, each *passed*, *recovered*, *problems remain* or *could not be verified* |
+| Files | Each file handled: a temporary file removed, an interrupted operation completed or undone, or a file left in place because it could not be decided. Received data is never deleted |
+| Restored states | Each operating state, restored or not with the reason |
+
+**Acknowledge** closes the notice (operators and administrators); the state returns to `Running` once no
+report is open. The notice stays, also after a restart, until it is acknowledged. Nothing appears after
+a normal stop. What to do with each result: [Recovery](../operations/recovery.md#what-to-do-1).
+The options that decide the resumption are in Configuration, General, in the Advanced mode.
+
 ## System resources
 
 The **System resources** card shows how busy the computer is, while the page is open:

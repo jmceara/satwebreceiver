@@ -480,7 +480,7 @@ version, and `in_use`, set while a process has the store open). Migration 3 (`pr
 table of file references ([Database reference](#database-reference-and-the-product-stored-event)). Every other table comes with its
 consumer task, for every implemented backend. The fixture of each released version is `tests/data/db/sqlite/vNNNN.sqlite` (`v0001` to `v0004`)
 (written once by the ignored test `write_the_fixture_of_the_current_version`; `v0007` adds the retention history,
-task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260; `v0014` the receiver setting changes of a reception, task 262; `v0015` the orbital elements, task 110; `v0016` the alignment assistant state, task 115; `v0017` the product title, task 270; `v0018` the pass of a gated reception, task 303). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column. Migration 16 (`alignment_assistant`, task 115) creates the state of the alignment assistant. Migration 17 (`product_title`, task 270) adds the nullable `product_index.title`, the name a product is shown under when it has neither a rule nor a channel. Migration 18 (`reception_pass`, task 303) adds the nullable `receptions.pass_aos_at`, `pass_los_at` and `pass_max_elevation_deg`, the [predicted pass of a gated reception](#reception-history).
+task 171; `v0008` the lossless compaction, task 223; `v0009` the quality history, task 226; `v0010` the processing history, task 106; `v0011` the rule of a derived version, task 249; `v0012` the alignment log, task 114; `v0013` the gain of an alignment entry, task 260; `v0014` the receiver setting changes of a reception, task 262; `v0015` the orbital elements, task 110; `v0016` the alignment assistant state, task 115; `v0017` the product title, task 270; `v0018` the pass of a gated reception, task 303; `v0020` the operating state and the recovery reports, task 158). Migration 10 (`processing_history`, task 106) creates the [processing history](#processing-history). Migration 11 (`product_rule`, task 249) adds the nullable `product_index.rule` (the rule of automatic enhanced products that made a derived version) and the index `(rule, product_time)`. Migration 12 (`alignment_log`, task 114) creates the [alignment log](#alignment-log); migration 13 (`alignment_gain`, task 260) adds its `gain` column. Migration 16 (`alignment_assistant`, task 115) creates the state of the alignment assistant. Migration 17 (`product_title`, task 270) adds the nullable `product_index.title`, the name a product is shown under when it has neither a rule nor a channel. Migration 20 (`recovery`, task 158) creates `operating_state` and `recovery_reports` ([Recovery](#recovery)). Migration 18 (`reception_pass`, task 303) adds the nullable `receptions.pass_aos_at`, `pass_los_at` and `pass_max_elevation_deg`, the [predicted pass of a gated reception](#reception-history).
 
 ### Opening
 
@@ -564,6 +564,32 @@ part) and a directory are `ReadError::Invalid` before anything is opened, a miss
 range in chunks of at most `CHUNK_BYTES` (64 KiB), one buffer at a time; a file that shrank after it was opened is an I/O error, never a short answer
 taken for a whole one. `checksum()` hashes the file in blocks. Nothing here writes, renames or removes: reading never changes a stored file. The
 callers are on threads that may block; the module takes no lock of the store, so a read never delays a product write.
+
+## Recovery
+
+`swr_storage::recovery` (task 158; sequence and rules in
+[recovery](../operations/recovery.md#unexpected-shutdown)).
+
+- **Run marker**: `acquire(data_dir, version, now)` creates `<data>/recovery/run.marker`, takes an
+  exclusive lock on it (`File::try_lock`) and writes the start time, the version and the process;
+  `RunMarker::release` removes it. A held lock is `MarkerError::SecondInstance`; a marker found and
+  lockable is the previous run (`Acquired::previous`, unknown values when its content is torn).
+- **Unclean starts**: `record_unclean_start(data_dir, now, window)` appends to
+  `<data>/recovery/unclean-starts.json` (at most 64, through a temporary file and a rename) and returns
+  how many fall in the window.
+- **Temporary files**: `remove_temporary(participant, directory, relative, TemporaryPattern)` removes
+  the regular files whose name has the prefix and the suffix of one writer's atomic writes, directly in
+  that directory, and lists them.
+- **Operating state** (migration 20, table `operating_state`, key participant and subject):
+  `record_state_blocking` replaces the intended state (`running`, `stopped`), `states_blocking` lists
+  them. Names at most 256 bytes.
+- **Reports** (migration 20, table `recovery_reports`): `store_report_blocking` (compact JSON, at most
+  256 KiB; beyond 10 open reports the oldest is acknowledged), `open_reports_blocking`, async
+  `acknowledge`; `report_to_json` and `report_from_json` (times in seconds). Both tables are in every
+  backup.
+
+Tests: the unit tests of `recovery::marker` and `recovery::temp`, `tests/recovery.rs` and the fixture
+`tests/data/db/sqlite/v0020.sqlite` of the migration tests.
 
 ## Backup and restore
 

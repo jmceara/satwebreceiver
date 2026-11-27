@@ -170,6 +170,8 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `DELETE` | `/api/v1/sessions` | `users.manage` |
 | `DELETE` | `/api/v1/sessions/{id}` | `users.manage` |
 | `GET` | `/api/v1/system/platform` | `monitor.view` |
+| `GET` | `/api/v1/system/recovery` | `dashboard.view` |
+| `POST` | `/api/v1/system/recovery/{id}/acknowledge` | `pipelines.control` |
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` |
 | `GET` | `/api/v1/storage/status` | `monitor.view` |

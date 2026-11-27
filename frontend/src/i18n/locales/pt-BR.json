@@ -383,6 +383,10 @@
     },
     "network": {
       "remote_requires_authentication": "O endereço de escuta configurado não é local, mas ainda não existe um administrador, então a estação escuta somente neste computador. Crie um administrador para permitir o acesso de outros dispositivos."
+    },
+    "system": {
+      "unexpected_shutdown": "A execução anterior terminou de forma inesperada: veja o relatório de recuperação no Painel.",
+      "recovery_report_not_found": "Não há relatório de recuperação aberto com este identificador."
     }
   },
   "pages": {
@@ -1443,7 +1447,10 @@
   "configLabel": {
     "general": {
       "dataDir": "Diretório de dados",
-      "logLevel": "Nível de registro"
+      "logLevel": "Nível de registro",
+      "resumeAfterUnexpectedShutdown": "Retomar após um desligamento inesperado",
+      "crashLoopLimit": "Desligamentos inesperados até parar a retomada",
+      "crashLoopWindowMinutes": "Janela dos desligamentos inesperados"
     },
     "interface": {
       "language": "Idioma da interface"
@@ -1542,7 +1549,10 @@
   "config": {
     "general": {
       "dataDir": "Onde a aplicação guarda seus arquivos. Vale após reiniciar.",
-      "logLevel": "A mensagem menos importante que é registrada."
+      "logLevel": "A mensagem menos importante que é registrada.",
+      "resumeAfterUnexpectedShutdown": "Após uma queda de energia ou uma falha, traz de volta o que estava em execução. Lido na inicialização.",
+      "crashLoopLimit": "Acima deste número de desligamentos inesperados dentro da janela, o estado anterior não é retomado. Lido na inicialização.",
+      "crashLoopWindowMinutes": "O período em que os desligamentos inesperados são contados, em minutos. Lido na inicialização."
     },
     "interface": {
       "language": "Idioma da interface web, guardado no servidor para todos os navegadores."
@@ -5997,5 +6007,52 @@
     "emptyTitle": "Nenhuma regra",
     "moved": "As {count} regras não são mais editadas aqui: cada uma é ligada ou desligada, editada, pré-visualizada e reprocessada na tela Enhanced Product Rules, onde Nova regra adiciona uma.",
     "movedLink": "Abrir Enhanced Product Rules"
+  },
+  "recovery": {
+    "title": "A execução anterior terminou de forma inesperada",
+    "summary": "Detectado no início em {time}. A configuração, o banco de dados e os arquivos foram verificados.",
+    "withProblems": "Algo precisa da sua atenção.",
+    "withoutProblems": "Nada foi perdido.",
+    "counts": "Arquivos tratados: {files}. Estados restaurados: {restored} de {states}.",
+    "showDetails": "Mostrar os detalhes",
+    "hideDetails": "Ocultar os detalhes",
+    "acknowledge": "Confirmar ciência",
+    "detailsTitle": "Relatório de recuperação",
+    "previousRun": "Execução encerrada",
+    "resume": "Estado de operação",
+    "unknown": "Desconhecido",
+    "checksTitle": "Verificações",
+    "filesTitle": "Arquivos",
+    "noFiles": "Nenhum arquivo incompleto foi encontrado.",
+    "filesNotListed": "Mais {count} arquivos, listados no log.",
+    "statesTitle": "Estados restaurados",
+    "noStates": "Nenhum estado de operação foi registrado antes da parada.",
+    "stateRestored": "restaurado",
+    "stateNotRestored": "não restaurado: {reason}",
+    "decision": {
+      "resumed": "Retomado como antes da parada.",
+      "disabled": "Não retomado: a retomada após um desligamento inesperado está desativada.",
+      "crashLoop": "Não retomado: {count} desligamentos inesperados em {minutes} minutos.",
+      "unavailable": "Não retomado: o banco de dados não está disponível."
+    },
+    "subject": {
+      "configuration": "Configuração",
+      "database": "Banco de dados",
+      "files": "Arquivos"
+    },
+    "outcome": {
+      "passed": "aprovado",
+      "recovered": "recuperado",
+      "problems": "restam problemas",
+      "unavailable": "não pôde ser verificado"
+    },
+    "action": {
+      "removed": "arquivo temporário removido",
+      "keptIncomplete": "mantido, marcado como incompleto",
+      "quarantined": "movido para quarentena",
+      "restored": "original restaurado",
+      "completed": "operação interrompida concluída",
+      "unresolved": "deixado no lugar, sem decisão"
+    }
   }
 }

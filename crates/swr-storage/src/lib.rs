@@ -31,6 +31,7 @@ pub mod products;
 pub mod quality;
 pub mod read;
 pub mod receptions;
+pub mod recovery;
 pub mod renditions;
 pub mod retention;
 pub mod setting_changes;

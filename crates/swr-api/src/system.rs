@@ -176,6 +176,7 @@ struct Inner {
     magnetic: Option<Arc<crate::magnetic::MagneticServices>>,
     retention: Option<swr_storage::retention::Retention>,
     backups: Option<swr_storage::backup::Backups>,
+    recovery: Option<crate::recovery::RecoveryServices>,
     product_types: Arc<Vec<ProductTypeInfo>>,
     products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
@@ -242,6 +243,7 @@ impl ApiContext {
                 magnetic: None,
                 retention: None,
                 backups: None,
+                recovery: None,
                 product_types: Arc::new(Vec::new()),
                 products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
@@ -589,6 +591,17 @@ impl ApiContext {
 
     pub(crate) fn backups(&self) -> Option<&swr_storage::backup::Backups> {
         self.inner.backups.as_ref()
+    }
+
+    /// The same with the recovery reports (task 158). Without it the list is empty and the
+    /// acknowledgement answers `api.not_implemented`.
+    #[must_use]
+    pub fn with_recovery(self, recovery: crate::recovery::RecoveryServices) -> Self {
+        self.rebuild(|inner| inner.recovery = Some(recovery))
+    }
+
+    pub(crate) fn recovery(&self) -> Option<&crate::recovery::RecoveryServices> {
+        self.inner.recovery.as_ref()
     }
 
     /// The same with the product types the receiving plugin can deliver (task 257), for the
