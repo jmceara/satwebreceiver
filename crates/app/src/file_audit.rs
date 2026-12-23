@@ -116,6 +116,7 @@ pub fn report(paths: &Paths, database_files: &[PathBuf]) {
 }
 
 #[cfg(all(test, unix))]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
