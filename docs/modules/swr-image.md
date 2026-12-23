@@ -55,7 +55,8 @@ satellite, channel, region, product type, format, reception status and rule.
 `extract::extract(reference, record, head, now)`. The **record** is the `swr-product-record/1` text beside the
 product (`<name>.record`, at most 64 KiB, values unescaped); the **head** is the first 25 octets of the
 file. Attributes: satellite from `image.satellite` of the record, written as a profile identifier (lowercase: `GOES-18` is
-`goes-18`), **else** from the reference (the satellite profile of the reception that stored the file); channel `image.channel`;
+`goes-18`), **else** from the reference (the satellite profile of the reception that stored the file), unless the record says
+`image.origin=not-identified` (then unknown); channel `image.channel`;
 region `image.region`; format `image.format`, else `png` when the file is a PNG, else the extension;
 status from `status` (`complete`; `incomplete` and `not-extracted` are `incomplete`; `in-progress` is
 `in_progress`; anything else, or no record, `unknown`); dimensions and bit depth from the PNG header, else
@@ -70,9 +71,9 @@ of other satellites (a GOES-18 full disk on virtual channel 17, NOAA `product_id
 satellite of the reference (the reception profile, `goes-19`) before `image.satellite`, so a relayed GOES-18 image was
 stored, indexed, listed and filtered as GOES-19 and the facet never offered GOES-18 (the finding is recorded in
 the task). The record now wins: an image whose record
-names its satellite is indexed under it, and only a product whose record names none (EMWIN, NWS charts, an image the plugin
-cannot attribute, such as an unnamed relay) falls back to the satellite of the reception, which is then the only satellite
-known for it. `IndexedProduct::reception_satellite` (read with the row from `stored_files.satellite`, no schema change) keeps the
+names its satellite is indexed under it, and only a product whose record names none (EMWIN, NWS charts) falls back to the
+satellite of the reception, which is then the only satellite known for it. An image the plugin cannot attribute (a relay it
+does not know, `image.origin=not-identified`) has **no** satellite: it is certainly not known to be of the one received (task 344). `IndexedProduct::reception_satellite` (read with the row from `stored_files.satellite`, no schema change) keeps the
 satellite of the reception, and the API says `relayedVia` when it differs from the satellite of the image
 ([swr-api.md](swr-api.md)). Rows written before the change hold the satellite of the reception; **re-indexing corrects them**
 (an `updated` row, the files untouched). The file stays under the folder of the reception (`goes-19/...`): the path is the
@@ -314,6 +315,8 @@ centre of a pixel, `y` north positive); the fixed grid gives origin and step whe
 values default to GRS80 and 35 786 023 m (GOES-R PUG); values out of the Earth's range, an unknown sweep axis (absent from the text, and the image is not of
 GOES-16 to GOES-19), another projection, a zero scaling factor, a missing field or a size out of 1 to 65 535 give
 `NavigationLookup::NotGeoreferenced(reason)`: the image has no location and none is guessed.
+An image of a Himawari satellite (task 344) has no ancillary text: it takes the sweep axis `y`, a satellite height of
+35 785 863 m and the reading of COFF and LOFF of [LRIT-IMG-18](../protocols/lrit.md#image-products).
 
 **Functions.** `to_geographic(column, line)`: the geodetic latitude and longitude (degrees, longitude in \[-180, 180)) where the line of sight meets the
 GRS80 ellipsoid (the nearer root of the quadratic of the GOES-R PUG), or `None` off the disk. `to_pixel(point)`: the fractional column and line where a

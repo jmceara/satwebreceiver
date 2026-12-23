@@ -97,7 +97,8 @@ Every feature of the [parity list](goestools-analysis.md#feature-parity-list). S
 | Administrative messages (`goesproc` `other`) | Equivalent or better | One real message (task 210): same bytes; goesproc skips it as transmitted (D-12) |
 | EMWIN products (`goesproc`) | Equivalent | 30 and 912 products byte for byte (D-08 for malformed files) |
 | GOES-18 imagery relayed in the GOES-19 stream (`goesproc` handler `goes18`) | Equivalent | Pixels equal goesproc's on the one full disk of the capture (image class); stored and listed under GOES-18 (D-15) |
-| GOES-N and Himawari-9 relayed imagery (`goesproc`) | Not Implemented | No packet of virtual channel 60 is in any recording, so nothing was compared; a file of this kind would be stored as `image-other` with no satellite, checked with a synthetic file only (D-15) |
+| Himawari-9 relayed imagery (`goesproc`) | Implemented, **not verified on a received relay** (task 344) | Identified by `product_id` 43, named, assembled and navigated by the rules of goestools, SatDump and JMA ([LRIT-IMG-16 to -19](lrit.md#image-products)); synthetic files only. GOES-19 does not relay it: a station of GOES-18 is needed |
+| GOES-N relayed imagery (`goesproc`) | Not Implemented | No longer on the air; a file of this kind would be stored as `image-other` with no satellite, checked with a synthetic file only |
 | DCS (Goestools TODO; SatDump parses) | Not implemented (in either) | Delivered raw as `unhandled-dcs` |
 | Naming templates (`goesproc`) | Not implemented | goesproc's default names in the fixed layout of `swr-storage`; templates: Storage Manager (087) if needed |
 | `--force` overwrite (`goesproc`) | Different by design | Storage policy (087) |
@@ -154,7 +155,7 @@ Task 210 added the 10 minutes of VCDUs kept by the text capture (`goes19-hrit-te
 | 13 CMI band 13 | 9 200 | `image-abi` 1 | decoded |
 | 14 CMI band 14 | 13 493 | `image-abi` 2 | decoded |
 | 15 CMI band 15 | 8 956 | `image-abi` 1 | decoded |
-| 16 GOES-19 band 13, 4 km | 0 | — | absent from the reference data |
+| 16 GOES-19 band 13, 4 km | 0 | — | absent from the reference data: only GOES-18 transmits it |
 | 17 GOES-18 band 13, 4 km | 2 921 | `image-abi` 1 (`product_id` 18, full disk, channel 13, 16:50:21.3 UTC, complete; indexed under `goes-18`, task 243) | decoded |
 | 20 EMWIN high priority | 941 | `emwin-text` 482 | decoded |
 | 21 EMWIN graphics | 10 767 | `emwin-graphic` 65 | decoded |
@@ -162,7 +163,7 @@ Task 210 added the 10 minutes of VCDUs kept by the text capture (`goes19-hrit-te
 | 24 NHC maritime graphics | 647 | `image-nws` 6 | decoded (GIF delivered as received) |
 | 25 Level 2+ products | 0 (9 929 in the text capture) | `image-abi` 2 (text capture: `ACHTF` cloud top temperature 5 424 × 5 424, `TPWF` 1 086 × 1 086; no channel, [LRIT-IMG-11](lrit.md#image-products)) | decoded |
 | 32 DCS data | 5 919 | `unhandled-dcs` 613 | stored as received |
-| 60 Himawari-9 relay | 0 | — | absent from the reference data; **Not Implemented** (D-15) |
+| 60 Himawari-9 relay | 0 | — | absent from the reference data: only GOES-18 transmits it; implemented, not verified (task 344) |
 | 45 (synthetic, no table lists it) | 4 | `unhandled-other` 1 | stored as received |
 
 ## Regression suite
@@ -220,8 +221,8 @@ Known limitations:
 - Administrative messages are verified on one real message (UTF-8 text); GTS messages and GOES-N NWS
   text are verified on synthetic files only: no real file was received.
 - No image enhancement (goesproc's edge mapping, LUTs, false color, map overlays): M6.
-- DCS files are stored raw; GOES-N and Himawari-9 relayed images are **Not Implemented**: no recording holds one, and an
-  image file of an origin the plugin does not name is stored as `image-other` with no satellite (synthetic test only).
+- DCS files are stored raw. The Himawari-9 relay of GOES-18 is implemented from public sources and synthetic files only; an
+  image file of an origin the plugin does not name is stored as `image-other` with no satellite, not listed under the satellite received (synthetic test only).
 - GOES-18 images relayed in the GOES-19 stream are decoded, stored and listed under GOES-18, with the reception satellite
   shown as the one that relayed them. The reference recording holds one (16 segments, channel 13, 4 km): it is not a measure of
   how many a station receives (the nominal repeat is one per hour).

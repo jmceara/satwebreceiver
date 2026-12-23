@@ -142,15 +142,20 @@ the decoder must not drop a virtual channel it does not know.
 | 0 | Administrative text | text | 60 min | 1 | 38 % |
 | 1 | Mesoscale CMI (both scenes) | HRIT/LRIT image | 15 min | 12 | 87 % |
 | 2, 7, 8, 9, 13, 14, 15 | CMI band 2, 7, 8, 9, 13, 14, 15 | HRIT/LRIT image | 30 min | 7, 6, 8, 9, 5, 10, 11 | 87 % |
-| 16 | GOES-19 CMI band 13, 4 km | HRIT/LRIT image | 60 min | 17 | 87 % |
-| 17 | GOES-18 CMI band 13, 4 km | HRIT/LRIT image | 60 min | 17 | 87 % |
+| 16 | GOES-19 CMI band 13, 4 km (**GOES-18/West broadcast only**) | HRIT/LRIT image | 60 min | 17 | 87 % |
+| 17 | GOES-18 CMI band 13, 4 km (**GOES-19/East broadcast only**) | HRIT/LRIT image | 60 min | 17 | 87 % |
 | 20 | EMWIN high priority | text | continuous | 1 | 8 % |
 | 21 | EMWIN graphics | GIF/JPEG | 15–60 min | 3 | 8 % |
 | 22 | EMWIN low priority | text | continuous | 2 | 8 % |
 | 24 | NHC maritime graphics | GIF/JPEG | variable | 14 | 87 % |
 | 25 | GOES-E/W Level 2+ products | HRIT/LRIT | variable | 15 | 87 % |
 | 32 | DCS data | DCS format | continuous | 4 | 5 % |
-| 60 | Himawari-9 relay (GOES-19/East only) | HRIT/LRIT image | 60 min | 16 | 87 % |
+| 60 | Himawari-9 relay, 4 km (**GOES-18/West broadcast only**) | HRIT/LRIT image | 60 min | 16 | 87 % |
+
+The table joins the two broadcasts. S3 marks channels 16 and 60 only in its column of the western satellite and
+channel 17 only in that of the eastern one: each satellite relays band 13 of the other, and Himawari-9 comes through
+GOES-18 only. Until task 344 this row said the opposite ("GOES-19/East only"); the correction agrees with the
+administrative message of GOES-19 below and with the reception of task 344, where channels 16 and 60 never appeared.
 
 Virtual channel 25 carries derived Level 2+ products, not CMI channels. Observed on 2026-11-14 22:00:20.8 UTC
 (task 242): `OR_ABI-L2-ACHTF-M6_G19_…` (cloud top temperature, full disk, 5 424 × 5 424, 8 bits) and
@@ -166,7 +171,7 @@ assignment, the standard's `VCID = APID / 32` is the transport rule. Both are us
 
 The broadcast's own administrative message, received on 2026-11-14 (task 210; its name dates it 2025-04-07),
 lists for GOES-19: 0 (administrative text), 1, 2, 7, 8, 9, 13, 14, 15, 17, 20, 21, 22, 24, 25, **30 (DCS
-administration)** and 32; it does not list 16 or 60. Channel 30 is not in S3's table; like any channel, it is
+administration)** and 32; it does not list 16 or 60 (the same message was on the air on 2026-12-23, task 344). Channel 30 is not in S3's table; like any channel, it is
 stored when it appears.
 
 **Images-only reception (task 255).** The plugin's table of channels that carry no image (`CHANNELS` of

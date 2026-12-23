@@ -124,6 +124,12 @@ fn image_satellite(record: Option<&Record>) -> Option<String> {
     attribute(record?.get("image.satellite")).map(|s| s.to_ascii_lowercase())
 }
 
+/// Whether the record says the plugin could not tell which satellite the image is of
+/// (`image.origin=not-identified`, task 344): a relay nobody described yet.
+fn is_unidentified(record: Option<&Record>) -> bool {
+    record.and_then(|r| r.get("image.origin")) == Some("not-identified")
+}
+
 /// The width, height and bit depth of a PNG whose first octets are `head`.
 #[must_use]
 pub fn png_header(head: &[u8]) -> Option<(u32, u32, u32)> {
@@ -264,9 +270,15 @@ pub fn extract(
     let image = png.is_some() || webp || record.is_some_and(|r| r.get("image.format").is_some());
     let get = |key: &str| attribute(record.and_then(|r| r.get(key)));
     let channel = get("image.channel").filter(|c| !is_not_applicable(c));
+    let satellite = image_satellite(record).or_else(|| {
+        // An image of an origin the plugin could not name is not of the satellite of the reception.
+        (!is_unidentified(record))
+            .then(|| attribute(reference.satellite.as_deref()))
+            .flatten()
+    });
     IndexEntry {
         id: reference.id(),
-        satellite: image_satellite(record).or_else(|| attribute(reference.satellite.as_deref())),
+        satellite,
         title: title_of(reference, record, channel.as_deref()),
         channel,
         region: get("image.region"),
@@ -393,6 +405,18 @@ mod tests {
             SystemTime::UNIX_EPOCH,
         );
         assert_eq!(entry.satellite.as_deref(), Some("goes-18"));
+        // Task 344: an image whose origin the plugin could not name is of no known satellite.
+        let unnamed = Record::parse(
+            &RECORD.replace("image.satellite=GOES-19", "image.origin=not-identified"),
+        )
+        .unwrap();
+        let entry = extract(
+            &received_by,
+            Some(&unnamed),
+            &png_head(1, 1, 8),
+            SystemTime::UNIX_EPOCH,
+        );
+        assert_eq!(entry.satellite, None);
         // With no satellite in the record, the satellite of the reception is the only one known.
         let bare = Record::parse(&RECORD.replace(
             "image.satellite=GOES-19

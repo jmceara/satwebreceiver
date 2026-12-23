@@ -53,6 +53,20 @@ pub const FIRST_SEGMENT: u16 = 0;
 pub const PRODUCT_GOES_FIRST: u16 = 16;
 /// [LRIT-IMG-07] NOAA `product_id` of the ABI imagery of the last GOES-R satellite numbered (19).
 pub const PRODUCT_GOES_LAST: u16 = 19;
+/// [LRIT-IMG-19] number of the first segment of a relayed Himawari image: 1.
+pub const FIRST_SEGMENT_HIMAWARI: u16 = 1;
+/// [LRIT-IMG-16] NOAA `product_id` of the Himawari full disks the broadcast relays: 43.
+pub const PRODUCT_HIMAWARI: u16 = 43;
+/// [LRIT-IMG-16] the satellite of product 43: the operational Himawari since 2022-12-13. No header
+/// of the file carries the number of the satellite.
+pub const SATELLITE_HIMAWARI: &str = "HIMAWARI-9";
+/// [LRIT-IMG-17] start of the file name of a Himawari full disk; the band code follows it.
+pub const HIMAWARI_FULL_DISK: &str = "IMG_DK01";
+/// [LRIT-IMG-17] the band codes of the Himawari file names, as JMA writes them.
+pub const HIMAWARI_BANDS: [&str; 15] = [
+    "VIS", "IR1", "IR2", "IR3", "IR4", "B04", "B05", "B06", "B07", "B09", "B10", "B11", "B12",
+    "B14", "B16",
+];
 /// [LRIT-IMG-09] largest number of columns of an image of the broadcast: 5 424 (a full disk at 2 km).
 pub const MAX_COLUMNS: usize = 5_424;
 /// [LRIT-IMG-09] largest number of lines of an image of the broadcast: 5 424 (a full disk at 2 km).
@@ -138,6 +152,8 @@ pub enum ImageFamily {
     Abi,
     /// An NWS chart (LRIT-PRD-08).
     Nws,
+    /// A Himawari full disk relayed by the broadcast ([LRIT-IMG-16]).
+    Himawari,
     /// Any other product, or no NOAA header.
     Other,
 }
@@ -149,7 +165,16 @@ impl ImageFamily {
         match self {
             Self::Abi => PRODUCT_ABI,
             Self::Nws => PRODUCT_NWS_IMAGE,
-            Self::Other => PRODUCT_OTHER,
+            Self::Himawari | Self::Other => PRODUCT_OTHER,
+        }
+    }
+
+    /// The number of the first segment of its images.
+    #[must_use]
+    pub fn first_segment(self) -> u16 {
+        match self {
+            Self::Himawari => FIRST_SEGMENT_HIMAWARI,
+            _ => FIRST_SEGMENT,
         }
     }
 }
@@ -159,7 +184,8 @@ impl ImageFamily {
 /// raw header values are always in the record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Description {
-    /// `GOES-` and the satellite number, from product 16 to 19 ([LRIT-IMG-07]).
+    /// `GOES-` and the satellite number, from product 16 to 19 ([LRIT-IMG-07]);
+    /// [`SATELLITE_HIMAWARI`] for product 43 ([LRIT-IMG-16]).
     pub satellite: Option<String>,
     /// Product name from the file name (`CMIP`, [LRIT-IMG-06]); `NWS` for an NWS chart.
     pub product: Option<String>,
@@ -168,7 +194,8 @@ pub struct Description {
     /// Region mapped by the documented rule (usable in a name).
     pub region_mapped: bool,
     /// Channel number 1–16 ([LRIT-IMG-05]); the ancillary value as it is when not a number; `None`
-    /// when the product has no channel (`Channel = N/A`, [LRIT-IMG-11]).
+    /// when the product has no channel (`Channel = N/A`, [LRIT-IMG-11]). A Himawari image has the
+    /// band code of JMA (`IR1`, [LRIT-IMG-17]).
     pub channel: Option<String>,
     /// Channel is a number 1–16 (usable in a name).
     pub channel_numeric: bool,
@@ -185,6 +212,7 @@ impl Description {
         match self.product_id {
             Some(PRODUCT_GOES_FIRST..=PRODUCT_GOES_LAST) => ImageFamily::Abi,
             Some(PRODUCT_NWS) => ImageFamily::Nws,
+            Some(PRODUCT_HIMAWARI) => ImageFamily::Himawari,
             _ => ImageFamily::Other,
         }
     }
@@ -202,19 +230,28 @@ impl Description {
     }
 
     /// The image name without extension when every part is known and validated:
-    /// `GOES<number>_FD_CH13_20261114T170020Z` (satellite number, region, channel, time).
+    /// `GOES<number>_FD_CH13_20261114T170020Z` (satellite number, region, channel, time);
+    /// `HIMAWARI9_FD_IR1_20261114T170000Z` for a relayed Himawari image.
     #[must_use]
     pub fn name(&self) -> Option<String> {
         let satellite = self.satellite.as_ref()?.replace('-', "");
-        if !self.region_mapped || !self.channel_numeric {
+        if !self.region_mapped {
             return None;
         }
         let region = self.region.as_ref()?;
-        let channel: u8 = self.channel.as_ref()?.parse().ok()?;
+        let channel = self.channel.as_ref()?;
+        let channel = if self.channel_numeric {
+            format!("CH{:02}", channel.parse::<u8>().ok()?)
+        } else if self.family() == ImageFamily::Himawari {
+            // One of `HIMAWARI_BANDS`.
+            channel.clone()
+        } else {
+            return None;
+        };
         let t = self.time.as_ref()?.as_bytes();
         let digits = |r: std::ops::Range<usize>| std::str::from_utf8(&t[r]).ok();
         Some(format!(
-            "{satellite}_{region}_CH{channel:02}_{}{}{}T{}{}{}Z",
+            "{satellite}_{region}_{channel}_{}{}{}T{}{}{}Z",
             digits(0..4)?,
             digits(5..7)?,
             digits(8..10)?,
@@ -293,6 +330,49 @@ fn is_not_applicable(value: &str) -> bool {
     v.eq_ignore_ascii_case("N/A") || v.eq_ignore_ascii_case("NA")
 }
 
+/// The band code and the time of the file name of a Himawari full disk
+/// (`IMG_DK01IR1_202612231500_003`, [LRIT-IMG-17]); the time is `None` when it is not twelve digits
+/// of a possible date.
+fn himawari_name(annotation: &str) -> Option<(&'static str, Option<String>)> {
+    let mut fields = annotation.strip_prefix(HIMAWARI_FULL_DISK)?.split('_');
+    let code = fields.next()?;
+    let band = HIMAWARI_BANDS.into_iter().find(|b| *b == code)?;
+    let time = fields
+        .next()
+        .filter(|t| t.len() == 12 && t.bytes().all(|b| b.is_ascii_digit()))
+        .filter(|t| {
+            let within = |at: usize, range: std::ops::RangeInclusive<u8>| {
+                t[at..at + 2].parse().is_ok_and(|v| range.contains(&v))
+            };
+            within(4, 1..=12) && within(6, 1..=31) && within(8, 0..=23) && within(10, 0..=59)
+        })
+        .map(|t| {
+            format!(
+                "{}-{}-{}T{}:{}:00Z",
+                &t[..4],
+                &t[4..6],
+                &t[6..8],
+                &t[8..10],
+                &t[10..]
+            )
+        });
+    Some((band, time))
+}
+
+/// The description of a relayed Himawari image ([LRIT-IMG-16], [LRIT-IMG-17]): everything comes from
+/// the product number and the file name. A name that does not follow the rule leaves the band, the
+/// region and the time unknown; the satellite is known from the product number alone.
+fn describe_himawari(annotation: &str, d: &mut Description) {
+    d.satellite = Some(SATELLITE_HIMAWARI.to_owned());
+    if let Some((band, time)) = himawari_name(annotation) {
+        d.product = Some("DK01".to_owned());
+        d.region = Some("FD".to_owned());
+        d.region_mapped = true;
+        d.channel = Some(band.to_owned());
+        d.time = time;
+    }
+}
+
 /// The description of an image file from its headers.
 #[must_use]
 pub fn describe(headers: &LritHeaders<'_>) -> Description {
@@ -303,6 +383,10 @@ pub fn describe(headers: &LritHeaders<'_>) -> Description {
     let annotation = headers.annotation().unwrap_or("");
     if let Some(id @ PRODUCT_GOES_FIRST..=PRODUCT_GOES_LAST) = d.product_id {
         d.satellite = Some(format!("GOES-{id}"));
+    }
+    if d.family() == ImageFamily::Himawari {
+        describe_himawari(annotation, &mut d);
+        return d;
     }
     let field = product_field(annotation);
     if d.family() == ImageFamily::Nws {
@@ -405,7 +489,7 @@ struct Placement {
     /// Columns and lines of the file.
     size: (usize, usize),
     number: u16,
-    /// Index of the segment (`number` from [`FIRST_SEGMENT`]).
+    /// Index of the segment (`number` from [`ImageFamily::first_segment`]).
     index: usize,
     /// Image identifier of a segment; `None` for a single-file image.
     identifier: Option<u16>,
@@ -491,6 +575,25 @@ fn header_record(
         r.set_bytes("lrit.data_function", f.payload());
     }
     r
+}
+
+/// The segment record of a relayed Himawari image with the placement its number gives
+/// ([LRIT-IMG-19]): the segments are equal horizontal bands numbered from 1, so segment `n` starts at
+/// line `(n - 1) × lines` whatever origin the producer counted its start line from, and an image height
+/// of 0 is the height of all the bands.
+fn himawari_segment(s: SegmentIdentification, size: (usize, usize)) -> SegmentIdentification {
+    let bounded = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
+    let index = s.segment_number.saturating_sub(FIRST_SEGMENT_HIMAWARI);
+    SegmentIdentification {
+        start_column: 0,
+        start_line: bounded(usize::from(index) * size.1),
+        max_line: if s.max_line == 0 {
+            bounded(usize::from(s.max_segment) * size.1)
+        } else {
+            s.max_line
+        },
+        ..s
+    }
 }
 
 /// Writes the samples of one segment (data field `data`, `columns` × `lines` samples of `bits`
@@ -821,7 +924,7 @@ impl ImageHandler {
             self.status.not_decoded += 1;
             return 0;
         }
-        let Some(placement) = self.validate(&headers, data) else {
+        let Some(placement) = self.validate(&headers, description.family(), data) else {
             return 0;
         };
         let mut written = 0;
@@ -838,7 +941,12 @@ impl ImageHandler {
 
     /// The position of a file in its image, from its headers checked against the limits and
     /// against themselves; `None` (counted) for a file that cannot be placed.
-    fn validate(&mut self, headers: &LritHeaders<'_>, data: &[u8]) -> Option<Placement> {
+    fn validate(
+        &mut self,
+        headers: &LritHeaders<'_>,
+        family: ImageFamily,
+        data: &[u8],
+    ) -> Option<Placement> {
         let Some(structure) = headers.image_structure() else {
             self.discard(|s| &mut s.unsupported);
             return None;
@@ -849,7 +957,10 @@ impl ImageHandler {
             return None;
         }
         let size = (usize::from(structure.columns), usize::from(structure.lines));
-        let segment = segment_identification(headers);
+        let segment = segment_identification(headers).map(|s| match family {
+            ImageFamily::Himawari => himawari_segment(s, size),
+            _ => s,
+        });
         let geometry = segment.as_ref().map_or(
             Geometry {
                 width: size.0,
@@ -864,12 +975,14 @@ impl ImageHandler {
                 segments: s.max_segment,
             },
         );
-        let (start, number) = segment.as_ref().map_or(((0, 0), FIRST_SEGMENT), |s| {
-            (
-                (usize::from(s.start_column), usize::from(s.start_line)),
-                s.segment_number,
-            )
-        });
+        let (start, number) = segment
+            .as_ref()
+            .map_or(((0, 0), family.first_segment()), |s| {
+                (
+                    (usize::from(s.start_column), usize::from(s.start_line)),
+                    s.segment_number,
+                )
+            });
         if geometry.width == 0
             || geometry.height == 0
             || geometry.width > self.limits.max_columns
@@ -879,7 +992,7 @@ impl ImageHandler {
             return None;
         }
         let needed = (size.0 * size.1 * usize::from(bits)).div_ceil(8);
-        let index = number.checked_sub(FIRST_SEGMENT).map(usize::from);
+        let index = number.checked_sub(family.first_segment()).map(usize::from);
         if size.0 == 0
             || size.1 == 0
             || index.is_none_or(|n| n >= usize::from(geometry.segments))
@@ -913,10 +1026,18 @@ impl ImageHandler {
         written: &mut usize,
     ) -> Option<usize> {
         let key = (description.product_id, placement.identifier.unwrap_or(0));
-        if let Some(i) = placement
-            .identifier
-            .and_then(|_| self.open.iter().position(|o| o.segmented && o.key == key))
-        {
+        if let Some(i) = placement.identifier.and_then(|_| {
+            // The identifier of a relayed Himawari image is that of another producer: its band
+            // and time must agree too, so two bands never share an image.
+            let same = |o: &OpenImage| {
+                o.family != ImageFamily::Himawari
+                    || (o.description.channel == description.channel
+                        && o.description.time == description.time)
+            };
+            self.open
+                .iter()
+                .position(|o| o.segmented && o.key == key && same(o))
+        }) {
             if self.open[i].geometry != placement.geometry {
                 self.discard(|s| &mut s.inconsistent);
                 return None;
@@ -1274,7 +1395,7 @@ fn closed_record(
         .iter()
         .enumerate()
         .filter(|(_, r)| !**r)
-        .map(|(n, _)| (n + usize::from(FIRST_SEGMENT)).to_string())
+        .map(|(n, _)| (n + usize::from(image.family.first_segment())).to_string())
         .collect();
     if !missing_segments.is_empty() {
         record.set("image.missing_segments", &missing_segments.join(","));
@@ -1324,6 +1445,9 @@ fn image_record(d: &Description, format: &str) -> ProductRecord {
     let mut r = ProductRecord::new();
     if let Some(s) = &d.satellite {
         r.set("image.satellite", s);
+    } else if d.family() == ImageFamily::Other {
+        // A relay the plugin does not know: said, so that nobody takes it for the satellite received.
+        r.set("image.origin", "not-identified");
     }
     if let Some(p) = &d.product {
         r.set("image.product", p);

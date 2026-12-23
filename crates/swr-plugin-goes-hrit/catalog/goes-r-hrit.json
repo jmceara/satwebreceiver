@@ -53,15 +53,15 @@
         "pt-BR": "Outras imagens (retransmissões)"
       },
       "description": {
-        "en": "Image files of an origin the plugin does not name, such as the Himawari-9 relay (virtual channel 60). They are stored as images, with no satellite assigned and no special handling; none has been received in a recording yet. The Level 2+ products are not here: they are ABI images without a channel.",
-        "pt-BR": "Arquivos de imagem de uma origem que o plugin não nomeia, como a retransmissão do Himawari-9 (canal virtual 60). São armazenados como imagens, sem satélite atribuído e sem tratamento especial; nenhum foi recebido em uma gravação até agora. Os produtos de nível 2+ não estão aqui: são imagens do ABI sem canal."
+        "en": "Himawari-9 full disks, which only the GOES-18 broadcast relays (virtual channel 60), listed under Himawari-9 with the band names of its agency; built from public descriptions and not yet checked on a received image. Also image files of an origin the plugin does not name: they are stored as images, with no satellite assigned. The Level 2+ products are not here: they are ABI images without a channel.",
+        "pt-BR": "Discos completos do Himawari-9, que só a transmissão do GOES-18 retransmite (canal virtual 60), listados sob Himawari-9 com os nomes de banda da sua agência; feito a partir de descrições públicas e ainda não verificado em uma imagem recebida. Também arquivos de imagem de uma origem que o plugin não nomeia: são armazenados como imagens, sem satélite atribuído. Os produtos de nível 2+ não estão aqui: são imagens do ABI sem canal."
       },
       "virtualChannels": [
         60
       ],
       "nominalRepeatMinutes": null,
-      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026); docs/protocols/goes-hrit-compatibility.md (virtual channel inventory: channel 60 absent from the reference data, task 243)",
-      "verifiedOn": "2026-11-18"
+      "source": "docs/modules/swr-plugin-goes-hrit.md (product types of the output formats) and docs/protocols/goes-hrit.md (virtual channel table, S3 updated 03/11/2026); docs/protocols/goes-hrit-compatibility.md (virtual channel inventory: channel 60 is transmitted by GOES-18 only, task 344)",
+      "verifiedOn": "2026-12-23"
     },
     {
       "id": "lrit-image",

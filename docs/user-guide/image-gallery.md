@@ -16,7 +16,7 @@ gallery is an example, and with no images it says so.
 - **The satellite is the one the image is of**, not the one your antenna points at. The GOES-19 broadcast also
   relays GOES-18 images: they are listed under **goes-18**, the satellite filter offers it next to *goes-19*, and
   their card says **Relayed via goes-19**. A card with no such line is an image of the satellite you receive. Which
-  satellites' images a station receives, and what is not handled (the Himawari relay is *Not Implemented*):
+  satellites' images a station receives, and which come only through GOES-18 (the Himawari-9 relay):
   [GOES HRIT reception](goes-hrit-reception.md#which-satellites-images-a-goes-19-station-receives).
 - **A preview that is not ready.** A preview is made by the station a moment after the image arrives (or the
   first time it is asked for). While it is made the card waits and asks again a few times; if the image cannot

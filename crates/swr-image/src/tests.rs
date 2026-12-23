@@ -322,6 +322,57 @@ fn relayed_image(name: &str, minute: u64, own: &str) -> StoredProduct {
     product
 }
 
+/// Task 344: a relayed Himawari image is listed under its own satellite with the band name of its
+/// agency, and an image of an origin nobody identified is listed under no satellite, never under the one
+/// received.
+#[test]
+fn a_himawari_relay_is_listed_under_himawari_and_an_unidentified_one_under_no_satellite() {
+    let station = station();
+    let mut himawari = image("himawari.png", 0, "IR1", "FD", "complete");
+    himawari.record = himawari
+        .record
+        .replace("image.satellite=GOES-19", "image.satellite=HIMAWARI-9");
+    let mut unnamed = image("unnamed.png", 10, "C13", "FD", "complete");
+    unnamed.record = unnamed
+        .record
+        .replace("image.satellite=GOES-19", "image.origin=not-identified");
+    for product in [himawari, unnamed] {
+        station.offer(product);
+        station.expect("the product is indexed", |e| {
+            matches!(e, IndexEvent::Indexed { .. })
+        });
+    }
+    let rt = runtime();
+    let all = rt
+        .block_on(index::list(&station.database, &IndexQuery::default()))
+        .unwrap()
+        .items;
+    let mut listed: Vec<_> = all
+        .iter()
+        .map(|p| (p.entry.satellite.as_deref(), p.entry.channel.as_deref()))
+        .collect();
+    listed.sort_unstable();
+    assert_eq!(
+        listed,
+        [(None, Some("C13")), (Some("himawari-9"), Some("IR1"))]
+    );
+    assert!(
+        all.iter()
+            .all(|p| p.reception_satellite.as_deref() == Some("goes-19"))
+    );
+    let facets = rt
+        .block_on(index::facets(&station.database, &IndexQuery::default()))
+        .unwrap();
+    let values: Vec<_> = facets
+        .satellite
+        .values
+        .iter()
+        .map(|v| (v.value.as_str(), v.count))
+        .collect();
+    assert_eq!(values, [("himawari-9", 1)]);
+    station.stop();
+}
+
 /// Task 243: the GOES-19 broadcast relays the imagery of other satellites (GOES-18 full disks, whose
 /// NOAA `product_id` is 18). The index took the satellite of the reception profile before the
 /// satellite of the image, so a relayed GOES-18 file was stored and listed as GOES-19: the

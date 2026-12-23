@@ -152,7 +152,7 @@ the products of other satellites**. A station that receives GOES-19 (GOES-East) 
 |---|---|---|---|
 | **GOES-19** | Virtual channels 1 (mesoscale), 2, 7, 8, 9, 13, 14, 15 (full disk) and 25 (Level 2+ products) | 23 images on channels 1 to 15, complete or incomplete (channel 25 is in a second, 10-minute recording) | `image-abi`, under GOES-19 |
 | **GOES-18** (GOES-West), full disk, channel 13 at 4 km | Virtual channel 17 | **One** image (16 segments, 16:50 UTC), reconstructed complete | `image-abi`, under **GOES-18**, marked as relayed through GOES-19 |
-| **Himawari-9** | Virtual channel 60 | None: no packet of this virtual channel is in any recording | **Not Implemented** (see below) |
+| **Himawari-9** | Not in this broadcast: only **GOES-18** (GOES-West) relays it, on virtual channel 60 | None | `image-other`, under **HIMAWARI-9** (see below) |
 | NWS charts (NHC maritime graphics) | Virtual channel 24 | 6 GIF files | `image-nws`, as received, under the satellite you receive |
 
 The GOES-18 relay is **one image of channel 13 per hour**, not a share of the images: in the reference recording it is
@@ -172,12 +172,14 @@ Where a relayed image is kept and shown:
   only reads the files.
 - The satellite choice of a [retention policy](retention.md) selects by the **folder** (the satellite you received), so a
   policy for *goes-19* also covers the GOES-18 images stored by that reception.
-- **Himawari-9 relay: Not Implemented.** Nothing decodes or recognizes it, and no recording of it exists to test with.
-  If an image file of another origin arrives, it is delivered like any LRIT image with the product type `image-other`
-  and **no satellite is guessed for it**: it is then listed under the satellite you receive, as the NWS charts are. A
-  file that is not an image is stored as received (`unhandled-other`). This was checked with a synthetic file only.
-- The images of other origins are stored and listed. There is no special handling of them (no separate satellite
-  profile for the relay, no geographic projection of it) until a task orders it.
+- **Himawari-9 needs a station that points at GOES-18.** GOES-19 does not transmit it, whatever the antenna or the
+  settings. Its full disks are listed under *himawari-9*, with the band names of the Japanese agency (`VIS`, `IR1`,
+  `IR3`), and have coordinates and map lines. This was built from public descriptions and tested with synthetic files:
+  **no received Himawari-9 image has been checked yet**.
+- If an image file of an origin the station does not know arrives, it is delivered like any LRIT image with the product
+  type `image-other` and **no satellite is guessed for it**: its satellite is shown as *unknown*. A file that is not an
+  image is stored as received (`unhandled-other`). This was checked with a synthetic file only.
+- There is no separate satellite profile for a relay: a profile is a satellite your antenna can point at.
 
 Rules you can rely on: a file is complete when it appears (it is written to a temporary area first); an existing
 file is never overwritten (the same product received again is not stored twice, a different one with the same name is

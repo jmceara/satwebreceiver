@@ -622,21 +622,21 @@ fn a_relayed_goes_18_image_is_delivered_as_goes_18() {
     );
 }
 
-/// Task 243: the Himawari-9 relay (virtual channel 60 of the broadcast) is **not in any recording**
-/// (the 40-minute capture has no VCDU on it). A synthetic image file whose NOAA `product_id` the
-/// plugin does not name (60 here) is delivered by the generic image path as `image-other`, with no
-/// satellite: nothing about Himawari is decoded or invented, and the file is not given the satellite
-/// of the reception. This is what the documents state as "stored, not specially handled".
+/// Tasks 243 and 344: an image file whose NOAA `product_id` the plugin does not name (60 here, synthetic)
+/// is delivered by the generic image path as `image-other`, with no satellite: nothing is invented,
+/// and the record says that the origin is not identified, so the index does not take the satellite of
+/// the reception for it.
 #[test]
 fn an_image_of_an_unnamed_product_is_stored_as_image_other_without_a_satellite() {
     let (mut h, _) = handler(small_limits());
-    let himawari = relayed_spec(60, "IMG_DK01B13_202611141650_000.lrit");
-    let out = run(&mut h, &[himawari.file()]);
+    let unnamed = relayed_spec(60, "SOMETHING_202611141650_000.lrit");
+    let out = run(&mut h, &[unnamed.file()]);
     let found = images(&out);
     assert_eq!(found.len(), 1);
     let (unit, r) = &found[0];
     assert_eq!(unit.kind(), "image-other");
     assert_eq!(r["noaa.product_id"], "60");
+    assert_eq!(r["image.origin"], "not-identified");
     assert!(
         !r.contains_key("image.satellite"),
         "no satellite is guessed: {r:?}"
@@ -645,6 +645,114 @@ fn an_image_of_an_unnamed_product_is_stored_as_image_other_without_a_satellite()
         r["lrit.ancillary"].contains("Channel = 13"),
         "the headers stay verbatim"
     );
+}
+
+/// A relayed Himawari full disk of ten equal segments (**synthetic**: no recording holds one). The
+/// layout is that of the public sources of LRIT-IMG-16 to -19: product 43, the file names of JMA,
+/// segments numbered from 1; `origin` is the number of the first line in the segment records.
+fn himawari_segments(band: &str, time: &str, seed: u8, origin: u16) -> (Vec<u8>, Vec<Spec>) {
+    let (w, h, lines) = (50u16, 40u16, 4u16);
+    let pixels = pattern(50, 40, seed);
+    let specs = (1..=10u16)
+        .map(|n| {
+            let from = usize::from(n - 1) * 200;
+            Spec {
+                product_id: 43,
+                identifier: 7,
+                segment: Some(n),
+                max_segment: 10,
+                width: w,
+                height: h,
+                start_line: (n - 1) * lines + origin,
+                columns: w,
+                lines,
+                bits: 8,
+                time: "",
+                channel: "",
+                region: "",
+                annotation: format!("IMG_DK01{band}_{time}_{n:03}.lrit"),
+                data: pixels[from..from + 200].to_vec(),
+            }
+        })
+        .collect();
+    (pixels, specs)
+}
+
+#[test]
+fn a_relayed_himawari_full_disk_is_assembled_and_named_by_its_own_files() {
+    for origin in [0, 1] {
+        let (mut h, report) = handler(small_limits());
+        let (pixels, specs) = himawari_segments("IR1", "202612231500", 3, origin);
+        // Any order, the tenth segment included.
+        let files: Vec<_> = specs.iter().rev().map(Spec::file).collect();
+        let out = run(&mut h, &files);
+        let found = images(&out);
+        assert_eq!(found.len(), 1);
+        let (unit, r) = &found[0];
+        assert_eq!(unit.name(), "HIMAWARI9_FD_IR1_20261223T150000Z.png");
+        assert_eq!(unit.kind(), "image-other");
+        assert_eq!(r["status"], "complete");
+        assert_eq!(r["image.satellite"], "HIMAWARI-9");
+        assert_eq!(r["image.channel"], "IR1");
+        assert_eq!(r["image.region"], "FD");
+        assert_eq!(r["image.time_utc"], "2026-12-23T15:00:00Z");
+        assert!(!r.contains_key("image.origin"));
+        let expected: Vec<u16> = pixels.iter().map(|&v| u16::from(v)).collect();
+        assert_eq!(decode_png(unit.content()).samples, expected);
+        assert_eq!(report.snapshot().unwrap().segments_discarded, 0);
+    }
+}
+
+/// The bands of one scan arrive interleaved and may share the image identifier: they stay apart. A
+/// missing segment is named by its own number.
+#[test]
+fn the_bands_of_a_himawari_scan_never_share_an_image() {
+    let (mut h, _) = handler(small_limits());
+    let (_, ir) = himawari_segments("IR1", "202612231500", 3, 0);
+    let (_, mut wv) = himawari_segments("IR3", "202612231500", 90, 0);
+    wv.retain(|s| s.segment != Some(10));
+    let mut files = Vec::new();
+    for (n, segment) in ir.iter().enumerate() {
+        files.push(segment.file());
+        files.extend(wv.get(n).map(Spec::file));
+    }
+    let out = run(&mut h, &files);
+    let found = images(&out);
+    assert_eq!(found.len(), 2);
+    let of = |band: &str| {
+        &found
+            .iter()
+            .find(|(_, r)| r["image.channel"] == band)
+            .unwrap()
+            .1
+    };
+    assert_eq!(of("IR1")["status"], "complete");
+    assert_eq!(of("IR3")["status"], "incomplete");
+    assert_eq!(of("IR3")["image.missing_segments"], "10");
+}
+
+/// A file of product 43 whose name does not follow the rule keeps its satellite and claims no band,
+/// region or time.
+#[test]
+fn a_himawari_file_with_an_unknown_name_claims_no_band_or_time() {
+    for name in [
+        "IMG_DK01XYZ_202612231500_001.lrit",
+        "IMG_FK03IR1_202612231500.lrit",
+        "",
+        "IMG_DK01",
+    ] {
+        let bytes = relayed_spec(43, name).bytes();
+        let d = describe(&swr_decoder::lrit::LritHeaders::parse(&bytes).unwrap());
+        assert_eq!(d.satellite.as_deref(), Some("HIMAWARI-9"), "{name}");
+        assert_eq!((d.channel.as_ref(), d.region.as_ref()), (None, None));
+        assert_eq!((d.time.as_ref(), d.name()), (None, None));
+    }
+    // A band the rule knows with a time that is not one.
+    for time in ["202613231500", "20261223150", "2026122315é"] {
+        let bytes = relayed_spec(43, &format!("IMG_DK01VIS_{time}_001.lrit")).bytes();
+        let d = describe(&swr_decoder::lrit::LritHeaders::parse(&bytes).unwrap());
+        assert_eq!((d.time.as_ref(), d.name()), (None, None), "{time}");
+    }
 }
 
 #[test]

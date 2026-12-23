@@ -41,7 +41,13 @@ pub const GRS80_SEMI_MAJOR_M: f64 = 6_378_137.0;
 pub const GRS80_SEMI_MINOR_M: f64 = 6_356_752.314_14;
 /// Height of a GOES-R satellite above the equator, metres (GOES-R PUG).
 pub const GOES_R_PERSPECTIVE_HEIGHT_M: f64 = 35_786_023.0;
+/// Height of the satellite in the CGMS projection of the Himawari images: 42 164 km from the centre of
+/// the Earth (S1 §4.4.3.2), metres above the equator.
+pub const CGMS_PERSPECTIVE_HEIGHT_M: f64 = 42_164_000.0 - GRS80_SEMI_MAJOR_M;
 
+/// [LRIT-IMG-18] what separates COFF and LOFF of a Himawari image from the 0-based centre of its disk,
+/// in pixels: 0.5 on the 4 km files JMA publishes (COFF 1 375, centre of the disk 1 374.5).
+const HIMAWARI_OFFSET_ORIGIN: f64 = 0.5;
 /// Largest image side the navigation accepts (the LRIT image structure has 16-bit sizes).
 const MAX_SIDE: u32 = 65_535;
 /// How far the fixed grid of the ancillary text may be from the record and still be used, in pixels.
@@ -179,6 +185,28 @@ fn is_goes_r(satellite: &str) -> bool {
         .is_some_and(|n| (16..=19).contains(&n))
 }
 
+/// The 0-based centre of the disk of a Himawari image of `lines` lines ([LRIT-IMG-18]). JMA repeats the
+/// line offset of the whole image in every segment; the relay has also had it per segment. The centre of
+/// a full disk is the centre of the image, which tells the two apart.
+fn himawari_offsets(coff: f64, loff: f64, start_line: f64, lines: u32) -> (f64, f64) {
+    let middle = f64::from(lines) / 2.0;
+    let of_segment = loff + start_line;
+    let loff = if (loff - middle).abs() <= (of_segment - middle).abs() {
+        loff
+    } else {
+        of_segment
+    };
+    (coff - HIMAWARI_OFFSET_ORIGIN, loff - HIMAWARI_OFFSET_ORIGIN)
+}
+
+/// Whether a satellite name is one of the Himawari series, whose images follow the CGMS convention
+/// (sweep on `y`, [LRIT-IMG-18]).
+fn is_himawari(satellite: &str) -> bool {
+    satellite
+        .get(..9)
+        .is_some_and(|s| s.eq_ignore_ascii_case("HIMAWARI-"))
+}
+
 fn integer(record: &Record, key: &str) -> Option<i32> {
     record.get(key)?.trim().parse().ok()
 }
@@ -215,19 +243,29 @@ impl Navigation {
         };
         let start = |key| integer(record, key).unwrap_or(0);
         // COFF and LOFF of a segment are counted from its own first column and line.
-        let coff = f64::from(coff) + f64::from(start(keys::START_COLUMN));
-        let loff = f64::from(loff) + f64::from(start(keys::START_LINE));
+        let himawari = record.get(keys::SATELLITE).is_some_and(is_himawari);
+        let mut coff = f64::from(coff) + f64::from(start(keys::START_COLUMN));
+        let start_line = f64::from(start(keys::START_LINE));
+        let mut loff = f64::from(loff) + start_line;
+        if himawari {
+            (coff, loff) = himawari_offsets(coff, loff - start_line, start_line, lines);
+        }
         let text = record.get(keys::ANCILLARY).unwrap_or("");
         let sweep = match ancillary(text, "sweep_angle_axis") {
             Some(v) if v.eq_ignore_ascii_case("x") => Sweep::X,
             Some(v) if v.eq_ignore_ascii_case("y") => Sweep::Y,
             None if record.get(keys::SATELLITE).is_some_and(is_goes_r) => Sweep::X,
+            None if himawari => Sweep::Y,
             Some(_) | None => return No("the sweep angle axis is not known"),
         };
         let number = |key| ancillary(text, key).and_then(leading_number);
         let semi_major = number("semi_major_axis").unwrap_or(GRS80_SEMI_MAJOR_M);
         let semi_minor = number("semi_minor_axis").unwrap_or(GRS80_SEMI_MINOR_M);
-        let height = number("perspective_point_height").unwrap_or(GOES_R_PERSPECTIVE_HEIGHT_M);
+        let height = number("perspective_point_height").unwrap_or(if himawari {
+            CGMS_PERSPECTIVE_HEIGHT_M
+        } else {
+            GOES_R_PERSPECTIVE_HEIGHT_M
+        });
         let earth = 6_300_000.0..=6_400_000.0;
         if !earth.contains(&semi_major)
             || !earth.contains(&semi_minor)
@@ -765,6 +803,71 @@ mod tests {
             close(c, 1355.75, 1e-3) && close(l, 1355.75, 1e-3),
             "{c} {l}"
         );
+    }
+
+    /// Task 344: the values of the navigation record are those of the 4 km Himawari-9 files JMA publishes
+    /// (sample of 2017-03-08 02:30 UTC); the segment start lines are those of ten bands of 275 lines.
+    fn himawari(start_line: &str, loff: &str) -> Navigation {
+        georeferenced(&record(&[
+            ("image.columns", "2750"),
+            ("image.lines", "2750"),
+            ("image.satellite", "HIMAWARI-9"),
+            ("lrit.navigation.projection", "GEOS(140.70)"),
+            ("lrit.navigation.column_scaling", "10233137"),
+            ("lrit.navigation.line_scaling", "10233137"),
+            ("lrit.navigation.column_offset", "1375"),
+            ("lrit.navigation.line_offset", loff),
+            ("lrit.segment.start_line", start_line),
+        ]))
+    }
+
+    #[test]
+    fn a_himawari_full_disk_is_navigated_with_the_cgms_sweep_around_its_own_longitude() {
+        let n = himawari("0", "1375");
+        assert_eq!(n.sweep(), Sweep::Y);
+        assert_eq!(n.source(), NavigationSource::NavigationRecord);
+        assert!(close(n.ellipsoid().2, 35_785_863.0, 1e-6));
+        let (c, l) = n
+            .to_pixel(GeoPoint {
+                latitude: 0.0,
+                longitude: 140.7,
+            })
+            .unwrap();
+        assert!(close(c, 1374.5, 1e-9) && close(l, 1374.5, 1e-9), "{c} {l}");
+        // North is up and east is right, across the 180° meridian too.
+        let (east, _) = n
+            .to_pixel(GeoPoint {
+                latitude: 0.0,
+                longitude: -170.0,
+            })
+            .unwrap();
+        assert!(east > 2_000.0, "{east}");
+        let back = n.to_geographic(east, 1374.5).unwrap();
+        assert!(close(back.longitude, -170.0, 1e-6), "{back:?}");
+        let (_, north) = n
+            .to_pixel(GeoPoint {
+                latitude: 35.0,
+                longitude: 140.0,
+            })
+            .unwrap();
+        assert!(north < 800.0, "{north}");
+        // Brazil is behind the Earth.
+        assert_eq!(
+            n.to_pixel(GeoPoint {
+                latitude: -21.0,
+                longitude: -48.0
+            }),
+            None
+        );
+    }
+
+    #[test]
+    fn a_himawari_segment_with_offsets_of_the_image_or_of_the_segment_gives_the_same_navigation() {
+        let whole = himawari("0", "1375");
+        // The third segment (from line 550): JMA repeats the offset of the image.
+        assert_eq!(himawari("550", "1375"), whole);
+        // The older relay counted it from the segment.
+        assert_eq!(himawari("550", "825"), whole);
     }
 
     #[test]
