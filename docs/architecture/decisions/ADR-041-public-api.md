@@ -1,8 +1,7 @@
 # ADR-041 — Public API: namespace, tokens, scopes, events and stability policy
 
-- **Status:** Accepted within task 360. The points under [For the owner's review](#for-the-owners-review) were decided
-  on the safe side and have **not** been confirmed by the owner. Nothing is published before task 367, so until then a different answer
-  costs no compatibility.
+- **Status:** Accepted within task 360. The five points left open were answered by the owner: see
+  [Owner review](#owner-review-2026-12-23). Nothing is published before task 367, so until then a change costs no compatibility.
 - **Date:** 2026-12-23
 - **Related:** epic 193 and tasks 360–367, [ADR-015](ADR-015-credential-storage.md),
   [ADR-031](ADR-031-open-network-access-by-default.md), [ADR-036](ADR-036-public-gallery-anonymous-access.md),
