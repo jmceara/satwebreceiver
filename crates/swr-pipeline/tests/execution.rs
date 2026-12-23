@@ -160,7 +160,12 @@ fn placement_follows_the_profile_and_the_unit_limit() {
     };
     let graph = product_chain();
     // A computer with two DSP workers: a signal and a decode unit.
-    let platform = with(&[(swr_core::Parameter::DspWorkerCount, 2)]);
+    // The segments are explicitly not merged: the detected profile of a board (a Raspberry Pi 3 or 4)
+    // merges them by default, and this test must not depend on the machine it runs on.
+    let platform = with(&[
+        (swr_core::Parameter::MergePipelineSegments, 0),
+        (swr_core::Parameter::DspWorkerCount, 2),
+    ]);
     let from_profile = PlacementPolicy::from_profile(platform.profile());
     assert_eq!(from_profile.placement, Placement::SignalDecode);
     assert_eq!(from_profile.max_units, 2);
