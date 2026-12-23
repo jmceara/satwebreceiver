@@ -211,7 +211,8 @@ Derived meteorological products · L182 Data export and external tool integratio
 for third-party applications · L184 Multi-station management · L185 External plugin loading · L192
 Pass scheduler and automatic reception · L193 Weather bulletin classification · L194 Bulletin
 retention policy and storage · L195 Geographic reference data for bulletins · L196 Watch areas and
-bulletin rules · L197 Bulletin alerts.
+bulletin rules · L197 Bulletin alerts · L239 Temporal comparison subtasks · L240 Data export and hooks
+subtasks · L241 Public API subtasks · L242 Relayed satellites on the GOES HRIT broadcast.
 **Outcome:** none before version 1.0. These are epics: each one is scheduled only by decision of the
 project owner and is split into session-sized tasks first. They are planned so that contracts are
 checked against them, not so that they are built early. Exceptions by decision of the project owner: Meteor LRPT
