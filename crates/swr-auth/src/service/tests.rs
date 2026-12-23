@@ -408,8 +408,14 @@ fn an_unknown_user_takes_comparable_time() {
         started.elapsed()
     };
     let _ = time("admin");
-    let known: Duration = (0..3).map(|_| time("admin")).sum();
-    let unknown: Duration = (0..3).map(|_| time("nobody")).sum();
+    // The median of several runs: one preempted run on a loaded machine does not decide.
+    let median = |name: &str| {
+        let mut runs: Vec<Duration> = (0..7).map(|_| time(name)).collect();
+        runs.sort();
+        runs[runs.len() / 2]
+    };
+    let known = median("admin");
+    let unknown = median("nobody");
     assert!(
         unknown * 3 >= known && known * 3 >= unknown,
         "known {known:?}, unknown {unknown:?}"
