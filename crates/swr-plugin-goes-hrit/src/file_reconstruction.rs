@@ -94,6 +94,9 @@ pub struct FileStatus {
     /// the kinds their class yields (task 255), per class (order of [`ProductKind::ALL`]). Not
     /// counted as delivered, reconstructed or lost.
     pub not_stored: [u64; 5],
+    /// Files of a class whose raw copy is not stored but whose text was decoded for the search
+    /// database (task 386), per class. They are also counted in `not_stored`.
+    pub decoded_only: [u64; 5],
 }
 
 /// The statistics cell of a file reconstruction stage.
@@ -311,7 +314,7 @@ impl Delivery {
     /// Whether a file of `class` is discarded because the reception stores none of its kinds;
     /// counts it.
     fn drops(&mut self, class: ProductKind) -> bool {
-        if self.selection.keeps_class(class) {
+        if self.selection.decodes_class(class) {
             return false;
         }
         self.status.not_stored[class.index()] += 1;
@@ -437,8 +440,18 @@ impl Delivery {
             self.status.files_recovered += 1;
         }
         self.status.by_kind[kind.index()] += 1;
+        // A class decoded for the search database whose raw file is not stored (task 386): the
+        // handler decodes it and delivers nothing of it; without a handler there is nothing to do.
+        let decoded_only = !self.selection.stores_class(kind);
+        if decoded_only {
+            self.status.not_stored[kind.index()] += 1;
+            self.status.decoded_only[kind.index()] += 1;
+        }
         if let Some(handler) = self.handlers[kind.index()].as_mut() {
             self.written += handler.handle(reconstructed, output) as u64;
+            return;
+        }
+        if decoded_only {
             return;
         }
         self.status.unhandled[kind.index()] += 1;

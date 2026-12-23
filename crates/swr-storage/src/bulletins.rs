@@ -67,6 +67,8 @@ pub mod limits {
 
 /// Bulletins whose hash was seen recently: a replay or a double broadcast stores nothing again.
 const SEEN_CAPACITY: usize = 16_384;
+/// Digests of the index-only bulletins remembered to avoid offering a repeat to the index.
+const INDEXED_SEEN_CAPACITY: usize = 4_096;
 /// Longest text of the `areas` column, in octets.
 const AREAS_MAX: usize = 4_096;
 /// Longest text of the `event_keys` column, in octets.
@@ -229,6 +231,9 @@ pub struct BulletinInput {
     pub ugc_expiry: Option<SystemTime>,
     /// The UGC area codes the bulletin names (`CAZ323`).
     pub areas: Vec<String>,
+    /// Task 386: the raw bulletin is not stored. It is recorded in the search database only: no
+    /// file, no tier counter, no replacement and no budget are touched.
+    pub index_only: bool,
 }
 
 /// What became of one bulletin.
@@ -251,6 +256,12 @@ pub enum Outcome {
     Expired,
     /// Larger than the policy accepts.
     TooLarge,
+    /// An index-only bulletin (task 386), offered to the search database with the tier it would
+    /// have had; nothing was stored.
+    IndexedOnly {
+        /// The tier the policy gives it.
+        tier: Tier,
+    },
 }
 
 /// Why a stored bulletin left.
@@ -332,6 +343,8 @@ pub struct BulletinStats {
     pub budget_blocked: u64,
     /// Failures to store (file or database).
     pub failures: u64,
+    /// Bulletins offered to the search database without being stored (task 386).
+    pub indexed_only: u64,
 }
 
 /// What the store holds now, per tier.
@@ -459,6 +472,9 @@ pub struct BulletinStore {
     policy: BulletinPolicy,
     seen: HashSet<[u8; 32]>,
     seen_order: VecDeque<[u8; 32]>,
+    /// Digests of the bulletins offered to the index only (task 386), bounded.
+    indexed_seen: HashSet<[u8; 32]>,
+    indexed_seen_order: VecDeque<[u8; 32]>,
     total_bytes: u64,
     stats: BulletinStats,
     removals: Vec<Removal>,
@@ -540,6 +556,8 @@ impl BulletinStore {
             total_bytes,
             stats: BulletinStats::default(),
             removals: Vec::new(),
+            indexed_seen: HashSet::new(),
+            indexed_seen_order: VecDeque::new(),
             text_index: None,
             last_digest: None,
         };
@@ -677,6 +695,11 @@ impl BulletinStore {
         now: SystemTime,
     ) -> Result<Outcome, BulletinError> {
         self.last_digest = None;
+        if input.index_only {
+            let outcome = self.index_only(input);
+            self.offer_to_index(input, outcome);
+            return Ok(outcome);
+        }
         let result = self.process_inner(input, now);
         if result.is_err() {
             self.stats.failures += 1;
@@ -699,6 +722,7 @@ impl BulletinStore {
             Outcome::Counted => (Tier::D, false),
             Outcome::Older => (Tier::C, false),
             Outcome::Expired => (Tier::A, false),
+            Outcome::IndexedOnly { tier } => (tier, false),
             Outcome::Duplicate | Outcome::TooLarge => return,
         };
         if !filed && !index.config().records_unfiled_bulletins() {
@@ -725,6 +749,29 @@ impl BulletinStore {
         };
         // Never waits: a full buffer drops its oldest record and counts it.
         let _ = index.push_bulletin(record, &input.bytes);
+    }
+
+    /// A bulletin that is not stored (task 386): only its digest and its tier are computed, for
+    /// the record of the search database. Repeats are recognised by a bounded set of digests.
+    fn index_only(&mut self, input: &BulletinInput) -> Outcome {
+        if input.bytes.len() > self.policy.max_bulletin_bytes {
+            return Outcome::TooLarge;
+        }
+        let digest: [u8; 32] = Sha256::digest(&input.bytes).into();
+        if !self.indexed_seen.insert(digest) {
+            return Outcome::Duplicate;
+        }
+        self.indexed_seen_order.push_back(digest);
+        if self.indexed_seen_order.len() > INDEXED_SEEN_CAPACITY
+            && let Some(old) = self.indexed_seen_order.pop_front()
+        {
+            self.indexed_seen.remove(&old);
+        }
+        self.last_digest = Some(digest);
+        self.stats.indexed_only += 1;
+        Outcome::IndexedOnly {
+            tier: self.tier_of(input).0,
+        }
     }
 
     fn process_inner(

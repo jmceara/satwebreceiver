@@ -9,7 +9,8 @@ search screen (task 379) are built on this module.
 Every EMWIN weather bulletin received, and later every GOES DCS message (task 377), is also recorded in a
 query database: one table for each source, searchable columns, indexes and a full-text index (FTS5).
 The index is a **copy for queries**. The original bulletin files (`<data>/bulletins/…/<sha256>.z`, task 212)
-are written as before and are not touched by the index. The existing history is **not** imported (owner decision);
+are written as before and are not touched by the index. With the default storage choices (**Keep only images**)
+the raw EMWIN and DCS files are not stored, and the text still reaches the index (task 386, below). The existing history is **not** imported (owner decision);
 only what arrives after the feature is on is recorded.
 
 SQLite is the default engine and sits behind the `TextStore` trait (insert batch in one transaction, query,
@@ -155,8 +156,25 @@ the name of the spacecraft code of the channel word (`GOES-East`, `GOES-West`, `
 LRIT file is stored or dropped by the storage choices as before (`unhandled-dcs`).
 
 The **platform filter** (`storage.textIndexDcsAllPlatforms`, `storage.textIndexDcsFilterFile`) and the counters are in
-[the plugin module](swr-plugin-goes-hrit.md#dcs-files). Only the DCS files the reception stores are decoded: with
-**Keep only images** on (the default) the DCS class is dropped before decoding, exactly as the EMWIN text is.
+[the plugin module](swr-plugin-goes-hrit.md#dcs-files). The DCS files are decoded whenever the index is on, whatever
+raw files are stored ([Text without raw files](#text-without-raw-files)); with the index off and the DCS files not
+stored, the class is dropped before decoding as before.
+
+## Text without raw files
+
+Task 386. Before it, the file-class selection of task 255 dropped the EMWIN and DCS classes before their handlers ran,
+so with the default **Keep only images** nothing reached the index. Now `storage.textIndexEnabled` adds the EMWIN text
+and the DCS to the plugin's *decoded* kinds (`Selection::decoding`; the kinds *stored* do not change, see
+[the plugin module](swr-plugin-goes-hrit.md#text-decoded-for-the-search-database)). The DCS handler decodes every
+file into the hub (filter and counters as in [DCS messages](#dcs-messages)) and delivers the raw file only when it
+is stored. The EMWIN handler offers each complete text product to the tap's **index-only sink**
+(`BulletinTap::offer_index_only`); the application queues it with `BulletinInput::index_only`, and the bulletin worker
+calls `BulletinStore::process`, which for such a bulletin only computes the digest (a bounded set of 4 096 digests
+drops repeats) and the tier, **writes no file, changes no tier, class or budget counter and replaces nothing**
+(`indexed_only` counts them), then offers the record to the index with an empty `file_id`. With
+`textIndexBulletinDays` = 0 (rows follow the files) such a bulletin is not recorded. If the same bulletin is later
+stored (the choices changed) the existing row keeps its empty `file_id`: the checksum is unique. The queue is the
+bounded one of task 212; a full queue drops and counts as before, so reception never waits.
 
 ## Tests
 

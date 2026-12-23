@@ -43,6 +43,9 @@ pub const EMWIN_PRODUCTS: &str = "pipeline.emwin_products";
 /// EMWIN files and products not stored because their kind is not kept (task 255): not an error,
 /// not a loss.
 pub const SKIPPED_EMWIN: &str = "pipeline.products_skipped.emwin";
+/// Files whose raw copy is not stored but whose text was decoded for the search database (task
+/// 386): EMWIN and DCS files with the default storage choices.
+pub const FILES_DECODED_ONLY: &str = "pipeline.files_decoded_only";
 /// Text message files not stored because their kind is not kept.
 pub const SKIPPED_TEXT: &str = "pipeline.products_skipped.text";
 /// DCS files not stored because their kind is not kept.
@@ -101,6 +104,17 @@ pub fn selection_of(kinds: KeptKinds) -> Selection {
     Selection::of(chosen.into_iter().filter(|(on, _)| *on).map(|(_, k)| k))
 }
 
+/// `selection` also decoding the EMWIN text and the DCS messages when the search database is on
+/// (task 386), so that they reach it whatever raw files are stored.
+#[must_use]
+pub fn selection_with_text_index(selection: Selection, text_index_enabled: bool) -> Selection {
+    if text_index_enabled {
+        selection.decoding([StoredKind::EmwinText, StoredKind::Dcs])
+    } else {
+        selection
+    }
+}
+
 /// The selection the configuration names now, read by the stages when an instance is built: a
 /// saved change applies at the next instance start. It carries the kinds stored and the floor
 /// below which an incomplete image is discarded (`images.discardIncomplete`).
@@ -109,8 +123,11 @@ pub fn selection_source(configuration: Arc<ConfigManager>) -> SelectionSource {
     Arc::new(move || {
         let snapshot = configuration.snapshot();
         let settings = snapshot.settings();
-        selection_of(settings.storage.kept_kinds())
-            .discarding_incomplete_below(settings.images.incomplete_floor())
+        selection_with_text_index(
+            selection_of(settings.storage.kept_kinds()),
+            settings.storage.text_index_enabled,
+        )
+        .discarding_incomplete_below(settings.images.incomplete_floor())
     })
 }
 
@@ -167,7 +184,7 @@ impl GoesHritSource {
     }
 }
 
-const NAMES: [&str; 25] = [
+const NAMES: [&str; 26] = [
     SIGNAL_LEVEL,
     CARRIER_OFFSET,
     CHANNEL_ERROR_RATE,
@@ -183,6 +200,7 @@ const NAMES: [&str; 25] = [
     SKIPPED_ORIGINAL_IMAGES,
     IMAGES_DISCARDED_INCOMPLETE,
     VCDUS_SKIPPED,
+    FILES_DECODED_ONLY,
     DCS_FILES,
     DCS_UNPARSED,
     DCS_MESSAGES,
@@ -291,6 +309,10 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
             VCDUS_SKIPPED,
             reports.packets.snapshot().map(|p| p.vcdus_skipped),
         ),
+        count(
+            FILES_DECODED_ONLY,
+            files.map(|f| f.decoded_only.iter().sum()),
+        ),
     ];
     out.extend(dcs_readings(reports, std::time::SystemTime::now()));
     out
@@ -385,6 +407,7 @@ impl MeasurementSource for GoesHritSource {
             MeasurementSpec::new(SKIPPED_ORIGINAL_IMAGES, "files", false),
             MeasurementSpec::new(IMAGES_DISCARDED_INCOMPLETE, "images", false),
             MeasurementSpec::new(VCDUS_SKIPPED, "frames", false),
+            MeasurementSpec::new(FILES_DECODED_ONLY, "files", false),
             MeasurementSpec::new(DCS_FILES, "files", false),
             MeasurementSpec::new(DCS_UNPARSED, "files", false),
             MeasurementSpec::new(DCS_MESSAGES, "messages", false),
@@ -504,13 +527,41 @@ mod tests {
             swr_config::Validator::default(),
         ));
         let source = selection_source(Arc::clone(&manager));
+        // Images only, and (the search database being on) the EMWIN text and the DCS decoded for it.
+        let default = source();
+        assert!(default.images_only());
+        assert_eq!(
+            default,
+            Selection::IMAGES_ONLY.decoding([StoredKind::EmwinText, StoredKind::Dcs])
+        );
+        assert!(default.decodes_only(StoredKind::EmwinText) && default.decodes_only(StoredKind::Dcs));
+        // The search database off: exactly the plain selection (task 386).
+        let mut settings = manager.snapshot().settings().clone();
+        settings.storage.text_index_enabled = false;
+        manager
+            .apply(manager.snapshot().revision(), settings)
+            .unwrap();
         assert_eq!(source(), Selection::IMAGES_ONLY);
         let mut settings = manager.snapshot().settings().clone();
+        settings.storage.text_index_enabled = true;
         settings.storage.keep_only_images = false;
         manager
             .apply(manager.snapshot().revision(), settings)
             .unwrap();
         assert_eq!(source(), Selection::EVERYTHING);
+        // Only the DCS files stored: the EMWIN text is still decoded for the index.
+        let mut settings = manager.snapshot().settings().clone();
+        settings.storage.keep_emwin_text = false;
+        settings.storage.keep_text_messages = false;
+        settings.storage.keep_emwin_graphics = false;
+        settings.storage.keep_other_files = false;
+        settings.storage.keep_original_image_files = false;
+        manager
+            .apply(manager.snapshot().revision(), settings)
+            .unwrap();
+        let dcs_only = source();
+        assert!(dcs_only.keeps(StoredKind::Dcs) && !dcs_only.keeps(StoredKind::EmwinText));
+        assert!(dcs_only.decodes_only(StoredKind::EmwinText) && !dcs_only.decodes_only(StoredKind::Dcs));
     }
 
     #[test]

@@ -102,3 +102,29 @@ fn a_file_of_the_old_format_is_still_delivered_and_counted_as_unparsed() {
     assert_eq!((status.files, status.unparsed, status.kept), (1, 1, 0));
     handler.reset();
 }
+
+#[test]
+fn a_file_decoded_for_the_index_only_is_not_delivered_but_its_messages_reach_the_hub() {
+    use swr_plugin_goes_hrit::Selection;
+    use swr_plugin_goes_hrit::selection::StoredKind;
+
+    let hub = Arc::new(DcsHub::new());
+    let seen = Arc::new(Mutex::new(0_u32));
+    let s = Arc::clone(&seen);
+    hub.set_sink(Arc::new(move |_, _| *s.lock().unwrap() += 1));
+    let report = Arc::new(UnhandledReport::default());
+    let mut handler = DcsHandler::new(Arc::clone(&report), Arc::clone(&hub));
+    handler.set_selection(Selection::IMAGES_ONLY.decoding([StoredKind::Dcs]));
+    let data = file("pH", &[dcp_block(1, &Spec::new(0xCE12_AB34, "temp 21.4"))]);
+    let mut output = Output::with_capacity(2);
+    assert_eq!(handler.handle(&reconstructed(lrit(&data)), &mut output), 0);
+    assert_eq!(output.drain().count(), 0);
+    assert_eq!(*seen.lock().unwrap(), 1);
+    assert_eq!(hub.status().messages, 1);
+    // The raw file was not delivered, so it is not in the unhandled report.
+    assert!(report.snapshot().is_none_or(|u| u.files == 0));
+
+    // With the DCS files stored the file is delivered again.
+    handler.set_selection(Selection::of([StoredKind::Dcs]).decoding([StoredKind::Dcs]));
+    assert_eq!(handler.handle(&reconstructed(lrit(&data)), &mut output), 2);
+}

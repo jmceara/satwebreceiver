@@ -476,6 +476,164 @@ fn with_every_kind_the_stored_products_are_those_of_the_plugin_without_a_selecti
     assert_eq!(selected, run(false));
 }
 
+// ---- Text decoded for the search database (task 386) ----
+
+/// What the text consumers of a chain received.
+#[derive(Default)]
+struct TextSeen {
+    /// DCS messages that passed the platform filter.
+    dcs: AtomicU64,
+    /// Bulletins offered to the retention (their raw copy is stored).
+    filed: AtomicU64,
+    /// Bulletins offered to the search database only.
+    indexed: AtomicU64,
+}
+
+fn watched(chain: &Chain) -> Arc<TextSeen> {
+    let seen = Arc::new(TextSeen::default());
+    let s = Arc::clone(&seen);
+    chain.reports.dcs.set_sink(Arc::new(move |_, _| {
+        s.dcs.fetch_add(1, Ordering::Relaxed);
+    }));
+    let s = Arc::clone(&seen);
+    chain.reports.bulletins.set(Arc::new(move |_, _| {
+        s.filed.fetch_add(1, Ordering::Relaxed);
+    }));
+    let s = Arc::clone(&seen);
+    chain.reports.bulletins.set_index_only(Arc::new(move |_, _| {
+        s.indexed.fetch_add(1, Ordering::Relaxed);
+    }));
+    seen
+}
+
+/// The default configuration: images only, search database on.
+fn default_selection() -> Selection {
+    goes_hrit::selection_with_text_index(
+        goes_hrit::selection_of(swr_config::KeptKinds::IMAGES_ONLY),
+        true,
+    )
+}
+
+#[test]
+fn with_the_defaults_the_text_reaches_the_index_sinks_and_the_raw_files_are_still_dropped() {
+    let raw = nominal();
+    let threads = ThreadManager::new();
+    let dir = tempfile::tempdir().unwrap();
+    // A write hook that fails and counts: nothing may be written under the products directory.
+    let (store, writes) = counted_store(dir.path(), &threads, None, true);
+    let mut chain = Chain::new(default_selection(), store);
+    let seen = watched(&chain);
+    chain.vcdus(&raw);
+    let hub = Arc::clone(&chain.reports.dcs);
+    let done = chain.finish();
+
+    // The EMWIN and DCS channels are reassembled and their files decoded.
+    assert_eq!(done.vcdus_skipped, 0);
+    assert_eq!(done.files.by_kind[ProductKind::Emwin.index()], 30);
+    assert_eq!(done.files.by_kind[ProductKind::Dcs.index()], 14);
+    assert_eq!(done.files.decoded_only[ProductKind::Emwin.index()], 30);
+    assert_eq!(done.files.decoded_only[ProductKind::Dcs.index()], 14);
+    assert_eq!(done.files.not_stored[ProductKind::Dcs.index()], 14);
+    // The bulletins and the DCS messages reached the search database sinks, never the retention.
+    assert!(seen.indexed.load(Ordering::Relaxed) > 0, "no bulletin reached the index");
+    assert_eq!(seen.filed.load(Ordering::Relaxed), 0);
+    let status = hub.status();
+    assert_eq!(status.files, 14);
+    assert!(status.messages > 0, "the repository's DCS files hold messages");
+    assert_eq!(seen.dcs.load(Ordering::Relaxed), status.kept);
+    assert_eq!(status.kept, status.messages);
+    // The raw files are dropped exactly as before: nothing reached the sink, the store or disk.
+    assert_eq!((done.delivered, done.sink_skipped), (0, 0));
+    assert_eq!(writes.load(Ordering::Relaxed), 0);
+    assert!(done.store.shutdown(PATIENCE));
+    assert!(stored(&dir.path().join("products")).is_empty());
+}
+
+#[test]
+fn a_platform_outside_the_filter_is_counted_and_never_reaches_the_index() {
+    let raw = nominal();
+    let threads = ThreadManager::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _) = counted_store(dir.path(), &threads, None, true);
+    let mut chain = Chain::new(default_selection(), store);
+    let seen = watched(&chain);
+    chain.reports.dcs.set_settings(Arc::new(|| {
+        swr_plugin_goes_hrit::dcs_hub::DcsSettings {
+            all_platforms: false,
+            filter_file: None,
+        }
+    }));
+    chain.vcdus(&raw);
+    let hub = Arc::clone(&chain.reports.dcs);
+    let done = chain.finish();
+    let status = hub.status();
+    assert_eq!(status.files, 14);
+    assert_eq!(status.kept, 0);
+    assert_eq!(status.skipped_by_filter, status.messages);
+    assert_eq!(seen.dcs.load(Ordering::Relaxed), 0);
+    assert_eq!((done.delivered, done.sink_skipped), (0, 0));
+    assert!(done.store.shutdown(PATIENCE));
+}
+
+#[test]
+fn with_the_search_database_off_the_text_channels_are_not_reassembled_and_no_handler_runs() {
+    let raw = nominal();
+    let channels = channels_in(&raw);
+    let threads = ThreadManager::new();
+    let dir = tempfile::tempdir().unwrap();
+    let (store, writes) = counted_store(dir.path(), &threads, None, true);
+    let selection = goes_hrit::selection_with_text_index(
+        goes_hrit::selection_of(swr_config::KeptKinds::IMAGES_ONLY),
+        false,
+    );
+    assert_eq!(selection, Selection::IMAGES_ONLY);
+    let mut chain = Chain::new(selection, store);
+    let seen = watched(&chain);
+    chain.vcdus(&raw);
+    let hub = Arc::clone(&chain.reports.dcs);
+    let done = chain.finish();
+    assert_eq!(done.vcdus_skipped, channels.values().sum::<u64>());
+    assert_eq!(done.files.assembly.packets, 0);
+    assert_eq!(done.files.decoded_only, [0; 5]);
+    assert_eq!(hub.status().files, 0);
+    assert_eq!(done.emwin_not_stored, [0; 3]);
+    for n in [&seen.dcs, &seen.filed, &seen.indexed] {
+        assert_eq!(n.load(Ordering::Relaxed), 0);
+    }
+    assert_eq!(writes.load(Ordering::Relaxed), 0);
+    assert!(done.store.shutdown(PATIENCE));
+}
+
+#[test]
+fn with_every_kind_stored_the_text_is_delivered_as_before_and_the_index_only_path_stays_idle() {
+    let raw = nominal();
+    let threads = ThreadManager::new();
+    let run = |selection: Selection| {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, _) = counted_store(dir.path(), &threads, None, false);
+        let mut chain = Chain::new(selection, store);
+        let seen = watched(&chain);
+        chain.vcdus(&raw);
+        let done = chain.finish();
+        assert!(done.store.shutdown(PATIENCE));
+        (stored(&dir.path().join("products")), seen, done.files.decoded_only)
+    };
+    let (plain, plain_seen, _) = run(Selection::EVERYTHING);
+    let (decoding, decoding_seen, decoded_only) =
+        run(goes_hrit::selection_with_text_index(Selection::EVERYTHING, true));
+    assert_eq!(plain.len(), 44);
+    assert_eq!(plain, decoding, "what is stored does not change");
+    assert_eq!(decoded_only, [0; 5]);
+    for seen in [&plain_seen, &decoding_seen] {
+        assert!(seen.filed.load(Ordering::Relaxed) > 0);
+        assert_eq!(seen.indexed.load(Ordering::Relaxed), 0);
+    }
+    assert_eq!(
+        plain_seen.filed.load(Ordering::Relaxed),
+        decoding_seen.filed.load(Ordering::Relaxed)
+    );
+}
+
 // ---- The 40-minute capture (external) ----
 
 /// The name and SHA-256 of each EMWIN product goesproc wrote from the capture.

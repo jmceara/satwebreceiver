@@ -167,11 +167,19 @@ pub const CHANNELS: [(u8, &[StoredKind]); 5] = [
     (32, &[StoredKind::Dcs]),
 ];
 
+/// The kinds that can be decoded without being stored (task 386): the text of the EMWIN
+/// bulletins and the DCS messages, which feed the search database.
+pub const DECODABLE: [StoredKind; 2] = [StoredKind::EmwinText, StoredKind::Dcs];
+
 /// The kinds a reception stores, and what it does with an image that did not arrive whole. Satellite
 /// images are always in it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Selection {
     bits: u8,
+    /// Task 386: kinds that are decoded although they are not stored (a bit per [`StoredKind`]):
+    /// their text goes to the search database and the raw file is dropped. Only the EMWIN text and
+    /// the DCS can be decode-only ([`DECODABLE`]).
+    decode_only: u8,
     /// Task 256: the least share of segments, in percent (1 to 100), an incomplete image must
     /// have for the reception to keep it; `None` keeps every incomplete image (the behaviour that
     /// is documented as difference D-07).
@@ -182,11 +190,13 @@ impl Selection {
     /// Every kind: what the plugin stored before task 255.
     pub const EVERYTHING: Self = Self {
         bits: 0x7F,
+        decode_only: 0,
         incomplete_floor: None,
     };
     /// Satellite images only (`storage.keepOnlyImages`, the default).
     pub const IMAGES_ONLY: Self = Self {
         bits: StoredKind::Images.bit(),
+        decode_only: 0,
         incomplete_floor: None,
     };
 
@@ -198,8 +208,36 @@ impl Selection {
             .fold(StoredKind::Images.bit(), |b, k| b | k.bit());
         Self {
             bits,
+            decode_only: 0,
             incomplete_floor: None,
         }
+    }
+
+    /// This selection also decoding `kinds` that it does not store (task 386). Kinds outside
+    /// [`DECODABLE`] and kinds already stored are ignored. The kinds stored, [`Self::keeps`],
+    /// [`Self::keeps_type`] and [`Self::images_only`] do not change; the file classes and the
+    /// virtual channels that can yield a decoded kind are no longer dropped, and the handler of the
+    /// class receives the file.
+    #[must_use]
+    pub fn decoding(self, kinds: impl IntoIterator<Item = StoredKind>) -> Self {
+        let decode_only = kinds
+            .into_iter()
+            .filter(|k| DECODABLE.contains(k))
+            .fold(self.decode_only, |b, k| b | k.bit())
+            & !self.bits;
+        Self { decode_only, ..self }
+    }
+
+    /// Whether `kind` is decoded: stored, or decode-only.
+    #[must_use]
+    pub fn decodes(self, kind: StoredKind) -> bool {
+        (self.bits | self.decode_only) & kind.bit() != 0
+    }
+
+    /// Whether `kind` is decoded without being stored.
+    #[must_use]
+    pub fn decodes_only(self, kind: StoredKind) -> bool {
+        self.decode_only & kind.bit() != 0
     }
 
     /// This selection discarding the images that arrived with less than `floor` percent of their
@@ -241,28 +279,39 @@ impl Selection {
         self.bits == Self::IMAGES_ONLY.bits
     }
 
-    fn keeps_any(self, kinds: &[StoredKind]) -> bool {
-        kinds.iter().any(|&k| self.keeps(k))
+    fn decodes_any(self, kinds: &[StoredKind]) -> bool {
+        kinds.iter().any(|&k| self.decodes(k))
     }
 
-    /// Whether a file of class `class` can yield a kept product (otherwise it is discarded once
-    /// its headers are read).
+    /// Whether a file of class `class` can yield a stored product (a class that is only decoded
+    /// does not: its raw file is not stored).
     #[must_use]
-    pub fn keeps_class(self, class: ProductKind) -> bool {
+    pub fn stores_class(self, class: ProductKind) -> bool {
         FILE_CLASSES
             .iter()
             .find(|(c, _)| *c == class)
-            .is_none_or(|(_, kinds)| self.keeps_any(kinds))
+            .is_none_or(|(_, kinds)| kinds.iter().any(|&k| self.keeps(k)))
+    }
+
+    /// Whether a file of class `class` can yield a kept product or a decoded kind (otherwise it is
+    /// discarded once its headers are read). A class that is only decoded still reaches its
+    /// handler, which stores nothing of it ([`Self::decodes_only`]).
+    #[must_use]
+    pub fn decodes_class(self, class: ProductKind) -> bool {
+        FILE_CLASSES
+            .iter()
+            .find(|(c, _)| *c == class)
+            .is_none_or(|(_, kinds)| self.decodes_any(kinds))
     }
 
     /// Whether the VCDUs of virtual channel `channel` are not reassembled at all: the channel is
-    /// in [`CHANNELS`] and none of its kinds is kept.
+    /// in [`CHANNELS`] and none of its kinds is kept or decoded.
     #[must_use]
     pub fn skips_channel(self, channel: u8) -> bool {
         CHANNELS
             .iter()
             .find(|(c, _)| *c == channel)
-            .is_some_and(|(_, kinds)| !self.keeps_any(kinds))
+            .is_some_and(|(_, kinds)| !self.decodes_any(kinds))
     }
 
     /// The channels skipped, as a mask of 64 bits (bit `n` for channel `n`).
@@ -321,14 +370,14 @@ mod tests {
         for (t, k) in PRODUCT_TYPES {
             assert_eq!(s.keeps_type(t), k == StoredKind::Images, "{t}");
         }
-        assert!(s.keeps_class(ProductKind::Image));
+        assert!(s.decodes_class(ProductKind::Image));
         for class in [
             ProductKind::Emwin,
             ProductKind::Text,
             ProductKind::Dcs,
             ProductKind::Other,
         ] {
-            assert!(!s.keeps_class(class), "{class:?}");
+            assert!(!s.decodes_class(class), "{class:?}");
         }
         for vc in [0, 20, 21, 22, 32] {
             assert!(s.skips_channel(vc), "{vc}");
@@ -387,7 +436,7 @@ mod tests {
             assert!(s.keeps_type(t), "{t}");
         }
         for (class, _) in FILE_CLASSES {
-            assert!(s.keeps_class(class));
+            assert!(s.decodes_class(class));
         }
         assert_eq!(s.skipped_channels(), 0);
     }
@@ -398,9 +447,9 @@ mod tests {
         // channels are reassembled, text and DCS are not.
         let s = Selection::of([StoredKind::EmwinGraphics]);
         assert!(!s.images_only());
-        assert!(s.keeps_class(ProductKind::Emwin));
-        assert!(!s.keeps_class(ProductKind::Text));
-        assert!(!s.keeps_class(ProductKind::Dcs));
+        assert!(s.decodes_class(ProductKind::Emwin));
+        assert!(!s.decodes_class(ProductKind::Text));
+        assert!(!s.decodes_class(ProductKind::Dcs));
         assert!(!s.skips_channel(20) && !s.skips_channel(21) && !s.skips_channel(22));
         assert!(s.skips_channel(0) && s.skips_channel(32));
         assert!(s.keeps_type("emwin-graphic"));
@@ -415,8 +464,41 @@ mod tests {
         );
         // Other files keep the EMWIN class (its unknown kinds) and the unknown class.
         let other = Selection::of([StoredKind::Other]);
-        assert!(other.keeps_class(ProductKind::Emwin) && other.keeps_class(ProductKind::Other));
+        assert!(other.decodes_class(ProductKind::Emwin) && other.decodes_class(ProductKind::Other));
         assert!(!other.skips_channel(20));
+    }
+
+    #[test]
+    fn decode_only_kinds_change_what_is_decoded_and_never_what_is_stored() {
+        let plain = Selection::IMAGES_ONLY;
+        let s = plain.decoding([StoredKind::EmwinText, StoredKind::Dcs]);
+        // What is stored is untouched.
+        assert!(s.images_only());
+        for (t, k) in PRODUCT_TYPES {
+            assert_eq!(s.keeps_type(t), k == StoredKind::Images, "{t}");
+        }
+        assert!(!s.keeps(StoredKind::Dcs) && !s.keeps(StoredKind::EmwinText));
+        assert!(s.decodes(StoredKind::Dcs) && s.decodes_only(StoredKind::Dcs));
+        assert!(s.decodes(StoredKind::Images) && !s.decodes_only(StoredKind::Images));
+        // The EMWIN and DCS classes and channels are no longer dropped; the others still are.
+        assert!(s.decodes_class(ProductKind::Emwin) && s.decodes_class(ProductKind::Dcs));
+        assert!(!s.stores_class(ProductKind::Emwin) && !s.stores_class(ProductKind::Dcs));
+        assert!(s.stores_class(ProductKind::Image));
+        assert!(!s.decodes_class(ProductKind::Text) && !s.decodes_class(ProductKind::Other));
+        for vc in [20, 21, 22, 32] {
+            assert!(!s.skips_channel(vc), "{vc}");
+        }
+        assert!(s.skips_channel(0));
+        assert_eq!(s.skipped_channels(), 1);
+        // Without decode-only kinds the selection equals the plain one.
+        assert_eq!(plain.decoding([]), plain);
+        // Kinds that are not decodable, or are already stored, are ignored.
+        assert_eq!(plain.decoding([StoredKind::TextMessages, StoredKind::Other]), plain);
+        let stored = Selection::of([StoredKind::Dcs]).decoding([StoredKind::Dcs]);
+        assert!(stored.keeps(StoredKind::Dcs) && !stored.decodes_only(StoredKind::Dcs));
+        assert!(stored.stores_class(ProductKind::Dcs));
+        // Everything keeps its meaning.
+        assert_eq!(Selection::EVERYTHING.decoding([StoredKind::Dcs]), Selection::EVERYTHING);
     }
 
     #[test]

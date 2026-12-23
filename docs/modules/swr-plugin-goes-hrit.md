@@ -1005,7 +1005,7 @@ depth other than 8 (none on the broadcast; synthetic only), a channel value that
 
 Task 255. `src/selection.rs`. The station stores the satellite images only unless the configuration says otherwise
 (`storage.keepOnlyImages`, default `true`, and the Advanced choices of kinds, [configuration.md](../operations/configuration.md#options)).
-What is not kept is **dropped at the earliest safe point of the reception, before it is decoded**, never stored and
+What is not kept is **dropped at the earliest safe point of the reception, before it is decoded** (except the EMWIN text and the DCS while the search database is on: [Text decoded for the search database](#text-decoded-for-the-search-database)), never stored and
 removed later. The plugin receives the choice as a `Selection` (the images always, plus the kinds chosen) through a
 `SelectionSource` that its packet and file reconstruction stages read **when they are built**: the composition root
 gives one that reads the configuration ([app.md](app.md#reception)), so a change applies at the next instance start.
@@ -1059,10 +1059,29 @@ decoding are unchanged ([data-flow.md](../architecture/data-flow.md#rules), rule
 **Counters, not losses.** Measurements of the composition root (`crates/app/src/goes_hrit.rs`):
 `pipeline.products_skipped.emwin` (EMWIN files dropped by class plus EMWIN products not delivered),
 `pipeline.products_skipped.text`, `pipeline.products_skipped.dcs`, `pipeline.products_skipped.unknown` (files of the
-unnamed class), `pipeline.products_skipped.original_images` and `pipeline.vcdus_skipped`. None is an error or part of
+unnamed class), `pipeline.products_skipped.original_images`, `pipeline.vcdus_skipped` and `pipeline.files_decoded_only` (files whose text was decoded for the search database although the raw file is not stored; they are also in the `products_skipped` counts of their class). None is an error or part of
 `pipeline.products_lost`; the Dashboard shows their sum as *Not stored (images only)*. A dropped file is not counted
 in `files_reconstructed`; the packets of a skipped channel are not in `packets_received`. The log says once per
 reception start what is stored.
+
+### Text decoded for the search database
+
+Task 386. `Selection` has a second set, the kinds **decoded without being stored** (`Selection::decoding`, only
+`EmwinText` and `Dcs`, the table `DECODABLE`). `keeps`, `keeps_type` and `images_only` still say what is stored, so
+the sink and the product store are unchanged; `decodes_class` (the class table, formerly `keeps_class`) and
+`skips_channel` use the union, so the EMWIN channels 20 to 22 and the DCS channel 32 are reassembled and their files
+reach the handlers, while the text-message and other classes are still dropped before any decoding. The composition
+root adds the decode-only kinds when `storage.textIndexEnabled` is on (`goes_hrit::selection_with_text_index`), read
+when an instance is built. In the file stage a file whose class stores nothing is counted in `not_stored` as before
+and also in `decoded_only` (`pipeline.files_decoded_only`); it goes to the handler, and with no handler it is
+dropped. The DCS handler delivers the raw file only when DCS is stored and always decodes it into the hub; the EMWIN
+handler delivers products only for the stored kinds and offers the complete text products to the index-only sink of
+the tap (`EmwinStatus::text_decoded_only`). Nothing is copied: the bytes are those of the reconstructed file the
+stage frees after the handler returns, and no unit is emitted for a file that is not stored. The work added with the
+index on and images only is the reassembly of the four low-rate channels and the decoding of their files (ZIP entries
+within the EMWIN limits, DCS blocks within the decoder limits); it was not measured on a Raspberry Pi 3.
+With the index off the selection is the plain one. The bulletin side is described in
+[text-index.md](text-index.md#text-without-raw-files).
 
 **Nothing is held for the automatic products.** The automatic colour images (task 252) and the compositions (task 104)
 start from the image index, whose rows of media *image* are the `image-*` products; no image runner reads an EMWIN file,

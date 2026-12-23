@@ -208,8 +208,9 @@ as incomplete. The switch applies the next time a reception starts and never del
 
 **What is stored.** By default the station keeps **only the satellite images** (switch **Keep only images**
 in **Configuration**, section Storage, on). Weather texts, EMWIN charts, administrative messages, DCS files and
-the original LRIT files are received and dropped as they arrive, before they are decoded: nothing of them is
-written. The Dashboard counts them as *Not stored (images only)*; that is not a failure. To keep some of them,
+the original LRIT files are received and dropped as they arrive: nothing of them is written. One exception: while the
+**search database** is on (the default), the weather bulletins (EMWIN text) and the DCS messages are still decoded and
+their text goes to the database; only their raw files are dropped, so the products folder does not change. The Dashboard counts them as *Not stored (images only)*; that is not a failure. To keep some of them,
 turn on the Advanced mode (Configuration → General), turn **Keep only images** off and check the kinds you want
 in **Kinds to store**. A change applies the next time a reception starts; files already stored are never deleted
 by the switch. **Upgrading from an earlier version:** a station that stored everything stores only the images
@@ -226,9 +227,10 @@ the data rate, the channel, the spacecraft, the parity flag and the text the pla
 database** (table of DCS messages) through memory first and are written to the disk at the interval of the database
 ([text index](../modules/text-index.md)); there is no screen for them yet (task 379).
 
-- **They are decoded only when the DCS files are stored**: in **Configuration → Storage** turn **Keep only images**
-  off and check **DCS files** (Advanced mode). With the default (images only) the DCS files are dropped before they
-  are decoded, as the weather texts are.
+- **They are decoded whether or not the DCS files are stored**: with the search database on (the default), the DCS
+  messages reach it even with **Keep only images** on; the raw DCS files are stored only if you turn **Keep only
+  images** off and check **DCS files** (Advanced mode). With the search database off, the DCS files are dropped
+  before they are decoded, as before. A change applies the next time a reception starts.
 - **Platform filter** (Advanced mode, Storage): **Keep the DCS messages of every platform** is on by default. Turn it off
   and name a **DCS platform filter file**: a text file with one platform address (eight hexadecimal digits, any case) per
   line, `#` for comments. A relative path starts at the data directory. The file is read again when it changes. Messages

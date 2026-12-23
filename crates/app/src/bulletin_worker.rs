@@ -151,6 +151,17 @@ pub fn sink(sender: BulletinSender) -> BulletinSink {
     })
 }
 
+/// The sink for the text products whose raw copy is not stored (task 386): the same queue, the
+/// bulletin marked `index_only`, so the worker records it in the search database and files nothing.
+#[must_use]
+pub fn index_only_sink(sender: BulletinSender) -> BulletinSink {
+    Arc::new(move |name, bytes| {
+        let mut input = input_from(name, bytes, SystemTime::now());
+        input.index_only = true;
+        let _ = sender.try_submit(input);
+    })
+}
+
 /// Starts the bulletin retention: connects the sink to `tap` and starts the worker thread.
 /// Returns the service (it stops the worker before the database closes) and the status cell.
 pub fn start(
@@ -164,6 +175,9 @@ pub fn start(
     let status = Status::default();
     let policy = policy_from(&configuration.snapshot().settings().storage);
     let (sender, receiver) = queue(policy.queue_capacity);
+    if text_index.is_some() {
+        tap.set_index_only(index_only_sink(sender.clone()));
+    }
     tap.set(sink(sender));
     let service = BulletinService {
         parts: Some(Parts {

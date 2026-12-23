@@ -1402,7 +1402,7 @@
     },
     "keptKinds": {
       "title": "Kinds to store",
-      "help": "Satellite images are always stored. The kinds not checked are dropped as they arrive, before they are decoded. Applies when a reception starts.",
+      "help": "Satellite images are always stored. The kinds not checked are dropped as they arrive; with the search database on, the text of EMWIN bulletins and DCS messages is still decoded for it. Applies when a reception starts.",
       "imagesOnly": "Keep only images is on: only the satellite images are stored. Turn it off to choose the other kinds.",
       "images": "Satellite images (always stored)"
     },
@@ -1641,7 +1641,7 @@
       "retentionIntervalMinutes": "How often the enabled retention policies are evaluated, in minutes.",
       "backupIntervalHours": "How often a backup of the settings and the database is made automatically, in hours. 0 turns the automatic backup off. It waits while products are being written.",
       "backupKeep": "How many automatic backups are kept; the oldest are removed after each new one. Manual backups are never removed automatically.",
-      "keepOnlyImages": "Stores the satellite images and the images made from them, nothing else: weather texts, charts, DCS and other files are dropped as they arrive, before they are decoded. Already stored files are not deleted; to clean them, use Delete files that are not images in Cleaning up stored files, below. Applies when a reception starts.",
+      "keepOnlyImages": "Stores the satellite images and the images made from them, nothing else: weather texts, charts, DCS and other files are dropped as they arrive (with the search database on, the text of EMWIN bulletins and DCS messages is still decoded for it, without storing the files). Already stored files are not deleted; to clean them, use Delete files that are not images in Cleaning up stored files, below. Applies when a reception starts.",
       "keepOriginalImageFiles": "The LRIT files the images were assembled from, as received.",
       "keepEmwinText": "Weather bulletins and forecasts of the EMWIN service.",
       "keepEmwinGraphics": "Weather charts of the EMWIN service (not satellite images).",

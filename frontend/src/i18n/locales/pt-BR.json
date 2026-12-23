@@ -1402,7 +1402,7 @@
     },
     "keptKinds": {
       "title": "Tipos a armazenar",
-      "help": "As imagens de satélite são sempre armazenadas. Os tipos não marcados são descartados ao chegar, antes de serem decodificados. Vale quando uma recepção começa.",
+      "help": "As imagens de satélite são sempre armazenadas. Os tipos não marcados são descartados ao chegar; com o banco de pesquisa ligado, o texto dos boletins EMWIN e das mensagens DCS ainda é decodificado para ele. Vale quando uma recepção começa.",
       "imagesOnly": "Manter apenas imagens está ligado: só as imagens de satélite são armazenadas. Desligue para escolher os outros tipos.",
       "images": "Imagens de satélite (sempre armazenadas)"
     },
@@ -1641,7 +1641,7 @@
       "retentionIntervalMinutes": "A cada quantos minutos as políticas de retenção habilitadas são avaliadas.",
       "backupIntervalHours": "De quanto em quanto tempo um backup das configurações e do banco de dados é feito automaticamente, em horas. 0 desliga o backup automático. Ele espera enquanto produtos estão sendo gravados.",
       "backupKeep": "Quantos backups automáticos são mantidos; os mais antigos são removidos após cada novo. Backups manuais nunca são removidos automaticamente.",
-      "keepOnlyImages": "Armazena as imagens de satélite e as imagens feitas a partir delas, nada mais: textos meteorológicos, gráficos, DCS e outros arquivos são descartados ao chegar, antes de serem decodificados. Os arquivos já armazenados não são apagados; para limpá-los, use Apagar arquivos que não são imagens em Limpeza dos arquivos armazenados, abaixo. Vale quando uma recepção começa.",
+      "keepOnlyImages": "Armazena as imagens de satélite e as imagens feitas a partir delas, nada mais: textos meteorológicos, gráficos, DCS e outros arquivos são descartados ao chegar (com o banco de pesquisa ligado, o texto dos boletins EMWIN e das mensagens DCS ainda é decodificado para ele, sem armazenar os arquivos). Os arquivos já armazenados não são apagados; para limpá-los, use Apagar arquivos que não são imagens em Limpeza dos arquivos armazenados, abaixo. Vale quando uma recepção começa.",
       "keepOriginalImageFiles": "Os arquivos LRIT de que as imagens foram montadas, como recebidos.",
       "keepEmwinText": "Boletins e previsões meteorológicas do serviço EMWIN.",
       "keepEmwinGraphics": "Cartas meteorológicas do serviço EMWIN (não são imagens de satélite).",

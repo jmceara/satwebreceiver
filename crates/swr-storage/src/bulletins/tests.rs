@@ -59,6 +59,7 @@ fn bulletin(name: &str, body: &str, key: &str, issued: u64) -> BulletinInput {
         events: Vec::new(),
         ugc_expiry: None,
         areas: vec!["CAZ323".to_owned()],
+        index_only: false,
     }
 }
 
@@ -575,6 +576,81 @@ mod text_index {
         let (mut f, index) = with_index(BulletinPolicy::default(), config);
         assert_eq!(f.store.process(&counted(), at(2)).unwrap(), Outcome::Counted);
         assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 0, "the tiers keep nothing of it");
+    }
+
+    #[test]
+    fn an_index_only_bulletin_is_searchable_and_changes_nothing_on_the_disk_or_in_the_tiers() {
+        let index_only = |name: &str, body: &str, key: &str| BulletinInput {
+            index_only: true,
+            ..bulletin(name, body, key, 1)
+        };
+        let (mut f, index) = with_index(BulletinPolicy::default(), IndexConfig::default());
+        let before = f.store.stats().clone();
+        let a = index_only("A.TXT", "FLOOD WARNING river", "station:KAAA");
+        assert_eq!(
+            f.store.process(&a, at(2)).unwrap(),
+            Outcome::IndexedOnly { tier: Tier::C }
+        );
+        // Found at once, with no file and the tier the policy gives it.
+        assert_eq!(
+            rows(&index, &["tier", "file_id", "text"]),
+            vec![vec![
+                FieldValue::Text("C".into()),
+                FieldValue::Null,
+                FieldValue::Text("FLOOD WARNING river".into())
+            ]]
+        );
+        // A repeat is not offered again; the same text sent as a stored bulletin is not blocked.
+        assert_eq!(f.store.process(&a, at(3)).unwrap(), Outcome::Duplicate);
+        assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 1);
+        // Nothing on the disk, nothing in the tier or class counters, the budget untouched.
+        let after = f.store.stats().clone();
+        assert_eq!(after.indexed_only, 1);
+        assert_eq!(
+            BulletinStats { indexed_only: 0, ..after.clone() },
+            before
+        );
+        assert_eq!(f.store.inventory().unwrap().iter().map(|i| i.items).sum::<u64>(), 0);
+        assert!(f.store.read_text(&hex(&Sha256::digest(&a.bytes))).is_err());
+        let stored = bulletin("A.TXT", "FLOOD WARNING river", "station:KAAA", 1);
+        assert!(matches!(
+            f.store.process(&stored, at(4)).unwrap(),
+            Outcome::Stored { .. }
+        ));
+        // A bulletin the policy would drop (tier D) and an oversized one.
+        let dropped = BulletinInput {
+            class: "other".to_owned(),
+            ..index_only("D.TXT", "drop class", "station:KDDD")
+        };
+        assert_eq!(
+            f.store.process(&dropped, at(5)).unwrap(),
+            Outcome::IndexedOnly { tier: Tier::D }
+        );
+        let policy = BulletinPolicy {
+            max_bulletin_bytes: 4096,
+            ..BulletinPolicy::default()
+        };
+        let (mut small, small_index) = with_index(policy, IndexConfig::default());
+        assert_eq!(
+            small.store.process(&index_only("L.TXT", &"x".repeat(5000), "station:KLLL"), at(2)).unwrap(),
+            Outcome::TooLarge
+        );
+        assert_eq!(small_index.count(TextSource::Bulletins, None).unwrap(), 0);
+    }
+
+    #[test]
+    fn an_index_only_bulletin_is_not_recorded_when_the_index_follows_the_tiers() {
+        let config = IndexConfig {
+            bulletin_days: 0,
+            ..IndexConfig::default()
+        };
+        let (mut f, index) = with_index(BulletinPolicy::default(), config);
+        let b = BulletinInput {
+            index_only: true,
+            ..bulletin("A.TXT", "no file to follow", "station:KAAA", 1)
+        };
+        assert!(matches!(f.store.process(&b, at(2)).unwrap(), Outcome::IndexedOnly { .. }));
+        assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 0);
     }
 
     #[test]

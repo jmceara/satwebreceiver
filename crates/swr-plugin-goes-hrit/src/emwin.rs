@@ -871,6 +871,9 @@ pub struct EmwinStatus {
     /// (order of [`EmwinKind::ALL`]; task 255). A file whose every kind is dropped never reaches
     /// the handler: it is counted by the file reconstruction stage.
     pub not_stored: [u64; 3],
+    /// Complete text products offered to the search database although their raw copy is not
+    /// stored (task 386); they are also in `not_stored`.
+    pub text_decoded_only: u64,
 }
 
 /// The statistics cell of the EMWIN handler.
@@ -885,6 +888,9 @@ pub type BulletinSink = Arc<dyn Fn(&str, &[u8]) + Send + Sync>;
 #[derive(Default)]
 pub struct BulletinTap {
     sink: RwLock<Option<BulletinSink>>,
+    /// The consumer of the text products whose raw copy is not stored (task 386): they go to the
+    /// search database only.
+    index_only: RwLock<Option<BulletinSink>>,
 }
 
 impl BulletinTap {
@@ -900,6 +906,29 @@ impl BulletinTap {
             .sink
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
+    }
+
+    /// Sets the consumer of the text products that are decoded without being stored; it replaces
+    /// the previous one.
+    pub fn set_index_only(&self, sink: BulletinSink) {
+        *self
+            .index_only
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
+    }
+
+    /// Offers one product whose raw copy is not stored to its consumer, if any; returns whether
+    /// there was one. The consumer does not block.
+    pub fn offer_index_only(&self, name: &str, bytes: &[u8]) -> bool {
+        let sink = self
+            .index_only
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        sink.is_some_and(|sink| {
+            sink(name, bytes);
+            true
+        })
     }
 
     /// Offers one product to the consumer, if any. The consumer does not block.
@@ -924,6 +953,9 @@ pub struct EmwinHandler {
     sequence: u64,
     /// Kinds delivered (order of [`EmwinKind::ALL`]; task 255).
     keep: [bool; 3],
+    /// Task 386: the text products are decoded for the search database although they are not
+    /// stored.
+    text_index_only: bool,
 }
 
 /// The stored kind of an EMWIN product kind ([`crate::selection::PRODUCT_TYPES`]).
@@ -947,6 +979,7 @@ impl EmwinHandler {
             status: EmwinStatus::default(),
             sequence: 0,
             keep: [true; 3],
+            text_index_only: false,
         }
     }
 
@@ -996,6 +1029,7 @@ impl ProductHandler for EmwinHandler {
 
     fn set_selection(&mut self, selection: Selection) {
         self.keep = EmwinKind::ALL.map(|k| selection.keeps(stored_kind(k)));
+        self.text_index_only = selection.decodes_only(StoredKind::EmwinText);
     }
 
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {
@@ -1013,6 +1047,13 @@ impl ProductHandler for EmwinHandler {
         for p in &x.products {
             if !self.keep[p.kind.index()] {
                 s.not_stored[p.kind.index()] += 1;
+                if self.text_index_only
+                    && p.kind == EmwinKind::Text
+                    && p.product.status == ProductStatus::Complete
+                    && self.tap.offer_index_only(&p.product.name, &p.product.bytes)
+                {
+                    s.text_decoded_only += 1;
+                }
                 continue;
             }
             s.products[p.kind.index()] += 1;

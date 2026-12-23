@@ -145,6 +145,91 @@ fn a_bulletin_offered_by_the_stage_is_searchable_at_once_and_written_when_the_se
     assert!(text_db.shutdown(Duration::from_secs(10)));
 }
 
+fn files(dir: &std::path::Path) -> usize {
+    std::fs::read_dir(dir).map_or(0, |entries| {
+        entries
+            .flatten()
+            .map(|e| if e.path().is_dir() { files(&e.path()) } else { 1 })
+            .sum()
+    })
+}
+
+/// Task 386: a bulletin whose raw copy is not stored (the default storage choices) reaches the
+/// index through the same queue and worker, with no file in the bulletin store.
+#[test]
+fn a_bulletin_decoded_for_the_index_only_is_searchable_and_files_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let metadata = Database::open_config(
+        &swr_config::Database::default(),
+        dir.path(),
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let text_db = text_database(dir.path(), &threads);
+    let index = TextIndex::new(
+        swr_storage::text_index::store_for(&text_db),
+        IndexConfig::default(),
+        real_clock(),
+        None,
+    )
+    .unwrap();
+    let policy = BulletinPolicy::default();
+    let mut store = BulletinStore::open(metadata, dir.path(), policy.clone()).unwrap();
+    store.set_text_index(index.clone());
+    let (sender, receiver) = queue(policy.queue_capacity);
+    let tap = BulletinTap::new();
+    tap.set(sink(sender.clone()));
+    // Without the index-only sink nothing is offered.
+    assert!(!tap.offer_index_only("A.TXT", OBSERVATION));
+    tap.set_index_only(crate::bulletin_worker::index_only_sink(sender));
+    let shared = Status::default();
+    let worker_shared = shared.clone();
+    let worker = threads
+        .spawn(
+            ThreadSpec::new("swr-text-test", ThreadRole::LowPriority),
+            move |stop| {
+                let settings = || (1, BulletinPolicy::default());
+                run(&mut store, &receiver, &worker_shared, &settings, stop);
+                Ok(())
+            },
+        )
+        .unwrap();
+    assert!(tap.offer_index_only(
+        "A_SAUS31KWBC141650_C_KWIN_20261114165000_1.TXT",
+        OBSERVATION,
+    ));
+    let mut query = TextQuery::newest(TextSource::Bulletins, 10);
+    query.filter = Some(Filter::condition(
+        "text",
+        Operator::Match("metar ksea".to_owned()),
+    ));
+    query.columns = vec!["station".into(), "file_id".into()];
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let rows = loop {
+        let rows = index.query(&query).unwrap();
+        if !rows.is_empty() {
+            break rows;
+        }
+        assert!(Instant::now() < deadline, "the bulletin never reached the index");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert_eq!(
+        rows[0].values,
+        vec![
+            swr_storage::text_index::FieldValue::Text("KSEA".into()),
+            swr_storage::text_index::FieldValue::Null,
+        ]
+    );
+    worker.stop();
+    assert!(worker.join_timeout(Duration::from_secs(10)).is_some());
+    // No file was written under the bulletin store.
+    assert_eq!(files(&dir.path().join("bulletins")), 0);
+    index.shutdown();
+    assert!(text_db.shutdown(Duration::from_secs(10)));
+}
+
 mod dcs {
     use swr_plugin_goes_hrit::dcs::testing::{dcp_block, file, Spec};
     use swr_storage::text_index::FieldValue;

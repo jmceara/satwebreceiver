@@ -26,6 +26,7 @@ use crate::dcs::{DcsFile, DcsMessage, NotDcs, parse};
 use crate::file_reconstruction::HandlerBuilder;
 use crate::lrit::{ProductHandler, ProductKind, ReconstructedFile};
 use crate::unhandled::{UnhandledHandler, UnhandledReport};
+use crate::selection::{Selection, StoredKind};
 
 /// The largest filter file read, in octets.
 pub const MAX_FILTER_BYTES: u64 = 1 << 20;
@@ -413,6 +414,9 @@ fn reload_filter(inner: &mut Inner, path: Option<&Path>, now: SystemTime) {
 pub struct DcsHandler {
     raw: UnhandledHandler,
     hub: Arc<DcsHub>,
+    /// Whether the raw file is delivered (the DCS files are stored); otherwise it is only decoded
+    /// (task 386).
+    deliver_raw: bool,
 }
 
 impl DcsHandler {
@@ -422,6 +426,7 @@ impl DcsHandler {
         Self {
             raw: UnhandledHandler::new(ProductKind::Dcs, report),
             hub,
+            deliver_raw: true,
         }
     }
 
@@ -443,8 +448,16 @@ impl ProductHandler for DcsHandler {
         self.raw.max_outputs()
     }
 
+    fn set_selection(&mut self, selection: Selection) {
+        self.deliver_raw = selection.keeps(StoredKind::Dcs);
+    }
+
     fn handle(&mut self, file: &ReconstructedFile, output: &mut Output) -> usize {
-        let written = self.raw.handle(file, output);
+        let written = if self.deliver_raw {
+            self.raw.handle(file, output)
+        } else {
+            0
+        };
         self.hub.process(file.data_field());
         written
     }

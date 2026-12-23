@@ -44,8 +44,8 @@ By default the station stores **the satellite images only** (`storage.keepOnlyIm
 images* switch of Configuration → Storage): the `image-abi`, `image-nws` and `image-other` products, and everything
 the image tasks make from them (thumbnails, renditions, enhanced, false colour and composed versions). The other
 kinds of the broadcast (EMWIN text and graphics, text messages, DCS, other files, the original LRIT files of the
-images) are dropped by the plugin as they arrive, **before they are decoded**: they cost no write, no record and no
-database row, and the products folder of a new station has no `emwin-*`, `text-*`, `unhandled-*` or `lrit-image`
+images) are dropped by the plugin as they arrive: they cost no write and no record (with the search database on, the EMWIN
+text and the DCS messages are still decoded for it, task 386, and cost database rows of their own), and the products folder of a new station has no `emwin-*`, `text-*`, `unhandled-*` or `lrit-image`
 folder. They are counted, not lost: the Dashboard shows *Not stored (images only)*
 ([where and how](../modules/swr-plugin-goes-hrit.md#images-only-reception)). The Advanced mode turns the switch off
 and chooses the kinds one by one ([configuration](configuration.md#options)). A change applies when a reception starts.

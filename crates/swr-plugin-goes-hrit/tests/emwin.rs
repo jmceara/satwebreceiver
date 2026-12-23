@@ -763,6 +763,57 @@ fn the_handler_offers_complete_text_products_to_the_tap_without_waiting() {
     assert_eq!(report.snapshot().unwrap().products, [5 + 1, 5 + 1, 0]);
 }
 
+#[test]
+fn text_decoded_for_the_index_only_is_offered_but_never_delivered() {
+    use std::sync::Mutex;
+    use swr_plugin_goes_hrit::Selection;
+    use swr_plugin_goes_hrit::emwin::BulletinTap;
+    use swr_plugin_goes_hrit::selection::StoredKind;
+
+    let tap = Arc::new(BulletinTap::new());
+    let report = Arc::new(EmwinReport::default());
+    let mut handler =
+        EmwinHandler::new(EmwinLimits::default(), Arc::clone(&report)).with_tap(Arc::clone(&tap));
+    let mut output = Output::with_capacity(handler.max_outputs());
+    let file = zipped_file(&zip(
+        &[(b"A1.TXT", b"text", 0), (b"B.GIF", b"GIF89a", 0)],
+        false,
+    ));
+    let filed = Arc::new(Mutex::new(0_u32));
+    let indexed = Arc::new(Mutex::new(Vec::new()));
+    let (f, i) = (Arc::clone(&filed), Arc::clone(&indexed));
+    tap.set(Arc::new(move |_, _| *f.lock().unwrap() += 1));
+
+    // Images only, decoding the text: nothing delivered, the text offered to the index sink only.
+    handler.set_selection(Selection::IMAGES_ONLY.decoding([StoredKind::EmwinText]));
+    // No index sink yet: nothing is offered and nothing is counted.
+    assert_eq!(handler.handle(&file, &mut output), 0);
+    assert_eq!(report.snapshot().unwrap().text_decoded_only, 0);
+    tap.set_index_only(Arc::new(move |name, bytes| {
+        i.lock().unwrap().push((name.to_owned(), bytes.to_vec()));
+    }));
+    assert_eq!(handler.handle(&file, &mut output), 0);
+    assert_eq!(output.drain().count(), 0);
+    let s = report.snapshot().unwrap();
+    assert_eq!(s.products, [0; 3]);
+    assert_eq!(s.not_stored, [2, 2, 0]);
+    assert_eq!(s.text_decoded_only, 1);
+    assert_eq!(indexed.lock().unwrap().len(), 1);
+    assert_eq!(indexed.lock().unwrap()[0].1, b"text");
+    assert_eq!(*filed.lock().unwrap(), 0);
+
+    // Images only and no decoding: nothing is offered anywhere.
+    handler.set_selection(Selection::IMAGES_ONLY);
+    assert_eq!(handler.handle(&file, &mut output), 0);
+    assert_eq!(indexed.lock().unwrap().len(), 1);
+
+    // The text stored: delivered and offered to the retention sink, not to the index-only one.
+    handler.set_selection(Selection::of([StoredKind::EmwinText]).decoding([StoredKind::EmwinText]));
+    assert!(handler.handle(&file, &mut output) > 0);
+    assert_eq!(*filed.lock().unwrap(), 1);
+    assert_eq!(indexed.lock().unwrap().len(), 1);
+}
+
 // ---- Arbitrary input. ----
 
 fn check_bounded(x: &Extraction, input: usize, limits: &EmwinLimits) {

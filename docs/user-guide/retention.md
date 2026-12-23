@@ -138,7 +138,7 @@ enabled one *Available*. **Remove** asks first and removes the policy only: no f
 
 ## The search database of the received text
 
-The station also records the text of the bulletins it receives in a search database, with its own retention (days, a size cap or the bulletin tiers) set in Configuration, Storage (`textIndex*`). It is separate from the policies above: a retention policy never touches it, and its rows follow the days and the size cap you set. New records wait in memory and are written to the card at an interval (60 seconds by default); see [the text index](../modules/text-index.md#retention).
+The station also records the text of the bulletins it receives in a search database, with its own retention (days, a size cap or the bulletin tiers) set in Configuration, Storage (`textIndex*`). It is separate from the policies above: a retention policy never touches it, and its rows follow the days and the size cap you set. New records wait in memory and are written to the card at an interval (60 seconds by default); see [the text index](../modules/text-index.md#retention). The bulletins and the DCS messages are recorded even when **Keep only images** is on and their files are not stored; such a bulletin has no file and is not touched by the bulletin retention above, only by the days and the size cap of the search database.
 
 ## What is never removed
 

@@ -194,6 +194,7 @@ pub fn input_from(name: &str, bytes: &[u8], received_at: SystemTime) -> Bulletin
         events,
         ugc_expiry,
         areas,
+        index_only: false,
     }
 }
 
