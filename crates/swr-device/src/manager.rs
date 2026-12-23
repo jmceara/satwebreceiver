@@ -2106,6 +2106,9 @@ impl Worker {
         let Some(reason) = failure else {
             self.backoff = None;
             self.sync_due();
+            // The Bias-T is read back before the reconnection is announced, so that whoever
+            // receives the announcement finds the current state.
+            self.refresh_bias();
             self.inner
                 .events
                 .publish(ConnectionEvent::ReconnectAttempt {
@@ -2114,7 +2117,6 @@ impl Worker {
                     failure: None,
                     next_in: None,
                 });
-            self.refresh_bias();
             self.set(&self.state_of(self.actual()));
             // A first open published its settings already.
             if reopened {
