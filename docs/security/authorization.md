@@ -125,7 +125,7 @@ Declared in `external_routes()` (`crates/swr-api/src/external/`), not in `api_ro
 (roles matrix, REST checks, leakage and fuzz suites) apply to routes a session opens, and these take a token. The tests of
 `tests/external_api.rs` walk this list instead and fail when it differs from the table below. Every route is a `GET` and lives under
 `/api/external/v1`; "heavy" is the rate class of the downloads ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 7).
-Field lists are in [swr-api.md](../modules/swr-api.md#external-api).
+Field lists are in [swr-api.md](../modules/swr-api.md#external-api-task-364).
 
 | Route (`GET`) | Scope | Class |
 |---|---|---|
