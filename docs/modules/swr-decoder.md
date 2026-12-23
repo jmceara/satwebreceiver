@@ -20,7 +20,7 @@ conventional Reed-Solomon basis) without any change here: the existing parameter
 
 ## Layer and allowed dependencies
 
-Layer 3. `swr-core` and the workspace `thiserror` (`swr-dsp` is allowed and not used yet); `proptest` in
+Layer 3. `swr-core` and the workspace `thiserror`; `swr-dsp` (its DVB-S2 receiver and test modulator) and `proptest` in
 tests only. Enforced by `crates/app/tests/dependency_direction.rs`.
 
 ## Encoders
@@ -265,7 +265,7 @@ lines, and refuses any value outside the sample range: property tests in `tests/
 ## DVB-S2
 
 `dvbs2` (task 371; ETSI EN 302 307-1 V1.4.1) takes the soft bits of a frame to the packets of a transport stream. The
-physical layer is in [swr-dsp](swr-dsp.md). Implemented: rate 3/5 with frames of 64 800 bits (MODCOD 5) and one transport
+physical layer is in [swr-dsp](swr-dsp.md#dvb-s2-receiver). Implemented: rate 3/5 with frames of 64 800 bits (MODCOD 5) and one transport
 stream of 188-octet packets; every other rate, short frames, generic or several streams and removed null packets are
 refused by name.
 

@@ -23,7 +23,7 @@ Layer 2. Depends on `swr-core`, the workspace `thiserror` and `rustfft` (task 04
 062) and [resampling](#resampling) (task 063) exist, but nothing runs them in a pipeline yet
 (the pipeline stages are tasks 067–070); the [spectrum service](#spectrum-service) (task 048) runs the FFT engine
 on the acquisition stream of a watched device. [DC offset
-removal](#dc-offset-removal) (task 163) and the [demodulation](#demodulation) blocks (task 078) exist too. [IQ recording](#iq-recording) (task 064) runs in
+removal](#dc-offset-removal) (task 163) and the [demodulation](#demodulation) blocks (task 078) exist too, and the [DVB-S2 receiver](#dvb-s2-receiver) (task 372). [IQ recording](#iq-recording) (task 064) runs in
 the application: started through the API or at startup, written by its own thread.
 
 ## Format conversion
@@ -521,6 +521,50 @@ samples):
 The carrier loop's per-sample `sin_cos` and the serial recursions dominate. Raspberry Pi 4 measurements
 before and after task 239: [SIMD kernels](#simd-kernels).
 
+## DVB-S2 receiver
+
+Task 372. `src/dvbs2/`, public module `swr_dsp::dvbs2`: samples of a DVB-S2 carrier to the soft bits of its frames
+(ETSI EN 302 307-1 V1.4.1 clauses 5.4 to 5.6). The error correction is in [swr-decoder](swr-decoder.md#dvb-s2). It does not
+use the loops above: rate 3/5 works at 2.2 dB, where a loop that follows decided symbols slips.
+
+| Item | Description |
+|---|---|
+| `Receiver::new(ReceiverConfig)` | Sample rate (2 to 8 samples per symbol), symbol rate, roll-off and largest carrier offset. `process(samples, sink)` gives a `SoftFrame` per frame: header, 64 800 soft bits (a coded 0 positive, eight steps per unit of the likelihood ratio), whether frames are missing before it, Es/N0. `discontinuity()`, `status()` |
+| `ReceiverState` | `Searching`, `Settling` (frames followed, the carrier frequency not yet good enough), `Locked`, `Unsupported` |
+| `Header` | MODCOD, frame size, pilots; `Display` names it (`QPSK 3/5, normal frames, pilots`) |
+| `testing` (feature `test-support`) | Modulator and channel: offset, drift, phase noise, delay, clock error, inversion, Gaussian noise |
+
+How it works:
+
+1. **Coarse frequency** (`coarse.rs`): 128 averaged spectra of 1 024 bins; the band as wide as the symbol rate with the most
+   power. Measured again after three frames' time without a header, or when the offset left over passes 4 % of the symbol rate.
+2. **Timing** (`timing.rs`): a bank of 128 root-raised-cosine filters is matched filter and interpolator in one; a Gardner
+   detector, which does not need the carrier phase, drives a second-order loop (0.001 rad per symbol, ±500 ppm).
+3. **Frames** (`sync.rs`): products of successive symbols find a header whatever the phase; the 90 symbols must then fit one of
+   the 128 headers. The sign of the same products tells an inverted spectrum. Five expected headers missing in a row are a loss.
+4. **Frequency.** Between two pilot blocks (1 476 symbols) the phase is known only up to a turn, so the frequency is first
+   averaged inside the blocks over 14 frames; then the phases keep it.
+5. **Phase, noise and soft bits.** The phase runs on a line between the known blocks of the frame and the next header, so a
+   frame is given when the header after it has arrived.
+
+Soft bits are given for QPSK frames of 64 800 bits with pilots. Every other mode is followed and reported by name as
+`Unsupported`.
+
+Result (`cargo bench -p swr-decoder --bench dvbs2_link -- 6`, release, Windows `x86_64`, Intel Core i7-7700K, Rust 1.100.0,
+2026-12-23; synthetic carrier of 2 586 148 symbols/s at 6 MS/s, random offset up to ±35 % of the symbol rate, clock error up to
+±50 ppm, phase noise, half of the runs inverted; 6 runs of 60 frames):
+
+| Es/N0 (dB) | Frames lost of 264 |
+|---|---|
+| 2.2 | 241 |
+| 2.3 | 77 |
+| 2.4 | 3 |
+| 2.5 to 10 | 0 |
+
+That is about 0.1 dB more than the decoder alone needs. The first frame came 208 ms after the start in every run. The receiver
+took 44 to 57 ns per sample, 26 to 34 % of one core at 6 MS/s, without the decoder. **No real DVB-S2 signal was ever
+received with it**, and no other platform was measured.
+
 ## SIMD kernels
 
 Task 239. `src/simd.rs`, public module `swr_dsp::simd`: the hot kernels with explicit SIMD and a
@@ -720,6 +764,13 @@ ENBW from the coefficients); `tests/allocation.rs` (counting allocator: no alloc
 processing and resetting the FFT engine, nor while mixing and changing the mixer shift, nor in the
 direct, complex, decimating and overlap-save filters, nor in the resamplers and a planned chain); `tests/fft_properties.rs` (`proptest` over every size, window, bin and
 amplitude: peak bin, level and total power).
+
+`src/dvbs2/tests.rs` and `src/dvbs2/physical.rs` (task 372): header words and symbols against values worked by hand, the
+scrambling against its recurrences, frame lengths and names; synthetic carriers clean, at 2.5 dB with every defect,
+offsets of ±30 % of the symbol rate, inverted, three rates and clock errors, drift with phase noise, each with the wrong bits
+bounded by an ideal receiver 0.25 to 0.4 dB lower; independence of the division of the samples; an interruption; noise
+alone; modes without soft bits; refused parameters. `swr-decoder` tests both layers together (`tests/dvbs2_link.rs`: packets
+bit exact at 2.83 dB, nothing delivered at 1.2 dB; `tests/allocation.rs`: no allocation).
 
 `cargo test -p swr-dsp`: descriptor; error code, class and conversion; `cu8` and `cs16` against the
 reference formula for every possible value, extremes and zero; `cf32` copy; a short destination is

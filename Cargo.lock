@@ -1529,6 +1529,7 @@ dependencies = [
  "proptest",
  "swr-core",
  "swr-decoder",
+ "swr-dsp",
  "thiserror",
 ]
 

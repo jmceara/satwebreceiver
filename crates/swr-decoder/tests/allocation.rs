@@ -306,3 +306,48 @@ fn demultiplexing_and_packet_extraction_allocate_nothing() {
     assert_eq!(demux.counters().frames_lost, 1);
     assert!(extractor.counters().partial_discarded + extractor.counters().packets_lost > 0);
 }
+
+/// The DVB-S2 receiver of `swr-dsp`, the frame decoder and the packet extractor (tasks 371, 372):
+/// coarse frequency, search, following, frames, and a new search after a break.
+#[test]
+fn the_dvbs2_chain_allocates_nothing_after_construction() {
+    use swr_decoder::dvbs2::testing::{baseband_frames, encode};
+    use swr_decoder::dvbs2::{FecDecoder, PacketExtractor};
+    use swr_dsp::dvbs2::testing::{Channel, frame_symbols};
+    use swr_dsp::dvbs2::{Header, Receiver, ReceiverConfig};
+
+    let header = Header {
+        modcod: 5,
+        short_frames: false,
+        pilots: true,
+    };
+    let packets = vec![vec![0x47; 188]; 18 * 4826 / 188];
+    let symbols: Vec<_> = baseband_frames(&packets)
+        .iter()
+        .flat_map(|f| frame_symbols(header, &encode(f)))
+        .collect();
+    let channel = Channel::default();
+    let samples = channel.samples(&symbols);
+    let mut receiver = Receiver::new(ReceiverConfig {
+        sample_rate: channel.samples_per_symbol * 1e6,
+        symbol_rate: 1e6,
+        roll_off: 0.2,
+        max_offset_hz: 1e5,
+    })
+    .unwrap();
+    let mut decoder = FecDecoder::new(header.modcod, false, 50).unwrap();
+    let mut extractor = PacketExtractor::new();
+    let (mut frames, mut found) = (0, 0);
+    let count = count(|| {
+        for _ in 0..2 {
+            receiver.process(&samples, |frame| {
+                assert!(decoder.decode(frame.soft).unwrap().valid);
+                extractor.push(decoder.frame(), |_| found += 1);
+                frames += 1;
+            });
+            receiver.discontinuity();
+        }
+    });
+    assert_eq!(count, 0);
+    assert!(frames >= 2 && found > 25, "{frames} {found}");
+}
