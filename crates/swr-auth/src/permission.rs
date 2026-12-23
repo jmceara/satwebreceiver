@@ -194,6 +194,10 @@ pub enum Subject<'a> {
     Anonymous,
     /// A signed-in user.
     User(&'a Principal),
+    /// A verified API token (task 361, ADR-041 decision 4). It holds **no** permission, so
+    /// [`authorize`] refuses it everywhere; only the check of a scope
+    /// ([`crate::authorize_scope`]) accepts it.
+    Token,
 }
 
 impl Subject<'_> {
@@ -202,7 +206,7 @@ impl Subject<'_> {
     pub const fn granted(self) -> PermissionSet {
         match self {
             Self::Unrestricted => PermissionSet::all(),
-            Self::Anonymous => PermissionSet::EMPTY,
+            Self::Anonymous | Self::Token => PermissionSet::EMPTY,
             Self::User(principal) => principal.role.permissions(),
         }
     }
@@ -213,7 +217,7 @@ impl Subject<'_> {
 /// # Errors
 ///
 /// [`AuthError::NotAuthenticated`] for an anonymous subject, [`AuthError::Forbidden`] for a user
-/// whose role lacks the permission.
+/// whose role lacks the permission and for an API token, which holds no permission.
 pub fn authorize(subject: Subject<'_>, permission: Permission) -> Result<(), AuthError> {
     match subject {
         Subject::Anonymous => Err(AuthError::NotAuthenticated),
@@ -304,6 +308,17 @@ mod tests {
                 Err(AuthError::NotAuthenticated)
             );
             assert_eq!(authorize(Subject::Unrestricted, permission), Ok(()));
+        }
+    }
+
+    #[test]
+    fn a_token_holds_no_permission_and_is_refused_everywhere() {
+        assert!(Subject::Token.granted().names().is_empty());
+        for &permission in Permission::ALL {
+            assert_eq!(
+                authorize(Subject::Token, permission),
+                Err(AuthError::Forbidden)
+            );
         }
     }
 

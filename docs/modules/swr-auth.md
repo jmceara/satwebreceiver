@@ -45,8 +45,32 @@ flag, and the administration resources and screens over this contract. Sign-in t
 | `Permission` | Closed catalog of 30 permissions, `<area>.<action>` (`Permission::ALL`, `name`, `from_name`, `module`). Catalog and meaning: [authorization.md](../security/authorization.md#permissions) |
 | `PermissionSet` | Bit set (`contains` is one bit test); `all`, `EMPTY`, `of`, `iter`, `names` (catalog order) |
 | `Role::permissions` | The one role → permission table ([authorization.md](../security/authorization.md#roles)); each role has every permission of the lower ones |
-| `Subject` | `Unrestricted` (authentication not active: every permission), `Anonymous` (no valid session: none), `User(&Principal)` (the role's) |
+| `Subject` | `Unrestricted` (authentication not active: every permission), `Anonymous` (no valid session: none), `User(&Principal)` (the role's), `Token` (an API token, task 361: none; see [API tokens](#api-tokens-api_tokenrs-task-361)) |
 | `authorize(subject, permission)` | The single decision function: `Ok`, `AuthError::NotAuthenticated` for an anonymous subject, `AuthError::Forbidden` (`auth.forbidden`, class `not_permitted`) for a user without the permission. No code compares role names |
+
+### API tokens (`api_token.rs`, task 361)
+
+Rules: [ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 3 and 4, [authentication.md](../security/authentication.md#api-tokens). HTTP is task 362; the administration screen and routes, task 363.
+
+| Item | Rule |
+|---|---|
+| `ApiToken` | `swrt_` and 64 lowercase hexadecimal digits from the operating system random source; `parse` refuses any other form (case, length, prefix, spaces); `hash()` is the SHA-256 of the whole text; `visible()` the first 8 digits; redacted `Debug`, no `Display`; `looks_like(text)` is the test for `swrt_` that routes outside the external API refuse |
+| `Scope`, `ScopeSet` | The closed catalog of 7 scopes of ADR-041 decision 4 (`status:read`, `satellites:read`, `receptions:read`, `products:read`, `products:download`, `quality:read`, `alerts:read`), each mapped to one existing permission (`Scope::permission`). Unknown names are refused (`ScopeSet::from_names` is `None`). **No new permission:** `PermissionSet` stays `u32` at 30 of 32 bits |
+| `Subject::Token` | A variant that holds no permission: `authorize` refuses it for every permission. Only `authorize_scope(&ApiPrincipal, Scope)` accepts a token |
+| `ApiPrincipal` | `token_id`, `user_id`, `name`, `scopes`, `role` (the owner's **present** role). `allows(scope)` needs the scope and the role's permission; `permissions()` is the permissions behind the usable scopes, always a subset of the role's |
+| `TokenEnd` | Causes stored with a revocation: `revoked`, `user_disabled`, `user_deleted`, `password_reset`, `password_changed` |
+| `TokenEvent` | `Created`, `Revoked` (with the cause), `Expired` (once for each run), `FirstUsed`, `NewAddress` (at most once an hour for each token), on `Authenticator::token_events()`; they carry the identifier, name and owner, never the token or its digits |
+
+| Operation of `Authenticator` | Behaviour |
+|---|---|
+| `create_api_token(owner, password, NewToken { name, scopes, expires_in_days })` | Name 1 to 64 characters without a control character, at least one known scope, expiry 1 to 365 days (90 by default), else `auth.invalid_request` naming `name`, `scopes` or `expiresInDays`. The current password of the owner is verified on the hash pool (`auth.current_password_incorrect`; throttling is the caller's). 10 live tokens for each user and 50 in all (`auth.token_limit`); a refusal writes nothing. Returns the token **once** with its listing |
+| `verify_api_token(text, client_address)` | `ApiPrincipal`, or `auth.token_invalid` for a malformed, unknown, expired or revoked token, with the same work and answer. An unknown token never reads the store after the first use |
+| `list_api_tokens(owner)` | `TokenInfo` newest first: owner, name, visible prefix, scopes, times, last use and address, state (`Active`, `Expired`, `Revoked(cause)`); never a token or a hash |
+| `revoke_api_token(id)`, `revoke_api_tokens_of(user, cause)` | One token (`auth.token_not_found` when not live) or all of a user |
+| `purge_api_tokens()` | Reports expiries and removes rows revoked or expired for 30 days; `purge()` runs it and `PurgeReport` carries `tokens_expired` and `tokens_removed` |
+| `set_enabled(false)`, `delete_user`, `reset_password`, `set_role` | Disabling, removal and an administrator's reset revoke the tokens of the user for good (`user_disabled`, `user_deleted`, `password_reset`); a role change is read at the next verification; a change of the own password keeps them |
+
+Time: monotonic within a run; stored times after a restart; a stored creation time more than 5 minutes ahead of the clock makes the token refused **without writing anything** until the clock is right.
 
 ### Passwords (`password.rs`)
 
@@ -103,7 +127,7 @@ acquisition or signal thread, ever hashes, and sign-in attempts cannot take unbo
 | `sign_out_everywhere(token)` | Ends every session of the user, this one included; returns the user and the count |
 | `change_password(token, current, new, client)` | Needs a valid session and the current password; the new one follows the policy. Stores the new hash, ends every session of the user (others `password_changed`, this one `renewed`) and returns a `SignedIn` with a new token |
 | `list_sessions(user)`, `revoke_session(id)`, `revoke_user_sessions(user)` | The administration contract (task 173): sessions newest first, ended ones until purged; revoke one (`auth.session_not_found` when not live) or all of a user (`revoked`) |
-| `purge()` | Ends the expired sessions nobody used since (monotonic ages for those in memory, stored times for the others) and removes every ended row; returns `PurgeReport { expired, removed }` |
+| `purge()` | Ends the expired sessions nobody used since (monotonic ages for those in memory, stored times for the others) and removes every ended row; also purges the API tokens; returns `PurgeReport { expired, removed, tokens_expired, tokens_removed }` |
 | `policy()`, `session_events()` | The expiry policy; the session bus |
 | `expire_due()`, `is_live(session_id)` | Task 120: ends the sessions in memory whose idle or absolute age has passed (published like any end; no store read, no activity recorded), so the WebSocket watch can run it every minute; whether a session is live in memory and not expired |
 | `create_user(name, role, password)` | Name form, policy, hash, store (`auth.user_exists` for a name taken, without case). `create_user_with(…, must_change_password)` also sets the change-required flag (the administration screen's default) |
@@ -144,7 +168,7 @@ rows then the oldest live ones beyond 1 024, and reports both), `session_by_toke
 `secrets` (`name`, `value`, `updated_at`; repository `swr_storage::secrets`): the secrets of outbound services, today
 `alerts.webhook`. `SecretStore` of this crate is the only way to them (`set`, `get` into a redacted type, `is_set`, `remove`; at most
 1 024 visible ASCII characters). They are kept as written, since they must be sent, so the protection is the owner-only
-file. Bounds: 256 users, 1 024 sessions. A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
+file. Version 5 (task 361) adds `api_tokens` (`id`, `user_id`, `name`, unique `token_hash`, `prefix`, `scopes`, `created_at`, `expires_at`, `last_used_at`, `last_used_address`, `revoked_at`, `revoke_cause`; repository `swr_storage::credentials::api_tokens`; the hash is the only form of the token, and removing a user removes its tokens). Bounds: 256 users, 1 024 sessions, 1 024 token rows (ended ones go first). A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
 not active. The credential store is not part of the metadata snapshot; backup (task 030) excludes it by default.
 
 ## Errors
@@ -167,6 +191,11 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
 | `auth.setup_required` | `conflict` | No administrator exists: create the first one through the first-access flow |
 | `auth.setup_closed` | `conflict` | The first-access flow is over (an administrator exists) |
 | `auth.setup_code_invalid` | `not_permitted` | The setup code is missing, wrong, expired or used up |
+| `auth.token_invalid` | `not_authenticated` | The API token is malformed, unknown, expired or revoked (one answer for all, task 361) |
+| `auth.scope_missing` | `not_permitted` | The token lacks the scope of the route, or its owner's role lost the permission behind it |
+| `auth.token_limit` | `conflict` | 10 live tokens for the owner or 50 in all |
+| `auth.token_not_found` | `not_found` | No live token with this identifier |
+| `auth.clock_not_reliable` | `temporarily_unavailable` | A stored time is ahead of the clock; no token is created until the clock is right |
 | `auth.busy` | `temporarily_unavailable` | The hashing queue is full, or a first-access request is running |
 | `auth.unavailable` | `temporarily_unavailable` | The credential store cannot be used |
 | `auth.failed` | `internal` | Random source, hashing library or store failure |
@@ -183,7 +212,7 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
 
 ## Tests
 
-`cargo test -p swr-auth` (56, plus 2 ignored measurements). Task 173: the setup code (format, randomness, case and spacing, expiry at its boundary, withdrawn after five wrong guesses, never in the store file or debug output), setup from the machine and with the code, single use and the closed flow, the reset with its forced change and effect on sessions, the creation flag, the revocation of every other session. Task 118, with an injected clock: inactivity and absolute
+`cargo test -p swr-auth` (79, plus 2 ignored measurements). Task 361, with the injected clock: the life cycle of an API token (create once, verify, list without token or hash, expiry at its boundary and reported once, purge after 30 days), input and password checks, the limits (10 and 50, a revoked token frees a place), permissions as scopes and the present role (demotion, promotion, `Subject::Token` refused everywhere), disabling, removal and reset revoking for good, revocation of one and of all, malformed/truncated/unknown tokens alike and without a store read, the token in no table, log event or debug output, restart, wall-clock jumps within a run, a clock behind the stored times (refused and written nothing, then recovered; far ahead at start), last-use writes once a minute and the new-address event once an hour. Task 173: the setup code (format, randomness, case and spacing, expiry at its boundary, withdrawn after five wrong guesses, never in the store file or debug output), setup from the machine and with the code, single use and the closed flow, the reset with its forced change and effect on sessions, the creation flag, the revocation of every other session. Task 118, with an injected clock: inactivity and absolute
 expiry at their boundaries (activity extends only the idle window), the bounded activity writes, every invalidation cause
 ending exactly its sessions and publishing them once, the per-user bound, restart with the stored ages, wall-clock jumps
 forward and backward within a run and the fail-safe rule after a backward jump, the purge, the list without token or hash,
@@ -192,7 +221,7 @@ parameters, re-hash on raised parameters), redacted debug output, token form and
 when full, stops), the service (predicate, identical failures for unknown, wrong and disabled, bounds checked before any
 hashing, re-hash at sign-in, sign-out seen by another service over the same store, new token per sign-in, password change
 and its effect on sessions, user creation rules, no password or token in debug output or in the store file, comparable time
-for unknown and known users with the real parameters). `cargo test -p swr-storage credentials` (6): separate owner-only
+for unknown and known users with the real parameters). `cargo test -p swr-storage credentials` (13; 5 of them are task 361's: the token store, its limits, removal with the owner, the row bound, and the migration from version 4 keeping users and sessions): separate owner-only
 file, user operations, session creation, lookup, activity, revocation and purge, the per-user bound and the total bound
 (ended rows first), refused texts. Ignored: `measure_the_hash_time_with_the_default_parameters` (run with
 `--release --ignored --nocapture` on the target) and `hw_measure_the_hash_time_on_a_raspberry_pi_3` (requires real

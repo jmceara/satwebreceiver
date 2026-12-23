@@ -19,7 +19,7 @@ pub const TOKEN_TEXT_LEN: usize = 2 * TOKEN_BYTES;
 #[derive(Clone, PartialEq, Eq)]
 pub struct SessionToken(String);
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(2 * bytes.len());
     for byte in bytes {
         let _ = write!(text, "{byte:02x}");

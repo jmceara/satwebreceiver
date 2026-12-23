@@ -27,6 +27,7 @@ use swr_core::{EventBus, Sensitive, ThreadManager};
 use swr_storage::credentials::{self, NewSession, NewUser, UserRecord};
 use swr_storage::db::Database;
 
+use crate::api_token::{TokenEnd, TokenEvent};
 use crate::error::{AuthError, FieldProblem};
 use crate::password::{
     HashParams, MAX_PASSWORD_BYTES, MAX_PASSWORD_CHARS, Password, check_policy, hash_password,
@@ -40,6 +41,10 @@ use crate::session::{
 use crate::setup::{SetupCode, SetupGate};
 use crate::token::SessionToken;
 use crate::user::{MAX_SIGN_IN_NAME_CHARS, Role, User, name_key, validate_user_name};
+
+mod api_tokens;
+
+pub use api_tokens::TokenPurge;
 
 /// Most sessions kept in the in-memory map: as many as the store holds, so every live session of
 /// this run keeps its monotonic ages. A full map drops its longest idle entry.
@@ -94,6 +99,10 @@ pub struct PurgeReport {
     pub expired: usize,
     /// Ended sessions removed from the store.
     pub removed: u64,
+    /// API tokens found past their expiry and reported (task 361).
+    pub tokens_expired: usize,
+    /// API token rows removed from the store (revoked or expired for 30 days).
+    pub tokens_removed: u64,
 }
 
 /// How the service starts.
@@ -152,6 +161,12 @@ struct Inner {
     epoch: AtomicU64,
     /// Live sessions by token hash.
     sessions: Mutex<HashMap<String, Live>>,
+    /// The API tokens that are not revoked, by hash (task 361).
+    tokens: Mutex<HashMap<String, api_tokens::TokenLive>>,
+    /// The tokens were read from the store.
+    tokens_loaded: AtomicBool,
+    /// The life of the API tokens, for the security log.
+    token_events: EventBus<TokenEvent>,
     /// The one-time setup code (task 173).
     setup: Mutex<SetupGate>,
     /// A first-access request is running.
@@ -311,6 +326,9 @@ impl Authenticator {
                 security: EventBus::new(),
                 epoch: AtomicU64::new(0),
                 sessions: Mutex::new(HashMap::new()),
+                tokens: Mutex::new(HashMap::new()),
+                tokens_loaded: AtomicBool::new(false),
+                token_events: EventBus::new(),
                 setup: Mutex::new(SetupGate::default()),
                 setup_busy: AtomicBool::new(false),
             }),
@@ -840,7 +858,13 @@ impl Authenticator {
             }
         }
         let removed = credentials::purge_sessions(&self.inner.database).await?;
-        Ok(PurgeReport { expired, removed })
+        let tokens = self.purge_api_tokens().await?;
+        Ok(PurgeReport {
+            expired,
+            removed,
+            tokens_expired: tokens.expired,
+            tokens_removed: tokens.removed,
+        })
     }
 
     /// Changes the password of the user of a session, which must give its current password. Every
@@ -1001,6 +1025,8 @@ impl Authenticator {
         if !enabled {
             self.end_sessions_of(id, None, EndCause::UserDisabled)
                 .await?;
+            self.revoke_api_tokens_of(id, TokenEnd::UserDisabled)
+                .await?;
         }
         self.refresh_quietly().await;
         Ok(())
@@ -1028,6 +1054,7 @@ impl Authenticator {
         }
         self.end_sessions_of(id, None, EndCause::RoleChanged)
             .await?;
+        self.set_tokens_role(id, role).await?;
         self.refresh_quietly().await;
         Ok(())
     }
@@ -1041,6 +1068,7 @@ impl Authenticator {
         self.guard_last_admin(id).await?;
         self.end_sessions_of(id, None, EndCause::UserDeleted)
             .await?;
+        self.revoke_api_tokens_of(id, TokenEnd::UserDeleted).await?;
         if !credentials::delete_user(&self.inner.database, id).await? {
             return Err(AuthError::UserNotFound);
         }
@@ -1069,6 +1097,8 @@ impl Authenticator {
             return Err(AuthError::UserNotFound);
         }
         self.end_sessions_of(id, None, EndCause::PasswordChanged)
+            .await?;
+        self.revoke_api_tokens_of(id, TokenEnd::PasswordReset)
             .await?;
         Ok(())
     }

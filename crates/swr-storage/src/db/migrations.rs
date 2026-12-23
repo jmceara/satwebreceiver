@@ -283,6 +283,14 @@ pub const CREDENTIAL_MIGRATIONS: &[Migration] = &[
             include_str!("credential_migrations/sqlite/0004_secrets.sql"),
         )],
     },
+    Migration {
+        number: 5,
+        name: "api_tokens",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("credential_migrations/sqlite/0005_api_tokens.sql"),
+        )],
+    },
 ];
 
 /// Newest schema version this application knows.

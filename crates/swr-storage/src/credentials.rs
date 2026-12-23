@@ -12,6 +12,8 @@ use std::time::SystemTime;
 
 use swr_core::Sensitive;
 
+pub mod api_tokens;
+
 use crate::db::contract::{execute, query, transaction};
 use crate::db::value::time_from_micros;
 use crate::db::{Database, DbError, DbValue};
@@ -338,7 +340,7 @@ pub async fn set_role(database: &Database, id: i64, role: &str) -> Result<bool, 
         .await
 }
 
-/// Removes a user and its sessions; returns whether the user existed.
+/// Removes a user, its sessions and its API tokens; returns whether the user existed.
 ///
 /// # Errors
 ///
@@ -350,6 +352,11 @@ pub async fn delete_user(database: &Database, id: i64) -> Result<bool, DbError> 
                 execute(
                     session,
                     "DELETE FROM sessions WHERE user_id = ?",
+                    &[DbValue::Integer(id)],
+                )?;
+                execute(
+                    session,
+                    "DELETE FROM api_tokens WHERE user_id = ?",
                     &[DbValue::Integer(id)],
                 )?;
                 execute(

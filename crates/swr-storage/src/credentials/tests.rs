@@ -71,12 +71,12 @@ fn the_credential_store_is_a_separate_owner_only_file() {
     assert!(path.exists());
     assert_eq!(
         store.database.info().schema_version,
-        Some(4),
+        Some(5),
         "own migration set"
     );
     let rt = runtime();
     let tables = rt.block_on(store.database.read(|s| s.tables())).unwrap();
-    for table in ["secrets", "sessions", "users"] {
+    for table in ["api_tokens", "secrets", "sessions", "users"] {
         assert!(tables.iter().any(|t| t == table), "{table}");
     }
     #[cfg(unix)]

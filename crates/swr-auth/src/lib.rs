@@ -14,6 +14,7 @@
 //! creation of the first administrator), the administrator's password reset and the revocation of
 //! every session. Contract: `docs/modules/swr-auth.md`.
 
+pub mod api_token;
 mod error;
 pub mod password;
 pub mod permission;
@@ -25,13 +26,18 @@ pub mod setup;
 pub mod token;
 pub mod user;
 
+pub use api_token::{
+    ApiPrincipal, ApiToken, CreatedToken, NewToken, Scope, ScopeSet, TokenEnd, TokenEvent,
+    TokenInfo, TokenState, authorize_scope,
+};
 pub use error::{AuthError, ERROR_CODES, FIELD_CODES, FieldProblem};
 pub use password::{HashParams, Password};
 pub use permission::{Permission, PermissionSet, Subject, authorize};
 pub use pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
 pub use secrets::SecretStore;
 pub use service::{
-    AuthOptions, Authenticator, Principal, PurgeReport, SetupRequest, SignedIn, check_sign_in_input,
+    AuthOptions, Authenticator, Principal, PurgeReport, SetupRequest, SignedIn, TokenPurge,
+    check_sign_in_input,
 };
 pub use session::{
     ClientInfo, Clock, EndCause, SecurityEvent, SessionCheck, SessionEnded, SessionInfo,

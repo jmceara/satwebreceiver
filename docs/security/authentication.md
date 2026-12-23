@@ -128,7 +128,7 @@ interface: [user guide](../user-guide/administration.md)).
 
 ## API tokens
 
-Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decisions 3 to 5), implemented by tasks 361–363; no token exists yet. A token identifies a program,
+Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decisions 3 to 5), implemented by tasks 361–363 (task 361: the store and the service in `swr-auth`, no HTTP yet). A token identifies a program,
 opens only `/api/external/v1`, and is separate from sessions.
 
 - `swrt_` and 64 hexadecimal digits (256 random bits), shown once, stored as SHA-256, sent only as `Authorization: Bearer`.
@@ -136,6 +136,13 @@ opens only `/api/external/v1`, and is separate from sessions.
 - Always expires: 1 to 365 days, 90 by default. At most 10 live tokens for each user and 50 in all.
 - Disabling or removing the owner, or a password reset by an administrator, revokes it. A role change takes effect at the next request.
 - While authentication is not active the external API answers `401`: it is never open.
+- **Implementation (task 361).** The service keeps the tokens that are not revoked in memory by hash, read from the store once on first use,
+  so an unknown token is refused without a store read and every refusal is the same `auth.token_invalid`. Time follows the sessions (monotonic
+  within a run, stored wall-clock times after a restart), with one difference: a token whose stored creation time is more than 5 minutes ahead
+  of the clock is **refused and left alone** (nothing is revoked or written) and taken back when the clock is right; creation is refused
+  (`auth.clock_not_reliable`) and purging is skipped while the clock is behind a stored time. The last use and its client address are written at most once a minute;
+  first use and use from another address (at most once an hour for each token) are events of the `Security` log, with the identifier and name of the token, never the token or its digits.
+  Ended and expired rows are removed after 30 days. Credential store migration 5 adds the table. Contract: [swr-auth](../modules/swr-auth.md#api-tokens-api_tokenrs-task-361).
 
 ## WebSocket
 

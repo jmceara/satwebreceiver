@@ -24,6 +24,11 @@ pub const ERROR_CODES: &[&str] = &[
     "auth.setup_required",
     "auth.setup_closed",
     "auth.setup_code_invalid",
+    "auth.token_invalid",
+    "auth.scope_missing",
+    "auth.token_limit",
+    "auth.token_not_found",
+    "auth.clock_not_reliable",
     "auth.busy",
     "auth.unavailable",
     "auth.failed",
@@ -37,6 +42,9 @@ pub const FIELD_CODES: &[&str] = &[
     "auth.password_too_long",
     "auth.password_same_as_user_name",
     "auth.invalid_role",
+    "auth.invalid_name",
+    "auth.invalid_scope",
+    "auth.invalid_expiry",
 ];
 
 /// A problem of one input field: the field name of the API and the code of the problem.
@@ -106,6 +114,26 @@ pub enum AuthError {
     /// The setup code is missing, wrong, expired or used up.
     #[error("the setup code is not valid")]
     SetupCodeInvalid,
+    /// The API token is malformed, unknown, expired or revoked: the same answer for all of them
+    /// (ADR-041 decision 5), so a caller learns nothing about which.
+    #[error("the token is not valid")]
+    TokenInvalid,
+    /// The token lacks the scope of the route, or its owner's role lost the permission behind it.
+    #[error("the token lacks the scope {scope}")]
+    ScopeMissing {
+        /// The scope the route needs.
+        scope: &'static str,
+    },
+    /// The owner has the most live tokens, or the station has.
+    #[error("the limit of API tokens is reached")]
+    TokenLimit,
+    /// No live token with this identifier.
+    #[error("no such token")]
+    TokenNotFound,
+    /// A stored time is later than the clock, which moved back: nothing is created until the
+    /// clock is right (fails safe).
+    #[error("the clock is behind the stored times")]
+    ClockNotReliable,
     /// Too many password hashes are waiting; nothing was done.
     #[error("the password hashing queue is full")]
     Busy,
@@ -137,6 +165,11 @@ impl AuthError {
             Self::SetupRequired => "auth.setup_required",
             Self::SetupClosed => "auth.setup_closed",
             Self::SetupCodeInvalid => "auth.setup_code_invalid",
+            Self::TokenInvalid => "auth.token_invalid",
+            Self::ScopeMissing { .. } => "auth.scope_missing",
+            Self::TokenLimit => "auth.token_limit",
+            Self::TokenNotFound => "auth.token_not_found",
+            Self::ClockNotReliable => "auth.clock_not_reliable",
             Self::Busy => "auth.busy",
             Self::Unavailable => "auth.unavailable",
             Self::Failed(_) => "auth.failed",
@@ -151,16 +184,24 @@ impl AuthError {
             | Self::CurrentPasswordIncorrect
             | Self::PasswordPolicy { .. }
             | Self::InvalidUserName => ErrorClass::InvalidInput,
-            Self::SignInFailed { .. } | Self::NotAuthenticated => ErrorClass::NotAuthenticated,
-            Self::Forbidden | Self::PasswordChangeRequired | Self::SetupCodeInvalid => {
-                ErrorClass::NotPermitted
+            Self::SignInFailed { .. } | Self::NotAuthenticated | Self::TokenInvalid => {
+                ErrorClass::NotAuthenticated
             }
+            Self::Forbidden
+            | Self::ScopeMissing { .. }
+            | Self::PasswordChangeRequired
+            | Self::SetupCodeInvalid => ErrorClass::NotPermitted,
             Self::UserExists
             | Self::LastAdministrator
             | Self::SetupRequired
-            | Self::SetupClosed => ErrorClass::Conflict,
-            Self::UserNotFound | Self::SessionNotFound => ErrorClass::NotFound,
-            Self::Busy | Self::Unavailable => ErrorClass::TemporarilyUnavailable,
+            | Self::SetupClosed
+            | Self::TokenLimit => ErrorClass::Conflict,
+            Self::UserNotFound | Self::SessionNotFound | Self::TokenNotFound => {
+                ErrorClass::NotFound
+            }
+            Self::Busy | Self::Unavailable | Self::ClockNotReliable => {
+                ErrorClass::TemporarilyUnavailable
+            }
             Self::Failed(_) => ErrorClass::Internal,
         }
     }
@@ -191,6 +232,13 @@ impl AuthError {
             Self::SetupCodeInvalid => {
                 "The setup code is not valid. Use the code printed in the log at start-up."
             }
+            Self::TokenInvalid => "The token is not valid.",
+            Self::ScopeMissing { .. } => "The token does not have the scope this route needs.",
+            Self::TokenLimit => "The limit of live API tokens has been reached.",
+            Self::TokenNotFound => "The token does not exist or has ended.",
+            Self::ClockNotReliable => {
+                "The system clock is behind the stored times. Set the clock and try again."
+            }
             Self::Busy => "Too many sign-in attempts are being checked. Try again in a moment.",
             Self::Unavailable => "The credential store is not available.",
             Self::Failed(_) => "Authentication failed because of an internal error.",
@@ -205,6 +253,11 @@ impl AuthError {
             "auth.password_too_long" => "The password must have at most 128 characters.",
             "auth.password_same_as_user_name" => "The password must differ from the user name.",
             "auth.invalid_role" => "The role must be viewer, operator or admin.",
+            "auth.invalid_name" => {
+                "The name must have 1 to 64 characters without control characters."
+            }
+            "auth.invalid_scope" => "Give at least one scope, all of them known.",
+            "auth.invalid_expiry" => "The expiry must be 1 to 365 days.",
             _ => "The value is not valid.",
         };
         let field = |name: &str, code: &'static str| FieldError {
@@ -277,6 +330,11 @@ mod tests {
             AuthError::SetupRequired,
             AuthError::SetupClosed,
             AuthError::SetupCodeInvalid,
+            AuthError::TokenInvalid,
+            AuthError::ScopeMissing { scope: "x" },
+            AuthError::TokenLimit,
+            AuthError::TokenNotFound,
+            AuthError::ClockNotReliable,
             AuthError::Busy,
             AuthError::Unavailable,
             AuthError::Failed("x"),
