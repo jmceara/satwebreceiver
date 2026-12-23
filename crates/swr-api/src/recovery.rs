@@ -59,6 +59,44 @@ impl RecoveryServices {
         }
     }
 
+    /// Records, off the caller's thread when it is a runtime worker, the state the operator
+    /// intends for `subject` of `participant` (task 342). A failure is logged and never reaches
+    /// the caller: the command the operator gave has already succeeded.
+    pub(crate) async fn record_intent(
+        &self,
+        participant: &'static str,
+        subject: String,
+        intended: swr_core::recovery::IntendedState,
+    ) {
+        let Some(database) = self.database.clone() else {
+            return;
+        };
+        let outcome = tokio::task::spawn_blocking(move || {
+            swr_storage::recovery::record_state_blocking(
+                &database,
+                participant,
+                &subject,
+                intended,
+                SystemTime::now(),
+            )
+        })
+        .await;
+        match outcome {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => swr_logging::system!(
+                warn,
+                participant,
+                code = error.code(),
+                "the intended operating state could not be recorded"
+            ),
+            Err(_) => swr_logging::system!(
+                warn,
+                participant,
+                "the intended operating state could not be recorded"
+            ),
+        }
+    }
+
     /// Replaces the open reports and sets the system state: `Warning` while one is open.
     pub fn publish(&self, reports: Vec<StoredReport>, status: &SystemStatus, now: SystemTime) {
         let open = !reports.is_empty();

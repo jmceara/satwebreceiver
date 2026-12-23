@@ -188,10 +188,25 @@ Modules record the state the operator intends for each of their subjects (starte
 recovery service, started after every other service and before the Web API, asks each participant of
 the operating-state contract (`swr_core::recovery::OperatingState`) to restore its recorded states.
 A participant must refuse what the current configuration no longer allows and never weakens a
-security setting; a refusal is reported with its reason and the start goes on. No participant is
-registered in this version, so recorded states, if any, are reported as not restored ("no module of
-this version restores it"); the pipeline instances already start from their configuration (autostart,
-task 070).
+security setting; a refusal is reported with its reason and the start goes on. A recorded state of a
+participant this version does not have is reported as not restored ("no module of this version restores
+it"). The restore runs off the startup path (a blocking task of the recovery service), so reception and
+the Web API never wait for it; the report is published when it is done.
+
+**Participant `pipelines`** (task 342; `crate::recovery_pipelines`). The subject is the instance name.
+The Web API records `running` after a successful `POST /api/v1/pipelines/{name}/start` or `/restart` and
+`stopped` after a successful `/stop` (off the request's runtime worker; a failure to record is logged and
+never fails the command). The autostart and the pass gate record nothing: they are not operator intent. A
+saved configuration that removes an instance drops its record. After an unclean start, with resuming
+allowed:
+
+- `running`: the instance is started again, waiting up to 60 seconds for its source to be listed and
+  connected. Reported as not restored, with a short reason and no path or host, when the instance no longer
+  exists in the configuration, the pass gate drives it (the gate decides), the plugins cannot run it
+  (`pipeline.instance_invalid`), its source is not available, its device is owned by another instance or
+  controlled by another client, or the hardware does not support it. An instance already running (started by
+  the autostart) counts as restored.
+- `stopped`: nothing to do, restored.
 
 The previous state is resumed only when `general.resumeAfterUnexpectedShutdown` is on (default on) and
 the start is not part of a crash loop:

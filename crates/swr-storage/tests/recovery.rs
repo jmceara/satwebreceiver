@@ -114,6 +114,27 @@ fn a_state_is_replaced_per_participant_and_subject() {
 }
 
 #[test]
+fn a_recorded_state_is_dropped_and_dropping_a_missing_one_succeeds() {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = open_at(dir.path(), &threads);
+    recovery::record_state_blocking(&database, "pipelines", "a", IntendedState::Running, at(1))
+        .unwrap();
+    recovery::record_state_blocking(&database, "pipelines", "b", IntendedState::Running, at(2))
+        .unwrap();
+    recovery::delete_state_blocking(&database, "pipelines", "a").unwrap();
+    recovery::delete_state_blocking(&database, "pipelines", "a").unwrap();
+    let states = states_blocking(&database).unwrap();
+    assert_eq!(states.len(), 1);
+    assert_eq!(states[0].subject, "b");
+    assert_eq!(
+        recovery::delete_state_blocking(&database, "", "a"),
+        Err(DbError::InvalidRequest("operating state"))
+    );
+    assert!(database.shutdown(Duration::from_secs(5)));
+}
+
+#[test]
 fn open_reports_are_bounded_and_an_acknowledged_one_is_closed() {
     let dir = tempfile::tempdir().unwrap();
     let threads = ThreadManager::new();

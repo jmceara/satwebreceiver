@@ -79,6 +79,33 @@ pub fn record_state_blocking(
     })
 }
 
+/// Drops the recorded state of `subject` of `participant`; dropping one that is not recorded is a
+/// success.
+///
+/// # Errors
+///
+/// The database error; `InvalidRequest` for an empty or over-long name.
+pub fn delete_state_blocking(
+    database: &Database,
+    participant: &str,
+    subject: &str,
+) -> Result<(), DbError> {
+    if !name_ok(participant) || !name_ok(subject) {
+        return Err(DbError::InvalidRequest("operating state"));
+    }
+    let params = vec![DbValue::text(participant), DbValue::text(subject)];
+    database.write_blocking(move |session| {
+        transaction(session, |session| {
+            execute(
+                session,
+                "DELETE FROM operating_state WHERE participant = ? AND subject = ?",
+                &params,
+            )
+            .map(|_| ())
+        })
+    })
+}
+
 /// Every recorded state, by participant and subject.
 ///
 /// # Errors

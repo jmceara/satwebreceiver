@@ -265,6 +265,9 @@ injects the sample rate of a source (`RateProbe`) and the persistence of changed
   ([below](#applying-a-saved-list)). `changes()` publishes an
   `InstanceChange` after every command and `transitions()` is the bus of the pipelines' state transitions; the
   API publishes `pipelines.state` from both.
+- **Operator intent (task 342).** The manager records nothing: the Web API records the operator's start, restart and stop, and
+  the `pipelines` participant of the recovery restarts the running ones with `start` after an unexpected shutdown
+  ([recovery](../operations/recovery.md#operating-state)); the autostart and the pass gate are not operator intent.
 
 #### Applying a saved list
 

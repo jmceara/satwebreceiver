@@ -453,7 +453,12 @@ fn a_saved_instance_is_applied_without_a_restart_and_a_running_one_is_never_inte
     );
     assert_eq!(manager.names(), Vec::<String>::new());
     let shutdown = ShutdownSignal::new();
-    let mut service = instances::AutostartService::new(manager.clone(), &configuration);
+    let removed: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let removed_sink = Arc::clone(&removed);
+    let mut service = instances::AutostartService::new(manager.clone(), &configuration)
+        .with_removed_hook(Arc::new(move |name: &str| {
+            removed_sink.lock().unwrap().push(name.to_owned());
+        }));
     service.start(shutdown.clone()).unwrap();
 
     // A reception saved without autostart is listed, idle, and starts on request.
@@ -518,6 +523,8 @@ fn a_saved_instance_is_applied_without_a_restart_and_a_running_one_is_never_inte
         instances.insert("auto".to_owned(), instance("headless", sim, true));
     });
     wait("the saved list is applied", || manager.names() == ["auto"]);
+    // The instance the configuration no longer has is reported to the hook (task 342).
+    wait("the removal is reported", || *removed.lock().unwrap() == ["manual"]);
     wait("the autostart instance runs", || {
         registry
             .controller(sim)

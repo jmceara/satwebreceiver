@@ -15,6 +15,7 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use swr_core::ChannelEvent;
+use swr_core::recovery::IntendedState;
 use swr_pipeline::{
     InstanceError, InstanceFailure, InstanceManager, InstanceStage, InstanceView, Reason,
     State as PipelineState, Transition,
@@ -40,6 +41,9 @@ pub const PIPELINE_STOP_PATH: &str = "/api/v1/pipelines/{name}/stop";
 pub const PIPELINE_RESTART_PATH: &str = "/api/v1/pipelines/{name}/restart";
 /// Path of the parameter values of one instance.
 pub const PIPELINE_PARAMETERS_PATH: &str = "/api/v1/pipelines/{name}/parameters";
+
+/// The participant name of the pipeline instances in the operating-state repository (task 342).
+pub const OPERATING_STATE_PARTICIPANT: &str = "pipelines";
 
 /// Longest instance name accepted in a path, in characters.
 const MAX_NAME: usize = 64;
@@ -265,6 +269,7 @@ pub(crate) async fn detail(
 async fn command(
     context: ApiContext,
     name: String,
+    intended: IntendedState,
     run: impl FnOnce(&InstanceManager, &str) -> Result<(), InstanceError> + Send + 'static,
 ) -> Result<Response, ApiFailure> {
     let manager = manager(&context)?;
@@ -277,6 +282,13 @@ async fn command(
     // A failed start leaves the instance in `Error` with its reason: that view is the answer's
     // context, and the failure itself is the answer.
     result.map_err(failure)?;
+    // The operator's own command is the intended state the recovery after an unexpected shutdown
+    // restores (task 342); the autostart and the pass gate never come through here.
+    if let Some(recovery) = context.recovery() {
+        recovery
+            .record_intent(OPERATING_STATE_PARTICIPANT, name.clone(), intended)
+            .await;
+    }
     let view = manager.view(&name).map_err(failure)?;
     Ok(json_response(StatusCode::OK, &detail_of(&view)))
 }
@@ -289,7 +301,7 @@ pub(crate) async fn start(
     State(context): State<ApiContext>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiFailure> {
-    command(context, name, InstanceManager::start).await
+    command(context, name, IntendedState::Running, InstanceManager::start).await
 }
 
 /// `POST /api/v1/pipelines/{name}/stop`: the instance after the stop.
@@ -297,7 +309,7 @@ pub(crate) async fn stop(
     State(context): State<ApiContext>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiFailure> {
-    command(context, name, InstanceManager::stop).await
+    command(context, name, IntendedState::Stopped, InstanceManager::stop).await
 }
 
 /// `POST /api/v1/pipelines/{name}/restart`: the instance after a stop and a start.
@@ -305,7 +317,7 @@ pub(crate) async fn restart(
     State(context): State<ApiContext>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiFailure> {
-    command(context, name, InstanceManager::restart).await
+    command(context, name, IntendedState::Running, InstanceManager::restart).await
 }
 
 /// One value to change.

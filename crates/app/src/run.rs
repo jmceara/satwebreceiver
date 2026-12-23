@@ -951,7 +951,8 @@ fn services(
         Box::new(SpectrumService::new(spectrum.clone())),
         Box::new(
             AutostartService::new(instances.clone(), configuration)
-                .with_read_only_watch(&connections),
+                .with_read_only_watch(&connections)
+                .with_removed_hook(forget_removed_instances(&database)),
         ),
         // After the instances: it stops first, ending the reception it started.
         Box::new(pass_gate),
@@ -959,7 +960,12 @@ fn services(
         Box::new(crate::recovery::RecoveryService::new(
             recovery,
             open_recovery_reports,
-            Vec::new(),
+            vec![Arc::new(crate::recovery_pipelines::PipelineStates::new(
+                crate::recovery_pipelines::ManagedInstances::new(
+                    instances.clone(),
+                    Arc::clone(configuration),
+                ),
+            ))],
             database.clone(),
             recovery_reports.clone(),
             status.clone(),
@@ -1458,6 +1464,27 @@ async fn supervise(services: Vec<Box<dyn Service>>) -> ExitStatus {
     };
     swr_logging::system!(info, reason, exit_code = status.code(), "stopped");
     status
+}
+
+/// Drops the operating state recorded for an instance a saved configuration removes (task 342).
+/// Called by the autostart thread, never by a runtime worker.
+fn forget_removed_instances(
+    database: &swr_storage::db::Database,
+) -> crate::instances::RemovedHook {
+    let database = database.clone();
+    Arc::new(move |name: &str| {
+        if let Err(error) = swr_storage::recovery::delete_state_blocking(
+            &database,
+            swr_api::OPERATING_STATE_PARTICIPANT,
+            name,
+        ) {
+            swr_logging::system!(
+                warn,
+                code = error.code(),
+                "the operating state of a removed pipeline instance could not be dropped"
+            );
+        }
+    })
 }
 
 #[cfg(test)]

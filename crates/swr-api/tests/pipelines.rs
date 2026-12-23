@@ -15,7 +15,9 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
-use swr_api::{AccessPolicy, ApiContext, Asset, AssetSource, SystemStatus, router};
+use swr_api::{
+    AccessPolicy, ApiContext, Asset, AssetSource, RecoveryServices, SystemStatus, router,
+};
 use swr_core::{
     BuildInfo, BuildKind, EventBus, IqBlock, OsFamily, OverflowPolicy, Platform,
     PlatformDescription, PlatformInfo, ProfileOverrides, StandardState, ThreadManager, bounded,
@@ -535,4 +537,68 @@ async fn parameter_changes_are_checked_saved_and_limited_while_running() {
     let (status, _) = send(&app, Method::POST, "/api/v1/pipelines/main/stop", None).await;
     assert_eq!(status, StatusCode::OK);
     let _ = ParameterValue::Bool(true);
+}
+
+#[tokio::test]
+async fn the_start_and_the_stop_of_the_operator_record_the_intended_state_and_a_refusal_records_nothing() {
+    use swr_core::recovery::IntendedState;
+    use swr_storage::db::{Database, DatabaseOptions};
+
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = Database::open_config(
+        &swr_config::Database::default(),
+        dir.path(),
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let (manager, _) = manager();
+    let app = router(
+        context()
+            .with_pipelines(manager)
+            .with_recovery(RecoveryServices::new(Some(database.clone()))),
+    );
+    let recorded = |database: &Database| {
+        let database = database.clone();
+        async move {
+            tokio::task::spawn_blocking(move || {
+                swr_storage::recovery::states_blocking(&database)
+                    .unwrap()
+                    .into_iter()
+                    .map(|s| (s.participant, s.subject, s.intended))
+                    .collect::<Vec<_>>()
+            })
+            .await
+            .unwrap()
+        }
+    };
+    assert!(recorded(&database).await.is_empty());
+
+    let (status, _) = send(&app, Method::POST, "/api/v1/pipelines/main/start", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        recorded(&database).await,
+        [(
+            "pipelines".to_owned(),
+            "main".to_owned(),
+            IntendedState::Running
+        )]
+    );
+    // A refused start is not an intent the operator achieved.
+    let (status, _) = send(&app, Method::POST, "/api/v1/pipelines/rival/start", None).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(recorded(&database).await.len(), 1);
+
+    let (status, _) = send(&app, Method::POST, "/api/v1/pipelines/main/stop", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        recorded(&database).await,
+        [(
+            "pipelines".to_owned(),
+            "main".to_owned(),
+            IntendedState::Stopped
+        )]
+    );
+    assert!(database.shutdown(Duration::from_secs(5)));
 }

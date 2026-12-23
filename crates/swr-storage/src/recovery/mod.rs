@@ -15,7 +15,7 @@ pub use marker::{
 };
 pub use repository::{
     MAX_NAME_BYTES, MAX_OPEN_REPORTS, MAX_REPORT_BYTES, RecordedState, StoredReport, acknowledge,
-    open_reports_blocking, record_state_blocking, report_from_json, report_to_json,
+    delete_state_blocking, open_reports_blocking, record_state_blocking, report_from_json, report_to_json,
     states_blocking, store_report_blocking,
 };
 pub use temp::{TemporaryPattern, remove_temporary};

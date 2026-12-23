@@ -206,4 +206,4 @@ fn request_termination(child: &Child) {
 
 mod http;
 
-pub use http::http_get;
+pub use http::{http_get, http_post};

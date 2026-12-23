@@ -13,7 +13,7 @@ mod common;
 use std::fs;
 use std::time::{Duration, Instant};
 
-use common::{READY_TIMEOUT, command, http_get, start};
+use common::{READY_TIMEOUT, command, http_get, http_post, start};
 
 const STARTUP_EXIT: i32 = 4;
 
@@ -151,4 +151,108 @@ fn a_second_instance_on_the_same_data_directory_is_refused() {
             .stdout
             .contains("the previous run ended unexpectedly")
     );
+}
+
+/// The instance the operator started by hand runs again after a killed run, and the report lists
+/// it restored (task 342). A synthetic recording played by the file source; no hardware.
+#[test]
+fn an_instance_the_operator_started_runs_again_after_a_killed_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let playback = dir.path().join("playback");
+    fs::create_dir_all(&playback).unwrap();
+    // Synthetic samples at one mega-sample per second (`cu8`), two files: an instance owns its
+    // source.
+    let mut devices = serde_json::Map::new();
+    let mut files = serde_json::Map::new();
+    for name in ["synthetic-a", "synthetic-b"] {
+        fs::write(playback.join(format!("{name}.cu8")), vec![127_u8; 2_000_000]).unwrap();
+        devices.insert(
+            format!("file:sn:{name}"),
+            serde_json::json!({
+                "connectAtStartup": true,
+                "settings": {
+                    "frequencyHz": 137_100_000, "sampleRate": 1_000_000,
+                    "gain": { "mode": "stages", "stages": [] }, "format": "cu8"
+                }
+            }),
+        );
+        files.insert(
+            name.to_owned(),
+            serde_json::json!({
+                "path": format!("playback/{name}.cu8"), "format": "cu8",
+                "sampleRate": 1_000_000, "frequencyHz": 137_100_000
+            }),
+        );
+    }
+    let instance = |source: &str| {
+        serde_json::json!({
+            "plugin": "meteor-lrpt", "pipeline": "meteor-lrpt-reception",
+            "source": { "file": source }, "autostart": false
+        })
+    };
+    let configuration = serde_json::json!({
+        "sdr": { "maxConnectedDevices": 2, "devices": devices, "playbackFiles": files },
+        "pipelines": { "instances": {
+            "manual": instance("synthetic-a"),
+            "stopped": instance("synthetic-b")
+        } }
+    });
+    fs::write(
+        dir.path().join("satwebreceiver.json"),
+        configuration.to_string(),
+    )
+    .unwrap();
+
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    // The receiver is listed by the discovery a moment after the readiness: the start is asked
+    // again until the source is ready.
+    for name in ["manual", "stopped"] {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            let reply = http_post(app.port, &format!("/api/v1/pipelines/{name}/start")).unwrap();
+            if reply.status == 200 {
+                break;
+            }
+            assert!(
+                Instant::now() < deadline && reply.status == 503,
+                "{} {}",
+                reply.head,
+                reply.body
+            );
+            std::thread::sleep(Duration::from_millis(500));
+        }
+    }
+    let reply = http_post(app.port, "/api/v1/pipelines/stopped/stop").unwrap();
+    assert_eq!(reply.status, 200, "{} {}", reply.head, reply.body);
+    let killed = app.kill();
+    assert_ne!(killed.status.code(), Some(0));
+
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    let value = reports_after_start(app.port, 1);
+    let report = &value["reports"][0];
+    assert_eq!(report["resume"]["decision"], "resumed", "{report}");
+    let states = report["states"].as_array().unwrap();
+    assert_eq!(states.len(), 2, "{report}");
+    for state in states {
+        assert_eq!(state["participant"], "pipelines");
+        assert!(state["notRestored"].is_null(), "{state}");
+    }
+    let intended = |name: &str| {
+        states
+            .iter()
+            .find(|s| s["subject"] == name)
+            .unwrap_or_else(|| panic!("{name} is not listed: {report}"))["intended"]
+            .clone()
+    };
+    assert_eq!(intended("manual"), "running");
+    assert_eq!(intended("stopped"), "stopped");
+    // The instance was started again: its history shows a start of this run.
+    let manual = get_json(app.port, "/api/v1/pipelines/manual");
+    assert_ne!(manual["state"]["name"], "Available", "{manual}");
+    let stopped = get_json(app.port, "/api/v1/pipelines/stopped");
+    assert_eq!(stopped["state"]["name"], "Available", "{stopped}");
+    let outcome = app.terminate();
+    assert_eq!(outcome.status.code(), Some(0));
 }

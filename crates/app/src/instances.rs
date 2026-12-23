@@ -269,8 +269,13 @@ pub fn saved_specs(settings: &swr_config::Settings) -> Vec<InstanceSpec> {
 }
 
 /// Applies the saved `pipelines.instances` to the manager (task 232, ADR-023) and logs what
-/// changed. Returns the added instances to start (`autostart`).
-pub fn reconcile(manager: &InstanceManager, configuration: &ConfigManager) -> Vec<String> {
+/// changed. Returns the added instances to start (`autostart`); `on_removed` is told the name of
+/// each instance the saved configuration no longer has (task 342).
+pub fn reconcile(
+    manager: &InstanceManager,
+    configuration: &ConfigManager,
+    on_removed: &dyn Fn(&str),
+) -> Vec<String> {
     let snapshot = configuration.snapshot();
     let report = manager.reconcile(saved_specs(snapshot.settings()));
     let diff = &report.diff;
@@ -284,6 +289,9 @@ pub fn reconcile(manager: &InstanceManager, configuration: &ConfigManager) -> Ve
             diff.removed,
             report.deferred
         );
+    }
+    for name in &diff.removed {
+        on_removed(name);
     }
     for (name, error) in &report.refused {
         swr_logging::pipeline!(
@@ -319,8 +327,14 @@ pub struct AutostartService {
     changes: Option<Subscription<ConfigurationChanged>>,
     /// The connection manager and its events, for the sources another client controls.
     watch: Option<Watch>,
+    /// Told the name of each instance a saved configuration removes.
+    on_removed: Option<RemovedHook>,
     thread: Option<JoinHandle<()>>,
 }
+
+/// What the composition root does when a saved configuration removes an instance: it drops the
+/// operating state recorded for it (task 342).
+pub type RemovedHook = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// The read-only watch of the service.
 struct Watch {
@@ -337,8 +351,17 @@ impl AutostartService {
             configuration: Arc::clone(configuration),
             changes: Some(configuration.events().subscribe(CHANGE_QUEUE)),
             watch: None,
+            on_removed: None,
             thread: None,
         }
+    }
+
+    /// The same service telling `hook` the name of each instance a saved configuration removes.
+    /// Call before the service starts.
+    #[must_use]
+    pub fn with_removed_hook(mut self, hook: RemovedHook) -> Self {
+        self.on_removed = Some(hook);
+        self
     }
 
     /// The same service watching the settings of the sources another client controls
@@ -499,6 +522,7 @@ fn run_autostart(
     configuration: &ConfigManager,
     changes: &Subscription<ConfigurationChanged>,
     watch: Option<&Watch>,
+    on_removed: Option<&(dyn Fn(&str) + Send + Sync)>,
     mut waiting: Vec<Waiting>,
     shutdown: &ShutdownSignal,
 ) {
@@ -512,7 +536,11 @@ fn run_autostart(
         if saved {
             saved = false;
             let deadline = Instant::now() + STARTUP_WAIT;
-            for name in reconcile(manager, configuration) {
+            for name in reconcile(manager, configuration, &|name| {
+                if let Some(hook) = on_removed {
+                    hook(name);
+                }
+            }) {
                 waiting.retain(|w| w.name != name);
                 waiting.push(Waiting {
                     name,
@@ -578,6 +606,7 @@ impl Service for AutostartService {
         let manager = self.manager.clone();
         let configuration = Arc::clone(&self.configuration);
         let watch = self.watch.take();
+        let on_removed = self.on_removed.take();
         let handle = thread::Builder::new()
             .name("swr-pipeline-start".to_owned())
             .spawn(move || {
@@ -586,6 +615,7 @@ impl Service for AutostartService {
                     &configuration,
                     &changes,
                     watch.as_ref(),
+                    on_removed.as_deref(),
                     waiting,
                     &shutdown,
                 );

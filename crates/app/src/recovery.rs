@@ -564,12 +564,15 @@ impl Service for RecoveryService {
             self.holder.publish(open, &self.status, SystemTime::now());
             return Ok(());
         };
-        report.states = resume(report.resume, &states, &self.participants);
+        let participants = self.participants.clone();
         let database = self.database.clone();
         let holder = self.holder.clone();
         let status = self.status.clone();
-        // Storing writes to the database: off the runtime workers.
+        // Restoring starts the modules again and may wait for a receiver, and storing writes to
+        // the database: both off the startup and off the runtime workers, so that reception and
+        // the Web API never wait for them (the report is published when they are done).
         drop(self.runtime.spawn_blocking(move || {
+            report.states = resume(report.resume, &states, &participants);
             let reports = finish(report, &database, open);
             holder.publish(reports, &status, SystemTime::now());
         }));

@@ -28,6 +28,7 @@ mod reception_history;
 mod reception_metrics;
 mod recording;
 mod recovery;
+mod recovery_pipelines;
 mod remote_sources;
 mod retention;
 mod run;
