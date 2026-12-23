@@ -269,6 +269,17 @@ What the rounds found, as rules for new tests:
 - **Make the interval longer than the lateness.** The monitor service test samples every 200 ms (slow
   group 1.2 s), not every 20 ms: a late wake samples every group that is due at once.
 
+### Alerts under load
+
+`crates/app/tests/alerts_load.rs` (task 322, simulated driver, no hardware, run with `cargo test -p satwebreceiver --test alerts_load`)
+runs the same simulated reception twice for eight seconds, with an induced loss of 4,000 samples: with the alerts off and with every
+alert source enabled, a flood of 20,000 sign-in failure events and a webhook that answers 503. The Sample Loss and Buffer Overruns
+readings must be equal in both runs (the loss is the induced one, no overrun) and the sample rate within 15%. The alert queues stay
+bounded: the events that did not fit are counted (`alerts.events_lost`), the queue of the channel holds at most 64 messages. A second
+test checks that delivery follows the degradation level of operational information: five alerts are sent at once at the normal level
+and at most one in three seconds at the critical level. A run on a Raspberry Pi is not part of this test; it stays pending until the
+owner asks for it.
+
 ## Security tests
 
 The security suite (`crates/swr-api/tests/security/` and the security tests of tasks 119–122) runs with the

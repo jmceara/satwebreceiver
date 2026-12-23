@@ -1,9 +1,20 @@
 # Alerts
 
-*Draft: the alerts chapter is completed by task 322.*
+Brazilian Portuguese: [alerts.pt-BR.md](alerts.pt-BR.md).
 
 The **Alerts** page lists the alerts the station raised and, below the list, the rules that raise them. Alerts only
 inform: nothing on this page acts on the station.
+
+## The list and the acknowledgment
+
+The most recent alert comes first. Filter by severity, source, state (active, resolved, withdrawn), acknowledgment or a period
+in UTC, and open an alert for its detail: the rule, the subjects (for example the receiver or the pipeline), the value that
+raised it and when it was raised and resolved. An alert that stops being true is marked *resolved* and stays in the list. The
+top bar shows how many active alerts wait for an acknowledgment and the highest severity among them; it links to this page. New
+alerts arrive without reloading the page.
+
+**Acknowledge** records your user name and the time. It does not silence the rule or hide the alert, and it needs the permission to
+acknowledge alerts. The history is kept for the retention period of the station and is bounded.
 
 ## Rules
 
@@ -84,3 +95,12 @@ Alerts can arrive as plain-text e-mail through an SMTP server, such as the one o
 4. Choose **Send a test e-mail**, check that it arrived (also in the spam folder), then turn on **Send alerts by e-mail** and save.
 
 A connection without security is only for a mail relay on this computer or in your own network, with **Allow a server on this computer or in the local network** turned on and no user name. The certificate of the server must come from a public authority. If one recipient is refused, nobody receives that message and the page shows *The server refused the message* with the SMTP code.
+
+## Behavior under load
+
+Alerts are evaluated and sent apart from the reception: they never slow down or interrupt it. Every queue is bounded. When the
+station is overloaded, alerts rank with the other operational information: they are sent more slowly (a pause between messages at
+high load and a longer one at critical load), and when a queue is full the oldest messages are dropped and counted. The counts are
+in the station metrics (`alerts.events_lost`, `alerts.records_lost`, `alerts.deliveries_dropped`); the alerts themselves stay in the
+list. A test with a synthetic flood of 20,000 events and a failing channel left the sample loss, the buffer overruns and the sample
+rate of a simulated reception as they were without alerts ([testing](../development/testing.md#alerts-under-load)).

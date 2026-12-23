@@ -10,7 +10,7 @@ Available:
 |---|---|
 | [getting-started.md](getting-started.md) | Starting the application and opening the interface |
 | [dashboard.md](dashboard.md) | How to read the Dashboard |
-| [alerts.md](alerts.md) | Alert rules and noise settings (draft; completed by task 322) |
+| [alerts.md](alerts.md) | Alerts: the list and acknowledgment, rules, noise settings, the webhook, Telegram, ntfy and e-mail channels with the test alert, and the behavior under load; Brazilian Portuguese: [alerts.pt-BR.md](alerts.pt-BR.md) |
 | [administration.md](administration.md) | Creating the first administrator (from the station, or with the setup code of the log), adding and managing users and roles, resetting passwords, seeing and ending sessions, and the Account page |
 | [configuration.md](configuration.md) | Changing the settings of the station in the interface |
 | [public-gallery.md](public-gallery.md) | Sharing chosen images, such as the false colour, on a page visitors open without an account: turning it on, choosing the products, what visitors see, publishing it on the internet |
