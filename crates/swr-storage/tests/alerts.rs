@@ -356,3 +356,27 @@ fn a_record_outside_the_limits_stores_nothing() {
     }
     assert_eq!(store.list(&every()).total, 0);
 }
+
+#[test]
+fn the_security_sources_can_be_left_out_of_a_listing() {
+    let store = store();
+    let mut security = update("1-2", 200, Step::Raised);
+    security.source = "security.lockout".to_owned();
+    let others = [
+        update("1-1", 100, Step::Raised),
+        security,
+        update("1-3", 300, Step::Raised),
+    ];
+    store.record(&others, Bounds::default(), 300);
+    assert_eq!(store.ids(&every()), ["1-3", "1-2", "1-1"]);
+    let hidden = AlertQuery {
+        hide_security: true,
+        ..every()
+    };
+    assert_eq!(store.ids(&hidden), ["1-3", "1-1"]);
+    assert_eq!(
+        store.list(&hidden).total,
+        2,
+        "the total leaves them out too"
+    );
+}

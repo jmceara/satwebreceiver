@@ -1,0 +1,11 @@
+{
+  "now": "2026-12-23T16:38:31.217Z",
+  "startedAt": "1970-01-01T00:00:00.000Z",
+  "state": {
+    "reason": null,
+    "since": "1970-01-01T00:00:00.000Z",
+    "state": "Running"
+  },
+  "uptimeSeconds": 0,
+  "version": "0.1.0"
+}

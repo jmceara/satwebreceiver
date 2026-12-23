@@ -1,0 +1,29 @@
+{
+  "bucketMinutes": 7,
+  "series": [
+    {
+      "name": "reception.sample_loss",
+      "points": [
+        {
+          "last": 2.5,
+          "max": 3.0,
+          "mean": 2.0,
+          "min": 1.0,
+          "samples": 360,
+          "time": "2026-12-23T16:27:00.000Z",
+          "unavailable": 0
+        },
+        {
+          "last": 2.5,
+          "max": 3.0,
+          "mean": 2.0,
+          "min": 1.0,
+          "samples": 240,
+          "time": "2026-12-23T16:34:00.000Z",
+          "unavailable": 0
+        }
+      ],
+      "unit": null
+    }
+  ]
+}

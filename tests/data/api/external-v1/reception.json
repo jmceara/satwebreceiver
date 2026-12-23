@@ -1,0 +1,24 @@
+{
+  "decodingErrors": 1,
+  "endReason": "stopped",
+  "endedAt": "2023-11-14T22:23:20.000Z",
+  "endedAtIsCheckpoint": false,
+  "filesReconstructed": 4,
+  "frequencyHz": 1694100000,
+  "id": "a",
+  "imagesReceived": 2,
+  "inProgress": false,
+  "packetsLost": 2,
+  "packetsReceived": 120,
+  "playback": false,
+  "productCount": 3,
+  "quality": {
+    "avg": 7.0,
+    "indicator": "mer_db",
+    "max": 8.5,
+    "min": 5.5,
+    "samples": 3
+  },
+  "satellite": "example-geo-1",
+  "startedAt": "2023-11-14T22:13:20.000Z"
+}

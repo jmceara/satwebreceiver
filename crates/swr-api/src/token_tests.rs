@@ -30,6 +30,7 @@ use tower::ServiceExt;
 
 use crate::assets::testing::MemoryAssets;
 use crate::authorization::{Access, Routes, TokenAccess};
+use crate::external::Deprecation;
 use crate::rate_limit::{ClassLimit, RateClass, RateLimits};
 use crate::{AccessPolicy, ApiContext, SystemStatus, TokenLimits};
 
@@ -45,6 +46,12 @@ const STATUS: &str = "/api/external/v1/test/status";
 const ANY: &str = "/api/external/v1/test/any";
 const DOWNLOAD: &str = "/api/external/v1/test/download";
 const INTERNAL: &str = "/api/v1/test/me";
+const DEPRECATED: &str = "/api/external/v1/test/deprecated";
+const DEPRECATION: Deprecation = Deprecation {
+    since: 1_767_225_600,
+    sunset: Some(1_798_761_600),
+    link: Some("/docs/api/migration"),
+};
 
 /// Wall and monotonic clocks moved by the test.
 struct ManualClock(Mutex<(SystemTime, Instant)>);
@@ -88,6 +95,8 @@ fn routes() -> Routes {
         .get_external(ANY, TokenAccess::Any, who)
         .get_external(DOWNLOAD, Scope::ProductsDownload, who)
         .class(RateClass::Heavy)
+        .get_external(DEPRECATED, Scope::StatusRead, who)
+        .deprecated(DEPRECATION)
         .get(INTERNAL, Access::Authenticated, ok)
 }
 
@@ -1000,4 +1009,41 @@ async fn the_token_is_in_no_answer_and_no_log_entry() {
     }
     assert!(refused >= 5, "{refused} refusals logged");
     assert!(handle.shutdown(Duration::from_secs(10)));
+}
+
+#[tokio::test]
+async fn a_deprecated_route_carries_the_headers_of_the_policy_on_every_answer() {
+    let s = station().await;
+    let app = s.open_app();
+    let (_, token) = s.token(s.admin, &["status:read"]).await;
+    let reply = bearer(&app, DEPRECATED, &token).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text);
+    assert_eq!(reply.headers["deprecation"], "@1767225600");
+    assert_eq!(reply.headers["sunset"], "Fri, 01 Jan 2027 00:00:00 GMT");
+    assert_eq!(
+        reply.headers[header::LINK],
+        "</docs/api/migration>; rel=\"deprecation\""
+    );
+    // An error of the route has them too; a refusal before the route does not (nothing is read).
+    let reply = bearer(&app, &format!("{DEPRECATED}/x"), &token).await;
+    assert_eq!(reply.status, StatusCode::NOT_FOUND);
+    assert!(reply.headers.get("deprecation").is_none());
+    let reply = send(&app, "192.0.2.1", DEPRECATED, &[]).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+    assert!(reply.headers.get("deprecation").is_none());
+    // The other routes are untouched.
+    let reply = bearer(&app, STATUS, &token).await;
+    for name in ["deprecation", "sunset", "link"] {
+        assert!(reply.headers.get(name).is_none(), "{name}");
+    }
+}
+
+#[test]
+fn only_a_route_of_the_external_api_can_be_deprecated() {
+    let outcome = std::panic::catch_unwind(|| {
+        let _ = Routes::new()
+            .get(INTERNAL, Access::Authenticated, ok)
+            .deprecated(DEPRECATION);
+    });
+    assert!(outcome.is_err());
 }

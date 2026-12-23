@@ -1,0 +1,21 @@
+{
+  "id": "example-geo-1",
+  "longitudeDeg": -75.0,
+  "name": "Example Geostationary 1 (synthetic)",
+  "operator": "Synthetic Example Agency",
+  "orbitType": "geostationary",
+  "selected": false,
+  "status": "transmitting",
+  "transmissions": [
+    {
+      "frequencyHz": 1700000000,
+      "id": "main",
+      "polarization": "right-hand-circular"
+    },
+    {
+      "frequencyHz": 1700500000,
+      "id": "backup",
+      "polarization": "left-hand-circular"
+    }
+  ]
+}

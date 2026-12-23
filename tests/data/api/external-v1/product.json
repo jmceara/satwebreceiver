@@ -1,0 +1,22 @@
+{
+  "channel": "C02",
+  "derivedFrom": null,
+  "format": "png",
+  "heightPx": 48,
+  "id": "11792a24814f8be84b7203d926acab8f",
+  "indexedAt": "2026-12-23T16:38:31.129Z",
+  "media": "image",
+  "receptionId": "a",
+  "region": "Full Disk",
+  "relayedVia": null,
+  "rule": null,
+  "satellite": "example-geo-1",
+  "sha256": "c5854d71924a9ca81a938b0f47a0735a7d9e371bac41cdc255df706ab72a679b",
+  "sizeBytes": 698,
+  "status": "complete",
+  "time": "2023-11-14T22:15:20.000Z",
+  "timeFromReception": false,
+  "title": null,
+  "type": "image-abi",
+  "widthPx": 64
+}

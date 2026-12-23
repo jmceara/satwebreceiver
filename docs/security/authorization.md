@@ -95,7 +95,7 @@ pipeline and satellite endpoints.
 
 ## Scopes of API tokens
 
-Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decision 4); the catalog and the check are in `swr-auth` (task 361), the request rules in `swr-api` (task 362: below), the routes come with task 364. A token holds
+Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decision 4); the catalog and the check are in `swr-auth` (task 361), the request rules in `swr-api` (task 362: below), the routes are task 364 (below). A token holds
 scopes, not permissions. Scopes are a catalog of their own, outside `PermissionSet`, which stays at 30 of its 32 bits. A request needs the scope
 of the route **and** its permission in the present role of the owner. `authorize` refuses a token for every permission, so no route
 or channel of `/api/v1` accepts one. No scope controls the station.
@@ -118,6 +118,33 @@ scope is checked against the route (`403 auth.scope_missing`, naming the scope, 
 Everywhere else under `/api/`, a Bearer value starting with `swrt_` is `403 auth.token_not_accepted`, valid or not, also beside a valid
 session, so the administration and configuration routes, the WebSocket and the public routes cannot be used to test tokens. Other
 `Authorization` values are ignored there. [Request pipeline](../modules/swr-api.md#bearer-authentication).
+
+### Routes of the external API (task 364)
+
+Declared in `external_routes()` (`crates/swr-api/src/external/`), not in `api_routes()`: the suites that walk the routes of the interface
+(roles matrix, REST checks, leakage and fuzz suites) apply to routes a session opens, and these take a token. The tests of
+`tests/external_api.rs` walk this list instead and fail when it differs from the table below. Every route is a `GET` and lives under
+`/api/external/v1`; "heavy" is the rate class of the downloads ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 7).
+Field lists are in [swr-api.md](../modules/swr-api.md#external-api).
+
+| Route (`GET`) | Scope | Class |
+|---|---|---|
+| `/api/external/v1/token` | `any` | read |
+| `/api/external/v1/status` | `status:read` | read |
+| `/api/external/v1/satellites` | `satellites:read` | read |
+| `/api/external/v1/satellites/{id}` | `satellites:read` | read |
+| `/api/external/v1/receptions` | `receptions:read` | read |
+| `/api/external/v1/receptions/{id}` | `receptions:read` | read |
+| `/api/external/v1/products` | `products:read` | read |
+| `/api/external/v1/products/latest` | `products:read` | read |
+| `/api/external/v1/products/{id}` | `products:read` | read |
+| `/api/external/v1/products/{id}/thumbnail` | `products:read` | read |
+| `/api/external/v1/products/{id}/preview` | `products:read` | read |
+| `/api/external/v1/products/{id}/download` | `products:download` | heavy |
+| `/api/external/v1/quality/measurements` | `quality:read` | read |
+| `/api/external/v1/quality/series` | `quality:read` | read |
+| `/api/external/v1/alerts` | `alerts:read` | read |
+| `/api/external/v1/alerts/{id}` | `alerts:read` | read |
 
 ## Public allow-list
 

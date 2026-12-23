@@ -469,6 +469,8 @@ pub struct AlertQuery {
     pub rule: Option<String>,
     /// Only the acknowledged ones, or only the others.
     pub acknowledged: Option<bool>,
+    /// Leave out every alert of a `security.*` source (the public API does not serve them).
+    pub hide_security: bool,
     /// Rows per page (1 to [`MAX_PAGE`]).
     pub limit: u32,
     /// Rows to skip.
@@ -507,6 +509,9 @@ pub async fn list(database: &Database, q: &AlertQuery) -> Result<AlertPage, DbEr
                     filter.push_str(clause);
                     params.push(value);
                 }
+            }
+            if q.hide_security {
+                filter.push_str(" AND source NOT LIKE 'security.%'");
             }
             match q.acknowledged {
                 Some(true) => filter.push_str(" AND acknowledged_at IS NOT NULL"),

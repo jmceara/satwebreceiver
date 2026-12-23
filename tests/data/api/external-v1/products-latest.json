@@ -1,0 +1,30 @@
+{
+  "items": [
+    {
+      "channel": "C02",
+      "heightPx": 48,
+      "id": "11792a24814f8be84b7203d926acab8f",
+      "region": "Full Disk",
+      "rule": null,
+      "satellite": "example-geo-1",
+      "status": "complete",
+      "time": "2023-11-14T22:15:20.000Z",
+      "title": null,
+      "type": "image-abi",
+      "widthPx": 64
+    },
+    {
+      "channel": "C13",
+      "heightPx": 48,
+      "id": "8e2bc02c97e966943490426c8bdfa9cc",
+      "region": "Full Disk",
+      "rule": null,
+      "satellite": "example-geo-1",
+      "status": "complete",
+      "time": "2023-11-14T22:14:20.000Z",
+      "title": null,
+      "type": "image-abi",
+      "widthPx": 64
+    }
+  ]
+}

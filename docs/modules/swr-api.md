@@ -23,7 +23,7 @@ The HTTP listener; the WebSocket endpoint is served on the same listener.
 
 `Available`: server and lifecycle, conventions, limits, security headers, `Host` and `Origin` checks,
 the system information endpoint and the embedded web interface (task 024); the WebSocket endpoint with
-the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170); the log resources and the `logs.entries` channel (task 156); the alert resources and the `alerts.events` channel (task 315). HTTPS, the trusted proxies and the certificate resources (124); WebSocket security (120); request rate
+the `system.status` channel (task 025); the platform endpoint (task 153); the monitoring resources and the `monitor.snapshot` channel (task 031); the satellite resources (task 165); the plugin resources (task 164); the pipeline resources and the `pipelines.state` channel (task 074); the SDR device list, capabilities, probe and rescan and the `sdr.devices` channel (task 204); the SDR device detail, status, connect, disconnect and settings and the `sdr.status` channel (task 159); the spectrum resources and the binary `spectrum.frames` channel (task 048); the product resources and the `products.indexed` channel (task 088); the reception history resources and the `receptions.history` channel (task 170); the log resources and the `logs.entries` channel (task 156); the alert resources and the `alerts.events` channel (task 315); the read resources of the external API (task 364). HTTPS, the trusted proxies and the certificate resources (124); WebSocket security (120); request rate
 limiting and sign-in throttling (121). Not delivered: every other endpoint and channel.
 
 ## Server
@@ -1156,6 +1156,42 @@ An alert has `id`, `rule`, `source`, `condition`, `threshold`, `severity`, `subj
 ([Channels](#channels)). Tests: `tests/security/alerts.rs` (authorization of each endpoint per role, filters, paging, acknowledgment, no secret),
 `tests/websocket.rs` (a raised alert reaches a subscribed client), the endpoint matrix of the security suite (every route, every kind of caller).
 
+### External API (task 364)
+
+`src/external/` ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 1, 2 and 8). Sixteen `GET` routes under `/api/external/v1`, declared in
+`external_routes()` with `Routes::get_external` and served by `router()` beside the routes of the interface. A token opens a route with its
+scope ([authorization.md](../security/authorization.md#routes-of-the-external-api-task-364)); the pipeline of a token request is in
+[Bearer authentication](#bearer-authentication). The bodies are types of their own, written field by field (no `flatten`, no `skip_serializing_if`, no
+internal type: a source scan in `external/mod.rs` fails otherwise), so a field added to an internal type is never public by itself; the queries are the
+ones of the internal handlers (`receptions::list`, `index::list`, `quality::query_series`, `alerts::list` ...), the image and download handlers are the
+internal ones after the same checks. A key is always present: an unknown value is `null`.
+
+| Route | Scope | Answer |
+|---|---|---|
+| `/token` | any | `name`, `scopes`, `expiresAt` of the token used |
+| `/status` | `status:read` | `state {state, reason, since}`, `version`, `startedAt`, `uptimeSeconds`, `now` |
+| `/satellites`, `/satellites/{id}` | `satellites:read` | `id`, `name`, `operator`, `orbitType` (`geostationary`, `other`), `longitudeDeg`, `status`, `selected`, `transmissions [{id, frequencyHz, polarization}]` (the frequency in effect, an operator override included) |
+| `/receptions`, `/receptions/{id}` | `receptions:read` | `id`, `satellite`, `startedAt`, `endedAt`, `endedAtIsCheckpoint`, `inProgress`, `endReason`, `playback`, `frequencyHz`, `packetsReceived`, `packetsLost`, `decodingErrors`, `filesReconstructed`, `imagesReceived`, `quality {indicator, samples, min, avg, max}`, `productCount`. Filters `satellite` (repeatable, up to 20), `from`, `to` (start time) |
+| `/products`, `/products/{id}` | `products:read` | `id`, `satellite`, `channel`, `region`, `type`, `title`, `format`, `media`, `status`, `time`, `timeFromReception`, `indexedAt`, `receptionId`, `relayedVia`, `derivedFrom`, `rule`, `widthPx`, `heightPx`, `sizeBytes`, `sha256` (of the stored file). Filters `satellite`, `channel`, `region`, `type`, `status` (repeatable), `media`, `receptionId`, `from`, `to` (product time) |
+| `/products/latest?satellite=` | `products:read` | `items`: the newest product of each kind, channel and region of the satellite (at most 200), with the fields of the index row (`id`, `satellite`, `channel`, `region`, `type`, `title`, `status`, `time`, `rule`, `widthPx`, `heightPx`); `satellite` is required, `404` for one the station has no profile of |
+| `/products/{id}/thumbnail`, `/preview` | `products:read` | The PNG or JPEG, with `ETag`, `Cache-Control: private` and `304` to `If-None-Match`; `503 image.thumbnail_not_ready` or `image.rendition_not_ready` with `Retry-After` while it is made |
+| `/products/{id}/download` | `products:download` | The stored file, with `ETag`, `304`, one `Range` (`206`; `416` beyond the end); rate class `heavy`, 4 downloads at once in all |
+| `/quality/measurements` | `quality:read` | `items [{name, unit, provenance, current, lastStoredAt}]`, `keepDays` |
+| `/quality/series` | `quality:read` | `names` (1 to 12, required), `from`, `to` (at most `keepDays` apart; the last hour without them), `maxPoints` (10 to 2 000): `bucketMinutes`, `series [{name, unit, points [{time, min, mean, max, last, samples, unavailable}]}]` |
+| `/alerts`, `/alerts/{id}` | `alerts:read` | `id`, `rule`, `source`, `condition`, `threshold`, `severity`, `value`, `subjectCount`, `state`, `since`, `raisedAt`, `endedAt`, `acknowledged` (yes or no). The list is the active alerts, last raised first; the detail also reads an ended one. **No `security.*` alert** is served: it is absent from the list and `404` by identifier |
+
+Collections give `{items, nextCursor}` newest first, with no total: `limit` 1 to 200 (default 50) and the opaque `cursor` (`nextCursor` of the previous page, `null`
+on the last). Every other parameter, a repeated one (except the filters above) and a malformed one is `400 external.invalid_query` with a `fields` entry
+(`external.invalid_parameter`, `external.invalid_cursor`, `external.unknown_parameter`, `external.malformed_query`); an unknown or malformed identifier
+is `404 external.not_found`, the same answer. Left out on purpose: the station name and location, devices, serial numbers and the source of a reception, the
+subjects of an alert and who acknowledged it, paths, areas, the bit depth, pass predictions, plugin and pipeline names. The errors of the renditions and of the
+file keep their `image.*` codes. Contract samples of every answer, errors included, are `tests/data/api/external-v1/*.json`: the test of `tests/external_api.rs`
+fails when a field is removed, renamed, added or changes type, and `SWR_UPDATE_SAMPLES=1` writes them again after a deliberate change.
+
+**Deprecation** (decision 8). `Routes::deprecated(Deprecation {since, sunset, link})`, right after the declaration, adds to every answer of the route
+`Deprecation: @<since>` (RFC 9745), `Sunset: <IMF-fixdate>` (RFC 8594, when the date is known) and `Link: <link>; rel="deprecation"`; the entry of the endpoint
+reference names the same dates. It only takes a route of the external API. No route is deprecated in the first version; `token_tests.rs` tests it on a test route.
+
 ### Logs (task 156)
 
 The history of the log files, the export, the diagnostic bundle and the intake of the interface's errors;
@@ -1418,6 +1454,10 @@ Codes without a status are sent in `error` messages of the WebSocket, not in HTT
   operator and the administrator on every resource, `logs.view` for the viewer, and the live stream: filters
   per client, refused parameters, a burst reported as `skipped`, the operator and the administrator on the
   channel.
+- **External API** (`tests/external_api.rs`, task 364; deprecation in `src/token_tests.rs`): every route with its scope present, missing and held by a session instead of a token
+  (and the documented table equal to the router), the paging to the end, filters, invalid queries and identifiers of each resource, the images and the file (`ETag`, `304`, a list of tags, ranges, `416`, the
+  scope of the download), nothing private in any answer (source device, serial number, subjects, who acknowledged, paths), hostile query strings on every route never reaching a
+  `500`, and the contract samples with a test that the comparison fails when a field is removed, renamed, added or retyped.
 - **Contract** (`tests/contract.rs`, router driven in-process): prefix and version; system information
   fields and types; absent values as `null`; the platform endpoint (description, every profile
   parameter inside its limits, overrides, degradation table, fallback with `null` values, `GET` only); each protocol error (404, 405, 413, 415, 421, 431, 403,

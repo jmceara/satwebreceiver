@@ -110,7 +110,7 @@ that stay public are listed as such in the endpoint reference.
 
 ### Public API for third parties
 
-Decided in [ADR-041](decisions/ADR-041-public-api.md), implemented by tasks 361–367 (not available yet). Programs of third parties use
+Decided in [ADR-041](decisions/ADR-041-public-api.md), implemented by tasks 361–367 (the read resources exist since task 364: [swr-api.md](../modules/swr-api.md#external-api-task-364); the contract is a draft until task 367). Programs of third parties use
 `/api/external/v1`, with its own version, only `GET`, a token in `Authorization: Bearer` and scopes. It follows the rules of this
 document for names, units, times, `null` and errors, with these differences:
 
@@ -118,6 +118,8 @@ document for names, units, times, `null` and errors, with these differences:
 - stability is longer than that of `/api/v1`: additive changes only, and an old major version is served for 12 months after the new one;
 - a collection gives `items` and `nextCursor`, without a total;
 - events are server-sent events, not the WebSocket below, which does not accept tokens.
+- the cursor is opaque (`c` and a number today, which a client must not rely on), the errors have their own codes (`external.invalid_query`, `external.invalid_cursor`, `external.not_found`, with `fields` as above), and every time is UTC;
+- a deprecated route says so on every answer with `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and `Link; rel="deprecation"` ([ADR-041](decisions/ADR-041-public-api.md) decision 8).
 
 `/api/v1/public/gallery` ([ADR-036](decisions/ADR-036-public-gallery-anonymous-access.md)) is another thing: anonymous access to selected images.
 

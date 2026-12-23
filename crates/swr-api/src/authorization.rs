@@ -46,6 +46,7 @@ use crate::auth::{
     AUTH_PASSWORD_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH, SecureTransport, clear_cookie,
     has_session_cookie, token_of,
 };
+use crate::external::Deprecation;
 use crate::middleware::is_api_path;
 use crate::rate_limit::{Decision, RateClass, address_key, refusal};
 use crate::response::ApiFailure;
@@ -141,6 +142,7 @@ pub struct RouteTable {
     entries: Vec<RouteDecl>,
     index: HashMap<(&'static str, &'static str), (Access, RateClass)>,
     tokens: HashMap<(&'static str, &'static str), TokenAccess>,
+    deprecations: HashMap<(&'static str, &'static str), Deprecation>,
     paths: HashSet<&'static str>,
 }
 
@@ -173,6 +175,19 @@ impl RouteTable {
         self.paths
             .get(path)
             .and_then(|path| self.tokens.get(&(method, *path)).copied())
+    }
+
+    /// The deprecation of a method on a matched path, when the route is deprecated (task 364).
+    #[must_use]
+    pub fn deprecation(&self, method: &Method, path: &str) -> Option<Deprecation> {
+        let method = if method == Method::HEAD {
+            "GET"
+        } else {
+            method.as_str()
+        };
+        self.paths
+            .get(path)
+            .and_then(|path| self.deprecations.get(&(method, *path)).copied())
     }
 
     /// Every declaration, in registration order.
@@ -324,12 +339,34 @@ impl Routes {
         self
     }
 
+    /// Marks the route declared last as deprecated: its answers carry the headers of the policy
+    /// (ADR-041 decision 8). Only a route of the external API can be.
+    ///
+    /// # Panics
+    /// When no route was declared yet, or the last one is not a route of the external API (a
+    /// programming error, caught by the tests).
+    #[must_use]
+    pub fn deprecated(mut self, deprecation: Deprecation) -> Self {
+        let last = self.table.entries.last().copied();
+        assert!(
+            last.is_some_and(|last| last.token.is_some()),
+            "only a route of the external API can be deprecated"
+        );
+        if let Some(last) = last {
+            self.table
+                .deprecations
+                .insert((last.method, last.path), deprecation);
+        }
+        self
+    }
+
     /// Adds the routes of `other`.
     #[must_use]
     pub fn merge(mut self, other: Self) -> Self {
         for decl in other.table.entries {
             self.table.push(decl);
         }
+        self.table.deprecations.extend(other.table.deprecations);
         self.router = self.router.merge(other.router);
         self
     }
@@ -559,7 +596,14 @@ async fn enforce_external(
         return refuse_token(enforcer, &request, Some(principal.token_id), error);
     }
     request.extensions_mut().insert(principal);
-    next.run(request).await
+    let method = request.method().clone();
+    let mut response = next.run(request).await;
+    if let Some(deprecation) =
+        matched.and_then(|matched| enforcer.table.deprecation(&method, matched))
+    {
+        deprecation.apply(response.headers_mut());
+    }
+    response
 }
 
 /// The refusal of a token request: `401` with `WWW-Authenticate: Bearer` for a missing or invalid

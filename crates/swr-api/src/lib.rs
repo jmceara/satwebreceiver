@@ -29,6 +29,7 @@ mod enhance;
 mod enhanced_products;
 mod error;
 mod export;
+mod external;
 mod image_tables;
 mod image_tables2d;
 mod json;
@@ -86,7 +87,7 @@ pub use auth::{
     SecureTransport,
 };
 pub use authorization::{
-    Access, DENIAL_LOG_LIMIT, DENIAL_LOG_WINDOW, RouteDecl, RouteTable, Routes,
+    Access, DENIAL_LOG_LIMIT, DENIAL_LOG_WINDOW, RouteDecl, RouteTable, Routes, TokenAccess,
 };
 pub use catalog::CATALOG_PATH;
 pub use certificate::{CERTIFICATE_AUTHORITY_PATH, CERTIFICATE_PATH};
@@ -97,6 +98,7 @@ pub use config::{
 };
 pub use error::{ApiError, ERROR_CODES, status_for_class};
 pub use export::{PRODUCT_DOWNLOAD_PATH, PRODUCT_EXPORTS_PATH, PRODUCT_VERSION_DOWNLOAD_PATH};
+pub use external::{Deprecation, EXTERNAL_V1, external_routes};
 pub use json::JsonBody;
 pub use limits::{
     ApiLimits, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_HEADER_BYTES, DEFAULT_MAX_QUERY_BYTES,

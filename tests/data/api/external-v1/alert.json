@@ -1,0 +1,15 @@
+{
+  "acknowledged": true,
+  "condition": "active",
+  "endedAt": null,
+  "id": "1-1",
+  "raisedAt": "2023-11-14T22:15:00.000Z",
+  "rule": "receiver-lost",
+  "severity": "critical",
+  "since": "2023-11-14T22:14:55.000Z",
+  "source": "device.disconnected",
+  "state": "active",
+  "subjectCount": 2,
+  "threshold": 80.5,
+  "value": 81.0
+}

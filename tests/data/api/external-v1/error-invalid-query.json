@@ -1,0 +1,15 @@
+{
+  "error": {
+    "class": "invalid_input",
+    "code": "external.invalid_query",
+    "fields": [
+      {
+        "code": "external.invalid_parameter",
+        "field": "limit",
+        "message": "Use a number from 1 to 200."
+      }
+    ],
+    "message": "The query is not valid.",
+    "requestId": "01MAHW9H25PNRYE0EJ5CND1M64"
+  }
+}

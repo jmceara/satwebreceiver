@@ -207,6 +207,18 @@ without a query, never "everything". Bodies carry no reception, plugin, checksum
 are the private handlers after the check, with `Cache-Control: public, max-age=300`. `/overlay` and `/pixel` (task 300) are the private handlers after the same check, class `read`, `no-store`, with the same query validation; their JSON loses `navigationFrom`, and the `source` pixel of a derived image keeps role, channel and count with a blank identifier (a source can be an unpublished product); no station data. `/values` (task 306) answers only the calibration (`calibration`, and `inherited.valuesFrom` with a blank identifier or `valuesReason`): never the reception, file, checksum or path. The download is the browser
 image as an attachment with a sanitized name, class `heavy`, and writes no history.
 
+### External API
+
+`src/external/` (task 364, [ADR-041](../architecture/decisions/ADR-041-public-api.md)). The routes are `GET` and take only a token with the scope of the route
+([authorization.md](authorization.md#routes-of-the-external-api-task-364)); the session cookie is not read. The routes are not in the table below (that one is the
+registry of the interface); `tests/external_api.rs` walks `external_routes()` instead, and the router refuses to build a route of the prefix that is not declared with
+a scope. Inputs: every parameter typed and bounded (a filter value is plain text of at most 128 bytes without control characters, at most 20 values, `limit` 1 to 200, the
+cursor a bounded number, times RFC 3339 in UTC, at most 12 quality names), unknown and repeated parameters refused, `{id}` read against the shape of an identifier before the
+database binds it, so a malformed and an unknown identifier are the same `404`. The `LIKE` pattern that leaves the `security.*` alerts out is fixed text, never an input. Answers are
+types of their own with an allow-list of fields: no path, area, device, serial number, client address, user name, station location or pass; the source scan and the contract samples
+fail on a field nobody listed. The images and the file are the handlers of the interface after the same checks, so ranges, validators and the download limit are the reviewed ones
+(the file is class `heavy`). No CORS header, as everywhere.
+
 ### WebSocket handshake
 
 `src/ws/` (tasks 025, 117). The handshake is a `GET` treated as state-changing: it needs an allowed `Origin`

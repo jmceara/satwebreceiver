@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "current": false,
+      "lastStoredAt": "2026-12-23T16:37:00.000Z",
+      "name": "reception.sample_loss",
+      "provenance": null,
+      "unit": null
+    }
+  ],
+  "keepDays": 30
+}

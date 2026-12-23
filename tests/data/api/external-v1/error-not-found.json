@@ -1,0 +1,8 @@
+{
+  "error": {
+    "class": "not_found",
+    "code": "external.not_found",
+    "message": "There is no resource with this identifier.",
+    "requestId": "01MAHW9H26KKSYC6HXHHG5BEMZ"
+  }
+}

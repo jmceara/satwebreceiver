@@ -527,7 +527,7 @@ async fn completeness_of(
 
 /// The reception satellite when the image is of a different one: both must be known, so an image
 /// is never called relayed on a guess.
-fn relayed_via(own: Option<&str>, reception: Option<&str>) -> Option<String> {
+pub(crate) fn relayed_via(own: Option<&str>, reception: Option<&str>) -> Option<String> {
     match (own, reception) {
         (Some(own), Some(reception)) if !own.eq_ignore_ascii_case(reception) => {
             Some(reception.to_owned())

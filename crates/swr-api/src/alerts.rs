@@ -63,7 +63,7 @@ pub(crate) struct AlertServices {
     pub(crate) events: EventBus<AlertEvent>,
 }
 
-fn services(context: &ApiContext) -> Result<&AlertServices, ApiFailure> {
+pub(crate) fn services(context: &ApiContext) -> Result<&AlertServices, ApiFailure> {
     context
         .alerts()
         .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))
@@ -108,7 +108,7 @@ pub(crate) fn no_parameters(raw: Option<&str>) -> Result<(), ApiFailure> {
     }
 }
 
-fn is_valid_id(id: &str) -> bool {
+pub(crate) fn is_valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= MAX_ID_BYTES
         && id

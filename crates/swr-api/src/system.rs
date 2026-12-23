@@ -789,6 +789,17 @@ pub fn format_time(time: SystemTime) -> String {
     )
 }
 
+/// Body of `GET /api/external/v1/status`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExternalStatus {
+    state: StateBody,
+    version: &'static str,
+    started_at: String,
+    uptime_seconds: u64,
+    now: String,
+}
+
 /// Body of `GET /api/v1/system/info`. Values that cannot be determined are `null`.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -858,6 +869,20 @@ impl ApiContext {
         SystemStatusData {
             state: self.state_body(),
             uptime_seconds: self.inner.clock.uptime().as_secs(),
+        }
+    }
+
+    /// The answer of `GET /api/external/v1/status` (task 364): the state, the version and the times,
+    /// and nothing of the hardware, the system or the build.
+    #[must_use]
+    pub(crate) fn external_status(&self) -> ExternalStatus {
+        let inner = &*self.inner;
+        ExternalStatus {
+            state: self.state_body(),
+            version: inner.build.semver(),
+            started_at: format_time(inner.started_at),
+            uptime_seconds: inner.clock.uptime().as_secs(),
+            now: format_time(SystemTime::now()),
         }
     }
 

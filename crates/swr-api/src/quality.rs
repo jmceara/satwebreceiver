@@ -48,7 +48,7 @@ pub(crate) struct QualityServices {
     pub(crate) database: Database,
 }
 
-fn services(context: &ApiContext) -> Result<&QualityServices, ApiFailure> {
+pub(crate) fn services(context: &ApiContext) -> Result<&QualityServices, ApiFailure> {
     context
         .quality()
         .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))
@@ -72,7 +72,7 @@ fn invalid(problems: Problems) -> ApiFailure {
 }
 
 /// The problems of a query: the field, the code of the field and the message.
-type Problems = Vec<(&'static str, &'static str, &'static str)>;
+pub(crate) type Problems = Vec<(&'static str, &'static str, &'static str)>;
 
 fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, Problems> {
     crate::products::parameters(raw).map_err(|_| {
@@ -85,7 +85,7 @@ fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, Problems> {
 }
 
 /// What the configuration says about the history, read at each request.
-fn settings(context: &ApiContext) -> swr_config::QualityHistory {
+pub(crate) fn settings(context: &ApiContext) -> swr_config::QualityHistory {
     context
         .config()
         .manager
@@ -127,7 +127,7 @@ struct MeasurementsBody {
     measurements: Vec<MeasurementBody>,
 }
 
-fn minute_time(minute: i64) -> SystemTime {
+pub(crate) fn minute_time(minute: i64) -> SystemTime {
     let seconds = u64::try_from(minute.max(0)).unwrap_or(0).saturating_mul(60);
     UNIX_EPOCH + Duration::from_secs(seconds)
 }
@@ -178,11 +178,11 @@ pub(crate) async fn measurements(
 
 /// A validated series request.
 #[derive(Debug, PartialEq, Eq)]
-struct SeriesRequest {
-    names: Vec<String>,
-    from_minute: i64,
-    to_minute: i64,
-    max_points: u32,
+pub(crate) struct SeriesRequest {
+    pub(crate) names: Vec<String>,
+    pub(crate) from_minute: i64,
+    pub(crate) to_minute: i64,
+    pub(crate) max_points: u32,
 }
 
 fn seconds_of(time: SystemTime) -> i64 {
@@ -197,7 +197,7 @@ fn is_valid_name(name: &str) -> bool {
 }
 
 /// The request a query describes, at `now`, for a history kept `keep_days` days.
-fn parse_series(
+pub(crate) fn parse_series(
     raw: Option<&str>,
     now: SystemTime,
     keep_days: u32,

@@ -877,7 +877,10 @@ fn image_routes() -> Routes {
 /// Like [`router`], with more declared routes under the same layers (tests).
 pub(crate) fn build(context: ApiContext, extra: Routes) -> Router {
     let max_body = context.limits().max_body_bytes;
-    let (routes, table) = api_routes().merge(extra).into_parts();
+    let (routes, table) = api_routes()
+        .merge(crate::external::external_routes())
+        .merge(extra)
+        .into_parts();
     let table = Arc::new(table);
     let enforcer = Enforcer::new(context.clone(), Arc::clone(&table));
     let gate = Gate {
