@@ -41,6 +41,14 @@ const BULLETINS = {
   bulletinMaxEventDays: 14,
   bulletinFollow: '',
   bulletinDropClasses: 'other',
+  textIndexEnabled: true,
+  textIndexFlushSeconds: 60,
+  textIndexFlushBatch: 500,
+  textIndexBufferRecords: 2000,
+  textIndexBufferMib: 16,
+  textIndexBulletinDays: 30,
+  textIndexDcsDays: 30,
+  textIndexMaxMib: 1024,
 };
 
 function document(): ConfigDocument {
@@ -230,7 +238,7 @@ describe('the Configuration page in the Simple mode', () => {
     expect(keep).toHaveAccessibleDescription(/Already stored files are not deleted/);
     expect(screen.queryByRole('group', { name: 'Kinds to store' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /EMWIN text/ })).toBeNull();
-    expect(screen.getByText('14 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
+    expect(screen.getByText('22 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
     // The retention policy editor is advanced: it is named, not shown. The Simple mode shows its ready choices (task 257).
     expect(screen.getByText(/More retention rules .* are edited in the Advanced mode \(Configuration, General\)\./)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Cleaning up stored files' })).toBeInTheDocument();

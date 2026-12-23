@@ -1052,6 +1052,150 @@
     },
     {
       "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.storage.textIndexEnabled",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexEnabled",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 60,
+      "descriptionKey": "config.storage.textIndexFlushSeconds",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexFlushSeconds",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 3600,
+      "minimum": 5,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "s"
+    },
+    {
+      "affectsReception": false,
+      "default": 500,
+      "descriptionKey": "config.storage.textIndexFlushBatch",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexFlushBatch",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 10000,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "records"
+    },
+    {
+      "affectsReception": false,
+      "default": 2000,
+      "descriptionKey": "config.storage.textIndexBufferRecords",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexBufferRecords",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 200000,
+      "minimum": 100,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "records"
+    },
+    {
+      "affectsReception": false,
+      "default": 16,
+      "descriptionKey": "config.storage.textIndexBufferMib",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexBufferMib",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 512,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "MiB"
+    },
+    {
+      "affectsReception": false,
+      "default": 30,
+      "descriptionKey": "config.storage.textIndexBulletinDays",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexBulletinDays",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 3650,
+      "minimum": 0,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "d"
+    },
+    {
+      "affectsReception": false,
+      "default": 30,
+      "descriptionKey": "config.storage.textIndexDcsDays",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexDcsDays",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 3650,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "d"
+    },
+    {
+      "affectsReception": false,
+      "default": 1024,
+      "descriptionKey": "config.storage.textIndexMaxMib",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexMaxMib",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 1048576,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "MiB"
+    },
+    {
+      "affectsReception": false,
       "default": 256,
       "descriptionKey": "config.images.thumbnailSize",
       "environment": null,

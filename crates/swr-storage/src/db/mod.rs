@@ -29,6 +29,7 @@ pub use error::{DB_ERROR_CODES, DbError};
 pub use export::{EXPORT_FORMAT, EXPORT_FORMAT_VERSION, ExportSummary};
 pub use store::{
     CREDENTIAL_FILE, ConnectionState, DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, Database,
-    DatabaseEvent, DatabaseInfo, DatabaseOptions, SnapshotForm, credential_file, database_files,
+    DatabaseEvent, DatabaseInfo, DatabaseOptions, SnapshotForm, TEXT_INDEX_FILE, credential_file,
+    database_files, text_index_file,
 };
 pub use value::{DbValue, Rows};

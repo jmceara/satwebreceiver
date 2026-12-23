@@ -10,7 +10,7 @@ use crate::db::DatabaseOptions;
 
 struct Fixture {
     _dir: tempfile::TempDir,
-    _threads: ThreadManager,
+    threads: ThreadManager,
     path: PathBuf,
     store: BulletinStore,
 }
@@ -33,7 +33,7 @@ fn fixture(policy: BulletinPolicy) -> Fixture {
     let store = BulletinStore::open(database, &path, policy).unwrap();
     Fixture {
         _dir: dir,
-        _threads: threads,
+        threads,
         path,
         store,
     }
@@ -50,6 +50,8 @@ fn bulletin(name: &str, body: &str, key: &str, issued: u64) -> BulletinInput {
         bytes: body.as_bytes().to_vec(),
         class: "observation".to_owned(),
         office: "KXXX".to_owned(),
+        wmo_header: String::new(),
+        station: String::new(),
         product: String::new(),
         issue_time: at(issued),
         received_at: at(issued),
@@ -465,4 +467,142 @@ fn an_oversize_bulletin_is_refused_and_the_policy_is_clamped() {
     );
     assert_eq!(c.follow, ["ok"]);
     assert!(BulletinPolicy::default().is_valid());
+}
+
+// ---- The search database of the received text (task 376). ----
+
+mod text_index {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::text_index::sqlite::SqliteTextStore;
+    use crate::text_index::{
+        FieldValue, Filter, IndexConfig, Operator, TextIndex, TextQuery, TextSource, real_clock,
+    };
+
+    /// A store with a search database over the same data directory.
+    fn with_index(policy: BulletinPolicy, config: IndexConfig) -> (Fixture, TextIndex) {
+        let mut f = fixture(policy);
+        let text_db = Database::open_text_index(
+            &swr_config::Database::default(),
+            &f.path,
+            DatabaseOptions::default(),
+            &f.threads,
+            EventBus::new(),
+        );
+        let index = TextIndex::new(
+            Arc::new(SqliteTextStore::new(text_db)),
+            config,
+            real_clock(),
+            None,
+        )
+        .unwrap();
+        f.store.set_text_index(index.clone());
+        (f, index)
+    }
+
+    fn rows(index: &TextIndex, columns: &[&str]) -> Vec<Vec<FieldValue>> {
+        let mut q = TextQuery::newest(TextSource::Bulletins, 100);
+        q.columns = columns.iter().map(|c| (*c).to_owned()).collect();
+        q.sort = vec![crate::text_index::SortKey {
+            field: "id".into(),
+            descending: false,
+        }];
+        index.query(&q).unwrap().into_iter().map(|r| r.values).collect()
+    }
+
+    #[test]
+    fn every_bulletin_that_reaches_the_store_is_searchable_by_text_header_station_and_time() {
+        let (mut f, index) = with_index(BulletinPolicy::default(), IndexConfig::default());
+        let mut a = bulletin("A.TXT", "SEVERE STORM near the coast", "station:KAAA", 1);
+        a.wmo_header = "SAUS70".to_owned();
+        a.station = "KAAA".to_owned();
+        f.store.process(&a, at(2)).unwrap();
+        f.store
+            .process(&bulletin("B.TXT", "calm weather", "station:KBBB", 3), at(4))
+            .unwrap();
+        // Found at once, before any flush, by text, by heading and station, and by time.
+        let by = |filter: Filter| {
+            let mut q = TextQuery::newest(TextSource::Bulletins, 10);
+            q.filter = Some(filter);
+            index.query(&q).unwrap().len()
+        };
+        assert_eq!(by(Filter::condition("text", Operator::Match("storm".into()))), 1);
+        assert_eq!(by(Filter::condition("wmo_header", Operator::Eq(FieldValue::Text("SAUS70".into())))), 1);
+        assert_eq!(by(Filter::condition("station", Operator::Eq(FieldValue::Text("KAAA".into())))), 1);
+        assert_eq!(by(Filter::condition("text", Operator::Match("KXXX".into()))), 2, "the office is in the heading");
+        let issued = i64::try_from(
+            at(3).duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis(),
+        )
+        .unwrap();
+        assert_eq!(
+            by(Filter::condition("received_at", Operator::Ge(FieldValue::Integer(issued)))),
+            1
+        );
+        // Both are in the file storage too: the index is a copy for queries.
+        assert_eq!(f.store.read_text(&hex(&Sha256::digest(&a.bytes))).unwrap(), a.bytes);
+        let r = rows(&index, &["tier", "class", "file_id", "name"]);
+        assert_eq!(r[0][0], FieldValue::Text("C".into()));
+        assert_eq!(r[0][3], FieldValue::Text("A.TXT".into()));
+        assert_eq!(
+            r[0][2],
+            FieldValue::Text(hex(&Sha256::digest(&a.bytes))),
+            "the row names the stored file"
+        );
+        // A flush changes nothing for the reader.
+        index.flush_now();
+        assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 2);
+    }
+
+    #[test]
+    fn bulletins_the_policy_only_counts_are_recorded_unless_the_index_follows_the_tiers() {
+        let counted = || BulletinInput {
+            class: "other".to_owned(),
+            ..bulletin("C.TXT", "only counted", "station:KCCC", 1)
+        };
+        let (mut f, index) = with_index(BulletinPolicy::default(), IndexConfig::default());
+        assert_eq!(f.store.process(&counted(), at(2)).unwrap(), Outcome::Counted);
+        let r = rows(&index, &["tier", "file_id"]);
+        assert_eq!(r, vec![vec![FieldValue::Text("D".into()), FieldValue::Null]], "searchable, with no file");
+        // A replay is a duplicate and is not recorded again.
+        assert_eq!(f.store.process(&counted(), at(2)).unwrap(), Outcome::Duplicate);
+        assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 1);
+
+        let config = IndexConfig {
+            bulletin_days: 0,
+            ..IndexConfig::default()
+        };
+        let (mut f, index) = with_index(BulletinPolicy::default(), config);
+        assert_eq!(f.store.process(&counted(), at(2)).unwrap(), Outcome::Counted);
+        assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 0, "the tiers keep nothing of it");
+    }
+
+    #[test]
+    fn a_bulletin_that_leaves_the_file_storage_leaves_the_reference_of_its_row() {
+        let (mut f, index) = with_index(BulletinPolicy::default(), IndexConfig::default());
+        let old = bulletin("1", "old text", "station:KAAA", 1);
+        let new = bulletin("2", "new text", "station:KAAA", 5);
+        f.store.process(&old, at(6)).unwrap();
+        index.flush_now();
+        f.store.process(&new, at(6)).unwrap(); // replaces `old` (tier C)
+        index.flush_now(); // applies the release of the file that is gone
+        let r = rows(&index, &["text", "file_id"]);
+        assert_eq!(r.len(), 2, "the text of the replaced bulletin stays searchable");
+        assert_eq!(r[0][0], FieldValue::Text("old text".into()));
+        assert_eq!(r[0][1], FieldValue::Null, "its file is gone");
+        assert_eq!(r[1][1], FieldValue::Text(hex(&Sha256::digest(&new.bytes))));
+
+        // Following the tiers, the row goes with the file.
+        let config = IndexConfig {
+            bulletin_days: 0,
+            ..IndexConfig::default()
+        };
+        let (mut f, index) = with_index(BulletinPolicy::default(), config);
+        f.store.process(&old, at(6)).unwrap();
+        index.flush_now();
+        f.store.process(&new, at(6)).unwrap();
+        index.flush_now();
+        let r = rows(&index, &["text"]);
+        assert_eq!(r, vec![vec![FieldValue::Text("new text".into())]]);
+    }
 }

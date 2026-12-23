@@ -293,6 +293,17 @@ pub const CREDENTIAL_MIGRATIONS: &[Migration] = &[
     },
 ];
 
+/// The migrations of the text index store (`text-index.sqlite`, task 376), a separate set with
+/// its own numbering: the searchable copy of the received text is never mixed with the metadata.
+pub const TEXT_INDEX_MIGRATIONS: &[Migration] = &[Migration {
+    number: 1,
+    name: "text_index",
+    scripts: &[(
+        BackendKind::Sqlite,
+        include_str!("text_index_migrations/sqlite/0001_text_index.sql"),
+    )],
+}];
+
 /// Newest schema version this application knows.
 #[must_use]
 pub fn latest() -> u32 {
@@ -533,6 +544,7 @@ mod tests {
     #[test]
     fn the_credential_migrations_are_complete_and_match_their_files() {
         assert_eq!(check_sets(CREDENTIAL_MIGRATIONS, IMPLEMENTED), Ok(()));
+        assert_eq!(check_sets(TEXT_INDEX_MIGRATIONS, IMPLEMENTED), Ok(()));
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/db/credential_migrations");
         let mut on_disk = Vec::new();

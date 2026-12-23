@@ -61,6 +61,37 @@ pub const MAX_BULLETIN_FOLLOW_TEXT_BYTES: usize =
 pub const MAX_BULLETIN_DROP_TEXT_BYTES: usize =
     MAX_BULLETIN_DROP_ENTRIES * (MAX_BULLETIN_ENTRY_CHARS + 2);
 
+/// Default of `textIndexEnabled` (task 376): the received text is also recorded in the search database.
+pub const DEFAULT_TEXT_INDEX_ENABLED: bool = true;
+/// Default seconds between two flushes of the text index buffer to the disk.
+pub const DEFAULT_TEXT_INDEX_FLUSH_SECONDS: u64 = 60;
+/// Limits of the flush interval, in seconds (5 s to 1 h; 0 is refused).
+pub const TEXT_INDEX_FLUSH_SECONDS: (u64, u64) = (5, 3_600);
+/// Default records that trigger a flush before the interval.
+pub const DEFAULT_TEXT_INDEX_FLUSH_BATCH: u64 = 500;
+/// Limits of the flush batch size, in records.
+pub const TEXT_INDEX_FLUSH_BATCH: (u64, u64) = (1, 10_000);
+/// Default capacity of the text index buffer, in records.
+pub const DEFAULT_TEXT_INDEX_BUFFER_RECORDS: u64 = 2_000;
+/// Limits of the buffer capacity, in records.
+pub const TEXT_INDEX_BUFFER_RECORDS: (u64, u64) = (100, 200_000);
+/// Default capacity of the text index buffer, in MiB.
+pub const DEFAULT_TEXT_INDEX_BUFFER_MIB: u64 = 16;
+/// Limits of the buffer capacity, in MiB.
+pub const TEXT_INDEX_BUFFER_MIB: (u64, u64) = (1, 512);
+/// Default days a bulletin stays in the text index (0 follows the bulletin retention tiers).
+pub const DEFAULT_TEXT_INDEX_BULLETIN_DAYS: u64 = 30;
+/// Limits of the days a bulletin stays in the text index.
+pub const TEXT_INDEX_BULLETIN_DAYS: (u64, u64) = (0, 3_650);
+/// Default days a DCS message stays in the text index.
+pub const DEFAULT_TEXT_INDEX_DCS_DAYS: u64 = 30;
+/// Limits of the days a DCS message stays in the text index.
+pub const TEXT_INDEX_DCS_DAYS: (u64, u64) = (1, 3_650);
+/// Default largest size of the text index database, in MiB.
+pub const DEFAULT_TEXT_INDEX_MAX_MIB: u64 = 1_024;
+/// Limits of the largest size of the text index database, in MiB (1 MiB to 1 TiB).
+pub const TEXT_INDEX_MAX_MIB: (u64, u64) = (1, 1_048_576);
+
 /// The entries of a comma-separated bulletin list: trimmed, empty ones skipped.
 #[must_use]
 pub fn bulletin_entries(text: &str) -> Vec<String> {
@@ -120,6 +151,24 @@ pub struct Storage {
     pub bulletin_follow: String,
     /// The bulletin classes dropped (tier D), comma-separated (task 212).
     pub bulletin_drop_classes: String,
+    /// Whether the received text (EMWIN bulletins, DCS messages) is also recorded in the search
+    /// database (task 376).
+    pub text_index_enabled: bool,
+    /// Seconds between two flushes of the memory buffer of the text index to the disk (task 376).
+    pub text_index_flush_seconds: u64,
+    /// Buffered records that trigger a flush before the interval (task 376).
+    pub text_index_flush_batch: u64,
+    /// Capacity of the memory buffer of the text index, in records (task 376).
+    pub text_index_buffer_records: u64,
+    /// Capacity of the memory buffer of the text index, in MiB (task 376).
+    pub text_index_buffer_mib: u64,
+    /// Days a bulletin stays in the text index; 0 follows the retention tiers of the bulletin
+    /// files (task 376).
+    pub text_index_bulletin_days: u64,
+    /// Days a DCS message stays in the text index (task 376).
+    pub text_index_dcs_days: u64,
+    /// Largest size of the text index database, in MiB; the oldest rows go first (task 376).
+    pub text_index_max_mib: u64,
 }
 
 /// The kinds of product a reception stores (task 255), plugin-neutral: the composition root turns
@@ -175,6 +224,14 @@ impl Default for Storage {
             bulletin_max_event_days: DEFAULT_BULLETIN_MAX_EVENT_DAYS,
             bulletin_follow: String::new(),
             bulletin_drop_classes: DEFAULT_BULLETIN_DROP_CLASSES.to_owned(),
+            text_index_enabled: DEFAULT_TEXT_INDEX_ENABLED,
+            text_index_flush_seconds: DEFAULT_TEXT_INDEX_FLUSH_SECONDS,
+            text_index_flush_batch: DEFAULT_TEXT_INDEX_FLUSH_BATCH,
+            text_index_buffer_records: DEFAULT_TEXT_INDEX_BUFFER_RECORDS,
+            text_index_buffer_mib: DEFAULT_TEXT_INDEX_BUFFER_MIB,
+            text_index_bulletin_days: DEFAULT_TEXT_INDEX_BULLETIN_DAYS,
+            text_index_dcs_days: DEFAULT_TEXT_INDEX_DCS_DAYS,
+            text_index_max_mib: DEFAULT_TEXT_INDEX_MAX_MIB,
         }
     }
 }
@@ -254,7 +311,10 @@ mod tests {
                 "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
                 "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7,
                 "bulletinBudgetMib": 256, "bulletinAlertGraceDays": 3, "bulletinFollowDays": 30,
-                "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other"
+                "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other",
+                "textIndexEnabled": true, "textIndexFlushSeconds": 60, "textIndexFlushBatch": 500,
+                "textIndexBufferRecords": 2000, "textIndexBufferMib": 16,
+                "textIndexBulletinDays": 30, "textIndexDcsDays": 30, "textIndexMaxMib": 1024
             })
         );
         let data = Path::new("/srv/swr");

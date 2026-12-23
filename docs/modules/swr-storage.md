@@ -697,6 +697,17 @@ tier rules, bounded alert expiry, follow expiry, budget order and unexpired aler
 queue, limits) and the replay of the 847 real bulletins in `crates/app/src/bulletins/tests.rs`
 (external data, `--ignored`).
 
+## Text index
+
+Task 376 ([text-index.md](text-index.md), [ADR-042](../architecture/decisions/ADR-042-text-search-database.md));
+`src/text_index/`. The search database of the received text: its own SQLite file `text-index.sqlite`
+(`Database::open_text_index`, migration set `TEXT_INDEX_MIGRATIONS`, schema 1), the `TextStore` trait with the
+SQLite implementation, the memory buffer with its writer thread and the queries over buffer and database.
+`BulletinStore::set_text_index` connects it: every bulletin that reaches the store is offered to the index
+without waiting (those the policy stored with their file, and, unless the days follow the tiers, those it only
+counted, replaced or found expired; duplicates and refused bulletins are not), and a bulletin file that leaves
+the store is released in the index (`release_files`). The files of `<data>/bulletins/` are written as before.
+
 ## Planned
 
 PostgreSQL and MariaDB backends (tasks 235, 236; each adds its scripts of the migrations and runs the repository

@@ -985,6 +985,99 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the text index at each push (task 376): off, new records are not taken.
+        restart_required: false,
+        ..Spec::new(
+            "storage.textIndexEnabled",
+            FieldKind::Boolean,
+            "config.storage.textIndexEnabled",
+        )
+    },
+    Spec {
+        // Read by the text index writer at each step (task 376); 0 is refused.
+        restart_required: false,
+        minimum: Some(crate::schema::TEXT_INDEX_FLUSH_SECONDS.0.cast_signed()),
+        maximum: Some(crate::schema::TEXT_INDEX_FLUSH_SECONDS.1.cast_signed()),
+        unit: Some("s"),
+        ..Spec::new(
+            "storage.textIndexFlushSeconds",
+            FieldKind::Integer,
+            "config.storage.textIndexFlushSeconds",
+        )
+    },
+    Spec {
+        // Read by the text index writer at each step (task 376).
+        restart_required: false,
+        minimum: Some(crate::schema::TEXT_INDEX_FLUSH_BATCH.0.cast_signed()),
+        maximum: Some(crate::schema::TEXT_INDEX_FLUSH_BATCH.1.cast_signed()),
+        unit: Some("records"),
+        ..Spec::new(
+            "storage.textIndexFlushBatch",
+            FieldKind::Integer,
+            "config.storage.textIndexFlushBatch",
+        )
+    },
+    Spec {
+        // Read by the text index at each push (task 376).
+        restart_required: false,
+        minimum: Some(crate::schema::TEXT_INDEX_BUFFER_RECORDS.0.cast_signed()),
+        maximum: Some(crate::schema::TEXT_INDEX_BUFFER_RECORDS.1.cast_signed()),
+        unit: Some("records"),
+        ..Spec::new(
+            "storage.textIndexBufferRecords",
+            FieldKind::Integer,
+            "config.storage.textIndexBufferRecords",
+        )
+    },
+    Spec {
+        // Read by the text index at each push (task 376).
+        restart_required: false,
+        minimum: Some(crate::schema::TEXT_INDEX_BUFFER_MIB.0.cast_signed()),
+        maximum: Some(crate::schema::TEXT_INDEX_BUFFER_MIB.1.cast_signed()),
+        unit: Some("MiB"),
+        ..Spec::new(
+            "storage.textIndexBufferMib",
+            FieldKind::Integer,
+            "config.storage.textIndexBufferMib",
+        )
+    },
+    Spec {
+        // Read by the text index retention (task 376); 0 follows the bulletin tiers.
+        restart_required: false,
+        minimum: Some(crate::schema::TEXT_INDEX_BULLETIN_DAYS.0.cast_signed()),
+        maximum: Some(crate::schema::TEXT_INDEX_BULLETIN_DAYS.1.cast_signed()),
+        unit: Some("d"),
+        ..Spec::new(
+            "storage.textIndexBulletinDays",
+            FieldKind::Integer,
+            "config.storage.textIndexBulletinDays",
+        )
+    },
+    Spec {
+        // Read by the text index retention (task 376).
+        restart_required: false,
+        minimum: Some(crate::schema::TEXT_INDEX_DCS_DAYS.0.cast_signed()),
+        maximum: Some(crate::schema::TEXT_INDEX_DCS_DAYS.1.cast_signed()),
+        unit: Some("d"),
+        ..Spec::new(
+            "storage.textIndexDcsDays",
+            FieldKind::Integer,
+            "config.storage.textIndexDcsDays",
+        )
+    },
+    Spec {
+        // Read by the text index retention (task 376): the oldest rows go first.
+        restart_required: false,
+        minimum: Some(crate::schema::TEXT_INDEX_MAX_MIB.0.cast_signed()),
+        maximum: Some(crate::schema::TEXT_INDEX_MAX_MIB.1.cast_signed()),
+        unit: Some("MiB"),
+        ..Spec::new(
+            "storage.textIndexMaxMib",
+            FieldKind::Integer,
+            "config.storage.textIndexMaxMib",
+        )
+    },
+    Spec {
         // Read when a thumbnail is made (task 089); thumbnails already made keep their size until
         // they are regenerated.
         restart_required: false,

@@ -442,6 +442,17 @@ automatic backup off) and `storage.backupKeep` (`u64`, default 7, 1 to 100): rea
 check and after each automatic backup ([swr-storage](swr-storage.md#backup-and-restore)); `restart_required: false`.
 Additive; the schema version stays 2. Tests: `tests/validation.rs`, the schema sample of the API.
 
+<a id="text-index-options"></a>
+**Text index options (task 376).** In `storage`, flat keys read live by the writer of the text index
+([text-index.md](text-index.md#configuration)): `textIndexEnabled` (bool, default `true`), `textIndexFlushSeconds`
+(default 60, 5 to 3 600, `s`; 0 is refused), `textIndexFlushBatch` (default 500, 1 to 10 000), `textIndexBufferRecords`
+(default 2 000, 100 to 200 000), `textIndexBufferMib` (default 16, 1 to 512, `MiB`), `textIndexBulletinDays`
+(default 30, 0 to 3 650, `d`; 0 follows the bulletin retention tiers), `textIndexDcsDays` (default 30, 1 to 3 650,
+`d`) and `textIndexMaxMib` (default 1 024, 1 to 1 048 576, `MiB`; the oldest rows go first). Additive (schema
+version stays 2); `restart_required` false. The limits are constants of the schema (`TEXT_INDEX_*`) that
+`swr_storage::text_index::limits` repeats, because this crate sits below `swr-storage`; `IndexConfig::from_storage`
+clamps. Tests: `tests/validation.rs` (defaults and ranges), `text_index/tests.rs` (the clamp and a reload).
+
 **Weather bulletin retention (task 212).** In `storage`: `bulletinBudgetMib` (`u64`, default 256, 1 to 65 536, unit
 `MiB`), `bulletinAlertGraceDays` (default 3, 0 to 90, `d`), `bulletinFollowDays` (default 30, 1 to 365, `d`),
 `bulletinMaxEventDays` (default 14, 1 to 60, `d`) and two comma-separated text options, `bulletinFollow` (default

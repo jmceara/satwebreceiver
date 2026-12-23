@@ -228,6 +228,15 @@ Bulletins are retained only while the station stores EMWIN text (`storage.keepEm
 selection decides before the handler. Tests: `bulletin_worker/tests.rs` (settings to policy and limits, a full queue never
 blocks the stage and is counted, the worker over a real database applies a new settings revision).
 
+**Search database of the received text (task 376).** `reception` opens it before the bulletin worker
+(`crates/app/src/text_index.rs`, [text-index.md](text-index.md)) and passes it to `bulletin_worker::start`: the
+`BulletinStore` of the worker offers each bulletin to the index without waiting, and `BulletinService` owns the index
+runtime: `start` starts its writer thread (`swr-text-index`, which applies the `storage.textIndex*` settings when the
+configuration revision changes), `stop` stops the worker first, then the writer (a last flush) and closes the
+`text-index.sqlite` database. A store that does not open is logged and the received text is not searchable; reception
+is not affected. The monitor source `text_index` (slow group) publishes the `text_index.*` readings (buffered, flushed,
+`dropped_records`, flush failures, last flush, rows, size, last error).
+
 ## Alerts
 
 Task 313 ([ADR-039](../architecture/decisions/ADR-039-alert-subsystem.md)); `crates/app/src/alerts/`. `AlertService`

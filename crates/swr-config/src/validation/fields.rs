@@ -383,6 +383,42 @@ fn check_path(field: &FieldDescriptor, text: &str, report: &mut ValidationReport
     }
 }
 
+/// The `storage.textIndex*` options of a document that passed the field rules.
+fn read_text_index(document: &Map<String, Value>, storage: &mut Storage) -> Option<()> {
+    if let Some(value) = lookup(document, "storage.textIndexEnabled") {
+        storage.text_index_enabled = value.as_bool()?;
+    }
+    for (key, target) in [
+        (
+            "storage.textIndexFlushSeconds",
+            &mut storage.text_index_flush_seconds,
+        ),
+        (
+            "storage.textIndexFlushBatch",
+            &mut storage.text_index_flush_batch,
+        ),
+        (
+            "storage.textIndexBufferRecords",
+            &mut storage.text_index_buffer_records,
+        ),
+        (
+            "storage.textIndexBufferMib",
+            &mut storage.text_index_buffer_mib,
+        ),
+        (
+            "storage.textIndexBulletinDays",
+            &mut storage.text_index_bulletin_days,
+        ),
+        ("storage.textIndexDcsDays", &mut storage.text_index_dcs_days),
+        ("storage.textIndexMaxMib", &mut storage.text_index_max_mib),
+    ] {
+        if let Some(value) = lookup(document, key) {
+            *target = value.as_u64()?;
+        }
+    }
+    Some(())
+}
+
 /// The `storage` section of a document that passed the field rules.
 fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     let mut storage = Storage::default();
@@ -441,6 +477,7 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
             *target = value.as_u64()?;
         }
     }
+    read_text_index(document, &mut storage)?;
     if let Some(value) = lookup(document, "storage.bulletinFollow") {
         value.as_str()?.clone_into(&mut storage.bulletin_follow);
     }

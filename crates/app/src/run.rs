@@ -1088,12 +1088,23 @@ fn reception(
     let reports = crate::goes_hrit::reports(platform.profile());
     // The weather bulletin retention (task 212): the EMWIN stage offers its text products to a
     // bounded queue; the worker thread classifies and stores them. It never blocks reception.
+    // The search database of the received text (task 376): the worker offers each bulletin to it
+    // without waiting; it is written to the disk at an interval, and when the service stops.
+    let text_index = crate::text_index::open(configuration, &paths.data_dir, threads);
+    if let Some(runtime) = &text_index
+        && let Err(error) = monitor.register(Box::new(crate::text_index::TextIndexSource::new(
+            runtime.index().clone(),
+        )))
+    {
+        swr_logging::system!(warn, "the text index is not monitored: {error}");
+    }
     let (bulletins, bulletin_status) = crate::bulletin_worker::start(
         database,
         paths.data_dir.clone(),
         configuration,
         &reports.bulletins,
         threads,
+        text_index,
     );
     if let Err(error) = monitor.register(Box::new(crate::bulletin_worker::BulletinSource::new(
         bulletin_status,

@@ -572,6 +572,69 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             },
         ));
     }
+    // The text index (task 376): only from the file.
+    let value = storage
+        .and_then(|s| s.get("textIndexEnabled"))
+        .and_then(Value::as_bool);
+    settings.storage.text_index_enabled = value.unwrap_or(defaults.storage.text_index_enabled);
+    origins.push((
+        "storage.textIndexEnabled",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
+    for (key, name, target) in [
+        (
+            "storage.textIndexFlushSeconds",
+            "textIndexFlushSeconds",
+            &mut settings.storage.text_index_flush_seconds,
+        ),
+        (
+            "storage.textIndexFlushBatch",
+            "textIndexFlushBatch",
+            &mut settings.storage.text_index_flush_batch,
+        ),
+        (
+            "storage.textIndexBufferRecords",
+            "textIndexBufferRecords",
+            &mut settings.storage.text_index_buffer_records,
+        ),
+        (
+            "storage.textIndexBufferMib",
+            "textIndexBufferMib",
+            &mut settings.storage.text_index_buffer_mib,
+        ),
+        (
+            "storage.textIndexBulletinDays",
+            "textIndexBulletinDays",
+            &mut settings.storage.text_index_bulletin_days,
+        ),
+        (
+            "storage.textIndexDcsDays",
+            "textIndexDcsDays",
+            &mut settings.storage.text_index_dcs_days,
+        ),
+        (
+            "storage.textIndexMaxMib",
+            "textIndexMaxMib",
+            &mut settings.storage.text_index_max_mib,
+        ),
+    ] {
+        let value = storage.and_then(|s| s.get(name)).and_then(Value::as_u64);
+        if let Some(value) = value {
+            *target = value;
+        }
+        origins.push((
+            key,
+            if value.is_some() {
+                Origin::File
+            } else {
+                Origin::Default
+            },
+        ));
+    }
     for (key, name, target) in [
         (
             "storage.bulletinFollow",

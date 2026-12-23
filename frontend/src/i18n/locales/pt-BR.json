@@ -1533,7 +1533,15 @@
       "bulletinFollowDays": "Boletins acompanhados mantidos",
       "bulletinMaxEventDays": "Vida máxima de um alerta",
       "bulletinFollow": "Produtos de boletim acompanhados",
-      "bulletinDropClasses": "Classes de boletim não armazenadas"
+      "bulletinDropClasses": "Classes de boletim não armazenadas",
+      "textIndexEnabled": "Banco de busca do texto recebido",
+      "textIndexFlushSeconds": "Intervalo de gravação do banco de busca",
+      "textIndexFlushBatch": "Lote de gravação do banco de busca",
+      "textIndexBufferRecords": "Buffer em memória do banco de busca (registros)",
+      "textIndexBufferMib": "Buffer em memória do banco de busca (tamanho)",
+      "textIndexBulletinDays": "Boletins mantidos no banco de busca",
+      "textIndexDcsDays": "Mensagens DCS mantidas no banco de busca",
+      "textIndexMaxMib": "Tamanho máximo do banco de busca"
     },
     "images": {
       "thumbnailSize": "Tamanho da miniatura",
@@ -1643,7 +1651,15 @@
       "bulletinFollowDays": "Dias em que um boletim acompanhado é mantido, contados da recepção. Vale para boletins armazenados depois.",
       "bulletinMaxEventDays": "Limite superior da vida de um alerta, qualquer que seja o horário de fim informado, para que um número de evento antigo reutilizado depois não mantenha um boletim vivo.",
       "bulletinFollow": "Chaves de retenção separadas por vírgula, como station:KSEA, airport:KSEA, product:KHNX:WSWHNX ou heading:SAUS31:KWBC. Uma entrada terminada em * vale como prefixo. Os boletins que combinam são mantidos pelo período acompanhado em vez de serem substituídos por novos. Vazio: nenhum.",
-      "bulletinDropClasses": "Classes de boletim, separadas por vírgula, que são contadas mas não armazenadas. O padrão é other."
+      "bulletinDropClasses": "Classes de boletim, separadas por vírgula, que são contadas mas não armazenadas. O padrão é other.",
+      "textIndexEnabled": "Registra também cada boletim meteorológico recebido (e, depois, cada mensagem DCS) em um banco que pode ser pesquisado por texto, cabeçalho, estação e horário. Os arquivos originais são gravados como antes. Desligado: nada novo é registrado.",
+      "textIndexFlushSeconds": "Os registros novos esperam na memória e são gravados no disco em uma única transação depois deste número de segundos (5 a 3600). Um intervalo maior desgasta menos o cartão SD; uma queda de energia pode perder no máximo um intervalo de registros.",
+      "textIndexFlushBatch": "Registros esperando na memória que fazem o banco gravar antes de o intervalo terminar.",
+      "textIndexBufferRecords": "Máximo de registros mantidos na memória enquanto esperam o disco. Quando enche, o registro mais antigo é descartado e contado; a recepção nunca espera.",
+      "textIndexBufferMib": "Máximo de memória que os registros em espera podem ocupar, em MiB. Quando enche, o registro mais antigo é descartado e contado.",
+      "textIndexBulletinDays": "Dias que um boletim permanece no banco de busca, contados a partir da recepção. 0 segue as camadas de retenção dos boletins: o boletim sai do banco junto com o arquivo gravado, e boletins apenas contados não são registrados.",
+      "textIndexDcsDays": "Dias que uma mensagem DCS permanece no banco de busca, contados a partir da recepção.",
+      "textIndexMaxMib": "Tamanho máximo do banco de busca, em MiB. Quando é excedido, as linhas mais antigas saem primeiro."
     },
     "images": {
       "thumbnailSize": "Lado maior da miniatura da galeria, em pixels. Vale para as miniaturas feitas a partir de agora.",

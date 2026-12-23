@@ -61,6 +61,21 @@ fn day_of_month_times_resolve_against_the_reception() {
 }
 
 #[test]
+fn the_heading_and_the_station_reach_the_record_for_the_text_index() {
+    let b = input_from(
+        "A_SAUS31KWBC141650_C_KWIN_20261114165000_1.TXT",
+        b"SAUS31 KWBC 141650\nMETAR KSEA 141650Z 18005KT 10SM CLR 10/05 A3000\n",
+        utc(2026, 11, 14, 16, 55),
+    );
+    assert_eq!(b.wmo_header, "SAUS31");
+    assert_eq!(b.office, "KWBC");
+    assert_eq!(b.station, "KSEA");
+    // Text with no heading has neither.
+    let plain = input_from("x.txt", b"free text", utc(2026, 11, 14, 16, 55));
+    assert_eq!((plain.wmo_header.as_str(), plain.station.as_str()), ("", ""));
+}
+
+#[test]
 fn a_warning_becomes_an_alert_record() {
     let text = b"WWUS46 KHNX 141650\nWSWHNX\n\nURGENT\n\nCAZ323-325>326-150100-\n\
         /O.NEW.KHNX.WW.Y.0007.261114T1650Z-261117T1200Z/\n...WINTER WEATHER ADVISORY...\n\n$$\n";

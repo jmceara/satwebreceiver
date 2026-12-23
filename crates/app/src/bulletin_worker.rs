@@ -28,6 +28,7 @@ use swr_storage::bulletins::{
 use swr_storage::db::Database;
 
 use crate::bulletins::input_from;
+use crate::text_index::TextIndexRuntime;
 
 /// Bulletins processed per cycle before the worker looks at the clock and the stop request.
 const BATCH: usize = 256;
@@ -158,6 +159,7 @@ pub fn start(
     configuration: &Arc<ConfigManager>,
     tap: &Arc<BulletinTap>,
     threads: &ThreadManager,
+    text_index: Option<Arc<TextIndexRuntime>>,
 ) -> (BulletinService, Status) {
     let status = Status::default();
     let policy = policy_from(&configuration.snapshot().settings().storage);
@@ -170,9 +172,11 @@ pub fn start(
             configuration: Arc::clone(configuration),
             receiver,
             status: status.clone(),
+            text_index: text_index.clone(),
         }),
         threads: threads.clone(),
         handle: None,
+        text_index,
     };
     (service, status)
 }
@@ -183,13 +187,17 @@ struct Parts {
     configuration: Arc<ConfigManager>,
     receiver: BulletinReceiver,
     status: Status,
+    text_index: Option<Arc<TextIndexRuntime>>,
 }
 
-/// The service that runs the worker thread.
+/// The service that runs the worker thread. It also owns the search database of the received text
+/// (task 376): the writer of that database starts with it and stops after the worker, so that the
+/// last bulletins are offered before the final flush.
 pub struct BulletinService {
     parts: Option<Parts>,
     threads: ThreadManager,
     handle: Option<ThreadHandle>,
+    text_index: Option<Arc<TextIndexRuntime>>,
 }
 
 impl Service for BulletinService {
@@ -203,6 +211,9 @@ impl Service for BulletinService {
                 .take()
                 .ok_or_else(|| ServiceError::new("the bulletin retention is already started"))?,
         );
+        if let Some(text_index) = &self.text_index {
+            text_index.start();
+        }
         let handle = self
             .threads
             .spawn(
@@ -226,6 +237,11 @@ impl Service for BulletinService {
                 swr_logging::storage!(warn, "the bulletin retention did not stop in time");
             }
         }
+        // After the worker: nothing offers records any more; the writer flushes and the search
+        // database closes.
+        if let Some(text_index) = &self.text_index {
+            text_index.stop();
+        }
     }
 }
 
@@ -237,10 +253,14 @@ fn work(parts: Parts, stop: &StopToken) {
         configuration,
         receiver,
         status,
+        text_index,
     } = parts;
     let policy = policy_from(&configuration.snapshot().settings().storage);
     match BulletinStore::open(database, &data_dir, policy) {
         Ok(mut store) => {
+            if let Some(text_index) = &text_index {
+                store.set_text_index(text_index.index().clone());
+            }
             let settings = || {
                 let snapshot = configuration.snapshot();
                 (

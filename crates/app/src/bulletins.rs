@@ -173,6 +173,20 @@ pub fn input_from(name: &str, bytes: &[u8], received_at: SystemTime) -> Bulletin
             .as_ref()
             .map(|h| h.cccc.clone())
             .unwrap_or_default(),
+        wmo_header: b
+            .heading
+            .as_ref()
+            .map(|h| h.ttaaii.clone())
+            .unwrap_or_default(),
+        station: b
+            .retention_keys
+            .iter()
+            .find_map(|k| {
+                k.strip_prefix("station:")
+                    .or_else(|| k.strip_prefix("airport:"))
+            })
+            .unwrap_or_default()
+            .to_owned(),
         product: b.awips.as_ref().map(|a| a.text.clone()).unwrap_or_default(),
         issue_time,
         received_at,

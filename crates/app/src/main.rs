@@ -41,6 +41,7 @@ mod signals;
 mod smtp;
 mod spectrum;
 mod storage_log;
+mod text_index;
 mod thread_log;
 mod tuning;
 mod version;

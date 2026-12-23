@@ -13,6 +13,8 @@ It is in the **System** group of the menu (Advanced mode; the address `/system-m
 - **Degradation level**: how much the station has reduced work that is not reception because it is overloaded (Normal, Elevated, High, Critical). Reception itself is never reduced.
 - **Processing metrics**: the CPU per thread role, the reception measurements of the station (sample rate, loss, buffer overruns and underruns, queue and pool use, recording latency) and the counters of the pipelines while one runs. If the station publishes none of them, this area says **Not Implemented**.
 
+- **Search database of the received text**: the records waiting in memory, those written, **dropped records** (the memory buffer was full and its oldest record was discarded), failed writes, the age of the last write, the rows and the size of the database. See [the text index](../modules/text-index.md#monitoring).
+
 ## Reading the values
 
 - A **dash** means the station cannot measure that value on this hardware or system. It is never a zero.

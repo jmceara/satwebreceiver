@@ -185,6 +185,15 @@ export const FIELD_MODES: {
     bulletinMaxEventDays: 'advanced',
     bulletinFollow: 'advanced',
     bulletinDropClasses: 'advanced',
+    // The search database of the received text (task 376).
+    textIndexEnabled: 'advanced',
+    textIndexFlushSeconds: 'advanced',
+    textIndexFlushBatch: 'advanced',
+    textIndexBufferRecords: 'advanced',
+    textIndexBufferMib: 'advanced',
+    textIndexBulletinDays: 'advanced',
+    textIndexDcsDays: 'advanced',
+    textIndexMaxMib: 'advanced',
   },
   images: {
     thumbnailSize: 'advanced',

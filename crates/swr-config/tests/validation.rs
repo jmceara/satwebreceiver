@@ -1259,7 +1259,10 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
             "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
             "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7,
             "bulletinBudgetMib": 256, "bulletinAlertGraceDays": 3, "bulletinFollowDays": 30,
-            "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other"
+            "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other",
+            "textIndexEnabled": true, "textIndexFlushSeconds": 60, "textIndexFlushBatch": 500,
+            "textIndexBufferRecords": 2000, "textIndexBufferMib": 16,
+            "textIndexBulletinDays": 30, "textIndexDcsDays": 30, "textIndexMaxMib": 1024
         })
     );
     let relative = validator()
@@ -2496,6 +2499,56 @@ fn the_bulletin_retention_options_have_defaults_ranges_and_lists() {
         ("bulletinFollow", json!(many)),
         ("bulletinFollow", json!("station:K SEA")),
         ("bulletinDropClasses", json!(vec!["a"; 17].join(","))),
+    ] {
+        let report = report_of(&json!({ "storage": { key: value.clone() } }));
+        assert!(
+            report.at(&format!("storage.{key}")).is_some(),
+            "{key} {value}"
+        );
+    }
+}
+
+/// Task 376: the options of the text index, their defaults and ranges; a flush interval of 0 is
+/// refused.
+#[test]
+fn the_text_index_options_have_defaults_and_ranges() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    let storage = &defaults.settings.storage;
+    assert!(storage.text_index_enabled);
+    assert_eq!(storage.text_index_flush_seconds, 60);
+    assert_eq!(storage.text_index_flush_batch, 500);
+    assert_eq!(storage.text_index_buffer_records, 2_000);
+    assert_eq!(storage.text_index_buffer_mib, 16);
+    assert_eq!(storage.text_index_bulletin_days, 30);
+    assert_eq!(storage.text_index_dcs_days, 30);
+    assert_eq!(storage.text_index_max_mib, 1_024);
+    let set = validator()
+        .validate(&json!({ "storage": {
+            "textIndexEnabled": false, "textIndexFlushSeconds": 5, "textIndexFlushBatch": 10_000,
+            "textIndexBufferRecords": 100, "textIndexBufferMib": 512, "textIndexBulletinDays": 0,
+            "textIndexDcsDays": 3_650, "textIndexMaxMib": 1
+        } }))
+        .unwrap();
+    let storage = &set.settings.storage;
+    assert!(!storage.text_index_enabled);
+    assert_eq!(storage.text_index_flush_seconds, 5);
+    assert_eq!(storage.text_index_bulletin_days, 0, "0 follows the bulletin tiers");
+    for (key, value) in [
+        ("textIndexFlushSeconds", json!(0)),
+        ("textIndexFlushSeconds", json!(4)),
+        ("textIndexFlushSeconds", json!(3_601)),
+        ("textIndexFlushBatch", json!(0)),
+        ("textIndexFlushBatch", json!(10_001)),
+        ("textIndexBufferRecords", json!(99)),
+        ("textIndexBufferRecords", json!(200_001)),
+        ("textIndexBufferMib", json!(0)),
+        ("textIndexBufferMib", json!(513)),
+        ("textIndexBulletinDays", json!(3_651)),
+        ("textIndexDcsDays", json!(0)),
+        ("textIndexDcsDays", json!(3_651)),
+        ("textIndexMaxMib", json!(0)),
+        ("textIndexEnabled", json!("yes")),
+        ("textIndexFlushSeconds", json!("often")),
     ] {
         let report = report_of(&json!({ "storage": { key: value.clone() } }));
         assert!(

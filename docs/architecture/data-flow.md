@@ -92,6 +92,11 @@ Under high load, preserve in this order (the lowest one yields first):
 4. Storage of the received data.
 5. Update of operational information.
 6. Secondary visual updates.
+7. **The text index is written from memory, later, and never makes reception wait.** Received text (EMWIN bulletins, DCS messages) is also
+    recorded in a search database ([ADR-042](decisions/ADR-042-text-search-database.md), [../modules/text-index.md](../modules/text-index.md)): the worker
+    pushes each record to a bounded memory buffer without waiting; a full buffer drops its oldest record and counts it; one writer thread writes the
+    buffer in a single transaction after a configured interval and at shutdown. A power failure loses at most one interval of index records; the
+    original files are unaffected.
 
 Non-essential features reduce their update frequency. The interface never compromises reception.
 

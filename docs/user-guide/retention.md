@@ -136,6 +136,10 @@ are not touched. Two policies can coexist when they select different files or di
 **Disable** stops the policy (a run in progress stops after its current batch); a disabled policy shows *Stopped*, an
 enabled one *Available*. **Remove** asks first and removes the policy only: no file is deleted or changed.
 
+## The search database of the received text
+
+The station also records the text of the bulletins it receives in a search database, with its own retention (days, a size cap or the bulletin tiers) set in Configuration, Storage (`textIndex*`). It is separate from the policies above: a retention policy never touches it, and its rows follow the days and the size cap you set. New records wait in memory and are written to the card at an interval (60 seconds by default); see [the text index](../modules/text-index.md#retention).
+
 ## What is never removed
 
 Files received in the last ten minutes, the products of a reception in progress, an image still being received, and

@@ -52,6 +52,19 @@ pub fn credential_file(settings: &swr_config::Database, data_dir: &Path) -> Path
     )
 }
 
+/// File name of the SQLite text index store (task 376), in the directory of the metadata file.
+pub const TEXT_INDEX_FILE: &str = "text-index.sqlite";
+
+/// Path of the SQLite text index store: [`TEXT_INDEX_FILE`] beside the metadata file.
+#[must_use]
+pub fn text_index_file(settings: &swr_config::Database, data_dir: &Path) -> PathBuf {
+    let metadata = settings.resolved_sqlite_file(data_dir);
+    metadata.parent().map_or_else(
+        || data_dir.join(TEXT_INDEX_FILE),
+        |dir| dir.join(TEXT_INDEX_FILE),
+    )
+}
+
 /// Companion file name suffixes of the database file, the empty one being the file itself.
 const FILE_SUFFIXES: &[&str] = &["", "-wal", "-shm", "-journal"];
 
@@ -338,6 +351,41 @@ impl Database {
                     kind,
                     options,
                     migrations::CREDENTIAL_MIGRATIONS,
+                    threads,
+                    events,
+                );
+                database.inner.shared.refuse(&DbError::NotImplemented);
+                database
+            }
+        }
+    }
+
+    /// Opens the text index store (task 376): for SQLite the file [`TEXT_INDEX_FILE`] beside the
+    /// metadata file, with its own migration set ([`migrations::TEXT_INDEX_MIGRATIONS`]). A server
+    /// backend is `Not Implemented` in this version and the store answers [`DbError::Unavailable`].
+    #[must_use]
+    pub fn open_text_index(
+        settings: &swr_config::Database,
+        data_dir: &Path,
+        options: DatabaseOptions,
+        threads: &ThreadManager,
+        events: EventBus<DatabaseEvent>,
+    ) -> Self {
+        let kind = BackendKind::from_config(settings.backend);
+        match kind {
+            BackendKind::Sqlite => Self::open_with(
+                Arc::new(SqliteBackend::new(text_index_file(settings, data_dir))),
+                options,
+                migrations::TEXT_INDEX_MIGRATIONS,
+                threads,
+                events,
+            ),
+            BackendKind::Postgresql | BackendKind::Mariadb => {
+                let database = Self::build(
+                    None,
+                    kind,
+                    options,
+                    migrations::TEXT_INDEX_MIGRATIONS,
                     threads,
                     events,
                 );

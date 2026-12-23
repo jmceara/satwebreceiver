@@ -38,6 +38,7 @@ use swr_core::confine;
 
 use crate::db::contract::{execute, query, transaction, upsert};
 use crate::db::{Database, DbError, DbValue};
+use crate::text_index::{BulletinRecord, TextIndex};
 
 /// The directory of the compressed bulletins, under the data directory.
 pub const BULLETINS_DIR: &str = "bulletins";
@@ -210,6 +211,10 @@ pub struct BulletinInput {
     pub class: String,
     /// The issuing office (the CCCC), empty when unknown.
     pub office: String,
+    /// `T1T2A1A2ii` of the WMO heading, empty when there is none (kept in the text index).
+    pub wmo_header: String,
+    /// The station or airport the bulletin reports, empty when none (kept in the text index).
+    pub station: String,
     /// The AWIPS product identifier, empty when there is none.
     pub product: String,
     /// The issue time.
@@ -457,6 +462,10 @@ pub struct BulletinStore {
     total_bytes: u64,
     stats: BulletinStats,
     removals: Vec<Removal>,
+    /// The search database of the received text (task 376), when it is on.
+    text_index: Option<TextIndex>,
+    /// SHA-256 of the bulletin of the last `process_inner` that got as far as hashing it.
+    last_digest: Option<[u8; 32]>,
 }
 
 fn hex(digest: &[u8]) -> String {
@@ -531,9 +540,18 @@ impl BulletinStore {
             total_bytes,
             stats: BulletinStats::default(),
             removals: Vec::new(),
+            text_index: None,
+            last_digest: None,
         };
         store.remove_orphans()?;
         Ok(store)
+    }
+
+    /// Connects the search database of the received text (task 376): every bulletin that reaches
+    /// the store is also offered to it (never waiting), and a bulletin file that leaves is
+    /// released there.
+    pub fn set_text_index(&mut self, index: TextIndex) {
+        self.text_index = Some(index);
     }
 
     /// The policy in force.
@@ -594,6 +612,10 @@ impl BulletinStore {
             RemovalReason::Expired | RemovalReason::Budget => class.removed += 1,
         }
         self.total_bytes = self.total_bytes.saturating_sub(removal.size);
+        // The file is gone: the row of the search database loses its reference (or goes with it).
+        if let Some(index) = &self.text_index {
+            index.release_files(std::slice::from_ref(&removal.id));
+        }
         if self.removals.len() < REMOVALS_MAX {
             self.removals.push(removal);
         }
@@ -654,11 +676,55 @@ impl BulletinStore {
         input: &BulletinInput,
         now: SystemTime,
     ) -> Result<Outcome, BulletinError> {
+        self.last_digest = None;
         let result = self.process_inner(input, now);
         if result.is_err() {
             self.stats.failures += 1;
         }
+        if let Ok(outcome) = &result {
+            self.offer_to_index(input, *outcome);
+        }
         result
+    }
+
+    /// Records the bulletin in the search database: those that were stored with their file, and
+    /// unless the index follows the retention tiers also those the policy only counts, replaces
+    /// or finds expired. Duplicates and refused bulletins are not recorded.
+    fn offer_to_index(&self, input: &BulletinInput, outcome: Outcome) {
+        let (Some(index), Some(digest)) = (&self.text_index, self.last_digest) else {
+            return;
+        };
+        let (tier, filed) = match outcome {
+            Outcome::Stored { tier, .. } => (tier, true),
+            Outcome::Counted => (Tier::D, false),
+            Outcome::Older => (Tier::C, false),
+            Outcome::Expired => (Tier::A, false),
+            Outcome::Duplicate | Outcome::TooLarge => return,
+        };
+        if !filed && !index.config().records_unfiled_bulletins() {
+            return;
+        }
+        let id = hex(&digest);
+        let millis = |t: SystemTime| {
+            t.duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        };
+        let record = BulletinRecord {
+            received_at: millis(input.received_at),
+            issued_at: millis(input.issue_time),
+            satellite: String::new(),
+            station: input.station.clone(),
+            wmo_header: input.wmo_header.clone(),
+            office: input.office.clone(),
+            product: input.product.clone(),
+            class: input.class.clone(),
+            tier: tier.letter(),
+            name: input.name.clone(),
+            checksum: id.clone(),
+            file_id: filed.then_some(id),
+        };
+        // Never waits: a full buffer drops its oldest record and counts it.
+        let _ = index.push_bulletin(record, &input.bytes);
     }
 
     fn process_inner(
@@ -672,6 +738,7 @@ impl BulletinStore {
             return Ok(Outcome::TooLarge);
         }
         let digest: [u8; 32] = Sha256::digest(&input.bytes).into();
+        self.last_digest = Some(digest);
         if self.seen.contains(&digest) {
             self.stats.duplicates += 1;
             self.drop_counted(None, &input.class);
