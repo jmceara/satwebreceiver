@@ -453,7 +453,7 @@ async fn a_compaction_policy_is_validated_previewed_with_an_estimate_and_run() {
             "storage.retentionPolicies.compact-old.maxFiles",
         ),
         (
-            json!({ "name": "C", "action": "reduce", "area": "products", "maxAgeDays": 30 }),
+            json!({ "name": "C", "action": "shred", "area": "products", "maxAgeDays": 30 }),
             "storage.retentionPolicies.compact-old.action",
         ),
     ] {

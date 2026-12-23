@@ -3,11 +3,16 @@
 import {
   CRITERION_KEYS,
   PERIOD_UNITS,
+  REDUCE_ENCODINGS,
+  REDUCE_QUALITY_MAX,
+  REDUCE_QUALITY_MIN,
   RETENTION_ACTIONS,
   RETENTION_AREAS,
   RETENTION_STATUSES,
+  actsByAgeOnly,
   type CriterionKey,
   type PeriodUnit,
+  type ReduceEncoding,
   type RetentionAction,
   type RetentionArea,
   type RetentionProductType,
@@ -34,6 +39,9 @@ export const POLICY_OPTIONS = [
   'id',
   'name',
   'action',
+  'scaleDivisor',
+  'encoding',
+  'quality',
   'area',
   'satellites',
   'productTypes',
@@ -52,13 +60,21 @@ export const POLICY_OPTIONS = [
 type ValueOf = (option: string) => SettingValue | undefined;
 
 const deleting = (valueOf: ValueOf) => valueOf('action') === 'delete';
-const compacting = (valueOf: ValueOf) => valueOf('action') === 'compactLossless';
-/** An age is the criterion of a compaction, whatever the criterion field holds. */
-const byAge: SettingCondition = (valueOf) => compacting(valueOf) || valueOf('criterion') === 'maxAge';
+const reducing = (valueOf: ValueOf) => valueOf('action') === 'reduce';
+const jpeg = (valueOf: ValueOf) => reducing(valueOf) && valueOf('encoding') === 'jpeg';
+/** An age is the criterion of a compaction and of a reduction, whatever the criterion field holds. */
+const byAge: SettingCondition = (valueOf) => !deleting(valueOf) || valueOf('criterion') === 'maxAge';
 const by =
   (criterion: CriterionKey): SettingCondition =>
   (valueOf) =>
     deleting(valueOf) && valueOf('criterion') === criterion;
+
+/** The sentence under the action: what it does, and what it cannot undo. */
+function actionHelp(t: Translator['t'], action: RetentionAction): string {
+  if (action === 'compactLossless') return t('retention.form.compactHelp');
+  if (action === 'reduce') return t('retention.form.reduceHelp');
+  return t('retention.form.deleteHelp');
+}
 
 /** The number of the criterion as stored, for its own field; the other criteria start empty. */
 function limitOf(form: PolicyForm, criterion: CriterionKey): SettingValue {
@@ -108,9 +124,27 @@ export function policySettingsGroups(t: Translator['t'], form: PolicyForm, choic
         field('name', { label: t('retention.form.name'), control: { type: 'text', maxLength: 64 }, value: form.name }),
         field('action', {
           label: t('retention.form.action'),
-          help: form.action === 'compactLossless' ? t('retention.form.compactHelp') : t('retention.form.deleteHelp'),
+          help: actionHelp(t, form.action),
           control: choice(RETENTION_ACTIONS, (action) => t(`retention.actionNames.${action}`)),
           value: form.action,
+        }),
+        field('scaleDivisor', {
+          label: t('retention.form.scaleDivisor'),
+          control: choice(['1', '2', '4'] as const, (divisor) => t(`retention.form.scaleDivisorName.${divisor}`)),
+          value: form.scaleDivisor,
+          shownWhen: reducing,
+        }),
+        field('encoding', {
+          label: t('retention.form.encoding'),
+          control: choice(REDUCE_ENCODINGS, (encoding) => t(`retention.form.encodingName.${encoding}`)),
+          value: form.encoding,
+          shownWhen: reducing,
+        }),
+        field('quality', {
+          label: t('retention.form.quality'),
+          control: { type: 'number', min: REDUCE_QUALITY_MIN, max: REDUCE_QUALITY_MAX, step: 1 },
+          value: wholeNumber(form.quality) ?? form.quality,
+          shownWhen: jpeg,
         }),
       ],
     },
@@ -243,7 +277,7 @@ const list = (value: SettingValue | undefined, fallback: readonly string[]): rea
 export function formWithChanges(form: PolicyForm, changes: Readonly<Record<string, unknown>>): PolicyForm {
   const value = (option: string) => changes[option] as SettingValue | undefined;
   const action = text(value('action'), form.action) as RetentionAction;
-  const compact = action === 'compactLossless';
+  const compact = actsByAgeOnly(action);
   const criterion = compact ? 'maxAge' : (text(value('criterion'), form.criterion) as CriterionKey);
   // The number of the criterion in effect: as edited, else as stored when the criterion is the stored one.
   const limit = text(value(criterion), criterion === form.criterion ? form.limit : '');
@@ -262,5 +296,8 @@ export function formWithChanges(form: PolicyForm, changes: Readonly<Record<strin
     sizeUnit: text(value('sizeUnit'), form.sizeUnit) as SizeUnit,
     every: text(value('schedule'), form.every),
     everyUnit: text(value('everyUnit'), form.everyUnit) as PeriodUnit,
+    scaleDivisor: text(value('scaleDivisor'), form.scaleDivisor),
+    encoding: text(value('encoding'), form.encoding) as ReduceEncoding,
+    quality: text(value('quality'), form.quality),
   };
 }

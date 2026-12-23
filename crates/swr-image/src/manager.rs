@@ -751,11 +751,19 @@ pub(crate) fn read_entry(
         problem.get_or_insert(Problem::RecordUnparsable);
     }
     let fields = crate::metadata::capture(record.as_ref());
-    (
-        extract(reference, record.as_ref(), &head, now),
-        problem,
-        fields,
-    )
+    let mut entry = extract(reference, record.as_ref(), &head, now);
+    // A reduced original (task 224) is a JPEG or WebP of other dimensions than the record says:
+    // its row keeps the status, the format and the size of what is stored now.
+    if let Ok(Some(reduction)) =
+        swr_storage::compaction::reduction_blocking(&shared.database, &entry.id)
+    {
+        entry.status = ReceptionStatus::Reduced;
+        entry.format = Some(reduction.format);
+        entry.width = Some(reduction.width);
+        entry.height = Some(reduction.height);
+        entry.bit_depth = Some(8);
+    }
+    (entry, problem, fields)
 }
 
 /// The metadata record beside `file` (`<name>.record`): the record, and whether one exists that

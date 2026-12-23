@@ -43,7 +43,7 @@ at most 32 policies):
 |---|---|
 | `name` | Shown to the operator, 1 to 64 bytes |
 | `enabled` | Whether the policy runs; absent is `false` |
-| `action` | `delete` (absent is `delete`), or `compactLossless` ([below](#lossless-compaction); area `products`, criterion `maxAge` and no `statuses` only). `reduce` (task 224) is reserved and refused as not implemented |
+| `action` | `delete` (absent is `delete`), `reduce` ([below](#reduced-fidelity-archival); area `products`, criterion `maxAge` of at least 7 days, no status, plus `scaleDivisor`, `encoding`, `quality`), or `compactLossless` ([below](#lossless-compaction); area `products`, criterion `maxAge` and no `statuses` only). `reduce` (task 224) is reserved and refused as not implemented |
 | `area` | `products` (received originals), `derived` (derived versions) or `all` |
 | `satellites`, `productTypes` | Selector **sets** (task 257): only the files of those satellite profiles or product types; empty or absent selects all. At most 64 each; kept sorted without repeats |
 | `statuses` | Selector set of the reception status in the image index: `complete`, `incomplete`; empty or absent selects any. A file the index does not know (an EMWIN file, a text, a DCS file) has no status and is **never selected by a status policy**; a product `in_progress` is never selected whatever the policy says. Not available to a compaction |
@@ -220,9 +220,52 @@ The IQ recordings (task 064) are written by their own writer and have **no store
 deletes them (it never deletes by path). Recordings get retention only if a later task registers them in the
 references.
 
+## Reduced fidelity archival
+
+Task 224, [ADR-021](../architecture/decisions/ADR-021-image-storage-tiers-and-reduced-fidelity-archival.md) item 4. The
+action `reduce` **replaces an image original irreversibly** by a smaller version. Like every action it is created
+disabled and needs the preview of the API to be enabled or run.
+
+```json
+"archive-old-images": {
+  "name": "Half resolution after 90 days", "enabled": false, "action": "reduce",
+  "area": "products", "satellites": [], "productTypes": ["image-abi"], "statuses": [],
+  "maxAge": { "value": 90, "unit": "days" }, "scaleDivisor": 2, "encoding": "jpeg", "quality": 85
+}
+```
+
+Parameters (`config.*` problems at the key): `scaleDivisor` is `1`, `2` or `4` (required); `encoding` is `jpeg` (with
+`quality` 60 to 95, required) or `webpLossless` (no `quality`); `scaleDivisor` 1 with `webpLossless` is refused
+(`config.not_allowed_value` at `encoding`: that is the [lossless compaction](#lossless-compaction)); the age must be at
+least 7 days (`config.out_of_range`); the area, the criterion and the statuses are restricted as for a compaction; the
+three keys are refused on another action.
+
+**What it takes.** The index says it is an image (`media`) in `png` or `webp`, not already reduced, not the derived
+version of another product, with no derived version stored in the last 24 hours, and not looked at before with the same
+parameters and left as it was. With `webpLossless` only a grey image of 8 bits or fewer is taken. A refused image
+(colour with transparency, a format that cannot be read) or one that would not be at least 2 % smaller is marked in
+`reduction_skipped_*` with the parameters (`2|jpeg|85`) and is tried again only when the parameters change.
+
+**What it does to each file.** The same path as the compaction (journal `retention_compactions`, hidden
+`.compacting` and `.original` siblings, the reference changed only `WHERE checksum = <old>`), with a reduced image in place
+of a recompressed one. The index row becomes `reception_status = 'reduced'` (the status that was there is kept in the
+record), `format` `jpeg` or `webp`, the new `width` and `height`, `bit_depth` 8; `received_checksum` and `pixel_checksum`
+are cleared; `stored_files.reduction` keeps a JSON record: the parameters (`scaleDivisor`, `encoding`, `quality`,
+`toneMapped`), the new size, the time and `previous` (bytes, dimensions, checksum, status, format and bit depth of the
+original). The renditions and thumbnails of the product are deleted and regenerated from the new file; the history gets a
+`reduced` entry. A re-index keeps the status and the dimensions of a reduced image. The audit is the one of the compaction
+(outcome `compacted` in the journal; the run counts files in `files_removed` and octets in `bytes_released`).
+
+**A stop or a crash** is settled at the next start by the same recovery as the compaction. **Preview**: up to 5 files are
+really reduced in memory to give the estimate; the run may still leave an image as it is when it turns out not to be smaller.
+
+**What does not follow.** A reduced image is `reduced`, not `complete`: enhanced and automatic products that ask for a
+complete image do not use it. The public gallery and the export treat it as complete.
+
 ## Backup
 
 The history is in `retention_runs`, `retention_removals` (migration 7) and `retention_compactions` (migration 8). It
 cannot be rebuilt from the files, so it is part of the database backup: the logical export covers every table (tested),
 which is the backup set of task 030. The checksum of the bytes as received and the checksum of the pixels of a compacted
-file are columns of `stored_files` (migration 8), also in the export.
+file are columns of `stored_files` (migration 8), also in the export; the reduction record and the marks of images left as
+they were are columns of migration 21 (`reduction`, `reduction_skipped_at`, `reduction_skipped`, `reduction_skipped_key`).

@@ -3,9 +3,11 @@
 import {
   CRITERION_KEYS,
   PERIOD_UNITS,
+  REDUCE_ENCODINGS,
   RETENTION_ACTIONS,
   RETENTION_AREAS,
   RETENTION_STATUSES,
+  actsByAgeOnly,
   type CriterionKey,
   type RetentionAction,
   type RetentionArea,
@@ -69,7 +71,8 @@ export function RetentionPolicyForm({
   choicesFailed,
 }: RetentionPolicyFormProps) {
   const { t, language } = useI18n();
-  const compacting = form.action === 'compactLossless';
+  const compacting = actsByAgeOnly(form.action);
+  const reducing = form.action === 'reduce';
   const satelliteName = (id: string) => satellites.find((item) => item.id === id)?.name ?? id;
 
   const satelliteGroups: readonly ChoiceGroup<string>[] = [
@@ -150,7 +153,13 @@ export function RetentionPolicyForm({
         </Field>
         <Field
           label={t('retention.form.action')}
-          help={compacting ? t('retention.form.compactHelp') : t('retention.form.deleteHelp')}
+          help={
+            reducing
+              ? t('retention.form.reduceHelp')
+              : compacting
+                ? t('retention.form.compactHelp')
+                : t('retention.form.deleteHelp')
+          }
           error={errors['action']}
         >
           {(control) => (
@@ -159,9 +168,9 @@ export function RetentionPolicyForm({
               value={form.action}
               onChange={(event) => {
                 const action = event.target.value as RetentionAction;
-                // A compaction acts on the received products and only by age.
+                // A compaction and a reduction act on the received products and only by age.
                 onChange(
-                  action === 'compactLossless'
+                  actsByAgeOnly(action)
                     ? { action, area: 'products', criterion: 'maxAge', statuses: [] }
                     : { action },
                 );
@@ -175,6 +184,59 @@ export function RetentionPolicyForm({
             </Select>
           )}
         </Field>
+        {reducing && (
+          <>
+            <Field label={t('retention.form.scaleDivisor')} error={errors['scaleDivisor']}>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={form.scaleDivisor}
+                  onChange={(event) => {
+                    onChange({ scaleDivisor: event.target.value });
+                  }}
+                >
+                  {(['1', '2', '4'] as const).map((divisor) => (
+                    <option key={divisor} value={divisor}>
+                      {t(`retention.form.scaleDivisorName.${divisor}`)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label={t('retention.form.encoding')} error={errors['encoding']}>
+              {(control) => (
+                <Select
+                  {...control}
+                  value={form.encoding}
+                  onChange={(event) => {
+                    onChange({ encoding: event.target.value as PolicyForm['encoding'] });
+                  }}
+                >
+                  {REDUCE_ENCODINGS.map((encoding) => (
+                    <option key={encoding} value={encoding}>
+                      {t(`retention.form.encodingName.${encoding}`)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {form.encoding === 'jpeg' && (
+              <Field label={t('retention.form.quality')} error={errors['quality']} required>
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="text"
+                    inputMode="numeric"
+                    value={form.quality}
+                    onChange={(event) => {
+                      onChange({ quality: event.target.value });
+                    }}
+                  />
+                )}
+              </Field>
+            )}
+          </>
+        )}
         <Field label={t('retention.form.area')} error={errors['area']}>
           {(control) => (
             <Select

@@ -39,7 +39,7 @@ export function filterSections(sections: readonly MetadataSection[], filter: str
     .filter((section) => section.rows.length > 0);
 }
 
-const STATUSES: readonly string[] = ['complete', 'incomplete', 'in_progress', 'unknown'];
+const STATUSES: readonly string[] = ['complete', 'incomplete', 'in_progress', 'unknown', 'reduced'];
 /** The fields of a detail that hold a reception status. */
 const STATUS_FIELDS: readonly string[] = ['status', 'from', 'to'];
 

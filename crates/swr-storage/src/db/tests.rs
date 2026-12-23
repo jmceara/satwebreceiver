@@ -41,8 +41,9 @@ const WITH_ITEMS: &[Migration] = &[
     MIGRATIONS[17],
     MIGRATIONS[18],
     MIGRATIONS[19],
+    MIGRATIONS[20],
     Migration {
-        number: 21,
+        number: 22,
         name: "test_items",
         scripts: &[(
             BackendKind::Sqlite,
@@ -75,8 +76,9 @@ const FAILING: &[Migration] = &[
     WITH_ITEMS[18],
     WITH_ITEMS[19],
     WITH_ITEMS[20],
+    WITH_ITEMS[21],
     Migration {
-        number: 22,
+        number: 23,
         name: "broken",
         scripts: &[(
             BackendKind::Sqlite,
@@ -178,8 +180,8 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
     let info = store.database.info();
     assert_eq!(info.backend, BackendKind::Sqlite);
     assert_eq!(info.connection, ConnectionState::Connected);
-    assert_eq!(info.schema_version, Some(20));
-    assert_eq!(info.latest_schema_version, 20);
+    assert_eq!(info.schema_version, Some(21));
+    assert_eq!(info.latest_schema_version, 21);
     assert!(
         info.engine_version
             .as_deref()
@@ -191,10 +193,10 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
     assert_eq!(
         store.drain(),
         [
-            DatabaseEvent::Migrated { from: 0, to: 20 },
+            DatabaseEvent::Migrated { from: 0, to: 21 },
             DatabaseEvent::Opened {
                 backend: BackendKind::Sqlite,
-                schema_version: 20,
+                schema_version: 21,
                 created: true
             }
         ]
@@ -317,6 +319,11 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
                 DbValue::Integer(20),
                 DbValue::text("recovery"),
                 DbValue::text("test-1")
+            ],
+            vec![
+                DbValue::Integer(21),
+                DbValue::text("reduction"),
+                DbValue::text("test-1")
             ]
         ]
     );
@@ -343,7 +350,7 @@ fn a_fresh_store_applies_every_migration_and_records_the_version() {
         again.drain(),
         [DatabaseEvent::Opened {
             backend: BackendKind::Sqlite,
-            schema_version: 20,
+            schema_version: 21,
             created: false
         }]
     );
@@ -377,7 +384,7 @@ fn every_earlier_version_upgrades_to_the_current_one() {
             "{}",
             fixture.display()
         );
-        assert_eq!(store.database.info().schema_version, Some(21));
+        assert_eq!(store.database.info().schema_version, Some(22));
         let rt = runtime();
         insert_items(&store, &rt, 1, 3);
         assert_eq!(item_count(&store, &rt), 3);
@@ -396,7 +403,7 @@ fn every_earlier_version_upgrades_to_the_current_one() {
             open(&path, &WITH_ITEMS[..from]).close();
         }
         let store = open(&path, WITH_ITEMS);
-        assert_eq!(store.database.info().schema_version, Some(21), "from {from}");
+        assert_eq!(store.database.info().schema_version, Some(22), "from {from}");
         store.close();
     }
 }
@@ -414,13 +421,13 @@ fn a_failing_migration_rolls_back_and_keeps_the_previous_version_and_a_copy() {
         panic!("expected Error, got {:?}", store.database.state());
     };
     assert_eq!(reason.code(), "storage.database_migration_failed");
-    assert_eq!(store.database.info().schema_version, Some(21));
+    assert_eq!(store.database.info().schema_version, Some(22));
     let events = store.drain();
     let kept = events
         .iter()
         .find_map(|e| match e {
             DatabaseEvent::MigrationFailed {
-                number: 22,
+                number: 23,
                 kept_copy,
             } => kept_copy.clone(),
             _ => None,
@@ -493,6 +500,7 @@ fn an_edited_migration_is_reported_and_the_store_left_alone() {
         MIGRATIONS[17],
         MIGRATIONS[18],
         MIGRATIONS[19],
+        MIGRATIONS[20],
     ];
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("metadata.sqlite");
@@ -816,7 +824,7 @@ fn a_snapshot_taken_during_writes_is_consistent_and_an_export_restores_every_tab
     let file = rt
         .block_on(store.database.snapshot(SnapshotForm::File, copy.clone()))
         .unwrap();
-    assert_eq!(file.schema_version, 21);
+    assert_eq!(file.schema_version, 22);
     let logical = rt
         .block_on(
             store

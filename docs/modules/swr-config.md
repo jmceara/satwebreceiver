@@ -459,7 +459,7 @@ task 257 (`satellite`, `productType`, `maxAgeDays`) is read and converted by `po
 `normalize_policy_entry` does the same for the entry of an API save; `RetentionAction` is
 `delete` or `compactLossless` (task 223: stores an image original again as lossless WebP, [retention.md](../operations/retention.md#lossless-compaction);
 the validation requires area `products`, criterion `maxAge` and no status, else `config.not_allowed_value` at the area, the
-criterion key or `statuses`); `reduce` (task 224) is reserved and refused with `config.not_implemented`;
+criterion key or `statuses`); `reduce` (task 224: `RetentionAction::Reduce(ReduceParams)`, `scale_divisor` 1, 2 or 4 and `ReduceEncoding::Jpeg(quality 60..=95)` or `WebpLossless`, [retention.md](../operations/retention.md#reduced-fidelity-archival); area `products`, criterion `maxAge` of at least `MIN_REDUCE_AGE_DAYS` (7), no status; keys `scaleDivisor`, `encoding`, `quality`; the divisor 1 with `webpLossless` is `config.not_allowed_value` at `encoding`);
 `RetentionArea` `products`, `derived`, `all`; `RetentionCriterion` exactly one of `maxAge` (`Period { value, unit }`, units `minutes`, `hours`, `days`, `weeks`, from 5
 minutes to 36 500 days; `RetentionCriterion::days(n)` builds the old one), `maxTotalMib` (1 to 2^30) and `maxFiles` (1 to
 10^9); `schedule` is a `Period` too (`{ "every", "unit" }`, 5 minutes to 52 weeks); `RetentionStatus` `complete` or

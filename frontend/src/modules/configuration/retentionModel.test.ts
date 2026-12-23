@@ -133,6 +133,32 @@ describe('what the form sends', () => {
     });
   });
 
+  it('turns a reduction into the received products by age, with its parameters', () => {
+    const result = draftOf(
+      form({ action: 'reduce', area: 'all', criterion: 'maxFiles', statuses: ['complete'], limit: '90', unit: 'days', scaleDivisor: '2', encoding: 'jpeg', quality: '85' }),
+      true,
+    );
+    expect(result.draft).toMatchObject({ action: 'reduce', area: 'products', criterion: 'maxAge', statuses: [], limit: 90, unit: 'days', scaleDivisor: 2, encoding: 'jpeg', quality: 85 });
+    const lossless = draftOf(form({ action: 'reduce', limit: '90', unit: 'days', scaleDivisor: '4', encoding: 'webpLossless' }), true).draft;
+    expect(lossless).toMatchObject({ scaleDivisor: 4, encoding: 'webpLossless' });
+    expect(lossless).not.toHaveProperty('quality');
+  });
+
+  it('refuses a reduction younger than 7 days, a quality out of range and a lossless encoding at full resolution', () => {
+    const base = { action: 'reduce' as const, limit: '90', unit: 'days' as const };
+    expect(draftOf(form({ ...base, limit: '6' }), true).problems).toEqual({ maxAge: 'reduceAge' });
+    expect(draftOf(form({ ...base, limit: '1', unit: 'weeks' }), true).problems).toBeNull();
+    expect(draftOf(form({ ...base, quality: '59' }), true).problems).toEqual({ quality: 'qualityRange' });
+    expect(draftOf(form({ ...base, quality: '96' }), true).problems).toEqual({ quality: 'qualityRange' });
+    expect(draftOf(form({ ...base, scaleDivisor: '1', encoding: 'webpLossless' }), true).problems).toEqual({ encoding: 'losslessNeedsScale' });
+  });
+
+  it('states a reduction', () => {
+    expect(sentence('en', { action: 'reduce', area: 'all', limit: 90, unit: 'days', every: 1, everyUnit: 'hours', scaleDivisor: '2', encoding: 'jpeg', quality: 85 })).toBe(
+      'Reduce the fidelity of received files of any satellite, any type, older than 90 days, resolution divided by 2, JPEG quality 85, checked every 1 hour.',
+    );
+  });
+
   it('sends a rule only for the derived versions', () => {
     expect(draftOf(form({ area: 'derived', rule: 'fc' }), true).draft).toMatchObject({ rule: 'fc' });
     expect(draftOf(form({ area: 'products', rule: 'fc' }), true).draft).not.toHaveProperty('rule');

@@ -142,6 +142,17 @@ Goestools blocks, grayscale strips in both directions and at 16 bits, colour str
 (colour strip as a lookup table, grayscale as a gradient, not a PNG, a single pixel, 513 pixels, a truncated file, invalid UTF-8, an
 oversized text).
 
+## Reduced fidelity (task 224)
+
+`src/reduction.rs`: `reduce(original, ReduceParams) -> Reduced` for the `reduce` action of the retention
+([retention.md](../operations/retention.md#reduced-fidelity-archival)). It decodes a PNG or WebP original, maps more than 8 bits to the
+display values (`to_eight_bits`, recorded as `tone_mapped`), reduces width and height by the divisor with the block-mean
+`downscale::resize` (never below 1 pixel) and encodes JPEG (quality 60 to 95) or lossless WebP (grey of 8 bits or fewer; colour with
+transparency is refused). `ImageCompactor::reduce` is the `Compactor` implementation the composition root already
+wires. `ProductManager::read_entry` keeps the status `reduced`, the new format, the dimensions and the depth of a
+reduced file when it is re-indexed (it reads `reduction_blocking`). A reduced original is read as any JPEG or WebP one
+(`normalize::readable`, the content endpoint), and its renditions are generated again from it.
+
 ## Image content
 
 Task 090, `src/content.rs`. The viewer is given the image in a form a browser shows, decided from the index row alone

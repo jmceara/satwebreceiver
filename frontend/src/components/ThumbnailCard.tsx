@@ -36,6 +36,7 @@ const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
   incomplete: 'attention',
   in_progress: 'info',
   unknown: undefined,
+  reduced: 'attention',
 };
 
 /**

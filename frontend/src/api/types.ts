@@ -755,7 +755,7 @@ export interface SdrCapabilitiesAnswer {
 export const PRODUCTS_CHANNEL = 'products.indexed';
 
 /** Reception status of a product, as the index stores it. */
-export type ProductStatus = 'complete' | 'incomplete' | 'in_progress' | 'unknown';
+export type ProductStatus = 'complete' | 'incomplete' | 'in_progress' | 'unknown' | 'reduced';
 
 /** One indexed product (`GET /api/v1/products`). A value the product does not carry is `null`. */
 export interface ProductItem {
@@ -860,6 +860,38 @@ export interface ProductDetail extends ProductItem {
   readonly checksumAlgorithm: string;
   /** The plugin that produced the product. */
   readonly plugin: string;
+  /** What a reduction replaced and how (task 224); absent for a product that was never reduced. */
+  readonly reduction?: ProductReduction | undefined;
+}
+
+/** What a reduced original was before the reduction (task 224). */
+export interface ProductReductionPrevious {
+  readonly sizeBytes: number;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  /** SHA-256 of the bytes that were replaced. */
+  readonly checksum: string;
+  /** The reception status the original had. */
+  readonly status: string;
+  readonly format: string;
+  readonly bitDepth?: number | undefined;
+}
+
+/** The parameters of a reduction, the new dimensions and what the original was (task 224). */
+export interface ProductReduction {
+  /** Width and height were divided by this: 1, 2 or 4. */
+  readonly scaleDivisor: number;
+  readonly encoding: 'jpeg' | 'webpLossless';
+  /** The JPEG quality; absent for the lossless encoding. */
+  readonly quality?: number | undefined;
+  /** Whether the samples went through the display mapping (an original of more than 8 bits). */
+  readonly toneMapped: boolean;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  readonly format: string;
+  /** UTC. */
+  readonly at: string;
+  readonly previous: ProductReductionPrevious;
 }
 
 /** The criteria a list can be sorted by (task 092): the first is the date and time. */

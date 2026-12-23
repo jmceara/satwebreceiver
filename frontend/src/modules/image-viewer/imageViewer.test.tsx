@@ -196,6 +196,24 @@ describe('the Image Viewer screen', () => {
     expect(fact('Dimensions').querySelector('.value')).not.toBeNull();
   });
 
+  it('marks a reduced product and tells what the reduction replaced', async () => {
+    const reduction = {
+      scaleDivisor: 2,
+      encoding: 'jpeg' as const,
+      quality: 85,
+      toneMapped: true,
+      widthPx: 2712,
+      heightPx: 2712,
+      format: 'jpeg',
+      at: '2026-11-20T10:00:00Z',
+      previous: { sizeBytes: 29_360_128, widthPx: 5424, heightPx: 5424, checksum: 'abc', status: 'complete', format: 'png', bitDepth: 16 },
+    };
+    await open(harness(product({ status: 'reduced', reduction })), `/image-viewer?product=${ID}`);
+    expect(within(fact('Reception status')).getByText('Reduced')).toHaveClass('badge', 'attention');
+    expect(fact('Reduction')).toHaveTextContent('Resolution divided by 2, JPEG quality 85');
+    expect(fact('Reduction')).toHaveTextContent('Original: 5,424 × 5,424 px, 28 MiB');
+  });
+
   it('offers the animation of the product over today from the toolbar, and none for a product with no satellite', async () => {
     await open(harness(product()), `/image-viewer?product=${ID}`);
     expect(screen.getByRole('link', { name: 'Animate this product over today' })).toHaveAttribute(

@@ -173,6 +173,7 @@ fn statuses() -> Vec<ReceptionStatus> {
         ReceptionStatus::Complete,
         ReceptionStatus::Incomplete,
         ReceptionStatus::Unknown,
+        ReceptionStatus::Reduced,
     ]
 }
 

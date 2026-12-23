@@ -347,7 +347,7 @@ retention publishes for every file it removes. The `*_blocking` operations are f
   queued), stop when the thread stops or the policy is disabled or its digest changed (outcome `stopped`), evaluate the
   first `BATCH` (50) again, remove them, update the counters; `completed` when nothing is selected, `error` after
   `MAX_RUN_ERRORS` (100) failures or a database failure. The per-file operation is chosen by `RetentionAction`
-  (`Delete`, and `CompactLossless` of task 223 below; task 224 adds its own to the same match).
+  (`Delete`, `CompactLossless` of task 223 and `Reduce` of task 224 below).
 - **Removal contract** (internal, the only delete of received files in the crate): re-read the reference (gone: already
   removed as a dependant); remove its derived versions first (recursively, at most 8 levels, 1 000 per original; a
   failed dependant keeps the original); `remove_files` refuses a non-plain path, a symbolic link, a non-file and a file
@@ -422,6 +422,17 @@ criterion and the protection rules.
   `CompactionFailed`, `VerifyFailed` (counted by `status().compaction_verify_failed`, the counter
   `compaction.verify_failed`) and `CompactionRecovered`; the composition root writes each to the `Storage` log (an
   error for `VerifyFailed`).
+- **Reduced fidelity** (task 224, migration 21 `0021_reduction.sql`, operator view
+  [retention.md](../operations/retention.md#reduced-fidelity-archival)). The `Compactor` trait has a second method,
+  `reduce(original, ReduceParams)`, that returns a `Reduced` (bytes, format, new and previous dimensions, depth, whether
+  the display mapping was applied); the default says `Unsupported("reduction_unavailable")`. `reduce_one` shares the
+  replacement with `compact_one` (`install`, the journal, the hidden siblings, the guarded reference change, the
+  recovery); the commit differs by `Change::Reduce`: `product_index.reception_status = 'reduced'`
+  (`ReceptionStatus::Reduced`), format, dimensions and depth, `received_checksum` and `pixel_checksum` cleared, the JSON
+  of `stored_files.reduction` and the history entry `reduced` (`KIND_REDUCED`). `ReductionInfo` (`reduction()`,
+  `reduction_blocking()`) reads the record. A file refused or not smaller is marked in `reduction_skipped_at`,
+  `reduction_skipped` and `reduction_skipped_key` (the parameters); another key makes it eligible again. After a
+  success the run deletes the renditions and thumbnails of the file (`cache::remove_renditions`, `remove_thumbnails`).
 - **Preview estimate**: for the first page of a preview, `estimate_compaction` encodes up to 5 of its files, spread over the
   page, in memory through the compactor (nothing is written) and extends the saving to `total_bytes`
   (`Evaluation.estimate`: samples, octets before and after, the extended saving); a sample that would stay as received

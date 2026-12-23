@@ -35,6 +35,9 @@ pub const KIND_EXPORTED: &str = "exported";
 /// The original was stored again as a smaller lossless file (task 223): the detail has the sizes
 /// before and after, the policy and the pixel checksum.
 pub const KIND_COMPACTED: &str = "compacted";
+/// The original was replaced by a reduced version (task 224, irreversible): the detail has the
+/// sizes, the policy and the parameters.
+pub const KIND_REDUCED: &str = "reduced";
 
 /// Largest detail, in octets of JSON text.
 pub const MAX_DETAIL_BYTES: usize = 1_024;

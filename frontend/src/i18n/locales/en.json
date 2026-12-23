@@ -453,7 +453,8 @@
       "complete": "Complete",
       "incomplete": "Incomplete",
       "in_progress": "In progress",
-      "unknown": "Status unknown"
+      "unknown": "Status unknown",
+      "reduced": "Reduced"
     },
     "matching": "{count} images match the filters",
     "emptyFilteredTitle": "No images match the filters",
@@ -589,6 +590,11 @@
       "shownRendition": "Display rendition",
       "renditionDetail": "{shown} px at 8 bits. Original: {original}, stored unchanged.",
       "originalUnknown": "size and depth unknown",
+      "reduction": "Reduction",
+      "reductionJpeg": "Resolution divided by {divisor}, JPEG quality {quality}",
+      "reductionJpegFull": "Full resolution, JPEG quality {quality}",
+      "reductionLossless": "Resolution divided by {divisor}, lossless WebP",
+      "reductionOriginal": "Original: {width} × {height} px, {size}. It was replaced and cannot be recovered.",
       "bits": "{count}-bit",
       "depthUnknown": "depth unknown",
       "shownPreview": "Preview, a reduced copy (JPEG)",
@@ -690,7 +696,8 @@
           "reindexed": "Re-indexed",
           "rendition_created": "Rendition created",
           "exported": "Exported",
-          "compacted": "Compacted (lossless)"
+          "compacted": "Compacted (lossless)",
+          "reduced": "Reduced"
         }
       }
     },
@@ -3338,6 +3345,22 @@
       "action": "Action",
       "deleteHelp": "Delete removes the files the policy selects.",
       "compactHelp": "Compact stores each received image again as lossless WebP, only when the pixels are verified identical and the file is at least 2 % smaller. It applies to received products, by age.",
+      "reduceHelp": "Reduce fidelity replaces each received image older than the age by a smaller version: lower resolution and/or JPEG. It cannot be undone.",
+      "scaleDivisor": "Resolution",
+      "scaleDivisorName": {
+        "1": "Full resolution",
+        "2": "Half (width and height divided by 2)",
+        "4": "Quarter (width and height divided by 4)"
+      },
+      "encoding": "Encoding",
+      "encodingName": {
+        "jpeg": "JPEG (lossy)",
+        "webpLossless": "WebP (lossless, display values)"
+      },
+      "quality": "JPEG quality",
+      "qualityRange": "Enter a whole number from 60 to 95.",
+      "reduceAge": "A reduction acts on images at least 7 days old.",
+      "losslessNeedsScale": "Lossless WebP needs a lower resolution; for the full resolution use Compact (lossless).",
       "choices": "Choices",
       "ageRange": "The age must be between 5 minutes and 100 years.",
       "scheduleRange": "Enter a whole number: the schedule is between 5 minutes and 52 weeks.",
@@ -3388,7 +3411,19 @@
       "estimate": "Estimated saving: {saving} (estimate from {samples} samples).",
       "noEstimate": "No estimate could be made: none of the sample images could be encoded.",
       "enableNoteCompact": "Once enabled, the policy runs at every scheduled evaluation and compacts what it selects then.",
-      "confirmCompact": "Compact these images now"
+      "confirmCompact": "Compact these images now",
+      "reduceTitle": "These images will be replaced by a reduced version",
+      "reduceCannotUndo": "This cannot be undone.",
+      "reduceSummary": "{count} images, {size} (from the stored references), are selected now, oldest first. Each original is replaced by a version with {parameters}.",
+      "reduceNote": "The reduced file replaces the original permanently: the lost resolution or quality cannot be recovered. Every reduced image is marked Reduced, with its parameters and its original size and dimensions. An image is replaced only when the result is at least 2 % smaller.",
+      "enableNoteReduce": "Once enabled, the policy runs at every scheduled evaluation and reduces what it selects then, without asking again.",
+      "confirmReduce": "Reduce these images now",
+      "reduceWord": "REDUCE",
+      "reduceTypePrompt": "To confirm, type {word} below.",
+      "reduceTypeLabel": "Confirmation word",
+      "parametersJpeg": "resolution divided by {divisor} and JPEG quality {quality}",
+      "parametersJpegFull": "full resolution and JPEG quality {quality}",
+      "parametersLossless": "resolution divided by {divisor} and lossless WebP"
     },
     "removeTitle": "Remove the policy?",
     "removeText": "The policy {name} is removed; no file is deleted.",
@@ -3401,7 +3436,8 @@
     "action": "Action",
     "actionNames": {
       "delete": "Delete",
-      "compactLossless": "Compact (lossless)"
+      "compactLossless": "Compact (lossless)",
+      "reduce": "Reduce fidelity"
     },
     "units": {
       "minutes_one": "minute",
@@ -3450,7 +3486,8 @@
     "sentence": {
       "verb": {
         "delete": "Delete",
-        "compactLossless": "Compact (lossless)"
+        "compactLossless": "Compact (lossless)",
+        "reduce": "Reduce the fidelity of"
       },
       "area": {
         "products": "received files",
@@ -3464,6 +3501,8 @@
       "statuses": ", only {list}",
       "rule": ", made by the rule {rule}",
       "maxAge": ", older than {count} {unit}",
+      "reduceJpeg": ", resolution divided by {divisor}, JPEG quality {quality}",
+      "reduceLossless": ", resolution divided by {divisor}, lossless WebP",
       "maxTotalMib": ", beyond the newest {size}",
       "maxFiles_one": ", beyond the newest {count} file",
       "maxFiles_other": ", beyond the newest {count} files",

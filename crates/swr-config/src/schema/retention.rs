@@ -189,10 +189,59 @@ impl RetentionStatus {
     }
 }
 
+/// The smallest age a `reduce` policy accepts, in days (ADR-021 item 4).
+pub const MIN_REDUCE_AGE_DAYS: u64 = 7;
+/// The accepted JPEG qualities of a `reduce` policy.
+pub const REDUCE_QUALITY_RANGE: (u8, u8) = (60, 95);
+/// The accepted divisors of the width and height.
+pub const REDUCE_DIVISORS: [u8; 3] = [1, 2, 4];
+
+/// How a reduced original is encoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReduceEncoding {
+    /// Lossy JPEG at this quality (60 to 95).
+    Jpeg(u8),
+    /// Lossless WebP of the display values (only with a divisor above 1).
+    WebpLossless,
+}
+
+/// The parameters of a `reduce` policy (task 224, ADR-021 item 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReduceParams {
+    /// Width and height are divided by this: 1, 2 or 4.
+    pub scale_divisor: u8,
+    /// The encoding of the reduced file.
+    pub encoding: ReduceEncoding,
+}
+
+impl ReduceParams {
+    /// Whether the combination is accepted: a divisor of 1 with the lossless encoding changes
+    /// nothing a loss could justify (that is the lossless compaction, task 223).
+    #[must_use]
+    pub fn is_valid(self) -> bool {
+        REDUCE_DIVISORS.contains(&self.scale_divisor)
+            && match self.encoding {
+                ReduceEncoding::Jpeg(quality) => {
+                    (REDUCE_QUALITY_RANGE.0..=REDUCE_QUALITY_RANGE.1).contains(&quality)
+                }
+                ReduceEncoding::WebpLossless => self.scale_divisor > 1,
+            }
+    }
+
+    /// The name of the encoding in the file.
+    #[must_use]
+    pub const fn encoding_name(self) -> &'static str {
+        match self.encoding {
+            ReduceEncoding::Jpeg(_) => "jpeg",
+            ReduceEncoding::WebpLossless => "webpLossless",
+        }
+    }
+}
+
 /// What a policy does to the files it selects: `delete` (task 171) removes them, `compactLossless`
 /// (task 223, ADR-021 item 3) re-encodes an image original into a smaller lossless file after
-/// checking that its pixels are identical. The name `reduce` (task 224) is reserved and refused
-/// as not implemented.
+/// checking that its pixels are identical, and `reduce` (task 224, ADR-021 item 4) replaces an
+/// image original by a version of lower resolution and/or JPEG quality: irreversible.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RetentionAction {
     /// The file, its reference and its dependants are removed.
@@ -201,13 +250,13 @@ pub enum RetentionAction {
     /// The image original is stored again as lossless WebP when that is smaller and its pixels are
     /// identical.
     CompactLossless,
+    /// The image original is replaced by a reduced version.
+    Reduce(ReduceParams),
 }
 
 impl RetentionAction {
     /// The accepted names.
-    pub const NAMES: [&'static str; 2] = ["delete", "compactLossless"];
-    /// Names reserved for later tasks: refused as not implemented.
-    pub const RESERVED: [&'static str; 1] = ["reduce"];
+    pub const NAMES: [&'static str; 3] = ["delete", "compactLossless", "reduce"];
 
     /// The name written in the file.
     #[must_use]
@@ -215,15 +264,43 @@ impl RetentionAction {
         match self {
             Self::Delete => "delete",
             Self::CompactLossless => "compactLossless",
+            Self::Reduce(_) => "reduce",
         }
     }
 
-    /// The action with this name.
+    /// The action with this name; `reduce` is parsed with its parameters by the policy
+    /// ([`Self::parse_reduce`]).
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         match text {
             "delete" => Some(Self::Delete),
             "compactLossless" => Some(Self::CompactLossless),
+            _ => None,
+        }
+    }
+
+    /// The `reduce` action from the keys of a policy entry (`scaleDivisor`, `encoding`,
+    /// `quality`); `None` when one is missing or has the wrong type. The combination is checked
+    /// by [`ReduceParams::is_valid`].
+    #[must_use]
+    pub fn parse_reduce(entry: &Map<String, Value>) -> Option<Self> {
+        let scale_divisor = u8::try_from(entry.get("scaleDivisor")?.as_u64()?).ok()?;
+        let encoding = match entry.get("encoding")?.as_str()? {
+            "jpeg" => ReduceEncoding::Jpeg(u8::try_from(entry.get("quality")?.as_u64()?).ok()?),
+            "webpLossless" => ReduceEncoding::WebpLossless,
+            _ => return None,
+        };
+        Some(Self::Reduce(ReduceParams {
+            scale_divisor,
+            encoding,
+        }))
+    }
+
+    /// The parameters of a `reduce` action.
+    #[must_use]
+    pub const fn reduce(self) -> Option<ReduceParams> {
+        match self {
+            Self::Reduce(params) => Some(params),
             _ => None,
         }
     }
@@ -364,6 +441,13 @@ impl RetentionPolicy {
         map.insert("name".to_owned(), Value::from(self.name.clone()));
         map.insert("enabled".to_owned(), Value::Bool(self.enabled));
         map.insert("action".to_owned(), Value::from(self.action.name()));
+        if let RetentionAction::Reduce(params) = self.action {
+            map.insert("scaleDivisor".to_owned(), Value::from(params.scale_divisor));
+            map.insert("encoding".to_owned(), Value::from(params.encoding_name()));
+            if let ReduceEncoding::Jpeg(quality) = params.encoding {
+                map.insert("quality".to_owned(), Value::from(quality));
+            }
+        }
         map.insert("area".to_owned(), Value::from(self.area.name()));
         map.insert("satellites".to_owned(), texts(&self.satellites));
         map.insert("productTypes".to_owned(), texts(&self.product_types));
@@ -393,7 +477,7 @@ impl RetentionPolicy {
     /// such policies would contradict each other (which limit applies is ambiguous).
     #[must_use]
     pub fn contradicts(&self, other: &Self) -> bool {
-        self.action == other.action
+        self.action.name() == other.action.name()
             && self.area == other.area
             && self.satellites == other.satellites
             && self.product_types == other.product_types
@@ -500,6 +584,9 @@ fn policy_from_value(entry: &Map<String, Value>) -> Option<RetentionPolicy> {
         },
         action: match entry.get("action") {
             None => RetentionAction::Delete,
+            Some(value) if value.as_str() == Some("reduce") => {
+                RetentionAction::parse_reduce(entry)?
+            }
             Some(value) => RetentionAction::parse(value.as_str()?)?,
         },
         area: RetentionArea::parse(entry.get("area")?.as_str()?)?,
@@ -666,7 +753,7 @@ mod tests {
         for entry in [
             serde_json::json!({ "a": { "name": "A", "area": "all" } }),
             serde_json::json!({ "a": { "name": "A", "area": "all", "maxFiles": 1, "maxAgeDays": 2 } }),
-            serde_json::json!({ "a": { "name": "A", "area": "all", "maxFiles": 1, "action": "reduce" } }),
+            serde_json::json!({ "a": { "name": "A", "area": "all", "maxFiles": 1, "action": "shred" } }),
             serde_json::json!({ "a": { "name": "A", "area": "nowhere", "maxFiles": 1 } }),
             serde_json::json!({ "a": { "name": "A", "area": "all", "maxFiles": 1, "statuses": ["lost"] } }),
         ] {

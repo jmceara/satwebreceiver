@@ -4,11 +4,17 @@ import {
   MAX_AGE_MINUTES,
   MAX_SCHEDULE_MINUTES,
   MIN_AGE_MINUTES,
+  MIN_REDUCE_AGE_DAYS,
   MIN_SCHEDULE_MINUTES,
+  REDUCE_QUALITY_MAX,
+  REDUCE_QUALITY_MIN,
   UNIT_MINUTES,
+  actsByAgeOnly,
   criterionOf,
   type CriterionKey,
   type PeriodUnit,
+  type ReduceDivisor,
+  type ReduceEncoding,
   type RetentionAction,
   type RetentionArea,
   type RetentionPolicy,
@@ -49,6 +55,11 @@ export interface PolicyForm {
   /** The schedule, as typed. */
   readonly every: string;
   readonly everyUnit: PeriodUnit;
+  /** Of a reduction (task 224): the divisor of the width and height, as chosen. */
+  readonly scaleDivisor: string;
+  readonly encoding: ReduceEncoding;
+  /** The JPEG quality of a reduction, as typed. */
+  readonly quality: string;
 }
 
 /** A schedule of `minutes`, in the largest unit that divides it. */
@@ -79,6 +90,9 @@ export function emptyForm(defaultMinutes: number): PolicyForm {
     sizeUnit: 'GiB',
     every: String(schedule.every),
     everyUnit: schedule.unit,
+    scaleDivisor: '2',
+    encoding: 'jpeg',
+    quality: '85',
   };
 }
 
@@ -114,11 +128,22 @@ export function formOf(policy: RetentionPolicy, defaultMinutes: number): PolicyF
     sizeUnit,
     every: String(schedule.every),
     everyUnit: schedule.unit,
+    scaleDivisor: String(policy.scaleDivisor ?? 2),
+    encoding: policy.encoding ?? 'jpeg',
+    quality: String(policy.quality ?? 85),
   };
 }
 
 /** A problem found before sending; the server's own checks come back by field. */
-export type FormProblem = 'idInvalid' | 'nameRequired' | 'limitInvalid' | 'ageRange' | 'scheduleRange';
+export type FormProblem =
+  | 'idInvalid'
+  | 'nameRequired'
+  | 'limitInvalid'
+  | 'ageRange'
+  | 'scheduleRange'
+  | 'reduceAge'
+  | 'qualityRange'
+  | 'losslessNeedsScale';
 
 /** A whole number of at least 1 as typed, or `null`. */
 export function wholeNumber(text: string): number | null {
@@ -136,20 +161,31 @@ export function draftOf(
   isNew: boolean,
 ): { readonly draft: RetentionPolicyDraft; readonly problems: null } | { readonly draft: null; readonly problems: Readonly<Record<string, FormProblem>> } {
   const problems: Record<string, FormProblem> = {};
+  const reducing = form.action === 'reduce';
+  const byAgeOnly = actsByAgeOnly(form.action);
   if (isNew && !IDENTIFIER.test(form.id)) problems['id'] = 'idInvalid';
   if (form.name.trim() === '') problems['name'] = 'nameRequired';
   const number = wholeNumber(form.limit);
   let limit = number ?? 0;
+  const criterion = byAgeOnly ? 'maxAge' : form.criterion;
   if (number === null) {
-    problems[form.criterion] = 'limitInvalid';
-  } else if (form.criterion === 'maxAge') {
+    problems[criterion] = 'limitInvalid';
+  } else if (criterion === 'maxAge') {
     const minutes = number * UNIT_MINUTES[form.unit];
     if (minutes < MIN_AGE_MINUTES || minutes > MAX_AGE_MINUTES) problems['maxAge'] = 'ageRange';
-  } else if (form.criterion === 'maxTotalMib') {
+    else if (reducing && minutes < MIN_REDUCE_AGE_DAYS * UNIT_MINUTES.days) problems['maxAge'] = 'reduceAge';
+  } else if (criterion === 'maxTotalMib') {
     limit = number * SIZE_FACTOR[form.sizeUnit];
     if (limit > MAX_TOTAL_MIB) problems['maxTotalMib'] = 'limitInvalid';
   } else if (number > MAX_FILES) {
     problems['maxFiles'] = 'limitInvalid';
+  }
+  const quality = wholeNumber(form.quality);
+  if (reducing && form.encoding === 'jpeg' && (quality === null || quality < REDUCE_QUALITY_MIN || quality > REDUCE_QUALITY_MAX)) {
+    problems['quality'] = 'qualityRange';
+  }
+  if (reducing && form.encoding === 'webpLossless' && form.scaleDivisor === '1') {
+    problems['encoding'] = 'losslessNeedsScale';
   }
   const every = wholeNumber(form.every);
   const everyMinutes = every === null ? 0 : every * UNIT_MINUTES[form.everyUnit];
@@ -162,16 +198,21 @@ export function draftOf(
     draft: {
       name: form.name.trim(),
       action: form.action,
-      area: form.action === 'compactLossless' ? 'products' : form.area,
+      area: byAgeOnly ? 'products' : form.area,
       satellites: form.satellites,
       productTypes: form.productTypes,
-      statuses: form.action === 'compactLossless' ? [] : form.statuses,
+      statuses: byAgeOnly ? [] : form.statuses,
       // A rule selects derived versions (task 249): it has no meaning for the received products.
-      ...(form.area !== 'products' && form.rule.trim() !== '' && { rule: form.rule.trim() }),
-      criterion: form.action === 'compactLossless' ? 'maxAge' : form.criterion,
+      ...(!byAgeOnly && form.area !== 'products' && form.rule.trim() !== '' && { rule: form.rule.trim() }),
+      criterion,
       limit,
       unit: form.unit,
       schedule: { every, unit: form.everyUnit },
+      ...(reducing && {
+        scaleDivisor: Number(form.scaleDivisor) as ReduceDivisor,
+        encoding: form.encoding,
+        ...(form.encoding === 'jpeg' && { quality: quality ?? 85 }),
+      }),
     },
   };
 }
@@ -245,6 +286,10 @@ export interface SentenceInput {
   /** The schedule, `null` while it is not a valid number. */
   readonly every: number | null;
   readonly everyUnit: PeriodUnit;
+  /** Of a reduction (task 224). */
+  readonly scaleDivisor: string;
+  readonly encoding: ReduceEncoding;
+  readonly quality: number | null;
 }
 
 /** The sentence is the form of a stored policy and of the form being edited alike. */
@@ -262,6 +307,9 @@ export function sentenceInputOf(form: PolicyForm): SentenceInput {
     sizeUnit: form.sizeUnit,
     every: wholeNumber(form.every),
     everyUnit: form.everyUnit,
+    scaleDivisor: form.scaleDivisor,
+    encoding: form.encoding,
+    quality: wholeNumber(form.quality),
   };
 }
 
@@ -276,7 +324,7 @@ export function policySentence(
   input: SentenceInput,
   satelliteName: (id: string) => string,
 ): string {
-  const compacting = input.action === 'compactLossless';
+  const compacting = actsByAgeOnly(input.action);
   const parts: string[] = [
     t(`retention.sentence.verb.${input.action}`),
     ' ',
@@ -306,6 +354,13 @@ export function policySentence(
     } else {
       parts.push(t('retention.sentence.maxFiles', { count: input.limit }));
     }
+  }
+  if (input.action === 'reduce') {
+    parts.push(
+      input.encoding === 'jpeg'
+        ? t('retention.sentence.reduceJpeg', { divisor: input.scaleDivisor, quality: input.quality ?? '?' })
+        : t('retention.sentence.reduceLossless', { divisor: input.scaleDivisor }),
+    );
   }
   if (input.every !== null) {
     parts.push(

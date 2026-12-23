@@ -19,16 +19,19 @@ use crate::schema::{
     CRITERION_KEYS, LEGACY_AGE_KEY, MAX_POLICY_NAME_BYTES, MAX_POLICY_SELECTORS,
     MAX_RETENTION_AGE_DAYS, MAX_RETENTION_AGE_MINUTES, MAX_RETENTION_SCHEDULE_MINUTES,
     MIN_RETENTION_AGE_MINUTES, MIN_RETENTION_SCHEDULE_MINUTES, Period, PeriodUnit,
-    RetentionAction, RetentionArea, RetentionCriterion, RetentionPolicy, RetentionStatus, Storage,
-    is_identifier, is_product_type,
+    MIN_REDUCE_AGE_DAYS, REDUCE_DIVISORS, REDUCE_QUALITY_RANGE, RetentionAction, RetentionArea,
+    RetentionCriterion, RetentionPolicy, RetentionStatus, Storage, is_identifier, is_product_type,
 };
 
 /// The keys an entry may have (`satellite`, `productType` and `maxAgeDays` are the shape before
 /// task 257, still read).
-const ENTRY_KEYS: [&str; 15] = [
+const ENTRY_KEYS: [&str; 18] = [
     "name",
     "enabled",
     "action",
+    "scaleDivisor",
+    "encoding",
+    "quality",
     "area",
     "satellite",
     "satellites",
@@ -94,10 +97,7 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
         let at = child(path, "action");
         match action.as_str() {
             None => report.push(wrong_type(&at, "string", action)),
-            Some(text) if RetentionAction::parse(text).is_some() => {}
-            Some(text) if RetentionAction::RESERVED.contains(&text) => {
-                report.push(ValidationIssue::error(at, code::NOT_IMPLEMENTED));
-            }
+            Some(text) if RetentionAction::parse(text).is_some() || text == "reduce" => {}
             Some(_) => report.push(
                 ValidationIssue::error(at, code::NOT_ALLOWED_VALUE)
                     .with("allowed", RetentionAction::NAMES.as_slice()),
@@ -204,8 +204,13 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
             report,
         );
     }
-    // The compaction acts on received images and is a matter of age (ADR-021 item 3).
-    if entry.get("action").and_then(Value::as_str) == Some("compactLossless") {
+    check_reduce_parameters(path, entry, report);
+    // The compaction and the reduction act on received images and are a matter of age
+    // (ADR-021 items 3 and 4).
+    if matches!(
+        entry.get("action").and_then(Value::as_str),
+        Some("compactLossless" | "reduce")
+    ) {
         if entry
             .get("area")
             .and_then(Value::as_str)
@@ -236,6 +241,108 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
                     .with("allowed", Vec::<String>::new()),
             );
         }
+    }
+}
+
+/// The parameters of the `reduce` action (task 224): present and valid for it, absent for any other
+/// action; the age is at least [`MIN_REDUCE_AGE_DAYS`] days.
+fn check_reduce_parameters(
+    path: &str,
+    entry: &serde_json::Map<String, Value>,
+    report: &mut ValidationReport,
+) {
+    let keys = ["scaleDivisor", "encoding", "quality"];
+    if entry.get("action").and_then(Value::as_str) != Some("reduce") {
+        for key in keys.iter().filter(|key| entry.contains_key(**key)) {
+            report.push(
+                ValidationIssue::error(child(path, key), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", Vec::<String>::new()),
+            );
+        }
+        return;
+    }
+    let divisor = match entry.get("scaleDivisor") {
+        None => {
+            report.push(ValidationIssue::error(child(path, "scaleDivisor"), code::REQUIRED));
+            None
+        }
+        Some(value) => match value.as_u64().and_then(|n| u8::try_from(n).ok()) {
+            Some(n) if REDUCE_DIVISORS.contains(&n) => Some(n),
+            _ => {
+                report.push(
+                    ValidationIssue::error(child(path, "scaleDivisor"), code::NOT_ALLOWED_VALUE)
+                        .with("allowed", REDUCE_DIVISORS.as_slice()),
+                );
+                None
+            }
+        },
+    };
+    let encoding = match entry.get("encoding").map(Value::as_str) {
+        None => {
+            report.push(ValidationIssue::error(child(path, "encoding"), code::REQUIRED));
+            None
+        }
+        Some(Some(text @ ("jpeg" | "webpLossless"))) => Some(text),
+        Some(_) => {
+            report.push(
+                ValidationIssue::error(child(path, "encoding"), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", ["jpeg", "webpLossless"].as_slice()),
+            );
+            None
+        }
+    };
+    match (encoding, entry.get("quality")) {
+        (Some("jpeg"), None) => {
+            report.push(ValidationIssue::error(child(path, "quality"), code::REQUIRED));
+        }
+        (Some("jpeg"), Some(value)) => {
+            let _ = integer(
+                &child(path, "quality"),
+                value,
+                u64::from(REDUCE_QUALITY_RANGE.0),
+                u64::from(REDUCE_QUALITY_RANGE.1),
+                report,
+            );
+        }
+        (Some("webpLossless"), Some(_)) => {
+            report.push(
+                ValidationIssue::error(child(path, "quality"), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", Vec::<String>::new()),
+            );
+        }
+        _ => {}
+    }
+    // A divisor of 1 with the lossless encoding changes nothing but the container: that is the
+    // lossless compaction (task 223).
+    if divisor == Some(1) && encoding == Some("webpLossless") {
+        report.push(
+            ValidationIssue::error(child(path, "encoding"), code::NOT_ALLOWED_VALUE)
+                .with("allowed", ["jpeg"].as_slice()),
+        );
+    }
+    // The least age: what is reduced is at least a week old.
+    let at = child(path, "maxAge");
+    if let Some(period) = entry.get("maxAge").and_then(|value| {
+        Some(Period::new(
+            value.get("value")?.as_u64()?,
+            PeriodUnit::parse(value.get("unit")?.as_str()?)?,
+        ))
+    }) && period.minutes() < MIN_REDUCE_AGE_DAYS * 1_440
+    {
+        report.push(
+            ValidationIssue::error(at, code::OUT_OF_RANGE)
+                .with("minimumMinutes", MIN_REDUCE_AGE_DAYS * 1_440),
+        );
+    }
+    if entry
+        .get(LEGACY_AGE_KEY)
+        .and_then(Value::as_u64)
+        .is_some_and(|days| days < MIN_REDUCE_AGE_DAYS)
+    {
+        report.push(
+            ValidationIssue::error(child(path, LEGACY_AGE_KEY), code::OUT_OF_RANGE)
+                .with("minimumMinutes", MIN_REDUCE_AGE_DAYS * 1_440),
+        );
     }
 }
 
@@ -447,7 +554,7 @@ mod tests {
     fn unknown_targets_and_limits_out_of_range_are_refused() {
         let value = serde_json::json!({
             "Bad Id": { "name": "", "area": "everything", "maxFiles": 0, "unknown": 1 },
-            "b": { "name": "B", "area": "all", "maxAgeDays": -3, "action": "reduce" },
+            "b": { "name": "B", "area": "all", "maxAgeDays": -3, "action": "shred" },
             "c": { "name": "C", "area": "all", "maxFiles": 1, "maxAgeDays": 1 },
             "d": { "name": "D", "area": "all" },
             "e": { "name": "E", "area": "all", "maxTotalMib": 1.5, "action": "shred",
@@ -473,7 +580,7 @@ mod tests {
                 code::OUT_OF_RANGE,
             ),
             ("storage.retentionPolicies.b.maxAgeDays", code::OUT_OF_RANGE),
-            ("storage.retentionPolicies.b.action", code::NOT_IMPLEMENTED),
+            ("storage.retentionPolicies.b.action", code::NOT_ALLOWED_VALUE),
             ("storage.retentionPolicies.c.criterion", code::REQUIRED),
             ("storage.retentionPolicies.d.criterion", code::REQUIRED),
             (
@@ -707,6 +814,106 @@ mod tests {
         assert_eq!(
             enabling_issues(&current, Some(&serde_json::json!(3))),
             Vec::new()
+        );
+    }
+
+    fn reduce(extra: &serde_json::Value) -> serde_json::Value {
+        let mut entry = serde_json::json!({
+            "name": "R", "action": "reduce", "area": "products",
+            "maxAge": { "value": 90, "unit": "days" },
+            "scaleDivisor": 2, "encoding": "jpeg", "quality": 85
+        });
+        if let (Some(map), Some(more)) = (entry.as_object_mut(), extra.as_object()) {
+            for (key, value) in more {
+                if value.is_null() {
+                    map.remove(key);
+                } else {
+                    map.insert(key.clone(), value.clone());
+                }
+            }
+        }
+        serde_json::json!({ "r": entry })
+    }
+
+    #[test]
+    fn a_reduction_with_valid_parameters_is_accepted_and_typed() {
+        assert_eq!(issues(&reduce(&serde_json::json!({}))), Vec::new());
+        assert_eq!(
+            issues(&reduce(&serde_json::json!({ "encoding": "webpLossless", "quality": null }))),
+            Vec::new()
+        );
+        assert_eq!(
+            issues(&reduce(&serde_json::json!({ "scaleDivisor": 1, "quality": 60 }))),
+            Vec::new()
+        );
+        let policies = crate::schema::policies_from_value(&reduce(&serde_json::json!({}))).unwrap();
+        assert_eq!(
+            policies["r"].action,
+            RetentionAction::Reduce(crate::schema::ReduceParams {
+                scale_divisor: 2,
+                encoding: crate::schema::ReduceEncoding::Jpeg(85)
+            })
+        );
+        assert!(!policies["r"].enabled);
+    }
+
+    #[test]
+    fn a_reduction_is_refused_for_a_young_age_a_bad_combination_or_a_bad_parameter() {
+        let at = |value: serde_json::Value| issues(&reduce(&value));
+        // Younger than 7 days.
+        assert_eq!(
+            at(serde_json::json!({ "maxAge": { "value": 6, "unit": "days" } })),
+            [("storage.retentionPolicies.r.maxAge".to_owned(), code::OUT_OF_RANGE)]
+        );
+        assert_eq!(
+            at(serde_json::json!({ "maxAge": { "value": 167, "unit": "hours" } })),
+            [("storage.retentionPolicies.r.maxAge".to_owned(), code::OUT_OF_RANGE)]
+        );
+        assert_eq!(at(serde_json::json!({ "maxAge": { "value": 1, "unit": "weeks" } })), Vec::new());
+        // Divisor 1 with the lossless encoding is the compaction.
+        assert_eq!(
+            at(serde_json::json!({ "scaleDivisor": 1, "encoding": "webpLossless", "quality": null })),
+            [("storage.retentionPolicies.r.encoding".to_owned(), code::NOT_ALLOWED_VALUE)]
+        );
+        // Quality out of 60 to 95, a divisor that is not 1, 2 or 4, an unknown encoding.
+        for quality in [59, 96, 0] {
+            assert_eq!(
+                at(serde_json::json!({ "quality": quality })),
+                [("storage.retentionPolicies.r.quality".to_owned(), code::OUT_OF_RANGE)],
+                "{quality}"
+            );
+        }
+        assert_eq!(
+            at(serde_json::json!({ "scaleDivisor": 3 })),
+            [("storage.retentionPolicies.r.scaleDivisor".to_owned(), code::NOT_ALLOWED_VALUE)]
+        );
+        assert_eq!(
+            at(serde_json::json!({ "encoding": "png" })),
+            [("storage.retentionPolicies.r.encoding".to_owned(), code::NOT_ALLOWED_VALUE)]
+        );
+        // Required parameters; a quality with the lossless encoding; other areas and criteria.
+        assert_eq!(
+            at(serde_json::json!({ "scaleDivisor": null })),
+            [("storage.retentionPolicies.r.scaleDivisor".to_owned(), code::REQUIRED)]
+        );
+        assert_eq!(
+            at(serde_json::json!({ "quality": null })),
+            [("storage.retentionPolicies.r.quality".to_owned(), code::REQUIRED)]
+        );
+        assert_eq!(
+            at(serde_json::json!({ "encoding": "webpLossless" })),
+            [("storage.retentionPolicies.r.quality".to_owned(), code::NOT_ALLOWED_VALUE)]
+        );
+        assert_eq!(
+            at(serde_json::json!({ "area": "derived" })),
+            [("storage.retentionPolicies.r.area".to_owned(), code::NOT_ALLOWED_VALUE)]
+        );
+        // The parameters belong to the reduction only.
+        let other = serde_json::json!({ "d": { "name": "D", "area": "all", "maxFiles": 3,
+                                              "scaleDivisor": 2 } });
+        assert_eq!(
+            issues(&other),
+            [("storage.retentionPolicies.d.scaleDivisor".to_owned(), code::NOT_ALLOWED_VALUE)]
         );
     }
 }

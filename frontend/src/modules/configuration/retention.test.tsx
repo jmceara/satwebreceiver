@@ -382,6 +382,28 @@ describe('the Retention Policies screen (the panel of Configuration → Storage 
     expect(api.calls['disable']).toHaveBeenCalledWith('old-images');
   });
 
+  it('runs a reduction only after the typed word, and says it cannot be undone', async () => {
+    const reducer = { ...POLICY, action: 'reduce' as const, enabled: true, scaleDivisor: 2 as const, encoding: 'jpeg' as const, quality: 85, maxAge: { value: 90, unit: 'days' as const } };
+    const api = fakeApi({ ...STATUS, state: 'Available', policies: [reducer] });
+    await show(api);
+    fireEvent.click(screen.getByRole('button', { name: /^Run now/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Run Old images now' });
+    await within(dialog).findByText(/This cannot be undone/);
+    expect(within(dialog).getByText(/resolution divided by 2 and JPEG quality 85/)).toBeInTheDocument();
+    const confirm = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Reduce these images now' });
+    expect(confirm.disabled).toBe(true);
+    const word = within(dialog).getByLabelText('Confirmation word');
+    fireEvent.change(word, { target: { value: 'reduc' } });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(word, { target: { value: 'REDUCE' } });
+    expect(confirm.disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(confirm);
+      await Promise.resolve();
+    });
+    expect(api.calls['run']).toHaveBeenCalledWith('old-images', 'd1');
+  });
+
   it('shows a policy whose run is in progress as Running, and no other run can start', async () => {
     const other = { ...POLICY, id: 'other', name: 'Other', enabled: true };
     await show(fakeApi({ ...STATUS, state: 'Running', runningPolicy: 'old-images', policies: [{ ...POLICY, enabled: true }, other] }), {

@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router';
 
 import { isApiClientError } from '../../api/errors';
-import { criterionOf, type RetentionApi, type RetentionPolicy, type RetentionPreview, type RetentionRun } from '../../api/retention';
+import { actsByAgeOnly, criterionOf, type RetentionApi, type RetentionPolicy, type RetentionPreview, type RetentionRun } from '../../api/retention';
 import { useRequest } from '../../api/useRequest';
 import { useCan } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
@@ -113,7 +113,7 @@ export function RetentionPoliciesPage({ api = APPLICATION_RETENTION }: { readonl
   const describeCriterion = (policy: RetentionPolicy) => {
     const { key, limit, unit } = criterionOf(policy);
     // A compaction is a matter of age: it acts on what is older, where a deletion keeps what is newer.
-    if (policy.action === 'compactLossless') {
+    if (actsByAgeOnly(policy.action)) {
       return t('retention.criterionText.compactAge', { count: limit, unit: t(`retention.units.${unit ?? 'days'}`, { count: limit }) });
     }
     if (key === 'maxAge') {
@@ -357,7 +357,10 @@ export function RetentionPoliciesPage({ api = APPLICATION_RETENTION }: { readonl
         t('retentionPolicies.runText', {
           outcome: outcomeWord(run),
           trigger: t(`retention.triggers.${run.trigger === 'manual' ? 'manual' : 'scheduled'}`),
-          criterion: run.action === 'compactLossless' ? `${t('retention.actionNames.compactLossless')} · ${run.criterion}` : run.criterion,
+          criterion:
+            run.action === 'compactLossless' || run.action === 'reduce'
+              ? `${t(`retention.actionNames.${run.action}`)} · ${run.criterion}`
+              : run.criterion,
           files: formatNumber(run.filesRemoved),
           released: bytes(run.bytesReleased),
           skipped: formatNumber(run.filesSkipped),
@@ -506,6 +509,7 @@ export function RetentionPoliciesPage({ api = APPLICATION_RETENTION }: { readonl
         onSave={() => void create()}
       />
       <PreviewDialog
+        key={confirming === null ? 'closed' : `${confirming.kind}:${confirming.policy.id}`}
         confirming={confirming}
         preview={preview}
         error={previewError}

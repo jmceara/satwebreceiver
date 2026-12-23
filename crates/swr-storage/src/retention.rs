@@ -40,7 +40,7 @@ use swr_core::{
     ThreadManager, ThreadRole, ThreadSpec,
 };
 
-pub use crate::compaction::{CompactRefusal, Compacted, Compactor};
+pub use crate::compaction::{CompactRefusal, Compacted, Compactor, Reduced};
 
 use crate::db::contract::{PAGE, execute, page_params, query, transaction};
 use crate::db::value::{micros_from_time, time_from_micros};
@@ -185,6 +185,21 @@ const COMPACTION_ELIGIBLE: &str = " AND p.media = 'image' AND p.format = 'png' \
      AND p.bit_depth <= 8 AND p.reception_status <> 'reduced' AND s.parent_id IS NULL \
      AND s.compacted_at IS NULL AND s.compaction_skipped_at IS NULL";
 
+/// What an image must have to be reduced (task 224), on top of what every policy selects: a PNG or
+/// WebP image that is not being received, not already reduced, not a derived version, not looked at
+/// and left as received under the same parameters, and that no derived version made in the last 24
+/// hours was made from. The three `?` are the key of the parameters and the instant 24 hours ago.
+const REDUCTION_ELIGIBLE: &str = " AND p.media = 'image' AND p.format IN ('png', 'webp') \
+     AND p.reception_status NOT IN ('reduced', 'in_progress') AND s.parent_id IS NULL \
+     AND s.reduction IS NULL \
+     AND (s.reduction_skipped_key IS NULL OR s.reduction_skipped_key <> ?) \
+     AND NOT EXISTS (SELECT 1 FROM stored_files d WHERE d.parent_id = s.id AND d.stored_at > ?)";
+/// The condition added for the lossless encoding, which holds 8 bits.
+const REDUCTION_EIGHT_BITS: &str = " AND p.bit_depth <= 8";
+
+/// A reduction leaves alone an image a derived version was made from this recently.
+const RECENT_DERIVED: Duration = Duration::from_hours(24);
+
 /// How much is still to be selected for a size or count criterion.
 enum Excess {
     /// Every file before the cutoff.
@@ -318,8 +333,19 @@ pub fn evaluate_blocking(
                  FROM stored_files s LEFT JOIN product_index p ON p.id = s.id WHERE {clause}"
             );
             let mut values = params.clone();
-            if policy.action == RetentionAction::CompactLossless {
-                sql.push_str(COMPACTION_ELIGIBLE);
+            match policy.action {
+                RetentionAction::CompactLossless => sql.push_str(COMPACTION_ELIGIBLE),
+                RetentionAction::Reduce(reduce) => {
+                    sql.push_str(REDUCTION_ELIGIBLE);
+                    values.push(DbValue::text(crate::compaction::reduce_key(reduce)));
+                    values.push(DbValue::Integer(micros_from_time(
+                        now.checked_sub(RECENT_DERIVED).unwrap_or(UNIX_EPOCH),
+                    )));
+                    if reduce.encoding == swr_config::ReduceEncoding::WebpLossless {
+                        sql.push_str(REDUCTION_EIGHT_BITS);
+                    }
+                }
+                RetentionAction::Delete => {}
             }
             if let Some(cutoff) = cutoff {
                 sql.push_str(" AND s.product_time < ?");
@@ -1124,8 +1150,16 @@ impl Retention {
             limit.clamp(1, MAX_PREVIEW_PAGE),
         )?;
         stat_candidates(&self.shared.options.directories, &mut evaluation.items);
-        if policy.action == RetentionAction::CompactLossless && offset == 0 {
-            evaluation.estimate = estimate_compaction(&self.shared, &evaluation);
+        if offset == 0 {
+            match policy.action {
+                RetentionAction::CompactLossless => {
+                    evaluation.estimate = estimate_compaction(&self.shared, &evaluation);
+                }
+                RetentionAction::Reduce(params) => {
+                    evaluation.estimate = estimate_reduction(&self.shared, &evaluation, params);
+                }
+                RetentionAction::Delete => {}
+            }
         }
         Ok((policy_digest(id, policy), evaluation))
     }
@@ -1406,11 +1440,15 @@ fn run_policy(
         policy: id.to_owned(),
         trigger,
     });
-    if policy.action == RetentionAction::CompactLossless && shared.options.compactor.is_none() {
+    if matches!(
+        policy.action,
+        RetentionAction::CompactLossless | RetentionAction::Reduce(_)
+    ) && shared.options.compactor.is_none()
+    {
         return finish(
             record,
             Outcome::Error,
-            Some("the lossless compaction is not available"),
+            Some("the image re-encoding is not available"),
         );
     }
     let mut failed = HashSet::new();
@@ -1473,13 +1511,14 @@ fn run_policy(
                         }
                     }
                 }
-                RetentionAction::CompactLossless => {
+                RetentionAction::CompactLossless | RetentionAction::Reduce(_) => {
                     seq += 1;
                     compact(
                         shared,
                         &run_id,
                         seq,
                         id,
+                        policy.action,
                         candidate,
                         &mut record,
                         &mut failed,
@@ -1500,11 +1539,13 @@ fn run_policy(
 
 /// One file of a compaction run: the outcome goes to the counters, the events and `failed` (a
 /// file that was not compacted is not selected again by this run).
+#[allow(clippy::too_many_arguments)] // the run state the one file needs, none of it worth a struct
 fn compact(
     shared: &Shared,
     run: &str,
     seq: u64,
     policy_id: &str,
+    action: RetentionAction,
     candidate: &Candidate,
     record: &mut RunRecord,
     failed: &mut HashSet<String>,
@@ -1525,7 +1566,21 @@ fn compact(
     let events = &shared.options.events;
     let policy = policy_id.to_owned();
     let path = candidate.path.clone();
-    match crate::compaction::compact_one(&job, &candidate.id) {
+    let outcome = match action {
+        RetentionAction::Reduce(params) => {
+            let outcome = crate::compaction::reduce_one(&job, &candidate.id, params);
+            if matches!(outcome, Ok(Done::Compacted { .. })) {
+                // The renditions were made from the original: they are rebuilt from the reduced
+                // file when next asked for.
+                let cache = (shared.options.directories)(Area::Cache);
+                let _ = crate::cache::remove_renditions(&cache, &candidate.id);
+                let _ = crate::cache::remove_thumbnails(&cache, &candidate.id);
+            }
+            outcome
+        }
+        _ => crate::compaction::compact_one(&job, &candidate.id),
+    };
+    match outcome {
         Ok(Done::Compacted { before, after }) => {
             record.files_removed += 1;
             record.bytes_released = record
@@ -1592,6 +1647,58 @@ fn estimate_compaction(shared: &Shared, evaluation: &Evaluation) -> Option<Estim
             Ok(made) => {
                 let after = made.bytes.len() as u64;
                 // A file that would not save enough stays as received.
+                if after.saturating_mul(100)
+                    <= before.saturating_mul(100 - crate::compaction::MIN_SAVING_PERCENT)
+                {
+                    after
+                } else {
+                    before
+                }
+            }
+            Err(CompactRefusal::Unsupported(_)) => before,
+            Err(_) => continue,
+        };
+        estimate.samples += 1;
+        estimate.sample_bytes_before = estimate.sample_bytes_before.saturating_add(before);
+        estimate.sample_bytes_after = estimate.sample_bytes_after.saturating_add(after);
+    }
+    if estimate.samples == 0 || estimate.sample_bytes_before == 0 {
+        return None;
+    }
+    let saved = estimate.sample_bytes_before - estimate.sample_bytes_after;
+    let extended = u128::from(evaluation.total_bytes) * u128::from(saved)
+        / u128::from(estimate.sample_bytes_before);
+    estimate.saving_bytes = u64::try_from(extended).unwrap_or(u64::MAX);
+    Some(estimate)
+}
+
+/// Like [`estimate_compaction`] for a reduction: encodes up to [`ESTIMATE_SAMPLES`] of the files of
+/// the first page as `params` says, in memory, and extends the saving to everything selected.
+fn estimate_reduction(
+    shared: &Shared,
+    evaluation: &Evaluation,
+    params: swr_config::ReduceParams,
+) -> Option<Estimate> {
+    let compactor = shared.options.compactor.as_ref()?;
+    let items = &evaluation.items;
+    let wanted = items.len().min(ESTIMATE_SAMPLES);
+    let products = (shared.options.directories)(Area::Products);
+    let mut estimate = Estimate::default();
+    for k in 0..wanted {
+        let item = &items[k * items.len() / wanted];
+        let Ok(Some(path)) = crate::compaction::checked_file(&products, &item.path) else {
+            continue;
+        };
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let before = bytes.len() as u64;
+        if before > crate::compaction::MAX_FILE_BYTES {
+            continue;
+        }
+        let after = match compactor.reduce(bytes, params) {
+            Ok(made) => {
+                let after = made.bytes.len() as u64;
                 if after.saturating_mul(100)
                     <= before.saturating_mul(100 - crate::compaction::MIN_SAVING_PERCENT)
                 {

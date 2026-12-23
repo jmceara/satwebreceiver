@@ -29,6 +29,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use swr_config::{ReduceEncoding, ReduceParams};
+
 use crate::db::contract::{execute, insert_many, query, transaction};
 use crate::db::value::micros_from_time;
 use crate::db::{Database, DbError, DbValue};
@@ -82,6 +84,39 @@ pub trait Compactor: Send + Sync {
     ///
     /// [`CompactRefusal`].
     fn pixel_checksum(&self, stored: Vec<u8>, depth: u8) -> Result<String, CompactRefusal>;
+
+    /// The original as a reduced version (task 224): downscaled by `params.scale_divisor` and
+    /// encoded as `params.encoding` says, and decoded once to check it is readable. Lossy by
+    /// design: the pixels are not compared. A compactor without a reducer refuses.
+    ///
+    /// # Errors
+    ///
+    /// [`CompactRefusal`].
+    fn reduce(&self, original: Vec<u8>, params: ReduceParams) -> Result<Reduced, CompactRefusal> {
+        let _ = (original, params);
+        Err(CompactRefusal::Unsupported("reduction_unavailable"))
+    }
+}
+
+/// What a compactor made of one original by reducing it (task 224).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reduced {
+    /// The new file, already decoded once by the compactor.
+    pub bytes: Vec<u8>,
+    /// The format of the new file: `jpeg` or `webp`.
+    pub format: &'static str,
+    /// Width of the new image.
+    pub width: u32,
+    /// Height of the new image.
+    pub height: u32,
+    /// Width of the original.
+    pub previous_width: u32,
+    /// Height of the original.
+    pub previous_height: u32,
+    /// Bits per sample of the original.
+    pub depth: u8,
+    /// Whether the samples went through the display mapping (an original of more than 8 bits).
+    pub tone_mapped: bool,
 }
 
 /// A file as the compaction reads its reference again before it touches anything.
@@ -95,6 +130,10 @@ pub(crate) struct Current {
     pub(crate) bit_depth: Option<u8>,
     pub(crate) compacted: bool,
     pub(crate) skipped: bool,
+    pub(crate) status: String,
+    pub(crate) reduced: bool,
+    /// The key of the parameters a reduction was left as received under, with its reason.
+    pub(crate) reduction_skipped_key: Option<String>,
 }
 
 /// The reference of `id` with the format and bit depth of its index row.
@@ -104,7 +143,8 @@ pub(crate) fn current_blocking(database: &Database, id: &str) -> Result<Option<C
         let rows = query(
             session,
             "SELECT s.id, s.area, s.path, s.size_bytes, s.checksum, s.compacted_at, \
-             s.compaction_skipped_at, p.format, p.bit_depth, p.media, p.reception_status \
+             s.compaction_skipped_at, p.format, p.bit_depth, p.media, p.reception_status, \
+             s.reduction, s.reduction_skipped_key \
              FROM stored_files s LEFT JOIN product_index p ON p.id = s.id WHERE s.id = ?",
             &[DbValue::text(id)],
         )?;
@@ -128,6 +168,9 @@ pub(crate) fn current_blocking(database: &Database, id: &str) -> Result<Option<C
                 bit_depth: integer(8).and_then(|n| u8::try_from(n).ok()),
                 compacted: integer(5).is_some(),
                 skipped: integer(6).is_some(),
+                status: text(10)?,
+                reduced: text(11).is_some(),
+                reduction_skipped_key: text(12),
             })
         }))
     })
@@ -272,8 +315,64 @@ pub(crate) fn compact_one(job: &Job<'_>, id: &str) -> Result<Outcome, Failure> {
     if after.saturating_mul(100) > before.saturating_mul(100 - MIN_SAVING_PERCENT) {
         return skip(job, &current, "not_smaller").map_err(db);
     }
-    let after_checksum = checksum_of(&made.bytes);
-    journal_open(job, &current, after, &after_checksum).map_err(db)?;
+    let files = Files {
+        path: &path,
+        temp: &temp,
+        backup: &backup,
+    };
+    install(
+        job,
+        &current,
+        &files,
+        &made.bytes,
+        Change::Compact {
+            pixel_checksum: made.pixel_checksum,
+            depth,
+        },
+    )
+}
+
+/// The three names of one replacement: the file, the hidden new file and the hidden backup.
+struct Files<'a> {
+    path: &'a Path,
+    temp: &'a Path,
+    backup: &'a Path,
+}
+
+/// What a replacement changes besides the bytes.
+enum Change {
+    /// The lossless compaction: the pixels are the same, verified.
+    Compact { pixel_checksum: String, depth: u8 },
+    /// The reduction (task 224): lossy, only readable is verified.
+    Reduce(Box<ReductionRecord>),
+}
+
+/// What the reference keeps of a reduction (the `reduction` column, as JSON).
+struct ReductionRecord {
+    params: ReduceParams,
+    reduced: Reduced,
+    previous_bytes: u64,
+    previous_checksum: String,
+    previous_status: String,
+    previous_format: Option<String>,
+}
+
+/// Writes `bytes` beside the original, checks what was written, swaps it in and updates the
+/// reference in one transaction; the original comes back on any failure (the order of the module
+/// documentation, steps 3 to 5).
+fn install(
+    job: &Job<'_>,
+    current: &Current,
+    files: &Files<'_>,
+    bytes: &[u8],
+    change: Change,
+) -> Result<Outcome, Failure> {
+    let (path, temp, backup) = (files.path, files.temp, files.backup);
+    let before = current.size;
+    let after = bytes.len() as u64;
+    let after_checksum = checksum_of(bytes);
+    journal_open(job, current, after, &after_checksum)
+        .map_err(|_: DbError| Failure::Other("database_error"))?;
     let fail = |reason: &'static str| {
         let _ = journal_close(job, "failed", reason);
         Failure::Other(reason)
@@ -282,39 +381,47 @@ pub(crate) fn compact_one(job: &Job<'_>, id: &str) -> Result<Outcome, Failure> {
         // Left by something this journal does not know: do not write over it.
         return Err(fail("leftover_file"));
     }
-    if write_new(&temp, &made.bytes).is_err() {
-        let _ = fs::remove_file(&temp);
+    if write_new(temp, bytes).is_err() {
+        let _ = fs::remove_file(temp);
         return Err(fail("write_failed"));
     }
-    // Read back what was written and check it again, as pixels.
-    let verified = fs::read(&temp)
+    // Read back what was written and check it again (a compaction as pixels).
+    let read_back = fs::read(temp)
         .ok()
-        .filter(|bytes| checksum_of(bytes) == after_checksum)
-        .map(|bytes| job.compactor.pixel_checksum(bytes, depth));
-    match verified {
-        Some(Ok(checksum)) if checksum == made.pixel_checksum => {}
-        Some(Err(CompactRefusal::Failed(reason))) => {
-            let _ = fs::remove_file(&temp);
-            return Err(fail(reason));
-        }
-        Some(_) => {
-            let _ = fs::remove_file(&temp);
-            fail_verified(job, &current.id);
-            return Err(Failure::Verify);
-        }
-        None => {
-            let _ = fs::remove_file(&temp);
+        .filter(|written| checksum_of(written) == after_checksum);
+    match (&change, read_back) {
+        (_, None) => {
+            let _ = fs::remove_file(temp);
             return Err(fail("write_failed"));
         }
+        (
+            Change::Compact {
+                pixel_checksum,
+                depth,
+            },
+            Some(written),
+        ) => match job.compactor.pixel_checksum(written, *depth) {
+            Ok(checksum) if checksum == *pixel_checksum => {}
+            Err(CompactRefusal::Failed(reason)) => {
+                let _ = fs::remove_file(temp);
+                return Err(fail(reason));
+            }
+            _ => {
+                let _ = fs::remove_file(temp);
+                fail_verified(job, &current.id);
+                return Err(Failure::Verify);
+            }
+        },
+        (Change::Reduce(_), Some(_)) => {}
     }
     // The swap: the original waits in its hidden backup until the reference says otherwise.
-    if fs::rename(&path, &backup).is_err() {
-        let _ = fs::remove_file(&temp);
+    if fs::rename(path, backup).is_err() {
+        let _ = fs::remove_file(temp);
         return Err(fail("swap_failed"));
     }
-    if fs::rename(&temp, &path).is_err() {
-        let _ = fs::rename(&backup, &path);
-        let _ = fs::remove_file(&temp);
+    if fs::rename(temp, path).is_err() {
+        let _ = fs::rename(backup, path);
+        let _ = fs::remove_file(temp);
         return Err(fail("swap_failed"));
     }
     let update = Update {
@@ -323,21 +430,158 @@ pub(crate) fn compact_one(job: &Job<'_>, id: &str) -> Result<Outcome, Failure> {
         after,
         checksum_before: current.checksum.clone(),
         checksum_after: after_checksum,
-        pixel_checksum: made.pixel_checksum,
+        change,
     };
-    if commit(job, &update).is_err() {
+    if commit(job, &update, current).is_err() {
         // The reference did not change: the original comes back.
-        let _ = delete_file(&path);
-        let _ = fs::rename(&backup, &path);
+        let _ = delete_file(path);
+        let _ = fs::rename(backup, path);
         return Err(fail("reference_not_updated"));
     }
-    mark_read_only(&path);
+    mark_read_only(path);
     // The original bytes are no longer needed; a failure here leaves the backup for the next
     // start (the journal row is still `pending`).
-    if delete_file(&backup).is_ok() {
+    if delete_file(backup).is_ok() {
         let _ = journal_close(job, "compacted", "");
     }
     Ok(Outcome::Compacted { before, after })
+}
+
+/// The key of the parameters of a reduction, for the mark of a file left as received.
+pub(crate) fn reduce_key(params: ReduceParams) -> String {
+    match params.encoding {
+        ReduceEncoding::Jpeg(quality) => format!("{}|jpeg|{quality}", params.scale_divisor),
+        ReduceEncoding::WebpLossless => format!("{}|webpLossless", params.scale_divisor),
+    }
+}
+
+/// Whether the reference `current` is one a reduction takes: an image stored as PNG or WebP, not
+/// reduced, not looked at before under these parameters, and (with the lossless encoding) of 8 bits
+/// or fewer.
+fn reduce_eligible(current: &Current, params: ReduceParams) -> bool {
+    !current.reduced
+        && matches!(current.format.as_deref(), Some("png" | "webp"))
+        && current.reduction_skipped_key.as_deref() != Some(reduce_key(params).as_str())
+        && !(params.encoding == ReduceEncoding::WebpLossless
+            && current.bit_depth.is_none_or(|depth| depth > 8))
+}
+
+/// Reduces the file `id` as `params` says (task 224), by the same replacement as a compaction: the
+/// original is never removed before the new file is in place and the reference says so. What
+/// was replaced is recorded in the reference (`reduction`).
+pub(crate) fn reduce_one(
+    job: &Job<'_>,
+    id: &str,
+    params: ReduceParams,
+) -> Result<Outcome, Failure> {
+    let db = |_: DbError| Failure::Other("database_error");
+    let Some(current) = current_blocking(job.database, id).map_err(db)? else {
+        return Ok(Outcome::Ineligible);
+    };
+    if !reduce_eligible(&current, params) {
+        return Ok(Outcome::Ineligible);
+    }
+    let Some(path) = checked_file(job.products, &current.path).map_err(Failure::Other)? else {
+        return Err(Failure::Other("file_missing"));
+    };
+    let (Some(temp), Some(backup)) = (sibling(&path, NEW_SUFFIX), sibling(&path, BACKUP_SUFFIX))
+    else {
+        return Err(Failure::Other("invalid_name"));
+    };
+    let metadata = fs::metadata(&path).map_err(|_| Failure::Other("unreadable"))?;
+    if metadata.len() != current.size {
+        return Err(Failure::Other("size_mismatch"));
+    }
+    if metadata.len() > MAX_FILE_BYTES {
+        return skip_reduction(job, &current, params, "too_large").map_err(db);
+    }
+    let original = fs::read(&path).map_err(|_| Failure::Other("unreadable"))?;
+    if checksum_of(&original) != current.checksum {
+        return Err(Failure::Other("checksum_mismatch"));
+    }
+    let before = current.size;
+    let made = match job.compactor.reduce(original, params) {
+        Ok(made) => made,
+        Err(CompactRefusal::Unsupported(reason)) => {
+            return skip_reduction(job, &current, params, reason).map_err(db);
+        }
+        Err(CompactRefusal::VerifyFailed) => {
+            let _ = skip_reduction(job, &current, params, "unreadable_result");
+            return Err(Failure::Verify);
+        }
+        Err(CompactRefusal::Failed(reason)) => return Err(Failure::Other(reason)),
+    };
+    let after = made.bytes.len() as u64;
+    // A reduced version that does not save at least MIN_SAVING_PERCENT is not worth the loss.
+    if after.saturating_mul(100) > before.saturating_mul(100 - MIN_SAVING_PERCENT) {
+        return skip_reduction(job, &current, params, "not_smaller").map_err(db);
+    }
+    let files = Files {
+        path: &path,
+        temp: &temp,
+        backup: &backup,
+    };
+    let bytes = made.bytes.clone();
+    let record = ReductionRecord {
+        params,
+        reduced: made,
+        previous_bytes: before,
+        previous_checksum: current.checksum.clone(),
+        previous_status: current.status.clone(),
+        previous_format: current.format.clone(),
+    };
+    install(
+        job,
+        &current,
+        &files,
+        &bytes,
+        Change::Reduce(Box::new(record)),
+    )
+}
+
+/// Records a file a reduction left as received under these parameters.
+fn skip_reduction(
+    job: &Job<'_>,
+    current: &Current,
+    params: ReduceParams,
+    reason: &'static str,
+) -> Result<Outcome, DbError> {
+    let values = vec![
+        DbValue::text(job.run),
+        count(job.seq),
+        DbValue::from_time(SystemTime::now()),
+        DbValue::text(current.id.clone()),
+        DbValue::text("products"),
+        DbValue::text(current.path.clone()),
+        count(current.size),
+        DbValue::Null,
+        DbValue::text(current.checksum.clone()),
+        DbValue::Null,
+        DbValue::text("skipped"),
+        DbValue::text(reason),
+    ];
+    let (id, now, key) = (
+        current.id.clone(),
+        micros_from_time(SystemTime::now()),
+        reduce_key(params),
+    );
+    job.database.write_blocking(move |session| {
+        transaction(session, |session| {
+            execute(
+                session,
+                "UPDATE stored_files SET reduction_skipped_at = ?, reduction_skipped = ?, \
+                 reduction_skipped_key = ? WHERE id = ?",
+                &[
+                    DbValue::Integer(now),
+                    DbValue::text(reason),
+                    DbValue::text(key),
+                    DbValue::text(id),
+                ],
+            )?;
+            insert_many(session, "retention_compactions", JOURNAL_COLUMNS, &[values]).map(|_| ())
+        })
+    })?;
+    Ok(Outcome::Skipped(reason))
 }
 
 fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -506,58 +750,136 @@ struct Update {
     after: u64,
     checksum_before: String,
     checksum_after: String,
-    pixel_checksum: String,
+    change: Change,
 }
 
-/// The `compacted` entry of the product history: fixed keys, numbers and hexadecimal text; the
-/// policy identifier is filtered to what an identifier holds.
-fn history_detail(policy: &str, update: &Update) -> String {
-    let policy: String = policy
+/// The policy identifier filtered to what an identifier holds.
+fn clean_policy(policy: &str) -> String {
+    policy
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
-        .collect();
+        .collect()
+}
+
+/// The `compacted` or `reduced` entry of the product history: fixed keys, numbers and plain text.
+fn history_detail(policy: &str, update: &Update) -> String {
+    let policy = clean_policy(policy);
+    match &update.change {
+        Change::Compact { pixel_checksum, .. } => format!(
+            "{{\"action\":\"compactLossless\",\"policy\":\"{policy}\",\"bytesBefore\":{},\"bytesAfter\":{},\"pixelChecksum\":\"{pixel_checksum}\"}}",
+            update.before, update.after
+        ),
+        Change::Reduce(record) => format!(
+            "{{\"action\":\"reduce\",\"policy\":\"{policy}\",\"bytesBefore\":{},\"bytesAfter\":{},{}}}",
+            update.before,
+            update.after,
+            reduce_parameters(record)
+        ),
+    }
+}
+
+/// The parameters of a reduction as the members of a JSON object.
+fn reduce_parameters(record: &ReductionRecord) -> String {
+    let quality = match record.params.encoding {
+        ReduceEncoding::Jpeg(quality) => format!(",\"quality\":{quality}"),
+        ReduceEncoding::WebpLossless => String::new(),
+    };
     format!(
-        "{{\"action\":\"compactLossless\",\"policy\":\"{policy}\",\"bytesBefore\":{},\"bytesAfter\":{},\"pixelChecksum\":\"{}\"}}",
-        update.before, update.after, update.pixel_checksum
+        "\"scaleDivisor\":{},\"encoding\":\"{}\"{quality},\"toneMapped\":{}",
+        record.params.scale_divisor,
+        record.params.encoding_name(),
+        record.reduced.tone_mapped
     )
 }
 
-/// The one transaction: the reference, the index format and the product history. It changes
+/// The `reduction` column: the parameters, the new dimensions and what the original was.
+fn reduction_json(record: &ReductionRecord, at_seconds: i64, original: &Current) -> String {
+    let format = record.previous_format.as_deref().unwrap_or("unknown");
+    let status: String = record
+        .previous_status
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    let format: String = format.chars().filter(char::is_ascii_alphanumeric).collect();
+    let depth = original
+        .bit_depth
+        .map_or_else(|| "null".to_owned(), |depth| depth.to_string());
+    format!(
+        "{{\"action\":{{{}}},\"width\":{},\"height\":{},\"format\":\"{}\",\"at\":{at_seconds},\"previous\":{{\"bytes\":{},\"width\":{},\"height\":{},\"checksum\":\"{}\",\"status\":\"{status}\",\"format\":\"{format}\",\"bitDepth\":{depth}}}}}",
+        reduce_parameters(record),
+        record.reduced.width,
+        record.reduced.height,
+        record.reduced.format,
+        record.previous_bytes,
+        record.reduced.previous_width,
+        record.reduced.previous_height,
+        record.previous_checksum
+    )
+}
+
+/// The one transaction: the reference, the index row and the product history. It changes
 /// nothing unless the reference still has the checksum the original had.
-fn commit(job: &Job<'_>, update: &Update) -> Result<(), DbError> {
+fn commit(job: &Job<'_>, update: &Update, original: &Current) -> Result<(), DbError> {
     let at = micros_from_time(SystemTime::now());
     let detail = history_detail(job.policy, update);
-    let (id, before, after, pixels) = (
+    let (id, before, after) = (
         update.id.clone(),
         update.checksum_before.clone(),
         update.checksum_after.clone(),
-        update.pixel_checksum.clone(),
     );
     let size = update.after;
-    job.database.write_blocking(move |session| {
-        transaction(session, |session| {
-            let changed = execute(
-                session,
-                "UPDATE stored_files SET size_bytes = ?, checksum = ?, received_checksum = ?, \
-                 pixel_checksum = ?, compacted_at = ? WHERE id = ? AND checksum = ?",
-                &[
+    let reference_sql = match &update.change {
+        Change::Compact { .. } => {
+            "UPDATE stored_files SET size_bytes = ?, checksum = ?, received_checksum = ?, \
+             pixel_checksum = ?, compacted_at = ? WHERE id = ? AND checksum = ?"
+        }
+        Change::Reduce(_) => {
+            "UPDATE stored_files SET size_bytes = ?, checksum = ?, received_checksum = NULL, \
+             pixel_checksum = NULL, reduction = ? WHERE id = ? AND checksum = ?"
+        }
+    };
+    let (reference_values, index_sql, index_values, kind): (_, &str, Vec<DbValue>, &str) =
+        match &update.change {
+            Change::Compact { pixel_checksum, .. } => (
+                vec![
                     count(size),
                     DbValue::text(after),
                     DbValue::text(before.clone()),
-                    DbValue::text(pixels),
+                    DbValue::text(pixel_checksum.clone()),
                     DbValue::Integer(at),
                     DbValue::text(id.clone()),
                     DbValue::text(before),
                 ],
-            )?;
+                "UPDATE product_index SET format = ? WHERE id = ?",
+                vec![DbValue::text(COMPACTED_FORMAT), DbValue::text(id.clone())],
+                crate::history::KIND_COMPACTED,
+            ),
+            Change::Reduce(record) => (
+                vec![
+                    count(size),
+                    DbValue::text(after),
+                    DbValue::text(reduction_json(record, at / 1_000_000, original)),
+                    DbValue::text(id.clone()),
+                    DbValue::text(before),
+                ],
+                "UPDATE product_index SET format = ?, reception_status = 'reduced', width = ?, \
+                 height = ?, bit_depth = 8 WHERE id = ?",
+                vec![
+                    DbValue::text(record.reduced.format),
+                    DbValue::Integer(i64::from(record.reduced.width)),
+                    DbValue::Integer(i64::from(record.reduced.height)),
+                    DbValue::text(id.clone()),
+                ],
+                crate::history::KIND_REDUCED,
+            ),
+        };
+    job.database.write_blocking(move |session| {
+        transaction(session, |session| {
+            let changed = execute(session, reference_sql, &reference_values)?;
             if changed != 1 {
                 return Err(DbError::Failed);
             }
-            execute(
-                session,
-                "UPDATE product_index SET format = ? WHERE id = ?",
-                &[DbValue::text(COMPACTED_FORMAT), DbValue::text(id.clone())],
-            )?;
+            execute(session, index_sql, &index_values)?;
             let last = query(
                 session,
                 "SELECT MAX(seq) FROM product_history WHERE file_id = ?",
@@ -578,12 +900,127 @@ fn commit(job: &Job<'_>, update: &Update) -> Result<(), DbError> {
                     DbValue::text(id),
                     DbValue::Integer(next),
                     DbValue::Integer(at),
-                    DbValue::text(crate::history::KIND_COMPACTED),
+                    DbValue::text(kind),
                     DbValue::text(detail),
                 ]],
             )
             .map(|_| ())
         })
+    })
+}
+
+/// What a reduction replaced and how, as the reference records it (task 224).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReductionInfo {
+    /// Width and height were divided by this.
+    pub scale_divisor: u8,
+    /// `jpeg` or `webpLossless`.
+    pub encoding: String,
+    /// The JPEG quality; absent for the lossless encoding.
+    pub quality: Option<u8>,
+    /// Whether the samples went through the display mapping (an original of more than 8 bits).
+    pub tone_mapped: bool,
+    /// Width of the reduced image.
+    pub width: u32,
+    /// Height of the reduced image.
+    pub height: u32,
+    /// Format of the reduced file.
+    pub format: String,
+    /// When it was reduced, in seconds since the epoch (UTC).
+    pub at_seconds: i64,
+    /// What the original was.
+    pub previous: ReductionPrevious,
+}
+
+/// What a reduced original was before the reduction.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReductionPrevious {
+    /// Size in octets.
+    pub bytes: u64,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+    /// SHA-256 of its bytes.
+    pub checksum: String,
+    /// Reception status (`complete`, `incomplete`, ...).
+    pub status: String,
+    /// File format.
+    pub format: String,
+    /// Bits per sample, when the index knew it.
+    pub bit_depth: Option<u32>,
+}
+
+impl ReductionInfo {
+    /// Reads the `reduction` column.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let action = value.get("action")?;
+        let previous = value.get("previous")?;
+        let number = |v: &serde_json::Value, key: &str| v.get(key)?.as_u64();
+        let word = |v: &serde_json::Value, key: &str| v.get(key)?.as_str().map(str::to_owned);
+        Some(Self {
+            scale_divisor: u8::try_from(number(action, "scaleDivisor")?).ok()?,
+            encoding: word(action, "encoding")?,
+            quality: number(action, "quality").and_then(|n| u8::try_from(n).ok()),
+            tone_mapped: action.get("toneMapped")?.as_bool()?,
+            width: u32::try_from(number(&value, "width")?).ok()?,
+            height: u32::try_from(number(&value, "height")?).ok()?,
+            format: word(&value, "format")?,
+            at_seconds: value.get("at")?.as_i64()?,
+            previous: ReductionPrevious {
+                bytes: number(previous, "bytes")?,
+                width: u32::try_from(number(previous, "width")?).ok()?,
+                height: u32::try_from(number(previous, "height")?).ok()?,
+                checksum: word(previous, "checksum")?,
+                status: word(previous, "status")?,
+                format: word(previous, "format")?,
+                bit_depth: number(previous, "bitDepth").and_then(|n| u32::try_from(n).ok()),
+            },
+        })
+    }
+}
+
+fn reduction_select() -> &'static str {
+    "SELECT reduction FROM stored_files WHERE id = ? AND reduction IS NOT NULL"
+}
+
+/// What the reference `id` records of its reduction; `None` for a file that was never reduced.
+///
+/// # Errors
+///
+/// The database error.
+pub async fn reduction(database: &Database, id: &str) -> Result<Option<ReductionInfo>, DbError> {
+    let id = id.to_owned();
+    database
+        .read(move |session| {
+            let rows = query(session, reduction_select(), &[DbValue::text(id)])?;
+            Ok(rows
+                .rows
+                .first()
+                .and_then(|row| row.first())
+                .and_then(DbValue::as_str)
+                .and_then(ReductionInfo::parse))
+        })
+        .await
+}
+
+/// [`reduction`] for a dedicated thread.
+///
+/// # Errors
+///
+/// The database error.
+pub fn reduction_blocking(database: &Database, id: &str) -> Result<Option<ReductionInfo>, DbError> {
+    let id = id.to_owned();
+    database.read_blocking(move |session| {
+        let rows = query(session, reduction_select(), &[DbValue::text(id)])?;
+        Ok(rows
+            .rows
+            .first()
+            .and_then(|row| row.first())
+            .and_then(DbValue::as_str)
+            .and_then(ReductionInfo::parse))
     })
 }
 
@@ -745,13 +1182,14 @@ pub fn recover_blocking(database: &Database, products: &Path) -> Result<Vec<Reco
             move |session| {
                 let rows = query(
                     session,
-                    "SELECT checksum, compacted_at FROM stored_files WHERE id = ?",
+                    "SELECT checksum, (compacted_at IS NOT NULL OR reduction IS NOT NULL) \
+                     FROM stored_files WHERE id = ?",
                     &[DbValue::text(id)],
                 )?;
                 Ok(rows.rows.first().map(|row| {
                     (
                         row.first().and_then(DbValue::as_str).map(str::to_owned),
-                        row.get(1).and_then(DbValue::as_i64).is_some(),
+                        row.get(1).and_then(DbValue::as_i64) == Some(1),
                     )
                 }))
             }
@@ -1259,5 +1697,187 @@ mod tests {
         );
         assert_eq!(fs::read(station.path()).unwrap(), b"unknown file");
         assert_eq!(station.journal()[0].outcome, "pending");
+    }
+
+    /// A reducer that keeps the first third of a file as "the reduced image".
+    struct Third;
+
+    impl Compactor for Third {
+        fn compact(&self, _: Vec<u8>) -> Result<Compacted, CompactRefusal> {
+            Err(CompactRefusal::Unsupported("not_used"))
+        }
+
+        fn pixel_checksum(&self, _: Vec<u8>, _: u8) -> Result<String, CompactRefusal> {
+            Err(CompactRefusal::Unsupported("not_used"))
+        }
+
+        fn reduce(&self, original: Vec<u8>, _: ReduceParams) -> Result<Reduced, CompactRefusal> {
+            let mut bytes = vec![0xFF, 0xD8, 0xFF];
+            bytes.extend_from_slice(&original[..original.len() / 3]);
+            Ok(Reduced {
+                bytes,
+                format: "jpeg",
+                width: 5,
+                height: 5,
+                previous_width: 10,
+                previous_height: 10,
+                depth: 8,
+                tone_mapped: false,
+            })
+        }
+    }
+
+    const REDUCE: ReduceParams = ReduceParams {
+        scale_divisor: 2,
+        encoding: ReduceEncoding::Jpeg(85),
+    };
+
+    #[test]
+    fn a_reduction_records_what_it_replaced_and_marks_the_index() {
+        let station = Station::new();
+        let done = reduce_one(&station.job(&Third), &station.id, REDUCE).unwrap();
+        assert_eq!(
+            done,
+            Outcome::Compacted {
+                before: 3000,
+                after: 1003
+            }
+        );
+        let info = reduction_blocking(&station.database, &station.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!((info.scale_divisor, info.encoding.as_str(), info.quality), (2, "jpeg", Some(85)));
+        assert_eq!((info.width, info.height, info.format.as_str()), (5, 5, "jpeg"));
+        assert_eq!(
+            (info.previous.bytes, info.previous.width, info.previous.height),
+            (3000, 10, 10)
+        );
+        assert_eq!(info.previous.checksum, checksum_of(&station.original));
+        assert_eq!(
+            (info.previous.status.as_str(), info.previous.format.as_str()),
+            ("complete", "png")
+        );
+        assert_eq!(info.previous.bit_depth, Some(8));
+        let (status, format, width, depth) = station
+            .database
+            .read_blocking(|session| {
+                let rows = query(
+                    session,
+                    "SELECT reception_status, format, width, bit_depth FROM product_index",
+                    &[],
+                )?;
+                let row = &rows.rows[0];
+                Ok((
+                    row[0].as_str().unwrap().to_owned(),
+                    row[1].as_str().unwrap().to_owned(),
+                    row[2].as_i64().unwrap(),
+                    row[3].as_i64().unwrap(),
+                ))
+            })
+            .unwrap();
+        assert_eq!((status.as_str(), format.as_str(), width, depth), ("reduced", "jpeg", 5, 8));
+        let history = crate::history::list_blocking(&station.database, &station.id, 10).unwrap();
+        assert!(history.iter().any(|entry| entry.kind == crate::history::KIND_REDUCED));
+        // A reduced file is never reduced again, and is not a compaction candidate.
+        assert_eq!(
+            reduce_one(&station.job(&Third), &station.id, REDUCE).unwrap(),
+            Outcome::Ineligible
+        );
+        assert_eq!(
+            compact_one(&station.job(&halver(&station, false)), &station.id).unwrap(),
+            Outcome::Ineligible
+        );
+        assert_eq!(station.journal()[0].outcome, "compacted");
+    }
+
+    #[test]
+    fn a_stop_after_the_reference_of_a_reduction_changed_removes_the_backup() {
+        let station = Station::new();
+        reduce_one(&station.job(&Third), &station.id, REDUCE).unwrap();
+        let reduced = fs::read(station.path()).unwrap();
+        fs::write(station.hidden(BACKUP_SUFFIX), &station.original).unwrap();
+        station
+            .database
+            .write_blocking(|session| {
+                execute(session, "UPDATE retention_compactions SET outcome = 'pending'", &[])
+                    .map(|_| ())
+            })
+            .unwrap();
+        assert_eq!(station.settle(), ["completed"]);
+        assert!(!station.hidden(BACKUP_SUFFIX).exists());
+        assert_eq!(fs::read(station.path()).unwrap(), reduced);
+        assert_eq!(station.journal()[0].outcome, "compacted");
+    }
+
+    #[test]
+    fn a_stop_after_the_swap_of_a_reduction_but_before_the_reference_puts_the_original_back() {
+        let station = Station::new();
+        let mut new = vec![0xFF, 0xD8, 0xFF];
+        new.extend_from_slice(b"reduced");
+        station.pending(&new);
+        // The original is in its backup, the new file is in place, the reference is untouched.
+        station.unlock(&station.path());
+        fs::rename(station.path(), station.hidden(BACKUP_SUFFIX)).unwrap();
+        fs::write(station.path(), &new).unwrap();
+        assert_eq!(station.settle(), ["restored"]);
+        assert_eq!(fs::read(station.path()).unwrap(), station.original);
+        assert!(!station.hidden(BACKUP_SUFFIX).exists());
+        assert!(
+            reduction_blocking(&station.database, &station.id)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_reduction_that_saves_too_little_or_is_refused_is_marked_for_these_parameters_only() {
+        struct Same;
+        impl Compactor for Same {
+            fn compact(&self, _: Vec<u8>) -> Result<Compacted, CompactRefusal> {
+                Err(CompactRefusal::Unsupported("not_used"))
+            }
+            fn pixel_checksum(&self, _: Vec<u8>, _: u8) -> Result<String, CompactRefusal> {
+                Err(CompactRefusal::Unsupported("not_used"))
+            }
+            fn reduce(&self, original: Vec<u8>, _: ReduceParams) -> Result<Reduced, CompactRefusal> {
+                Ok(Reduced {
+                    bytes: original,
+                    format: "jpeg",
+                    width: 10,
+                    height: 10,
+                    previous_width: 10,
+                    previous_height: 10,
+                    depth: 8,
+                    tone_mapped: false,
+                })
+            }
+        }
+        let station = Station::new();
+        assert_eq!(
+            reduce_one(&station.job(&Same), &station.id, REDUCE).unwrap(),
+            Outcome::Skipped("not_smaller")
+        );
+        assert_eq!(fs::read(station.path()).unwrap(), station.original);
+        // Looked at under these parameters: not tried again; other parameters try it again.
+        assert_eq!(
+            reduce_one(&station.job(&Same), &station.id, REDUCE).unwrap(),
+            Outcome::Ineligible
+        );
+        let other = ReduceParams {
+            scale_divisor: 4,
+            encoding: ReduceEncoding::Jpeg(85),
+        };
+        let mut second = station.job(&Same);
+        second.seq = 2;
+        assert_eq!(
+            reduce_one(&second, &station.id, other).unwrap(),
+            Outcome::Skipped("not_smaller")
+        );
+        // The mark of a reduction does not stop a lossless compaction.
+        assert!(
+            current_blocking(&station.database, &station.id)
+                .unwrap()
+                .is_some_and(|current| !current.skipped)
+        );
     }
 }

@@ -25,6 +25,7 @@ const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
   incomplete: 'attention',
   in_progress: 'info',
   unknown: undefined,
+  reduced: 'attention',
 };
 
 function Fact({ label, children }: { readonly label: string; readonly children: ReactNode }) {
@@ -34,6 +35,16 @@ function Fact({ label, children }: { readonly label: string; readonly children: 
       <dd>{children}</dd>
     </div>
   );
+}
+
+/** The parameters of a reduction in words (task 224). */
+function reductionText(t: ReturnType<typeof useI18n>['t'], reduction: NonNullable<ProductDetail['reduction']>): string {
+  const divisor = String(reduction.scaleDivisor);
+  if (reduction.encoding === 'webpLossless') return t('viewer.info.reductionLossless', { divisor });
+  const quality = String(reduction.quality ?? 0);
+  return reduction.scaleDivisor === 1
+    ? t('viewer.info.reductionJpegFull', { quality })
+    : t('viewer.info.reductionJpeg', { divisor, quality });
 }
 
 /**
@@ -133,6 +144,18 @@ export function ProductInfoPanel({
             <Fact label={t('viewer.info.status')}>
               <Badge tone={STATUS_TONE[product.status]}>{t(`gallery.status.${product.status}`)}</Badge>
             </Fact>
+            {product.reduction !== undefined && (
+              <Fact label={t('viewer.info.reduction')}>
+                <span>{reductionText(t, product.reduction)}</span>
+                <span className="value">
+                  {t('viewer.info.reductionOriginal', {
+                    width: formatNumber(product.reduction.previous.widthPx),
+                    height: formatNumber(product.reduction.previous.heightPx),
+                    size: formatBytes(product.reduction.previous.sizeBytes, formatNumber),
+                  })}
+                </span>
+              </Fact>
+            )}
             {received !== null && (
               <Fact label={t('viewer.info.completeness')}>
                 <span>{received}</span>

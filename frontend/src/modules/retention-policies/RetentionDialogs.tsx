@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { useState } from 'react';
+
 import type { RetentionPolicy, RetentionPreview } from '../../api/retention';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
+import { Field } from '../../components/Field';
+import { Input } from '../../components/Input';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { Modal } from '../../components/Modal';
 import { formatBytes } from '../../components/bytes';
@@ -14,10 +18,23 @@ import type { RetentionChoices } from '../configuration/useRetentionChoices';
 /** What the preview dialog confirms. */
 export type Confirming = { readonly kind: 'enable' | 'run'; readonly policy: RetentionPolicy };
 
+/** The parameters of a reduction in words, for the summary of its confirmation. */
+function reduceParameters(t: ReturnType<typeof useI18n>['t'], policy: RetentionPolicy): string {
+  const divisor = String(policy.scaleDivisor ?? 2);
+  if (policy.encoding === 'webpLossless') return t('retention.preview.parametersLossless', { divisor });
+  const quality = String(policy.quality ?? 85);
+  return policy.scaleDivisor === 1
+    ? t('retention.preview.parametersJpegFull', { quality })
+    : t('retention.preview.parametersJpeg', { divisor, quality });
+}
+
 /**
  * Enabling or running a policy (task 171): the files it would act on now, oldest first, and the
  * confirmation, which sends the digest of this preview. Nothing can be confirmed before the preview
- * is there, nor after it failed.
+ * is there, nor after it failed. A reduction (task 224) is irreversible: besides the preview it
+ * asks to type the word shown on the screen, and the button stays disabled until it is typed. The
+ * caller gives the dialog a new `key` for each confirmation, so the word is never kept from one to
+ * the next.
  */
 export function PreviewDialog({
   confirming,
@@ -35,8 +52,12 @@ export function PreviewDialog({
   readonly onConfirm: () => void;
 }) {
   const { t, formatNumber, formatDateTime } = useI18n();
+  const [typed, setTyped] = useState('');
   const bytes = (value: number) => formatBytes(value, formatNumber);
   const time = (value: string) => formatDateTime(new Date(value), 'utc');
+  const reducing = confirming?.policy.action === 'reduce';
+  const word = t('retention.preview.reduceWord');
+  const wordTyped = !reducing || typed.trim() === word;
   return (
     <Modal
       open={confirming !== null}
@@ -53,14 +74,16 @@ export function PreviewDialog({
           <Button onClick={onCancel}>{t('common.cancel')}</Button>
           <Button
             variant={confirming?.policy.action === 'compactLossless' ? 'primary' : 'danger'}
-            disabled={busy || preview === null}
+            disabled={busy || preview === null || !wordTyped}
             onClick={onConfirm}
           >
             {confirming?.kind !== 'run'
               ? t('retention.preview.confirmEnable')
               : confirming.policy.action === 'compactLossless'
                 ? t('retention.preview.confirmCompact')
-                : t('retention.preview.confirmRun')}
+                : reducing
+                  ? t('retention.preview.confirmReduce')
+                  : t('retention.preview.confirmRun')}
           </Button>
         </>
       }
@@ -73,7 +96,44 @@ export function PreviewDialog({
       {preview === null && error === null && <LoadingIndicator />}
       {preview !== null && (
         <>
-          {confirming?.policy.action === 'compactLossless' ? (
+          {reducing ? (
+            <>
+              <Alert tone="error" title={t('retention.preview.reduceTitle')}>
+                <strong>{t('retention.preview.reduceCannotUndo')}</strong>{' '}
+                {t('retention.preview.reduceSummary', {
+                  count: formatNumber(preview.count),
+                  size: bytes(preview.totalBytes),
+                  parameters: reduceParameters(t, confirming.policy),
+                })}
+              </Alert>
+              <p className="field-help">{t('retention.preview.reduceNote')}</p>
+              {preview.count > 0 &&
+                (preview.estimate === null ? (
+                  <p className="field-help">{t('retention.preview.noEstimate')}</p>
+                ) : (
+                  <p>
+                    {t('retention.preview.estimate', {
+                      saving: bytes(preview.estimate.savingBytes),
+                      samples: formatNumber(preview.estimate.samples),
+                    })}
+                  </p>
+                ))}
+              <Field label={t('retention.preview.reduceTypeLabel')} help={t('retention.preview.reduceTypePrompt', { word })}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={typed}
+                    onChange={(event) => {
+                      setTyped(event.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+            </>
+          ) : confirming?.policy.action === 'compactLossless' ? (
             <>
               <Alert tone="attention" title={t('retention.preview.compactTitle')}>
                 {t('retention.preview.compactSummary', { count: formatNumber(preview.count), size: bytes(preview.totalBytes) })}
@@ -98,7 +158,11 @@ export function PreviewDialog({
           )}
           {confirming?.kind === 'enable' && (
             <p className="field-help">
-              {confirming.policy.action === 'compactLossless' ? t('retention.preview.enableNoteCompact') : t('retention.preview.enableNote')}
+              {confirming.policy.action === 'compactLossless'
+                ? t('retention.preview.enableNoteCompact')
+                : reducing
+                  ? t('retention.preview.enableNoteReduce')
+                  : t('retention.preview.enableNote')}
             </p>
           )}
           {preview.items.length > 0 && (

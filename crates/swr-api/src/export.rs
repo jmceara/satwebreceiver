@@ -145,7 +145,7 @@ pub(crate) async fn list(
                 checksum: product.checksum.clone(),
                 checksum_algorithm: swr_storage::files::CHECKSUM_ALGORITHM,
                 status: entry.status.name(),
-                incomplete: entry.status != ReceptionStatus::Complete,
+                incomplete: !matches!(entry.status, ReceptionStatus::Complete | ReceptionStatus::Reduced),
                 available: original_available,
             },
             derived: derived

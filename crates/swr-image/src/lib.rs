@@ -29,6 +29,7 @@ pub mod overlay;
 pub mod pixel;
 pub mod processing;
 pub mod recipe_library;
+pub mod reduction;
 pub mod reindex;
 pub mod rules;
 pub mod rendition;

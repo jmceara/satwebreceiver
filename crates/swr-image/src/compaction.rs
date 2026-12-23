@@ -293,7 +293,7 @@ pub fn pixel_checksum_of(bytes: Vec<u8>, depth: u8) -> Result<String, Compaction
     }
 }
 
-fn encode_gray(shown: &[u8], width: u32, height: u32) -> Result<Vec<u8>, CompactionError> {
+pub(crate) fn encode_gray(shown: &[u8], width: u32, height: u32) -> Result<Vec<u8>, CompactionError> {
     let mut out = Vec::new();
     WebPEncoder::new(&mut out)
         .encode(shown, width, height, ColorType::L8)
@@ -390,6 +390,14 @@ impl swr_storage::retention::Compactor for ImageCompactor {
             }
             Err(error @ CompactionError::Encode) => Err(CompactRefusal::Failed(error.reason())),
         }
+    }
+
+    fn reduce(
+        &self,
+        original: Vec<u8>,
+        params: swr_config::ReduceParams,
+    ) -> Result<swr_storage::retention::Reduced, swr_storage::retention::CompactRefusal> {
+        crate::reduction::reduce(original, params).map_err(crate::reduction::refusal)
     }
 
     fn pixel_checksum(

@@ -684,7 +684,7 @@ function isPluginSummary(value: unknown): value is PluginSummary {
   );
 }
 
-const PRODUCT_STATUSES: readonly string[] = ['complete', 'incomplete', 'in_progress', 'unknown'];
+const PRODUCT_STATUSES: readonly string[] = ['complete', 'incomplete', 'in_progress', 'unknown', 'reduced'];
 
 function isProductItem(value: unknown): value is ProductItem {
   return (
@@ -776,7 +776,32 @@ export function isProductDetail(value: unknown): value is ProductDetail {
     isParentRefs((value as unknown as Record<string, unknown>)['derivedFromAll']) &&
     isText((value as unknown as Record<string, unknown>)['checksum']) &&
     isText((value as unknown as Record<string, unknown>)['checksumAlgorithm']) &&
-    isText((value as unknown as Record<string, unknown>)['plugin'])
+    isText((value as unknown as Record<string, unknown>)['plugin']) &&
+    isProductReduction((value as unknown as Record<string, unknown>)['reduction'])
+  );
+}
+
+/** The `reduction` of a product detail: absent, or the parameters and what was replaced (task 224). */
+function isProductReduction(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isObject(value) || !isObject(value['previous'])) return false;
+  const previous = value['previous'];
+  return (
+    isCount(value['scaleDivisor']) &&
+    (value['encoding'] === 'jpeg' || value['encoding'] === 'webpLossless') &&
+    (value['quality'] === undefined || isCount(value['quality'])) &&
+    typeof value['toneMapped'] === 'boolean' &&
+    isCount(value['widthPx']) &&
+    isCount(value['heightPx']) &&
+    isText(value['format']) &&
+    isText(value['at']) &&
+    isCount(previous['sizeBytes']) &&
+    isCount(previous['widthPx']) &&
+    isCount(previous['heightPx']) &&
+    isText(previous['checksum']) &&
+    isText(previous['status']) &&
+    isText(previous['format']) &&
+    (previous['bitDepth'] === undefined || isCount(previous['bitDepth']))
   );
 }
 
@@ -1047,7 +1072,7 @@ export function isProductNeighbors(value: unknown): value is ProductNeighbors {
 }
 
 function isProductStatusName(value: unknown): value is ProductStatus {
-  return value === 'complete' || value === 'incomplete' || value === 'in_progress' || value === 'unknown';
+  return PRODUCT_STATUSES.includes(value as string);
 }
 
 function isCountOrNull(value: unknown): value is number | null {

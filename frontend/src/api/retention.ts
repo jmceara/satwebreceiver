@@ -43,9 +43,24 @@ export interface Schedule {
   readonly unit: PeriodUnit;
 }
 
-/** What a policy does to the files it selects (tasks 171 and 223). */
-export const RETENTION_ACTIONS = ['delete', 'compactLossless'] as const;
+/** What a policy does to the files it selects (tasks 171, 223 and 224). */
+export const RETENTION_ACTIONS = ['delete', 'compactLossless', 'reduce'] as const;
 export type RetentionAction = (typeof RETENTION_ACTIONS)[number];
+
+/** Whether the action acts on the received images and only by age (compaction and reduction). */
+export const actsByAgeOnly = (action: RetentionAction): boolean => action !== 'delete';
+
+/** The divisors of the width and height a reduction accepts (task 224). */
+export const REDUCE_DIVISORS = [1, 2, 4] as const;
+export type ReduceDivisor = (typeof REDUCE_DIVISORS)[number];
+/** The encodings of a reduced file: lossy JPEG, or lossless WebP (with a divisor above 1). */
+export const REDUCE_ENCODINGS = ['jpeg', 'webpLossless'] as const;
+export type ReduceEncoding = (typeof REDUCE_ENCODINGS)[number];
+/** The JPEG quality range of a reduction. */
+export const REDUCE_QUALITY_MIN = 60;
+export const REDUCE_QUALITY_MAX = 95;
+/** The least age of a reduction, in days. */
+export const MIN_REDUCE_AGE_DAYS = 7;
 
 /** The areas a policy applies to. */
 export const RETENTION_AREAS = ['products', 'derived', 'all'] as const;
@@ -71,6 +86,12 @@ export interface RetentionPolicy {
   readonly maxFiles?: number;
   /** How often it runs; absent: the interval of the configuration. */
   readonly schedule?: Schedule;
+  /** Of a `reduce` policy: width and height are divided by this. */
+  readonly scaleDivisor?: ReduceDivisor | undefined;
+  /** Of a `reduce` policy: the encoding of the reduced file. */
+  readonly encoding?: ReduceEncoding | undefined;
+  /** Of a `reduce` policy with the `jpeg` encoding: the quality, 60 to 95. */
+  readonly quality?: number | undefined;
   readonly digest: string;
 }
 
@@ -91,6 +112,10 @@ export interface RetentionPolicyDraft {
   readonly unit?: PeriodUnit | undefined;
   /** How often it runs; `null`: the interval of the configuration. */
   readonly schedule?: Schedule | null | undefined;
+  /** Of a `reduce` policy (task 224). */
+  readonly scaleDivisor?: ReduceDivisor | undefined;
+  readonly encoding?: ReduceEncoding | undefined;
+  readonly quality?: number | undefined;
 }
 
 /** A product type the form offers: in the store, delivered by the plugin, or both (task 257). */
@@ -218,6 +243,10 @@ export function isRetentionPolicy(value: unknown): value is RetentionPolicy {
     criteria.length === 1 &&
     criteria.every((key) => (key === 'maxAge' ? isAge(value[key]) : isCount(value[key]))) &&
     (value['schedule'] === undefined || isSchedule(value['schedule'])) &&
+    (value['action'] !== 'reduce' ||
+      ((REDUCE_DIVISORS as readonly unknown[]).includes(value['scaleDivisor']) &&
+        (REDUCE_ENCODINGS as readonly unknown[]).includes(value['encoding']) &&
+        (value['encoding'] !== 'jpeg' || isCount(value['quality'])))) &&
     isText(value['digest'])
   );
 }
@@ -376,6 +405,11 @@ export function retentionApi(client: Pick<ApiClient, 'request'>): RetentionApi {
           productTypes: draft.productTypes,
           statuses: draft.statuses,
           ...(draft.rule !== undefined && draft.rule !== null && { rule: draft.rule }),
+          ...(draft.action === 'reduce' && {
+            scaleDivisor: draft.scaleDivisor,
+            encoding: draft.encoding,
+            ...(draft.encoding === 'jpeg' && { quality: draft.quality }),
+          }),
           [draft.criterion]:
             draft.criterion === 'maxAge' ? { value: draft.limit, unit: draft.unit ?? 'days' } : draft.limit,
           ...(draft.schedule !== undefined && draft.schedule !== null && { schedule: draft.schedule }),

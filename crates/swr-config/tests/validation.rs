@@ -1330,7 +1330,7 @@ fn retention_policies_default_to_none_and_are_validated_before_saving() {
         (json!({ "name": "A", "area": "all", "maxAgeDays": -1 }), "storage.retentionPolicies.a.maxAgeDays"),
         (json!({ "name": "A", "area": "tmp", "maxFiles": 1 }), "storage.retentionPolicies.a.area"),
         (json!({ "name": "A", "area": "all" }), "storage.retentionPolicies.a.criterion"),
-        (json!({ "name": "A", "area": "all", "maxFiles": 1, "action": "reduce" }), "storage.retentionPolicies.a.action"),
+        (json!({ "name": "A", "area": "all", "maxFiles": 1, "action": "shred" }), "storage.retentionPolicies.a.action"),
         (json!({ "name": "A", "area": "all", "maxAgeDays": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.area"),
         (json!({ "name": "A", "area": "products", "maxFiles": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.maxFiles"),
     ] {

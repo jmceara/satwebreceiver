@@ -16,13 +16,13 @@ jpeg-encoder.workspace = true
 miniz_oxide.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+swr-config.workspace = true
 swr-core.workspace = true
 swr-image-proc.workspace = true
 swr-storage.workspace = true
 zune-jpeg.workspace = true
 
 [dev-dependencies]
-swr-config.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt"] }
 

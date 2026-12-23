@@ -453,7 +453,8 @@
       "complete": "Completa",
       "incomplete": "Incompleta",
       "in_progress": "Em andamento",
-      "unknown": "Estado desconhecido"
+      "unknown": "Estado desconhecido",
+      "reduced": "Reduzida"
     },
     "matching": "{count} imagens correspondem aos filtros",
     "emptyFilteredTitle": "Nenhuma imagem corresponde aos filtros",
@@ -589,6 +590,11 @@
       "shownRendition": "Versão de exibição",
       "renditionDetail": "{shown} px em 8 bits. Original: {original}, armazenado sem alteração.",
       "originalUnknown": "tamanho e profundidade desconhecidos",
+      "reduction": "Redução",
+      "reductionJpeg": "Resolução dividida por {divisor}, qualidade JPEG {quality}",
+      "reductionJpegFull": "Resolução total, qualidade JPEG {quality}",
+      "reductionLossless": "Resolução dividida por {divisor}, WebP sem perdas",
+      "reductionOriginal": "Original: {width} × {height} px, {size}. Foi substituído e não pode ser recuperado.",
       "bits": "{count} bits",
       "depthUnknown": "profundidade desconhecida",
       "shownPreview": "Prévia, uma cópia reduzida (JPEG)",
@@ -690,7 +696,8 @@
           "reindexed": "Reindexado",
           "rendition_created": "Versão de exibição criada",
           "exported": "Exportado",
-          "compacted": "Compactado (sem perdas)"
+          "compacted": "Compactado (sem perdas)",
+          "reduced": "Reduzido"
         }
       }
     },
@@ -3338,6 +3345,22 @@
       "action": "Ação",
       "deleteHelp": "Apagar remove os arquivos que a política seleciona.",
       "compactHelp": "Compactar guarda cada imagem recebida de novo como WebP sem perdas, só quando os pixels são verificados idênticos e o arquivo fica pelo menos 2 % menor. Aplica-se aos produtos recebidos, por idade.",
+      "reduceHelp": "Reduzir fidelidade substitui cada imagem recebida com mais de uma certa idade por uma versão menor: resolução menor e/ou JPEG. Não pode ser desfeito.",
+      "scaleDivisor": "Resolução",
+      "scaleDivisorName": {
+        "1": "Resolução total",
+        "2": "Metade (largura e altura divididas por 2)",
+        "4": "Um quarto (largura e altura divididas por 4)"
+      },
+      "encoding": "Codificação",
+      "encodingName": {
+        "jpeg": "JPEG (com perdas)",
+        "webpLossless": "WebP (sem perdas, valores de exibição)"
+      },
+      "quality": "Qualidade JPEG",
+      "qualityRange": "Informe um número inteiro de 60 a 95.",
+      "reduceAge": "Uma redução age em imagens com pelo menos 7 dias.",
+      "losslessNeedsScale": "O WebP sem perdas exige resolução menor; para a resolução total use Compactar (sem perdas).",
       "choices": "Opções",
       "ageRange": "A idade deve estar entre 5 minutos e 100 anos.",
       "scheduleRange": "Digite um número inteiro: o agendamento vai de 5 minutos a 52 semanas.",
@@ -3388,7 +3411,19 @@
       "estimate": "Economia estimada: {saving} (estimativa a partir de {samples} amostras).",
       "noEstimate": "Não foi possível fazer uma estimativa: nenhuma das imagens de amostra pôde ser codificada.",
       "enableNoteCompact": "Depois de habilitada, a política é executada em cada avaliação agendada e compacta o que selecionar então.",
-      "confirmCompact": "Compactar estas imagens agora"
+      "confirmCompact": "Compactar estas imagens agora",
+      "reduceTitle": "Estas imagens serão substituídas por uma versão reduzida",
+      "reduceCannotUndo": "Isso não pode ser desfeito.",
+      "reduceSummary": "{count} imagens, {size} (pelas referências armazenadas), estão selecionadas agora, mais antigas primeiro. Cada original é substituído por uma versão com {parameters}.",
+      "reduceNote": "O arquivo reduzido substitui o original de forma permanente: a resolução ou a qualidade perdidas não podem ser recuperadas. Toda imagem reduzida fica marcada como Reduzida, com seus parâmetros e o tamanho e as dimensões do original. Uma imagem só é substituída quando o resultado fica pelo menos 2 % menor.",
+      "enableNoteReduce": "Depois de habilitada, a política é executada em cada avaliação agendada e reduz o que selecionar então, sem perguntar de novo.",
+      "confirmReduce": "Reduzir estas imagens agora",
+      "reduceWord": "REDUZIR",
+      "reduceTypePrompt": "Para confirmar, digite {word} abaixo.",
+      "reduceTypeLabel": "Palavra de confirmação",
+      "parametersJpeg": "resolução dividida por {divisor} e qualidade JPEG {quality}",
+      "parametersJpegFull": "resolução total e qualidade JPEG {quality}",
+      "parametersLossless": "resolução dividida por {divisor} e WebP sem perdas"
     },
     "removeTitle": "Remover a política?",
     "removeText": "A política {name} é removida; nenhum arquivo é apagado.",
@@ -3401,7 +3436,8 @@
     "action": "Ação",
     "actionNames": {
       "delete": "Apagar",
-      "compactLossless": "Compactar (sem perdas)"
+      "compactLossless": "Compactar (sem perdas)",
+      "reduce": "Reduzir fidelidade"
     },
     "units": {
       "minutes_one": "minuto",
@@ -3450,7 +3486,8 @@
     "sentence": {
       "verb": {
         "delete": "Apagar",
-        "compactLossless": "Compactar (sem perdas)"
+        "compactLossless": "Compactar (sem perdas)",
+        "reduce": "Reduzir a fidelidade de"
       },
       "area": {
         "products": "os arquivos recebidos",
@@ -3464,6 +3501,8 @@
       "statuses": ", somente os {list}",
       "rule": ", feitas pela regra {rule}",
       "maxAge": ", com mais de {count} {unit}",
+      "reduceJpeg": ", resolução dividida por {divisor}, qualidade JPEG {quality}",
+      "reduceLossless": ", resolução dividida por {divisor}, WebP sem perdas",
       "maxTotalMib": ", além dos {size} mais recentes",
       "maxFiles_one": ", além de {count} arquivo (o mais recente)",
       "maxFiles_other": ", além dos {count} arquivos mais recentes",

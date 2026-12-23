@@ -2,7 +2,7 @@
 
 The station keeps every file it receives until you decide otherwise. A **retention policy** removes old files
 for you, for example "keep the GOES-19 images of the last 30 days", or stores old images again in a smaller form
-without losing a pixel ([compacting images](#compacting-images)). Removed files cannot be recovered.
+without losing a pixel ([compacting images](#compacting-images)). Removed files cannot be recovered. Removed files cannot be recovered.
 
 Where: the **Simple mode** shows four ready choices in **Configuration → Storage** ([below](#the-ready-choices-simple-mode)).
 Every policy, those choices included, is in the **Retention Policies** screen (menu *System*), an Advanced screen: turn on
@@ -36,7 +36,7 @@ Removed files cannot be recovered.
 
 1. In **Retention Policies**, select **Add policy**.
 2. Give it an identifier (lowercase letters, digits and hyphens; it cannot be changed later) and a name.
-3. Choose the **action**: *Delete*, or *Compact (lossless)* ([below](#compacting-images)).
+3. Choose the **action**: *Delete*, *Compact (lossless)* ([below](#compacting-images)), or *Reduce fidelity* ([below](#reducing-fidelity)).
 4. Choose the files: *Received products*, *Derived versions* or both. Then tick the **satellites** (from your satellite
    profiles) and the **product types** (the types in your store with how many files each has, and the types the
    receiver can deliver, grouped as *Images* and *Other files*); each list starts with **All**, and ticking nothing means
@@ -89,6 +89,34 @@ After a run, the **Runs** of the policy show how many files were compacted, the 
 received*. The picture, its thumbnails and its zoom do not change; the file is no longer the PNG that was received, so
 the download of the image is a WebP file. Each compaction is in the image's history ("Compacted (lossless)", with the
 sizes before and after). A compaction cannot be undone, but no pixel is lost.
+
+## Reducing fidelity
+
+**Reduce fidelity** replaces each old image original by a **smaller version of lower fidelity**, to keep an archive of
+old images without the space the originals take. **It cannot be undone: the resolution or the quality that is lost is
+gone for good**, and so is the original file. It is the only action that changes what you received, so it asks more of
+you than the others.
+
+- It applies to *Received products* by **maximum age** only, and the age must be **at least 7 days**. A new policy is
+  created disabled, as every policy.
+- You choose the **resolution** (full, half or a quarter: width and height divided by 1, 2 or 4) and the **encoding**:
+  *JPEG* with a quality from 60 to 95 (lossy), or *WebP lossless* (the display values, 8 bits, only for a reduced
+  resolution; for the full resolution use *Compact (lossless)*, which keeps every pixel).
+- An image with more than 8 bits is stored as the display values (the same mapping the viewer uses); the product says
+  so. Images with colour and transparency, derived versions and files that are not images are left as they are. An
+  image is replaced only when the result is at least 2 % smaller, and an image that was just used to make an enhanced
+  product is left for a day.
+- **Enable…** and **Run now…** show how many images and how much space the policy selects now, an **estimated saving**
+  (made by really reducing a few of them) and, in red, that it cannot be undone. The button stays disabled until you
+  type the word shown on the screen. An enabled policy then runs on its schedule without asking again.
+- A reduced image shows **Reduced** in the gallery, in the latest images and in the viewer. Its information panel gives
+  the parameters (resolution divided by N, JPEG quality or lossless) and the **original dimensions and size**; the
+  history has a "Reduced" entry. A reduced image is not reduced again with the same settings, and one made with other
+  settings can be tried again. The checksum of what was received is no longer kept, because those bytes no longer exist.
+
+*Reduce the images older than 90 days to half resolution, JPEG quality 85.* Add a policy: action **Reduce fidelity**,
+resolution **Half**, encoding **JPEG**, quality **85**, maximum age **90** days. Save, **Enable…**, read the list and
+the estimate, type the word, **Enable the policy**.
 
 ## Examples
 

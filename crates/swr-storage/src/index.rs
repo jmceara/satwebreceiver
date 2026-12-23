@@ -39,6 +39,9 @@ pub enum ReceptionStatus {
     InProgress,
     /// The product does not say.
     Unknown,
+    /// The original was replaced by a reduced version (task 224): lower resolution and/or lossy
+    /// encoding, irreversible. The parameters and what it was are in the reference.
+    Reduced,
 }
 
 impl ReceptionStatus {
@@ -50,6 +53,7 @@ impl ReceptionStatus {
             Self::Incomplete => "incomplete",
             Self::InProgress => "in_progress",
             Self::Unknown => "unknown",
+            Self::Reduced => "reduced",
         }
     }
 
@@ -61,6 +65,7 @@ impl ReceptionStatus {
             "incomplete" => Some(Self::Incomplete),
             "in_progress" => Some(Self::InProgress),
             "unknown" => Some(Self::Unknown),
+            "reduced" => Some(Self::Reduced),
             _ => None,
         }
     }

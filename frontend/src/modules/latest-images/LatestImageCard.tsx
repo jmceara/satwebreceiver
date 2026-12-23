@@ -26,6 +26,7 @@ const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
   incomplete: 'attention',
   in_progress: 'info',
   unknown: undefined,
+  reduced: 'attention',
 };
 
 /** The age of `time` at `now`, in whole minutes; never negative. */

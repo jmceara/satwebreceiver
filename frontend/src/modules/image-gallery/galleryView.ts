@@ -22,7 +22,7 @@ export type FilterKey = (typeof FILTER_KEYS)[number];
 /** Most values one criterion holds; the same limit as the server. */
 export const MAX_VALUES = 20;
 const MAX_VALUE_LENGTH = 128;
-export const STATUSES: readonly ProductStatus[] = ['complete', 'incomplete', 'in_progress', 'unknown'];
+export const STATUSES: readonly ProductStatus[] = ['complete', 'incomplete', 'in_progress', 'unknown', 'reduced'];
 
 export interface GalleryFilters {
   readonly satellite: readonly string[];

@@ -543,6 +543,65 @@ struct DetailBody {
     checksum: String,
     checksum_algorithm: &'static str,
     plugin: String,
+    /// What a reduction (task 224) replaced and how; absent for a product that was never reduced.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reduction: Option<ReductionBody>,
+}
+
+/// What a reduction replaced (task 224): the parameters, the new dimensions, and what the original
+/// was.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReductionBody {
+    scale_divisor: u8,
+    encoding: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quality: Option<u8>,
+    tone_mapped: bool,
+    width_px: u32,
+    height_px: u32,
+    format: String,
+    /// UTC.
+    at: String,
+    previous: ReductionPreviousBody,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReductionPreviousBody {
+    size_bytes: u64,
+    width_px: u32,
+    height_px: u32,
+    checksum: String,
+    status: String,
+    format: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bit_depth: Option<u32>,
+}
+
+impl From<swr_storage::compaction::ReductionInfo> for ReductionBody {
+    fn from(info: swr_storage::compaction::ReductionInfo) -> Self {
+        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(info.at_seconds).unwrap_or(0));
+        Self {
+            scale_divisor: info.scale_divisor,
+            encoding: info.encoding,
+            quality: info.quality,
+            tone_mapped: info.tone_mapped,
+            width_px: info.width,
+            height_px: info.height,
+            format: info.format,
+            at: format_time(at),
+            previous: ReductionPreviousBody {
+                size_bytes: info.previous.bytes,
+                width_px: info.previous.width,
+                height_px: info.previous.height,
+                checksum: info.previous.checksum,
+                status: info.previous.status,
+                format: info.previous.format,
+                bit_depth: info.previous.bit_depth,
+            },
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1143,6 +1202,15 @@ pub(crate) async fn detail(
     let mut body = ProductBody::from(&product);
     body.completeness = completeness_of(services(&context)?, &product).await;
     body.derived_from_all = parents_of(services(&context)?, &product).await;
+    let reduction = if product.entry.status == ReceptionStatus::Reduced {
+        swr_storage::compaction::reduction(&services(&context)?.database, &product.entry.id)
+            .await
+            .ok()
+            .flatten()
+            .map(ReductionBody::from)
+    } else {
+        None
+    };
     Ok(json_response(
         StatusCode::OK,
         &DetailBody {
@@ -1150,6 +1218,7 @@ pub(crate) async fn detail(
             checksum: product.checksum.clone(),
             checksum_algorithm: swr_storage::files::CHECKSUM_ALGORITHM,
             plugin: product.plugin.clone(),
+            reduction,
         },
     ))
 }

@@ -137,7 +137,8 @@ pub use retention::{
     MAX_RETENTION_INTERVAL_MINUTES, MAX_RETENTION_POLICIES, MAX_RETENTION_TOTAL_MIB,
     LEGACY_AGE_KEY, MAX_POLICY_SELECTORS, MAX_RETENTION_AGE_MINUTES,
     MAX_RETENTION_SCHEDULE_MINUTES, MIN_RETENTION_AGE_MINUTES, MIN_RETENTION_INTERVAL_MINUTES,
-    MIN_RETENTION_SCHEDULE_MINUTES, Period, PeriodUnit, RetentionAction, RetentionArea,
+    MIN_REDUCE_AGE_DAYS, MIN_RETENTION_SCHEDULE_MINUTES, Period, PeriodUnit, REDUCE_DIVISORS,
+    REDUCE_QUALITY_RANGE, ReduceEncoding, ReduceParams, RetentionAction, RetentionArea,
     RetentionCriterion, RetentionPolicy, RetentionStatus, is_product_type,
     normalize_policy_entry,
 };
