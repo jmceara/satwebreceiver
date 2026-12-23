@@ -12,6 +12,7 @@ use std::env;
 const LIBRARIES: &[(&str, &str)] = &[
     ("CARGO_FEATURE_DRIVER_AIRSPY", "SWR_AIRSPY_LIB_DIR"),
     ("CARGO_FEATURE_DRIVER_RTLSDR", "SWR_RTLSDR_LIB_DIR"),
+    ("CARGO_FEATURE_DRIVER_SOAPYSDR", "SWR_SOAPYSDR_LIB_DIR"),
 ];
 
 fn main() {

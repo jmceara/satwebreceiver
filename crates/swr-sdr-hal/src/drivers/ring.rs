@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Bounded single-producer, single-consumer ring of pool blocks, shared by the native drivers whose
-//! library hands samples to a callback (Airspy, RTL-SDR) and by the network transport (`net/`),
-//! whose reader thread decodes the bytes of the socket into it.
+//! library hands samples to a callback (Airspy, RTL-SDR), by the network transport (`net/`), whose
+//! reader thread decodes the bytes of the socket into it, and by the `SoapySDR` driver, whose thread
+//! reads the library.
 //!
 //! The producer (the library callback, acquisition context) takes a block of a pre-allocated
 //! `swr_core::BlockPool`, copies the samples into it and queues it; it never blocks and never
@@ -80,9 +81,13 @@ impl<T: Sample> Ring<T> {
     /// Producer: fills one block in place and queues it. `fill` writes samples at the start of the
     /// block's whole buffer and returns their count (at most the buffer length); it is not called
     /// when no block is free. `false` when no block is free or `fill` wrote nothing. Used by the
-    /// network transport, which decodes bytes straight into the block (task 279). The block is a
+    /// network transport, which decodes bytes straight into the block (task 279), and by the
+    /// `SoapySDR` driver, whose losses may have no sample count (task 161). The block is a
     /// discontinuity when discontinuity is set or samples were lost before it.
-    #[cfg_attr(not(any(feature = "test-support", test)), allow(dead_code))]
+    #[cfg_attr(
+        not(any(feature = "driver-soapysdr", feature = "test-support", test)),
+        allow(dead_code)
+    )]
     pub(crate) fn push_with(
         &self,
         lost_before: u64,
@@ -133,7 +138,12 @@ impl<T: Sample> Ring<T> {
 
     /// Samples per block.
     #[cfg_attr(
-        not(any(feature = "driver-airspy", feature = "driver-rtlsdr", test)),
+        not(any(
+            feature = "driver-airspy",
+            feature = "driver-rtlsdr",
+            feature = "driver-soapysdr",
+            test
+        )),
         allow(dead_code)
     )]
     pub(crate) fn block_len(&self) -> usize {

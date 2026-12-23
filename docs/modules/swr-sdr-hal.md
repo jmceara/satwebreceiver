@@ -33,10 +33,9 @@ through; task 041 added the [Airspy driver](#airspy-driver); task 065 added the
 contract 1.2 (remote sources) and the [network transport](#network-transport) of the rtl_tcp and
 SpyServer drivers (tasks 281, 282), with its test server; task 281 added the
 [rtl_tcp driver](#rtl_tcp-driver), the first remote driver, and the remote run of the contract suite; task
-282 added contract 1.3 (`DeviceStatus::read_only`) and the [SpyServer driver](#spyserver-driver). The
-simulated, Airspy, RTL-SDR, file, rtl_tcp and SpyServer drivers are `Available` in a build with their feature; the other
-native drivers (tasks 043, 161) are `Not Implemented` with their feature. Every driver reports `Unsupported` in a build without its
-feature.
+282 added contract 1.3 (`DeviceStatus::read_only`) and the [SpyServer driver](#spyserver-driver); task 161
+added the optional [SoapySDR driver](#soapysdr-driver). Every driver of the registry is `Available` in a
+build with its feature and `Unsupported` in a build without it.
 
 ## Layout
 
@@ -55,9 +54,10 @@ feature.
 | `drivers/<name>/mock.rs` | private, `#[cfg(test)]` | Mock implementation of the seam | driver task |
 | `drivers/airspy/` | private | [Airspy driver](#airspy-driver): `mod.rs` (Discovery, Connect, open units, error mapping, entry point), `library.rs` (seam), `ffi.rs` (feature only), `mock.rs` and `tests.rs` (tests only), `model.rs`, `capabilities.rs`, `device.rs`, `stream.rs` | 041 |
 | `drivers/rtlsdr/` | private | [RTL-SDR driver](#rtl-sdr-driver): the same files as the Airspy driver | 040 |
+| `drivers/soapysdr/` | private | [SoapySDR driver](#soapysdr-driver): `mod.rs` (Discovery, Connect, open units, entry point), `library.rs` (seam), `ffi.rs` (feature only), `mock.rs` and `tests.rs` (tests only), `identity.rs`, `capabilities.rs`, `device.rs`, `stream.rs` | 161 |
 | `drivers/rtltcp/` | private | [rtl_tcp driver](#rtl_tcp-driver): `mod.rs` (remote Connect, open-source guard, descriptor, entry point), `protocol.rs` (greeting, commands, tuner codes), `capabilities.rs`, `device.rs`, `tests.rs` (tests only). Feature only | 281 |
 | `drivers/spyserver/` | private | [SpyServer driver](#spyserver-driver): `mod.rs` (remote Connect and handshake, open-source guard, descriptor, entry point), `protocol.rs` (commands, header, `DEVICE_INFO`, `CLIENT_SYNC`), `capabilities.rs`, `sink.rs` (reader-thread side: framing, gaps, hand-over, `PING`), `device.rs`, `tests.rs` (tests only). Feature only | 282 |
-| `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy and RTL-SDR drivers and the network transport (`push_with` fills a block in place, 279) | 041, moved here by 040 |
+| `drivers/ring.rs` | private | The bounded single-producer, single-consumer ring of pool blocks between a library callback and its reader, shared by the Airspy, RTL-SDR and SoapySDR drivers and the network transport (`push_with` fills a block in place, 279) | 041, moved here by 040 |
 | `drivers/net/` | private; re-exported as `testing::net` (feature `test-support`) | [Network transport](#network-transport): `mod.rs` (`Endpoint`, `NetLoss`), `resolve.rs` (`Resolver`), `link.rs` (`connect`, `Link`, `Connection`, `StreamSink`, reader thread), `stream.rs` (`StreamSlot`, `SampleSink`, `NetReader`, `WireSample`). Compiled with the protocol drivers' features (`driver-rtltcp`, task 281; `driver-spyserver`, task 282) and for tests | 279 |
 | `drivers/simulated/` | private; control re-exported as `simulated` | [Simulated driver](#simulated-driver): `mod.rs` (bench, Discovery, Connect), `device.rs`, `stream.rs` (reader, pacing), `generator.rs`, `profiles.rs`, `faults.rs` | 046 |
 | `testing/` | public, feature `test-support` | [Contract suite](#contract-suite) shared by every driver: `contract_suite.rs` (046); `campaign/`, the [hardware campaign](#hardware-campaign) runner and its result file (045); `negative_cases.rs`, the [negative cases](#negative-cases) generated from the declared capabilities (039); `net_server.rs`, the [scriptable TCP test server](#test-server) (279); `net`, the transport for the integration tests (279) | 046, 039, 279, 045 |
@@ -99,7 +99,7 @@ Rules:
   and compiled only with its feature.
 - `tests/structure.rs` checks that the `driver-*` features of the manifest are exactly those of the
   registry. CI runs the default build (simulated driver included) and an `--all-features` clippy
-  and test run of this crate and the binary ([ci.md](../development/ci.md)).
+  of this crate and the binary and test run of this crate (on Windows without `driver-soapysdr`) ([ci.md](../development/ci.md)).
 
 ## Driver registry
 
@@ -289,12 +289,12 @@ libraries, read on 2026-11-11:
 | Library | Native formats | Source |
 |---|---|---|
 | libairspy 1.0.12 | `AIRSPY_SAMPLE_FLOAT32_IQ` (`cf32`), `AIRSPY_SAMPLE_INT16_IQ` (`cs16`), real variants and `AIRSPY_SAMPLE_RAW`; 12-bit packing by `airspy_set_packing` | `libairspy/src/airspy.h`, airspyone_host repository |
-| SoapySDR | `CF32`, `CS16`, `CU8`, `CS8`, `CS12`, `CU12` and others; the driver requests `CF32` or `CS16` and SoapySDR converts | `include/SoapySDR/Formats.h`, SoapySDR repository |
+| SoapySDR | `CF32`, `CS16`, `CU8`, `CS8`, `CS12`, `CU12` and others; the driver requests only formats the module lists: `CF32`, `CS16`, `CU8`, or `CS8` when it lists none of these | `include/SoapySDR/Formats.h`, SoapySDR repository |
 | librtlsdr | Byte buffers (`unsigned char *` in the asynchronous callback): interleaved 8-bit I/Q, offset binary (`cu8`) | `include/rtl-sdr.h`, osmocom rtl-sdr repository. The header gives the element type only; the I/Q layout and offset are confirmed by task 040 against the library source and a real unit |
 | libiio (PlutoSDR, AD9361) | 12-bit converter delivered in 16-bit signed words (`cs16`) | Analog Devices AD9361 driver page (12-bit ADC). The `scan_elements` type (`le:S12/16`) is confirmed by task 042 on a real unit |
 
 Not enumerated: real-only formats (no supported receiver needs them), 8-bit signed `cs8` (no
-priority device delivers it; SoapySDR converts) and 12-bit packed: libairspy unpacks before its
+priority device delivers it; the SoapySDR driver widens it to `cs16` for a module that offers nothing else) and 12-bit packed: libairspy unpacks before its
 callback for the IQ types, so packing is only a transport setting of the Airspy driver (device setting
 `packing`, task 041) and no packed format reaches the contract.
 
@@ -601,6 +601,34 @@ Task 040. `src/drivers/rtlsdr/`, feature `driver-rtlsdr`, over librtlsdr in its 
   loss counter (`DetectedByDriver`) and the library side as `NotObservable`; a read loop that ends on
   its own ends the reader with `Disconnected`.
 
+## SoapySDR driver
+
+Task 161. `src/drivers/soapysdr/`, feature `driver-soapysdr` (off by default), over the C API of
+SoapySDR 0.8, for devices without a native driver. Library facts, mapping of every capability, error
+table and test record: [../hardware/soapysdr.md](../hardware/soapysdr.md).
+
+- **Seam.** `library.rs`: `SoapyLibrary` (enumerate, open), `SoapyUnit` (the queries and setters of receive
+  channel 0, `setup_stream`) and `SoapyStream` (`activate`, `read`, `deactivate`); library codes as
+  `LibCode`, failures as `LibError { call, code, message }` with the text of the module's exception.
+  `ffi.rs` implements it (the only `unsafe` of the driver) and refuses a library of another ABI;
+  `mock.rs` scripts module replies, failures, unplugging and the results of `readStream`.
+- **Driver.** `Driver<L>` lists what the modules enumerate (`identity.rs`) and keeps the units open in this
+  process: SoapySDR would hand the same device out twice, so the second Connect is refused here. Connect
+  enumerates again and opens with the complete arguments of the unit, reads the capabilities, switches every
+  Bias-T setting off (also the transmit ones it does not offer) and the AGC off, and sets every gain
+  element to its lowest value; any failure closes the unit.
+- **Precedence.** The registry declares the driver `alternative`; `swr-device` keeps the native entry of a
+  unit both report ([swr-device.md](swr-device.md#duplicates-across-drivers)).
+- **Capabilities.** `capabilities.rs`: built from the replies of the module only; malformed ranges are
+  dropped and what is not reported is absent.
+- **Applied values.** Read back after each write. A value that differs by more than rounding and is outside
+  the declared set is a failure (`invalid_reply`): the library's defaults ignore a call without an error.
+- **Stream.** `stream.rs`: the thread `swr-soapysdr-rx` owned by the driver calls `readStream`, fills the
+  shared ring and closes the stream when it ends. Loss reported by the library has no sample count
+  (`ReportedByLibrary`, `samples` unknown); loss in the ring is counted (`DetectedByDriver`). A stream
+  error, or 5 s without samples, ends the reader with `Disconnected`; any other failure with `Fault`, its
+  cause in `last_error`.
+
 ## rtl_tcp driver
 
 Task 281. `src/drivers/rtltcp/`, feature `driver-rtltcp` (default set), pure Rust over the
@@ -832,6 +860,15 @@ sample; loop with a discontinuity per pass and stop; `cu8`, `cs16`, `cf32` raw d
 buffer refused; real-time pacing within tolerance with timestamps; exclusive open released on disconnect;
 the contract suite passes with the file source.
 
+SoapySDR driver (task 161), `src/drivers/soapysdr/`: unit tests of the identity (descriptor, serial of an
+Airspy in the native form, stable path, entries never listed) and of the capabilities from module replies
+(ranges, discrete and fractional rates, steps, malformed values, stage names, Bias-T keys); against the mock
+library, Discovery and Connect, read-back, gain around the AGC, order of the samples, loss with and
+without a count, `CS8` conversion, stop, dropped reader, lost, silent and failed streams, and the contract
+suite with two modules; with the feature, `ffi.rs` tests the structure layout and the calls on the null device of
+the installed library. `tests/hw_soapysdr.rs` is the real-hardware part (`#[ignore]`); it also runs over
+the synthetic module of `tests/soapysdr_module/` ([soapysdr.md](../hardware/soapysdr.md#tests)).
+
 Hardware campaign (task 045): unit tests of the JSON writer, the civil date, the lossless criterion and the host reader; `tests/campaign_simulated.rs` runs the campaign on a full and a minimal simulated unit (every step, a valid result file with a masked serial, no Bias-T unless allowed, a unit that cannot be opened recorded as a failure); `tests/hardware_campaign.rs` is the real-hardware part (`#[ignore]`).
 
 `cargo test -p swr-sdr-hal` (default: simulated driver), `cargo test -p swr-sdr-hal --all-features`
@@ -841,8 +878,8 @@ the broken-stub test still runs):
 
 - registry: every known driver listed once, in order; identifiers round-trip and name their feature;
   Airspy and Airspy Mini share one driver; only the simulated driver has no native library; a
-  driver without its feature is `Unsupported` and still listed; a compiled driver is `Available`
-  only with an entry point (the simulated, Airspy, RTL-SDR and file drivers), `Not Implemented` otherwise; the state table;
+  driver without its feature is `Unsupported` and still listed; every compiled driver is `Available`
+  with an entry point; the state table;
   unknown identifiers;
 - errors: codes listed, valid and namespaced; class of every kind; conversion keeps code, class and
   message, and puts context only in the detail; stream errors map to device kinds;

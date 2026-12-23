@@ -154,7 +154,7 @@ compare across devices and platforms. The runner is `swr_sdr_hal::testing::campa
 `test-support`, `src/testing/campaign/`; no driver knowledge: it works from the capabilities the unit
 declares) and is tested without hardware on simulated units (`tests/campaign_simulated.rs`, level 1).
 The campaign on a real unit is `tests/hardware_campaign.rs`: one `#[ignore = "hardware: <device>"]` test
-per driver (`hw_campaign_airspy`, `hw_campaign_rtlsdr`), present only when the driver feature is compiled
+per driver (`hw_campaign_airspy`, `hw_campaign_rtlsdr`, `hw_campaign_soapysdr`), present only when the driver feature is compiled
 in, never part of the default `cargo test`.
 
 ```text

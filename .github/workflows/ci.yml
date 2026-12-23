@@ -136,8 +136,18 @@ jobs:
           Get-ChildItem -LiteralPath (Join-Path $work 'x64') -File | Copy-Item -Destination $dir
           "SWR_RTLSDR_LIB_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      # SoapySDR (docs/hardware/soapysdr.md#library): the library without any device module. There is
+      # no Windows build to pin: on Windows its driver is checked by clippy and not linked.
+      - name: Install SoapySDR (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends libsoapysdr-dev
       - run: cargo clippy -p swr-sdr-hal -p satwebreceiver --all-targets --all-features --locked -- -D warnings
-      - run: cargo test -p swr-sdr-hal --all-features --locked
+      - name: Test swr-sdr-hal with every driver (Linux)
+        if: runner.os == 'Linux'
+        run: cargo test -p swr-sdr-hal --all-features --locked
+      - name: Test swr-sdr-hal with every driver but SoapySDR (Windows)
+        if: runner.os == 'Windows'
+        run: cargo test -p swr-sdr-hal --features driver-airspy,driver-rtlsdr --locked
       # And with no driver at all, which stays a valid build.
       - run: cargo clippy -p swr-sdr-hal --no-default-features --all-targets --locked -- -D warnings
       - run: cargo test -p swr-sdr-hal --no-default-features --locked

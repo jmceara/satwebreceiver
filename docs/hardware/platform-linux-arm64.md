@@ -45,7 +45,7 @@ and was **not executed**: the driver features were built and tested natively.
 |---|---|---|
 | `driver-airspy` | libairspy (distribution) | Executed, linked, passed |
 | `driver-rtlsdr` | librtlsdr (distribution build, not the RTL-SDR Blog V1.4.0 that CI installs) | Executed, linked, passed |
-| `driver-soapysdr` | SoapySDR (distribution) | Library installed; the feature is part of `--all-features`; no module with a device installed |
+| `driver-soapysdr` | SoapySDR (distribution) | Library installed; at this run the feature had no driver behind it. Linked and tested natively since task 161 ([soapysdr.md](soapysdr.md#tests)) |
 | `driver-libiio` | libiio | Not executed: not installed, and no such feature exists in this version |
 | none (`--no-default-features`) | none | Executed, passed: the build stays valid and no driver is registered |
 

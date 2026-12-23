@@ -74,7 +74,7 @@ the repository (GitHub Security tab) plus the distribution's tracker for the pac
 | librtlsdr (RTL-SDR Blog) | V1.4.0, commit `aed0ea19f3a2` | Release tag built from source, commit verified in `ci.yml`; Windows archive pinned by SHA-256 | `rtlsdrblog/rtl-sdr-blog` releases and advisories | idem |
 | libusb (inside the Windows builds above, not shipped yet) | as bundled | Checked by the packaging task (139) before shipping | `libusb/libusb` advisories | Pending 139 |
 | libiio | not used yet | — | `analogdevicesinc/libiio` | Not applicable until a driver task adopts it |
-| SoapySDR | not used yet | — | `pothosware/SoapySDR` | Not applicable until task 161 |
+| SoapySDR | 0.8.1 (optional driver, task 161, off by default) | Linux: distribution package `libsoapysdr-dev`; Windows: none. Its device modules are code the operator installs and the library loads into the process | `pothosware/SoapySDR` releases and advisories; distribution tracker | Not checked against upstream advisories in task 161: first check at the next milestone boundary |
 
 When a native library gains a published advisory: record it here, assess whether the code path is
 used, and follow the triage above (the fix is a version bump of the pin in `ci.yml` and in the

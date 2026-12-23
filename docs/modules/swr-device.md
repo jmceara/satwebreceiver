@@ -101,7 +101,8 @@ driver is listed once.
 
 A driver declared `alternative` in the registry (`SoapySDR`) may report a unit that a native driver
 reports too. Two entries are the same unit when both identifiers are stable, neither is simulated and the
-serials are equal ignoring ASCII case. The list then holds the native entry only, with the alternative
+serials are equal ignoring ASCII case; the SoapySDR driver gives a serial in the form of the native driver of
+the unit ([soapysdr.md](../hardware/soapysdr.md#identity-and-precedence)). The list then holds the native entry only, with the alternative
 driver in `alternative_drivers`. If the native driver stops reporting it, the alternative entry takes its
 place (one removal, one addition).
 

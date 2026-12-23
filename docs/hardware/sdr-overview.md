@@ -22,7 +22,7 @@ capabilities; a feature a device does not have is `Unsupported`, never simulated
 | RTL-SDR Blog V3 | `rtlsdr` | librtlsdr (RTL-SDR Blog library V1.4.0) | GPL-2.0-or-later | `driver-rtlsdr` | task 040 | Campaign passed on Windows x86_64, 2026-11-25 ([rtl-sdr.md](rtl-sdr.md#real-hardware-tests)); Linux not tested |
 | Airspy (R0/R2) | `airspy` | libairspy | BSD-3-Clause | `driver-airspy` | task 041 | Not tested: no unit (nothing is taken from the Mini) |
 | Airspy Mini | `airspy` | libairspy | BSD-3-Clause | `driver-airspy` | task 042 | Campaign passed on Linux ARM64 (Raspberry Pi 4), 2026-11-25; Windows x86_64, 2026-11-12 ([airspy.md](airspy.md#real-hardware-tests)) |
-| Other devices with a SoapySDR module (optional) | `soapysdr` | SoapySDR | BSL-1.0 (device modules: own licenses) | `driver-soapysdr` | task 161 | Not tested |
+| Other devices with a SoapySDR module (optional) | `soapysdr` | SoapySDR | BSL-1.0 (device modules: own licenses) | `driver-soapysdr` | task 161 | Not tested: no device declared ([soapysdr.md](soapysdr.md#tests)) |
 | Simulated device (no hardware) | `simulated` | none | — | `driver-simulated` | task 046 | Not applicable |
 | IQ file source: SigMF recordings and raw IQ files (playback, no hardware) | `file` | none | — | `driver-file` | task 065 | Not applicable |
 | Remote RTL-SDR served by rtl_tcp ([ADR-034](../architecture/decisions/ADR-034-remote-sdr-sources.md), [rtl-tcp.md](rtl-tcp.md)) | `rtltcp` | none (pure Rust, TCP; in the default build) | — | `driver-rtltcp` | task 281 | Not tested: no server version declared ([rtl-tcp.md](rtl-tcp.md#real-hardware-tests)) |
@@ -36,8 +36,8 @@ State today: the simulated driver (task 046; in the default build,
 and Airspy Mini, feature `driver-airspy`, [airspy.md](airspy.md)) and the RTL-SDR driver (task 040, feature
 `driver-rtlsdr`, [rtl-sdr.md](rtl-sdr.md)) and the rtl_tcp client (task 281, feature `driver-rtltcp`, in the default build,
 [rtl-tcp.md](rtl-tcp.md)) and the SpyServer client (task 282, feature `driver-spyserver`, in the default build,
-[spyserver.md](spyserver.md)) are implemented; the other native drivers are `Unsupported`
-without their feature and `Not Implemented` with it. Compatibility is declared only after a level 2 test recorded in the
+[spyserver.md](spyserver.md)) and the optional SoapySDR driver (task 161, feature `driver-soapysdr`,
+[soapysdr.md](soapysdr.md)) are implemented; each is `Unsupported` in a build without its feature. Compatibility is declared only after a level 2 test recorded in the
 device document ([../development/testing.md](../development/testing.md#hardware-two-levels)), and only for the platform
 of that run (the RTL-SDR Blog V3: Windows x86_64; the Airspy Mini: Windows x86_64 and Linux ARM64).
 
@@ -64,7 +64,7 @@ have, or lack, anything:
 | RTL-SDR Blog V3 | 040 | Supported: raw control of GPIO 0 for every RTL2832U unit ([rtl-sdr.md](rtl-sdr.md#bias-t)); refused off when the EEPROM forces it on | No (last commanded) | Not declared (the unit cannot tell its board); the V3 datasheet documents 4.5 V, about 180 mA | `hw_bias_tee` on a V3 (Windows, 2026-11-14): 5.045 V open circuit on, 0 V off and after shutdown |
 | Airspy (R0/R2) | 041 | Supported ([airspy.md](airspy.md#bias-t)) | No (last commanded) | 4.5 V; current not documented | Not tested |
 | Airspy Mini | 042 | Supported ([airspy.md](airspy.md#airspy-mini)) | No (last commanded) | 4.5 V; current not documented | `hw_bias_tee` (Windows, 2026-11-12): 4.51 V on, 0 V off; the campaign switched it on and off while streaming on a Raspberry Pi 4 (2026-11-25), status followed |
-| Other (SoapySDR) | 161 | Per unit, from the module | Per unit | Per unit | Not tested |
+| Other (SoapySDR) | 161 | Supported only when the module reports a known receive Bias-T setting ([soapysdr.md](soapysdr.md#bias-t)) | No (last commanded) | Not declared: modules do not report them | Not tested |
 | RTL-SDR over rtl_tcp | 281 | Supported only when the source declares `rtltcp.biasTeeFork` (command `0x0e`, [rtl-tcp.md](rtl-tcp.md#protocol)); `Unsupported` otherwise | No (last commanded; the protocol never answers) | Not declared | Not tested |
 | Receiver over SpyServer | 282 | Unsupported: protocol 2.0.1700 has no Bias-T command ([spyserver.md](spyserver.md#capabilities)) | — | — | Not applicable |
 | Simulated | 046 | `Full`: supported; `Minimal`: unsupported | `Full`: yes | None: "Simulated: no power is delivered." | Not applicable |
@@ -91,7 +91,7 @@ full record of each device is in its document. A device is "tested" only for the
 | PlutoSDR | **Withdrawn** | 2026-11-22 | — | Support removed by the owner (no Bias-T); reachable through the optional SoapySDR driver (task 161) |
 | Any device on Linux x86_64 | **Not tested** | 2026-11-25 | WSL2 Ubuntu on the development PC | The campaign runner and its tests ran there against simulated units. USB passthrough to the WSL needs `usbipd-win` with administrator rights, which an unattended session does not have |
 | RTL-SDR on Linux ARM64 | **Not tested** | 2026-11-25 | — | The Raspberry Pi 3 did not answer; the Raspberry Pi 4 with an RTL-SDR runs the owner's station and was left alone |
-| SoapySDR driver | **Blocked** | — | — | The driver is task 161, not implemented: nothing to measure |
+| SoapySDR driver | **Not tested** | 2026-12-23 | — | Driver implemented (task 161) and run through the library with a synthetic module; no receiver was available for it, so nothing is declared for any device ([record](soapysdr.md#tests)) |
 
 ## Comparison of the devices
 

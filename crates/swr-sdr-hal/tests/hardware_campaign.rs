@@ -130,3 +130,10 @@ fn hw_campaign_airspy() {
 fn hw_campaign_rtlsdr() {
     campaign(DriverId::RtlSdr);
 }
+
+#[cfg(feature = "driver-soapysdr")]
+#[test]
+#[ignore = "hardware: soapysdr"]
+fn hw_campaign_soapysdr() {
+    campaign(DriverId::SoapySdr);
+}

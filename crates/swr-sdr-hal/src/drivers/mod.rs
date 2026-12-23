@@ -30,6 +30,7 @@ pub(crate) mod net;
     feature = "driver-airspy",
     feature = "driver-rtlsdr",
     feature = "driver-rtltcp",
+    feature = "driver-soapysdr",
     feature = "driver-spyserver",
     feature = "test-support",
     test

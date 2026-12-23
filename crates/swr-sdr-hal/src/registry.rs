@@ -347,26 +347,10 @@ mod tests {
     }
 
     #[test]
-    fn a_compiled_driver_is_available_only_with_an_entry_point() {
-        // The simulated driver (task 046), the Airspy driver (task 041), the RTL-SDR driver (task
-        // 040), the IQ file source (task 065), the rtl_tcp client (task 281) and the SpyServer client
-        // (task 282) provide an entry point; the other native drivers are tasks 043 and 161.
+    fn every_compiled_driver_provides_an_entry_point() {
         for entry in known_drivers().iter().filter(|d| d.is_compiled()) {
-            if matches!(
-                entry.id(),
-                DriverId::Simulated
-                    | DriverId::Airspy
-                    | DriverId::RtlSdr
-                    | DriverId::File
-                    | DriverId::RtlTcp
-                    | DriverId::SpyServer
-            ) {
-                assert_eq!(entry.state(), StandardState::Available);
-                assert!(entry.entry_point().is_ok());
-            } else {
-                assert_eq!(entry.state(), StandardState::NotImplemented);
-                assert_eq!(entry.entry_point(), Err(SdrHalError::DriverNotImplemented));
-            }
+            assert_eq!(entry.state(), StandardState::Available);
+            assert!(entry.entry_point().is_ok());
         }
     }
 
