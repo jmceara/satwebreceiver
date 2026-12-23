@@ -25,10 +25,12 @@ Rows marked "later phase" are pinned now and added by the task named.
 |---|---|---|---|---|
 | `tokio` | 1.54.1 | MIT | Async runtime for I/O and API ([threading](../architecture/threading.md)) | `rt-multi-thread`, `macros`, `net`, `signal`, `time`, `sync` (workspace); `fs` when first used; `io-util` in `swr-api` tests |
 | `axum` | 0.8.9 | MIT | HTTP server (task 024); WebSocket (task 025) | `http1`, `matched-path` (task 117: the authorization layer looks up the matched route; no new crate), `tokio`, `ws` (default features off). `ws` adds `tokio-tungstenite` 0.29.0 and `tungstenite` 0.29.0 (MIT), `sha1` 0.10.7 and `base64` 0.22.1 (MIT OR Apache-2.0), `rand` 0.9.5, `data-encoding` 2.11.1 and small RustCrypto/support crates; 23 crates in all, every license permissive (`cargo deny check` passes) |
+| `hyper` | 1.12.0 | MIT | HTTP/1 connection loop of `swr-api` with a header-read timeout (task 343); the version `axum` already uses, direct dependency of `swr-api` only | `http1`, `server` (default features off) |
+| `hyper-util` | 0.1.21 | MIT | `TokioIo` and `TokioTimer` adapters for that loop (task 343); already in the graph through `axum` | `tokio`, `service` (default features off) |
 | `tokio-tungstenite` | 0.29.0 | MIT | WebSocket **test client** of `swr-api` (dev-dependency only; the same version axum's `ws` feature already brings) | `handshake` (default features off) |
 | `futures-util` | 0.3.34 | MIT OR Apache-2.0 | `SinkExt` and `StreamExt` for the test client (dev-dependency only; already in the graph through axum) | `std`, `sink` |
 | `libfuzzer-sys` | 0.4.13 | MIT OR Apache-2.0 OR NCSA | libFuzzer wrapper of the fuzz targets in `fuzz/` (task 025). Only in the `fuzz/` project, which is outside the workspace and built by `cargo fuzz` on the nightly toolchain; it never reaches a released binary | default |
-| `tower` | 0.5.3 | MIT | `ServiceExt::oneshot` to drive the router in the `swr-api` contract tests (dev-dependency only) | `util` |
+| `tower` | 0.5.3 | MIT | `ServiceExt::oneshot` to drive the router in the `swr-api` contract tests and, since task 343, to call it per request in the connection loop | `util` |
 | `tower-http` | 0.7.1 | MIT | **Not adopted by task 024**: the request identifier, duration limit, header checks and security headers are 200 lines of middleware in `swr-api` and the body limit is axum's `DefaultBodyLimit`; the crate stays recorded for a later need (for example compression) | — |
 | `serde` | 1.0.229 | MIT OR Apache-2.0 | Serialization of the API bodies (`swr-api`), of the configuration document (`swr-config`) and of the product catalog (`swr-image`, task 218) | `derive` |
 | `serde_json` | 1.0.154 | MIT OR Apache-2.0 | JSON configuration and API | — |

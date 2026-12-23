@@ -689,6 +689,16 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             "security.rateLimitBurstSeconds",
             &mut settings.security.rate_limit_burst_seconds,
         ),
+        (
+            "httpHeaderReadTimeoutSeconds",
+            "security.httpHeaderReadTimeoutSeconds",
+            &mut settings.security.http_header_read_timeout_seconds,
+        ),
+        (
+            "httpMaxConnections",
+            "security.httpMaxConnections",
+            &mut settings.security.http_max_connections,
+        ),
     ] {
         let value = security.and_then(|s| s.get(name)).and_then(Value::as_u64);
         if let Some(value) = value {

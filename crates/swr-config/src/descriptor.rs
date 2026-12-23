@@ -583,6 +583,25 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        minimum: Some(crate::schema::MIN_HTTP_HEADER_READ_TIMEOUT_SECONDS.cast_signed()),
+        maximum: Some(crate::schema::MAX_HTTP_HEADER_READ_TIMEOUT_SECONDS.cast_signed()),
+        unit: Some("s"),
+        ..Spec::new(
+            "security.httpHeaderReadTimeoutSeconds",
+            FieldKind::Integer,
+            "config.security.httpHeaderReadTimeoutSeconds",
+        )
+    },
+    Spec {
+        minimum: Some(crate::schema::MIN_HTTP_MAX_CONNECTIONS.cast_signed()),
+        maximum: Some(crate::schema::MAX_HTTP_MAX_CONNECTIONS.cast_signed()),
+        ..Spec::new(
+            "security.httpMaxConnections",
+            FieldKind::Integer,
+            "config.security.httpMaxConnections",
+        )
+    },
+    Spec {
         max_items: Some(MAX_LIST_ENTRIES),
         max_length: Some(MAX_HOST_BYTES),
         items: Some(list(ItemDescriptor {

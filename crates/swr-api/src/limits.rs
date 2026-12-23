@@ -16,6 +16,11 @@ pub const DEFAULT_MAX_HEADER_BYTES: usize = 16 * 1024;
 pub const DEFAULT_MAX_QUERY_BYTES: usize = 4 * 1024;
 /// Default duration limit of one request.
 pub const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Default time a client has to send the request line and headers (task 343). Also bounds the
+/// wait for the next request of a kept-alive connection.
+pub const DEFAULT_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// Default number of simultaneous HTTP connections of one listener (task 343).
+pub const DEFAULT_MAX_CONNECTIONS: usize = 512;
 /// Duration limit of the upload of a backup file (task 030): 512 MiB at about 7 Mbit/s.
 pub const UPLOAD_REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
 
@@ -142,6 +147,11 @@ pub struct ApiLimits {
     /// Longest time a request may take, from the first byte read by the handler chain to the
     /// response.
     pub request_timeout: Duration,
+    /// Longest time a client may take to send the request line and headers, and to send the next
+    /// request on a kept-alive connection; a slower connection is closed (task 343).
+    pub header_read_timeout: Duration,
+    /// Simultaneous HTTP connections of each listener; a connection beyond it is refused.
+    pub max_connections: usize,
     /// Limits of the WebSocket endpoint.
     pub ws: WsLimits,
 }
@@ -171,6 +181,8 @@ impl ApiLimits {
         }
         self.ws.max_connections_per_user = count(security.ws_max_connections_per_user);
         self.ws.max_connections_per_address = count(security.ws_max_connections_per_address);
+        self.header_read_timeout = Duration::from_secs(security.http_header_read_timeout_seconds);
+        self.max_connections = count(security.http_max_connections);
         self
     }
 }
@@ -182,6 +194,8 @@ impl Default for ApiLimits {
             max_header_bytes: DEFAULT_MAX_HEADER_BYTES,
             max_query_bytes: DEFAULT_MAX_QUERY_BYTES,
             request_timeout: DEFAULT_REQUEST_TIMEOUT,
+            header_read_timeout: DEFAULT_HEADER_READ_TIMEOUT,
+            max_connections: DEFAULT_MAX_CONNECTIONS,
             ws: WsLimits::default(),
         }
     }
@@ -247,5 +261,12 @@ mod tests {
         assert_eq!(limits.ws.max_connections, 4);
         assert_eq!(limits.ws.max_connections_per_user, 2);
         assert_eq!(limits.ws.max_connections_per_address, 3);
+        assert_eq!(limits.header_read_timeout, Duration::from_secs(10));
+        assert_eq!(limits.max_connections, 512);
+        security.http_header_read_timeout_seconds = 3;
+        security.http_max_connections = 20;
+        let limits = ApiLimits::default().with_security(&security);
+        assert_eq!(limits.header_read_timeout, Duration::from_secs(3));
+        assert_eq!(limits.max_connections, 20);
     }
 }

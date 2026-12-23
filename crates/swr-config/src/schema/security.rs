@@ -53,6 +53,19 @@ pub const MIN_RATE_LIMIT_BURST_SECONDS: u64 = 5;
 /// Longest burst, in seconds of allowance.
 pub const MAX_RATE_LIMIT_BURST_SECONDS: u64 = 60;
 
+/// Default time a client has to send the request line and headers, in seconds (task 343).
+pub const DEFAULT_HTTP_HEADER_READ_TIMEOUT_SECONDS: u64 = 10;
+/// Shortest header-read time, in seconds.
+pub const MIN_HTTP_HEADER_READ_TIMEOUT_SECONDS: u64 = 2;
+/// Longest header-read time, in seconds.
+pub const MAX_HTTP_HEADER_READ_TIMEOUT_SECONDS: u64 = 60;
+/// Default number of simultaneous HTTP connections (per listener).
+pub const DEFAULT_HTTP_MAX_CONNECTIONS: u64 = 512;
+/// Fewest simultaneous HTTP connections.
+pub const MIN_HTTP_MAX_CONNECTIONS: u64 = 16;
+/// Most simultaneous HTTP connections.
+pub const MAX_HTTP_MAX_CONNECTIONS: u64 = 4_096;
+
 /// `security` section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -79,6 +92,12 @@ pub struct Security {
     pub rate_limit_heavy_per_minute: u64,
     /// Burst of every class, in seconds of its allowance, 5 to 60.
     pub rate_limit_burst_seconds: u64,
+    /// Seconds a client has to send the request line and headers once connected, 2 to 60; a
+    /// connection that is slower is closed (task 343).
+    pub http_header_read_timeout_seconds: u64,
+    /// Simultaneous HTTP connections of each listener, 16 to 4096; a connection beyond it is
+    /// refused.
+    pub http_max_connections: u64,
 }
 
 impl Default for Security {
@@ -94,6 +113,8 @@ impl Default for Security {
             rate_limit_write_per_minute: DEFAULT_RATE_LIMIT_PER_MINUTE,
             rate_limit_heavy_per_minute: DEFAULT_RATE_LIMIT_PER_MINUTE,
             rate_limit_burst_seconds: DEFAULT_RATE_LIMIT_BURST_SECONDS,
+            http_header_read_timeout_seconds: DEFAULT_HTTP_HEADER_READ_TIMEOUT_SECONDS,
+            http_max_connections: DEFAULT_HTTP_MAX_CONNECTIONS,
         }
     }
 }

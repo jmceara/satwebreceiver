@@ -23,7 +23,7 @@ use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
     AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, AccessPolicy, ApiContext, ApiServer,
-    Asset, AssetSource, CERTIFICATE_AUTHORITY_PATH, CERTIFICATE_PATH, SystemStatus, default_names,
+    ApiLimits, Asset, AssetSource, CERTIFICATE_AUTHORITY_PATH, CERTIFICATE_PATH, SystemStatus, default_names,
     plan, router,
 };
 use swr_auth::{Authenticator, HashParams, Password, Role};
@@ -99,6 +99,13 @@ struct Running {
 
 impl Running {
     fn start(configure: impl FnOnce(&mut Network, &Path)) -> Result<Self, String> {
+        Self::start_limited(configure, ApiLimits::default())
+    }
+
+    fn start_limited(
+        configure: impl FnOnce(&mut Network, &Path),
+        limits: ApiLimits,
+    ) -> Result<Self, String> {
         let dir = tempfile::tempdir().unwrap();
         let mut network = loopback_network();
         configure(&mut network, dir.path());
@@ -111,7 +118,7 @@ impl Running {
         let authority_pem = plan
             .tls()
             .and_then(|tls| tls.authority_pem().map(str::to_owned));
-        let mut context = context(plan.access().clone());
+        let mut context = context(plan.access().clone()).with_limits(limits);
         if let Some(tls) = plan.tls() {
             context = context.with_certificate(tls.clone());
         }
@@ -1083,4 +1090,120 @@ fn the_default_network_options_keep_https_off_and_trust_no_proxy() {
         access.hsts(true),
         "through a trusted proxy that reports https"
     );
+}
+
+// ---- Slow connections (task 343) ------------------------------------------------------------
+
+const HEADER_TIMEOUT: Duration = Duration::from_millis(400);
+const PARTIAL_REQUEST: &[u8] = b"GET /api/v1/system/info HTTP/1.1\r\nHost: l";
+
+fn short_header_limits() -> ApiLimits {
+    ApiLimits {
+        header_read_timeout: HEADER_TIMEOUT,
+        ..ApiLimits::default()
+    }
+}
+
+/// Reads until the server closes; the time it took, or `None` when it did not close in time.
+async fn closed_within<S: AsyncReadExt + Unpin>(stream: &mut S, limit: Duration) -> Option<Duration> {
+    let started = std::time::Instant::now();
+    let mut buffer = [0_u8; 1024];
+    loop {
+        match tokio::time::timeout(limit, stream.read(&mut buffer)).await {
+            Ok(Ok(0) | Err(_)) => return Some(started.elapsed()),
+            Ok(Ok(_)) => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_half_sent_request_is_closed_after_the_header_timeout_on_plain_http() {
+    let running = Running::start_limited(|_, _| {}, short_header_limits()).unwrap();
+    let mut stream = TcpStream::connect(running.addr).await.unwrap();
+    stream.write_all(PARTIAL_REQUEST).await.unwrap();
+    let closed = closed_within(&mut stream, Duration::from_secs(5)).await;
+    assert!(closed.is_some_and(|took| took >= HEADER_TIMEOUT / 2), "{closed:?}");
+    // A client that is quick is served on the same listener.
+    let reply = http(
+        running.addr,
+        &request_text("GET", "/api/v1/system/info", "localhost", &[]),
+    )
+    .await;
+    assert_eq!(reply.status, 200);
+    running.stop().await;
+}
+
+#[tokio::test]
+async fn a_half_sent_request_is_closed_on_the_https_and_the_redirect_listeners() {
+    let port = free_port();
+    let running = Running::start_limited(
+        |network, _| {
+            network.https = HttpsMode::Generated;
+            network.http_redirect_port = port;
+        },
+        short_header_limits(),
+    )
+    .unwrap();
+    let pem = running.authority_pem.as_deref().unwrap();
+    let mut secure = tls_stream(running.addr, pem, &[&TLS13, &TLS12], "localhost").await;
+    secure.write_all(PARTIAL_REQUEST).await.unwrap();
+    let mut plain = TcpStream::connect(running.redirect.unwrap()).await.unwrap();
+    plain.write_all(PARTIAL_REQUEST).await.unwrap();
+    let limit = Duration::from_secs(5);
+    assert!(closed_within(&mut secure, limit).await.is_some(), "https");
+    assert!(closed_within(&mut plain, limit).await.is_some(), "redirect");
+    let reply = https(
+        &running,
+        &request_text("GET", "/api/v1/system/info", "localhost", &[]),
+    )
+    .await;
+    assert_eq!(reply.status, 200);
+    running.stop().await;
+}
+
+#[tokio::test]
+async fn a_connection_idle_between_two_requests_is_closed_after_the_timeout() {
+    let running = Running::start_limited(|_, _| {}, short_header_limits()).unwrap();
+    let mut stream = TcpStream::connect(running.addr).await.unwrap();
+    let keep_alive = "GET /api/v1/system/info HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    stream.write_all(keep_alive.as_bytes()).await.unwrap();
+    let mut buffer = [0_u8; 8192];
+    let read = tokio::time::timeout(WAIT, stream.read(&mut buffer)).await.unwrap().unwrap();
+    assert!(String::from_utf8_lossy(&buffer[..read]).starts_with("HTTP/1.1 200"));
+    assert!(closed_within(&mut stream, Duration::from_secs(5)).await.is_some());
+    running.stop().await;
+}
+
+#[tokio::test]
+async fn connections_beyond_the_limit_are_closed_at_once_and_the_places_are_freed() {
+    let running = Running::start_limited(
+        |_, _| {},
+        ApiLimits {
+            max_connections: 3,
+            ..short_header_limits()
+        },
+    )
+    .unwrap();
+    let mut held = Vec::new();
+    for _ in 0..3 {
+        let mut stream = TcpStream::connect(running.addr).await.unwrap();
+        stream.write_all(PARTIAL_REQUEST).await.unwrap();
+        held.push(stream);
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut extra = TcpStream::connect(running.addr).await.unwrap();
+    let took = closed_within(&mut extra, Duration::from_secs(5)).await;
+    assert!(took.is_some_and(|took| took < HEADER_TIMEOUT), "{took:?}");
+    // The held connections time out, which frees the places.
+    for stream in &mut held {
+        assert!(closed_within(stream, Duration::from_secs(5)).await.is_some());
+    }
+    let reply = http(
+        running.addr,
+        &request_text("GET", "/api/v1/system/info", "localhost", &[]),
+    )
+    .await;
+    assert_eq!(reply.status, 200);
+    running.stop().await;
 }

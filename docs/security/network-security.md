@@ -181,6 +181,24 @@ The frontend therefore loads nothing from external hosts (fonts and icons are bu
 scripts. A future feature that needs geolocation (antenna alignment) changes `Permissions-Policy`
 through its task, with the justification recorded.
 
+## Connection limits
+
+Task 343. Every listener (plain HTTP, HTTPS and the HTTP redirect) is served by its own accept loop
+(`crates/swr-api/src/connections.rs`) over the HTTP/1 server of `hyper`, instead of `axum::serve`, which does not
+expose these settings. `ConnectInfo`, the TLS acceptor and the graceful shutdown behave as before.
+
+- **Header-read timeout** (`security.httpHeaderReadTimeoutSeconds`, 2 to 60, default 10). A client that has not sent
+  a complete request line and headers in that time is closed (a slowloris client holds nothing for longer). The
+  same timer runs while an open connection waits for its next request, so it is also the idle timeout of a kept-alive
+  connection; there is no separate idle setting. It does not apply to bodies (bounded by the request timeout), to a
+  handler, or to a WebSocket after the upgrade (its own ping and pong limits).
+- **Connection limit** (`security.httpMaxConnections`, 16 to 4096, default 512, per listener). A connection beyond it
+  is closed at once; the refusals are logged as one warning at most every 10 s, with their count. Keep it below the
+  descriptor limit of the process (1024 by default on many Linux systems).
+- A TLS client also has the 10 s handshake limit and a bound on simultaneous handshakes ([native HTTPS](#native-https)).
+
+Both options are read when the server starts.
+
 ## Limits
 
 Body size, query length, timeouts and WebSocket limits:

@@ -123,6 +123,8 @@ export const FIELD_MODES: {
     rateLimitWritePerMinute: 'advanced',
     rateLimitHeavyPerMinute: 'advanced',
     rateLimitBurstSeconds: 'advanced',
+    httpHeaderReadTimeoutSeconds: 'advanced',
+    httpMaxConnections: 'advanced',
   },
   // The simple setup (`reception`) replaces the device and the pipeline editors in the Simple mode.
   sdr: {

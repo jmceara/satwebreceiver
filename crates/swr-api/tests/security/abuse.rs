@@ -232,7 +232,7 @@ async fn slow_connections_do_not_keep_other_clients_waiting() {
 
 /// Long run (it waits for the server's own timeout), enabled with `SWR_SECURITY_LONG=1`: a
 /// connection that never finishes its headers must be closed by the server. Recorded in
-/// `docs/security/test-results.md`; it fails today (finding in `docs/security/security-tests.md`).
+/// `docs/security/test-results.md`; the header-read timeout of task 343 (10 s by default) closes it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_connection_that_never_finishes_its_headers_is_closed_by_the_server() {
     if std::env::var_os("SWR_SECURITY_LONG").is_none() {

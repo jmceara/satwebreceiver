@@ -1492,7 +1492,9 @@
       "rateLimitReadPerMinute": "Leituras por minuto",
       "rateLimitWritePerMinute": "Alterações por minuto",
       "rateLimitHeavyPerMinute": "Operações pesadas por minuto",
-      "rateLimitBurstSeconds": "Rajada de requisições"
+      "rateLimitBurstSeconds": "Rajada de requisições",
+      "httpHeaderReadTimeoutSeconds": "Tempo para enviar uma requisição",
+      "httpMaxConnections": "Conexões simultâneas"
     },
     "processing": {
       "profileOverrides": "Ajustes do perfil de desempenho"
@@ -1594,7 +1596,9 @@
       "rateLimitReadPerMinute": "Requisições de leitura (e arquivos da interface) por minuto de um endereço de cliente ou usuário, 600 a 12000; 0 usa o valor do perfil de desempenho (1800, 1200 em um Raspberry Pi 3). Aplicado no próximo início.",
       "rateLimitWritePerMinute": "Requisições que alteram algo por minuto de um cliente, 60 a 3000; 0 usa o valor do perfil de desempenho (300, 180 em um Raspberry Pi 3). Aplicado no próximo início.",
       "rateLimitHeavyPerMinute": "Operações pesadas (downloads, exportações, reindexação, prévia e execução da retenção, exportação de logs) por minuto de um cliente, 6 a 600; 0 usa o valor do perfil de desempenho (30, 12 em um Raspberry Pi 3). Aplicado no próximo início.",
-      "rateLimitBurstSeconds": "Quantos segundos da sua taxa um cliente pode enviar de uma vez, 5 a 60 (20 por padrão). Aplicado no próximo início."
+      "rateLimitBurstSeconds": "Quantos segundos da sua taxa um cliente pode enviar de uma vez, 5 a 60 (20 por padrão). Aplicado no próximo início.",
+      "httpHeaderReadTimeoutSeconds": "Quantos segundos um cliente tem para enviar a linha da requisição e os cabeçalhos (e a próxima requisição de uma conexão aberta) antes de a estação fechar a conexão, 2 a 60 (10 por padrão). Aplicado no próximo início.",
+      "httpMaxConnections": "Conexões HTTP simultâneas aceitas por cada ouvinte; uma além do limite é fechada, 16 a 4096 (512 por padrão). Aplicado no próximo início."
     },
     "processing": {
       "profileOverrides": "Substitui valores individuais do perfil de desempenho. Escolha um parâmetro e informe o valor; a unidade, a faixa aceita e o valor do perfil são mostrados."

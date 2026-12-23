@@ -7,7 +7,6 @@ use std::io::ErrorKind;
 use std::net::SocketAddr;
 
 use axum::Router;
-use axum::serve::ListenerExt;
 use swr_config::HttpsMode;
 use swr_core::{Service, ServiceError, ShutdownSignal};
 use tokio::net::TcpListener;
@@ -126,28 +125,14 @@ impl Service for ApiServer {
         };
         let waiter = shutdown.clone();
         // The client address reaches the handlers (security log of the sign-in, task 116).
-        let service = self
-            .router()
-            .into_make_service_with_connect_info::<SocketAddr>();
+        let router = self.router();
+        let limits = crate::connections::ConnectionLimits::from(self.context.limits());
         let task = if let Some(tls) = &tls {
             let listener = TlsListener::start(tcp, tls, shutdown.clone(), &runtime)
-                .map_err(|e| ServiceError::new(format!("cannot listen on {address}: {e}")))?
-                .tap_io(|_| {});
-            let server = axum::serve(listener, service)
-                .with_graceful_shutdown(async move { waiter.wait().await });
-            runtime.spawn(async move {
-                if let Err(error) = server.await {
-                    swr_logging::network!(error, %error, "the HTTPS server stopped with an error");
-                }
-            })
+                .map_err(|e| ServiceError::new(format!("cannot listen on {address}: {e}")))?;
+            runtime.spawn(crate::connections::serve(listener, router, limits, waiter, "https"))
         } else {
-            let server = axum::serve(tcp, service)
-                .with_graceful_shutdown(async move { waiter.wait().await });
-            runtime.spawn(async move {
-                if let Err(error) = server.await {
-                    swr_logging::network!(error, %error, "the HTTP server stopped with an error");
-                }
-            })
+            runtime.spawn(crate::connections::serve(tcp, router, limits, waiter, "http"))
         };
         // The hub forwards the bus to the clients; the publisher feeds `system.status`. Both end
         // when the shutdown signal triggers, and so do the clients.
@@ -160,11 +145,8 @@ impl Service for ApiServer {
             let router = redirect::router(self.plan.access().clone(), local_addr.port());
             let waiter = shutdown.clone();
             background.push(runtime.spawn(async move {
-                let server = axum::serve(redirect_listener, router)
-                    .with_graceful_shutdown(async move { waiter.wait().await });
-                if let Err(error) = server.await {
-                    swr_logging::network!(error, %error, "the HTTP redirect listener stopped with an error");
-                }
+                crate::connections::serve(redirect_listener, router, limits, waiter, "redirect")
+                    .await;
             }));
         }
         background.extend(self.context.hub().start(&runtime, &shutdown));

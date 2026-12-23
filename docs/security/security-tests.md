@@ -42,18 +42,18 @@ and appears in the test report as its own row. A crash fails the job; the crashi
 
 ## Long runs
 
-Not in CI; run before a release and record in [test-results.md](test-results.md):
+Run before a release and record in [test-results.md](test-results.md) (the header-timeout probe also runs in the weekly CI run):
 
 - Every fuzz target for 10 minutes or more: from `fuzz/`, `cargo +nightly fuzz run <target> -- -max_total_time=600`
   (Windows without `cargo-fuzz`: the command in [testing.md](../development/testing.md#rust-test-conventions)).
 - The header-timeout probe: `SWR_SECURITY_LONG=1 cargo test -p swr-api --test security -- --nocapture a_connection_that_never_finishes_its_headers`
-  (waits up to 45 s). It fails until task 343 is done.
+  (waits up to 45 s; passes after about 10 s, the default header-read timeout, since task 343).
 
 ## Findings
 
 | Finding | Severity | Status |
 |---|---|---|
-| The HTTP server has no header-read or idle timeout: a connection that never finishes its request line and headers is held indefinitely (45 s probe). Other clients are not delayed with 300 such connections; the cost is descriptors and memory per connection | Medium | New task 343 (a fix needs the hyper accept loop in place of `axum::serve`, more than a small change) |
+| The HTTP server has no header-read or idle timeout: a connection that never finishes its request line and headers is held indefinitely (45 s probe). Other clients are not delayed with 300 such connections; the cost is descriptors and memory per connection | Medium | **Fixed** by task 343: header-read timeout and connection limit on every listener ([network-security.md](network-security.md#connection-limits)); the probe passes (closed after 10 s) |
 
 ## Limits
 

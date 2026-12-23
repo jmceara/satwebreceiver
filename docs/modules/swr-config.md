@@ -596,7 +596,8 @@ applied by `RateLimits::with_security` of `swr-api` ([rate-limiting.md](../secur
 `security.rateLimitEnabled` (`bool`, default true), `security.rateLimitReadPerMinute`,
 `security.rateLimitWritePerMinute` and `security.rateLimitHeavyPerMinute` (`u64`, default 0 = the value of the
 performance profile; otherwise 600 to 12 000, 60 to 3 000 and 6 to 600) and `security.rateLimitBurstSeconds` (`u64`,
-default 20, 5 to 60, unit `s`). The descriptors allow 0 up to the maximum; the cross-field rule `check_rate_limits`
+default 20, 5 to 60, unit `s`). `security.httpHeaderReadTimeoutSeconds` (`u64`, default 10, 2 to 60, unit `s`) and
+`security.httpMaxConnections` (`u64`, default 512, 16 to 4096) bound the HTTP connections (task 343). The descriptors allow 0 up to the maximum; the cross-field rule `check_rate_limits`
 refuses a value other than 0 below the floor (`config.out_of_range`) and `rateLimitEnabled: false` while
 `network.listenAddress` is not a loopback address (`config.not_allowed_value`, reason
 `requires_loopback_listen_address`).

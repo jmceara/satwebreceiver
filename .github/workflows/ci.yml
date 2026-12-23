@@ -293,6 +293,9 @@ jobs:
       # registry, API-input fuzzing, abuse and leakage tests, then the security tests of the
       # earlier tasks. They also run in the `rust` job; this job reports them as one result.
       - run: cargo test -p swr-api --locked --test security --test rest_security --test websocket_security --test rate_limit --test parser_fuzz --test auth
+      # The 10 s header-read timeout probe (task 343); weekly only, it waits for the server's own timeout.
+      - if: github.event_name == 'schedule'
+        run: SWR_SECURITY_LONG=1 cargo test -p swr-api --locked --test security -- --nocapture a_connection_that_never_finishes_its_headers
       # Short libFuzzer runs of every target (cargo-fuzz needs the nightly toolchain); the long runs
       # are documented in docs/security/security-tests.md#long-runs.
       - run: rustup toolchain install nightly --profile minimal

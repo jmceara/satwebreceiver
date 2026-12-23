@@ -337,6 +337,42 @@
     },
     {
       "affectsReception": false,
+      "default": 10,
+      "descriptionKey": "config.security.httpHeaderReadTimeoutSeconds",
+      "environment": null,
+      "items": null,
+      "key": "security.httpHeaderReadTimeoutSeconds",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 60,
+      "minimum": 2,
+      "restartRequired": true,
+      "secret": false,
+      "unit": "s"
+    },
+    {
+      "affectsReception": false,
+      "default": 512,
+      "descriptionKey": "config.security.httpMaxConnections",
+      "environment": null,
+      "items": null,
+      "key": "security.httpMaxConnections",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 4096,
+      "minimum": 16,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": [],
       "descriptionKey": "config.network.allowedHosts",
       "environment": "SATWEBRECEIVER_NETWORK_ALLOWED_HOSTS",

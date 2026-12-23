@@ -15,6 +15,7 @@ mod assets;
 mod catalog;
 mod compositions;
 mod compose;
+mod connections;
 mod composite;
 mod config;
 mod enhance;

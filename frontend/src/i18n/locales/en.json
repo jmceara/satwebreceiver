@@ -1492,7 +1492,9 @@
       "rateLimitReadPerMinute": "Reads per minute",
       "rateLimitWritePerMinute": "Changes per minute",
       "rateLimitHeavyPerMinute": "Heavy operations per minute",
-      "rateLimitBurstSeconds": "Request burst"
+      "rateLimitBurstSeconds": "Request burst",
+      "httpHeaderReadTimeoutSeconds": "Time to send a request",
+      "httpMaxConnections": "Simultaneous connections"
     },
     "processing": {
       "profileOverrides": "Performance profile overrides"
@@ -1594,7 +1596,9 @@
       "rateLimitReadPerMinute": "Read requests (and files of the interface) per minute of one client address or user, 600 to 12000; 0 uses the value of the performance profile (1800, 1200 on a Raspberry Pi 3). Applied at the next start.",
       "rateLimitWritePerMinute": "Requests that change something per minute of one client, 60 to 3000; 0 uses the value of the performance profile (300, 180 on a Raspberry Pi 3). Applied at the next start.",
       "rateLimitHeavyPerMinute": "Heavy operations (downloads, exports, re-index, retention preview and run, log export) per minute of one client, 6 to 600; 0 uses the value of the performance profile (30, 12 on a Raspberry Pi 3). Applied at the next start.",
-      "rateLimitBurstSeconds": "How many seconds of its rate a client may send at once, 5 to 60 (20 by default). Applied at the next start."
+      "rateLimitBurstSeconds": "How many seconds of its rate a client may send at once, 5 to 60 (20 by default). Applied at the next start.",
+      "httpHeaderReadTimeoutSeconds": "How many seconds a client has to send the request line and headers (and the next request on an open connection) before the station closes the connection, 2 to 60 (10 by default). Applied at the next start.",
+      "httpMaxConnections": "Simultaneous HTTP connections accepted by each listener; one beyond the limit is closed, 16 to 4096 (512 by default). Applied at the next start."
     },
     "processing": {
       "profileOverrides": "Replaces individual values of the performance profile. Choose a parameter and enter its value; the unit, the accepted range and the profile value are shown."

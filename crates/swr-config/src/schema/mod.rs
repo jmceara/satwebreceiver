@@ -144,6 +144,8 @@ pub use retention::{
 };
 pub(crate) use retention::policies_from_value;
 pub use security::{
+    MAX_HTTP_HEADER_READ_TIMEOUT_SECONDS, MAX_HTTP_MAX_CONNECTIONS,
+    MIN_HTTP_HEADER_READ_TIMEOUT_SECONDS, MIN_HTTP_MAX_CONNECTIONS,
     DEFAULT_SESSION_IDLE_MINUTES, DEFAULT_SESSION_LIFETIME_DAYS, DEFAULT_WS_MAX_CONNECTIONS,
     DEFAULT_WS_MAX_CONNECTIONS_PER_ADDRESS, DEFAULT_WS_MAX_CONNECTIONS_PER_USER,
     MAX_RATE_LIMIT_BURST_SECONDS, MAX_RATE_LIMIT_HEAVY_PER_MINUTE, MAX_RATE_LIMIT_READ_PER_MINUTE,
@@ -414,7 +416,9 @@ mod tests {
                     "rateLimitReadPerMinute": 0,
                     "rateLimitWritePerMinute": 0,
                     "rateLimitHeavyPerMinute": 0,
-                    "rateLimitBurstSeconds": 20
+                    "rateLimitBurstSeconds": 20,
+                    "httpHeaderReadTimeoutSeconds": 10,
+                    "httpMaxConnections": 512
                 })
             } else if *section == Section::Sdr {
                 serde_json::json!({

@@ -593,6 +593,12 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = lookup(document, "security.rateLimitBurstSeconds") {
         security.rate_limit_burst_seconds = value.as_u64()?;
     }
+    if let Some(value) = lookup(document, "security.httpHeaderReadTimeoutSeconds") {
+        security.http_header_read_timeout_seconds = value.as_u64()?;
+    }
+    if let Some(value) = lookup(document, "security.httpMaxConnections") {
+        security.http_max_connections = value.as_u64()?;
+    }
     let mut antenna = Antenna::default();
     if let Some(value) = lookup(document, "antenna.station") {
         antenna.station = crate::schema::station_from_value(value)?;

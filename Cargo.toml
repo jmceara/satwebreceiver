@@ -54,6 +54,9 @@ swr-storage = { path = "crates/swr-storage" }
 async-channel = "=2.5.0"
 concurrent-queue = { version = "=2.5.0", default-features = false, features = ["std"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
+# The HTTP/1 connection loop of swr-api (task 343); both are already in the lock file through axum.
+hyper = { version = "=1.12.0", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio", "service"] }
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "matched-path", "tokio", "ws"] }
 rustfft = { version = "=6.4.1", default-features = false, features = ["avx", "sse", "neon"] }
 proptest = { version = "=1.12.0", default-features = false, features = ["std"] }

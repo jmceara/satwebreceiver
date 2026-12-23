@@ -13,10 +13,14 @@ and the result of each part of the suite ([security-tests.md](security-tests.md)
 | `rate_limit` | 7 passed |
 | `parser_fuzz` (60 000 rounds) | 3 passed |
 | `auth` | 18 passed |
-| Header-timeout probe (`SWR_SECURITY_LONG=1`, 45 s) | **failed**: the connection was still open after 45 s — finding of Medium severity, task 343 |
+| Header-timeout probe (`SWR_SECURITY_LONG=1`, 45 s) | **failed** at task 125: the connection was still open after 45 s — finding of Medium severity, fixed by task 343 (passes now, see below) |
 | Short libFuzzer runs of every target | **not run** locally (`cargo-fuzz` not installed on this machine); the `security` job of CI runs them. The targets themselves were last run on 2026-11-14 and later, see [testing.md](../development/testing.md#rust-test-conventions) |
 | Run in CI | pending: the first CI run of the `security` job is recorded here when the repository's CI executes it |
 
-Findings: one (the header timeout above). No test was removed or relaxed to pass; two corrections were made to
+Task 343 (2026-12-23) fixed the finding: the same probe now passes (the connection is closed after 10.0 s, the default
+header-read timeout); the 300 half-sent connections test and the new header-timeout, TLS, redirect and connection-limit
+tests (`tests/network.rs`) pass.
+
+Findings: one (the header timeout above, fixed by task 343). No test was removed or relaxed to pass; two corrections were made to
 the tests while writing them (a log export that legitimately contains earlier refusal lines is not itself a
 refusal; the leakage test plants secrets in log fields, not in free text, see Limits in the test document).
