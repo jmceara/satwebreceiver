@@ -5,6 +5,7 @@
 //! and missing files, idempotence, cancellation, originals untouched).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::too_many_lines)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -2142,22 +2143,22 @@ fn measure_the_filter_queries_on_a_large_index() {
         drop(
             rt.block_on(index::facets(&station.database, &base))
                 .unwrap(),
-        )
+        );
     });
     time("facets, filtered", &|| {
         drop(
             rt.block_on(index::facets(&station.database, &filtered))
                 .unwrap(),
-        )
+        );
     });
     time("list, newest first", &|| {
-        drop(rt.block_on(index::list(&station.database, &base)).unwrap())
+        drop(rt.block_on(index::list(&station.database, &base)).unwrap());
     });
     time("list, filtered", &|| {
         drop(
             rt.block_on(index::list(&station.database, &filtered))
                 .unwrap(),
-        )
+        );
     });
     let by_channel = IndexQuery {
         group: Some(index::GroupKey::Channel),
@@ -2168,13 +2169,13 @@ fn measure_the_filter_queries_on_a_large_index() {
         drop(
             rt.block_on(index::list(&station.database, &by_channel))
                 .unwrap(),
-        )
+        );
     });
     time("groups by channel", &|| {
         drop(
             rt.block_on(index::groups(&station.database, &by_channel))
                 .unwrap(),
-        )
+        );
     });
     let by_day = IndexQuery {
         group: Some(index::GroupKey::Date),
@@ -2184,7 +2185,7 @@ fn measure_the_filter_queries_on_a_large_index() {
         drop(
             rt.block_on(index::groups(&station.database, &by_day))
                 .unwrap(),
-        )
+        );
     });
     station.stop();
 }

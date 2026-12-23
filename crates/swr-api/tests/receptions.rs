@@ -6,6 +6,7 @@
 //! parameter in the standard error format, and the `receptions.history` channel.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
+#![allow(clippy::too_many_lines)]
 
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};

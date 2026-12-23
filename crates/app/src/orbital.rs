@@ -132,7 +132,7 @@ fn run(context: &ApiContext, runtime: &tokio::runtime::Handle, stop: &StopToken)
                 "orbital data refreshed"
             );
         } else {
-            swr_logging::network!(warn, "the scheduled orbital data refresh did not run")
+            swr_logging::network!(warn, "the scheduled orbital data refresh did not run");
         }
     }
 }

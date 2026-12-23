@@ -248,6 +248,7 @@ pub(crate) fn check_channels(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn check_email(channels: &Map<String, Value>, parent: &str, report: &mut ValidationReport) {
     let path = child(parent, "email");
     let keys = [
@@ -448,7 +449,7 @@ fn check_ntfy(
         ),
         Some(Value::String(topic)) if is_ntfy_topic(topic) => {}
         Some(Value::String(_)) => {
-            report.push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "topic"))
+            report.push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "topic"));
         }
         Some(other) => report.push(wrong_type(&at, "string", other)),
     }
@@ -486,7 +487,7 @@ fn check_telegram(
         ),
         Some(Value::String(id)) if is_chat_id(id) => {}
         Some(Value::String(_)) => {
-            report.push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "chat_id"))
+            report.push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "chat_id"));
         }
         Some(other) => report.push(wrong_type(&at, "string", other)),
     }

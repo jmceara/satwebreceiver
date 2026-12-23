@@ -156,7 +156,7 @@ fn parse_query(raw: Option<&str>) -> Result<AlertQuery, ApiFailure> {
             "source" => match AlertSource::from_name(value) {
                 Some(source) => query.source = Some(source.name().to_owned()),
                 None => {
-                    problems.push(("source", "alert.invalid_filter", "The source is not known."))
+                    problems.push(("source", "alert.invalid_filter", "The source is not known."));
                 }
             },
             "rule" => {

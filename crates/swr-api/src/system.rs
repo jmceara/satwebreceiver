@@ -568,7 +568,7 @@ impl ApiContext {
     #[must_use]
     pub fn with_alignment(self, database: swr_storage::db::Database) -> Self {
         self.rebuild(|inner| {
-            inner.alignment = Some(crate::alignment::AlignmentServices { database })
+            inner.alignment = Some(crate::alignment::AlignmentServices { database });
         })
     }
 

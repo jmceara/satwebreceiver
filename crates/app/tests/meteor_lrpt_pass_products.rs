@@ -53,6 +53,7 @@ mod lrpt {
     #[rustfmt::skip]
     #[path = "../../../swr-plugin-meteor-lrpt/tests/common/msumr_vectors.rs"]
     pub mod msumr_vectors;
+    #[rustfmt::skip]
     #[path = "../../../swr-plugin-meteor-lrpt/tests/common/pass.rs"]
     pub mod pass;
 }

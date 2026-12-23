@@ -299,6 +299,7 @@ struct LutRow {
     lut: Vec<u16>,
 }
 
+#[allow(clippy::too_many_lines)]
 fn equalize_plane(
     samples: &mut [u16],
     (width, height): (usize, usize),

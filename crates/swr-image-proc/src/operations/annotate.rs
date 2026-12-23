@@ -353,6 +353,7 @@ fn bottom_band(
 }
 
 /// The band to the right of the image: as tall as the image.
+#[allow(clippy::too_many_lines)]
 fn right_band(
     height: i32,
     unit: i32,

@@ -10,6 +10,7 @@
     clippy::cast_possible_truncation,
     clippy::print_stdout
 )]
+#![allow(clippy::too_many_lines)]
 
 use std::collections::BTreeSet;
 use std::fs;

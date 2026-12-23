@@ -797,7 +797,7 @@ async fn every_route_enforces_its_declared_access() {
         let body = (method != Method::GET && method != Method::DELETE).then(|| json!({}));
         let anonymous = send(&f.app, method.clone(), &path, body.clone(), None).await;
         if let Access::Public(_) = decl.access {
-            assert!(!is_auth_refusal(&anonymous) || decl.path == AUTH_SIGN_IN_PATH)
+            assert!(!is_auth_refusal(&anonymous) || decl.path == AUTH_SIGN_IN_PATH);
         } else {
             assert_eq!(
                 anonymous.status,

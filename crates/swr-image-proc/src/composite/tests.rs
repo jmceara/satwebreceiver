@@ -300,6 +300,7 @@ fn refused(change: impl FnOnce(&mut Value)) -> RecipeError {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn a_recipe_that_is_not_valid_names_the_member_and_a_stable_code() {
     let at = |e: RecipeError, field: &str, code: &str| {
         assert_eq!((e.field.as_str(), e.code), (field, code), "{e}");
@@ -352,15 +353,14 @@ fn a_recipe_that_is_not_valid_names_the_member_and_a_stable_code() {
     );
     at(
         refused(|v| {
-            v["mode"] = json!({"type": "dayNight", "twilightLow": -500, "twilightHigh": 0})
+            v["mode"] = json!({"type": "dayNight", "twilightLow": -500, "twilightHigh": 0});
         }),
         "mode.twilightLow",
         "parameter",
     );
     at(
         refused(|v| {
-            v["mode"] =
-                json!({"type": "layer", "key": {"type": "colour", "colour": "red", "tolerance": 1}})
+            v["mode"] = json!({"type": "layer", "key": {"type": "colour", "colour": "red", "tolerance": 1}});
         }),
         "mode.key.colour",
         "parameter",
