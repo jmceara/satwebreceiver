@@ -134,7 +134,10 @@ fn scan(dir: &Path, root: &Path, allowed: &[&str], offenders: &mut Vec<String>) 
             }
             // Only production code counts: a unit-test module (and a file that is only tests) may use a
             // satellite name as sample data, and a comment may name one to explain a rule.
-            if path.file_name().is_some_and(|n| n == "tests.rs") || relative.contains("/tests/") {
+            let only_tests = path
+                .file_name()
+                .is_some_and(|n| n == "tests.rs" || n.to_string_lossy().ends_with("_tests.rs"));
+            if only_tests || relative.contains("/tests/") {
                 continue;
             }
             let text = std::fs::read_to_string(&path).unwrap();
