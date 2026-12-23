@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The reference data sets: GOES HRIT (task 077, `tests/data/goes-hrit/README.md`), Meteor LRPT
-//! (task 288, `tests/data/meteor-lrpt/README.md`) and HimawariCast (task 368,
+//! (task 288, `tests/data/meteor-lrpt/README.md`) and `HimawariCast` (task 368,
 //! `tests/data/himawaricast/README.md`).
 //!
 //! Always run (no hardware, no external file): every `manifest.json` follows the format of
