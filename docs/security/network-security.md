@@ -192,8 +192,9 @@ A third kind, from [ADR-039](../architecture/decisions/ADR-039-alert-subsystem.m
   header whose host is in the allow-list and whose scheme matches the connection (`https` when the
   station serves HTTPS or a trusted proxy says the request was HTTPS, `http` otherwise); otherwise
   `403`.
-- **No CORS:** the server never sends `Access-Control-Allow-*`; the frontend is same-origin. A
-  public API for third parties (M12) is decided separately.
+- **No CORS:** the server never sends `Access-Control-Allow-*`; the frontend is same-origin.
+  The API for third parties keeps this rule ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 5, from task 362): its routes are only
+  `GET`, take only a token, ignore the session cookie, and are not meant for pages of other sites.
 
 ## Security headers
 

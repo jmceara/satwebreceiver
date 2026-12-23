@@ -11,7 +11,7 @@ brackets). Reviewed when a boundary, an asset or a control changes.
 | A1 Host | The service runs on the operator's machine (often a Raspberry Pi on a home network) |
 | A2 Reception continuity | Unattended reception is the purpose of the system; a pass lost is lost forever |
 | A3 Received products | Images and files; originals are never recoverable once lost |
-| A4 Credentials and sessions | Password hashes, session tokens, setup token, TLS private key |
+| A4 Credentials and sessions | Password hashes, session tokens, API tokens, setup token, TLS private key |
 | A5 Configuration | Controls frequencies, devices, network exposure and storage paths |
 | A6 SDR hardware | Bias-T can power an LNA; wrong settings can damage equipment |
 | A7 Disk space | Shared with the host; exhaustion affects the whole machine |
@@ -26,6 +26,7 @@ brackets). Reviewed when a boundary, an asset or a control changes.
 | B4 | Files uploaded by the operator → server | Backup files and IQ recordings of unknown origin |
 | B5 | USB device → driver | The SDR firmware, or a malicious USB device; also other local processes competing for the device |
 | B6 | Station → export folder or webhook receiver ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md)) | Shared folders read by other programs and people; services on the internet or, when allowed, on the local network |
+| B7 | Program of a third party → external API ([ADR-041](../architecture/decisions/ADR-041-public-api.md), from task 362) | Software the operator does not control, holding a token; whoever reads its files, its traffic or its repository |
 
 Inside the boundary: the process, its data directory and the host administrator. A compromised
 host administrator is out of scope.
@@ -68,6 +69,13 @@ host administrator is out of scope.
 | T32 | B3, B6 | Data from the air reaches a file name, an extension, a spreadsheet cell, a program argument or an environment variable and is executed by another program [Tampering, Elevation] | FILE-6, FILE-4, FILE-2 (FILE-7 if accepted) |
 | T33 | B1, B2, B4 | A stolen administrator session, or a restored backup, makes the station run a program, or send or write data somewhere new [Elevation] | FILE-2 (FILE-7 if accepted), API-2, FILE-3, FILE-6, OPS-8 (master switches and roots stay the station's on a restore) |
 | T34 | B6, B3 | A slow or dead destination, a hanging command or a flood of products starves reception or fills a disk [Denial of service] | OPS-8, OPS-3 |
+| T35 | B7, B1, B2 | An API token is stolen from a program, a repository or plain HTTP and used by someone else [Spoofing, Information disclosure] | AUTH-7, AUTH-8, NET-6 |
+| T36 | B7 | A token can do more than it needs, or more than its owner may do now, or reaches the internal API [Elevation] | AUTH-8, API-7, API-2 |
+| T37 | B7, B1, B2 | Tokens are guessed, or the answers tell which tokens or resources exist [Spoofing, Information disclosure] | AUTH-7, API-8, API-5 |
+| T38 | B7 | A client polls, downloads or holds streams until reception starves, or uses up the allowance of a shared address [Denial of service] | API-8, API-4, OPS-3 |
+| T39 | B7 | A token ends up in an address, a log, a diagnostic bundle or an error [Information disclosure] | AUTH-7, OPS-4, API-5 |
+| T40 | B7 | The public contract reveals the station: location, serial numbers, client addresses, or an internal field added later [Information disclosure] | API-7, OPS-7, HW-2 |
+| T41 | B1, B2 | A stolen administrator session creates a token that outlives it [Elevation, Repudiation] | AUTH-7, AUTH-3, AUTH-6 |
 
 ## Cross-review
 
@@ -97,3 +105,6 @@ check in its execution log.
   ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 6).
 - `images.animationFfmpegPath` lets an administrator name, also through a restored backup, a program the station runs with fixed
   arguments (T33). **Not yet accepted:** the decision is with the owner ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 8, question b).
+- Who holds a token with `receptions:read`, `products:read` or the events of a polar satellite can estimate roughly where the station is from the
+  times and public orbital elements (T40). **For the owner's review** ([ADR-041](../architecture/decisions/ADR-041-public-api.md), point 5).
+- A token sent over plain HTTP crosses the network in clear, as the session cookie does (T35); the creation screen says so.

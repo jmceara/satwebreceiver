@@ -108,6 +108,19 @@ listens on loopback, or on the LAN with the explicit opt-in of
 ([../security/baseline.md](../security/baseline.md#network)). Endpoints
 that stay public are listed as such in the endpoint reference.
 
+### Public API for third parties
+
+Decided in [ADR-041](decisions/ADR-041-public-api.md), implemented by tasks 361–367 (not available yet). Programs of third parties use
+`/api/external/v1`, with its own version, only `GET`, a token in `Authorization: Bearer` and scopes. It follows the rules of this
+document for names, units, times, `null` and errors, with these differences:
+
+- answers have types of their own; a field of `/api/v1` is never public by itself;
+- stability is longer than that of `/api/v1`: additive changes only, and an old major version is served for 12 months after the new one;
+- a collection gives `items` and `nextCursor`, without a total;
+- events are server-sent events, not the WebSocket below, which does not accept tokens.
+
+`/api/v1/public/gallery` ([ADR-036](decisions/ADR-036-public-gallery-anonymous-access.md)) is another thing: anonymous access to selected images.
+
 ### First endpoint
 
 `GET /api/v1/system/info` — system information (task 024). Platform description, performance

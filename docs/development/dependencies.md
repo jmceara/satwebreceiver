@@ -356,6 +356,21 @@ the project writes the classic format itself.
 Builds and vulnerabilities of the rejected candidates were not tested. Revisit if netCDF-4 (compression, groups) is asked for.
 `hmac` 0.13.0 (MIT OR Apache-2.0) and `csv` 1.4.0 (Unlicense/MIT) were considered for the webhook signature and the tables and are not needed.
 
+### OpenAPI (task 360)
+
+Evaluated 2026-12-23 from the crates.io and PyPI records, for [ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 9. **Nothing adopted in the product:**
+the description of the external API is one JSON file written by hand and checked against the code by the tests.
+
+| Candidate | License | Maintenance | Result |
+|---|---|---|---|
+| `utoipa` 6.0.0 (2026-09-22) | MIT OR Apache-2.0 | Active; new major version three months ago | Rejected: adds `indexmap` and a macro crate, and annotations on each handler that repeat what the route table already declares; they can be wrong without failing, so the tests against real answers would be needed anyway |
+| `aide` 0.15.1 (2026-04-14) | MIT OR Apache-2.0 | Active, 0.16 in alpha; uses `schemars` 0.9 while 1.2 is current | Rejected: replaces the registration of routes, which here goes through `swr_api::Routes` so that access is declared (deny by default) |
+| `schemars` 1.2.3 (2026-10-12) | MIT | Active | Rejected: gives schemas of types only, not routes, scopes or errors |
+| `jsonschema` 0.67.0 (2026-12-20), only for tests | MIT | Active, frequent releases | Rejected: a full validator for the few keywords the file uses; a small checker in the tests refuses any other keyword |
+| `openapi-spec-validator` 0.9.0 (Python) | Apache-2.0 | Active; reads OpenAPI 3.1 | Chosen as a development and CI tool, not a dependency of the product (task 366 pins it) |
+
+None was built or run here. Revisit if the external API grows beyond what a person can review in one file.
+
 ## Audit and maintenance
 
 Audit jobs, triage, ignore and update policies, abandoned-dependency criteria (current status: none) and

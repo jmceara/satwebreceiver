@@ -93,6 +93,25 @@ Configuration changes are `admin` only in this version: the configuration endpoi
 sections, network and storage paths among them. Operators change reception through the SDR,
 pipeline and satellite endpoints.
 
+## Scopes of API tokens
+
+Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decision 4), implemented by tasks 361–364; not in the code yet. A token holds
+scopes, not permissions. Scopes are a catalog of their own, outside `PermissionSet`, which stays at 30 of its 32 bits. A request needs the scope
+of the route **and** its permission in the present role of the owner. `authorize` refuses a token for every permission, so no route
+or channel of `/api/v1` accepts one. No scope controls the station.
+
+| Scope | Permission | Opens |
+|---|---|---|
+| `status:read` | `dashboard.view` | Status |
+| `satellites:read` | `satellites.view` | Satellites |
+| `receptions:read` | `receptions.view` | Receptions and their events |
+| `products:read` | `images.view` | Products, thumbnails, previews and their events |
+| `products:download` | `images.export` | Stored file of a product |
+| `quality:read` | `receptions.view` | Reception quality history |
+| `alerts:read` | `alerts.view` | Alerts and their events |
+
+Tokens are listed with `administration.view` and created or revoked with `users.manage`.
+
 ## Public allow-list
 
 | Route | Reason |

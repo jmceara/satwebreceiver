@@ -126,6 +126,17 @@ interface: [user guide](../user-guide/administration.md)).
   ends them too (task 118). The last enabled administrator cannot be disabled, demoted or removed.
 - Credential store migration 3 adds the `must_change_password` column.
 
+## API tokens
+
+Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decisions 3 to 5), implemented by tasks 361–363; no token exists yet. A token identifies a program,
+opens only `/api/external/v1`, and is separate from sessions.
+
+- `swrt_` and 64 hexadecimal digits (256 random bits), shown once, stored as SHA-256, sent only as `Authorization: Bearer`.
+- Created and revoked only by an administrator with a session, who becomes its owner; creation asks for the current password again.
+- Always expires: 1 to 365 days, 90 by default. At most 10 live tokens for each user and 50 in all.
+- Disabling or removing the owner, or a password reset by an administrator, revokes it. A role change takes effect at the next request.
+- While authentication is not active the external API answers `401`: it is never open.
+
 ## WebSocket
 
 - The handshake (`GET /api/v1/ws`) requires a valid session cookie and an allowed `Origin`;

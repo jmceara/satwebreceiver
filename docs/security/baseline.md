@@ -38,6 +38,8 @@ that milestone touching the area implements it, and later tasks may not regress 
 | API-4 | Request rate limiting; sign-in throttling per account and per client address ([rate-limiting](rate-limiting.md)) | M4 |
 | API-5 | Errors return a safe message with no internal details; the detail goes to the log | M1 |
 | API-6 | Request bodies require `application/json` (forces a CORS preflight for cross-site requests). Exception: the two backup upload paths (task 030), whose handler accepts only the backup type or `application/octet-stream` (still not a CORS-simple type, so the preflight stays) and its own size limit ([swr-api.md](../modules/swr-api.md#backups)) | M1 |
+| API-7 | The external API (`/api/external/`) is read only, accepts only a token, ignores cookies and sends no CORS header; its answers have types of their own built from an allow-list, without station location, serial numbers, client addresses, user names, paths or alert subjects ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 1, 2 and 5) | Tasks 362 and 364 |
+| API-8 | Each token has its own rate limit and a limit of event streams, below the limits of the address; refused tokens are counted by address without reading the store; bounded event memory, and a stream ends with its token ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 6 and 7) | Tasks 362 and 365 |
 
 ## Sessions and credentials
 
@@ -49,6 +51,8 @@ that milestone touching the area implements it, and later tasks may not regress 
 | AUTH-4 | First access requires a one-time setup token available only to whoever controls the host | M4 |
 | AUTH-5 | WebSocket: session validated at the handshake and periodically; authorization per channel at subscription | M4 |
 | AUTH-6 | Security events (sign-in, failure, lockout, user and role changes) logged without secrets | M4 |
+| AUTH-7 | API tokens: 256 random bits with a recognizable prefix, stored hashed, shown once, sent only in `Authorization`, always expiring (at most 365 days), created only by an administrator who gives the password again, revoked with the owner; creation, revocation, first use, use from a new address and refusals are logged without the token, and the logs and the diagnostic bundle redact its form ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 3 and 7) | Tasks 361 to 363 |
+| AUTH-8 | A token never holds a permission: only read scopes from a closed catalog, each also needing its permission in the present role of the owner; every route outside `/api/external/` refuses it ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 4 and 5) | Tasks 361 and 362 |
 
 ## WebSocket
 
