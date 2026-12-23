@@ -121,7 +121,53 @@ pub fn post_json_reading(message: &Post<'_>) -> Result<(), (DeliveryError, Strin
     }
 }
 
+/// A plain-text message with its own headers (ntfy): the same rules as [`Post`].
+#[derive(Debug)]
+pub struct TextPost<'a> {
+    /// The address, checked with the configuration.
+    pub url: &'a str,
+    /// The header that carries the secret, with its whole value (for example `Bearer ...`).
+    pub secret: Option<(&'a str, &'a Sensitive<String>)>,
+    /// Other headers: fixed names and ASCII values.
+    pub headers: &'a [(&'a str, &'a str)],
+    /// The body.
+    pub text: &'a str,
+    /// Whether the address may be on this computer or in a private network.
+    pub allow_private: bool,
+    /// The deadline of the whole exchange.
+    pub timeout: Duration,
+}
+
+/// Sends the text; a 2xx status is a delivery. The error says neither the address nor the answer.
+pub fn post_text(message: &TextPost<'_>) -> Result<(), DeliveryError> {
+    let answer = exchange_with(
+        &Post {
+            url: message.url,
+            secret: message.secret,
+            json: message.text,
+            allow_private: message.allow_private,
+            timeout: message.timeout,
+        },
+        false,
+        "text/plain; charset=utf-8",
+        message.headers,
+    )?;
+    match answer.status {
+        200..=299 => Ok(()),
+        status => Err(DeliveryError::of_status(status)),
+    }
+}
+
 fn exchange(message: &Post<'_>, read_body: bool) -> Result<Answer, DeliveryError> {
+    exchange_with(message, read_body, "application/json", &[])
+}
+
+fn exchange_with(
+    message: &Post<'_>,
+    read_body: bool,
+    content_type: &str,
+    headers: &[(&str, &str)],
+) -> Result<Answer, DeliveryError> {
     let agent = ureq::Agent::with_parts(
         config(message.timeout, 0),
         DefaultConnector::default(),
@@ -132,7 +178,10 @@ fn exchange(message: &Post<'_>, read_body: bool) -> Result<Answer, DeliveryError
     );
     let mut request = agent
         .post(message.url)
-        .header("Content-Type", "application/json");
+        .header("Content-Type", content_type);
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
     if let Some((name, secret)) = message.secret {
         request = request.header(name, secret.expose().as_str());
     }

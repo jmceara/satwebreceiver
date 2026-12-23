@@ -169,6 +169,11 @@ A third kind, from [ADR-039](../architecture/decisions/ADR-039-alert-subsystem.m
   attempt from the credential store, held in a redacted type and never logged, returned or kept. Only the first 4 KiB of a refused
   answer is read, for `retry_after`; nothing of it is logged or returned. What leaves is the text of the alert (rule, source code,
   value, subjects, time) and the chat; no station name or location.
+- **ntfy** (task 321). The destination is the saved server with the topic, under the same policy as the webhook: HTTP or HTTPS, no
+  user name in the address, no query, no redirect, and an address on this computer or in the local network only with `allowPrivate`
+  (a self-hosted server on the LAN must be allowed on purpose). The optional access token is sent as a bearer credential from the
+  credential store, held in a redacted type; the topic is as good as a password on a public server, so like the address it is left out of
+  the diagnostic bundle and of every log and answer. The answer body is not read. What leaves is the text of the alert, as for Telegram.
 
 ## Host and Origin checks
 

@@ -8,7 +8,7 @@ Alert Engine (`crates/swr-alert`), layer 3 ([modules.md](../architecture/modules
 Holds the rule model and evaluates it: observations and the passing of time in, alert records out. State
 `Available`: the application feeds it from the event buses, the monitor and the security and backup events and stores
 the records ([Alerts](app.md#alerts), tasks 313 and 314). Every source of the catalogue is read. The
-[external delivery](#external-delivery) has two channels, the webhook (task 318) and Telegram (task 320); e-mail and ntfy (319, 321) are pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
+[external delivery](#external-delivery) has three channels, the webhook (task 318), Telegram (task 320) and ntfy (task 321); e-mail (319) is pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
 source since task 314) would be accepted with the warning `config.not_implemented`.
 The API and the `alerts.events` channel (task 315) read the history and the record bus: [swr-api.md](swr-api.md#alerts-task-315).
 
@@ -86,12 +86,13 @@ application ([app.md](app.md#external-delivery)); the settings in [configuration
 
 | Item | Description |
 |---|---|
-| `Channel` | A way out (`webhook`, `telegram`): its stable name is the configuration key, the API name and the subject of a failed delivery; `secret_name()` names its secret in the credential store |
+| `Channel` | A way out (`webhook`, `telegram`, `ntfy`): its stable name is the configuration key, the API name and the subject of a failed delivery; `secret_name()` names its secret in the credential store |
 | `Channel::takes(minimum, &AlertRecord)` | At or over the least severity of the channel, and never the alert about its own failure |
 | `DeliveryError` | Codes `not_configured`, `destination_refused`, `host_not_found`, `connection_failed`, `tls_failed`, `timeout`, `redirected`, `rejected`, `server_failed`, `secret_unavailable`, `failed`; an HTTP status when there was one, never the address or the answer |
 | `Retry` | Four attempts, with waits of 15, 60 and 300 s. Only a temporary failure is tried again: host not found, connection, timeout, status 408, 425, 429 or 5xx, secret that cannot be read. Any other one is final |
 | `place_of(IpAddr)` | Whether an address is public, inside (loopback, private, shared, unique local: only with `allowPrivate`) or never allowed (link-local with the cloud metadata address, multicast, unspecified, reserved); an IPv4 address carried in an IPv6 one is read as IPv4 |
 | `webhook_body(&AlertEvent, time)`, `webhook_test_body(time)` | The body below |
+| `ntfy_message(&AlertEvent, InterfaceLanguage)`, `ntfy_test_message`, `ntfy_topic_url(server, topic)` | The ntfy notification, below |
 | `telegram_text(&AlertEvent, InterfaceLanguage)`, `telegram_test_text`, `telegram_body(chat, text)`, `telegram_retry_after(answer)` | The Telegram message, below |
 
 A new channel adds its variant, its settings under `alerts.channels`, its message and its transport; the queue, the retries, the
@@ -128,6 +129,27 @@ The token is the secret `alerts.telegram` of the credential store and is part of
 at each attempt, held in a redacted type and never logged or returned. The host is fixed: no setting changes it. A 429 is a temporary
 failure; the next attempt waits at least `retry_after` seconds (at most 300), and the usual waits otherwise. 401, 403 (the bot may not
 write in the chat), 400 (chat not found) and 404 are final and reported as `rejected` with the status. Receiving commands from Telegram is out of scope.
+
+### ntfy notification
+
+Task 321. Source: ntfy documentation, "Publishing", <https://docs.ntfy.sh/publish/>, read on 2026-12-23: a `POST` (or `PUT`) to
+`<server>/<topic>` publishes the request body as the message; the headers `X-Title`, `X-Priority` (1 min, 2 low, 3 default, 4 high,
+5 max) and `X-Tags` (comma-separated, emoji short codes) set the title, priority and tags; a message over 4096 bytes becomes an
+attachment; a topic has letters, digits, underscores and dashes, up to 64 characters, and on a public server it is as good as a
+password; a rate limit answers 429. The page was read only up to its message-templating section, so the authentication section
+(an access token as `Authorization: Bearer <token>`) is taken from the ntfy documentation as known and is **not confirmed by this
+task's read**: the real-server check is pending (see the execution log of task 321).
+
+The request is `POST <server>/<topic>` with a plain-text body. The server is the saved address, which may have a path and which
+follows the destination policy of ADR-039 (`allowPrivate` for a server on this computer or the local network; no redirect, no
+query). The body is the text of the Telegram message, cut at 4000 bytes so that it never becomes an attachment, in the language of
+the interface. `X-Title` is fixed ASCII text per kind (`SatWebReceiver: alert raised`, `… still active`, `… resolved`,
+`… withdrawn`, `… test`, and their Portuguese forms), so that it is a valid header whatever the rule is called. The severity gives
+the priority and the tag: information 3 `information_source`, warning 4 `warning`, critical 5 `rotating_light`; a resolution has the
+tag `white_check_mark` and a test priority 3. The optional access token is the secret `alerts.ntfy` of the credential store and is
+sent as `Authorization: Bearer <token>`, built at each attempt, held in a redacted type and never logged or returned. A 429 is a
+temporary failure, with the usual waits; 401 and 403 are final and reported as `rejected` with the status. Subscribing to a topic is
+out of scope.
 
 ## Source catalogue
 

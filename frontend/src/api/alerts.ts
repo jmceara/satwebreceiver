@@ -398,6 +398,25 @@ export function telegramSettingsOf(section: unknown): TelegramSettings | null {
   return { enabled, minimumSeverity, ...(isText(chatId) ? { chatId } : {}) };
 }
 
+/** `alerts.channels.ntfy` of the configuration (task 321). */
+export interface NtfySettings {
+  readonly enabled: boolean;
+  readonly url?: string;
+  readonly topic?: string;
+  readonly allowPrivate: boolean;
+  readonly minimumSeverity: AlertSeverity;
+}
+
+/** The ntfy settings inside the `alerts` section of the configuration; `null` when it is not as expected. */
+export function ntfySettingsOf(section: unknown): NtfySettings | null {
+  const channels = isObject(section) ? section['channels'] : undefined;
+  const ntfy = isObject(channels) ? channels['ntfy'] : undefined;
+  if (!isObject(ntfy)) return null;
+  const { enabled, url, topic, allowPrivate, minimumSeverity } = ntfy;
+  if (typeof enabled !== 'boolean' || typeof allowPrivate !== 'boolean' || !isSeverity(minimumSeverity)) return null;
+  return { enabled, allowPrivate, minimumSeverity, ...(isText(url) ? { url } : {}), ...(isText(topic) ? { topic } : {}) };
+}
+
 /** A message of `alerts.events`. */
 export function isAlertNotice(value: unknown): value is AlertNotice {
   return (

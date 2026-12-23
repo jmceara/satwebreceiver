@@ -12,7 +12,7 @@ use crate::descriptor::FieldDescriptor;
 use crate::schema::{
     ALERT_DAYS, ALERT_RULE_KEYS, AlertCondition, AlertSeverity, AlertSource, MAX_ALERT_FOR_SECONDS,
     MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES,
-    MAX_ALERT_CHAT_ID_BYTES, MAX_ALERT_URL_BYTES, channel_url_problem, is_chat_id, is_identifier, is_secret_header_name, is_time_of_day,
+    MAX_ALERT_CHAT_ID_BYTES, MAX_ALERT_TOPIC_BYTES, MAX_ALERT_URL_BYTES, is_ntfy_topic, channel_url_problem, is_chat_id, is_identifier, is_secret_header_name, is_time_of_day,
 };
 
 /// `alerts.rules`.
@@ -179,10 +179,11 @@ pub(crate) fn check_channels(
     value: &Value,
     report: &mut ValidationReport,
 ) {
-    let Some(entry) = object(field.key, value, &["webhook", "telegram"], report) else {
+    let Some(entry) = object(field.key, value, &["webhook", "telegram", "ntfy"], report) else {
         return;
     };
     check_telegram(entry, field.key, report);
+    check_ntfy(entry, field.key, report);
     let path = child(field.key, "webhook");
     let keys = ["enabled", "url", "allowPrivate", "minimumSeverity", "headerName"];
     let Some(entry) = entry
@@ -227,6 +228,70 @@ pub(crate) fn check_channels(
         Some(Value::String(name)) if is_secret_header_name(name) => {}
         Some(Value::String(_)) => report.push(
             ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "header_name"),
+        ),
+        Some(other) => report.push(wrong_type(&at, "string", other)),
+    }
+}
+
+fn check_ntfy(
+    channels: &serde_json::Map<String, Value>,
+    parent: &str,
+    report: &mut ValidationReport,
+) {
+    let path = child(parent, "ntfy");
+    let keys = ["enabled", "url", "topic", "allowPrivate", "minimumSeverity"];
+    let Some(entry) = channels.get("ntfy").and_then(|v| object(&path, v, &keys, report)) else {
+        return;
+    };
+    for key in ["enabled", "allowPrivate"] {
+        boolean(&child(&path, key), entry.get(key), report);
+    }
+    choice(
+        &child(&path, "minimumSeverity"),
+        entry.get("minimumSeverity"),
+        false,
+        &AlertSeverity::NAMES,
+        report,
+    );
+    let enabled = entry.get("enabled") == Some(&Value::Bool(true));
+    let at = child(&path, "url");
+    match entry.get("url") {
+        None | Some(Value::Null) => {
+            if enabled {
+                report.push(ValidationIssue::error(at, code::REQUIRED));
+            }
+        }
+        Some(Value::String(url)) => match channel_url_problem(url) {
+            None if url.contains('?') => report.push(
+                ValidationIssue::error(at, code::INVALID_FORMAT)
+                    .with("format", "url")
+                    .with("reason", "query"),
+            ),
+            None => {}
+            Some("too_long") => report.push(
+                ValidationIssue::error(at, code::TOO_LONG).with("maxLength", MAX_ALERT_URL_BYTES),
+            ),
+            Some(reason) => report.push(
+                ValidationIssue::error(at, code::INVALID_FORMAT)
+                    .with("format", "url")
+                    .with("reason", reason),
+            ),
+        },
+        Some(other) => report.push(wrong_type(&at, "string", other)),
+    }
+    let at = child(&path, "topic");
+    match entry.get("topic") {
+        None | Some(Value::Null) => {
+            if enabled {
+                report.push(ValidationIssue::error(at, code::REQUIRED));
+            }
+        }
+        Some(Value::String(topic)) if topic.len() > MAX_ALERT_TOPIC_BYTES => report.push(
+            ValidationIssue::error(at, code::TOO_LONG).with("maxLength", MAX_ALERT_TOPIC_BYTES),
+        ),
+        Some(Value::String(topic)) if is_ntfy_topic(topic) => {}
+        Some(Value::String(_)) => report.push(
+            ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "topic"),
         ),
         Some(other) => report.push(wrong_type(&at, "string", other)),
     }

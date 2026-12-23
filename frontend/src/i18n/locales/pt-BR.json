@@ -6358,7 +6358,7 @@
       "lastFailed": "Última entrega: {time}, falhou após {attempts} tentativa(s). {reason}",
       "httpStatus": "(HTTP {status})",
       "reasons": {
-        "not_configured": "O canal não tem endereço, chat ou token.",
+        "not_configured": "O canal não tem endereço, tópico, chat ou token.",
         "destination_refused": "O endereço está neste computador, na rede local ou é reservado, e não é permitido.",
         "host_not_found": "O servidor não foi encontrado.",
         "connection_failed": "A conexão falhou.",
@@ -6370,6 +6370,29 @@
         "secret_unavailable": "O segredo não pode ser lido.",
         "failed": "A mensagem não pôde ser enviada."
       }
+    },
+    "ntfy": {
+      "title": "ntfy",
+      "intro": "Envia cada alerta como notificação push para um tópico de um servidor ntfy, público ou seu. Quem souber o tópico de um servidor público pode lê-lo: escolha um nome impossível de adivinhar.",
+      "enabled": "Enviar alertas pelo ntfy",
+      "url": "Servidor",
+      "urlHelp": "http:// ou https://, sem usuário, senha nem consulta, por exemplo https://ntfy.sh. Usuários que podem ler a configuração o veem.",
+      "topic": "Tópico",
+      "topicHelp": "Letras, dígitos, sublinhados e hifens, até 64 caracteres.",
+      "allowPrivate": "Permitir um servidor neste computador ou na rede local",
+      "allowPrivateHelp": "Somente para um servidor seu. Vale apenas para este servidor.",
+      "minimum": "Severidade mínima enviada",
+      "save": "Salvar configurações do ntfy",
+      "token": "Token de acesso",
+      "tokenHelp": "Opcional: só para um tópico que exige login. Guardado no repositório de credenciais e nunca mais exibido.",
+      "tokenIsSet": "Há um token de acesso definido.",
+      "tokenNotSet": "Nenhum token de acesso definido.",
+      "tokenSave": "Salvar token de acesso",
+      "tokenRemove": "Remover token de acesso",
+      "tokenSaved": "Token de acesso salvo.",
+      "tokenRemoved": "Token de acesso removido.",
+      "test": "Enviar uma notificação de teste",
+      "testHelp": "Envia uma notificação marcada como teste ao tópico salvo, mesmo com o canal desligado."
     },
     "telegram": {
       "title": "Telegram",

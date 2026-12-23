@@ -846,7 +846,7 @@ fn a_full_queue_of_a_channel_loses_the_oldest_records_and_counts_them() {
     assert_eq!(receiver.body(0)["alert"]["id"], "run-36");
     assert_eq!(delivery.status(Channel::Webhook).dropped, 100 - 64);
     // Every channel has its own queue that lost the same records.
-    assert_eq!(metric(&service, "alerts.deliveries_dropped"), 2 * 36);
+    assert_eq!(metric(&service, "alerts.deliveries_dropped"), 3 * 36);
     bench.stop(service);
 }
 
@@ -1025,4 +1025,159 @@ fn a_telegram_flood_control_answer_is_waited_for_and_an_invalid_token_is_reporte
     assert_eq!(outcome.error.unwrap().code(), "rejected");
     assert_eq!(invalid.count(), 1);
     assert!(!log_text().contains("CANARY"));
+}
+
+// ---- the ntfy channel (task 321) -----------------------------------------------------------------
+
+const NTFY_TOKEN: &str = "tk_CANARY-ntfy-token-55";
+const TOPIC: &str = "station_alerts-7";
+
+/// A stand-in of an ntfy server on this computer: the first line, the headers (lowercase names) and
+/// the body of each request, answered with `status` (one line) and an empty JSON object.
+struct NtfyServer {
+    base: String,
+    requests: Arc<Mutex<Vec<(String, std::collections::HashMap<String, String>, String)>>>,
+}
+
+impl NtfyServer {
+    fn start(status: &'static str) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/prefix", listener.local_addr().unwrap());
+        let requests: Arc<Mutex<Vec<_>>> = Arc::default();
+        let seen = Arc::clone(&requests);
+        std::thread::spawn(move || {
+            while let Ok((mut stream, _)) = listener.accept() {
+                let mut data = Vec::new();
+                let mut buffer = [0_u8; 4096];
+                let (head, length) = loop {
+                    let read = stream.read(&mut buffer).unwrap_or(0);
+                    if read == 0 {
+                        break (String::new(), 0);
+                    }
+                    data.extend_from_slice(&buffer[..read]);
+                    let text = String::from_utf8_lossy(&data).into_owned();
+                    if let Some((head, _)) = text.split_once("\r\n\r\n") {
+                        let length = head
+                            .lines()
+                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
+                            .unwrap_or(0);
+                        break (head.to_owned(), length);
+                    }
+                };
+                let start = data.windows(4).position(|w| w == b"\r\n\r\n").map_or(data.len(), |p| p + 4);
+                while data.len() < start + length {
+                    match stream.read(&mut buffer) {
+                        Ok(read) if read > 0 => data.extend_from_slice(&buffer[..read]),
+                        _ => break,
+                    }
+                }
+                let body = String::from_utf8_lossy(&data[start.min(data.len())..]).into_owned();
+                let mut lines = head.lines();
+                let first = lines.next().unwrap_or_default().to_owned();
+                let headers = lines
+                    .filter_map(|l| l.split_once(':'))
+                    .map(|(n, v)| (n.to_ascii_lowercase(), v.trim().to_owned()))
+                    .collect();
+                seen.lock().unwrap().push((first, headers, body));
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+                );
+            }
+        });
+        Self { base, requests }
+    }
+
+    fn count(&self) -> usize {
+        self.requests.lock().unwrap().len()
+    }
+}
+
+fn ntfy(sources: &[AlertSource], base: &str) -> Alerts {
+    let mut alerts = rules(sources);
+    alerts.channels.ntfy.enabled = true;
+    alerts.channels.ntfy.url = Some(base.to_owned());
+    alerts.channels.ntfy.topic = Some(TOPIC.to_owned());
+    alerts.channels.ntfy.allow_private = true;
+    alerts
+}
+
+#[test]
+fn an_ntfy_notification_reaches_the_stand_in_with_priority_title_and_token_and_the_token_is_nowhere_else() {
+    logs();
+    let server = NtfyServer::start("200 OK");
+    let bench = Bench::new(ntfy(&[AlertSource::SecurityLockout], &server.base));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    bench.start(&mut service);
+
+    // No token is needed for a public topic: the request carries no credential.
+    let outcome = delivery.test(Channel::Ntfy).unwrap();
+    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    {
+        let requests = server.requests.lock().unwrap();
+        let (line, headers, body) = &requests[0];
+        assert_eq!(line, &format!("POST /prefix/{TOPIC} HTTP/1.1"));
+        assert_eq!(headers["x-title"], "SatWebReceiver: test");
+        assert_eq!(headers["x-priority"], "3");
+        assert!(!headers.contains_key("authorization"));
+        assert_eq!(body, "SatWebReceiver: alerts test message.");
+    }
+
+    delivery
+        .set_secret(Channel::Ntfy, Some(Sensitive::new(NTFY_TOKEN.to_owned())))
+        .unwrap();
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "203.0.113.9".into(),
+    });
+    until("the alert", || server.count() >= 2);
+    {
+        let requests = server.requests.lock().unwrap();
+        let (_, headers, body) = &requests[1];
+        assert_eq!(headers["authorization"], format!("Bearer {NTFY_TOKEN}"));
+        assert_eq!(headers["x-title"], "SatWebReceiver: alert raised");
+        assert_eq!((headers["x-priority"].as_str(), headers["x-tags"].as_str()), ("4", "warning"));
+        assert!(body.starts_with("Alert raised (warning)\nRule: "), "{body}");
+        assert!(body.contains("203.0.113.9"));
+    }
+    until("the counters", || delivery.status(Channel::Ntfy).delivered >= 1);
+    let status = delivery.status(Channel::Ntfy);
+    assert_eq!((status.enabled, status.configured, status.secret_set), (true, true, Some(true)));
+    assert_eq!(delivery.status(Channel::Telegram).delivered, 0);
+
+    let snapshot = bench.configuration.snapshot();
+    assert!(!snapshot.settings().to_value().unwrap().to_string().contains("CANARY"));
+    assert!(!format!("{status:?}").contains("CANARY"));
+    until("the log", || log_text().contains("alert delivered"));
+    assert!(!log_text().contains("CANARY") && !log_text().contains(TOPIC));
+    delivery.set_secret(Channel::Ntfy, None).unwrap();
+    assert_eq!(delivery.status(Channel::Ntfy).secret_set, Some(false));
+    bench.stop(service);
+}
+
+#[test]
+fn a_refused_ntfy_token_is_reported_with_the_status_and_never_with_the_token() {
+    logs();
+    let server = NtfyServer::start("401 Unauthorized");
+    let bench = Bench::new(ntfy(&[], &server.base));
+    let service = bench.service(None);
+    let delivery = service.delivery();
+    delivery
+        .set_secret(Channel::Ntfy, Some(Sensitive::new(NTFY_TOKEN.to_owned())))
+        .unwrap();
+    let outcome = delivery.test(Channel::Ntfy).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::Rejected(401)));
+    assert_eq!(outcome.error.unwrap().code(), "rejected");
+    assert_eq!(server.count(), 1);
+    assert!(!format!("{:?}", delivery.status(Channel::Ntfy)).contains("CANARY"));
+    assert!(!log_text().contains("CANARY"));
+
+    // Without a private-network permission a server on this computer is refused.
+    let mut alerts = ntfy(&[], &server.base);
+    alerts.channels.ntfy.allow_private = false;
+    let bench = Bench::new(alerts);
+    let service = bench.service(None);
+    let outcome = service.delivery().test(Channel::Ntfy).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::DestinationRefused));
+    assert_eq!(server.count(), 1);
 }

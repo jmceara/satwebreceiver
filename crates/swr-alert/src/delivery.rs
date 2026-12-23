@@ -22,11 +22,13 @@ pub enum Channel {
     Webhook,
     /// A message of a Telegram bot to one chat.
     Telegram,
+    /// A push notification to one topic of an ntfy server.
+    Ntfy,
 }
 
 impl Channel {
     /// Every channel.
-    pub const ALL: [Self; 2] = [Self::Webhook, Self::Telegram];
+    pub const ALL: [Self; 3] = [Self::Webhook, Self::Telegram, Self::Ntfy];
 
     /// The stable name: the key in the configuration, the API and the subject of a failed delivery.
     #[must_use]
@@ -34,6 +36,7 @@ impl Channel {
         match self {
             Self::Webhook => "webhook",
             Self::Telegram => "telegram",
+            Self::Ntfy => "ntfy",
         }
     }
 
@@ -49,6 +52,7 @@ impl Channel {
         match self {
             Self::Webhook => "alerts.webhook",
             Self::Telegram => "alerts.telegram",
+            Self::Ntfy => "alerts.ntfy",
         }
     }
 
@@ -425,6 +429,80 @@ fn clip(text: String) -> String {
     }
 }
 
+/// Most bytes of the message of a notification: ntfy turns a longer one into an attachment.
+pub const NTFY_MAX_BYTES: usize = 4_000;
+
+/// A notification for ntfy: the headers and the message.
+#[derive(Debug, PartialEq, Eq)]
+pub struct NtfyMessage {
+    /// Header `X-Title`: fixed ASCII text, so it is a valid header in every language.
+    pub title: &'static str,
+    /// Header `X-Priority`, from 1 (min) to 5 (max).
+    pub priority: &'static str,
+    /// Header `X-Tags`: names that ntfy shows as emojis.
+    pub tags: &'static str,
+    /// The body of the request: plain text in the language of the interface.
+    pub text: String,
+}
+
+/// The notification of a record: the severity gives the priority (information 3, warning 4,
+/// critical 5) and a tag; the text is the one of Telegram, kept under [`NTFY_MAX_BYTES`].
+#[must_use]
+pub fn ntfy_message(event: &AlertEvent, language: InterfaceLanguage) -> NtfyMessage {
+    let record = &event.record;
+    let pt = language == InterfaceLanguage::PortugueseBrazil;
+    let resolved = record.kind.name() == "resolved";
+    let title = match (record.kind.name(), pt) {
+        ("raised", false) => "SatWebReceiver: alert raised",
+        ("raised", true) => "SatWebReceiver: alerta disparado",
+        ("repeated", false) => "SatWebReceiver: alert still active",
+        ("repeated", true) => "SatWebReceiver: alerta ainda ativo",
+        ("resolved", false) => "SatWebReceiver: alert resolved",
+        ("resolved", true) => "SatWebReceiver: alerta resolvido",
+        (_, false) => "SatWebReceiver: alert withdrawn",
+        (_, true) => "SatWebReceiver: alerta retirado",
+    };
+    let (priority, tags) = match record.severity {
+        AlertSeverity::Information => ("3", "information_source"),
+        AlertSeverity::Warning => ("4", "warning"),
+        AlertSeverity::Critical => ("5", "rotating_light"),
+    };
+    NtfyMessage {
+        title,
+        priority,
+        tags: if resolved { "white_check_mark" } else { tags },
+        text: clip_bytes(telegram_text(event, language)),
+    }
+}
+
+/// The test notification.
+#[must_use]
+pub fn ntfy_test_message(language: InterfaceLanguage) -> NtfyMessage {
+    NtfyMessage {
+        title: "SatWebReceiver: test",
+        priority: "3",
+        tags: "white_check_mark",
+        text: telegram_test_text(language),
+    }
+}
+
+fn clip_bytes(mut text: String) -> String {
+    if text.len() > NTFY_MAX_BYTES {
+        let mut end = NTFY_MAX_BYTES;
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        text.truncate(end);
+    }
+    text
+}
+
+/// The address of the topic: the server (with the path it may have) and the topic.
+#[must_use]
+pub fn ntfy_topic_url(server: &str, topic: &str) -> String {
+    format!("{}/{topic}", server.trim_end_matches('/'))
+}
+
 /// The body of `sendMessage`: the chat and the text, nothing that is parsed.
 #[must_use]
 pub fn telegram_body(chat_id: &str, text: &str) -> String {
@@ -582,6 +660,21 @@ mod tests {
             Some(Duration::from_secs(7))
         );
         assert_eq!(telegram_retry_after("nope"), None);
+    }
+
+    #[test]
+    fn the_ntfy_message_has_priority_tags_and_a_bounded_text() {
+        let hot = event(AlertSource::SystemTemperature, AlertSeverity::Critical, "station");
+        let message = ntfy_message(&hot, InterfaceLanguage::English);
+        assert_eq!((message.priority, message.tags), ("5", "white_check_mark"));
+        assert!(message.title.is_ascii() && message.text.contains("Rule: hot"));
+        let pt = ntfy_message(&hot, InterfaceLanguage::PortugueseBrazil);
+        assert!(pt.title.is_ascii() && pt.text.starts_with("Alerta resolvido (crítico)"));
+        let long = event(AlertSource::SystemCpu, AlertSeverity::Warning, &"é".repeat(9_000));
+        let clipped = ntfy_message(&long, InterfaceLanguage::English);
+        assert!(clipped.text.len() <= NTFY_MAX_BYTES);
+        assert_eq!(clipped.priority, "4");
+        assert_eq!(ntfy_topic_url("https://n.example/base/", "t_1"), "https://n.example/base/t_1");
     }
 
     #[test]

@@ -581,7 +581,7 @@ fn for_support(document: &mut Value) {
         .and_then(Value::as_object_mut);
     for channel in channels.into_iter().flat_map(|map| map.values_mut()) {
         // The address of the webhook and the chat of Telegram name where the alerts go.
-        for key in ["url", "chatId"] {
+        for key in ["url", "chatId", "topic"] {
             if let Some(value) = channel.get_mut(key) {
                 *value = json!({ "set": value.is_string() });
             }
@@ -913,11 +913,11 @@ mod tests {
             "antenna": { "station": { "name": "Home", "latitude": -23.55, "longitude": -46.63 }, "other": 1 },
             "network": { "port": 8787, "adminPassword": "hunter2", "nested": [{ "apiKey": "k-123", "keep": true }] },
             "auth": { "session_token": "abc", "secret": { "set": false } },
-            "alerts": { "channels": { "webhook": { "enabled": true, "url": "https://h.example/T0/B1" }, "telegram": { "enabled": true, "chatId": "-1009988" } } },
+            "alerts": { "channels": { "webhook": { "enabled": true, "url": "https://h.example/T0/B1" }, "telegram": { "enabled": true, "chatId": "-1009988" }, "ntfy": { "enabled": true, "url": "https://n.example", "topic": "secrettopic77" } } },
         });
         for_support(&mut document);
         let text = document.to_string();
-        for leaked in ["hunter2", "k-123", "abc", "23.55", "46.63", "Home", "h.example", "T0/B1", "1009988"] {
+        for leaked in ["hunter2", "k-123", "abc", "23.55", "46.63", "Home", "h.example", "T0/B1", "1009988", "secrettopic77", "n.example"] {
             assert!(!text.contains(leaked), "{leaked} in {text}");
         }
         assert_eq!(

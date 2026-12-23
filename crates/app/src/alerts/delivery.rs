@@ -14,18 +14,18 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
 
 use swr_alert::delivery::{
-    Channel, ChannelStatus, DeliveryError, Outcome, Retry, telegram_body, telegram_retry_after,
+    Channel, ChannelStatus, DeliveryError, Outcome, Retry, NtfyMessage, ntfy_message, ntfy_test_message, ntfy_topic_url, telegram_body, telegram_retry_after,
     telegram_test_text, telegram_text, webhook_body, webhook_test_body,
 };
 use swr_alert::{AlertEvent, AlertSource};
 use swr_api::{AlertDelivery, TestRefused};
 use swr_auth::{AuthError, SecretStore};
-use swr_config::{ConfigManager, InterfaceLanguage, TelegramChannel, WebhookChannel};
+use swr_config::{ConfigManager, InterfaceLanguage, NtfyChannel, TelegramChannel, WebhookChannel};
 use swr_core::{
     DegradationState, EventBus, Priority, Sensitive, StopToken, Subscription, Treatment,
 };
 
-use crate::outbound::{Post, post_json, post_json_reading};
+use crate::outbound::{Post, TextPost, post_json, post_json_reading, post_text};
 
 /// Records waiting for a channel.
 pub const DELIVERY_QUEUE: usize = 64;
@@ -65,6 +65,7 @@ struct Shared {
     failures: EventBus<Channel>,
     webhook: Progress,
     telegram: Progress,
+    ntfy: Progress,
     /// Another host for the Bot API, set by the code of a test, never by the settings.
     telegram_api: OnceLock<String>,
 }
@@ -88,6 +89,7 @@ impl Delivery {
             failures: EventBus::new(),
             webhook: Progress::default(),
             telegram: Progress::default(),
+            ntfy: Progress::default(),
             telegram_api: OnceLock::new(),
         }))
     }
@@ -109,6 +111,11 @@ impl Delivery {
         snapshot.settings().alerts.channels.telegram.clone()
     }
 
+    fn ntfy(&self) -> NtfyChannel {
+        let snapshot = self.0.configuration.snapshot();
+        snapshot.settings().alerts.channels.ntfy.clone()
+    }
+
     fn language(&self) -> InterfaceLanguage {
         let snapshot = self.0.configuration.snapshot();
         snapshot.settings().interface.language
@@ -118,6 +125,7 @@ impl Delivery {
         match channel {
             Channel::Webhook => &self.0.webhook,
             Channel::Telegram => &self.0.telegram,
+            Channel::Ntfy => &self.0.ntfy,
         }
     }
 
@@ -148,6 +156,10 @@ impl Delivery {
                 let settings = self.webhook();
                 settings.enabled && channel.takes(settings.minimum_severity, &event.record)
             }
+            Channel::Ntfy => {
+                let settings = self.ntfy();
+                settings.enabled && channel.takes(settings.minimum_severity, &event.record)
+            }
             Channel::Telegram => {
                 let settings = self.telegram();
                 settings.enabled && channel.takes(settings.minimum_severity, &event.record)
@@ -156,8 +168,41 @@ impl Delivery {
     }
 
     /// One attempt, with the settings now.
-    fn send(&self, channel: Channel, body: &str) -> Result<(), DeliveryError> {
+    fn send(
+        &self,
+        channel: Channel,
+        body: &str,
+        ntfy: Option<&NtfyMessage>,
+    ) -> Result<(), DeliveryError> {
         match channel {
+            Channel::Ntfy => {
+                let settings = self.ntfy();
+                let (Some(server), Some(topic), Some(message)) =
+                    (settings.url.as_deref(), settings.topic.as_deref(), ntfy)
+                else {
+                    return Err(DeliveryError::NotConfigured);
+                };
+                // The token is optional (a public topic); it travels as a bearer credential.
+                let bearer = self
+                    .0
+                    .secrets
+                    .get(channel.secret_name())
+                    .map_err(|_| DeliveryError::SecretUnavailable)?
+                    .map(|token| Sensitive::new(format!("Bearer {}", token.expose())));
+                let url = Sensitive::new(ntfy_topic_url(server, topic));
+                post_text(&TextPost {
+                    url: url.expose(),
+                    secret: bearer.as_ref().map(|value| ("Authorization", value)),
+                    headers: &[
+                        ("X-Title", message.title),
+                        ("X-Priority", message.priority),
+                        ("X-Tags", message.tags),
+                    ],
+                    text: body,
+                    allow_private: settings.allow_private,
+                    timeout: DEADLINE,
+                })
+            }
             Channel::Webhook => {
                 let settings = self.webhook();
                 let url = settings.url.as_deref().ok_or(DeliveryError::NotConfigured)?;
@@ -242,15 +287,22 @@ impl Delivery {
     /// Sends one record until it is delivered, fails for good, is no longer wanted or the
     /// application stops.
     fn deliver(&self, channel: Channel, event: &AlertEvent, stop: &StopToken) {
+        let mut ntfy = None;
         let body = match channel {
             Channel::Webhook => webhook_body(event),
             Channel::Telegram => telegram_text(event, self.language()),
+            Channel::Ntfy => {
+                let message = ntfy_message(event, self.language());
+                let text = message.text.clone();
+                ntfy = Some(message);
+                text
+            }
         };
         let progress = self.progress(channel);
         let mut attempts = 0;
         while self.wants(channel, event) {
             attempts += 1;
-            let Err(error) = self.send(channel, &body) else {
+            let Err(error) = self.send(channel, &body, ntfy.as_ref()) else {
                 progress.delivered.fetch_add(1, Ordering::Relaxed);
                 self.ended(channel, attempts, false, None);
                 return;
@@ -334,6 +386,10 @@ impl AlertDelivery for Delivery {
                 let settings = self.telegram();
                 (settings.enabled, settings.chat_id.is_some())
             }
+            Channel::Ntfy => {
+                let settings = self.ntfy();
+                (settings.enabled, settings.url.is_some() && settings.topic.is_some())
+            }
         };
         ChannelStatus {
             enabled,
@@ -356,11 +412,18 @@ impl AlertDelivery for Delivery {
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => return Err(TestRefused::Running),
         };
+        let mut ntfy = None;
         let body = match channel {
             Channel::Webhook => webhook_test_body(SystemTime::now()),
             Channel::Telegram => telegram_test_text(self.language()),
+            Channel::Ntfy => {
+                let message = ntfy_test_message(self.language());
+                let text = message.text.clone();
+                ntfy = Some(message);
+                text
+            }
         };
-        let result = self.send(channel, &body);
+        let result = self.send(channel, &body, ntfy.as_ref());
         Ok(self.ended(channel, 1, true, result.err()))
     }
 

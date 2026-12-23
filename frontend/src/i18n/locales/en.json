@@ -6358,7 +6358,7 @@
       "lastFailed": "Last delivery: {time}, failed after {attempts} attempt(s). {reason}",
       "httpStatus": "(HTTP {status})",
       "reasons": {
-        "not_configured": "The channel has no address, chat or token.",
+        "not_configured": "The channel has no address, topic, chat or token.",
         "destination_refused": "The address is on this computer, in the local network or reserved, and is not allowed.",
         "host_not_found": "The host was not found.",
         "connection_failed": "The connection failed.",
@@ -6370,6 +6370,29 @@
         "secret_unavailable": "The secret cannot be read.",
         "failed": "The message could not be sent."
       }
+    },
+    "ntfy": {
+      "title": "ntfy",
+      "intro": "Sends each alert as a push notification to one topic of an ntfy server, public or your own. Anyone who knows a topic of a public server can read it: choose a name that cannot be guessed.",
+      "enabled": "Send alerts through ntfy",
+      "url": "Server",
+      "urlHelp": "http:// or https://, without a user name, password or query, for example https://ntfy.sh. Users who can read the configuration see it.",
+      "topic": "Topic",
+      "topicHelp": "Letters, digits, underscores and dashes, up to 64 characters.",
+      "allowPrivate": "Allow a server on this computer or in the local network",
+      "allowPrivateHelp": "Only for a server of your own. It applies to this server alone.",
+      "minimum": "Least severity sent",
+      "save": "Save ntfy settings",
+      "token": "Access token",
+      "tokenHelp": "Optional: only for a topic that needs a sign-in. Kept in the credential store and never shown again.",
+      "tokenIsSet": "An access token is set.",
+      "tokenNotSet": "No access token is set.",
+      "tokenSave": "Save access token",
+      "tokenRemove": "Remove access token",
+      "tokenSaved": "Access token saved.",
+      "tokenRemoved": "Access token removed.",
+      "test": "Send a test notification",
+      "testHelp": "Sends a notification marked as a test to the saved topic, even while the channel is off."
     },
     "telegram": {
       "title": "Telegram",

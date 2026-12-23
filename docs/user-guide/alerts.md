@@ -36,7 +36,7 @@ be edited.
 ## Delivery channels
 
 Administrators can have the alerts sent outside the station. Every channel is off until it is turned on. This version has two: the
-**webhook**, which sends each alert as a JSON message to an address of yours, such as an automation service, and **Telegram**, described [below](#telegram).
+**webhook**, which sends each alert as a JSON message to an address of yours, such as an automation service, **Telegram**, described [below](#telegram), and **ntfy** push notifications, described [after it](#ntfy).
 
 1. Write the **Address**, choose the **least severity sent**, and choose **Save channel**. An address on this computer or in the
    local network is refused unless *Allow an address on this computer or in the local network* is on.
@@ -62,3 +62,14 @@ Alerts can arrive as a message in a Telegram chat, sent by a bot that you create
 The messages are in the language of the interface. If Telegram asks the station to slow down, it waits as long as asked. A refused
 token or a chat the bot cannot write to is shown as *The server refused the message*, with the status. Telegram is reached over the
 internet, so this channel needs the station to have it.
+
+### ntfy
+
+Alerts can arrive as push notifications on your phone through [ntfy](https://ntfy.sh), on the public server or on one of your own.
+
+1. Install the ntfy app and subscribe to a topic with a name nobody can guess: on a public server anyone who knows the topic can read it.
+2. In the **ntfy** card, write the **Server** (for example `https://ntfy.sh`) and the **Topic**, choose the least severity and choose **Save ntfy settings**. For a server in your own network, also turn on **Allow a server on this computer or in the local network**.
+3. Only if the topic needs a sign-in, write the **Access token** and choose **Save access token**. It is never shown again; the page only says whether one is set.
+4. Choose **Send a test notification**, then turn on **Send alerts through ntfy** and save.
+
+The priority follows the severity (information normal, warning high, critical maximum) and the text is in the language of the interface. A refused token or topic is shown as *The server refused the message*, with the status.

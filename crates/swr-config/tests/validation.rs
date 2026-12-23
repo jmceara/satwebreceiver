@@ -2477,3 +2477,37 @@ fn the_telegram_channel_is_checked() {
         assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
     }
 }
+
+/// Task 321: the ntfy channel needs a server and a topic to be on and takes no token in the
+/// document (the token is in the credential store).
+#[test]
+fn the_ntfy_channel_is_checked() {
+    let channels = |value: Value| json!({ "alerts": { "channels": { "ntfy": value } } });
+    let set = validator()
+        .validate(&channels(json!({
+            "enabled": true, "url": "https://ntfy.example/base", "topic": "my_topic-1",
+            "allowPrivate": false, "minimumSeverity": "critical"
+        })))
+        .unwrap();
+    let ntfy = &set.settings.alerts.channels.ntfy;
+    assert!(ntfy.enabled);
+    assert_eq!(ntfy.topic.as_deref(), Some("my_topic-1"));
+    assert_eq!(ntfy.url.as_deref(), Some("https://ntfy.example/base"));
+    assert!(!set.settings.alerts.channels.telegram.enabled);
+
+    for (value, key, code) in [
+        (json!({ "enabled": true, "topic": "t" }), "url", issue_code::REQUIRED),
+        (json!({ "enabled": true, "url": "https://n.example" }), "topic", issue_code::REQUIRED),
+        (json!({ "url": "ftp://n.example" }), "url", issue_code::INVALID_FORMAT),
+        (json!({ "url": "https://n.example/?auth=1" }), "url", issue_code::INVALID_FORMAT),
+        (json!({ "topic": "a b" }), "topic", issue_code::INVALID_FORMAT),
+        (json!({ "topic": "a/b" }), "topic", issue_code::INVALID_FORMAT),
+        (json!({ "topic": "t".repeat(65) }), "topic", issue_code::TOO_LONG),
+        (json!({ "topic": 5 }), "topic", issue_code::INVALID_TYPE),
+        (json!({ "minimumSeverity": "all" }), "minimumSeverity", issue_code::NOT_ALLOWED_VALUE),
+        (json!({ "token": "tk_x" }), "token", issue_code::UNKNOWN_KEY),
+    ] {
+        let path = format!("alerts.channels.ntfy.{key}");
+        assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
+    }
+}

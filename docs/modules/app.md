@@ -264,7 +264,7 @@ inform.
 ### External delivery
 
 Task 318; `alerts/delivery.rs` over the contract of [swr-alert](swr-alert.md#external-delivery). Each channel has a queue of 64
-records and a thread of lowered priority (`swr-alerts-webhook`, `swr-alerts-telegram`).
+records and a thread of lowered priority (`swr-alerts-webhook`, `swr-alerts-telegram`, `swr-alerts-ntfy`).
 
 - **Queue.** A record enters when the channel is on and takes it. A full queue loses its oldest record, counted and shown. While the
   channel is off its queue is emptied: nothing is sent later. Records not delivered when the application stops are lost, with
@@ -274,6 +274,7 @@ records and a thread of lowered priority (`swr-alerts-webhook`, `swr-alerts-tele
 - **No loop.** A channel never gets the alert about its own failure, and a failed delivery of such an alert publishes nothing.
 - **Load.** Under high or critical load the channel waits 5 or 15 s between messages.
 - **Telegram** (task 320). The request goes to `https://api.telegram.org/bot<token>/sendMessage`; the token is read from the store at each attempt and the address is a redacted value. `post_json_reading` reads at most 4 KiB of a refusal so that a 429 gives `retry_after`, which the next wait honours (at most 300 s). `Delivery::use_telegram_api` points the channel at a stand-in on this computer: the tests only, no setting reaches it.
+- **ntfy** (task 321). `post_text` (`outbound.rs`, a `TextPost`) sends the plain text to `<server>/<topic>` with `X-Title`, `X-Priority`, `X-Tags` and, when a token is stored, `Authorization: Bearer <token>`; the address and the credential are redacted values and the answer is not read. The tests point the channel at a stand-in on the loopback through the configured server with `allowPrivate`, so no hook exists in the code.
 - **Test.** One message marked as a test to the saved address, one attempt, one at a time, also while the channel is off.
 - **Transport** (`outbound.rs`). `ureq` with a 20 s deadline and no proxy; redirects are not followed. The addresses the host
   name resolves to are filtered before the connection, which goes only to those that passed, so a name cannot lead inside.
@@ -281,7 +282,7 @@ records and a thread of lowered priority (`swr-alerts-webhook`, `swr-alerts-tele
 Tests: `tests/alerts.rs`: a simulated receiver that feeds a pipeline lost and back, each other source raised, resolved and stored,
 rules changed at run time, a full queue counted with the states read again, and the sampled, security and backup sources stored;
 a webhook (a fake receiver on the loopback) that gets a test and a real alert with the secret in no log, answer or configuration;
-a Telegram channel (a stand-in of the Bot API on the loopback) that delivers a test and an alert with the token in no log, answer or configuration, waits for a 429 `retry_after` and reports an invalid token; a dead endpoint that ends in a bounded failure and one alert; an inside address refused; a full queue; unit tests of the
+a Telegram channel (a stand-in of the Bot API on the loopback) that delivers a test and an alert with the token in no log, answer or configuration, waits for a 429 `retry_after` and reports an invalid token; an ntfy channel (a stand-in server on the loopback) that gets the title, priority, tags and bearer token of a test and an alert with the token and topic in no log, answer or configuration, reports a refused token and refuses an inside server without `allowPrivate`; a dead endpoint that ends in a bounded failure and one alert; an inside address refused; a full queue; unit tests of the
 transport (redirect, timeout, refused addresses), of the sources and of the time zones, and of each sampled source on a synthetic sequence under a simulated clock.
 
 ## Quality history

@@ -511,6 +511,38 @@ pub struct TelegramChannel {
     pub minimum_severity: AlertSeverity,
 }
 
+/// Longest topic of the ntfy channel, in bytes (the limit of the server).
+pub const MAX_ALERT_TOPIC_BYTES: usize = 64;
+
+/// Whether `text` is a topic of ntfy: letters, digits, underscores and dashes, up to 64 characters.
+#[must_use]
+pub fn is_ntfy_topic(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= MAX_ALERT_TOPIC_BYTES
+        && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+/// `alerts.channels.ntfy` (task 321): the alerts published as push notifications to one topic of an
+/// ntfy server. The access token, when the topic needs one, is not here: it is in the credential
+/// store.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NtfyChannel {
+    /// Whether the alerts are sent.
+    pub enabled: bool,
+    /// The address of the server; required to enable the channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// The topic; required to enable the channel. Anyone who knows it can read it on a public
+    /// server, so it is kept out of support exports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    /// Whether the server may be on this computer or in a private network.
+    pub allow_private: bool,
+    /// Least severity that is sent.
+    pub minimum_severity: AlertSeverity,
+}
+
 /// `alerts.channels` (task 318): where the alerts are delivered outside the station. Every channel
 /// is off by default.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -520,6 +552,8 @@ pub struct AlertChannels {
     pub webhook: WebhookChannel,
     /// The Telegram bot.
     pub telegram: TelegramChannel,
+    /// The ntfy push notifications.
+    pub ntfy: NtfyChannel,
 }
 
 /// `alerts` section.
@@ -743,6 +777,30 @@ pub(crate) fn alert_channels_from_value(value: &Value) -> Option<AlertChannels> 
                 entry,
                 "minimumSeverity",
                 TelegramChannel::default().minimum_severity,
+            )?,
+        };
+    }
+    if let Some(entry) = value.as_object()?.get("ntfy") {
+        let entry = entry.as_object()?;
+        let text = |key: &str| match entry.get(key) {
+            None | Some(Value::Null) => Some(None),
+            Some(v) => Some(Some(v.as_str()?.to_owned())),
+        };
+        channels.ntfy = NtfyChannel {
+            enabled: match entry.get("enabled") {
+                None => false,
+                Some(v) => v.as_bool()?,
+            },
+            url: text("url")?,
+            topic: text("topic")?,
+            allow_private: match entry.get("allowPrivate") {
+                None => false,
+                Some(v) => v.as_bool()?,
+            },
+            minimum_severity: severity(
+                entry,
+                "minimumSeverity",
+                NtfyChannel::default().minimum_severity,
             )?,
         };
     }
