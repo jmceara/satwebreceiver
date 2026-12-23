@@ -26,6 +26,7 @@ import { EnhancedProductRulesPage } from '../modules/enhanced-product-rules/Enha
 import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { ProductCatalogPage } from '../modules/product-catalog/ProductCatalogPage';
 import { ReceptionHistoryPage } from '../modules/reception-history/ReceptionHistoryPage';
+import { TextSearchPage } from '../modules/text-search/TextSearchPage';
 import { ReceptionQualityPage } from '../modules/reception-quality/ReceptionQualityPage';
 import { AlertsPage } from '../modules/alerts/AlertsPage';
 import { LogsPage } from '../modules/logs/LogsPage';
@@ -115,6 +116,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'image-animation': () => <ImageAnimationPage />,
   'product-catalog': () => <ProductCatalogPage />,
   'reception-history': () => <ReceptionHistoryPage />,
+  'text-search': () => <TextSearchPage />,
   'reception-quality': () => <ReceptionQualityPage />,
   'system-monitor': () => <SystemMonitorPage />,
   logs: () => <LogsPage />,

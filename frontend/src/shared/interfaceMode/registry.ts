@@ -21,6 +21,8 @@ export const MODULE_MODES = {
   'antenna-alignment': 'simple',
   'reception-history': 'advanced',
   'reception-quality': 'advanced',
+  // The composite search of the received text (task 379) is a tool for the Advanced mode, like the reception history.
+  'text-search': 'advanced',
   'satellite-manager': 'advanced',
   'plugin-manager': 'advanced',
   'pipeline-manager': 'advanced',

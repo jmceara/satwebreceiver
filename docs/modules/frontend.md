@@ -752,6 +752,35 @@ read is not overwritten. The secret is a password field that is emptied once sto
 The test uses the saved address and shows its outcome (30 s limit); the counters and the last delivery come from
 `getAlertChannels`. Tests: `channels.test.tsx`.
 
+## Text Search module (task 379)
+
+`frontend/src/modules/text-search/`, route `/text-search` (menu *Reception*, after Reception Quality; permission `receptions.view`; the Advanced mode,
+like the reception history). It sits on the API of [task 378](swr-api.md#text-search-api-task-378) and reads every field, type, operator, enumeration
+value and limit from `GET /api/v1/text-search/catalog`, so a field added to a source needs no change of the screen but its two label texts.
+
+| File | What it holds |
+|---|---|
+| `textSearchApi.ts` | The types and guards of the answers, and `createTextSearchApi(client)`: the calls go through the `request` of the API client (session, time limit, cancellation, error presentation); the export is the one exception, a POST whose answer is a file, read with its own `fetch` and handed to the browser as an object URL (`saveFile`) |
+| `filterTree.ts` | The pure part: the typed tree of the filter (`DraftGroup`, `DraftCondition`, values kept as typed), its reducer (add and remove with the rule *a subgroup left with no condition goes too, the root only becomes empty*; a change of field resets the operator and value unless the type is the same; a change of operator drops the values it cannot use), `toWire` and `fromWire` (the request filter, with the problems of each condition found before sending), `nodeAtPath` (the path of a server refusal to the condition), the address (`parseView`, `viewParams`), `nextSort`, `effectiveColumns`, `moveColumn` and `summarize` (the filter in words) |
+| `FilterBuilder.tsx`, `ColumnChooser.tsx`, `ResultsTable.tsx`, `PageControls.tsx`, `SavedFilters.tsx`, `TextSearchExport.tsx`, `RecordDetail.tsx` | The controlled components; every control is a native, labelled one |
+| `TextSearchPage.tsx` | The page: catalogue, source, builder (a draft that *Search* applies to the address), results, states and the detail |
+
+The address holds the view: `source`, `f` (the filter in the wire form of the API, JSON), `cols`, `sort` (`field:asc,other:desc`, up to three), `size`, `page` and
+`saved` (the saved filter it came from). A value that is not valid is left out, never an error. The columns of a source are also remembered in the browser
+(`swr.textSearch.columns.<source>`; the address wins). The draft of the builder is not in the address until the search is run. A refused filter (`400`) keeps the draft
+and marks the failing condition by the error path (`filter.children[1].value`), a busy server (`429`) says so with a retry, a source with no data shows its empty
+state, and a station without the text index (`501`) shows `Not Implemented`. A stale answer never replaces a newer one (`useRequest` cancels the superseded request),
+there is no polling, and the optional auto-refresh (30 s) is off until the person turns it on.
+
+Gaps of the API found while building the screen (recorded, not worked around): there is **no route that serves the stored file** of a bulletin (`file_id` is its name),
+so the detail shows the name and says when the file is gone; the sources offered are the two the catalogue lists (`bulletins`, `dcs`), and the GOES
+administrative/text messages are not indexed by task 376, so no source is offered for them. The export is disabled above the 100 000 rows of the server's limit with the reason, although the
+server itself would cut the file there.
+
+Tests: `filterTree.test.ts` (reducer, request mapping, address round trip, sort and columns, summary), `textSearchApi.test.ts` (guards, calls, export), `textSearch.test.tsx`
+(the screen: states, builder by mouse and keyboard, column chooser, pages, sort, detail, saved filters, export, Brazilian Portuguese, both themes with the accessibility rules).
+User guide: [text-search.md](../user-guide/text-search.md).
+
 ## Dashboard
 
 Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in

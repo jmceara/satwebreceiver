@@ -61,13 +61,13 @@ describe('menu', () => {
     expect(within(menu()).queryByRole('button', { name: 'Processing' })).toBeNull();
   });
 
-  it('shows the twenty modules with a menu item in the five groupings', async () => {
+  it('shows the twenty-one modules with a menu item in the five groupings', async () => {
     const user = userEvent.setup();
     renderAt('/sdr-manager');
     for (const group of ['Processing', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
-    expect(within(menu()).getAllByRole('link')).toHaveLength(20);
+    expect(within(menu()).getAllByRole('link')).toHaveLength(21);
     expect(within(menu()).getByRole('button', { name: 'Reception' })).toBeInTheDocument();
   });
 
@@ -157,7 +157,7 @@ describe('collapse', () => {
   it('keeps every item reachable while collapsed', () => {
     window.localStorage.setItem(MENU_STORAGE_KEY, 'collapsed');
     renderAt('/');
-    expect(within(menu()).getAllByRole('link')).toHaveLength(20);
+    expect(within(menu()).getAllByRole('link')).toHaveLength(21);
   });
 
   it('is ignored in the drawer, which is always expanded and has no collapse button', async () => {
@@ -181,7 +181,7 @@ describe('permissions', () => {
     for (const group of ['Processing', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
-    expect(within(menu()).getAllByRole('link')).toHaveLength(20);
+    expect(within(menu()).getAllByRole('link')).toHaveLength(21);
   });
 
   it('shows only the permitted modules and hides a group with none', async () => {

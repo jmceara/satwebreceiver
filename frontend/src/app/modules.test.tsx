@@ -33,8 +33,8 @@ beforeEach(() => {
 });
 
 describe('module registry', () => {
-  it('has exactly twenty-three modules with route, icon, label, group and order', () => {
-    expect(MODULES).toHaveLength(23);
+  it('has exactly twenty-four modules with route, icon, label, group and order', () => {
+    expect(MODULES).toHaveLength(24);
     for (const module of MODULES) {
       expect(module.path.startsWith('/')).toBe(true);
       expect(module.icon, module.id).toBeDefined();
@@ -45,9 +45,9 @@ describe('module registry', () => {
   });
 
   it('has unique ids, routes and icons, and lowercase hyphenated paths', () => {
-    expect(new Set(MODULES.map((m) => m.id)).size).toBe(23);
-    expect(new Set(MODULES.map((m) => m.path)).size).toBe(23);
-    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(23);
+    expect(new Set(MODULES.map((m) => m.id)).size).toBe(24);
+    expect(new Set(MODULES.map((m) => m.path)).size).toBe(24);
+    expect(new Set(MODULES.map((m) => m.icon)).size).toBe(24);
     for (const module of MODULES) expect(module.path).toMatch(/^\/([a-z]+(-[a-z]+)*)?$/);
   });
 
@@ -61,7 +61,7 @@ describe('module registry', () => {
     ]);
     expect(summary).toEqual([
       ['top', 'info', ['dashboard']],
-      ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'antenna-alignment', 'reception-history', 'reception-quality']],
+      ['reception', 'success', ['sdr-manager', 'spectrum-analyzer', 'antenna-alignment', 'reception-history', 'reception-quality', 'text-search']],
       ['processing', 'attention', ['satellite-manager', 'plugin-manager', 'pipeline-manager']],
       ['images', 'info', ['latest-images', 'image-gallery', 'image-viewer', 'image-comparison', 'image-animation', 'product-catalog', 'image-enhancement', 'enhanced-product-rules']],
       ['system', 'identity', ['system-monitor', 'logs', 'configuration', 'administration', 'retention-policies', 'alerts']],
@@ -76,6 +76,7 @@ describe('module registry', () => {
       ['antenna-alignment', 'available'],
       ['reception-history', 'available'],
       ['reception-quality', 'available'],
+      ['text-search', 'available'],
       ['satellite-manager', 'available'],
       ['plugin-manager', 'available'],
       ['pipeline-manager', 'available'],
@@ -128,7 +129,7 @@ describe('permission filtering', () => {
   it('leaves out entries without a menu item', () => {
     // The image viewer is reached from the gallery and has no menu item (task 090); nor has Image Enhancement, which
     // works on one image reached from the viewer (task 271).
-    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(20);
+    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(21);
     expect(visibleModules(MODULES, ALL, 'advanced').map((m) => m.id)).not.toContain('image-viewer');
     expect(visibleModules(MODULES, ALL, 'advanced').map((m) => m.id)).not.toContain('image-enhancement');
     expect(visibleModules([hidden], ALL, 'advanced')).toEqual([]);
@@ -175,7 +176,7 @@ describe('interface mode', () => {
       // Task 316: the operator reads and acknowledges alerts in both modes.
       'alerts',
     ]);
-    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(20);
+    expect(visibleModules(MODULES, ALL, 'advanced')).toHaveLength(21);
   });
 
   function renderIn(path: string, mode: InterfaceMode) {

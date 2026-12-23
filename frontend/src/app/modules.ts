@@ -7,6 +7,7 @@ import {
   Bell,
   AudioWaveform,
   ChartLine,
+  FileSearch,
   BookOpen,
   Columns2,
   Compass,
@@ -136,6 +137,8 @@ const MODULE_PERMISSIONS: Record<ModuleId, Permission> = {
   'antenna-alignment': 'antenna.view',
   'reception-history': 'receptions.view',
   'reception-quality': 'receptions.view',
+  // Reading the received text is `receptions.view` on the server; the export is `images.export` (task 378).
+  'text-search': 'receptions.view',
   'satellite-manager': 'satellites.view',
   'plugin-manager': 'plugins.view',
   'pipeline-manager': 'pipelines.view',
@@ -180,6 +183,8 @@ export const MODULES: readonly ModuleEntry[] = [
   { ...entry('reception-history', '/reception-history', 'modules.receptionHistory', History, 'reception', 4), state: 'available' },
   // Delivered (task 227): charts of the reception quality from the history and the live monitor.
   { ...entry('reception-quality', '/reception-quality', 'modules.receptionQuality', ChartLine, 'reception', 5), state: 'available' },
+  // Delivered (task 379): composite searches over the received text (EMWIN bulletins, GOES DCS messages).
+  { ...entry('text-search', '/text-search', 'modules.textSearch', FileSearch, 'reception', 6), state: 'available' },
   // Delivered (task 165): it lists only the profiles the server loaded, and says so when there are none.
   {
     ...entry('satellite-manager', '/satellite-manager', 'modules.satelliteManager', Satellite, 'processing', 1),
