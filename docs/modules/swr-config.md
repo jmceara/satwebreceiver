@@ -634,7 +634,7 @@ edited as a whole, `restart_required: false`, read from the file only. `AlertSou
 source, the only place they are declared. Problems are reported at `alerts.rules.<id>.<key>` and
 `alerts.noise.quietPeriods[n].<key>` with the existing issue codes; new parameters: `format` `time_of_day`, `reason`
 `condition_without_threshold` and `same_as_from`. An enabled rule gets the **warning** `config.not_implemented` until
-`AlertSource::is_connected` says which sources the evaluation reads (task 313; the others with 314), and an enabled rule on another one has the warning `config.not_implemented`. Without `rules` the disabled `default_alert_rules()` apply; `{}` is a station
+`AlertSource::is_connected` says which sources the evaluation reads (every source since task 314), and an enabled rule on another one has the warning `config.not_implemented`. Without `rules` the disabled `default_alert_rules()` apply; `{}` is a station
 without rules. Additive: `schemaVersion` stays 2 and no migration step exists. Tests: every source with its valid and
 refused conditions, thresholds and durations, the noise limits (`tests/validation.rs`), files of versions 1 and 2
 without the section (`tests/loader.rs`), the atomic write (`tests/persistence.rs`).

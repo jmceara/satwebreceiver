@@ -163,6 +163,38 @@ fn sign_in_failures_are_identical_for_unknown_wrong_and_disabled() {
 }
 
 #[test]
+fn security_events_carry_the_client_and_never_a_secret() {
+    let s = station(FAST);
+    s.admin("admin");
+    let events = s.auth.security_events().subscribe(8);
+    s.sign_in("admin", "wrong password here").unwrap_err();
+    s.sign_in("nobody", "another wrong password").unwrap_err();
+    s.auth.report_lockout("192.0.2.1");
+    let seen: Vec<SecurityEvent> = std::iter::from_fn(|| events.try_recv().map(|d| d.event)).collect();
+    let address = client().address;
+    assert_eq!(
+        seen,
+        [
+            SecurityEvent::SignInFailed {
+                client: address.clone(),
+                user: Some("admin".into())
+            },
+            SecurityEvent::SignInFailed {
+                client: address,
+                user: None
+            },
+            SecurityEvent::Lockout {
+                client: "192.0.2.1".into()
+            },
+        ]
+    );
+    let text = format!("{seen:?}");
+    for secret in ["wrong password here", "another wrong password", "nobody", PASSWORD] {
+        assert!(!text.contains(secret), "{secret}");
+    }
+}
+
+#[test]
 fn over_long_input_is_refused_before_any_hashing() {
     let s = station(FAST);
     s.admin("admin");

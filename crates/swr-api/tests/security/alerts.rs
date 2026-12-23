@@ -211,7 +211,7 @@ async fn acknowledgment_records_who_and_when_and_is_idempotent() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn rules_show_the_configuration_and_the_sources_not_yet_read() {
+async fn rules_show_the_configuration_and_that_every_source_is_read() {
     let f = Fixture::start().await;
     let (status, body) = f.get(Some(&f.station.viewer.clone()), "/api/v1/alerts/rules").await;
     assert_eq!(status, StatusCode::OK);
@@ -224,7 +224,8 @@ async fn rules_show_the_configuration_and_the_sources_not_yet_read() {
             .map(|r| r["status"].as_str().unwrap().to_owned())
     };
     assert_eq!(status_of("device.disconnected").as_deref(), Some("available"));
-    assert_eq!(status_of("system.temperature").as_deref(), Some("notImplemented"));
+    // Every source is read since task 314.
+    assert_eq!(status_of("system.temperature").as_deref(), Some("available"));
     assert!(body["noise"]["repeatIntervalMinutes"].is_number());
     assert!(body["revision"].is_number());
     f.stop();

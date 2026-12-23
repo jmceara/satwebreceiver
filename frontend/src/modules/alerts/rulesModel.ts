@@ -53,6 +53,17 @@ const CONNECTED: readonly string[] = [
   'storage.critical_space',
   'storage.retention_executed',
   'configuration.changed',
+  'reception.sample_loss',
+  'reception.buffer_overruns',
+  'signal.mer',
+  'signal.channel_error_rate',
+  'storage.used',
+  'system.temperature',
+  'system.cpu',
+  'system.memory',
+  'security.sign_in_failed',
+  'security.lockout',
+  'backup.failed',
 ];
 
 /** The spec of a source; a name the interface does not know accepts what the server says. */

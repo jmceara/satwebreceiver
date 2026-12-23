@@ -35,8 +35,8 @@ use crate::password::{
 use crate::pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
 use crate::setup::{SetupCode, SetupGate};
 use crate::session::{
-    ClientInfo, Clock, EndCause, Live, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
-    SystemClock,
+    ClientInfo, Clock, EndCause, Live, SecurityEvent, SessionCheck, SessionEnded, SessionInfo,
+    SessionPolicy, SystemClock,
 };
 use crate::token::SessionToken;
 use crate::user::{MAX_SIGN_IN_NAME_CHARS, Role, User, name_key, validate_user_name};
@@ -146,6 +146,8 @@ struct Inner {
     policy: SessionPolicy,
     clock: Arc<dyn Clock>,
     events: EventBus<SessionEnded>,
+    /// Failed sign-ins and lockouts (task 314).
+    security: EventBus<SecurityEvent>,
     /// Incremented by every revocation; see the module documentation.
     epoch: AtomicU64,
     /// Live sessions by token hash.
@@ -306,6 +308,7 @@ impl Authenticator {
                 policy: options.sessions,
                 clock: options.clock,
                 events: EventBus::new(),
+                security: EventBus::new(),
                 epoch: AtomicU64::new(0),
                 sessions: Mutex::new(HashMap::new()),
                 setup: Mutex::new(SetupGate::default()),
@@ -379,9 +382,12 @@ impl Authenticator {
         let record = match record {
             Some(user) if matched && user.enabled => user,
             other => {
-                return Err(AuthError::SignInFailed {
-                    known_user: other.map(|user| user.name),
+                let known_user = other.map(|user| user.name);
+                self.inner.security.publish(SecurityEvent::SignInFailed {
+                    client: client.address.clone(),
+                    user: known_user.clone(),
                 });
+                return Err(AuthError::SignInFailed { known_user });
             }
         };
         let user = user_of(record)?;
@@ -413,6 +419,20 @@ impl Authenticator {
     #[must_use]
     pub fn session_events(&self) -> &EventBus<SessionEnded> {
         &self.inner.events
+    }
+
+    /// The bus of the security events the alerts read: failed sign-ins, published here, and
+    /// lockouts, reported by the throttle of the Web API.
+    #[must_use]
+    pub fn security_events(&self) -> &EventBus<SecurityEvent> {
+        &self.inner.security
+    }
+
+    /// Reports that sign-in attempts from `client` are refused after repeated failures.
+    pub fn report_lockout(&self, client: &str) {
+        self.inner.security.publish(SecurityEvent::Lockout {
+            client: client.to_owned(),
+        });
     }
 
     fn publish(&self, ended: impl IntoIterator<Item = (i64, i64)>, cause: EndCause) {

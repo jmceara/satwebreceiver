@@ -73,6 +73,7 @@ Rules and their reasons: [authentication.md](../security/authentication.md#sessi
 | `SessionPolicy` | `idle`, `lifetime`, `max_per_user`; `DEFAULT` (8 h, 7 days, 16) and `from_config(&swr_config::Security)` |
 | `Clock` | `wall()` and `monotonic()`; `SystemClock` in production, an injected clock in tests (`AuthOptions::clock`) |
 | `EndCause` | `sign_out`, `sign_out_everywhere`, `password_changed`, `renewed`, `user_disabled`, `user_deleted`, `role_changed`, `revoked`, `limit`, `idle_timeout`, `lifetime` (`name`, `from_name`, `is_expiry`); stored with the revoked session |
+| `SecurityEvent` | `SignInFailed { client, user }` (published by `sign_in`; `user` only when the account exists) and `Lockout { client }` (reported by the throttle of `swr-api` through `report_lockout`, once per address and minute), on `Authenticator::security_events()`. No password, token, hash or typed name of an unknown account (task 314, AUTH-6). Consumer: the alerts ([app.md](app.md#alerts)) |
 | `SessionEnded` | `{ session_id, user_id, cause }`, published once per ended session on `Authenticator::session_events()` (an `EventBus`; subscribe with a bounded queue). Consumers: the `app` log, task 120 (WebSocket) |
 | `SessionCheck` | Answer of `validate`: `Valid(Principal)`, `Missing`, `Expired(cause)`, `Revoked(cause)` |
 | `ClientInfo` | Client address and user-agent summary (printable ASCII, at most 128 bytes) recorded at sign-in |

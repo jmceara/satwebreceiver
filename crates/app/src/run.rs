@@ -943,6 +943,7 @@ fn services(
         &product_threads,
     );
     let backup_resource = backups.as_ref().map(crate::backup::BackupService::backups);
+    let backup_events = backups.as_ref().map(crate::backup::BackupService::events);
     if let Some(service) = backups {
         services.push(Box::new(service));
     }
@@ -985,6 +986,7 @@ fn services(
     let alerts = {
         let current = instances.clone();
         let station = status.clone();
+        let alert_monitor = monitor.clone();
         crate::alerts::AlertService::new(
             crate::alerts::Feeds::subscribe(crate::alerts::Modules {
                 configuration,
@@ -998,6 +1000,9 @@ fn services(
                 storage: &storage_events,
                 removed: removals.as_ref(),
                 receptions: &reception_events,
+                security: auth.as_ref().map(swr_auth::Authenticator::security_events),
+                backups: backup_events.as_ref(),
+                measurements: Box::new(move || crate::alerts::numbers(&alert_monitor.snapshot())),
                 load: monitor.degradation_state(),
             }),
             database.clone(),

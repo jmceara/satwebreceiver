@@ -10,6 +10,7 @@
 
 mod history;
 mod metrics;
+mod sampled;
 mod sources;
 mod zone;
 
@@ -21,6 +22,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use swr_alert::{
     AlertEvent, AlertRecord, AlertSource, Evaluator, Observation, RecordKind, STATION_SUBJECT,
 };
+use swr_auth::SecurityEvent;
 use swr_config::ConfigManager;
 use swr_core::{
     ConfigurationChanged, DegradationState, EventBus, Priority, Service, ServiceError,
@@ -30,6 +32,7 @@ use swr_core::{
 use swr_device::{ConnectionEvent, ConnectionManager};
 use swr_pipeline::{State, Transition};
 use swr_storage::ProductRemoved;
+use swr_storage::backup::BackupEvent;
 use swr_storage::alerts::Bounds;
 use swr_storage::db::Database;
 use swr_storage::receptions::{self, ReceptionEvent, Statistics};
@@ -37,6 +40,8 @@ use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
 pub use metrics::AlertSourceMetrics;
+pub use sampled::numbers;
+use sampled::{Measured, SAMPLE_EVERY, Sampled};
 use sources::{Out, States};
 use zone::{StationClock, ZoneSource, zone_of};
 
@@ -84,8 +89,14 @@ pub struct Feeds {
     storage: Subscription<StorageThresholdCrossed>,
     removed: Option<Subscription<ProductRemoved>>,
     receptions: Subscription<ReceptionEvent>,
+    security: Option<Subscription<SecurityEvent>>,
+    backups: Option<Subscription<BackupEvent>>,
+    measurements: Measurements,
     load: DegradationState,
 }
+
+/// Reads the numeric measurements of the monitor.
+pub type Measurements = Box<dyn Fn() -> Vec<Measured> + Send>;
 
 /// Reads the current state of every pipeline.
 pub type PipelineStates = Box<dyn Fn() -> Vec<(String, State)> + Send>;
@@ -108,6 +119,12 @@ pub struct Modules<'a> {
     pub removed: Option<&'a EventBus<ProductRemoved>>,
     /// The reception history.
     pub receptions: &'a EventBus<ReceptionEvent>,
+    /// The failed sign-ins and lockouts; `None` without authentication.
+    pub security: Option<&'a EventBus<SecurityEvent>>,
+    /// The results of the backups; `None` without backups.
+    pub backups: Option<&'a EventBus<BackupEvent>>,
+    /// The numeric measurements of the monitor, read at a bounded rate.
+    pub measurements: Measurements,
     /// The load of the station.
     pub load: DegradationState,
 }
@@ -127,6 +144,9 @@ impl Feeds {
             storage: modules.storage.subscribe(EVENT_QUEUE),
             removed: modules.removed.map(|bus| bus.subscribe(EVENT_QUEUE)),
             receptions: modules.receptions.subscribe(EVENT_QUEUE),
+            security: modules.security.map(|bus| bus.subscribe(EVENT_QUEUE)),
+            backups: modules.backups.map(|bus| bus.subscribe(EVENT_QUEUE)),
+            measurements: modules.measurements,
             load: modules.load,
         }
     }
@@ -139,6 +159,8 @@ impl Feeds {
     /// Every lost event, except those of the receptions.
     fn lost(&self) -> u64 {
         self.lost_states()
+            + self.security.as_ref().map_or(0, Subscription::dropped_total)
+            + self.backups.as_ref().map_or(0, Subscription::dropped_total)
             + self.changes.dropped_total()
             + self.storage.dropped_total()
             + self.removed.as_ref().map_or(0, Subscription::dropped_total)
@@ -160,6 +182,11 @@ struct Engine {
     evaluator: Evaluator<StationClock>,
     clock: StationClock,
     states: States,
+    sampled: Sampled,
+    /// When the run started: the sampled sources count seconds from it.
+    started: Instant,
+    /// The second of the next reading of the monitor.
+    next_sample: u64,
     /// Sequence of the configuration in effect.
     revision: u64,
     /// Prefix of the identifiers of this run.
@@ -184,6 +211,9 @@ impl Engine {
             evaluator: Evaluator::new(clock.clone(), &snapshot.settings().alerts),
             clock,
             states: States::default(),
+            sampled: Sampled::default(),
+            started: Instant::now(),
+            next_sample: 0,
             revision: snapshot.revision().sequence(),
             run: format!("{started:x}"),
             records: Vec::new(),
@@ -227,6 +257,11 @@ impl Engine {
         });
     }
 
+    /// The seconds since the start of the run.
+    fn seconds(&self) -> u64 {
+        self.started.elapsed().as_secs()
+    }
+
     fn event(&mut self, source: AlertSource, subject: &str) {
         self.observe(|_, out| sources::event(out, source, subject));
     }
@@ -262,6 +297,8 @@ impl Engine {
             return;
         }
         self.revision = sequence;
+        // A new or changed rule knows nothing: the measurements are read at the next step.
+        self.next_sample = 0;
         self.use_zone(snapshot.settings());
         self.evaluator
             .reload(&snapshot.settings().alerts, &mut self.records);
@@ -276,6 +313,22 @@ impl Engine {
             states.station(&station, out);
             states.arrivals(out);
         });
+        let now = self.seconds();
+        let measured = (now >= self.next_sample).then(|| {
+            self.next_sample = now + SAMPLE_EVERY;
+            (feeds.measurements)()
+        });
+        let Self {
+            evaluator,
+            sampled,
+            records,
+            ..
+        } = self;
+        let out = &mut |observation: &Observation<'_>| evaluator.observe(observation, records);
+        if let Some(values) = measured {
+            sampled.measurements(now, &values, out);
+        }
+        sampled.sign_ins(now, out);
         self.evaluator.tick(&mut self.records);
     }
 
@@ -351,6 +404,20 @@ async fn evaluate(
                     engine.event(AlertSource::ConfigurationChanged, section);
                 }
             }
+            event = next(feeds.security.as_ref()) => match event {
+                SecurityEvent::SignInFailed { client, .. } => {
+                    let now = engine.seconds();
+                    engine.sampled.sign_in_failed(now, &client);
+                }
+                SecurityEvent::Lockout { client } => {
+                    engine.event(AlertSource::SecurityLockout, &client);
+                }
+            },
+            event = next(feeds.backups.as_ref()) => {
+                if let BackupEvent::CreateFailed { kind, .. } = event {
+                    engine.event(AlertSource::BackupFailed, kind.name());
+                }
+            }
             event = next(Some(&feeds.devices)) => {
                 if let ConnectionEvent::StateChanged { id, current, .. } = event {
                     engine.observe(|states, out| states.device(&id, current.lifecycle, out));
@@ -391,7 +458,8 @@ async fn evaluate(
             next_resync = Instant::now() + RESYNC;
             engine.resync(&feeds);
         }
-        let total = feeds.lost() + arrivals_lost.load(Ordering::Relaxed);
+        let total =
+            feeds.lost() + arrivals_lost.load(Ordering::Relaxed) + engine.sampled.forgotten();
         engine.counters.events_lost.store(total, Ordering::Relaxed);
         engine.publish();
     }

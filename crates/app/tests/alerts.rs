@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use alerts::{AlertService, Feeds, Modules, PipelineStates};
+use swr_auth::SecurityEvent;
 use swr_config::{
     AlertCondition, AlertRule, AlertSeverity, AlertSource, Alerts, ConfigManager, Real, Settings,
 };
@@ -46,6 +47,7 @@ use swr_sdr_hal::contract::{
 use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
 use swr_storage::ProductRemoved;
 use swr_storage::alerts::{Alert, AlertQuery, AlertState};
+use swr_storage::backup::{BackupEvent, BackupKind};
 use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::receptions::{self, NewReception, ReceptionEvent, SourceKind, Statistics};
 
@@ -87,6 +89,9 @@ struct Bench {
     storage: EventBus<StorageThresholdCrossed>,
     removed: EventBus<ProductRemoved>,
     receptions: EventBus<ReceptionEvent>,
+    security: EventBus<SecurityEvent>,
+    backups: EventBus<BackupEvent>,
+    measured: Arc<Mutex<Vec<(&'static str, Option<f64>)>>>,
     database: Database,
     threads: ThreadManager,
     shutdown: ShutdownSignal,
@@ -131,6 +136,9 @@ impl Bench {
             storage: EventBus::new(),
             removed: EventBus::new(),
             receptions: EventBus::new(),
+            security: EventBus::new(),
+            backups: EventBus::new(),
+            measured: Arc::default(),
             database,
             threads,
             shutdown: ShutdownSignal::new(),
@@ -146,6 +154,7 @@ impl Bench {
     ) -> AlertService {
         let list = Arc::clone(&self.pipelines);
         let station = Arc::clone(&self.station);
+        let measured = Arc::clone(&self.measured);
         AlertService::new(
             Feeds::subscribe(Modules {
                 configuration: &self.configuration,
@@ -156,6 +165,9 @@ impl Bench {
                 storage: &self.storage,
                 removed: Some(&self.removed),
                 receptions: &self.receptions,
+                security: Some(&self.security),
+                backups: Some(&self.backups),
+                measurements: Box::new(move || measured.lock().unwrap().clone()),
                 load: DegradationState::default(),
             }),
             self.database.clone(),
@@ -534,5 +546,56 @@ fn a_full_queue_is_counted_and_the_states_are_read_again() {
     let row = bench.wait(AlertSource::PipelineError, AlertState::Active);
     assert_eq!(row.subjects, ["goes"]);
     assert_eq!(metric(&service, "alerts.events_lost"), 300 - 256);
+    bench.stop(service);
+}
+
+#[test]
+fn the_sampled_security_and_backup_sources_fire_and_resolve_in_the_history() {
+    let sources = [
+        AlertSource::SystemTemperature,
+        AlertSource::SecuritySignInFailed,
+        AlertSource::SecurityLockout,
+        AlertSource::BackupFailed,
+    ];
+    let mut alerts = rules(&sources);
+    for rule in alerts.rules.values_mut() {
+        if rule.condition == AlertCondition::Above {
+            rule.threshold = Some(Real(5.0));
+        }
+    }
+    let bench = Bench::new(alerts);
+    *bench.measured.lock().unwrap() = vec![("temperature.cpu_celsius", Some(40.0))];
+    let mut service = bench.service(None);
+    bench.start(&mut service);
+
+    // The monitor is read at a bounded rate, and a rule on a temperature that is too high fires.
+    *bench.measured.lock().unwrap() = vec![("temperature.cpu_celsius", Some(85.0))];
+    bench.wait(AlertSource::SystemTemperature, AlertState::Active);
+    *bench.measured.lock().unwrap() = vec![("temperature.cpu_celsius", Some(1.0))];
+    bench.wait(AlertSource::SystemTemperature, AlertState::Resolved);
+
+    for _ in 0..8 {
+        bench.security.publish(SecurityEvent::SignInFailed {
+            client: "192.0.2.7".to_owned(),
+            user: Some("admin".to_owned()),
+        });
+    }
+    let row = bench.wait(AlertSource::SecuritySignInFailed, AlertState::Active);
+    assert_eq!(row.subjects, ["192.0.2.7"]);
+    assert!(!format!("{row:?}").contains("admin"), "the name is not part of the alert");
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "192.0.2.7".to_owned(),
+    });
+    bench.wait(AlertSource::SecurityLockout, AlertState::Resolved);
+
+    bench.backups.publish(BackupEvent::Postponed);
+    bench.backups.publish(BackupEvent::CreateFailed {
+        kind: BackupKind::Automatic,
+        code: "backup.failed",
+    });
+    let row = bench.wait(AlertSource::BackupFailed, AlertState::Resolved);
+    assert_eq!(row.subjects, ["automatic"]);
+    assert_eq!(row.occurrences, 1);
+    assert_eq!(metric(&service, "alerts.events_lost"), 0);
     bench.stop(service);
 }

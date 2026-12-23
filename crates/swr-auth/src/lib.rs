@@ -33,7 +33,7 @@ pub use service::{
     check_sign_in_input,
 };
 pub use session::{
-    ClientInfo, Clock, EndCause, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
+    ClientInfo, Clock, EndCause, SecurityEvent, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
     SystemClock,
 };
 pub use setup::{SETUP_CODE_VALIDITY, SetupCode};

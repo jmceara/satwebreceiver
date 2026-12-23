@@ -84,9 +84,10 @@ describe('RulesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
     await settle();
     const source = screen.getByLabelText(/^Source/);
-    const unavailable = within(source).getAllByRole('option').filter((option) => (option as HTMLOptionElement).disabled);
-    expect(unavailable.length).toBeGreaterThan(5);
-    expect(unavailable[0]?.textContent).toContain('Not Implemented');
+    // Every source is read since task 314: none is offered as Not Implemented.
+    const options = within(source).getAllByRole('option');
+    expect(options.length).toBe(22);
+    expect(options.filter((option) => (option as HTMLOptionElement).disabled)).toEqual([]);
     change(/^Rule identifier/, 'no-products');
     change(/^Source/, 'products.received');
     change(/^Threshold/, '120');

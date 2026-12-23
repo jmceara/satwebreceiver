@@ -169,6 +169,25 @@ pub struct SessionEnded {
     pub cause: EndCause,
 }
 
+/// A security event the alerts read (task 314, `AUTH-6`). It carries the client address and, for a
+/// failed sign-in, the user name only when the account exists: never a password, a token, a hash
+/// or the name typed for an account that does not exist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecurityEvent {
+    /// A sign-in failed: unknown user, wrong password or disabled user, which look the same.
+    SignInFailed {
+        /// The client address.
+        client: String,
+        /// The user name, when the account exists.
+        user: Option<String>,
+    },
+    /// Sign-in attempts from the client are being refused after repeated failures.
+    Lockout {
+        /// The client address.
+        client: String,
+    },
+}
+
 /// The answer of [`crate::Authenticator::validate`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionCheck {

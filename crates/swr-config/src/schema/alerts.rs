@@ -286,8 +286,9 @@ impl AlertSource {
         Self::ALL.into_iter().find(|s| s.name() == name)
     }
 
-    /// Whether this version reads the source, so that a rule on it is evaluated (task 313). The
-    /// sampled measurements, the security events and the backups are read from task 314 on.
+    /// Whether this version reads the source, so that a rule on it is evaluated: every source is
+    /// read since task 314 (events and states from 313, the sampled measurements, the security
+    /// events and the backups from 314). A source added later stays `false` until it is wired.
     #[must_use]
     pub const fn is_connected(self) -> bool {
         matches!(
@@ -298,11 +299,22 @@ impl AlertSource {
                 | Self::PipelineWarning
                 | Self::PipelineError
                 | Self::PipelineLockLost
+                | Self::ReceptionSampleLoss
+                | Self::ReceptionBufferOverruns
+                | Self::SignalMer
+                | Self::SignalChannelErrorRate
                 | Self::ProductsReceived
                 | Self::StorageLowSpace
                 | Self::StorageCriticalSpace
+                | Self::StorageUsed
                 | Self::StorageRetentionExecuted
+                | Self::SystemTemperature
+                | Self::SystemCpu
+                | Self::SystemMemory
+                | Self::SecuritySignInFailed
+                | Self::SecurityLockout
                 | Self::ConfigurationChanged
+                | Self::BackupFailed
         )
     }
 

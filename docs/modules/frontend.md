@@ -737,7 +737,7 @@ saves the whole `alerts` section with `saveConfigSection('alerts', { rules, nois
 configuration refuses a save made over a newer document (`conflict`: the rules are read again and a warning is shown). The server
 validates; its messages (`issueMessage`, falling back to the server text) are shown in the form and the form stays open. The form
 offers only the conditions a source accepts, the threshold with its unit and accepted range, and the duration where the condition has
-one; sources this version does not read are disabled in the source list (and marked `Not Implemented` in the table). `rulesModel.ts`
+one; a source this version does not read (none since task 314) would be disabled in the source list (and marked `Not Implemented` in the table). `rulesModel.ts`
 mirrors `AlertSource::spec()` and `is_connected` of `swr-config` for the form only (the server remains the authority; keep both in
 step). Editing needs `config.change` (the rules change with the configuration, not with `alerts.manage`); without it the table and
 noise form are read-only. Tests: `rules.test.tsx` (list and `Not Implemented`, create, edit, toggle, server message for an invalid

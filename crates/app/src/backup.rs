@@ -38,12 +38,13 @@ pub fn start(
         limits: Limits::default(),
         // Product writes come first: the automatic backup waits while products are queued.
         busy: Arc::new(move || busy_store.as_ref().is_some_and(|s| s.status().queued > 0)),
-        events,
+        events: events.clone(),
     };
     match Backups::start(database.clone(), Arc::clone(configuration), options, threads) {
         Ok(backups) => Some(BackupService {
             backups,
             events: Some(subscription),
+            bus: events,
             task: None,
         }),
         Err(error) => {
@@ -57,10 +58,18 @@ pub fn start(
 pub struct BackupService {
     backups: Backups,
     events: Option<Subscription<BackupEvent>>,
+    /// The bus of the events, for the alerts (task 314).
+    bus: EventBus<BackupEvent>,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 
 impl BackupService {
+    /// The bus of the backup events, for the alerts.
+    #[must_use]
+    pub fn events(&self) -> EventBus<BackupEvent> {
+        self.bus.clone()
+    }
+
     /// The backups, for the Web API.
     #[must_use]
     pub fn backups(&self) -> Backups {

@@ -241,6 +241,11 @@ inform.
   high or critical load, the treatment of the operational information). The states of the devices and pipelines are read again
   from their managers at the start, after a reload of the rules, within a second of a lost event and every 30 s; the last
   level of each volume is remembered and observed again with them.
+- **Sampled sources** (`sampled.rs`, task 314). Every 5 s the numeric measurements of `Monitor::snapshot` become observations: the
+  levels as they are (MER, channel error rate, temperature, CPU, memory, used share of each volume), the cumulative counters
+  (sample loss, buffer overruns) as their increase over 60 s. A measurement with no value is `Unavailable`. The failed sign-ins of
+  each client (`SecurityEvent` of `swr-auth`) are counted over 60 s and observed at each step, ending at zero; lockouts and
+  `BackupEvent::CreateFailed` are events. The queues are 256 events; the clients are at most 64.
 - **Arrivals.** A `ReceptionEvent` has only the identifier, so a second task reads the statistics from the database and reports an
   arrival when the files, the images or the stored products of the reception increased. The resolution is the checkpoint
   interval of the reception history. While no pipeline is `Running` or `Warning` nothing can arrive, and the time does not count.
@@ -257,7 +262,8 @@ inform.
   `alerts.suppressed`.
 
 Tests: `tests/alerts.rs`: a simulated receiver that feeds a pipeline lost and back, each other source raised, resolved and stored,
-rules changed at run time, and a full queue counted with the states read again; unit tests of the sources and of the time zones.
+rules changed at run time, a full queue counted with the states read again, and the sampled, security and backup sources stored;
+unit tests of the sources and of the time zones, and of each sampled source on a synthetic sequence under a simulated clock.
 
 ## Quality history
 

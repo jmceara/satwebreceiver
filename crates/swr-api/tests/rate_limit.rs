@@ -362,6 +362,34 @@ async fn known_and_unknown_names_are_throttled_alike_before_the_password_check()
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_refused_address_is_reported_once_as_a_lockout_and_each_failure_as_such() {
+    let station = station(RateLimits::disabled()).await;
+    let app = &station.app;
+    let events = station.auth.security_events().subscribe(32);
+    for n in 0..5 {
+        let name = format!("guess{n}");
+        sign_in(app, "192.0.2.60", &name, "wrong password").await;
+    }
+    for _ in 0..3 {
+        let refused = sign_in(app, "192.0.2.60", "admin", PASSWORD).await;
+        assert_eq!(refused.code(), "api.sign_in_throttled");
+    }
+    let seen: Vec<swr_auth::SecurityEvent> =
+        std::iter::from_fn(|| events.try_recv().map(|d| d.event)).collect();
+    let failed = seen
+        .iter()
+        .filter(|e| matches!(e, swr_auth::SecurityEvent::SignInFailed { .. }))
+        .count();
+    let lockouts: Vec<_> = seen
+        .iter()
+        .filter(|e| matches!(e, swr_auth::SecurityEvent::Lockout { .. }))
+        .collect();
+    assert_eq!(failed, 5);
+    assert_eq!(lockouts.len(), 1, "one per address and minute: {seen:?}");
+    assert!(!format!("{seen:?}").contains("wrong password"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn failures_from_one_address_slow_every_name_from_it() {
     let station = station(RateLimits::disabled()).await;
     let app = &station.app;

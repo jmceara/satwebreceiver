@@ -368,9 +368,8 @@ protocol has no driver in the running build is not listed and is logged once at 
 ### Alert rules
 
 The station evaluates the enabled rules and keeps the alerts in a history of at most 10 000 alerts, the ended ones for 90 days
-([app.md](../modules/app.md#alerts)); a changed rule applies without a restart. **Not evaluated yet** (task 314): the sources
-`reception.*`, `signal.*`, `storage.used`, `system.*`, `security.*` and `backup.failed`; an enabled rule on one of them is accepted
-with a warning. No page or channel shows the alerts yet: they are in the history and in the `System` log (tasks 315 to 321). The
+([app.md](../modules/app.md#alerts)); a changed rule applies without a restart. Every source below is evaluated; the measurements are read every
+5 seconds, so a duration shorter than that is read as that. No page or channel shows the alerts yet: they are in the history and in the `System` log (tasks 315 to 321). The
 Configuration page shows the section as `Not Implemented` until its editor exists (task 317).
 
 `alerts.rules` is an object `{ "<rule id>": { … } }` of at most 64 rules; the identifier has lowercase letters, digits
@@ -391,7 +390,7 @@ and hyphens. Alerts only inform: a rule has no action.
 | `module.warning`, `module.error` | `active` | — | The station is in `Warning` or worse; in `Error` |
 | `pipeline.warning`, `pipeline.error` | `active` | — | A pipeline is in `Warning` or worse; in `Error` |
 | `pipeline.lock_lost` | `active` | — | A running pipeline has no lock |
-| `reception.sample_loss` | `above` | 0 to 10^12 samples/min | Samples lost in the last minute |
+| `reception.sample_loss` | `above` | 0 to 10^12 samples/min | Samples lost in the last 60 seconds |
 | `reception.buffer_overruns` | `above` | 0 to 10^9 blocks/min | Buffer overruns in the last minute |
 | `signal.mer` | `below` | -20 to 60 dB | Modulation error ratio while locked |
 | `signal.channel_error_rate` | `above` | 0 to 100 % | Channel error rate (an estimate) |
@@ -401,8 +400,8 @@ and hyphens. Alerts only inform: a rule has no action.
 | `storage.retention_executed` | `occurs` | — | The retention removed products |
 | `system.temperature` | `above` | -40 to 150 °C | Processor temperature, where the platform reports it |
 | `system.cpu`, `system.memory` | `above` | 0 to 100 % | Processor use, memory in use |
-| `security.sign_in_failed` | `above` | 0 to 10000 attempts/min | Failed sign-ins in the last minute |
-| `security.lockout` | `occurs` | — | Sign-in was blocked after repeated failures |
+| `security.sign_in_failed` | `above` | 0 to 10000 attempts/min | Failed sign-ins of one client address in the last minute |
+| `security.lockout` | `occurs` | — | Sign-in from an address was refused after repeated failures (at most once per address and minute) |
 | `configuration.changed` | `occurs` | — | The configuration changed |
 | `backup.failed` | `occurs` | — | A backup could not be made |
 

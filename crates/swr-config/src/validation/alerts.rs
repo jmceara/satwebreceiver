@@ -95,7 +95,7 @@ fn check_rule(path: &str, entry: &Map<String, Value>, report: &mut ValidationRep
     boolean(&enabled, entry.get("enabled"), report);
     let connected = source.is_none_or(AlertSource::is_connected);
     if entry.get("enabled") == Some(&Value::Bool(true)) && !connected {
-        // Nothing reads this source yet; task 314 connects the last ones.
+        // Nothing reads this source yet (every source is read since task 314).
         report.push(ValidationIssue::warning(enabled, code::NOT_IMPLEMENTED));
     }
 }

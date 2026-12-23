@@ -6,10 +6,10 @@ Alert Engine (`crates/swr-alert`), layer 3 ([modules.md](../architecture/modules
 ## Purpose and state
 
 Holds the rule model and evaluates it: observations and the passing of time in, alert records out. State
-`Available`: the application feeds it from the event buses and stores the records
-([Alerts](app.md#alerts), task 313). The sampled, security and backup sources (314), the interface
-(316, 317) and the external channels (318–321) are pending; an enabled rule on a source nothing reads yet
-(`AlertSource::is_connected` of `swr-config`) is accepted with the warning `config.not_implemented`.
+`Available`: the application feeds it from the event buses, the monitor and the security and backup events and stores
+the records ([Alerts](app.md#alerts), tasks 313 and 314). Every source of the catalogue is read; the external channels
+(318–321) are pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
+source since task 314) would be accepted with the warning `config.not_implemented`.
 The API and the `alerts.events` channel (task 315) read the history and the record bus: [swr-api.md](swr-api.md#alerts-task-315).
 
 ## Layer and allowed dependencies
@@ -82,7 +82,7 @@ nothing, so **the caller observes the current states again after a reload**.
 
 The operator's view of the same sources, with thresholds and ranges:
 [configuration.md](../operations/configuration.md#alert-rules). "Bus" is a typed event on an `EventBus`; "sampled" is
-a value read at a bounded rate. The sources of task 313 are connected; the others wait for their task.
+a value read at a bounded rate. Every source is connected (tasks 313 and 314).
 
 | Source | Publisher today | Kind | Subject | Task |
 |---|---|---|---|---|
@@ -90,21 +90,24 @@ a value read at a bounded rate. The sources of task 313 are connected; the other
 | `module.warning`, `module.error` | `SystemStatus` of `swr-api` (a `StandardState` with its reason), the source of `system.status`, read at each step of the evaluation (1 s). It is the state of the station as a whole: no bus carries the state of each module, so the reason code tells what is wrong | State | Reason code | 313 |
 | `pipeline.warning`, `pipeline.error` | `swr-pipeline`: `Transition` (`InstanceManager::transitions`), the source of `pipelines.state` | Bus | Pipeline | 313 |
 | `pipeline.lock_lost` | The same `Transition`, to `Warning` with the reason `pipeline.lock_lost`; `pipeline.locked` is the sampled equivalent for GOES | Bus | Pipeline | 313 |
-| `reception.sample_loss` | `StreamStats::total_lost` of `swr-device`, published as `reception.sample_loss` (cumulative: the alert reads the increase over 60 s) | Sampled | Station | 314 |
+| `reception.sample_loss` | `StreamStats::total_lost` of `swr-device`, published as `reception.sample_loss` (cumulative: the value is the increase over the last 60 s; a counter that goes down restarted and counts from there) | Sampled | Station | 314 |
 | `reception.buffer_overruns` | `reception.buffer_overruns` (cumulative, as above) | Sampled | Station | 314 |
-| `signal.mer` | `pipeline.mer_db`, only while the demodulator is locked | Sampled | Station | 314 |
+| `signal.mer` | `pipeline.mer_db`, only while the demodulator is locked (no value otherwise: unavailable) | Sampled | Station | 314 |
 | `signal.channel_error_rate` | `pipeline.channel_error_rate_percent` (an estimate) | Sampled | Station | 314 |
 | `products.received` | `swr-storage`: `ReceptionEvent::Checkpointed` and `Closed`, with the files and images counted in the statistics of that reception. The event carries only the identifier: the counts are read from the repository | Bus | Station | 313 |
 | `storage.low_space`, `storage.critical_space` | `StorageThresholdCrossed` (`swr-core`, published by the storage source of `swr-monitor`) with its level | Bus | Volume | 313 |
-| `storage.used` | `storage.volume<N>_used_percent` | Sampled | Volume | 314 |
+| `storage.used` | `storage.volume<N>_used_percent`; the subject is `volume<N>` (N from 0 to 3, the order of the monitor). A volume with no reading has no subject | Sampled | Volume | 314 |
 | `storage.retention_executed` | `ProductRemoved` (`swr-storage`), one per removed product: grouping joins them | Bus | Station | 313 |
 | `system.temperature` | `temperature.cpu_celsius`; unavailable on Windows | Sampled | Station | 314 |
 | `system.cpu`, `system.memory` | `cpu.usage_percent`, `memory.used_percent` | Sampled | Station | 314 |
-| `security.sign_in_failed`, `security.lockout` | **No bus event today**: only entries of the Security log written by `swr-api`. Task 314 adds a typed event without secrets | Bus | Client address | 314 |
+| `security.sign_in_failed` | `SecurityEvent::SignInFailed` (`swr-auth`, `Authenticator::security_events`): client address and the user name only when the account exists, never a password, token or hash. The application counts them per client over the last 60 s (at most 64 clients; the least recently active is forgotten and counted in `alerts.events_lost`), and the user name is not read | Bus, counted | Client address | 314 |
+| `security.lockout` | `SecurityEvent::Lockout`, reported by the sign-in throttle of `swr-api` when it refuses an address: at most once per address and minute, like its Security log entry | Bus | Client address | 314 |
 | `configuration.changed` | `ConfigurationChanged` (`swr-core`, published by the configuration manager): changed sections, no value | Bus | Section | 313 |
-| `backup.failed` | `BackupEvent::CreateFailed` (`swr-storage`, available since task 030; one subscriber today, the log service of `crates/app/src/backup.rs`) | Bus | Backup kind | 314 |
+| `backup.failed` | `BackupEvent::CreateFailed` (`swr-storage`, task 030; the log service of `crates/app/src/backup.rs` and the alerts subscribe); the subject is the kind of the backup (`manual`, `automatic`, `safety`), the error code stays in the log | Bus | Backup kind | 314 |
 
-An unavailable measurement is not a value: it neither fires nor clears a rule.
+An unavailable measurement is not a value: it neither fires nor clears a rule. The sampled sources are read from
+`Monitor::snapshot` every 5 s (and at once after a reload of the rules), not at each step, and only turn values the
+monitor already holds into observations.
 
 ## Tests
 

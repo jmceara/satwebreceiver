@@ -10,8 +10,8 @@ inform: nothing on this page acts on the station.
 Each rule watches one source (a receiver lost, a pipeline in error, products not received, and so on) and raises an alert
 when its condition holds.
 
-- **Source.** Only the sources this version reads can be chosen. The others are listed as *Not Implemented*: a rule kept
-  on one of them is stored but never fires.
+- **Source.** Every source of this version can be chosen. A source a later version adds and this one does not read is listed
+  as *Not Implemented*: a rule kept on it is stored but never fires.
 - **Condition.** The conditions the source accepts: a state is in effect, an event happens, a value is above or below a
   threshold, or nothing arrived for the time of the threshold.
 - **Threshold.** In the unit shown on the field (for example celsius, percent or minutes); the accepted range is shown below it.

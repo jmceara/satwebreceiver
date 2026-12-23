@@ -186,6 +186,10 @@ fn throttled(context: &ApiContext, refused: Throttled, address: &str, now: u64) 
     limiter.counters().count_throttled();
     if refused.log {
         limiter.log_refusal(now, address, crate::rate_limit::RateClass::Auth, 1);
+        // Once per address and minute, like the log entry: the alerts read it (task 314).
+        if let Some(auth) = context.auth() {
+            auth.report_lockout(address);
+        }
     }
     ApiFailure::from(
         swr_core::Error::from(ApiError::SignInThrottled)
