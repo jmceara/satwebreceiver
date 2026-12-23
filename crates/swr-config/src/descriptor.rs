@@ -1066,6 +1066,25 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the DCS handler at each file (task 377); off, only the platforms of the filter file.
+        restart_required: false,
+        ..Spec::new(
+            "storage.textIndexDcsAllPlatforms",
+            FieldKind::Boolean,
+            "config.storage.textIndexDcsAllPlatforms",
+        )
+    },
+    Spec {
+        // Read by the DCS handler at each file (task 377); reloaded when its modification time changes.
+        restart_required: false,
+        max_length: Some(crate::schema::MAX_DCS_FILTER_FILE_BYTES),
+        ..Spec::new(
+            "storage.textIndexDcsFilterFile",
+            FieldKind::Text,
+            "config.storage.textIndexDcsFilterFile",
+        )
+    },
+    Spec {
         // Read by the text index retention (task 376): the oldest rows go first.
         restart_required: false,
         minimum: Some(crate::schema::TEXT_INDEX_MAX_MIB.0.cast_signed()),

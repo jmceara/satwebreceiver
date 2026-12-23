@@ -1262,7 +1262,8 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
             "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other",
             "textIndexEnabled": true, "textIndexFlushSeconds": 60, "textIndexFlushBatch": 500,
             "textIndexBufferRecords": 2000, "textIndexBufferMib": 16,
-            "textIndexBulletinDays": 30, "textIndexDcsDays": 30, "textIndexMaxMib": 1024
+            "textIndexBulletinDays": 30, "textIndexDcsDays": 30, "textIndexMaxMib": 1024,
+            "textIndexDcsAllPlatforms": true, "textIndexDcsFilterFile": ""
         })
     );
     let relative = validator()
@@ -2549,6 +2550,33 @@ fn the_text_index_options_have_defaults_and_ranges() {
         ("textIndexMaxMib", json!(0)),
         ("textIndexEnabled", json!("yes")),
         ("textIndexFlushSeconds", json!("often")),
+    ] {
+        let report = report_of(&json!({ "storage": { key: value.clone() } }));
+        assert!(
+            report.at(&format!("storage.{key}")).is_some(),
+            "{key} {value}"
+        );
+    }
+}
+
+/// Task 377: the DCS platform filter options keep every platform by default, accept a path and
+/// refuse wrong types and a path that is too long.
+#[test]
+fn the_dcs_filter_options_have_defaults_and_limits() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert!(defaults.settings.storage.text_index_dcs_all_platforms);
+    assert_eq!(defaults.settings.storage.text_index_dcs_filter_file, "");
+    let set = validator()
+        .validate(&json!({ "storage": {
+            "textIndexDcsAllPlatforms": false, "textIndexDcsFilterFile": "dcs/platforms.txt"
+        } }))
+        .unwrap();
+    assert!(!set.settings.storage.text_index_dcs_all_platforms);
+    assert_eq!(set.settings.storage.text_index_dcs_filter_file, "dcs/platforms.txt");
+    for (key, value) in [
+        ("textIndexDcsAllPlatforms", json!("no")),
+        ("textIndexDcsFilterFile", json!(7)),
+        ("textIndexDcsFilterFile", json!("x".repeat(1_025))),
     ] {
         let report = report_of(&json!({ "storage": { key: value.clone() } }));
         assert!(

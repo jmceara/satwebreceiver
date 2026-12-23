@@ -13,6 +13,8 @@
 //! which the composition root registers.
 
 pub mod bulletin;
+pub mod dcs;
+pub mod dcs_hub;
 pub mod decompression;
 pub mod demod;
 pub mod emwin;

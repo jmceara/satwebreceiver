@@ -92,6 +92,11 @@ pub const DEFAULT_TEXT_INDEX_MAX_MIB: u64 = 1_024;
 /// Limits of the largest size of the text index database, in MiB (1 MiB to 1 TiB).
 pub const TEXT_INDEX_MAX_MIB: (u64, u64) = (1, 1_048_576);
 
+/// Default of `textIndexDcsAllPlatforms` (task 377): the messages of every platform are kept.
+pub const DEFAULT_TEXT_INDEX_DCS_ALL_PLATFORMS: bool = true;
+/// Longest path of the DCS platform filter file, in octets.
+pub const MAX_DCS_FILTER_FILE_BYTES: usize = 1_024;
+
 /// The entries of a comma-separated bulletin list: trimmed, empty ones skipped.
 #[must_use]
 pub fn bulletin_entries(text: &str) -> Vec<String> {
@@ -169,6 +174,11 @@ pub struct Storage {
     pub text_index_dcs_days: u64,
     /// Largest size of the text index database, in MiB; the oldest rows go first (task 376).
     pub text_index_max_mib: u64,
+    /// Keep the GOES DCS messages of every platform; off, only those of the filter file (task 377).
+    pub text_index_dcs_all_platforms: bool,
+    /// The DCS platform filter file: one eight-digit hexadecimal address per line, `#` comments;
+    /// a relative path is taken from the data directory; empty: no file (task 377).
+    pub text_index_dcs_filter_file: String,
 }
 
 /// The kinds of product a reception stores (task 255), plugin-neutral: the composition root turns
@@ -232,6 +242,8 @@ impl Default for Storage {
             text_index_bulletin_days: DEFAULT_TEXT_INDEX_BULLETIN_DAYS,
             text_index_dcs_days: DEFAULT_TEXT_INDEX_DCS_DAYS,
             text_index_max_mib: DEFAULT_TEXT_INDEX_MAX_MIB,
+            text_index_dcs_all_platforms: DEFAULT_TEXT_INDEX_DCS_ALL_PLATFORMS,
+            text_index_dcs_filter_file: String::new(),
         }
     }
 }
@@ -314,7 +326,8 @@ mod tests {
                 "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other",
                 "textIndexEnabled": true, "textIndexFlushSeconds": 60, "textIndexFlushBatch": 500,
                 "textIndexBufferRecords": 2000, "textIndexBufferMib": 16,
-                "textIndexBulletinDays": 30, "textIndexDcsDays": 30, "textIndexMaxMib": 1024
+                "textIndexBulletinDays": 30, "textIndexDcsDays": 30, "textIndexMaxMib": 1024,
+                "textIndexDcsAllPlatforms": true, "textIndexDcsFilterFile": ""
             })
         );
         let data = Path::new("/srv/swr");

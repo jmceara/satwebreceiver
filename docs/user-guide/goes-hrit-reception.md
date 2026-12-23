@@ -138,7 +138,7 @@ others are there when you choose their kinds in the Advanced mode.
 | `emwin-unknown` | EMWIN files of another kind, and archives that could not be extracted, as received |
 | `text-nws`, `text-gts`, `text-admin` | Text messages (NWS text products, GTS messages, administrative messages), **the original bytes** as received (`.raw`) |
 | `text-rendition` | The same messages decoded to plain UTF-8 text (`.txt`), ready to read; invalid octets and control characters are replaced visibly and counted in the record |
-| `unhandled-dcs`, `unhandled-other` | DCS files and files of other kinds, whose content format is not documented: **stored as received**, never decoded, with their header fields in the record |
+| `unhandled-dcs`, `unhandled-other` | DCS files and files of other kinds: **stored as received**, with their header fields in the record. The messages of the DCS files are also decoded into the search database ([GOES DCS messages](#goes-dcs-messages)); the files of other kinds are never decoded |
 | `image-abi` | Satellite images (GOES-19 and the GOES-18 images it relays): one PNG per channel, region and time, named like Goestools (`GOES19_FD_CH13_20261114T170020Z.png`), with the pixel values as transmitted (no contrast or color adjustment; enhancement comes in a later version). By default an image with missing parts is stored too, its gaps black, and its record says `status=incomplete` and lists the missing segments and lines; **Keep only complete images** (Configuration → Images) discards it instead, see *Images that did not arrive whole* below |
 | `image-nws` | NWS charts, the GIF file as received |
 | `lrit-image` | The original LRIT files of the images, **stored as received** (optional, see below) |
@@ -217,9 +217,40 @@ after its next reception start; turn the switch off to keep the previous behavio
 **GOES HRIT: store original files (compatibility)** of the section Plugins is read only by configuration files
 that do not set the kinds.
 
+## GOES DCS messages
+
+The Data Collection System relays the readings of thousands of environmental platforms (river gauges, weather
+stations, buoys). The GOES-R HRIT broadcast carries them in DCS files, and the station decodes every message: the
+platform address, the time of the carrier, the signal strength, the frequency offset, the phase noise, the modulation,
+the data rate, the channel, the spacecraft, the parity flag and the text the platform sent. Messages go to the **search
+database** (table of DCS messages) through memory first and are written to the disk at the interval of the database
+([text index](../modules/text-index.md)); there is no screen for them yet (task 379).
+
+- **They are decoded only when the DCS files are stored**: in **Configuration → Storage** turn **Keep only images**
+  off and check **DCS files** (Advanced mode). With the default (images only) the DCS files are dropped before they
+  are decoded, as the weather texts are.
+- **Platform filter** (Advanced mode, Storage): **Keep the DCS messages of every platform** is on by default. Turn it off
+  and name a **DCS platform filter file**: a text file with one platform address (eight hexadecimal digits, any case) per
+  line, `#` for comments. A relative path starts at the data directory. The file is read again when it changes. Messages
+  of other platforms are counted as skipped and not stored; with the option off and no file, nothing is kept.
+- **What the monitor shows** (System Monitor, processing metrics): DCS files, messages decoded, kept, skipped by the
+  filter, missed messages (blocks the ground system reports as not received), block errors, files that are not of the
+  decoded format (the old format that ended in 2019), the age of the last file and the platforms heard in the last 48
+  hours with the most recent addresses. A dash means no DCS file was handled yet.
+- The text is what the platform sent: ASCII text is readable; many platforms send *pseudo-binary* data that only the
+  decoder of their own network turns into values; the station stores it as sent.
+- **Verified:** the layout was checked on 312 real DCS files received by this project's own station (14 915 messages,
+  every CRC correct). The files are not distributed with the software.
+
+**Thanks.** The design of the DCS decoding, its filter file and the table of platforms heard follow the DCS handler of
+[goestools](https://github.com/pietern/goestools) by **Pieter Noordhuis** (BSD-2-Clause) and its fork by **Carl Reinemann**
+([creinemann/goestools](https://github.com/creinemann/goestools)), which follows the *HRIT DCS File Format* of Microcom
+Design Inc. The code of SatWebReceiver is its own; the credit is also in
+[THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
+
 ## Not available in this version
 
-Image enhancement and color composites, DCS decoding, a screen to see the images and read the messages and the list of received products in the interface, retention. The text messages are verified on synthetic files only: the reference recording holds none.
+Image enhancement and color composites, a screen to see the images and read the messages and the list of received products in the interface, retention. The text messages are verified on synthetic files only: the reference recording holds none.
 The screens say `Not Implemented` where they apply.
 
 ## Related

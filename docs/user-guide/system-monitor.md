@@ -15,6 +15,8 @@ It is in the **System** group of the menu (Advanced mode; the address `/system-m
 
 - **Search database of the received text**: the records waiting in memory, those written, **dropped records** (the memory buffer was full and its oldest record was discarded), failed writes, the age of the last write, the rows and the size of the database. See [the text index](../modules/text-index.md#monitoring).
 
+- **GOES DCS** (in the processing metrics): files, messages decoded, kept and skipped by the platform filter, missed messages, block errors, files not of the decoded format, the age of the last file and the platforms heard in 48 hours. A dash means no DCS file was handled yet. See [GOES DCS messages](goes-hrit-reception.md#goes-dcs-messages).
+
 ## Reading the values
 
 - A **dash** means the station cannot measure that value on this hardware or system. It is never a zero.

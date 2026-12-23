@@ -1098,6 +1098,13 @@ fn reception(
     {
         swr_logging::system!(warn, "the text index is not monitored: {error}");
     }
+    // The decoded GOES DCS messages enter the same buffer (task 377), through the platform filter.
+    crate::text_index::connect_dcs(
+        &reports.dcs,
+        text_index.as_ref().map(|runtime| runtime.index()),
+        configuration,
+        &paths.data_dir,
+    );
     let (bulletins, bulletin_status) = crate::bulletin_worker::start(
         database,
         paths.data_dir.clone(),

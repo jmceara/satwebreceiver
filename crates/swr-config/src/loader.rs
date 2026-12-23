@@ -585,6 +585,19 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             Origin::Default
         },
     ));
+    let value = storage
+        .and_then(|s| s.get("textIndexDcsAllPlatforms"))
+        .and_then(Value::as_bool);
+    settings.storage.text_index_dcs_all_platforms =
+        value.unwrap_or(defaults.storage.text_index_dcs_all_platforms);
+    origins.push((
+        "storage.textIndexDcsAllPlatforms",
+        if value.is_some() {
+            Origin::File
+        } else {
+            Origin::Default
+        },
+    ));
     for (key, name, target) in [
         (
             "storage.textIndexFlushSeconds",
@@ -636,6 +649,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         ));
     }
     for (key, name, target) in [
+        (
+            "storage.textIndexDcsFilterFile",
+            "textIndexDcsFilterFile",
+            &mut settings.storage.text_index_dcs_filter_file,
+        ),
         (
             "storage.bulletinFollow",
             "bulletinFollow",

@@ -141,6 +141,23 @@ unavailable while the index is off. (The task called the dropped counter `textIn
 contract allows lowercase names with `_` and `.`, so it is `text_index.dropped_records`.) The rows, size and last
 error are refreshed every minute by the writer.
 
+## DCS messages
+
+Task 377. The GOES DCS files are decoded by the plugin (`swr-plugin-goes-hrit`, `dcs.rs` and `dcs_hub.rs`, layout in
+[goes-dcs.md](../protocols/goes-dcs.md)); the application connects the hub to the index
+(`text_index::connect_dcs`): each message that passes the platform filter becomes a `DcsRecord` and enters the **same
+memory buffer** (`push_dcs`) as a bulletin, never waiting for the database, and is written at the flush interval or
+at shutdown. Nothing is written to a jsonl file. Messages with a wrong block CRC are not decoded, so every row has
+`crc_ok = 1`; the column stays for a later source that stores damaged messages. `parity_errors` is 0 or 1 (the
+ground system reports a flag, not a count), `data_rate` is 100, 300 or 1200 (NULL when undefined), `spacecraft` is
+the name of the spacecraft code of the channel word (`GOES-East`, `GOES-West`, `GOES-Central`, `GOES-Test`), the
+`payload` is the message as received (type code first, parity bit set) and `text` its printable form. The original
+LRIT file is stored or dropped by the storage choices as before (`unhandled-dcs`).
+
+The **platform filter** (`storage.textIndexDcsAllPlatforms`, `storage.textIndexDcsFilterFile`) and the counters are in
+[the plugin module](swr-plugin-goes-hrit.md#dcs-files). Only the DCS files the reception stores are decoded: with
+**Keep only images** on (the default) the DCS class is dropped before decoding, exactly as the EMWIN text is.
+
 ## Tests
 
 `src/text_index/tests.rs` (the writer with an injected clock and a fake store: interval, batch, one transaction,
@@ -154,6 +171,7 @@ thread, identifiers after a restart), `src/bulletins/tests.rs` (the store feeds 
 
 ## Not done here
 
-The query API (task 378), the screen (task 379) and the DCS decoder (task 377) are separate tasks. The
+The query API (task 378) and the screen (task 379) are separate tasks. The DCS decoder (task 377) fills the DCS
+table: [DCS messages](#dcs-messages) below. The
 spacecraft of a bulletin is empty until the EMWIN hand-off carries it. A real Raspberry Pi 3 run (memory and SD
 write measurements) was not made in this task.

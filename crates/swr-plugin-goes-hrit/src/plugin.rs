@@ -18,6 +18,7 @@ use swr_plugin::{
     STAGE_CONTRACT, StageDescriptor, StageFactory, Version,
 };
 
+use crate::dcs_hub::{DcsHandler, DcsHub};
 use crate::demod::{self, DemodStage, Telemetry};
 use crate::emwin::{BulletinTap, EmwinHandler, EmwinLimits, EmwinReport};
 use crate::error_correction::{self, CorrectionReport, ErrorCorrectionFactory};
@@ -44,8 +45,9 @@ pub const VERSION: Version = Version::new(0, 1, 0);
 /// of `storage`).
 pub const STORE_LRIT_FILES: &str = "store_lrit_files";
 
-/// What the plugin does today. DCS files and the kinds the classification does not name are
-/// delivered raw with their header metadata (`unhandled-<kind>`), which is not a capability.
+/// What the plugin does today. DCS files (also decoded, task 377, into the DCS hub) and the kinds the
+/// classification does not name are delivered raw with their header metadata
+/// (`unhandled-<kind>`), which is not a capability.
 pub const CAPABILITIES: [&str; 11] = [
     "demodulation",
     "frame-synchronization",
@@ -262,7 +264,7 @@ impl Plugin for GoesHritPlugin {
                  files. EMWIN products, text messages and images are extracted: images are \
                  assembled from their segments (Rice-compressed ones decompressed) and \
                  delivered as lossless PNG at the bit depth transmitted, incomplete ones filled \
-                 and marked; DCS files are stored as received."
+                 and marked; DCS files are stored as received and their messages decoded into the search database."
                     .to_owned(),
             ),
             protocol: Some(PROTOCOL.to_owned()),
@@ -314,6 +316,9 @@ pub struct Reports {
     pub image_discards: Arc<DiscardNotes>,
     /// DCS files delivered raw (content format not documented).
     pub unhandled_dcs: Arc<UnhandledReport>,
+    /// The decoding of the DCS files: filter, counters, platforms heard and the hand-off of the kept
+    /// messages to the search database (task 377).
+    pub dcs: Arc<DcsHub>,
     /// Files of the other kinds delivered raw (content format not documented).
     pub unhandled_other: Arc<UnhandledReport>,
 }
@@ -335,6 +340,7 @@ impl Reports {
             images: Arc::new(ImageReport::new(interval)),
             image_discards: Arc::new(DiscardNotes::new()),
             unhandled_dcs: Arc::new(UnhandledReport::new(interval)),
+            dcs: Arc::new(DcsHub::new()),
             unhandled_other: Arc::new(UnhandledReport::new(interval)),
         }
     }
@@ -396,9 +402,9 @@ pub fn stage_factories_with(
                 TextLimits::default(),
                 Arc::clone(&reports.text),
             ))
-            .with_handler(UnhandledHandler::builder(
-                ProductKind::Dcs,
+            .with_handler(DcsHandler::builder(
                 Arc::clone(&reports.unhandled_dcs),
+                Arc::clone(&reports.dcs),
             ))
             .with_handler(UnhandledHandler::builder(
                 ProductKind::Other,

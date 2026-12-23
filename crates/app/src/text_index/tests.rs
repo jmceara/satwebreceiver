@@ -144,3 +144,133 @@ fn a_bulletin_offered_by_the_stage_is_searchable_at_once_and_written_when_the_se
     assert_eq!(stats.bulletins.rows, 1);
     assert!(text_db.shutdown(Duration::from_secs(10)));
 }
+
+mod dcs {
+    use swr_plugin_goes_hrit::dcs::testing::{dcp_block, file, Spec};
+    use swr_storage::text_index::FieldValue;
+
+    use super::*;
+
+    fn index_and_database(dir: &std::path::Path) -> (TextIndex, Database) {
+        let threads = ThreadManager::new();
+        let text_db = text_database(dir, &threads);
+        let index = TextIndex::new(
+            swr_storage::text_index::store_for(&text_db),
+            IndexConfig::default(),
+            real_clock(),
+            None,
+        )
+        .unwrap();
+        (index, text_db)
+    }
+
+    fn manager(storage: swr_config::Storage) -> Arc<ConfigManager> {
+        let settings = swr_config::Settings {
+            storage,
+            ..swr_config::Settings::default()
+        };
+        Arc::new(ConfigManager::with_validator(
+            settings,
+            EventBus::new(),
+            swr_config::Validator::default(),
+        ))
+    }
+
+    #[test]
+    fn a_kept_message_is_searchable_from_memory_with_every_field_and_a_skipped_one_is_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let (index, text_db) = index_and_database(dir.path());
+        let filter_file = dir.path().join("platforms.txt");
+        std::fs::write(&filter_file, "# mine\nce12ab34\n").unwrap();
+        let manager = manager(swr_config::Storage {
+            text_index_dcs_all_platforms: false,
+            text_index_dcs_filter_file: "platforms.txt".to_owned(),
+            ..swr_config::Storage::default()
+        });
+        let hub = DcsHub::new();
+        connect_dcs(&hub, Some(&index), &manager, dir.path());
+        hub.process(&file(
+            "pH-1",
+            &[
+                dcp_block(1, &Spec::new(0xCE12_AB34, "temp 21.4 hum 40")),
+                dcp_block(2, &Spec::new(0x1111_2222, "not mine")),
+            ],
+        ));
+        let status = hub.status();
+        assert_eq!((status.kept, status.skipped_by_filter), (1, 1));
+
+        let mut query = TextQuery::newest(TextSource::Dcs, 10);
+        query.columns = ["address", "signal_dbm", "modulation", "data_rate", "channel", "spacecraft", "parity_errors", "crc_ok", "text"]
+            .map(String::from)
+            .to_vec();
+        let rows = index.query(&query).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0].values,
+            vec![
+                FieldValue::Text("CE12AB34".into()),
+                FieldValue::Real(45.6),
+                FieldValue::Text("normal".into()),
+                FieldValue::Integer(1200),
+                FieldValue::Integer(123),
+                FieldValue::Text("GOES-East".into()),
+                FieldValue::Integer(0),
+                FieldValue::Integer(1),
+                FieldValue::Text("temp 21.4 hum 40".into()),
+            ]
+        );
+        // Found by full text, still in memory.
+        let mut by_text = TextQuery::newest(TextSource::Dcs, 10);
+        by_text.filter = Some(Filter::condition("text", Operator::Match("hum".to_owned())));
+        assert_eq!(index.query(&by_text).unwrap().len(), 1);
+        assert_eq!(index.status().flushed, 0);
+        assert!(matches!(
+            index.shutdown(),
+            swr_storage::text_index::FlushReport::Written { records: 1, .. }
+        ));
+        assert_eq!(
+            swr_storage::text_index::store_for(&text_db)
+                .stats()
+                .unwrap()
+                .dcs
+                .rows,
+            1
+        );
+        assert!(text_db.shutdown(Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn a_relative_filter_path_starts_at_the_data_directory() {
+        let data = std::path::Path::new("/srv/swr");
+        let mut storage = swr_config::Storage::default();
+        assert_eq!(
+            dcs_settings(&storage, data),
+            DcsSettings {
+                all_platforms: true,
+                filter_file: None
+            }
+        );
+        storage.text_index_dcs_filter_file = " dcs/platforms.txt ".to_owned();
+        assert_eq!(
+            dcs_settings(&storage, data).filter_file,
+            Some(data.join("dcs/platforms.txt"))
+        );
+        storage.text_index_dcs_filter_file = std::env::current_dir()
+            .unwrap()
+            .join("p.txt")
+            .to_string_lossy()
+            .into_owned();
+        assert_eq!(
+            dcs_settings(&storage, data).filter_file,
+            Some(std::env::current_dir().unwrap().join("p.txt"))
+        );
+    }
+
+    #[test]
+    fn without_an_index_the_messages_are_decoded_and_counted() {
+        let hub = DcsHub::new();
+        connect_dcs(&hub, None, &manager(swr_config::Storage::default()), std::path::Path::new("."));
+        hub.process(&file("pH-2", &[dcp_block(1, &Spec::new(7, "x"))]));
+        assert_eq!(hub.status().kept, 1);
+    }
+}

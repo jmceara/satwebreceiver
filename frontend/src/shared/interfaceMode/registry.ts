@@ -194,6 +194,8 @@ export const FIELD_MODES: {
     textIndexBulletinDays: 'advanced',
     textIndexDcsDays: 'advanced',
     textIndexMaxMib: 'advanced',
+    textIndexDcsAllPlatforms: 'advanced',
+    textIndexDcsFilterFile: 'advanced',
   },
   images: {
     thumbnailSize: 'advanced',

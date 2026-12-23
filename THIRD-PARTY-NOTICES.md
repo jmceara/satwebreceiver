@@ -59,6 +59,17 @@ Details: [docs/compliance/third-party.md](docs/compliance/third-party.md#false-c
 - **Goestools** (Pieter Noordhuis, BSD-2-Clause): the lookup semantics (`Image::generateFalseColor`, `remap`, `fillSides`) were
   read to reproduce the behaviour; no code was copied.
 
+### GOES DCS decoding (task 377)
+
+The decoder of the GOES DCS files (`crates/swr-plugin-goes-hrit/src/dcs.rs`, `dcs_hub.rs`) and its platform filter were
+designed after reading the DCS handler of **goestools** (Pieter Noordhuis, BSD-2-Clause, copyright 2017 Pieter Noordhuis,
+<https://github.com/pietern/goestools>) in its fork maintained by **Carl Reinemann** (<https://github.com/creinemann/goestools>,
+`src/goesproc/handler_dcs.cc`, `src/dcs/hrit_dcs.cc`), which in turn follows the "HRIT DCS File Format" of Microcom Design
+Inc. The field list, the block structure, the filter file format (one address per line, `#` comments, reloaded when its
+modification time changes) and the table of the platforms heard in 48 hours are taken from that design; **the code is our
+own**, no source was copied. The authors are thanked in the user guide. Details:
+[docs/compliance/third-party.md](docs/compliance/third-party.md#goes-dcs-decoding-task-377).
+
 ### Map data (task 246)
 
 The map lines (`crates/swr-image-proc/data/map_lines.swrmap`) are made from **Natural Earth** 1:50 000 000 *Admin 0 - Countries* and *Admin 1 - States, Provinces* (with lakes), version 5.1.1

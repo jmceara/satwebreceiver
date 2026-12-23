@@ -60,6 +60,27 @@ pub const VCDUS_SKIPPED: &str = "pipeline.vcdus_skipped";
 /// Spacecraft identifier of the last valid frame (data of the stream, never used to decide).
 pub const SPACECRAFT_ID: &str = "pipeline.spacecraft_id";
 
+/// DCS files handled (type 130), decoded or not.
+pub const DCS_FILES: &str = "pipeline.dcs_files";
+/// DCS files that are not of the format decoded (the old format that ended in 2019, garbage).
+pub const DCS_UNPARSED: &str = "pipeline.dcs_unparsed";
+/// DCS messages decoded (block CRC correct).
+pub const DCS_MESSAGES: &str = "pipeline.dcs_messages";
+/// DCS blocks of messages the ground system reports as missed.
+pub const DCS_MISSED: &str = "pipeline.dcs_missed";
+/// DCS messages kept (passed the platform filter and offered to the search database).
+pub const DCS_KEPT: &str = "pipeline.dcs_kept";
+/// DCS messages not kept because their platform is not in the filter.
+pub const DCS_SKIPPED_BY_FILTER: &str = "pipeline.dcs_skipped_by_filter";
+/// DCS message blocks whose CRC did not match.
+pub const DCS_CRC_ERRORS: &str = "pipeline.dcs_crc_errors";
+/// Seconds since the last DCS file.
+pub const DCS_LAST_FILE_AGE: &str = "pipeline.dcs_last_file_age";
+/// Platforms heard in the last 48 hours.
+pub const DCS_PLATFORMS_48H: &str = "pipeline.dcs_platforms_48h";
+/// The most recently heard platforms, newest first, comma-separated.
+pub const DCS_RECENT_PLATFORMS: &str = "pipeline.dcs_recent_platforms";
+
 /// The report cells of the plugin's stages, publishing once per monitoring interval of `profile`.
 #[must_use]
 pub fn reports(profile: &PerformanceProfile) -> Reports {
@@ -146,7 +167,7 @@ impl GoesHritSource {
     }
 }
 
-const NAMES: [&str; 15] = [
+const NAMES: [&str; 25] = [
     SIGNAL_LEVEL,
     CARRIER_OFFSET,
     CHANNEL_ERROR_RATE,
@@ -162,6 +183,16 @@ const NAMES: [&str; 15] = [
     SKIPPED_ORIGINAL_IMAGES,
     IMAGES_DISCARDED_INCOMPLETE,
     VCDUS_SKIPPED,
+    DCS_FILES,
+    DCS_UNPARSED,
+    DCS_MESSAGES,
+    DCS_MISSED,
+    DCS_KEPT,
+    DCS_SKIPPED_BY_FILTER,
+    DCS_CRC_ERRORS,
+    DCS_LAST_FILE_AGE,
+    DCS_PLATFORMS_48H,
+    DCS_RECENT_PLATFORMS,
 ];
 
 /// The shortest age after which the last error-correction interval is stale.
@@ -203,7 +234,7 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
     let unhandled = |cell: &swr_plugin_goes_hrit::unhandled::UnhandledReport| {
         cell.snapshot().map_or(0, |u| u.files)
     };
-    vec![
+    let mut out = vec![
         estimate(SIGNAL_LEVEL, demod.signal_level_dbfs),
         estimate(CARRIER_OFFSET, demod.carrier_offset_hz),
         estimate(
@@ -260,6 +291,50 @@ pub fn readings(reports: &Reports) -> Vec<Reading> {
             VCDUS_SKIPPED,
             reports.packets.snapshot().map(|p| p.vcdus_skipped),
         ),
+    ];
+    out.extend(dcs_readings(reports, std::time::SystemTime::now()));
+    out
+}
+
+/// The readings of the DCS decoder (task 377): every one is unavailable until the first DCS file
+/// is handled, never a made-up zero.
+fn dcs_readings(reports: &Reports, now: std::time::SystemTime) -> Vec<Reading> {
+    let status = reports.dcs.status();
+    let Some(last) = status.last_file else {
+        return [
+            DCS_FILES,
+            DCS_UNPARSED,
+            DCS_MESSAGES,
+            DCS_MISSED,
+            DCS_KEPT,
+            DCS_SKIPPED_BY_FILTER,
+            DCS_CRC_ERRORS,
+            DCS_LAST_FILE_AGE,
+            DCS_PLATFORMS_48H,
+            DCS_RECENT_PLATFORMS,
+        ]
+        .into_iter()
+        .map(Reading::unavailable)
+        .collect();
+    };
+    let count = |name, value: u64| Reading::measured(name, Value::Integer(value));
+    vec![
+        count(DCS_FILES, status.files),
+        count(DCS_UNPARSED, status.unparsed),
+        count(DCS_MESSAGES, status.messages),
+        count(DCS_MISSED, status.missed),
+        count(DCS_KEPT, status.kept),
+        count(DCS_SKIPPED_BY_FILTER, status.skipped_by_filter),
+        count(DCS_CRC_ERRORS, status.crc_errors),
+        count(
+            DCS_LAST_FILE_AGE,
+            now.duration_since(last).map_or(0, |d| d.as_secs()),
+        ),
+        count(DCS_PLATFORMS_48H, status.platforms_48h),
+        Reading::measured(
+            DCS_RECENT_PLATFORMS,
+            Value::Text(status.recent_platforms.join(",")),
+        ),
     ]
 }
 
@@ -310,6 +385,16 @@ impl MeasurementSource for GoesHritSource {
             MeasurementSpec::new(SKIPPED_ORIGINAL_IMAGES, "files", false),
             MeasurementSpec::new(IMAGES_DISCARDED_INCOMPLETE, "images", false),
             MeasurementSpec::new(VCDUS_SKIPPED, "frames", false),
+            MeasurementSpec::new(DCS_FILES, "files", false),
+            MeasurementSpec::new(DCS_UNPARSED, "files", false),
+            MeasurementSpec::new(DCS_MESSAGES, "messages", false),
+            MeasurementSpec::new(DCS_MISSED, "messages", false),
+            MeasurementSpec::new(DCS_KEPT, "messages", false),
+            MeasurementSpec::new(DCS_SKIPPED_BY_FILTER, "messages", false),
+            MeasurementSpec::new(DCS_CRC_ERRORS, "blocks", false),
+            MeasurementSpec::new(DCS_LAST_FILE_AGE, "s", false),
+            MeasurementSpec::new(DCS_PLATFORMS_48H, "platforms", false),
+            MeasurementSpec::new(DCS_RECENT_PLATFORMS, "text", false),
         ]
     }
 
@@ -338,6 +423,9 @@ impl MeasurementSource for GoesHritSource {
             self.spacecraft = spacecraft;
         }
         log_discarded_images(&self.reports);
+        for notice in self.reports.dcs.take_notices() {
+            swr_logging::pipeline!(warn, "{notice}");
+        }
         Ok(readings(&self.reports))
     }
 }
@@ -517,6 +605,52 @@ mod tests {
         }
         for name in NAMES {
             assert!(swr_monitor::is_valid_name(name), "{name}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod dcs_tests {
+    use swr_plugin_goes_hrit::dcs::testing::{Spec, dcp_block, file};
+
+    use super::*;
+
+    fn dcs(readings: &[Reading]) -> Vec<(&'static str, Option<Value>)> {
+        readings
+            .iter()
+            .filter(|r| r.name.starts_with("pipeline.dcs_"))
+            .map(|r| (r.name, r.value.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn the_dcs_readings_are_unavailable_until_a_file_is_handled_then_counted() {
+        let reports = Reports::new(Duration::from_secs(1));
+        let before = dcs(&readings(&reports));
+        assert_eq!(before.len(), 10);
+        assert!(before.iter().all(|(_, v)| v.is_none()));
+
+        reports.dcs.process(&file(
+            "pH",
+            &[
+                dcp_block(1, &Spec::new(0xAB, "a")),
+                dcp_block(2, &Spec::new(0xCD, "b")),
+            ],
+        ));
+        reports.dcs.process(&[0; 100]);
+        let after = dcs(&readings(&reports));
+        let get = |name: &str| after.iter().find(|(n, _)| *n == name).unwrap().1.clone();
+        assert_eq!(get(DCS_FILES), Some(Value::Integer(2)));
+        assert_eq!(get(DCS_UNPARSED), Some(Value::Integer(1)));
+        assert_eq!(get(DCS_MESSAGES), Some(Value::Integer(2)));
+        assert_eq!(get(DCS_KEPT), Some(Value::Integer(2)));
+        assert_eq!(get(DCS_SKIPPED_BY_FILTER), Some(Value::Integer(0)));
+        assert_eq!(get(DCS_PLATFORMS_48H), Some(Value::Integer(2)));
+        assert!(matches!(get(DCS_RECENT_PLATFORMS), Some(Value::Text(t)) if t.contains("000000AB")));
+        assert!(get(DCS_LAST_FILE_AGE).is_some());
+        // The names of the source are the declared ones.
+        for (name, _) in &after {
+            assert!(NAMES.contains(name), "{name}");
         }
     }
 }

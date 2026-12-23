@@ -388,6 +388,14 @@ fn read_text_index(document: &Map<String, Value>, storage: &mut Storage) -> Opti
     if let Some(value) = lookup(document, "storage.textIndexEnabled") {
         storage.text_index_enabled = value.as_bool()?;
     }
+    if let Some(value) = lookup(document, "storage.textIndexDcsAllPlatforms") {
+        storage.text_index_dcs_all_platforms = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "storage.textIndexDcsFilterFile") {
+        value
+            .as_str()?
+            .clone_into(&mut storage.text_index_dcs_filter_file);
+    }
     for (key, target) in [
         (
             "storage.textIndexFlushSeconds",

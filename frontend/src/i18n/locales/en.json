@@ -1541,7 +1541,9 @@
       "textIndexBufferMib": "Search database memory buffer (size)",
       "textIndexBulletinDays": "Bulletins kept in the search database",
       "textIndexDcsDays": "DCS messages kept in the search database",
-      "textIndexMaxMib": "Largest size of the search database"
+      "textIndexMaxMib": "Largest size of the search database",
+      "textIndexDcsAllPlatforms": "Keep the DCS messages of every platform",
+      "textIndexDcsFilterFile": "DCS platform filter file"
     },
     "images": {
       "thumbnailSize": "Thumbnail size",
@@ -1659,7 +1661,9 @@
       "textIndexBufferMib": "Most memory the waiting records may take, in MiB. When it is full the oldest record is dropped and counted.",
       "textIndexBulletinDays": "Days a bulletin stays in the search database, counted from reception. 0 follows the bulletin retention tiers: a bulletin leaves the database together with its stored file, and bulletins that are only counted are not recorded.",
       "textIndexDcsDays": "Days a DCS message stays in the search database, counted from reception.",
-      "textIndexMaxMib": "Largest size of the search database, in MiB. When it is exceeded the oldest rows go first."
+      "textIndexMaxMib": "Largest size of the search database, in MiB. When it is exceeded the oldest rows go first.",
+      "textIndexDcsAllPlatforms": "On, the messages of every GOES DCS platform are stored. Off, only the platforms listed in the filter file are.",
+      "textIndexDcsFilterFile": "A text file with one platform address (eight hexadecimal digits) per line; # starts a comment. A relative path is taken from the data directory. It is read again when it changes. Used only when the option above is off."
     },
     "images": {
       "thumbnailSize": "Longer side of a gallery thumbnail, in pixels. Applies to the thumbnails made from now on.",

@@ -1541,7 +1541,9 @@
       "textIndexBufferMib": "Buffer em memória do banco de busca (tamanho)",
       "textIndexBulletinDays": "Boletins mantidos no banco de busca",
       "textIndexDcsDays": "Mensagens DCS mantidas no banco de busca",
-      "textIndexMaxMib": "Tamanho máximo do banco de busca"
+      "textIndexMaxMib": "Tamanho máximo do banco de busca",
+      "textIndexDcsAllPlatforms": "Manter as mensagens DCS de todas as plataformas",
+      "textIndexDcsFilterFile": "Arquivo de filtro de plataformas DCS"
     },
     "images": {
       "thumbnailSize": "Tamanho da miniatura",
@@ -1659,7 +1661,9 @@
       "textIndexBufferMib": "Máximo de memória que os registros em espera podem ocupar, em MiB. Quando enche, o registro mais antigo é descartado e contado.",
       "textIndexBulletinDays": "Dias que um boletim permanece no banco de busca, contados a partir da recepção. 0 segue as camadas de retenção dos boletins: o boletim sai do banco junto com o arquivo gravado, e boletins apenas contados não são registrados.",
       "textIndexDcsDays": "Dias que uma mensagem DCS permanece no banco de busca, contados a partir da recepção.",
-      "textIndexMaxMib": "Tamanho máximo do banco de busca, em MiB. Quando é excedido, as linhas mais antigas saem primeiro."
+      "textIndexMaxMib": "Tamanho máximo do banco de busca, em MiB. Quando é excedido, as linhas mais antigas saem primeiro.",
+      "textIndexDcsAllPlatforms": "Ligado, as mensagens de todas as plataformas DCS do GOES são guardadas. Desligado, só as plataformas listadas no arquivo de filtro.",
+      "textIndexDcsFilterFile": "Um arquivo de texto com um endereço de plataforma (oito dígitos hexadecimais) por linha; # inicia um comentário. Um caminho relativo parte do diretório de dados. É lido de novo quando muda. Usado só quando a opção acima está desligada."
     },
     "images": {
       "thumbnailSize": "Lado maior da miniatura da galeria, em pixels. Vale para as miniaturas feitas a partir de agora.",

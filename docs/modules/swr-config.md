@@ -449,7 +449,10 @@ Additive; the schema version stays 2. Tests: `tests/validation.rs`, the schema s
 (default 2 000, 100 to 200 000), `textIndexBufferMib` (default 16, 1 to 512, `MiB`), `textIndexBulletinDays`
 (default 30, 0 to 3 650, `d`; 0 follows the bulletin retention tiers), `textIndexDcsDays` (default 30, 1 to 3 650,
 `d`) and `textIndexMaxMib` (default 1 024, 1 to 1 048 576, `MiB`; the oldest rows go first). Additive (schema
-version stays 2); `restart_required` false. The limits are constants of the schema (`TEXT_INDEX_*`) that
+version stays 2); `restart_required` false. **DCS filter (task 377):** `textIndexDcsAllPlatforms` (bool, default
+`true`) and `textIndexDcsFilterFile` (text of at most 1 024 octets, default empty; `MAX_DCS_FILTER_FILE_BYTES`), also
+flat keys of `storage`, read by the DCS hub at each file ([goes-dcs.md](../protocols/goes-dcs.md)); the path is a text
+field, not a `path` field, because a relative path is allowed and the file may not exist yet. The limits are constants of the schema (`TEXT_INDEX_*`) that
 `swr_storage::text_index::limits` repeats, because this crate sits below `swr-storage`; `IndexConfig::from_storage`
 clamps. Tests: `tests/validation.rs` (defaults and ranges), `text_index/tests.rs` (the clamp and a reload).
 

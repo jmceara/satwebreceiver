@@ -781,6 +781,27 @@ data field, unmodified), name = the stage's file name, type `unhandled-<kind>`, 
 of the header records, in order), `noaa.*`, `annotation`. Never decoded, never an error or a panic; each file is
 counted. The record names the kind by what the classification says.
 
+<a id="dcs-files"></a>
+**DCS files** (task 377, `dcs.rs`, `dcs_hub.rs`). The handler registered for `dcs` is `DcsHandler`: it delivers the file
+exactly as above (`unhandled-dcs`, kept or dropped by the storage choices) and then decodes the data field with the
+`DCSH` parser ([goes-dcs.md](../protocols/goes-dcs.md)) and gives the messages to the `DcsHub` (`Reports::dcs`).
+The hub applies the **platform filter**, hands each kept message to a sink the application sets (the memory buffer of the
+search database, [text-index.md](text-index.md#dcs-messages)) and keeps the counters. The filter is a file of eight-digit
+hexadecimal addresses (`#` comments, blank lines, any case; an invalid line is counted and noted once), used when
+`all_platforms` is off; its path and the option are read at each file from `storage.textIndexDcsFilterFile` and
+`storage.textIndexDcsAllPlatforms`; the file is looked at at most once a second and read again when its modification
+time or size changes; a missing file keeps no platform and says so once; it is limited to 1 MiB and 100 000 addresses.
+The data path does that `stat` and, on a change, that read of a small file; it never waits for the database.
+`DcsStatus`: `files`, `unparsed` (not the `DCSH` format: the old format that ended in 2019, garbage),
+`messages` (decoded), `missed` (blocks of missed messages), `kept`, `skipped_by_filter`, `crc_errors` (message blocks),
+`file_crc_errors`, `bad_blocks`, `truncated_files`, `last_file`, `platforms_48h` and `recent_platforms` (the ten most
+recently heard, newest first), `filter_entries`, `filter_invalid_lines`. *Heard* counts every decoded message, kept or
+not. The monitor shows them as `pipeline.dcs_*` readings (unavailable until the first DCS file, never a made-up zero),
+so they appear in the Processing metrics of the System Monitor. Tests: `dcs.rs` (every field and limit, the
+damage table, random and damaged input), `dcs_hub.rs` (filter file, reload, 48 hours with an injected clock),
+`tests/dcs.rs` (the handler), `crates/app/src/text_index/tests.rs` (to the database through the buffer) and the ignored
+`tests/dcs_real.rs` (real files, run by hand).
+
 **Statistics.** `TextReport` (`Published<TextStatus>`, after each message and on reset): `messages`, `by_kind` (nws,
 gts, admin), `renditions`, `products_incomplete`, `products_rejected` (over the limit or damaged headers), `oversize`,
 `damaged_files`, `empty`, `replaced_octets`, `neutralized_controls`, `output_failures`. `UnhandledReport` (one cell
@@ -799,7 +820,7 @@ for DCS and one for the other kinds): `files`, `octets`, `incomplete`, `output_f
 | NWS text products (`text-nws`) | **169** | implemented; verified on synthetic files and, for `product_id` 9, on the 606 real EMWIN bulletins (task 210) |
 | Administrative messages (`text-admin`) | **169** | implemented; verified on one real message (task 210) and synthetic files |
 | GTS messages (`text-gts`) | **169** | implemented; verified on synthetic files only; the framing octets are kept, not interpreted |
-| DCS | **169** (raw delivery) | **Not Implemented**: decoding after M1; `unhandled-dcs`, the 14 files of the reference set |
+| DCS | **169** (raw delivery), **377** (decoding) | implemented: raw `unhandled-dcs` as before, and each message decoded into the search database ([DCS files](#dcs-files)); verified on 312 real files, 14 915 messages |
 | Other file types (key messages, reserved, unknown mission-specific) | **169** (raw delivery) | **Not Implemented**: `unhandled-other` |
 | GOES-18 images relayed in the GOES-19 stream | image files, task 085 (satellite and index: task 243) | implemented and verified on the real full disk of the capture (virtual channel 17, `product_id` 18, one image, 16 segments): `image-abi`, `image.satellite` `GOES-18`, named `GOES18_...`; the index lists it under `goes-18` and the API says `relayedVia` `goes-19` ([swr-image.md](swr-image.md#extraction)). The plugin never sees the reception profile: the cause of their absence from the gallery was not in the decoder or the plugin |
 | Himawari-9 full disks relayed in the GOES-18 stream (virtual channel 60) | image files, task 344 | implemented from public sources ([LRIT-IMG-16 to -19](../protocols/lrit.md#image-products)), **not verified on a received relay**: GOES-19 does not transmit it. `product_id` 43 gives `image.satellite` `HIMAWARI-9`; the file name gives the band as JMA writes it (`IR1`), the region and the time (`HIMAWARI9_FD_IR1_20261223T150000Z.png`). The segments are numbered from 1 and placed by their number; band and time belong to the key of an open image, so two bands never share one. The kind is `image-other` |
@@ -1158,8 +1179,8 @@ sample source and the product output are injected.
 | `dependencies` | none |
 | `compatibility` | Plugin contract 1.0, pipeline contract 1, stage contract 1.5; validated on `windows-x86_64` (the tests below; no other platform is declared) |
 
-**Capabilities not implemented.** DCS
-decoding is not implemented: DCS files and the files of unknown kinds are delivered as received with their
+**Capabilities not implemented.** DCS files are decoded since task 377 (the messages go to the search database, not
+to a product); the files of unknown kinds are delivered as received with their
 header metadata (`unhandled-<kind>`, [Message and text processing](#message-and-text-processing)). It is not
 **declared** as a capability, and the description of the plugin says so. The plugin contract of task 164 has no per-capability state, so a
 capability cannot be listed as `Not Implemented`; the Plugin Manager shows only what works.
@@ -1190,7 +1211,7 @@ records) come from the profile selected for the instance.
 profile, device or file source, [app.md](app.md#reception)) and storage (minimal,
 [swr-storage.md](swr-storage.md#product-store)) are completed here; demodulation, synchronization, error
 correction, decoding, packet reconstruction, LRIT/HRIT reconstruction, EMWIN processing, text message processing
-image processing and the recovery of incomplete files are integrated; DCS decoding is not implemented (above).
+image processing and the recovery of incomplete files are integrated; DCS decoding is implemented (task 377, [DCS files](#dcs-files)).
 
 **Reports and measurements.** `Reports::new(interval)` creates the cells the stages publish into
 (`Telemetry`, `SyncReport`, `CorrectionReport`, `FrameReport`, `PacketReport`, `FileReport`, `EmwinReport`,

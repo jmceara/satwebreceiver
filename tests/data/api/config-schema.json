@@ -1178,6 +1178,42 @@
     },
     {
       "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.storage.textIndexDcsAllPlatforms",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexDcsAllPlatforms",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.storage.textIndexDcsFilterFile",
+      "environment": null,
+      "items": null,
+      "key": "storage.textIndexDcsFilterFile",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 1024,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": 1024,
       "descriptionKey": "config.storage.textIndexMaxMib",
       "environment": null,

@@ -10,18 +10,20 @@
 //! database closes. The index never delays reception: a full buffer drops its oldest record and
 //! counts it (`text_index.dropped_records`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use swr_config::ConfigManager;
 use swr_core::{EventBus, StandardState, ThreadHandle, ThreadManager};
+use swr_plugin_goes_hrit::dcs::DcsMessage;
+use swr_plugin_goes_hrit::dcs_hub::{DcsHub, DcsSettings};
 use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
 use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::text_index::{
-    real_clock, EventSink, IndexConfig, IndexEvent, IndexStatus, TextIndex,
+    real_clock, DcsRecord, EventSink, IndexConfig, IndexEvent, IndexStatus, TextIndex,
 };
 
 /// The time given to the writer to flush and stop, and to the database to close.
@@ -137,6 +139,75 @@ pub fn open(
             let _ = database.shutdown(STOP_WAIT);
             None
         }
+    }
+}
+
+/// The record of the index for a DCS message received at `received` (task 377). The payload is the
+/// message as received; the text is its printable form.
+#[must_use]
+pub fn dcs_record(message: &DcsMessage, received: SystemTime) -> DcsRecord {
+    let ms = |t: SystemTime| {
+        t.duration_since(UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+    };
+    let text = message.text();
+    DcsRecord {
+        received_at: ms(received),
+        address: message.address_hex(),
+        carrier_start: message.carrier_start_ms,
+        carrier_end: message.carrier_end_ms,
+        signal_dbm: Some(message.signal_dbm),
+        freq_offset_hz: Some(message.freq_offset_hz),
+        phase_noise_deg: Some(message.phase_noise_deg),
+        modulation: message.modulation.name().to_owned(),
+        data_rate: message.baud.map(i64::from),
+        channel: Some(i64::from(message.channel)),
+        spacecraft: message.spacecraft_name().to_owned(),
+        parity_errors: Some(i64::from(message.parity_errors)),
+        // Only messages whose block CRC matched are decoded.
+        crc_ok: Some(true),
+        payload: message.data.clone(),
+        text,
+    }
+}
+
+/// The DCS settings of the `storage` section: a relative filter path is taken from the data
+/// directory.
+#[must_use]
+pub fn dcs_settings(storage: &swr_config::Storage, data_dir: &Path) -> DcsSettings {
+    let file = storage.text_index_dcs_filter_file.trim();
+    DcsSettings {
+        all_platforms: storage.text_index_dcs_all_platforms,
+        filter_file: (!file.is_empty()).then(|| {
+            let path = PathBuf::from(file);
+            if path.is_absolute() {
+                path
+            } else {
+                data_dir.join(path)
+            }
+        }),
+    }
+}
+
+/// Connects the DCS decoder of the plugin to the index and to the configuration (task 377): the
+/// kept messages go to the memory buffer of `index` without waiting, the filter settings are read
+/// from the configuration at each file. Without an index the messages are still decoded and counted.
+pub fn connect_dcs(
+    hub: &DcsHub,
+    index: Option<&TextIndex>,
+    configuration: &Arc<ConfigManager>,
+    data_dir: &Path,
+) {
+    let configuration = Arc::clone(configuration);
+    let data_dir = data_dir.to_owned();
+    hub.set_settings(Arc::new(move || {
+        dcs_settings(&configuration.snapshot().settings().storage, &data_dir)
+    }));
+    if let Some(index) = index {
+        let index = index.clone();
+        hub.set_sink(Arc::new(move |message, received| {
+            let _ = index.push_dcs(dcs_record(message, received));
+        }));
     }
 }
 
