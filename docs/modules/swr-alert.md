@@ -6,9 +6,10 @@ Alert Engine (`crates/swr-alert`), layer 3 ([modules.md](../architecture/modules
 ## Purpose and state
 
 Holds the rule model and evaluates it: observations and the passing of time in, alert records out. State
-`Not Implemented`: no source feeds the evaluator yet. The history and the wiring (313, 314), the API (315), the
-interface (316, 317) and the external channels (318–321) are pending. The crate is not in the module list of the
-application until it is wired.
+`Available`: the application feeds it from the event buses and stores the records
+([Alerts](app.md#alerts), task 313). The sampled, security and backup sources (314), the API (315), the interface
+(316, 317) and the external channels (318–321) are pending; an enabled rule on a source nothing reads yet
+(`AlertSource::is_connected` of `swr-config`) is accepted with the warning `config.not_implemented`.
 
 ## Layer and allowed dependencies
 
@@ -31,6 +32,7 @@ database or network in this crate.
 | `reload(&Alerts, &mut out)` | Takes a changed configuration ([below](#bounds-and-reload)) |
 | `counters()`, `active_alerts()`, `followed_subjects()` | What was dropped or suppressed, and the size of the state |
 | `AlertRecord`, `RecordKind` | `Raised`, `Repeated`, `Resolved` or `Withdrawn`, with the number of the alert (unique in the life of the evaluator), rule, source, trigger, severity, subjects, value, occurrences and times. Codes and values only |
+| `AlertEvent { id, record }` | A record as the application publishes it, with the identifier of the alert in the history |
 
 ## Evaluation
 
@@ -79,12 +81,12 @@ nothing, so **the caller observes the current states again after a reload**.
 
 The operator's view of the same sources, with thresholds and ranges:
 [configuration.md](../operations/configuration.md#alert-rules). "Bus" is a typed event on an `EventBus`; "sampled" is
-a value read at a bounded rate. Every source is waiting for the task in the last column.
+a value read at a bounded rate. The sources of task 313 are connected; the others wait for their task.
 
 | Source | Publisher today | Kind | Subject | Task |
 |---|---|---|---|---|
-| `device.disconnected` | `swr-device`: `ConnectionEvent::StateChanged` to `Reconnecting`, `Lost` or `Failed` (`DeviceManager::events`), and `DeviceEvent::Removed` of the discovery for a device that was in use | Bus | Device | 313 |
-| `module.warning`, `module.error` | `SystemStatus` of `swr-api` (a `StandardState` with its reason, change notification), the source of `system.status`. It is the state of the station as a whole: no bus carries the state of each module, so the reason code tells what is wrong | State | Reason code | 313 |
+| `device.disconnected` | `swr-device`: `ConnectionEvent::StateChanged` to `Reconnecting`, `Lost` or `Failed` (`ConnectionManager::events`). A device in use stays in the discovery list, so `DeviceEvent::Removed` is never about one | Bus | Device | 313 |
+| `module.warning`, `module.error` | `SystemStatus` of `swr-api` (a `StandardState` with its reason), the source of `system.status`, read at each step of the evaluation (1 s). It is the state of the station as a whole: no bus carries the state of each module, so the reason code tells what is wrong | State | Reason code | 313 |
 | `pipeline.warning`, `pipeline.error` | `swr-pipeline`: `Transition` (`InstanceManager::transitions`), the source of `pipelines.state` | Bus | Pipeline | 313 |
 | `pipeline.lock_lost` | The same `Transition`, to `Warning` with the reason `pipeline.lock_lost`; `pipeline.locked` is the sampled equivalent for GOES | Bus | Pipeline | 313 |
 | `reception.sample_loss` | `StreamStats::total_lost` of `swr-device`, published as `reception.sample_loss` (cumulative: the alert reads the increase over 60 s) | Sampled | Station | 314 |

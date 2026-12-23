@@ -282,6 +282,21 @@ of the bucket** (`NULL` when that minute had no value) and the sums of `samples`
 This is **operational history, not received products**: it is not in the backup set ([app.md](app.md#quality-history)); the logical export covers every table. Measured size: [storage.md](../operations/storage.md#reception-quality-history).
 Who writes it: the recorder of the composition root ([app.md](app.md#quality-history)); who reads it: [swr-api.md](swr-api.md#reception-quality-history).
 
+## Alert history
+
+Task 313, `src/alerts.rs`; migration 23 (`0023_alerts.sql`), table `alerts`: one row for each alert, with the rule, source,
+condition, threshold and severity when it fired, the subjects (a JSON array of at most 16, and their number), the last value, the
+occurrences, the state (`active`, `resolved`, `withdrawn`), when the condition began, when it was raised, last repeated (and how
+many times) and ended, and when and by whom it was acknowledged. Codes and values only. The table is part of every backup.
+
+`record_blocking` writes the records of the evaluation in order. A record has everything known about its alert, so the row
+exists even when an earlier record was lost. The same transaction applies the bounds (`Bounds`): at most 10 000 alerts, and an ended
+one leaves 90 days after its end. Only ended alerts are removed, the oldest first; the active ones are at most 4 096
+([bounds](swr-alert.md#bounds-and-reload)). The bounds are constants, not policies of the file [retention](#retention), which only
+removes files. `withdraw_active_blocking` closes what a previous run left active. For the API: `list` (filters by time, state,
+severity, source, rule and acknowledgment; pages of at most 500, last raised first), `get`, `active_count` and `acknowledge` (the first
+acknowledgment stays). Tests: `tests/alerts.rs` and the fixture `tests/data/db/sqlite/v0023.sqlite`.
+
 ## Orbital elements
 
 Migration 15, `0015_orbital_elements.sql` (task 110, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). `src/orbital.rs`, table

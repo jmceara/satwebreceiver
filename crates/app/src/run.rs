@@ -668,7 +668,7 @@ fn services(
     let status = SystemStatus::new(swr_core::StandardState::Running, now);
     let storage_events = EventBus::new();
     let storage_log = StorageLog::new(storage_events.subscribe(STORAGE_EVENT_QUEUE));
-    let monitor = build_monitor(&platform, &status, paths, storage_events);
+    let monitor = build_monitor(&platform, &status, paths, storage_events.clone());
     // The IQ file source plays the recordings and the playback directory (task 065).
     crate::recording::configure_playback(
         &paths.data_dir,
@@ -885,9 +885,11 @@ fn services(
     // the store and the database do.
     let mut images = None;
     let mut retention = None;
+    let mut removals = None;
     if let Some(store) = products {
         // The products the retention removes (task 171) reach the image index here.
         let removed = EventBus::<swr_storage::ProductRemoved>::new();
+        removals = Some(removed.clone());
         images = crate::images::start(
             &database,
             &store,
@@ -978,6 +980,34 @@ fn services(
             runtime.clone(),
         )),
     ]);
+    // The alerts (task 313): subscribed here, before any publisher starts; the evaluation stops
+    // right after the Web API, and the writer of the history before the database.
+    let alerts = {
+        let current = instances.clone();
+        let station = status.clone();
+        crate::alerts::AlertService::new(
+            crate::alerts::Feeds::subscribe(crate::alerts::Modules {
+                configuration,
+                connections: &connections,
+                transitions: &instances.transitions(),
+                pipelines: Box::new(move || {
+                    let views = current.views().into_iter();
+                    views.map(|view| (view.spec.name, view.state)).collect()
+                }),
+                station: Box::new(move || station.get().0),
+                storage: &storage_events,
+                removed: removals.as_ref(),
+                receptions: &reception_events,
+                load: monitor.degradation_state(),
+            }),
+            database.clone(),
+            product_threads.clone(),
+        )
+    };
+    if let Err(error) = monitor.register(Box::new(alerts.metrics())) {
+        swr_logging::system!(warn, "the alerts are not monitored: {error}");
+    }
+    services.push(Box::new(alerts));
     services.extend(api_server(
             plan,
             platform,

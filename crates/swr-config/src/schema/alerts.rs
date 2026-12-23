@@ -286,6 +286,26 @@ impl AlertSource {
         Self::ALL.into_iter().find(|s| s.name() == name)
     }
 
+    /// Whether this version reads the source, so that a rule on it is evaluated (task 313). The
+    /// sampled measurements, the security events and the backups are read from task 314 on.
+    #[must_use]
+    pub const fn is_connected(self) -> bool {
+        matches!(
+            self,
+            Self::DeviceDisconnected
+                | Self::ModuleWarning
+                | Self::ModuleError
+                | Self::PipelineWarning
+                | Self::PipelineError
+                | Self::PipelineLockLost
+                | Self::ProductsReceived
+                | Self::StorageLowSpace
+                | Self::StorageCriticalSpace
+                | Self::StorageRetentionExecuted
+                | Self::ConfigurationChanged
+        )
+    }
+
     /// The conditions and thresholds a rule on this source accepts.
     #[must_use]
     pub const fn spec(self) -> AlertSourceSpec {

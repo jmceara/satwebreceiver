@@ -93,8 +93,9 @@ fn check_rule(path: &str, entry: &Map<String, Value>, report: &mut ValidationRep
     );
     let enabled = child(path, "enabled");
     boolean(&enabled, entry.get("enabled"), report);
-    if entry.get("enabled") == Some(&Value::Bool(true)) {
-        // Nothing evaluates the rules yet; tasks 313 and 314 remove the warning.
+    let connected = source.is_none_or(AlertSource::is_connected);
+    if entry.get("enabled") == Some(&Value::Bool(true)) && !connected {
+        // Nothing reads this source yet; task 314 connects the last ones.
         report.push(ValidationIssue::warning(enabled, code::NOT_IMPLEMENTED));
     }
 }

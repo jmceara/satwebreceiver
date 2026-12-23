@@ -34,6 +34,7 @@ publish = false
 
 # Single place where dependency versions are pinned. Internal crates first.
 [workspace.dependencies]
+swr-alert = { path = "crates/swr-alert" }
 swr-api = { path = "crates/swr-api" }
 swr-auth = { path = "crates/swr-auth" }
 swr-config = { path = "crates/swr-config" }
@@ -92,6 +93,9 @@ sgp4 = { version = "=2.4.0", default-features = false, features = ["std", "serde
 # HTTPS client of the orbital data refresh (app, task 110): rustls with the ring provider and the compiled-in Mozilla roots; no gzip, no cookies, no proxy from the environment.
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting"] }
+# UTC offset of the time zone of the station, daylight saving included (app, task 313): pure Rust, MIT or Unlicense; the rules come from `jiff-tzdb` (the IANA database compiled in), so no platform needs its own.
+jiff = { version = "=1.0.1", default-features = false, features = ["std"] }
+jiff-tzdb = "=0.1.8"
 # Password hashing (swr-auth, task 116): RustCrypto Argon2id, PHC string format, salts from the OS random source.
 argon2 = "=0.6.0"
 # Native HTTPS of the web server (swr-api, task 124): the asynchronous TLS acceptor over rustls 0.23, already in the graph through ureq; ring provider (no aws-lc-rs, no system OpenSSL, no C compiler beyond the one ring already needs), TLS 1.3 and TLS 1.2.

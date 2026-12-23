@@ -90,6 +90,13 @@ The data is 309 KB in the binary and about 3.7 MB decoded on first use, a size t
 | Mozilla root certificates (`webpki-roots` 1.0.12, compiled into the binary by `ureq`'s `rustls` feature) | <https://github.com/rustls/webpki-roots> | CDLA-Permissive-2.0 (a permissive data license: use, modify and share the data, keep the license text when sharing it) | Linked; the license text goes with the binary notices (task 139) |
 | `ring` 0.17.14, `rustls` 0.23.46, `rustls-webpki` 0.103.17 | The TLS stack of `ureq` | Apache-2.0 AND ISC, Apache-2.0 OR ISC OR MIT, ISC | Linked; notices by task 139 |
 
+## Time zones (task 313)
+
+| Item | Source | License found | Status |
+|---|---|---|---|
+| `jiff` 1.0.1, `jiff-core` 1.0.1 | <https://github.com/BurntSushi/jiff> | Unlicense OR MIT | Linked; notices by task 139 |
+| `jiff-tzdb` 0.1.8: the IANA time zone database 2026c, compiled into the binary | The same repository; data of <https://www.iana.org/time-zones> | Unlicense OR MIT; the IANA data is in the public domain | Linked; notices by task 139 |
+
 ## Native HTTPS (task 124)
 
 | Item | Source | License found | Status |

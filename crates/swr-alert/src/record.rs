@@ -85,6 +85,16 @@ pub struct AlertRecord {
     pub at: SystemTime,
 }
 
+/// A record as the application publishes it, on a typed bus: the history, the API and the delivery
+/// channels receive the same one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlertEvent {
+    /// Identifier of the alert in the history, unique across runs of the application.
+    pub id: Arc<str>,
+    /// The record.
+    pub record: AlertRecord,
+}
+
 /// What the evaluation left out, since the evaluator was made.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct EvaluationCounters {

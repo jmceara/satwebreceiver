@@ -58,7 +58,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `database` | Database engine of the metadata and histories, and how to reach it ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | `backend`, `sqliteFile`, `host`, `port`, `name`, `user`, `tlsMode`, `caFile`, `connectTimeoutSeconds` |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor and the reception quality history | `qualityHistory` |
-| `alerts` | Alert rules and noise settings (not evaluated yet) | `rules`, `noise` |
+| `alerts` | Alert rules and noise settings | `rules`, `noise` |
 | `plugins` | Plugin settings | `goesHritStoreLritFiles` |
 
 A section without options is an empty object. Its options are added by the task that implements
@@ -367,8 +367,11 @@ protocol has no driver in the running build is not listed and is logged once at 
 
 ### Alert rules
 
-**The station does not evaluate the rules yet** (tasks 313 and 314): they are stored and checked, an enabled rule is accepted with
-a warning, and the Configuration page shows the section as `Not Implemented` until its editor exists (task 317).
+The station evaluates the enabled rules and keeps the alerts in a history of at most 10 000 alerts, the ended ones for 90 days
+([app.md](../modules/app.md#alerts)); a changed rule applies without a restart. **Not evaluated yet** (task 314): the sources
+`reception.*`, `signal.*`, `storage.used`, `system.*`, `security.*` and `backup.failed`; an enabled rule on one of them is accepted
+with a warning. No page or channel shows the alerts yet: they are in the history and in the `System` log (tasks 315 to 321). The
+Configuration page shows the section as `Not Implemented` until its editor exists (task 317).
 
 `alerts.rules` is an object `{ "<rule id>": { … } }` of at most 64 rules; the identifier has lowercase letters, digits
 and hyphens. Alerts only inform: a rule has no action.
@@ -392,7 +395,7 @@ and hyphens. Alerts only inform: a rule has no action.
 | `reception.buffer_overruns` | `above` | 0 to 10^9 blocks/min | Buffer overruns in the last minute |
 | `signal.mer` | `below` | -20 to 60 dB | Modulation error ratio while locked |
 | `signal.channel_error_rate` | `above` | 0 to 100 % | Channel error rate (an estimate) |
-| `products.received` | `absent` | 1 to 43200 min | No product arrived for this long |
+| `products.received` | `absent` | 1 to 43200 min | No product arrived for this long while a pipeline was processing; the time does not count while none is |
 | `storage.low_space`, `storage.critical_space` | `active` | — | A volume passed its warning, or its error, threshold |
 | `storage.used` | `above` | 0 to 100 % | Used share of a volume |
 | `storage.retention_executed` | `occurs` | — | The retention removed products |
@@ -414,7 +417,7 @@ with severity `warning`. A file that has `rules` has exactly those; `{}` is none
 |---|---|---|
 | `repeatIntervalMinutes` | `60` | 0 to 10080: minutes between repeats of an alert that stays active, and least time before one that cleared is raised again; 0 never repeats and sets no such limit ([noise control](../modules/swr-alert.md#noise-control)) |
 | `groupingSeconds` | `30` | 0 to 3600: alerts of one rule in this window are joined, so each one waits for it; 0 joins none |
-| `quietPeriods` | `[]` | At most 8 objects `{ "from": "22:00", "to": "07:00", "days": ["mon", …] }`, in the time zone of the station. `to` earlier than `from` ends on the next day, equal is refused; `days` (`mon` to `sun`, default all) are those on which the window starts |
+| `quietPeriods` | `[]` | At most 8 objects `{ "from": "22:00", "to": "07:00", "days": ["mon", …] }`, in the time zone of the station (`antenna.station.timeZone`; UTC, with a warning in the log, when it is not set or not known). `to` earlier than `from` ends on the next day, equal is refused; `days` (`mon` to `sun`, default all) are those on which the window starts |
 | `quietMinimumSeverity` | `critical` | Least severity that passes during a quiet period |
 
 ```json

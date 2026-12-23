@@ -2,6 +2,7 @@
 
 //! `SatWebReceiver` application binary.
 
+mod alerts;
 mod args;
 mod auth;
 mod backup;

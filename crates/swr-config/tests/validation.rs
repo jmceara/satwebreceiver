@@ -2360,15 +2360,22 @@ fn an_alert_rule_is_refused_with_the_place_and_the_reason() {
 }
 
 #[test]
-fn an_enabled_alert_rule_is_accepted_with_the_warning_that_nothing_evaluates_it() {
-    let mut rule = alert_rule(AlertSource::SystemCpu);
-    rule["enabled"] = json!(true);
-    let valid = validator()
-        .validate(&json!({ "alerts": { "rules": { "r": rule } } }))
-        .unwrap();
-    assert!(valid.settings.alerts.rules["r"].enabled);
-    let warnings: Vec<_> = valid.warnings.iter().map(|w| (w.path.as_str(), w.code)).collect();
-    assert_eq!(warnings, [("alerts.rules.r.enabled", issue_code::NOT_IMPLEMENTED)]);
+fn an_enabled_alert_rule_has_a_warning_only_while_nothing_reads_its_source() {
+    for source in AlertSource::ALL {
+        let mut rule = alert_rule(source);
+        rule["enabled"] = json!(true);
+        let valid = validator()
+            .validate(&json!({ "alerts": { "rules": { "r": rule } } }))
+            .unwrap();
+        assert!(valid.settings.alerts.rules["r"].enabled);
+        let warnings: Vec<_> = valid.warnings.iter().map(|w| (w.path.as_str(), w.code)).collect();
+        let expected: &[(&str, &str)] = if source.is_connected() {
+            &[]
+        } else {
+            &[("alerts.rules.r.enabled", issue_code::NOT_IMPLEMENTED)]
+        };
+        assert_eq!(warnings, expected, "{}", source.name());
+    }
 }
 
 #[test]

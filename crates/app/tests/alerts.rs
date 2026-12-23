@@ -1,0 +1,538 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The alerts end to end (task 313): a simulated receiver that feeds a pipeline is lost and comes
+//! back, the configuration changes, and every other event-bus source fires and resolves, each
+//! alert stored in the history; a lost event is counted and the states are read again. No hardware.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::too_many_lines
+)]
+
+#[allow(dead_code)]
+#[path = "../src/alerts/mod.rs"]
+mod alerts;
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+use alerts::{AlertService, Feeds, Modules, PipelineStates};
+use swr_config::{
+    AlertCondition, AlertRule, AlertSeverity, AlertSource, Alerts, ConfigManager, Real, Settings,
+};
+use swr_core::{
+    DegradationState, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
+    ProfileOverrides, SampleFormat, Service, ShutdownSignal, StandardState, StateReason,
+    StorageLevel, StorageThresholdCrossed, ThreadManager,
+};
+use swr_device::{
+    ConnectionError, ConnectionManager, ConnectionSettings, ConsumerClass, DeviceId, DeviceManager,
+    DiscoverySettings, DriverSource, SubscriberSpec,
+};
+use swr_monitor::{MeasurementSource, Value};
+use swr_pipeline::{
+    BuildRequest, Command, ExecutionPlan, Pipelines, PlacementPolicy, Reason, StageRegistry,
+    StageValues, State, Transition, build, validate,
+};
+use swr_plugin::{
+    CONTRACT_VERSION, CapacityClass, DataKind, Endpoint, LinkCapacity, LinkDescriptor,
+    PipelineDescriptor, PortDescriptor, StageDescriptor, Version,
+};
+use swr_sdr_hal::contract::{
+    AgcSetting, Decibels, DeviceSettings, GainLevel, GainMode, Hertz, SamplesPerSecond, StageGain,
+};
+use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
+use swr_storage::ProductRemoved;
+use swr_storage::alerts::{Alert, AlertQuery, AlertState};
+use swr_storage::db::{Database, DatabaseOptions};
+use swr_storage::receptions::{self, NewReception, ReceptionEvent, SourceKind, Statistics};
+
+const PATIENCE: Duration = Duration::from_secs(60);
+const RATE: u32 = 250_000;
+
+/// One enabled rule per source, its identifier the name of the source, firing at once, and no
+/// repeat, grouping or quiet period.
+fn rules(sources: &[AlertSource]) -> Alerts {
+    let mut alerts = Alerts::default();
+    alerts.noise.repeat_interval_minutes = 0;
+    alerts.noise.grouping_seconds = 0;
+    alerts.rules = sources
+        .iter()
+        .map(|source| {
+            let condition = source.spec().conditions[0];
+            let rule = AlertRule {
+                source: *source,
+                condition,
+                // About two seconds without products; the file accepts minutes from 1.
+                threshold: (condition == AlertCondition::Absent).then_some(Real(0.035)),
+                for_seconds: 0,
+                severity: AlertSeverity::Warning,
+                enabled: true,
+            };
+            (source.name().replace(['.', '_'], "-"), rule)
+        })
+        .collect();
+    alerts
+}
+
+struct Bench {
+    runtime: tokio::runtime::Runtime,
+    configuration: Arc<ConfigManager>,
+    connections: ConnectionManager,
+    transitions: EventBus<Transition>,
+    pipelines: Arc<Mutex<Vec<(String, State)>>>,
+    station: Arc<Mutex<StandardState>>,
+    storage: EventBus<StorageThresholdCrossed>,
+    removed: EventBus<ProductRemoved>,
+    receptions: EventBus<ReceptionEvent>,
+    database: Database,
+    threads: ThreadManager,
+    shutdown: ShutdownSignal,
+    _dir: tempfile::TempDir,
+}
+
+impl Bench {
+    fn new(alerts: Alerts) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let threads = ThreadManager::new();
+        let database = Database::open_config(
+            &swr_config::Database::default(),
+            dir.path(),
+            DatabaseOptions::default(),
+            &threads,
+            EventBus::new(),
+        );
+        assert_eq!(database.state(), StandardState::Running);
+        let devices = DeviceManager::new(
+            DriverSource::registry(),
+            DiscoverySettings {
+                simulated_devices_enabled: true,
+                ..DiscoverySettings::default()
+            },
+            EventBus::new(),
+        );
+        let settings = Settings {
+            alerts,
+            ..Settings::default()
+        };
+        Self {
+            runtime: tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_time()
+                .build()
+                .unwrap(),
+            configuration: Arc::new(ConfigManager::new(settings, EventBus::new())),
+            connections: ConnectionManager::new(devices, ConnectionSettings::default(), None),
+            transitions: EventBus::new(),
+            pipelines: Arc::default(),
+            station: Arc::new(Mutex::new(StandardState::Running)),
+            storage: EventBus::new(),
+            removed: EventBus::new(),
+            receptions: EventBus::new(),
+            database,
+            threads,
+            shutdown: ShutdownSignal::new(),
+            _dir: dir,
+        }
+    }
+
+    /// The service over the buses of the bench, not started. The states of the pipelines come
+    /// from `states`, or from the list of the bench.
+    fn service(
+        &self,
+        states: Option<PipelineStates>,
+    ) -> AlertService {
+        let list = Arc::clone(&self.pipelines);
+        let station = Arc::clone(&self.station);
+        AlertService::new(
+            Feeds::subscribe(Modules {
+                configuration: &self.configuration,
+                connections: &self.connections,
+                transitions: &self.transitions,
+                pipelines: states.unwrap_or_else(|| Box::new(move || list.lock().unwrap().clone())),
+                station: Box::new(move || station.lock().unwrap().clone()),
+                storage: &self.storage,
+                removed: Some(&self.removed),
+                receptions: &self.receptions,
+                load: DegradationState::default(),
+            }),
+            self.database.clone(),
+            self.threads.clone(),
+        )
+    }
+
+    fn start(&self, service: &mut AlertService) {
+        let _inside = self.runtime.enter();
+        service.start(self.shutdown.clone()).unwrap();
+    }
+
+    fn stop(&self, mut service: AlertService) {
+        self.shutdown.trigger();
+        service.stop();
+    }
+
+    fn history(&self, source: AlertSource) -> Vec<Alert> {
+        let query = AlertQuery {
+            source: Some(source.name().to_owned()),
+            limit: 100,
+            ..AlertQuery::default()
+        };
+        self.runtime
+            .block_on(swr_storage::alerts::list(&self.database, &query))
+            .unwrap()
+            .items
+    }
+
+    /// Waits until the last alert of `source` is stored in `state`.
+    fn wait(&self, source: AlertSource, state: AlertState) -> Alert {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let rows = self.history(source);
+            if let Some(row) = rows.first()
+                && row.state == state
+            {
+                return row.clone();
+            }
+            assert!(
+                Instant::now() < deadline,
+                "{} never {state:?}: {rows:?}",
+                source.name()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn set_alerts(&self, alerts: Alerts) {
+        let snapshot = self.configuration.snapshot();
+        let settings = Settings {
+            alerts,
+            ..snapshot.settings().clone()
+        };
+        self.configuration
+            .apply(snapshot.revision(), settings)
+            .unwrap();
+    }
+}
+
+fn metric(service: &AlertService, name: &str) -> i64 {
+    let readings = service.metrics().sample().unwrap();
+    match readings.iter().find(|r| r.name == name).unwrap().value {
+        Some(Value::Integer(value)) => i64::try_from(value).unwrap(),
+        ref other => panic!("{other:?}"),
+    }
+}
+
+/// A pipeline of one catalog stage on the processing subscription of its device.
+fn pipeline(connections: &ConnectionManager, threads: ThreadManager) -> Pipelines {
+    let source = connections.clone();
+    Pipelines::new(
+        threads,
+        Arc::new(move |device: &str| {
+            let source = source.clone();
+            let device = device.to_owned();
+            Box::new(move || {
+                let id = DeviceId::parse(&device).unwrap();
+                let spec = SubscriberSpec::new("pipeline", ConsumerClass::Processing, 8);
+                let receiver = source
+                    .subscribe(&id, &spec)
+                    .map_err(|e| Box::new(swr_core::Error::from(e)))?;
+                match source.start_stream(&id) {
+                    Ok(()) | Err(ConnectionError::StreamBusy) => {}
+                    Err(e) => return Err(Box::new(swr_core::Error::from(e))),
+                }
+                Ok(receiver)
+            })
+        }),
+    )
+}
+
+#[test]
+fn a_lost_receiver_raises_alerts_that_end_when_it_returns() {
+    let sources = [
+        AlertSource::DeviceDisconnected,
+        AlertSource::PipelineWarning,
+    ];
+    let mut bench = Bench::new(rules(&sources));
+    let unit = simulated::install(SimulatedUnit {
+        pacing: Pacing::RealTime,
+        ..SimulatedUnit::new("alerts", Profile::Minimal)
+    })
+    .unwrap();
+    let id = DeviceId::parse("simulated:sn:SIM-alerts").unwrap();
+    bench.connections.devices().scan_now();
+    bench.connections.connect(&id).unwrap();
+    let settings = DeviceSettings {
+        frequency: Hertz(100_000_000),
+        sample_rate: SamplesPerSecond(u64::from(RATE)),
+        bandwidth: None,
+        gain: GainMode::Stages(vec![StageGain {
+            stage: "tuner".to_owned(),
+            level: GainLevel::Decibels(Decibels(20.0)),
+        }]),
+        agc: AgcSetting::Off,
+        bias_tee: false,
+        format: SampleFormat::Cu8,
+        device_settings: Vec::new(),
+    };
+    bench.connections.configure(&id, &settings).unwrap();
+
+    let platform = Platform::from_description(
+        PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
+        &ProfileOverrides::new(),
+    );
+    let pipelines = pipeline(&bench.connections, bench.threads.clone());
+    bench.transitions = pipelines.events();
+    let graph = validate(&PipelineDescriptor {
+        id: "alerts-test".to_owned(),
+        name: "Alerts test".to_owned(),
+        version: Version::new(1, 0, 0),
+        contract_version: CONTRACT_VERSION,
+        stages: vec![StageDescriptor {
+            id: "convert".to_owned(),
+            kind: "engine.convert".to_owned(),
+            inputs: vec![PortDescriptor::new("in", DataKind::Iq)],
+            outputs: Vec::new(),
+        }],
+        links: vec![LinkDescriptor::new(
+            Endpoint::Source,
+            Endpoint::stage("convert", "in"),
+            LinkCapacity::Class(CapacityClass::Processing),
+        )],
+    })
+    .unwrap_or_else(|e| panic!("{:?}", e.issues()));
+    let request = BuildRequest {
+        graph: &graph,
+        values: &StageValues::new(),
+        profile: platform.profile(),
+        source_rate: f64::from(RATE),
+    };
+    let instance = build(&request, &StageRegistry::with_catalog()).unwrap();
+    let placement = PlacementPolicy::from_profile(platform.profile());
+    let plan = ExecutionPlan::new(&graph, platform.profile(), placement);
+    let controller = Arc::new(
+        pipelines
+            .create(id.as_str(), instance, plan, None, None)
+            .unwrap(),
+    );
+    let states = {
+        let controller = Arc::clone(&controller);
+        let name = id.to_string();
+        move || vec![(name.clone(), controller.state().state)]
+    };
+    let mut service = bench.service(Some(Box::new(states)));
+    let records = service.events().subscribe(64);
+    bench.start(&mut service);
+    controller
+        .execute_blocking(Command::Start, PATIENCE)
+        .unwrap();
+    let deadline = Instant::now() + PATIENCE;
+    while controller.state().state != State::Running {
+        assert!(Instant::now() < deadline, "{:?}", controller.state());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // It cannot be opened again until the fault is cleared.
+    unit.faults().set_busy_on_open(true);
+    unit.faults().disconnect();
+    let lost = bench.wait(AlertSource::DeviceDisconnected, AlertState::Active);
+    assert_eq!(lost.subjects, [id.to_string()]);
+    bench.wait(AlertSource::PipelineWarning, AlertState::Active);
+
+    unit.faults().clear();
+    let back = bench.wait(AlertSource::DeviceDisconnected, AlertState::Resolved);
+    assert_eq!(back.id, lost.id);
+    assert!(back.ended.unwrap() >= back.raised);
+    bench.wait(AlertSource::PipelineWarning, AlertState::Resolved);
+    // The bus carries the same alert, for the API and the delivery channels.
+    let first = records.try_recv().unwrap().event;
+    assert!(!first.id.is_empty());
+
+    bench.stop(service);
+    let _ = pipelines.shutdown_all(Duration::from_secs(10));
+    bench.connections.shutdown(Duration::from_secs(10));
+    simulated::uninstall(unit.descriptor());
+}
+
+#[test]
+fn every_other_event_source_fires_and_resolves() {
+    let sources = [
+        AlertSource::ModuleWarning,
+        AlertSource::ModuleError,
+        AlertSource::PipelineError,
+        AlertSource::PipelineLockLost,
+        AlertSource::ProductsReceived,
+        AlertSource::StorageLowSpace,
+        AlertSource::StorageCriticalSpace,
+        AlertSource::StorageRetentionExecuted,
+    ];
+    let bench = Bench::new(rules(&sources));
+    let mut service = bench.service(None);
+    bench.start(&mut service);
+    let set = |name: &str, state: State| {
+        *bench.pipelines.lock().unwrap() = vec![(name.to_owned(), state.clone())];
+        bench.transitions.publish(Transition {
+            pipeline: Arc::from(name),
+            stage: None,
+            sequence: 1,
+            previous: State::Running,
+            next: state,
+            time: SystemTime::now(),
+        });
+    };
+
+    *bench.station.lock().unwrap() = StandardState::Error(StateReason::new("test.failed", "text"));
+    let row = bench.wait(AlertSource::ModuleError, AlertState::Active);
+    assert_eq!(row.subjects, ["test.failed"]);
+    bench.wait(AlertSource::ModuleWarning, AlertState::Active);
+    *bench.station.lock().unwrap() = StandardState::Running;
+    bench.wait(AlertSource::ModuleError, AlertState::Resolved);
+    bench.wait(AlertSource::ModuleWarning, AlertState::Resolved);
+
+    let (code, key) = swr_pipeline::reasons::LOCK_LOST;
+    set("goes", State::Warning(Reason::new(code, key)));
+    bench.wait(AlertSource::PipelineLockLost, AlertState::Active);
+    set(
+        "goes",
+        State::Error(Reason::new("pipeline.stage_panicked", "k")),
+    );
+    bench.wait(AlertSource::PipelineLockLost, AlertState::Resolved);
+    bench.wait(AlertSource::PipelineError, AlertState::Active);
+    set("goes", State::Running);
+    bench.wait(AlertSource::PipelineError, AlertState::Resolved);
+
+    // The pipeline runs and nothing arrives; then the statistics of its reception count a file.
+    let row = bench.wait(AlertSource::ProductsReceived, AlertState::Active);
+    assert_eq!(row.condition, "absent");
+    let reception = NewReception {
+        id: "r1".to_owned(),
+        instance: "goes".to_owned(),
+        started: SystemTime::now(),
+        satellite: None,
+        satellite_version: None,
+        plugin: "test".to_owned(),
+        plugin_version: None,
+        pipeline: "test".to_owned(),
+        pipeline_version: None,
+        source_kind: SourceKind::Device,
+        source_id: "simulated:sn:1".to_owned(),
+        source_model: None,
+        source_serial: None,
+        frequency_hz: None,
+        sample_rate_hz: None,
+        pass: None,
+    };
+    receptions::open_blocking(&bench.database, &reception).unwrap();
+    let checkpoint = |files: u64| {
+        let statistics = Statistics {
+            files_reconstructed: Some(files),
+            ..Statistics::default()
+        };
+        let now = SystemTime::now();
+        receptions::checkpoint_blocking(&bench.database, "r1", now, &statistics).unwrap();
+        bench.receptions.publish(ReceptionEvent::Checkpointed {
+            id: "r1".to_owned(),
+        });
+    };
+    checkpoint(0);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        bench.history(AlertSource::ProductsReceived)[0].state,
+        AlertState::Active
+    );
+    checkpoint(1);
+    bench.wait(AlertSource::ProductsReceived, AlertState::Resolved);
+    set("goes", State::Stopped);
+
+    let level = |from, to| StorageThresholdCrossed::new("/data", from, to, 91.0, 1 << 30);
+    bench
+        .storage
+        .publish(level(StorageLevel::Normal, StorageLevel::Error));
+    bench.wait(AlertSource::StorageCriticalSpace, AlertState::Active);
+    bench.wait(AlertSource::StorageLowSpace, AlertState::Active);
+    bench
+        .storage
+        .publish(level(StorageLevel::Error, StorageLevel::Warning));
+    bench.wait(AlertSource::StorageCriticalSpace, AlertState::Resolved);
+    bench.wait(AlertSource::StorageLowSpace, AlertState::Active);
+    bench
+        .storage
+        .publish(level(StorageLevel::Warning, StorageLevel::Normal));
+    bench.wait(AlertSource::StorageLowSpace, AlertState::Resolved);
+
+    bench.removed.publish(ProductRemoved {
+        id: "p1".to_owned(),
+    });
+    let row = bench.wait(AlertSource::StorageRetentionExecuted, AlertState::Resolved);
+    assert_eq!(row.occurrences, 1);
+    assert_eq!(metric(&service, "alerts.active"), 0);
+    assert!(metric(&service, "alerts.raised") >= 8);
+    assert_eq!(metric(&service, "alerts.events_lost"), 0);
+    assert_eq!(metric(&service, "alerts.records_failed"), 0);
+    bench.stop(service);
+}
+
+#[test]
+fn a_configuration_change_fires_and_new_rules_see_the_states_there_are() {
+    let bench = Bench::new(rules(&[AlertSource::ConfigurationChanged]));
+    let mut service = bench.service(None);
+    let failed = State::Error(Reason::new("pipeline.stage_panicked", "k"));
+    *bench.pipelines.lock().unwrap() = vec![("goes".to_owned(), failed)];
+    bench.start(&mut service);
+    bench.storage.publish(StorageThresholdCrossed::new(
+        "/data",
+        StorageLevel::Normal,
+        StorageLevel::Warning,
+        91.0,
+        1 << 30,
+    ));
+    std::thread::sleep(Duration::from_millis(1_500));
+    assert!(bench.history(AlertSource::PipelineError).is_empty());
+
+    // Without a restart, and without any new event of the pipeline or the volume.
+    bench.set_alerts(rules(&[
+        AlertSource::ConfigurationChanged,
+        AlertSource::PipelineError,
+        AlertSource::StorageLowSpace,
+    ]));
+    let row = bench.wait(AlertSource::ConfigurationChanged, AlertState::Resolved);
+    assert_eq!(row.subjects, ["alerts"]);
+    bench.wait(AlertSource::PipelineError, AlertState::Active);
+    bench.wait(AlertSource::StorageLowSpace, AlertState::Active);
+
+    // A rule that leaves withdraws its alert.
+    bench.set_alerts(rules(&[AlertSource::StorageLowSpace]));
+    bench.wait(AlertSource::PipelineError, AlertState::Withdrawn);
+    bench.wait(AlertSource::StorageLowSpace, AlertState::Active);
+    bench.stop(service);
+}
+
+#[test]
+fn a_full_queue_is_counted_and_the_states_are_read_again() {
+    let bench = Bench::new(rules(&[AlertSource::PipelineError]));
+    let mut service = bench.service(None);
+    // The evaluation has not started: its queue keeps the last events, all of another pipeline.
+    let failed = State::Error(Reason::new("pipeline.stage_panicked", "k"));
+    *bench.pipelines.lock().unwrap() = vec![("goes".to_owned(), failed.clone())];
+    for sequence in 1..=300 {
+        let (name, next) = if sequence == 1 {
+            ("goes", failed.clone())
+        } else {
+            ("other", State::Running)
+        };
+        bench.transitions.publish(Transition {
+            pipeline: Arc::from(name),
+            stage: None,
+            sequence,
+            previous: State::Running,
+            next,
+            time: SystemTime::now(),
+        });
+    }
+    bench.start(&mut service);
+    let row = bench.wait(AlertSource::PipelineError, AlertState::Active);
+    assert_eq!(row.subjects, ["goes"]);
+    assert_eq!(metric(&service, "alerts.events_lost"), 300 - 256);
+    bench.stop(service);
+}

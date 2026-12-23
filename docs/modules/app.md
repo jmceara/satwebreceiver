@@ -228,6 +228,37 @@ Bulletins are retained only while the station stores EMWIN text (`storage.keepEm
 selection decides before the handler. Tests: `bulletin_worker/tests.rs` (settings to policy and limits, a full queue never
 blocks the stage and is counted, the worker over a real database applies a new settings revision).
 
+## Alerts
+
+Task 313 ([ADR-039](../architecture/decisions/ADR-039-alert-subsystem.md)); `crates/app/src/alerts/`. `AlertService`
+(service `alerts`, started before the Web API and stopped after it) runs the evaluator of
+[swr-alert](swr-alert.md) on a task of the runtime; nothing of it runs on an acquisition or signal thread. Alerts only
+inform.
+
+- **Sources** (`sources.rs`; [catalogue](swr-alert.md#source-catalogue)). `Feeds::subscribe` takes a queue of 256 events on each
+  bus before any publisher starts: the connection events, the pipeline transitions, `ConfigurationChanged`,
+  `StorageThresholdCrossed` and `ProductRemoved`. The state of the station is read at each step (1 s; every 5 or 15 steps under
+  high or critical load, the treatment of the operational information). The states of the devices and pipelines are read again
+  from their managers at the start, after a reload of the rules, within a second of a lost event and every 30 s; the last
+  level of each volume is remembered and observed again with them.
+- **Arrivals.** A `ReceptionEvent` has only the identifier, so a second task reads the statistics from the database and reports an
+  arrival when the files, the images or the stored products of the reception increased. The resolution is the checkpoint
+  interval of the reception history. While no pipeline is `Running` or `Warning` nothing can arrive, and the time does not count.
+- **Configuration.** The rules, the noise settings and the time zone apply at the change, without a restart.
+- **Clock** (`zone.rs`). The quiet periods are read in `antenna.station.timeZone`, looked up in the IANA database compiled into the
+  binary (`jiff-tzdb`), the same on every platform; daylight saving is included. Without a name, or with an unknown one, they are
+  read in UTC, with a warning in the log when there are quiet periods.
+- **Records.** Each one is published as an `AlertEvent` on a typed bus (`AlertService::events`, for the API and the channels) and
+  logged (`System`: rule, source, severity and number of subjects). The thread `swr-alerts` (`history.rs`, lowered priority)
+  takes them from its own queue of 256 and writes them in the [alert history](swr-storage.md#alert-history), so a slow
+  database delays only itself. At its start it withdraws the alerts the previous run left active.
+- **Counters.** Monitor source `alerts` (slow group): `alerts.active`, `alerts.raised`, `alerts.events_lost` (events lost to a full
+  queue), `alerts.records_lost` (records lost before the history), `alerts.records_failed`, `alerts.subjects_dropped` and
+  `alerts.suppressed`.
+
+Tests: `tests/alerts.rs`: a simulated receiver that feeds a pipeline lost and back, each other source raised, resolved and stored,
+rules changed at run time, and a full queue counted with the states read again; unit tests of the sources and of the time zones.
+
 ## Quality history
 
 ## Orbital data refresh

@@ -11,6 +11,7 @@ publish.workspace = true
 build = "build.rs"
 
 [dependencies]
+swr-alert.workspace = true
 swr-api.workspace = true
 swr-auth.workspace = true
 swr-config.workspace = true
@@ -29,6 +30,9 @@ swr-storage.workspace = true
 swr-image.workspace = true
 # The link quality summary of a reception (src/meteor_link.rs, task 310).
 serde_json.workspace = true
+# The time zone of the station for the alert quiet periods (src/alerts/zone.rs, task 313).
+jiff.workspace = true
+jiff-tzdb.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 ureq.workspace = true
