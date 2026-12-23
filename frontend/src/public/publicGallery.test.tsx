@@ -14,6 +14,7 @@ import {
   type PublicProduct,
 } from '../api/publicGallery';
 import { I18nProvider } from '../i18n/I18nProvider';
+import css from '../styles/components/public-gallery.css?raw';
 import { accessibilityViolations } from '../test/axe';
 import { ago, autoPeriod, isFullDisk, periodChoices } from './naming';
 import { PublicGalleryApp, type PublicGalleryClient } from './PublicGalleryApp';
@@ -89,6 +90,24 @@ describe('the public gallery page', () => {
       expect(href.startsWith('/api/v1/public/gallery/') || href === '#main-content', href).toBe(true);
     }
     expect(await accessibilityViolations(container)).toEqual([]);
+  });
+
+  it('shows every chip of a long selector list, wrapped and without a scroll area', async () => {
+    const products = Array.from({ length: 25 }, (_, i) => ({
+      selector: `channel:${String(i + 1)}`,
+      kind: 'channel' as const,
+      value: String(i + 1),
+    }));
+    const api = client({ getPublicGallery: vi.fn(() => Promise.resolve({ ...GALLERY, products })) });
+    const { container } = renderPage(api);
+    await screen.findByText('2 images');
+    const group = container.querySelector('.pg-chips');
+    expect(group).not.toBeNull();
+    expect(within(group as HTMLElement).getAllByRole('button')).toHaveLength(26);
+    expect(container.querySelector('.pg-filters-tall')).not.toBeNull();
+    const rule = /\.pg-chips \{[^}]*\}/.exec(css)?.[0] ?? '';
+    expect(rule).toContain('flex-wrap: wrap');
+    expect(rule).not.toContain('overflow-x');
   });
 
   it('filters the grid by product and period through the public list only', async () => {

@@ -21,7 +21,8 @@
 .pg-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc-success); animation: pg-pulse 2.2s infinite; }
 @keyframes pg-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc-success) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
 .pg-seg { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-2); }
-.pg-seg button { height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted); font: 700 12.5px var(--font-body); white-space: nowrap; cursor: pointer; }
+.pg-seg button { height: 32px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-muted); font: 700 12.5px var(--font-body); white-space: nowrap; max-width: 100%; min-width: 0; cursor: pointer; }
+.pg-chip-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pg-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .pg-icon-button { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; }
 .pg-icon-button:hover { background: var(--surface-2); }
@@ -78,8 +79,9 @@
 
 /* Filters */
 .pg-filters { position: sticky; top: 64px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); padding: var(--space-3) 0; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); }
-.pg-chips { display: flex; gap: var(--space-2); min-width: 0; overflow-x: auto; scrollbar-width: none; padding: var(--space-1); margin: calc(var(--space-1) * -1); }
-.pg-chips::-webkit-scrollbar { display: none; }
+.pg-chips { display: flex; flex-wrap: wrap; flex: 1 1 auto; gap: var(--space-2); min-width: 0; overflow: visible; padding: var(--space-1); margin: calc(var(--space-1) * -1); }
+/* Many chips make a tall bar: it scrolls away instead of covering the grid. */
+.pg-filters-tall { position: static; }
 .pg-chip { display: inline-flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-muted); font: 700 13px var(--font-body); white-space: nowrap; cursor: pointer; }
 .pg-chip:hover { border-color: color-mix(in srgb, var(--acc-info) 40%, var(--border)); }
 .pg-chip[aria-pressed="true"] { border-color: var(--acc-info); background: color-mix(in srgb, var(--acc-info) 12%, var(--surface)); color: var(--acc-info-fg); }

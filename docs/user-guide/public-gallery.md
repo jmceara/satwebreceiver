@@ -26,6 +26,7 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
 
 ## What a visitor sees
 
+- Under **All images**, the product chips wrap onto as many lines as they need; none is hidden or needs scrolling.
 - The newest image of the first colour product, large, with its time in UTC, a button to open it and one
   to download it.
 - **Latest by product**: the newest image of each product you published.

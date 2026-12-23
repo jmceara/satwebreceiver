@@ -403,7 +403,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
             text={t('publicGallery.allText', { count: description.maxAgeDays })}
             aside={listing.status === 'ready' ? t('publicGallery.count', { count: listing.total }) : null}
           />
-          <div className="pg-filters">
+          <div className={description.products.length > 8 ? 'pg-filters pg-filters-tall' : 'pg-filters'}>
             <div className="pg-chips" role="group" aria-label={t('publicGallery.productTypes')}>
               <Chip
                 pressed={allChosen}
@@ -416,6 +416,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
               {description.products.map((selector) => (
                 <Chip
                   key={selector.selector}
+                  title={selectorName(selector, t)}
                   pressed={!allChosen && chosen.includes(selector.selector)}
                   onClick={() => {
                     setChosen((list) =>
@@ -537,11 +538,21 @@ function SectionHead({ id, title, text, aside = null }: { readonly id: string; r
   );
 }
 
-function Chip({ pressed, onClick, children }: { readonly pressed: boolean; readonly onClick: () => void; readonly children: ReactNode }) {
+function Chip({
+  pressed,
+  onClick,
+  title,
+  children,
+}: {
+  readonly pressed: boolean;
+  readonly onClick: () => void;
+  readonly title?: string;
+  readonly children: ReactNode;
+}) {
   return (
-    <button type="button" className="pg-chip" aria-pressed={pressed} onClick={onClick}>
+    <button type="button" className="pg-chip" aria-pressed={pressed} title={title} onClick={onClick}>
       {pressed && <Icon icon={Check} />}
-      {children}
+      <span className="pg-chip-text">{children}</span>
     </button>
   );
 }
