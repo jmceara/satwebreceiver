@@ -60,7 +60,7 @@ pub const ROOT: &str = "$";
 /// Codes: `shape`, `missing`, `unknown_member`, `schema`, `name`, `description`, `channel`,
 /// `too_many_steps`, `unknown_operation`, `unknown_version`, `parameter`, `invalid_combination`,
 /// `empty_result`, `colour_operation`, `geometry_in_role_chain`, `operation_not_composable`,
-/// `no_calibration`, `unit_mismatch`, `invalid_table`.
+/// `no_calibration`, `unit_mismatch`, `invalid_table`, `difference_roles`, `difference_term`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecipeError {
     /// The member at fault.
@@ -125,6 +125,30 @@ pub enum Merge {
         /// The remap curve of the rows (the `remap.ch02` of Goestools), when there is one.
         curve: Option<String>,
     },
+    /// A difference of two sources in calibrated values (task 253), the *Nighttime Microphysics* kind:
+    /// each colour is `plus - minus` read through the image data function of the sources (kelvin) at the
+    /// transmitted bit depth, then stretched to 0-255 over a documented range. The three roles are the
+    /// sources, they carry no chain (a chain would change the counts and drop the scale), and every
+    /// source needs a scale of the same unit.
+    Difference {
+        /// The terms of red, green and blue, in that order.
+        terms: [DifferenceTerm; 3],
+    },
+}
+
+/// One colour of a difference merge (task 253): `plus - minus`, in thousandths of the unit of the
+/// sources' image data function, stretched linearly so that `from` becomes 0 and `to` becomes 255
+/// (clamped outside; `from` may be above `to`). With no `minus` the value of `plus` is stretched alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DifferenceTerm {
+    /// The role whose calibrated value is added.
+    pub plus: Role,
+    /// The role whose calibrated value is subtracted, when there is one.
+    pub minus: Option<Role>,
+    /// The value, in thousandths, that becomes 0.
+    pub from: i64,
+    /// The value, in thousandths, that becomes 255.
+    pub to: i64,
 }
 
 /// Most characters in the identifier of a table or a curve.
@@ -260,7 +284,7 @@ impl Recipe {
     #[must_use]
     pub fn roles_read(&self) -> &'static [Role] {
         match self.merge {
-            Merge::Rgb => &ROLES,
+            Merge::Rgb | Merge::Difference { .. } => &ROLES,
             Merge::Lookup2d { .. } => &ROLES[..2],
         }
     }
@@ -308,6 +332,20 @@ impl Recipe {
                 json!({"kind": "lookup2d", "table": table, "curve": curve}),
             );
         }
+        if let Merge::Difference { terms } = &self.merge {
+            let mut colours = Map::new();
+            for (role, term) in ROLES.into_iter().zip(terms) {
+                colours.insert(
+                    role.id().to_owned(),
+                    json!({"plus": term.plus.id(), "minus": term.minus.map(Role::id),
+                           "from": term.from, "to": term.to}),
+                );
+            }
+            out.insert(
+                "merge".to_owned(),
+                json!({"kind": "difference", "terms": Value::Object(colours)}),
+            );
+        }
         out.insert("finish".to_owned(), self.finish.to_json());
         Value::Object(out)
     }
@@ -325,6 +363,21 @@ impl Recipe {
                 "lookup2d@{SCHEMA}:{table}:{}",
                 curve.as_deref().unwrap_or("-")
             ),
+            Merge::Difference { terms } => {
+                let list: Vec<String> = terms
+                    .iter()
+                    .map(|t| {
+                        format!(
+                            "{}-{}:{}:{}",
+                            t.plus.id(),
+                            t.minus.map_or("-", Role::id),
+                            t.from,
+                            t.to
+                        )
+                    })
+                    .collect();
+                format!("difference@{SCHEMA}:{}", list.join(","))
+            }
         }];
         for &role in self.roles_read() {
             let spec = self.role(role);
@@ -367,14 +420,110 @@ fn read_merge(value: &Value, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError
     let Value::Object(map) = value else {
         return Err(RecipeError::new("merge", "shape", "merge is an object"));
     };
-    reject_unknown(map, &["kind", "table", "curve"], "merge")?;
-    if map.get("kind").and_then(Value::as_str) != Some("lookup2d") {
-        return Err(RecipeError::new(
+    match map.get("kind").and_then(Value::as_str) {
+        Some("lookup2d") => read_lookup2d(map, roles),
+        Some("difference") => read_difference(map, roles),
+        _ => Err(RecipeError::new(
             "merge.kind",
             "merge",
-            "the only merge kind is `lookup2d` (leave `merge` out for an RGB composition)",
+            "the merge kinds are `lookup2d` and `difference` (leave `merge` out for an RGB composition)",
+        )),
+    }
+}
+
+/// Largest absolute bound of a difference range, in thousandths (a million units).
+const MAX_RANGE_MILLI: i64 = 1_000_000_000;
+
+fn read_difference(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError> {
+    reject_unknown(map, &["kind", "terms"], "merge")?;
+    if let Some(role) = ROLES
+        .into_iter()
+        .find(|r| !roles[r.index()].chain.is_empty())
+    {
+        return Err(RecipeError::new(
+            format!("roles.{role}.chain"),
+            "difference_roles",
+            "a difference works on the calibrated values of the sources: the roles carry no chain",
         ));
     }
+    let Some(Value::Object(terms)) = map.get("terms") else {
+        return Err(RecipeError::new(
+            "merge.terms",
+            "missing",
+            "the terms of red, green and blue are required",
+        ));
+    };
+    reject_unknown(terms, &["red", "green", "blue"], "merge.terms")?;
+    let mut out = Vec::with_capacity(3);
+    for role in ROLES {
+        let path = format!("merge.terms.{role}");
+        let Some(Value::Object(item)) = terms.get(role.id()) else {
+            return Err(RecipeError::new(
+                &path,
+                "missing",
+                "every colour needs a term",
+            ));
+        };
+        reject_unknown(item, &["plus", "minus", "from", "to"], &path)?;
+        let read_role = |key: &str, required: bool| -> Result<Option<Role>, RecipeError> {
+            match item.get(key).filter(|v| !v.is_null()) {
+                None if required => Err(RecipeError::new(
+                    format!("{path}.{key}"),
+                    "missing",
+                    "the role is required",
+                )),
+                None => Ok(None),
+                Some(v) => v.as_str().and_then(Role::from_id).map(Some).ok_or_else(|| {
+                    RecipeError::new(
+                        format!("{path}.{key}"),
+                        "difference_term",
+                        "a role is `red`, `green` or `blue`",
+                    )
+                }),
+            }
+        };
+        let plus = read_role("plus", true)?
+            .ok_or_else(|| RecipeError::new(&path, "missing", "plus is required"))?;
+        let minus = read_role("minus", false)?;
+        let bound = |key: &str| -> Result<i64, RecipeError> {
+            item.get(key)
+                .and_then(Value::as_i64)
+                .filter(|v| v.abs() <= MAX_RANGE_MILLI)
+                .ok_or_else(|| {
+                    RecipeError::new(
+                        format!("{path}.{key}"),
+                        "difference_term",
+                        "a bound is an integer number of thousandths",
+                    )
+                })
+        };
+        let (from, to) = (bound("from")?, bound("to")?);
+        if from == to {
+            return Err(RecipeError::new(
+                &path,
+                "difference_term",
+                "`from` and `to` must differ",
+            ));
+        }
+        out.push(DifferenceTerm {
+            plus,
+            minus,
+            from,
+            to,
+        });
+    }
+    let Ok(terms) = <[DifferenceTerm; 3]>::try_from(out) else {
+        return Err(RecipeError::new(
+            "merge.terms",
+            "shape",
+            "three terms are required",
+        ));
+    };
+    Ok(Merge::Difference { terms })
+}
+
+fn read_lookup2d(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError> {
+    reject_unknown(map, &["kind", "table", "curve"], "merge")?;
     let table = read_table_id(map.get("table"), "merge.table")?
         .ok_or_else(|| RecipeError::new("merge.table", "missing", "the table is required"))?;
     let curve = read_table_id(map.get("curve"), "merge.curve")?;
@@ -593,7 +742,9 @@ fn read_chain(
                 return Err(RecipeError::new(
                     path,
                     "positional_in_composition",
-                    format!("`{id}` needs to know where the pixels are on the Earth, which a composition does not"),
+                    format!(
+                        "`{id}` needs to know where the pixels are on the Earth, which a composition does not"
+                    ),
                 ));
             }
             Kind::Adaptive if usage == Use::Finish => {

@@ -197,6 +197,10 @@ composition* mode and is labelled so, with the credit of its tables.
    * **Split window difference** colours the difference between channels 13 and 15 (channels 13 and 15), from -10 K to +10 K.
    * **Day cloud convection** and **Day rocket plume** colour channel 02, 13 or 07 and 08 in kelvin, read from the image data
      function; they are meaningful by day.
+   * **Nighttime microphysics** (channels **15, 13 and 07** of one scan) colours the difference 15 - 13 in red (-6.7 to +2.6 K), the
+     difference 13 - 07 in green (-3.1 to +5.2 K) and channel 13 in blue (243.55 to 292.65 K), calculated in kelvin from the image data
+     function at the bit depth the channels were sent with (credit: SatDump). It is meant for the night; a channel without an image
+     data function is refused and says which role it is.
    * The plain **7-13-15** and **789** recipes are three-channel RGB.
 2. The sources are found for you among the originals of the same scan (same satellite, region and a scan time within 60 s); a mismatch
    or an incomplete image is refused and says which role is at fault. Channels of different sizes (channel 02 is larger than
@@ -205,10 +209,13 @@ composition* mode and is labelled so, with the credit of its tables.
 4. **At night** channel 02 is dark, so the picture is the infrared grey scale of channel 13 (and the cold cloud colours); that is how
    Goestools behaves too.
 
-Other 2-D tables (a 256 x 256 PNG with an optional 256 x 1 channel 02 curve) are imported through `POST /api/v1/image-tables-2d`
-([swr-api.md](../modules/swr-api.md)) and then named in a recipe as `"merge": {"kind": "lookup2d", "table": "<id>"}`; a screen to
-import them is not part of this task. **Night-time microphysics** is not offered (it needs the difference of channels in every
-color).
+**2-D tables.** Open the **Colour tables** panel and look under *False colour tables (2-D)*: the built-in tables are listed with the
+author, source and license of each, and the imported ones with a **Delete** button (it asks first). To import one give an identifier
+(lower case letters, digits and single dashes, up to 48), a name, the table as a PNG of 256 x 256 pixels (8-bit RGB or RGBA) and,
+if you have one, the curve of the rows as a PNG of 256 x 1 pixels (8-bit grayscale; it takes the identifier of the table); tick
+*Replace* to overwrite an imported table of the same identifier. A file over the size limit is refused before it is sent, and the
+server's refusals (not a PNG, wrong size or format, identifier taken, library full) are shown with their reason. The table is then
+named in a recipe as `"merge": {"kind": "lookup2d", "table": "<id>"}` (API: [swr-api.md](../modules/swr-api.md)).
 
 ## Blends, layers and day/night (task 247)
 

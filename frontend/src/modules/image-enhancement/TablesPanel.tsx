@@ -31,6 +31,7 @@ import { formatBytes } from '../../components/bytes';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { readAsBase64, readAsText } from './readFile';
+import { Tables2dSection, type Table2dServices } from './Tables2dSection';
 import { useRangeText } from './TablePicker';
 
 export interface TableServices {
@@ -41,6 +42,8 @@ export interface TableServices {
 interface TablesPanelProps {
   readonly request: RequestResult<ImageTables>;
   readonly services: TableServices;
+  /** The two-dimensional tables (task 253); without it the section is not shown. */
+  readonly tables2d?: Table2dServices | undefined;
 }
 
 const FORMAT_KEYS: Readonly<Record<TableFormat, TranslationKey>> = {
@@ -432,7 +435,7 @@ function ImportedList({ tables, services, onChanged }: { readonly tables: ImageT
  * is long and most chains use a built-in table. Files are read in the browser and sent as JSON; one larger than
  * the server accepts is refused here, before anything is sent.
  */
-export function TablesPanel({ request, services }: TablesPanelProps) {
+export function TablesPanel({ request, services, tables2d }: TablesPanelProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -465,6 +468,7 @@ export function TablesPanel({ request, services }: TablesPanelProps) {
               {request.status === 'error' && <ErrorBlock error={request.error} onRetry={request.reload} />}
               <ImportedList tables={data} services={services} onChanged={request.reload} />
               <ImportForm tables={data} services={services} onImported={request.reload} />
+              {tables2d !== undefined && <Tables2dSection services={tables2d} />}
             </>
           )}
         </div>

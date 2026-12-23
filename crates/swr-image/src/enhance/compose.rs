@@ -239,6 +239,15 @@ fn from_compose(error: ComposeError) -> CompositionError {
         ComposeError::Image(_) => {
             EnhanceError::NotStored("the composition could not be made as an image").into()
         }
+        ComposeError::NoCalibration { role } => CompositionError::Step {
+            field: format!("roles.{role}"),
+            message: "This source has no image data function, so its values cannot be subtracted."
+                .to_owned(),
+        },
+        ComposeError::UnitMismatch => CompositionError::Step {
+            field: "merge".to_owned(),
+            message: "The sources of the difference are not in the same unit.".to_owned(),
+        },
         ComposeError::UnknownTable => CompositionError::Step {
             field: "merge.table".to_owned(),
             message: "The table or the curve of the recipe does not exist.".to_owned(),

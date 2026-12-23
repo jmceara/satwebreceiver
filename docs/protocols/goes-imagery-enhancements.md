@@ -147,7 +147,7 @@ colour tables (PNG) and filters. Presets usable with the HRIT channels (02, 07, 
 | Shortwave Window | ch07 at 190–400 K through `abi_ir_7.png`; transparent variant |
 | Split Window Difference | ch13 − ch15 (−10 to +10 K) through `abi_split_difference.png` |
 | Day Cloud Convection | R = G = ch02^(1/1.7), B = 1 − ch13 (203–323 K) |
-| Nighttime Microphysics | ch15 − ch13, ch13 − ch07, ch13 (163–330 K) |
+| Nighttime Microphysics | ch15 − ch13, ch13 − ch07, ch13 (163–330 K); built as the `nighttime-microphysics` example with the ranges of the SatDump preset (task 253) |
 | Day Rocket Plume | ch07 (273–338 K), ch08 (233–253 K), ch02 |
 | 789, 7_13_15 | Plain RGB of three channels, equalized per channel |
 | Level 2+ | ACHA, ACHT, DSI-CAPE, TPW, RRQPE, LST, SST through `lut/goes/abi/L2/*.png` (with "tmbates" and transparent variants) |

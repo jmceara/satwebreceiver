@@ -45,6 +45,7 @@ import {
   type ImportedTables,
   type TableImport,
 } from '../../api/imageTables';
+import { deleteTable2d, fetchTables2d, importTable2d } from '../../api/imageTables2d';
 import { versionDownloadUrl } from '../../api/products';
 import type { ProductDetail } from '../../api/types';
 import { deleteDerivedVersion, getProcessingHistory, getProcessingOf, reapplyProcessing, type ProcessingEntry } from '../../api/processing';
@@ -86,6 +87,7 @@ import { EMPTY_DRAFT, draftFromRecipe, stepCount, type Draft, type Origin } from
 import { HistogramPanel } from './HistogramPanel';
 import { PreviewPanel, type View } from './PreviewPanel';
 import { TablesPanel } from './TablesPanel';
+import type { Table2dServices } from './Tables2dSection';
 import { ProcessingHistory, type ProcessingHistoryApi } from './ProcessingHistory';
 import { ChainSummary, SavedVersions } from './SavedVersions';
 import { usePreview } from './usePreview';
@@ -102,6 +104,10 @@ export interface EnhancementServices {
     readonly getImageTables: (options?: { readonly signal?: AbortSignal }) => Promise<ImageTables>;
     readonly importImageTable: (table: TableImport) => Promise<ImportedTables>;
     readonly deleteImageTable: (id: string) => Promise<null>;
+    /** The two-dimensional false colour tables (task 253); without all three the screen shows no section for them. */
+    readonly getImageTables2d?: Table2dServices['list'] | undefined;
+    readonly importImageTable2d?: Table2dServices['importTable'] | undefined;
+    readonly deleteImageTable2d?: Table2dServices['deleteTable'] | undefined;
     /** The histogram of a chain (task 099). Without it the screen shows no histogram: a service that cannot make one does not show one. */
     readonly getHistogram?:
       | ((id: string, chain: readonly ChainStep[], maxSide: number, bins: number, options?: { readonly signal?: AbortSignal }) => Promise<Histogram>)
@@ -146,6 +152,9 @@ const APPLICATION_SERVICES: EnhancementServices = {
     getImageTables: (options) => fetchImageTables(api, options),
     importImageTable: (table) => importImageTable(api, table),
     deleteImageTable: (id) => deleteImageTable(api, id),
+    getImageTables2d: (options) => fetchTables2d(api, options),
+    importImageTable2d: (table) => importTable2d(api, table),
+    deleteImageTable2d: (id) => deleteTable2d(api, id),
     getHistogram: (id, chain, maxSide, bins, options) => getHistogram(api, id, chain, maxSide, bins, options),
     getProcessingHistory: (id, options) => getProcessingHistory(api, id, options),
     reapplyProcessing: (id, version) => reapplyProcessing(api, id, version),
@@ -365,6 +374,15 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
     [services.api],
   );
 
+  const { getImageTables2d, importImageTable2d, deleteImageTable2d } = services.api;
+  const tables2d = useMemo<Table2dServices | undefined>(
+    () =>
+      getImageTables2d === undefined || importImageTable2d === undefined || deleteImageTable2d === undefined
+        ? undefined
+        : { list: getImageTables2d, importTable: importImageTable2d, deleteTable: deleteImageTable2d },
+    [getImageTables2d, importImageTable2d, deleteImageTable2d],
+  );
+
   const valid = steps.every((step) => {
     const operation = operations.operations.find((candidate) => candidate.id === step.id);
     return operation !== undefined && Object.keys(stepProblems(operation, step)).length === 0;
@@ -454,7 +472,7 @@ function Workspace({ services, product, operations }: WorkspaceProps) {
           names={names}
           catalog={tables}
         />
-        <TablesPanel request={tables} services={tableServices} />
+        <TablesPanel request={tables} services={tableServices} tables2d={tables2d} />
         <Card>
           <CardBody>
             <div className="enhance-save">

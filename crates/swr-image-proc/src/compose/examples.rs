@@ -179,6 +179,33 @@ fn false_colour_examples() -> Vec<Example> {
     ]
 }
 
+/// The *Nighttime Microphysics* difference recipe (task 253).
+fn nighttime_example() -> Example {
+    Example {
+        id: "nighttime-microphysics",
+        title: "Nighttime microphysics",
+        note: "Example, not a calibrated product. Visual enhancement after the Nighttime Microphysics preset of SatDump, made from differences of channels in kelvin through the image data function at the transmitted bit depth: red is channel 15 minus channel 13 (-6.7 to +2.6 K), green is channel 13 minus channel 07 (-3.1 to +5.2 K) and blue is channel 13 (243.55 to 292.65 K). Meant for the night, when channel 07 has no reflected sunlight. Needs channels 15, 13 and 7 of one scan, each with its scale.",
+        credit: Some(SATDUMP_CREDIT),
+        requires: vec!["15", "13", "7"],
+        recipe: json!({
+            "schema": 1,
+            "name": "Nighttime microphysics",
+            "description": "Visual enhancement: differences of channels 15, 13 and 07 in kelvin.",
+            "roles": {
+                "red": {"channel": "15"},
+                "green": {"channel": "13"},
+                "blue": {"channel": "7"}
+            },
+            "merge": {"kind": "difference", "terms": {
+                "red": {"plus": "red", "minus": "green", "from": -6_700, "to": 2_600},
+                "green": {"plus": "green", "minus": "blue", "from": -3_100, "to": 5_200},
+                "blue": {"plus": "green", "from": 243_550, "to": 292_650}
+            }},
+            "finish": []
+        }),
+    }
+}
+
 /// The built-in examples, in the order an interface lists them.
 #[must_use]
 pub fn examples() -> Vec<Example> {
@@ -269,6 +296,7 @@ pub fn examples() -> Vec<Example> {
         },
     ];
     all.extend(false_colour_examples());
+    all.push(nighttime_example());
     all
 }
 

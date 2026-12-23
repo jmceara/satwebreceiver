@@ -299,10 +299,26 @@ range of the channel. An image with no scale is refused (`NoCalibration`), the r
 `false-colour-fc`, `false-colour-fc-sat20`, `false-colour-usradioguy` (channels 2 and 13), `split-window-difference` (13 and 15),
 `day-cloud-convection` (red and green = channel 02 with gamma 1.70, blue = channel 13 from 323 K to 203 K) and `day-rocket-plume`
 (red = channel 07 273-338 K, green = channel 08 233-253 K, blue = channel 02), besides the plain `ir-plain-7-13-15` (SatDump 7-13-15)
-and `ir-plain-7-8-9` (789). **Nighttime Microphysics is not implemented**: it needs the difference of two channels in each color
-(15 - 13, 13 - 07), which no operation computes; it stays `Not Implemented` (its card says so in the interface of task 249).
+and `ir-plain-7-8-9` (789), and `nighttime-microphysics` (task 253, below).
 
-**Tests**: 9 + 3 unit tests of the lookup and the tables (axes, curve, side fill, enlargement, refusals, every built-in table, the
+**Difference merge** (task 253): `"merge": {"kind": "difference", "terms": {"red": T, "green": T, "blue": T}}` with
+`T = {"plus": <role>, "minus": <role or null>, "from": <thousandths>, "to": <thousandths>}`. The three roles are the three sources and
+carry **no chain** (`difference_roles`: a chain would change the counts and drop the scale). Every colour is `plus - minus` in the unit
+of the image data function (task 244) at the **transmitted bit depth**, never on 8-bit planes (a 10-bit count at 0.25 K keeps its
+0.25 K), then stretched linearly so that `from` becomes 0 and `to` 255, rounded half up and clamped (`from` above `to` inverts; the
+bounds are integers in thousandths and must differ, `difference_term`). A count the scale has no value for gives 0. The engine
+refuses a source with no scale (`ComposeError::NoCalibration`), sources whose scales are not in the same unit
+(`UnitMismatch`; any two kelvin spellings agree) and sources that are not exactly the same size (`Shape`; the channels of a GOES scan
+share a size, and a count grid is never interpolated). All three roles are read, so matching, scan tolerance and parents are those of
+an RGB composition; the three 16-bit sources are alive together (about 6 octets per pixel, 177 MB at full disk) before the planes
+are made. The canonical text is `difference@1:red-green:-6700:2600,green-blue:-3100:5200,green--:243550:292650|red=..|..`. The
+finish chain applies to the three planes as usual.
+
+`nighttime-microphysics` (needs channels 15, 13 and 07 of one scan, as red, green and blue roles; labelled as a visual enhancement
+after the SatDump preset, credit in `credit`): red = channel 15 - channel 13 (-6.7 to +2.6 K), green = channel 13 - channel 07
+(-3.1 to +5.2 K), blue = channel 13 (243.55 to 292.65 K). It is meant for the night, when channel 07 has no reflected sunlight.
+
+**Tests**: 4 more of the difference merge in the engine (by hand in kelvin, clamping, bit depth, refusals, recipe round trip), 9 + 3 unit tests of the lookup and the tables (axes, curve, side fill, enlargement, refusals, every built-in table, the
 split window), 4 of the merge and `stretch` in the engine, 4 of `stretch`, and `tests/goestools_fc.rs`: three windows of a real
 GOES-19 mesoscale scan (M1, 2026-11-13 23:07:25 UTC; channel 02 2000 x 2000, channel 13 500 x 500, Goestools' `fc`, fixture
 `tests/fixtures/goestools_fc_crops.bin` cut by `tools/make_goestools_fc_fixture.py`), compared over 8 x 8 block means with the same

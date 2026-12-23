@@ -28,7 +28,7 @@
 //! holds more than one 16-bit source at a time; [`compose`] takes the three already decoded.
 
 use super::align::{compatible, resample};
-use super::recipe::{Merge, Recipe};
+use super::recipe::{DifferenceTerm, Merge, Recipe};
 use super::role::{ROLES, Role};
 use crate::chain::{Chain, ChainError};
 use crate::false_colour;
@@ -79,6 +79,14 @@ pub enum ComposeError {
     },
     /// The recipe names a table or a curve this build and the library do not have.
     UnknownTable,
+    /// A difference merge needs the scale of the image data function of every source, and the source
+    /// of this role has none.
+    NoCalibration {
+        /// The role.
+        role: Role,
+    },
+    /// The scales of the sources of a difference merge are not in the same unit.
+    UnitMismatch,
     /// The composition was asked to stop.
     Cancelled,
     /// The result could not be made as an image.
@@ -104,6 +112,13 @@ impl std::fmt::Display for ComposeError {
             }
             Self::UnknownTable => {
                 f.write_str("the table or the curve of the recipe does not exist")
+            }
+            Self::NoCalibration { role } => write!(
+                f,
+                "the {role} source has no image data function (scale), which a difference needs"
+            ),
+            Self::UnitMismatch => {
+                f.write_str("the sources of a difference are not in the same unit")
             }
             Self::Cancelled => f.write_str("the composition was cancelled"),
             Self::Image(error) => write!(f, "the result is not a valid image: {error:?}"),
@@ -218,6 +233,10 @@ pub fn compose_with_tables(
     curves: &dyn Fn(&str) -> Option<false_colour::Curve>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Image, ComposeError> {
+    if let Merge::Difference { terms } = recipe.merge() {
+        let planes = difference_planes(terms, load, cancelled)?;
+        return finish_and_merge(recipe, planes, cancelled);
+    }
     let read = recipe.roles_read();
     let mut planes: Vec<Plane> = Vec::with_capacity(3);
     for &role in read {
@@ -284,6 +303,15 @@ pub fn compose_with_tables(
             .collect();
     }
 
+    finish_and_merge(recipe, planes, cancelled)
+}
+
+/// The finish chain on each plane, then the merge into the RGB image.
+fn finish_and_merge(
+    recipe: &Recipe,
+    mut planes: Vec<Plane>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Image, ComposeError> {
     if !recipe.finish().is_empty() {
         for role in ROLES {
             let plane = &mut planes[role.index()];
@@ -295,6 +323,95 @@ pub fn compose_with_tables(
         return Err(ComposeError::Cancelled);
     }
     merge(planes)
+}
+
+/// The planes of a difference merge (task 253): the three sources are read at their transmitted bit
+/// depth, each pixel's value comes from the scale of its source (`plus - minus`, in thousandths) and is
+/// stretched linearly to 0-255, rounding half up and clamping outside the range. A count the scale has
+/// no value for gives 0. The sources must be grayscale, have a scale of one unit and the same size.
+fn difference_planes(
+    terms: &[DifferenceTerm; 3],
+    load: &mut dyn FnMut(Role) -> Result<Image, ComposeError>,
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<Plane>, ComposeError> {
+    let mut images: Vec<Image> = Vec::with_capacity(3);
+    for role in ROLES {
+        if cancelled() {
+            return Err(ComposeError::Cancelled);
+        }
+        let image = load(role)?;
+        if image.is_color() {
+            return Err(ComposeError::NotGray { role });
+        }
+        if image.scale().is_none() {
+            return Err(ComposeError::NoCalibration { role });
+        }
+        images.push(image);
+    }
+    let unit = images[0]
+        .scale()
+        .map(|s| s.unit().trim().to_ascii_lowercase());
+    for image in &images {
+        let this = image.scale().map(|s| s.unit().trim().to_ascii_lowercase());
+        let same = this == unit
+            || image
+                .scale()
+                .zip(images[0].scale())
+                .is_some_and(|(a, b)| a.is_kelvin() && b.is_kelvin());
+        if !same {
+            return Err(ComposeError::UnitMismatch);
+        }
+    }
+    let (width, height) = (images[0].width(), images[0].height());
+    for role in ROLES {
+        let image = &images[role.index()];
+        if (image.width(), image.height()) != (width, height) {
+            return Err(ComposeError::Shape { role });
+        }
+    }
+    let mut planes = Vec::with_capacity(3);
+    for term in terms {
+        if cancelled() {
+            return Err(ComposeError::Cancelled);
+        }
+        let plus = &images[term.plus.index()];
+        let minus = term.minus.map(|r| &images[r.index()]);
+        let (Some(plus_scale), minus_scale) = (plus.scale(), minus.and_then(|m| m.scale())) else {
+            return Err(ComposeError::NoCalibration { role: term.plus });
+        };
+        let span = i128::from(term.to - term.from);
+        let (d, flip) = if span < 0 {
+            (-span, true)
+        } else {
+            (span, false)
+        };
+        let pixels = plus
+            .samples()
+            .iter()
+            .enumerate()
+            .map(|(n, &count)| {
+                let Some(mut value) = plus_scale.milli(count) else {
+                    return 0;
+                };
+                if let (Some(m), Some(ms)) = (minus, minus_scale) {
+                    let Some(sub) = ms.milli(m.samples()[n]) else {
+                        return 0;
+                    };
+                    value -= sub;
+                }
+                let numerator = i128::from(value - term.from) * 255;
+                let n = if flip { -numerator } else { numerator };
+                let stretched = (2 * n + d).div_euclid(2 * d);
+                u8::try_from(stretched.clamp(0, 255)).unwrap_or(u8::MAX)
+            })
+            .collect();
+        planes.push(Plane {
+            width,
+            height,
+            pixels,
+        });
+    }
+    Ok(planes)
 }
 
 /// Pre-chain and conversion to 8 bits of one source; the 16-bit image is dropped on return.
@@ -477,6 +594,162 @@ mod tests {
         let again = Recipe::from_json(&recipe.to_json(), &Registry::standard()).unwrap();
         assert_eq!(again.canonical(), recipe.canonical());
         assert_ne!(recipe.canonical(), plain().canonical());
+    }
+
+    // ---- the difference merge (task 253) ----
+
+    fn night() -> Recipe {
+        let example = crate::compose::examples()
+            .into_iter()
+            .find(|e| e.id == "nighttime-microphysics")
+            .unwrap();
+        Recipe::from_json(&example.recipe, &Registry::standard()).unwrap()
+    }
+
+    /// A source of `bits` bits whose count `c` stands for `150 + c` K, or `scaled(offset, step)`.
+    fn kelvin(bits: u8, samples: &[u16], milli_per_count: i64) -> Image {
+        let levels = 1_i64 << bits;
+        let scale = crate::ValueScale::new(
+            "K",
+            (0..levels)
+                .map(|c| Some(150_000 + c * milli_per_count))
+                .collect(),
+        );
+        Image::new(
+            u32::try_from(samples.len()).unwrap(),
+            1,
+            bits,
+            samples.to_vec(),
+        )
+        .unwrap()
+        .with_scale(Some(std::sync::Arc::new(scale)))
+    }
+
+    /// The stretch of `value` (thousandths) from `from` to `to` over 0-255, in floating point.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    fn expected(value: i64, from: i64, to: i64) -> u8 {
+        let t = (value - from) as f64 / (to - from) as f64 * 255.0;
+        t.clamp(0.0, 255.0).round() as u8
+    }
+
+    #[test]
+    fn a_difference_is_made_in_kelvin_and_stretched_over_the_documented_ranges() {
+        // Red source (channel 15), green (13), blue (07): counts of 1 K each, 150 K at count 0.
+        let r = kelvin(8, &[100, 101, 90, 110], 1_000);
+        let g = kelvin(8, &[100, 100, 100, 100], 1_000);
+        let b = kelvin(8, &[100, 98, 100, 150], 1_000);
+        let out = compose(&night(), inputs(r, g, b), &never).unwrap();
+        assert_eq!((out.width(), out.channels(), out.bits()), (4, 3, 8));
+        // (red - green, green - blue, green) in thousandths of a kelvin for each pixel.
+        let cases = [
+            (0, 0, 250_000),
+            (1_000, 2_000, 250_000),
+            (-10_000, 0, 250_000),
+            (10_000, -50_000, 250_000),
+        ];
+        for (n, (rg, gb, g)) in cases.into_iter().enumerate() {
+            let want = [
+                expected(rg, -6_700, 2_600),
+                expected(gb, -3_100, 5_200),
+                expected(g, 243_550, 292_650),
+            ];
+            let got = &out.samples()[n * 3..n * 3 + 3];
+            assert_eq!(
+                got.iter()
+                    .map(|&v| u8::try_from(v).unwrap())
+                    .collect::<Vec<_>>(),
+                want,
+                "pixel {n}"
+            );
+        }
+        // Clamping: +10 K above the +2.6 K top is 255, -10 K under the -6.7 K bottom is 0, and
+        // -50 K under the green range is 0.
+        assert_eq!(out.samples()[9], 255);
+        assert_eq!(out.samples()[6], 0);
+        assert_eq!(out.samples()[10], 0);
+    }
+
+    #[test]
+    fn the_difference_uses_the_transmitted_bit_depth_not_an_8_bit_plane() {
+        // 10-bit sources at 0.25 K per count: a one-count (0.25 K) difference is kept, which an
+        // 8-bit plane could not carry as 0.25 K is far under one step of the 9.3 K red range / 255.
+        let r = kelvin(10, &[401, 400], 250);
+        let g = kelvin(10, &[400, 400], 250);
+        let b = kelvin(10, &[400, 400], 250);
+        let out = compose(&night(), inputs(r, g, b), &never).unwrap();
+        let want = expected(250, -6_700, 2_600);
+        assert_eq!(out.samples()[0], u16::from(want));
+        assert_eq!(out.samples()[3], u16::from(expected(0, -6_700, 2_600)));
+        assert_ne!(out.samples()[0], out.samples()[3]);
+    }
+
+    #[test]
+    fn a_difference_refuses_a_source_with_no_scale_or_another_unit_or_size() {
+        let scaled = || kelvin(8, &[1, 2], 1_000);
+        let bare = || gray(2, 1, 8, &[1, 2]);
+        let e = compose(&night(), inputs(scaled(), bare(), scaled()), &never);
+        assert_eq!(
+            e.unwrap_err(),
+            ComposeError::NoCalibration { role: Role::Green }
+        );
+        let percent = {
+            let scale = crate::ValueScale::new("%", (0..256).map(Some).collect());
+            bare().with_scale(Some(std::sync::Arc::new(scale)))
+        };
+        let e = compose(&night(), inputs(scaled(), scaled(), percent), &never);
+        assert_eq!(e.unwrap_err(), ComposeError::UnitMismatch);
+        let e = compose(
+            &night(),
+            inputs(scaled(), scaled(), kelvin(8, &[1, 2, 3], 1_000)),
+            &never,
+        );
+        assert_eq!(e.unwrap_err(), ComposeError::Shape { role: Role::Blue });
+    }
+
+    #[test]
+    fn a_difference_recipe_is_written_back_and_refuses_chains_and_bad_terms() {
+        let recipe = night();
+        assert_eq!(
+            recipe.canonical(),
+            "difference@1:red-green:-6700:2600,green-blue:-3100:5200,green--:243550:292650\
+             |red=15[]|green=13[]|blue=7[]|finish[]"
+        );
+        assert_eq!(recipe.channels(), ["15", "13", "7"]);
+        let again = Recipe::from_json(&recipe.to_json(), &Registry::standard()).unwrap();
+        assert_eq!(again.canonical(), recipe.canonical());
+        let registry = Registry::standard();
+        let mut with_chain = recipe.to_json();
+        with_chain["roles"]["red"]["chain"] =
+            json!([{"id": "gamma", "parameters": {"gamma": 150}}]);
+        assert_eq!(
+            Recipe::from_json(&with_chain, &registry).unwrap_err().code,
+            "difference_roles"
+        );
+        let mut flat = recipe.to_json();
+        flat["merge"]["terms"]["red"]["to"] = json!(-6_700);
+        assert_eq!(
+            Recipe::from_json(&flat, &registry).unwrap_err().code,
+            "difference_term"
+        );
+        let mut unknown = recipe.to_json();
+        unknown["merge"]["terms"]["red"]["plus"] = json!("alpha");
+        assert_eq!(
+            Recipe::from_json(&unknown, &registry).unwrap_err().code,
+            "difference_term"
+        );
+        let mut missing = recipe.to_json();
+        missing["merge"]["terms"]
+            .as_object_mut()
+            .unwrap()
+            .remove("blue");
+        assert_eq!(
+            Recipe::from_json(&missing, &registry).unwrap_err().code,
+            "missing"
+        );
     }
 
     #[test]

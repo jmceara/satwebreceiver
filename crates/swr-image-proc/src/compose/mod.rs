@@ -26,7 +26,7 @@ pub use matching::{
     same_channel,
 };
 pub use recipe::{
-    MAX_CHANNEL_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_TABLE_ID_CHARS, Merge, ROOT,
-    Recipe, RecipeError, RoleSpec, SCHEMA,
+    DifferenceTerm, MAX_CHANNEL_CHARS, MAX_DESCRIPTION_CHARS, MAX_NAME_CHARS, MAX_TABLE_ID_CHARS,
+    Merge, ROOT, Recipe, RecipeError, RoleSpec, SCHEMA,
 };
 pub use role::{ROLES, Role};
