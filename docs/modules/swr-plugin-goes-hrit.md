@@ -684,7 +684,9 @@ identifier, class, segments (UGC strings, P-VTEC strings, `LAT...LON` polygons, 
 airports of the reports, retention keys and the list of lines that looked structured and did not parse.
 `bulletin::parse(&[u8])` is a pure function that never panics; UGC ranges are stored as ranges, a
 malformed line is listed and the rest is parsed, and a bulletin that is not of NWS origin is
-`NotParsed` (classified by heading only). Not wired into the pipeline yet: retention (task 212), place
+`NotParsed` (classified by heading only). Retention and storage of the classified bulletins (task 212) are in `swr_storage::bulletins`
+([swr-storage.md](swr-storage.md#weather-bulletins)); the bridge is `crates/app/src/bulletins.rs`. Not wired into
+the EMWIN stage yet. Place
 data (213) and alerts (186, 215) consume it. Every rule, its source and status, the category table and
 the results on the real bulletins are in [weather-bulletins.md](../protocols/weather-bulletins.md).
 

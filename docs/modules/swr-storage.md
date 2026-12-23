@@ -645,6 +645,42 @@ database) with nothing applied, an older backup migrated, a failure injected aft
 back, the archive content (no received file, no credential), schedule and kept count, the samples of
 `tests/data/backup/`, and mutated archives (the body of the fuzz target `backup_archive`).
 
+## Weather bulletins
+
+Task 212 ([ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)); `src/bulletins.rs`.
+Keeps the classified EMWIN text bulletins by retention tier inside a storage budget. The tier rules,
+the defaults and the results on the real bulletins are in
+[weather-bulletins.md](../protocols/weather-bulletins.md#retention-tiers).
+
+- **Input.** The store does not depend on the parser (it sits in a higher layer): the caller builds a
+  `BulletinInput` (name, bytes, class, office, product, issue time, reception time, retention keys, VTEC
+  events with their end, UGC expiry and areas). The application does it in `crates/app/src/bulletins.rs`.
+- **Queue.** `bulletins::queue(capacity)` is a bounded queue; `BulletinSender::try_submit` never blocks
+  and counts a bulletin refused because the queue is full (`queue_dropped`). One dedicated thread calls
+  `BulletinStore::process` or `drain`. Reception never waits for storage ([data-flow.md](../architecture/data-flow.md)).
+- **Policy.** `BulletinPolicy` (grace days, event days, follow days and list, dropped classes, budget,
+  largest bulletin, queue capacity) with limits in `bulletins::limits`; `clamped()` brings any value inside
+  them. The configuration settings that feed it are pending (see the task log).
+- **Storage.** The metadata and the retention index are in SQLite (migration 22), the text is one zlib file
+  per bulletin, `<data>/bulletins/<first two hex digits>/<sha256>.z`, written to a private temporary file and
+  renamed, read and removed only through `swr_core::confine`. A file without a row (an interrupted write) is
+  removed when the store opens. Only the columns the screens will filter on are indexed (tier and issue
+  time, tier and expiry, class, office); there is no text index, and searching the areas is for task 214.
+- **Operations** (blocking, for a dedicated thread): `process`, `sweep(now)` (retention end of tiers A and
+  B), `enforce_budget(now)` (called after each stored bulletin), `inventory`, `read_text`, `stats`,
+  `take_removals` (the removals since the last call, for the caller to log).
+
+**Schema 22** (`0022_bulletins.sql`): `bulletins` (`id` = SHA-256 hex primary key, `name`, `tier` in `A B C`,
+`class`, `office`, `product`, `issue_time`, `received_at`, `expires_at` (tier A: event expiry; tier B: end of
+retention), `areas`, `event_keys`, `size_raw`, `size_stored`) and `bulletin_keys` (`key` primary key,
+`bulletin_id` with `ON DELETE CASCADE`: the holder of each tier C key). Statistics are in memory, not in
+the database. The committed fixture `tests/data/db/sqlite/v0022.sqlite` covers the upgrade.
+
+**Tests:** `src/bulletins/tests.rs` (duplicates and restart, tier C replacement and multi-key holders,
+tier rules, bounded alert expiry, follow expiry, budget order and unexpired alerts, files and orphans, full
+queue, limits) and the replay of the 847 real bulletins in `crates/app/src/bulletins/tests.rs`
+(external data, `--ignored`).
+
 ## Planned
 
 PostgreSQL and MariaDB backends (tasks 235, 236; each adds its scripts of the migrations and runs the repository

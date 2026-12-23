@@ -79,6 +79,32 @@ that the data agree with are "implementation only"; reading the directives is op
 | BULL-KEY-01 | Alert-class bulletins: one `vtec:<event>` key per distinct VTEC event. Observation and aviation bulletins that name reports: one `station:<ICAO>` (observation) or `airport:<ICAO>` (aviation) key per station, in order, without repetition. Every other bulletin with an AWIPS identifier: `product:<CCCC>:<identifier>` (office plus product). Without any of these (foreign, hexadecimal DCP data): `heading:<TTAAii>:<CCCC>` | ADR-019 | implementation only |
 | BULL-KEY-02 | Stations are the first token after `=` (or the start) that is not a report keyword (`METAR SPECI TAF AMD COR RTD CCA CCB`) and has four letters or digits starting with a letter; `NIL` reports count. Only NWS bulletins with no AWIPS identifier, or with the `TAF` category, are read for stations; no other text is read as a report | R | implementation only |
 
+## Retention tiers
+
+Task 212 ([ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)), module
+`swr_storage::bulletins` ([swr-storage.md](../modules/swr-storage.md#weather-bulletins)). The rules
+act on the classification above; every number is a setting of the policy with limits (clamped).
+
+| Id | Rule | Source | Status |
+|---|---|---|---|
+| BULL-RET-01 | Duplicates are dropped before the tier is chosen: a bulletin whose content hash (SHA-256 of the bytes, which include the WMO heading) was seen is a duplicate, whatever its file name. The hash is remembered in a ring of 16 384 and in the index of what is stored | ADR-019 | implementation only |
+| BULL-RET-02 | Tier A: a bulletin with at least one operational or experimental P-VTEC string (a `T` test string is not an alert). Kept until the expiry of the event plus `alertGraceDays` (default 3, 0–90). Never removed by the budget before its expiry. An alert that arrives already past expiry plus grace is not stored (counted as expired on arrival) | ADR-019 | implementation only |
+| BULL-RET-03 | Tier B: a bulletin one of whose retention keys matches an entry of the follow list (exact, or by prefix when the entry ends in `*`), and that is not tier A. Every bulletin is kept for `followDays` (default 30, 1–365) from reception; it is not replaced | ADR-019 | implementation only |
+| BULL-RET-04 | The expiry of an alert is the latest end its VTEC strings state, or the UGC expiry (resolved to the first such day and time not before the issue time) when none states one, and never later than the issue time plus `maxEventDays` (default 14, 1–60). The heading `DDHHMM` is resolved to the latest such time not later than one day after reception. The bound answers BULL-OPEN-02 | ADR-019 | implementation only |
+| BULL-RET-05 | Tier C: any other bulletin with a retention key whose class is not in `dropClasses`. One bulletin per key: a bulletin wins a key when no bulletin holds it or the holder has an issue time not later than its own; it is stored when it wins at least one key, and an older bulletin that no longer holds any key is deleted (replaced). A bulletin that wins no key is dropped as older. An equal issue time replaces | ADR-019 | implementation only |
+| BULL-RET-06 | Tier D: not stored, only counted: the classes of `dropClasses` (default `other`) and a bulletin with no retention key (no key means nothing could replace it, so it could not be bounded) | ADR-019 | implementation only |
+| BULL-RET-07 | Budget: the compressed files total at most `budgetBytes` (default 256 MiB, 1 MiB–64 GiB). When exceeded, the oldest tier B (by issue time) goes first, then the oldest tier A already expired (grace ignored), and as a last resort the oldest tier C; never a tier A that has not expired. When nothing else may go the shortfall is counted (`budgetBlocked`). Each removal is recorded (identifier, tier, class, size, reason) and counted | ADR-019 | implementation only |
+| BULL-RET-08 | Statistics per tier and per class: received, stored, replaced, dropped, removed; and the totals of duplicates, older, expired on arrival, too large, queue drops, budget removals, bytes freed, shortfalls and failures | ADR-019 | implementation only |
+
+**Results on the 847 real bulletins** (`cargo test -p satwebreceiver --release --bin satwebreceiver
+bulletins -- --ignored`, default policy, no follow list, received at the capture times): 4 alert
+bulletins stored in tier A (the 15 VTEC strings), 0 in tier B, 730 reach tier C (10 older than the
+holder of their keys and dropped, 720 stored, 217 of them later replaced, 503 remain), 113 counted in tier D
+(class `other`), no duplicates (the capture has none by content). Raw text 7 735 736 octets, stored
+871 209 (compressed, thinned). A second replay stores nothing. With every station, airport and product
+followed and the smallest budget (1 MiB) the total never exceeds the budget, 61 tier B and C items are
+removed and no alert.
+
 ## Real bulletins: results
 
 Run on `goes19-hrit-emwin-long` (`cargo test -p swr-plugin-goes-hrit --release --test bulletin_long -- --ignored`),
@@ -109,7 +135,7 @@ Free text, tables, METAR/TAF values and the hexadecimal DCP data are not interpr
 | Id | Item |
 |---|---|
 | BULL-OPEN-01 | Read B2 (Directives 10-1701/1702/1703) and the WMO Manual and confirm or correct the rows marked "implementation only"; extend `CATEGORY_TABLE` with the categories of BULL-CLASS-02 once their class is established |
-| BULL-OPEN-02 | The VTEC event key has no year: the retention policy (task 212) must bound the age of an event before it reuses a tracking number |
+| BULL-OPEN-02 | Resolved by BULL-RET-04 (task 212): the age of an alert event is bounded by `max_event_days`, so a tracking number reused in a later year cannot keep an old bulletin alive |
 | BULL-OPEN-03 | The bulletins have no alert-class sample with a polygon in the 847 (a quiet weather day); polygon parsing is verified on the 30 of B4 and on synthetic text only |
 
 ## Geographic reference data

@@ -13,6 +13,7 @@
 pub mod alignment;
 pub mod assistant;
 pub mod backup;
+pub mod bulletins;
 pub mod orbital;
 pub mod cache;
 pub mod compaction;
