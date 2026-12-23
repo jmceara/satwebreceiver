@@ -1111,6 +1111,12 @@ alert does not have is `null`. Parameters are validated like the other histories
 | `GET /api/v1/alerts/count` | `alerts.view` | `{active}` |
 | `POST /api/v1/alerts/{id}/acknowledge` | `alerts.acknowledge` | `{alert, changed}`. Records the signed-in user and the time (`local` while the station has no sign-in); idempotent: a second call changes nothing, answers `changed: false` and keeps the first acknowledgment. An ended alert can be acknowledged |
 | `GET /api/v1/alerts/rules` | `alerts.view` | `{items, noise, revision}`: the rules and noise settings in effect, read from the configuration. Each item has `id`, `source`, `condition`, `threshold`, `forSeconds`, `severity`, `enabled` and `status`: `available`, or `notImplemented` for a source this version does not read yet (`AlertSource::is_connected`): the rule is kept and never fires. Rules change with `PUT /api/v1/config/alerts` (`config.change`, with its version check); there is no write endpoint here |
+| `GET /api/v1/alerts/channels` | `alerts.manage` | `{items}` (task 318), each with `channel`, `enabled`, `configured`, `secretSet` (`null` when the credential store cannot be read), `queued`, `delivered`, `failed`, `dropped` (since the start) and `last`: `{at, delivered, error, status, attempts, test}` or `null`. The settings are `alerts.channels` of the configuration |
+| `POST /api/v1/alerts/channels/{channel}/test` | `alerts.manage` | One test message to the **saved** address, also while the channel is off; answers its outcome (as `last`) with `200` when it was delivered or not. `409 alert.channel_not_configured`, `409 alert.channel_test_running` |
+| `PUT /api/v1/alerts/channels/{channel}/secret` | `alerts.manage` | Body `{secret}`, 1 to 1024 visible ASCII characters with inner spaces; answers `{channel, secretSet}`, never the secret. `400 alert.invalid_secret` |
+| `DELETE /api/v1/alerts/channels/{channel}/secret` | `alerts.manage` | Removes it; the same answer |
+
+An unknown channel is `404 alert.channel_not_found` in the three last ones. The diagnostic bundle replaces the URL of a channel by whether it is set.
 
 An alert has `id`, `rule`, `source`, `condition`, `threshold`, `severity`, `subjects`, `subjectCount`, `value`, `occurrences`, `state`, `since`, `raised`,
 `repeated`, `repeats`, `ended` and `acknowledged` (`{at, by}` or `null`). No answer or notice carries a secret. The channel is `alerts.events`

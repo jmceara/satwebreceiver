@@ -565,7 +565,8 @@ const SENSITIVE_KEYS: [&str; 6] = [
 ];
 
 /// Prepares the configuration for a support request: the station record (its location is personal
-/// data) becomes whether one is registered, and any value under a sensitive name becomes whether
+/// data) becomes whether one is registered, the address of an alert channel (it can carry a token
+/// in its path) becomes whether it is set, and any value under a sensitive name becomes whether
 /// it is set. The schema marks the secrets (`mask_secrets`); this is the second barrier.
 fn for_support(document: &mut Value) {
     if let Some(antenna) = document.get_mut("antenna").and_then(Value::as_object_mut)
@@ -574,6 +575,14 @@ fn for_support(document: &mut Value) {
         let registered = station.get("latitude").is_some_and(Value::is_number)
             && station.get("longitude").is_some_and(Value::is_number);
         *station = json!({ "registered": registered });
+    }
+    let channels = document
+        .pointer_mut("/alerts/channels")
+        .and_then(Value::as_object_mut);
+    for channel in channels.into_iter().flat_map(|map| map.values_mut()) {
+        if let Some(url) = channel.get_mut("url") {
+            *url = json!({ "set": url.is_string() });
+        }
     }
     strip_sensitive(document);
 }
@@ -901,10 +910,11 @@ mod tests {
             "antenna": { "station": { "name": "Home", "latitude": -23.55, "longitude": -46.63 }, "other": 1 },
             "network": { "port": 8787, "adminPassword": "hunter2", "nested": [{ "apiKey": "k-123", "keep": true }] },
             "auth": { "session_token": "abc", "secret": { "set": false } },
+            "alerts": { "channels": { "webhook": { "enabled": true, "url": "https://h.example/T0/B1" } } },
         });
         for_support(&mut document);
         let text = document.to_string();
-        for leaked in ["hunter2", "k-123", "abc", "23.55", "46.63", "Home"] {
+        for leaked in ["hunter2", "k-123", "abc", "23.55", "46.63", "Home", "h.example", "T0/B1"] {
             assert!(!text.contains(leaked), "{leaked} in {text}");
         }
         assert_eq!(

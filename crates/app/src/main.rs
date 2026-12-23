@@ -21,6 +21,7 @@ mod meteor_link;
 mod meteor_lrpt;
 mod modules;
 mod orbital;
+mod outbound;
 mod panic_hook;
 mod pass_gate;
 mod pipeline_metrics;

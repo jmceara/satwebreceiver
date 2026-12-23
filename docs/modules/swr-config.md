@@ -627,14 +627,14 @@ the module.
 
 `src/schema/alerts.rs` and `src/validation/alerts.rs`; operator reference
 [configuration.md](../operations/configuration.md#alert-rules), design
-[ADR-039](../architecture/decisions/ADR-039-alert-subsystem.md). `Alerts { rules, noise }`: `alerts.rules`
+[ADR-039](../architecture/decisions/ADR-039-alert-subsystem.md). `Alerts { rules, noise, channels }`: `alerts.rules`
 (`FieldKind::AlertRules`, `AlertRule` by identifier) and `alerts.noise` (`FieldKind::AlertNoise`, `AlertNoise`), each
-edited as a whole, `restart_required: false`, read from the file only. `AlertSource` (22), `AlertCondition` (5) and
+edited as a whole, `restart_required: false`, read from the file only. `AlertSource` (23), `AlertCondition` (5) and
 `AlertSeverity` (3) own the stable names; `AlertSource::spec()` gives the conditions, unit and threshold range of a
 source, the only place they are declared. Problems are reported at `alerts.rules.<id>.<key>` and
 `alerts.noise.quietPeriods[n].<key>` with the existing issue codes; new parameters: `format` `time_of_day`, `reason`
 `condition_without_threshold` and `same_as_from`. An enabled rule gets the **warning** `config.not_implemented` until
-`AlertSource::is_connected` says which sources the evaluation reads (every source since task 314), and an enabled rule on another one has the warning `config.not_implemented`. Without `rules` the disabled `default_alert_rules()` apply; `{}` is a station
+`AlertSource::is_connected` says which sources the evaluation reads (every source since task 314), and an enabled rule on another one has the warning `config.not_implemented`. `alerts.channels` (`FieldKind::AlertChannels`, `AlertChannels { webhook }`, task 318) has the settings of the delivery channels, never a secret: the URL (at most 2048 bytes, `http` or `https`, no credentials, no fragment, required when the channel is on) and the header name are validated here, the addresses it resolves to at each connection. Without `rules` the disabled `default_alert_rules()` apply; `{}` is a station
 without rules. Additive: `schemaVersion` stays 2 and no migration step exists. Tests: every source with its valid and
 refused conditions, thresholds and durations, the noise limits (`tests/validation.rs`), files of versions 1 and 2
 without the section (`tests/loader.rs`), the atomic write (`tests/persistence.rs`).

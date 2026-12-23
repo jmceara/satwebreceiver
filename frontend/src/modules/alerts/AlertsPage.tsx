@@ -9,6 +9,7 @@ import {
   ALERT_SOURCES,
   ALERT_STATES,
   ALERTS_CHANGED_EVENT,
+  type AlertChannelServices,
   type AlertRecord,
   type AlertRuleServices,
   type AlertServices,
@@ -31,6 +32,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { utcFromLocal } from '../logs/logsModel';
 import { activeFilterCount, EMPTY_VIEW, isPending, PAGE_SIZE, queryOf, severityTone, sourceKey, stateTone, type AlertView } from './alertsModel';
+import { ChannelsPanel } from './ChannelsPanel';
 import { RulesPanel } from './RulesPanel';
 import { useAlertFeed, useAlertHistory } from './useAlerts';
 
@@ -216,17 +218,20 @@ function Detail({ alert, canAcknowledge, busy, onAcknowledge }: { readonly alert
 /**
  * Alerts (task 316): the alerts the station raised, with filters by severity, source, state,
  * acknowledgment and period, a detail, and the acknowledgment (`alerts.acknowledge`). New alerts
- * arrive over `alerts.events` without a reload. The rules are edited below (task 317). Alerts only inform; nothing here acts on the station.
+ * arrive over `alerts.events` without a reload. The rules (task 317) and the delivery channels (task 318) are edited below. Alerts only inform; nothing here acts on the station.
  */
 export function AlertsPage({
   services = APPLICATION_SERVICES,
   ruleServices,
+  channelServices,
 }: {
   readonly services?: AlertServices;
   readonly ruleServices?: AlertRuleServices;
+  readonly channelServices?: AlertChannelServices;
 }) {
   const { t, formatDateTime, formatNumber } = useI18n();
   const canAcknowledge = useCan('alerts.acknowledge');
+  const canManage = useCan('alerts.manage');
   const [view, setView] = useState<AlertView>(EMPTY_VIEW);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
@@ -363,6 +368,7 @@ export function AlertsPage({
         </CardBody>
       </Card>
       <RulesPanel {...(ruleServices === undefined ? {} : { services: ruleServices })} />
+      {canManage && <ChannelsPanel {...(channelServices === undefined ? {} : { services: channelServices })} />}
     </>
   );
 }

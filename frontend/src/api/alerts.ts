@@ -43,6 +43,7 @@ export const ALERT_SOURCES = [
   'security.lockout',
   'configuration.changed',
   'backup.failed',
+  'alert.delivery_failed',
 ] as const;
 
 /** Who acknowledged an alert, and when (UTC, RFC 3339). */
@@ -142,9 +143,64 @@ export interface AlertRules {
   readonly revision: number;
 }
 
+/** Event of the window a save of the channels fires, so the rule editor reads its revision again. */
+export const ALERT_SETTINGS_CHANGED_EVENT = 'swr:alert-settings-changed';
+
 /** What the rule editor needs from the application. */
 export interface AlertRuleServices {
-  readonly api: Pick<ApiClient, 'getAlertRules' | 'saveConfigSection'>;
+  readonly api: Pick<ApiClient, 'getAlertRules' | 'getConfig' | 'saveConfigSection'>;
+}
+
+/** The end of a delivery; `error` is a stable code, `null` when it was delivered. */
+export interface AlertDeliveryOutcome {
+  readonly at: string;
+  readonly delivered: boolean;
+  readonly error: string | null;
+  /** HTTP status, when the server refused the message. */
+  readonly status: number | null;
+  readonly attempts: number;
+  readonly test: boolean;
+}
+
+/** What a delivery channel did since the start; `secretSet` is `null` when it cannot be known now. */
+export interface AlertChannelStatus {
+  readonly channel: string;
+  readonly enabled: boolean;
+  readonly configured: boolean;
+  readonly secretSet: boolean | null;
+  readonly queued: number;
+  readonly delivered: number;
+  readonly failed: number;
+  readonly dropped: number;
+  readonly last: AlertDeliveryOutcome | null;
+}
+
+/** Body of `GET /api/v1/alerts/channels`. */
+export interface AlertChannels {
+  readonly items: readonly AlertChannelStatus[];
+}
+
+/** Answer to a change of a secret; the secret itself never comes back. */
+export interface AlertChannelSecret {
+  readonly channel: string;
+  readonly secretSet: boolean;
+}
+
+/** `alerts.channels.webhook` of the configuration. */
+export interface WebhookSettings {
+  readonly enabled: boolean;
+  readonly url?: string;
+  readonly allowPrivate: boolean;
+  readonly minimumSeverity: AlertSeverity;
+  readonly headerName: string;
+}
+
+/** What the channel settings need from the application. */
+export interface AlertChannelServices {
+  readonly api: Pick<
+    ApiClient,
+    'getAlertChannels' | 'getConfig' | 'saveConfigSection' | 'setAlertChannelSecret' | 'removeAlertChannelSecret' | 'testAlertChannel'
+  >;
 }
 
 /** What the alert screens need from the application. */
@@ -275,6 +331,54 @@ export function isAlertRules(value: unknown): value is AlertRules {
     isAlertNoise(value['noise']) &&
     isCount(value['revision'])
   );
+}
+
+export function isAlertDeliveryOutcome(value: unknown): value is AlertDeliveryOutcome {
+  return (
+    isObject(value) &&
+    isText(value['at']) &&
+    typeof value['delivered'] === 'boolean' &&
+    isTextOrNull(value['error']) &&
+    isNumberOrNull(value['status']) &&
+    isCount(value['attempts']) &&
+    typeof value['test'] === 'boolean'
+  );
+}
+
+/** `GET /api/v1/alerts/channels`. */
+export function isAlertChannels(value: unknown): value is AlertChannels {
+  return (
+    isObject(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(
+      (item: unknown) =>
+        isObject(item) &&
+        isText(item['channel']) &&
+        typeof item['enabled'] === 'boolean' &&
+        typeof item['configured'] === 'boolean' &&
+        (item['secretSet'] === null || typeof item['secretSet'] === 'boolean') &&
+        isCount(item['queued']) &&
+        isCount(item['delivered']) &&
+        isCount(item['failed']) &&
+        isCount(item['dropped']) &&
+        (item['last'] === null || isAlertDeliveryOutcome(item['last'])),
+    )
+  );
+}
+
+/** `PUT` and `DELETE /api/v1/alerts/channels/{channel}/secret`. */
+export function isAlertChannelSecret(value: unknown): value is AlertChannelSecret {
+  return isObject(value) && isText(value['channel']) && typeof value['secretSet'] === 'boolean';
+}
+
+/** The webhook settings inside the `alerts` section of the configuration; `null` when it is not as expected. */
+export function webhookSettingsOf(section: unknown): WebhookSettings | null {
+  const channels = isObject(section) ? section['channels'] : undefined;
+  const webhook = isObject(channels) ? channels['webhook'] : undefined;
+  if (!isObject(webhook)) return null;
+  const { enabled, url, allowPrivate, minimumSeverity, headerName } = webhook;
+  if (typeof enabled !== 'boolean' || typeof allowPrivate !== 'boolean' || !isSeverity(minimumSeverity) || !isText(headerName)) return null;
+  return { enabled, allowPrivate, minimumSeverity, headerName, ...(isText(url) ? { url } : {}) };
 }
 
 /** A message of `alerts.events`. */

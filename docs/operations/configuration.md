@@ -58,7 +58,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `database` | Database engine of the metadata and histories, and how to reach it ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | `backend`, `sqliteFile`, `host`, `port`, `name`, `user`, `tlsMode`, `caFile`, `connectTimeoutSeconds` |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor and the reception quality history | `qualityHistory` |
-| `alerts` | Alert rules and noise settings | `rules`, `noise` |
+| `alerts` | Alert rules, noise settings and delivery channels | `rules`, `noise`, `channels` |
 | `plugins` | Plugin settings | `goesHritStoreLritFiles` |
 
 A section without options is an empty object. Its options are added by the task that implements
@@ -151,7 +151,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `antenna.antenna` | `{}` (no antenna) | none (the Antenna page of Antenna Alignment; the Configuration page keeps it as it is) | Object with the optional keys `type` (`dish`, `grid`, `patchHelix`, `other`), `diameterM`, `widthM`, `heightM` (0.01 to 30 meters), `feed` (up to 64 characters), `polarization` (`linear`, `rhcp`, `lhcp`, `dual`), `mount` (`fixed`, `polar`, `azEl`), `frontEnd` (up to 12 objects with a `kind` of `lna`, `filter`, `cable` or `other` and a `description`) and `notes` (up to 500 characters) ([antenna record](../modules/swr-config.md#antenna-record-task-108)) | no | no |
 | `antenna.station` | `{}` (no station) | none (the Station page of Antenna Alignment; the Configuration page keeps it as it is) | Object with the optional keys `name` (up to 64 characters), `latitude` (-90 to 90) and `longitude` (-180 to 180) in decimal degrees WGS84 (both or neither), `altitudeM` (-500 to 9000 meters), `altitudeReference` (`msl` or `ellipsoid`), `timeZone` (IANA name) and `notes` (up to 500 characters). It is personal data: it is never logged above debug level ([station record](../modules/swr-config.md#antenna-options-task-107)) | no | no |
 | `monitoring.qualityHistory` | `{ "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30 }` | none (only the file; the Configuration page keeps it as it is) | Object with the keys `enabled` (`true` or `false`), `prefixes` (1 to 16 distinct texts of 1 to 64 printable ASCII characters: a monitor measurement is recorded when its name starts with one of them) and `keepDays` (integer 1 to 365: days the per-minute aggregates are kept). A missing key takes its default. A change applies from the next minute ([quality history](../modules/app.md#quality-history), [sizes](storage.md#reception-quality-history)) | no | no |
-| `alerts.rules` | Nine rules, all disabled | none (only the file; the Configuration page keeps it as it is) | Object `{ "<rule id>": { … } }`, at most 64: see [Alert rules](#alert-rules). No restart |
+| `alerts.rules` | Ten rules, all disabled | none (only the file; the Configuration page keeps it as it is) | Object `{ "<rule id>": { … } }`, at most 64: see [Alert rules](#alert-rules). No restart |
+| `alerts.channels` | `{ "webhook": { "enabled": false, "allowPrivate": false, "minimumSeverity": "warning", "headerName": "Authorization" } }` | none (the file or the Alerts page) | See [Alert channels](#alert-channels). No restart |
 | `alerts.noise` | `{ "repeatIntervalMinutes": 60, "groupingSeconds": 30, "quietPeriods": [], "quietMinimumSeverity": "critical" }` | none (only the file) | See [Alert rules](#alert-rules). No restart |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. **Compatibility alias since task 255** of the choices `storage.keepOriginalImageFiles`, `storage.keepDcsFiles` and `storage.keepOtherFiles`: it gives their value when the file does not set them (files written before those choices), and is not read otherwise. `storage.keepOnlyImages` on wins over it. Before task 255 it stored or dropped the original image files and the DCS and other files, and EMWIN products and text messages were always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
@@ -369,8 +370,8 @@ protocol has no driver in the running build is not listed and is logged once at 
 
 The station evaluates the enabled rules and keeps the alerts in a history of at most 10 000 alerts, the ended ones for 90 days
 ([app.md](../modules/app.md#alerts)); a changed rule applies without a restart. Every source below is evaluated; the measurements are read every
-5 seconds, so a duration shorter than that is read as that. No page or channel shows the alerts yet: they are in the history and in the `System` log (tasks 315 to 321). The
-Configuration page shows the section as `Not Implemented` until its editor exists (task 317).
+5 seconds, so a duration shorter than that is read as that. They are shown, and the rules edited, on the
+Alerts page; they are sent outside only by the [channels](#alert-channels) that are on.
 
 `alerts.rules` is an object `{ "<rule id>": { … } }` of at most 64 rules; the identifier has lowercase letters, digits
 and hyphens. Alerts only inform: a rule has no action.
@@ -404,10 +405,11 @@ and hyphens. Alerts only inform: a rule has no action.
 | `security.lockout` | `occurs` | — | Sign-in from an address was refused after repeated failures (at most once per address and minute) |
 | `configuration.changed` | `occurs` | — | The configuration changed |
 | `backup.failed` | `occurs` | — | A backup could not be made |
+| `alert.delivery_failed` | `occurs` | — | A channel could not deliver an alert, after its last attempt |
 
-Without `rules` the station has nine rules, **all disabled**: `receiver-lost` (60 s, critical), `pipeline-error` (30 s,
+Without `rules` the station has ten rules, **all disabled**: `receiver-lost` (60 s, critical), `pipeline-error` (30 s,
 critical), `lock-lost` (300 s), `sample-loss` (above 0 for 60 s), `no-products` (120 min), `low-storage`,
-`high-temperature` (above 80 °C for 300 s), `sign-in-failures` (above 5 per minute) and `backup-failed`, the others
+`high-temperature` (above 80 °C for 300 s), `sign-in-failures` (above 5 per minute), `backup-failed` and `delivery-failed`, the others
 with severity `warning`. A file that has `rules` has exactly those; `{}` is none.
 
 `alerts.noise` limits repetition; a missing key takes its default:
@@ -423,6 +425,27 @@ with severity `warning`. A file that has `rules` has exactly those; `{}` is none
 "alerts": { "rules": { "hot": { "source": "system.temperature", "condition": "above", "threshold": 75,
   "forSeconds": 120, "severity": "critical", "enabled": true } } }
 ```
+
+### Alert channels
+
+`alerts.channels.webhook` sends each alert (raised, repeated, ended) as a JSON message ([format](../modules/swr-alert.md#webhook-message))
+in an HTTP `POST` to one address. Off by default.
+
+| Key | Default | Accepted |
+|---|---|---|
+| `enabled` | `false` | `true` needs `url` |
+| `url` | none | `http://` or `https://`, at most 2048 bytes, without user, password or fragment |
+| `allowPrivate` | `false` | `true` allows an address of this computer or of the local network. Link-local addresses (with the metadata address of cloud providers), multicast and reserved ones are always refused |
+| `minimumSeverity` | `warning` | Least severity sent: `information`, `warning`, `critical` |
+| `headerName` | `Authorization` | Name of the header that carries the secret, when one is set |
+
+- **Secret.** It is not in this file: it is set on the Alerts page (or `PUT /api/v1/alerts/channels/webhook/secret`), is kept in the
+  credential store and is sent as the whole value of the header, for example `Bearer …`. It stays when the address changes.
+  Who has `config.view` reads the `url`, so a token belongs in the secret, not in the address. With `http://` both
+  travel unprotected.
+- **Failures.** A temporary failure is tried up to four times in about six minutes; redirects are not followed. The outcome is on
+  the Alerts page and, with a rule on `alert.delivery_failed`, an alert.
+- **Backup.** The credential store is not in a backup: set the secret again after a restore on another station.
 
 ### Raw playback files
 

@@ -32,13 +32,16 @@ use serde::Serialize;
 use crate::error::ConfigError;
 
 pub use alerts::{
-    ALERT_DAYS, AlertCondition, AlertNoise, AlertQuietPeriod, AlertRule, AlertSeverity,
-    AlertSource, AlertSourceSpec, Alerts, DEFAULT_ALERT_GROUPING_SECONDS,
-    DEFAULT_ALERT_REPEAT_MINUTES, MAX_ALERT_FOR_SECONDS, MAX_ALERT_GROUPING_SECONDS,
-    MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, default_alert_rules,
-    is_time_of_day,
+    ALERT_DAYS, AlertChannels, AlertCondition, AlertNoise, AlertQuietPeriod, AlertRule,
+    AlertSeverity, AlertSource, AlertSourceSpec, Alerts, DEFAULT_ALERT_GROUPING_SECONDS,
+    DEFAULT_ALERT_REPEAT_MINUTES, DEFAULT_ALERT_SECRET_HEADER, MAX_ALERT_FOR_SECONDS,
+    MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_HEADER_BYTES, MAX_ALERT_QUIET_PERIODS,
+    MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, MAX_ALERT_URL_BYTES, WebhookChannel,
+    channel_url_problem, default_alert_rules, is_secret_header_name, is_time_of_day,
 };
-pub(crate) use alerts::{ALERT_RULE_KEYS, alert_noise_from_value, alert_rules_from_value};
+pub(crate) use alerts::{
+    ALERT_RULE_KEYS, alert_channels_from_value, alert_noise_from_value, alert_rules_from_value,
+};
 pub use database::{
     DEFAULT_CONNECT_TIMEOUT_SECONDS, DEFAULT_DATABASE_NAME, DEFAULT_SQLITE_FILE, Database,
     DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,

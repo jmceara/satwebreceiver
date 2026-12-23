@@ -5,11 +5,15 @@
 //! and that no answer carries a secret. The endpoint matrix (`matrix.rs`) covers the same routes
 //! for the callers without a session.
 
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use axum::http::{Method, StatusCode};
 use serde_json::Value;
-use swr_core::{EventBus, ThreadManager};
+use swr_alert::delivery::{Channel, ChannelStatus, DeliveryError, Outcome};
+use swr_api::{AlertDelivery, TestRefused};
+use swr_auth::AuthError;
+use swr_core::{EventBus, Sensitive, ThreadManager};
 use swr_storage::alerts::{self, AlertState, AlertUpdate, Bounds, Step};
 use swr_storage::db::{Database, DatabaseOptions};
 
@@ -34,8 +38,44 @@ fn update(id: &str, rule: &str, source: &str, severity: &str, age: u64, step: St
     }
 }
 
+/// Channels without a network: a test fails with a status, and the secret is kept to be seen.
+#[derive(Default)]
+struct Channels {
+    secret: Mutex<Option<String>>,
+    unconfigured: Mutex<bool>,
+}
+
+impl AlertDelivery for Channels {
+    fn status(&self, _: Channel) -> ChannelStatus {
+        ChannelStatus {
+            configured: true,
+            secret_set: Some(self.secret.lock().unwrap().is_some()),
+            failed: 2,
+            ..ChannelStatus::default()
+        }
+    }
+
+    fn test(&self, _: Channel) -> Result<Outcome, TestRefused> {
+        if *self.unconfigured.lock().unwrap() {
+            return Err(TestRefused::NotConfigured);
+        }
+        Ok(Outcome {
+            at: SystemTime::now(),
+            attempts: 1,
+            test: true,
+            error: Some(DeliveryError::ServerFailed(503)),
+        })
+    }
+
+    fn set_secret(&self, _: Channel, secret: Option<Sensitive<String>>) -> Result<(), AuthError> {
+        *self.secret.lock().unwrap() = secret.map(|s| s.expose().clone());
+        Ok(())
+    }
+}
+
 struct Fixture {
     station: Station,
+    channels: Arc<Channels>,
     database: Database,
     threads: ThreadManager,
     _dir: tempfile::TempDir,
@@ -81,9 +121,17 @@ impl Fixture {
         )
         .unwrap();
         let handle = database.clone();
-        let station = Station::start_with(move |context| context.with_alerts(handle, EventBus::new())).await;
+        let channels = Arc::new(Channels::default());
+        let delivery = Arc::clone(&channels);
+        let station = Station::start_with(move |context| {
+            context
+                .with_alerts(handle, EventBus::new())
+                .with_alert_delivery(delivery)
+        })
+        .await;
         Self {
             station,
+            channels,
             database,
             threads,
             _dir: dir,
@@ -247,5 +295,84 @@ async fn no_answer_carries_a_secret() {
             assert!(!text.contains(word), "{word}");
         }
     }
+    f.stop();
+}
+
+const CHANNELS: &str = "/api/v1/alerts/channels";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_channels_are_for_the_administrator_and_the_secret_is_write_only() {
+    const SECRET: &str = "Bearer canary-channel-77ab";
+    let f = Fixture::start().await;
+    let s = &f.station;
+    let secret_path = format!("{CHANNELS}/webhook/secret");
+    let test_path = format!("{CHANNELS}/webhook/test");
+    let body = serde_json::json!({ "secret": SECRET }).to_string();
+    for (cookie, expected) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some(s.viewer.as_str()), StatusCode::FORBIDDEN),
+        (Some(s.operator.as_str()), StatusCode::FORBIDDEN),
+    ] {
+        for (method, path) in [
+            (Method::GET, CHANNELS),
+            (Method::POST, test_path.as_str()),
+            (Method::PUT, secret_path.as_str()),
+            (Method::DELETE, secret_path.as_str()),
+        ] {
+            let sent = (method != Method::GET).then(|| body.clone());
+            let reply = call(&s.app, method.clone(), path, sent, cookie).await;
+            assert_eq!(reply.status, expected, "{method} {path}");
+        }
+    }
+    assert!(f.channels.secret.lock().unwrap().is_none());
+
+    let admin = Some(s.admin.as_str());
+    let reply = call(&s.app, Method::PUT, &secret_path, Some(body), admin).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(parse(&reply), serde_json::json!({ "channel": "webhook", "secretSet": true }));
+    assert_eq!(f.channels.secret.lock().unwrap().as_deref(), Some(SECRET));
+    let list = call(&s.app, Method::GET, CHANNELS, None, admin).await;
+    assert_eq!(list.status, StatusCode::OK);
+    let item = parse(&list)["items"][0].clone();
+    assert_eq!((&item["secretSet"], &item["failed"]), (&true.into(), &2.into()));
+    assert!(!list.text().contains("canary-channel"));
+
+    // A refused secret is not repeated, and the one before stays.
+    for bad in ["", " canary-channel-x", "canary-channel\r\nHost: x"] {
+        let body = serde_json::json!({ "secret": bad }).to_string();
+        let reply = call(&s.app, Method::PUT, &secret_path, Some(body), admin).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(parse(&reply)["error"]["code"], "alert.invalid_secret");
+        assert!(!reply.text().contains("canary-channel"));
+    }
+    assert_eq!(f.channels.secret.lock().unwrap().as_deref(), Some(SECRET));
+    let reply = call(&s.app, Method::DELETE, &secret_path, None, admin).await;
+    assert_eq!(parse(&reply)["secretSet"], false);
+    assert!(f.channels.secret.lock().unwrap().is_none());
+
+    // The change is in the security log, without the secret.
+    let logs = crate::common::logging();
+    let entries = format!("{:?}", logs.handle.buffer().latest(500));
+    assert!(entries.contains("the secret of an alert channel was set"));
+    assert!(!entries.contains("canary-channel"));
+    f.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_test_answers_how_it_ended_and_an_unknown_channel_is_not_found() {
+    let f = Fixture::start().await;
+    let admin = f.station.admin.clone();
+    let path = format!("{CHANNELS}/webhook/test");
+    let (status, body) = f.post(Some(&admin), &path).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!((&body["delivered"], &body["test"]), (&false.into(), &true.into()));
+    assert_eq!((&body["error"], &body["status"]), (&"server_failed".into(), &503.into()));
+    *f.channels.unconfigured.lock().unwrap() = true;
+    let (status, body) = f.post(Some(&admin), &path).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["code"], "alert.channel_not_configured");
+    let (status, body) = f.post(Some(&admin), &format!("{CHANNELS}/pigeon/test")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "alert.channel_not_found");
     f.stop();
 }

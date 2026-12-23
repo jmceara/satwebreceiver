@@ -12,6 +12,8 @@ publish.workspace = true
 [dependencies]
 swr-config.workspace = true
 swr-core.workspace = true
+serde_json.workspace = true
+time.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

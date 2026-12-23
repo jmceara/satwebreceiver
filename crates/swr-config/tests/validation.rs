@@ -2414,3 +2414,36 @@ fn the_alert_noise_settings_have_limits_and_quiet_periods_are_checked() {
         assert_eq!(code_at(&noise(value), &path), code, "{path}");
     }
 }
+
+/// Task 318: a delivery channel is off by default, needs an address to be on, and takes no
+/// credentials in the address and no unknown key (a secret written in the file is refused).
+#[test]
+fn the_alert_channels_are_checked() {
+    let channels = |value: Value| json!({ "alerts": { "channels": { "webhook": value } } });
+    let set = validator()
+        .validate(&channels(json!({
+            "enabled": true, "url": "http://192.168.1.5:8123/hook", "allowPrivate": true,
+            "minimumSeverity": "information", "headerName": "X-Secret"
+        })))
+        .unwrap();
+    let webhook = &set.settings.alerts.channels.webhook;
+    assert!(webhook.enabled && webhook.allow_private);
+    assert_eq!(webhook.minimum_severity, AlertSeverity::Information);
+    assert_eq!(webhook.header_name, "X-Secret");
+
+    for (value, key, code) in [
+        (json!({ "enabled": true }), "url", issue_code::REQUIRED),
+        (json!({ "enabled": "yes" }), "enabled", issue_code::INVALID_TYPE),
+        (json!({ "url": 5 }), "url", issue_code::INVALID_TYPE),
+        (json!({ "url": "https://user:word@host/" }), "url", issue_code::INVALID_FORMAT),
+        (json!({ "url": "file:///etc/passwd" }), "url", issue_code::INVALID_FORMAT),
+        (json!({ "url": format!("https://a/{}", "x".repeat(2_048)) }), "url", issue_code::TOO_LONG),
+        (json!({ "allowPrivate": 1 }), "allowPrivate", issue_code::INVALID_TYPE),
+        (json!({ "minimumSeverity": "all" }), "minimumSeverity", issue_code::NOT_ALLOWED_VALUE),
+        (json!({ "headerName": "Host" }), "headerName", issue_code::INVALID_FORMAT),
+        (json!({ "secret": "x" }), "secret", issue_code::UNKNOWN_KEY),
+    ] {
+        let path = format!("alerts.channels.webhook.{key}");
+        assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
+    }
+}

@@ -138,7 +138,7 @@ Receives: product stored events. Events: image indexed; enhanced product events 
 dropped, failed, back-fill ended) for the Image log category.
 
 **`swr-alert`** — Provides: the alert rules as evaluated, built from the `alerts` section, and their pure
-evaluation with noise control; the message formatting comes with task 318. Receives: the configuration, events and
+evaluation with noise control; the contract of the delivery channels (filter, message, allowed addresses, retries). Receives: the configuration, events and
 metric samples, and the time, handed over by the composition root, which owns the subscriptions, the evaluator task
 and the outbound transports ([ADR-039](decisions/ADR-039-alert-subsystem.md)). Events: none yet (alert records,
 task 313).

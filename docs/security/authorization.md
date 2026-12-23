@@ -67,7 +67,7 @@ function) and `swr-api::authorization` (route declarations, enforcement layer).
 | `monitor.view` | System Monitor | viewer |
 | `alerts.view` | Alerts (rules, history, active count, `alerts.events`; task 315) | viewer |
 | `alerts.acknowledge` | Alerts (acknowledgment) | operator |
-| `alerts.manage` | Alerts (rules and delivery channels; administrative, held for the channel settings of task 318, the rules themselves change with `config.change`) | admin |
+| `alerts.manage` | Alerts (delivery channels: status, test and secret, task 318; their settings and the rules change with `config.change`) | admin |
 | `logs.view` | Logs | operator |
 | `logs.security` | Logs of the `Security` category | admin |
 | `config.view` | Configuration | operator |
@@ -243,6 +243,10 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/alerts/count` | `alerts.view` |
 | `GET` | `/api/v1/alerts/{id}` | `alerts.view` |
 | `POST` | `/api/v1/alerts/{id}/acknowledge` | `alerts.acknowledge` |
+| `GET` | `/api/v1/alerts/channels` | `alerts.manage` |
+| `POST` | `/api/v1/alerts/channels/{channel}/test` | `alerts.manage` |
+| `PUT` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` |
+| `DELETE` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` |
 | `GET` | `/api/v1/receptions` | `receptions.view` |
 | `GET` | `/api/v1/receptions/facets` | `receptions.view` |
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` |

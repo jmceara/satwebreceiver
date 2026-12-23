@@ -128,6 +128,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         }
         FieldKind::AlertRules => super::alerts::check_rules(field, value, report),
         FieldKind::AlertNoise => super::alerts::check_noise(field, value, report),
+        FieldKind::AlertChannels => super::alerts::check_channels(field, value, report),
         FieldKind::PublicGallery => {
             super::public_gallery::check_public_gallery(field, value, report);
         }
@@ -525,6 +526,9 @@ fn alerts_from_document(document: &Map<String, Value>) -> Option<Alerts> {
     }
     if let Some(value) = lookup(document, "alerts.noise") {
         alerts.noise = crate::schema::alert_noise_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "alerts.channels") {
+        alerts.channels = crate::schema::alert_channels_from_value(value)?;
     }
     Some(alerts)
 }

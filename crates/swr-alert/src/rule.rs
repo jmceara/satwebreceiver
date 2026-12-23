@@ -22,6 +22,30 @@ pub enum Trigger {
     Absent(Duration),
 }
 
+impl Trigger {
+    /// The condition of the rule.
+    #[must_use]
+    pub const fn condition(self) -> AlertCondition {
+        match self {
+            Self::Active => AlertCondition::Active,
+            Self::Occurs => AlertCondition::Occurs,
+            Self::Above(_) => AlertCondition::Above,
+            Self::Below(_) => AlertCondition::Below,
+            Self::Absent(_) => AlertCondition::Absent,
+        }
+    }
+
+    /// The threshold in the unit of the source (minutes for `absent`).
+    #[must_use]
+    pub fn threshold(self) -> Option<f64> {
+        match self {
+            Self::Active | Self::Occurs => None,
+            Self::Above(limit) | Self::Below(limit) => Some(limit),
+            Self::Absent(interval) => Some(interval.as_secs_f64() / 60.0),
+        }
+    }
+}
+
 /// An enabled rule.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rule {

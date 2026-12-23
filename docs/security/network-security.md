@@ -147,6 +147,23 @@ Until task 110 the application made no outbound connection. It now has **one** k
 - **What is stored** is validated (checksums, ranges, epoch) and bounded: 64 satellites, 8 192 bytes each; text that does not pass is rejected and listed, never stored. The reading of an answer is bounded (1 MiB, 1 000 entries).
 - A failed request is reported without the address (a status, a timeout, "the connection failed").
 
+### Alert channels (task 318)
+
+A third kind, from [ADR-039](../architecture/decisions/ADR-039-alert-subsystem.md) decision 5: the messages of the alert
+[channels](../operations/configuration.md#alert-channels).
+
+- **Off by default**, to the one address of the configuration. The API carries no address: the test uses the saved one
+  (`alerts.manage`, one at a time).
+- **Inside addresses refused.** Loopback, private, shared and unique local addresses need `allowPrivate`; link-local, multicast,
+  unspecified and reserved ones are never allowed. The check is on the addresses the name resolved to, and the connection goes
+  only to those that passed, so neither a name nor DNS rebinding leads inside. An IPv4 address in an IPv6 one is read as IPv4.
+- **No redirect** is followed, to any host: the secret goes only to the configured address.
+- **Bounded.** 64 records waiting, four attempts, 20 s each; the answer body is not read, and only its status is reported.
+- **What leaves**: the alert as codes and values (rule, source, subjects such as a device or a client address, times) and the secret in its
+  header. No station name, location or address.
+- **The secret** is in the credential store, write-only in the API, in a type that is redacted when printed. The URL is in the
+  configuration, readable with `config.view`, and is left out of the diagnostic bundle.
+
 ## Host and Origin checks
 
 - **Host allow-list:** `localhost`, `127.0.0.1`, `[::1]`, plus the names in `network.allowedHosts`

@@ -28,6 +28,7 @@ const SPECS: Readonly<Record<string, SourceSpec>> = {
   'security.lockout': EVENT,
   'configuration.changed': EVENT,
   'backup.failed': EVENT,
+  'alert.delivery_failed': EVENT,
   'reception.sample_loss': above('samples/min', 0, 1e12),
   'reception.buffer_overruns': above('blocks/min', 0, 1e9),
   'signal.mer': { conditions: ['below'], unit: 'dB', minimum: -20, maximum: 60 },
@@ -64,6 +65,7 @@ const CONNECTED: readonly string[] = [
   'security.sign_in_failed',
   'security.lockout',
   'backup.failed',
+  'alert.delivery_failed',
 ];
 
 /** The spec of a source; a name the interface does not know accepts what the server says. */

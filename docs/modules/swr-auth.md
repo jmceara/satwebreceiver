@@ -140,7 +140,11 @@ rules of the data directory, [hardening](../security/hardening.md#file-permissio
 `create_session(NewSession, max_per_user)` (revokes the oldest live sessions of the user beyond the bound, removes ended
 rows then the oldest live ones beyond 1 024, and reports both), `session_by_token_hash`, `list_sessions`, `touch_session`,
 `revoke_sessions`, `revoke_sessions_of`, `purge_sessions`, `set_role`. Version 3 (task 173) adds `users.must_change_password`
-(`set_password(id, hash, must_change)` sets hash and flag; `set_password_hash` leaves the flag, for a re-hash). Bounds: 256 users, 1 024 sessions. A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
+(`set_password(id, hash, must_change)` sets hash and flag; `set_password_hash` leaves the flag, for a re-hash). Version 4 (task 318) adds
+`secrets` (`name`, `value`, `updated_at`; repository `swr_storage::secrets`): the secrets of outbound services, today
+`alerts.webhook`. `SecretStore` of this crate is the only way to them (`set`, `get` into a redacted type, `is_set`, `remove`; at most
+1 024 visible ASCII characters). They are kept as written, since they must be sent, so the protection is the owner-only
+file. Bounds: 256 users, 1 024 sessions. A server backend (PostgreSQL, MariaDB) is `Not Implemented` like the metadata store: authentication is then
 not active. The credential store is not part of the metadata snapshot; backup (task 030) excludes it by default.
 
 ## Errors

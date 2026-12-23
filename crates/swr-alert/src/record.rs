@@ -50,6 +50,19 @@ pub enum RecordKind {
     Withdrawn,
 }
 
+impl RecordKind {
+    /// The stable name, as in the notices and the messages of the channels.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Raised => "raised",
+            Self::Repeated => "repeated",
+            Self::Resolved => "resolved",
+            Self::Withdrawn => "withdrawn",
+        }
+    }
+}
+
 /// One record of an alert. It has codes and values only; texts are made from them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AlertRecord {
@@ -83,6 +96,18 @@ pub struct AlertRecord {
     pub resolved: Option<SystemTime>,
     /// When this record was made.
     pub at: SystemTime,
+}
+
+impl AlertRecord {
+    /// When the alert ended, in the record that says so.
+    #[must_use]
+    pub fn ended(&self) -> Option<SystemTime> {
+        match self.kind {
+            RecordKind::Raised | RecordKind::Repeated => None,
+            RecordKind::Resolved => Some(self.resolved.unwrap_or(self.at)),
+            RecordKind::Withdrawn => Some(self.at),
+        }
+    }
 }
 
 /// A record as the application publishes it, on a typed bus: the history, the API and the delivery

@@ -390,6 +390,12 @@
     "system": {
       "unexpected_shutdown": "The previous run ended unexpectedly: see the recovery report on the Dashboard.",
       "recovery_report_not_found": "There is no open recovery report with this identifier."
+    },
+    "alert": {
+      "channel_not_found": "There is no alert channel with this name.",
+      "channel_not_configured": "The channel has no address. Save one first.",
+      "channel_test_running": "A test of this channel is already running.",
+      "invalid_secret": "Use 1 to 1024 visible characters without accents, with spaces only inside."
     }
   },
   "pages": {
@@ -6244,7 +6250,8 @@
       "security_sign_in_failed": "Failed sign-ins",
       "security_lockout": "Sign-in blocked",
       "configuration_changed": "Configuration changed",
-      "backup_failed": "Backup failed"
+      "backup_failed": "Backup failed",
+      "alert_delivery_failed": "Alert not delivered"
     },
     "rules": {
       "title": "Alert rules",
@@ -6307,6 +6314,61 @@
         "fri": "Fri",
         "sat": "Sat",
         "sun": "Sun"
+      }
+    },
+    "channels": {
+      "title": "Delivery channels",
+      "intro": "Alerts can also be sent outside the station. Every channel is off until you turn it on.",
+      "conflict": "The configuration was changed meanwhile. The current values are shown; make your change again.",
+      "notSaved": "Not saved",
+      "on": "On",
+      "off": "Off",
+      "webhook": {
+        "title": "Webhook",
+        "intro": "Sends each alert as a JSON message (HTTP POST) to one address.",
+        "enabled": "Send alerts through the webhook",
+        "url": "Address",
+        "urlHelp": "http:// or https://, without a user name or password. Users who can read the configuration see it: put a token in the secret, not here.",
+        "allowPrivate": "Allow an address on this computer or in the local network",
+        "allowPrivateHelp": "Only for a server of your own, such as a home automation system. It applies to this address alone.",
+        "minimum": "Least severity sent",
+        "header": "Secret header",
+        "headerHelp": "Name of the HTTP header that carries the secret, when one is set."
+      },
+      "save": "Save channel",
+      "secret": {
+        "label": "Secret",
+        "help": "Sent as the whole value of the secret header, for example \"Bearer …\". It is kept in the credential store and never shown again.",
+        "isSet": "A secret is set.",
+        "notSet": "No secret is set.",
+        "unknown": "The credential store cannot be read now.",
+        "save": "Save secret",
+        "remove": "Remove secret",
+        "saved": "Secret saved.",
+        "removed": "Secret removed.",
+        "plain": "The address is not https: the secret and the alerts travel unprotected."
+      },
+      "test": "Send a test alert",
+      "testing": "Sending…",
+      "testHelp": "Sends a message marked as a test to the saved address, even while the channel is off.",
+      "testDelivered": "The test alert was delivered.",
+      "testFailed": "The test alert was not delivered",
+      "status": "Since the start: {delivered} delivered, {failed} not delivered, {queued} waiting, {dropped} lost to a full queue.",
+      "lastDelivered": "Last delivery: {time}, delivered.",
+      "lastFailed": "Last delivery: {time}, failed after {attempts} attempt(s). {reason}",
+      "httpStatus": "(HTTP {status})",
+      "reasons": {
+        "not_configured": "The channel has no address.",
+        "destination_refused": "The address is on this computer, in the local network or reserved, and is not allowed.",
+        "host_not_found": "The host was not found.",
+        "connection_failed": "The connection failed.",
+        "tls_failed": "The certificate or the secure connection was refused.",
+        "timeout": "The server did not answer in time.",
+        "redirected": "The server answered with a redirect, which is not followed. Use the final address.",
+        "rejected": "The server refused the message.",
+        "server_failed": "The server failed or asked to wait.",
+        "secret_unavailable": "The secret cannot be read.",
+        "failed": "The message could not be sent."
       }
     }
   }

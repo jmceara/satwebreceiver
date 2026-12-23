@@ -36,6 +36,7 @@ pub mod receptions;
 pub mod recovery;
 pub mod renditions;
 pub mod retention;
+pub mod secrets;
 pub mod setting_changes;
 
 pub use error::{ERROR_CODES, StorageError};

@@ -18,7 +18,7 @@ use axum::extract::{Path, RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
-use swr_alert::{AlertEvent, AlertRecord, AlertSeverity, AlertSource, RecordKind};
+use swr_alert::{AlertEvent, AlertSeverity, AlertSource};
 use swr_auth::Principal;
 use swr_config::AlertRule;
 use swr_core::{ChannelEvent, ErrorClass, EventBus, ShutdownSignal};
@@ -52,7 +52,7 @@ const MAX_ID_BYTES: usize = 64;
 /// Longest text filter, in bytes.
 const MAX_TEXT_BYTES: usize = 256;
 /// The name recorded for an acknowledgment while the station has no sign-in (local use).
-const LOCAL_USER: &str = "local";
+pub(crate) const LOCAL_USER: &str = "local";
 /// Notices waiting for the publisher of the channel; an overflow drops the oldest, counted.
 const NOTICE_QUEUE: usize = 256;
 
@@ -96,7 +96,7 @@ fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, ApiFailure> {
     })
 }
 
-fn no_parameters(raw: Option<&str>) -> Result<(), ApiFailure> {
+pub(crate) fn no_parameters(raw: Option<&str>) -> Result<(), ApiFailure> {
     if parameters(raw)?.is_empty() {
         Ok(())
     } else {
@@ -467,25 +467,10 @@ struct NoticeBody<'a> {
     alert: NoticeAlert<'a>,
 }
 
-fn event_name(kind: RecordKind) -> &'static str {
-    match kind {
-        RecordKind::Raised => "raised",
-        RecordKind::Repeated => "repeated",
-        RecordKind::Resolved => "resolved",
-        RecordKind::Withdrawn => "withdrawn",
-    }
-}
-
 fn notice_of(event: &AlertEvent) -> Option<String> {
     let AlertEvent { id, record } = event;
-    let AlertRecord { kind, .. } = record;
-    let ended = match kind {
-        RecordKind::Resolved => Some(record.resolved.unwrap_or(record.at)),
-        RecordKind::Withdrawn => Some(record.at),
-        RecordKind::Raised | RecordKind::Repeated => None,
-    };
     serde_json::to_string(&NoticeBody {
-        event: event_name(*kind),
+        event: record.kind.name(),
         alert: NoticeAlert {
             id,
             rule: &record.rule,
@@ -496,7 +481,7 @@ fn notice_of(event: &AlertEvent) -> Option<String> {
             value: record.value,
             occurrences: record.occurrences,
             raised: format_time(record.raised),
-            ended: ended.map(format_time),
+            ended: record.ended().map(format_time),
         },
     })
     .ok()

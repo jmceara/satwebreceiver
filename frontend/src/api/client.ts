@@ -4,9 +4,15 @@ import {
   ALERTS_PATH,
   alertsQueryString,
   isAlertAcknowledged,
+  isAlertChannels,
+  isAlertChannelSecret,
+  isAlertDeliveryOutcome,
   isAlertRules,
   isAlertsPage,
   type AlertAcknowledged,
+  type AlertChannels,
+  type AlertChannelSecret,
+  type AlertDeliveryOutcome,
   type AlertRules,
   type AlertsPage,
   type AlertsQuery,
@@ -727,6 +733,14 @@ export interface ApiClient {
   getAlertRules: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertRules>;
   /** `POST /api/v1/alerts/{id}/acknowledge`: records the signed-in user and the time (task 316). */
   acknowledgeAlert: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertAcknowledged>;
+  /** `GET /api/v1/alerts/channels`: what each delivery channel did (task 318). */
+  getAlertChannels: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertChannels>;
+  /** `POST /api/v1/alerts/channels/{channel}/test`: one test message; the answer waits for the server of the channel. */
+  testAlertChannel: (channel: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertDeliveryOutcome>;
+  /** `PUT /api/v1/alerts/channels/{channel}/secret`: write-only. */
+  setAlertChannelSecret: (channel: string, secret: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertChannelSecret>;
+  /** `DELETE /api/v1/alerts/channels/{channel}/secret`. */
+  removeAlertChannelSecret: (channel: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertChannelSecret>;
   /** `POST /api/v1/logs/frontend`: reports an error of the interface; `null` when accepted. */
   reportFrontendError: (
     report: FrontendReport,
@@ -1192,6 +1206,25 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     getAlerts: (query, requestOptions) =>
       request(`${ALERTS_PATH}${alertsQueryString(query)}`, isAlertsPage, requestOptions),
     getAlertRules: (requestOptions) => request(`${ALERTS_PATH}/rules`, isAlertRules, requestOptions),
+    getAlertChannels: (requestOptions) => request(`${ALERTS_PATH}/channels`, isAlertChannels, requestOptions),
+    testAlertChannel: (channel, requestOptions) =>
+      request(`${ALERTS_PATH}/channels/${encodeURIComponent(channel)}/test`, isAlertDeliveryOutcome, {
+        timeoutMs: 30_000,
+        ...requestOptions,
+        method: 'POST',
+        body: {},
+      }),
+    setAlertChannelSecret: (channel, secret, requestOptions) =>
+      request(`${ALERTS_PATH}/channels/${encodeURIComponent(channel)}/secret`, isAlertChannelSecret, {
+        ...requestOptions,
+        method: 'PUT',
+        body: { secret },
+      }),
+    removeAlertChannelSecret: (channel, requestOptions) =>
+      request(`${ALERTS_PATH}/channels/${encodeURIComponent(channel)}/secret`, isAlertChannelSecret, {
+        ...requestOptions,
+        method: 'DELETE',
+      }),
     acknowledgeAlert: (id, requestOptions) =>
       request(`${ALERTS_PATH}/${encodeURIComponent(id)}/acknowledge`, isAlertAcknowledged, {
         ...requestOptions,

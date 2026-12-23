@@ -161,7 +161,7 @@ export function editorOf(field: ConfigField): Editor {
   // configuration file is where it is changed (docs/operations/configuration.md).
   if (field.kind.type === 'qualityHistory') return 'retention';
   // The alert rules and the noise settings (task 311) have no editor before task 317.
-  if (field.kind.type === 'alertRules' || field.kind.type === 'alertNoise') return 'retention';
+  if (field.kind.type === 'alertRules' || field.kind.type === 'alertNoise' || field.kind.type === 'alertChannels') return 'retention';
   // The public gallery (task 274) is edited by its panel in Configuration → Images.
   if (field.kind.type === 'publicGallery') return 'retention';
   // The station (task 107) is edited by the Station page of the Antenna Alignment module.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Rules of `alerts.rules` and `alerts.noise` (task 311, ADR-039): a rule names a known source, a
+//! Rules of `alerts.rules`, `alerts.noise` and `alerts.channels` (tasks 311 and 318, ADR-039): a rule names a known source, a
 //! condition that source accepts, a threshold inside the range of the source exactly when the
 //! condition has one, and a duration only when the condition can hold for a time.
 
@@ -12,7 +12,7 @@ use crate::descriptor::FieldDescriptor;
 use crate::schema::{
     ALERT_DAYS, ALERT_RULE_KEYS, AlertCondition, AlertSeverity, AlertSource, MAX_ALERT_FOR_SECONDS,
     MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES,
-    is_identifier, is_time_of_day,
+    MAX_ALERT_URL_BYTES, channel_url_problem, is_identifier, is_secret_header_name, is_time_of_day,
 };
 
 /// `alerts.rules`.
@@ -170,6 +170,64 @@ pub(crate) fn check_noise(field: &FieldDescriptor, value: &Value, report: &mut V
             }
         }
         Some(other) => report.push(wrong_type(&at, "array", other)),
+    }
+}
+
+/// `alerts.channels`: an address the transport can use, and one present when the channel is on.
+pub(crate) fn check_channels(
+    field: &FieldDescriptor,
+    value: &Value,
+    report: &mut ValidationReport,
+) {
+    let Some(entry) = object(field.key, value, &["webhook"], report) else {
+        return;
+    };
+    let path = child(field.key, "webhook");
+    let keys = ["enabled", "url", "allowPrivate", "minimumSeverity", "headerName"];
+    let Some(entry) = entry
+        .get("webhook")
+        .and_then(|webhook| object(&path, webhook, &keys, report))
+    else {
+        return;
+    };
+    for key in ["enabled", "allowPrivate"] {
+        boolean(&child(&path, key), entry.get(key), report);
+    }
+    choice(
+        &child(&path, "minimumSeverity"),
+        entry.get("minimumSeverity"),
+        false,
+        &AlertSeverity::NAMES,
+        report,
+    );
+    let at = child(&path, "url");
+    match entry.get("url") {
+        None | Some(Value::Null) => {
+            if entry.get("enabled") == Some(&Value::Bool(true)) {
+                report.push(ValidationIssue::error(at, code::REQUIRED));
+            }
+        }
+        Some(Value::String(url)) => match channel_url_problem(url) {
+            None => {}
+            Some("too_long") => report.push(
+                ValidationIssue::error(at, code::TOO_LONG).with("maxLength", MAX_ALERT_URL_BYTES),
+            ),
+            Some(reason) => report.push(
+                ValidationIssue::error(at, code::INVALID_FORMAT)
+                    .with("format", "url")
+                    .with("reason", reason),
+            ),
+        },
+        Some(other) => report.push(wrong_type(&at, "string", other)),
+    }
+    let at = child(&path, "headerName");
+    match entry.get("headerName") {
+        None => {}
+        Some(Value::String(name)) if is_secret_header_name(name) => {}
+        Some(Value::String(_)) => report.push(
+            ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "header_name"),
+        ),
+        Some(other) => report.push(wrong_type(&at, "string", other)),
     }
 }
 

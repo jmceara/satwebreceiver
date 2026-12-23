@@ -321,6 +321,10 @@ impl Secret {
     pub(crate) fn into_password(self) -> Password {
         Password::new(self.0)
     }
+
+    pub(crate) fn into_sensitive(self) -> swr_core::Sensitive<String> {
+        swr_core::Sensitive::new(self.0)
+    }
 }
 
 #[derive(Debug, Deserialize)]

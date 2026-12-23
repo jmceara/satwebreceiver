@@ -171,6 +171,7 @@ struct Inner {
     images: Option<crate::products::ImageServices>,
     receptions: Option<crate::receptions::ReceptionServices>,
     alerts: Option<crate::alerts::AlertServices>,
+    alert_delivery: Option<Arc<dyn crate::alert_channels::AlertDelivery>>,
     quality: Option<crate::quality::QualityServices>,
     alignment: Option<crate::alignment::AlignmentServices>,
     orbital: Option<crate::orbital::OrbitalServices>,
@@ -239,6 +240,7 @@ impl ApiContext {
                 images: None,
                 receptions: None,
                 alerts: None,
+                alert_delivery: None,
                 quality: None,
                 alignment: None,
                 orbital: None,
@@ -528,6 +530,20 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.alerts = Some(crate::alerts::AlertServices { database, events });
         })
+    }
+
+    /// The same with the delivery channels of the alerts (task 318): their resources. Without them
+    /// they answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_alert_delivery(
+        self,
+        delivery: Arc<dyn crate::alert_channels::AlertDelivery>,
+    ) -> Self {
+        self.rebuild(|inner| inner.alert_delivery = Some(delivery))
+    }
+
+    pub(crate) fn alert_delivery(&self) -> Option<Arc<dyn crate::alert_channels::AlertDelivery>> {
+        self.inner.alert_delivery.clone()
     }
 
     /// The same with the reception quality history (task 226): the quality resources. Without it

@@ -8,6 +8,7 @@
 //! waits for the evaluation: a full queue loses its oldest events, which are counted and shown, and
 //! the states are then observed again from the snapshots.
 
+mod delivery;
 mod history;
 mod metrics;
 mod sampled;
@@ -19,10 +20,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use swr_alert::delivery::{Channel, Retry};
 use swr_alert::{
     AlertEvent, AlertRecord, AlertSource, Evaluator, Observation, RecordKind, STATION_SUBJECT,
 };
-use swr_auth::SecurityEvent;
+use swr_auth::{SecretStore, SecurityEvent};
 use swr_config::ConfigManager;
 use swr_core::{
     ConfigurationChanged, DegradationState, EventBus, Priority, Service, ServiceError,
@@ -39,6 +41,7 @@ use swr_storage::receptions::{self, ReceptionEvent, Statistics};
 use tokio::runtime::Handle;
 use tokio::task::JoinHandle;
 
+pub use delivery::{DELIVERY_QUEUE, Delivery};
 pub use metrics::AlertSourceMetrics;
 pub use sampled::numbers;
 use sampled::{Measured, SAMPLE_EVERY, Sampled};
@@ -91,6 +94,8 @@ pub struct Feeds {
     receptions: Subscription<ReceptionEvent>,
     security: Option<Subscription<SecurityEvent>>,
     backups: Option<Subscription<BackupEvent>>,
+    /// The failed deliveries of the channels; the service makes them.
+    deliveries: Option<Subscription<Channel>>,
     measurements: Measurements,
     load: DegradationState,
 }
@@ -146,6 +151,7 @@ impl Feeds {
             receptions: modules.receptions.subscribe(EVENT_QUEUE),
             security: modules.security.map(|bus| bus.subscribe(EVENT_QUEUE)),
             backups: modules.backups.map(|bus| bus.subscribe(EVENT_QUEUE)),
+            deliveries: None,
             measurements: modules.measurements,
             load: modules.load,
         }
@@ -161,6 +167,7 @@ impl Feeds {
         self.lost_states()
             + self.security.as_ref().map_or(0, Subscription::dropped_total)
             + self.backups.as_ref().map_or(0, Subscription::dropped_total)
+            + self.deliveries.as_ref().map_or(0, Subscription::dropped_total)
             + self.changes.dropped_total()
             + self.storage.dropped_total()
             + self.removed.as_ref().map_or(0, Subscription::dropped_total)
@@ -345,7 +352,7 @@ impl Engine {
                 severity = record.severity.name(),
                 subjects = record.subject_count,
                 "alert {}",
-                kind_name(record.kind)
+                record.kind.name()
             );
             self.bus.publish(AlertEvent {
                 id: Arc::from(format!("{}-{}", self.run, record.alert)),
@@ -361,15 +368,6 @@ impl Engine {
         self.counters
             .suppressed
             .store(counted.suppressed, Ordering::Relaxed);
-    }
-}
-
-fn kind_name(kind: RecordKind) -> &'static str {
-    match kind {
-        RecordKind::Raised => "raised",
-        RecordKind::Repeated => "repeated",
-        RecordKind::Resolved => "resolved",
-        RecordKind::Withdrawn => "withdrawn",
     }
 }
 
@@ -417,6 +415,9 @@ async fn evaluate(
                 if let BackupEvent::CreateFailed { kind, .. } = event {
                     engine.event(AlertSource::BackupFailed, kind.name());
                 }
+            }
+            channel = next(feeds.deliveries.as_ref()) => {
+                engine.event(AlertSource::AlertDeliveryFailed, channel.name());
             }
             event = next(Some(&feeds.devices)) => {
                 if let ConnectionEvent::StateChanged { id, current, .. } = event {
@@ -518,7 +519,8 @@ async fn watch_arrivals(
     }
 }
 
-/// The service: the evaluation, the watch of the arrivals and the writer of the history.
+/// The service: the evaluation, the watch of the arrivals, the writer of the history and the
+/// delivery channels.
 pub struct AlertService {
     parts: Option<Feeds>,
     database: Database,
@@ -530,13 +532,34 @@ pub struct AlertService {
     threads: ThreadManager,
     tasks: Option<(Handle, Vec<JoinHandle<()>>)>,
     writer: Option<ThreadHandle>,
+    delivery: Delivery,
+    /// The queue of each channel, made with the service as that of the history.
+    outgoing: Vec<(Channel, Subscription<AlertEvent>)>,
+    senders: Vec<ThreadHandle>,
 }
 
 impl AlertService {
-    /// The service over `feeds`, writing to `database`.
+    /// The service over `feeds`, writing to `database`. The channels read their secrets from
+    /// `secrets` and try a failed message again as `retry` says.
     #[must_use]
-    pub fn new(feeds: Feeds, database: Database, threads: ThreadManager) -> Self {
+    pub fn new(
+        mut feeds: Feeds,
+        database: Database,
+        secrets: SecretStore,
+        retry: Retry,
+        threads: ThreadManager,
+    ) -> Self {
         let bus = EventBus::new();
+        let delivery = Delivery::new(
+            Arc::clone(&feeds.configuration),
+            secrets,
+            retry,
+            feeds.load.clone(),
+        );
+        feeds.deliveries = Some(delivery.failures().subscribe(EVENT_QUEUE));
+        let outgoing = Channel::ALL
+            .map(|channel| (channel, bus.subscribe(DELIVERY_QUEUE)))
+            .into();
         Self {
             parts: Some(feeds),
             database,
@@ -547,17 +570,25 @@ impl AlertService {
             threads,
             tasks: None,
             writer: None,
+            delivery,
+            outgoing,
+            senders: Vec::new(),
         }
     }
 
     /// The measurements of the evaluation.
     #[must_use]
     pub fn metrics(&self) -> AlertSourceMetrics {
-        AlertSourceMetrics(Arc::clone(&self.counters))
+        AlertSourceMetrics(Arc::clone(&self.counters), self.delivery.clone())
     }
 
-    /// The bus of the alert records, for the API and the delivery channels (tasks 315 and 318).
-    #[allow(dead_code, reason = "tasks 315 and 318 subscribe")]
+    /// The delivery channels, for the API.
+    #[must_use]
+    pub fn delivery(&self) -> Delivery {
+        self.delivery.clone()
+    }
+
+    /// The bus of the alert records, for the API.
     #[must_use]
     pub fn events(&self) -> EventBus<AlertEvent> {
         self.bus.clone()
@@ -590,6 +621,23 @@ impl Service for AlertService {
             )
             .map_err(|error| ServiceError::new(format!("the alert history: {error}")))?;
         self.writer = Some(writer);
+        for (channel, records) in self.outgoing.drain(..) {
+            let delivery = self.delivery.clone();
+            let sender = self
+                .threads
+                .spawn(
+                    ThreadSpec::new(
+                        format!("swr-alerts-{}", channel.name()),
+                        ThreadRole::LowPriority,
+                    ),
+                    move |stop| {
+                        delivery.run(channel, &records, stop);
+                        Ok(())
+                    },
+                )
+                .map_err(|error| ServiceError::new(format!("the alert delivery: {error}")))?;
+            self.senders.push(sender);
+        }
 
         // The arrivals have their own queue of one: several between two looks are one.
         let arrived = EventBus::new();
@@ -621,6 +669,15 @@ impl Service for AlertService {
                     let _ = task.await;
                 }
             });
+        }
+        for sender in &self.senders {
+            sender.stop();
+        }
+        for sender in self.senders.drain(..) {
+            // A request in progress ends by its own deadline.
+            if sender.join_timeout(STOP_WAIT).is_none() {
+                swr_logging::system!(warn, "an alert channel did not stop in time");
+            }
         }
         if let Some(writer) = self.writer.take() {
             writer.stop();

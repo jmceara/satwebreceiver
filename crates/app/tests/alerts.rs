@@ -14,18 +14,26 @@
 #[allow(dead_code)]
 #[path = "../src/alerts/mod.rs"]
 mod alerts;
+#[allow(dead_code)]
+#[path = "../src/outbound.rs"]
+mod outbound;
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use alerts::{AlertService, Feeds, Modules, PipelineStates};
-use swr_auth::SecurityEvent;
+use swr_alert::delivery::{Channel, DeliveryError, Retry};
+use swr_alert::{AlertEvent, AlertRecord, RecordKind, Trigger};
+use swr_api::{AlertDelivery, TestRefused};
+use swr_auth::{SecretStore, SecurityEvent};
 use swr_config::{
     AlertCondition, AlertRule, AlertSeverity, AlertSource, Alerts, ConfigManager, Real, Settings,
 };
 use swr_core::{
     DegradationState, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
-    ProfileOverrides, SampleFormat, Service, ShutdownSignal, StandardState, StateReason,
+    ProfileOverrides, SampleFormat, Sensitive, Service, ShutdownSignal, StandardState, StateReason,
     StorageLevel, StorageThresholdCrossed, ThreadManager,
 };
 use swr_device::{
@@ -93,6 +101,7 @@ struct Bench {
     backups: EventBus<BackupEvent>,
     measured: Arc<Mutex<Vec<(&'static str, Option<f64>)>>>,
     database: Database,
+    credentials: Database,
     threads: ThreadManager,
     shutdown: ShutdownSignal,
     _dir: tempfile::TempDir,
@@ -110,6 +119,13 @@ impl Bench {
             EventBus::new(),
         );
         assert_eq!(database.state(), StandardState::Running);
+        let credentials = Database::open_credentials(
+            &swr_config::Database::default(),
+            dir.path(),
+            DatabaseOptions::default(),
+            &threads,
+            EventBus::new(),
+        );
         let devices = DeviceManager::new(
             DriverSource::registry(),
             DiscoverySettings {
@@ -140,6 +156,7 @@ impl Bench {
             backups: EventBus::new(),
             measured: Arc::default(),
             database,
+            credentials,
             threads,
             shutdown: ShutdownSignal::new(),
             _dir: dir,
@@ -171,6 +188,10 @@ impl Bench {
                 load: DegradationState::default(),
             }),
             self.database.clone(),
+            SecretStore::new(self.credentials.clone()),
+            Retry {
+                waits: vec![Duration::from_millis(50); 2],
+            },
             self.threads.clone(),
         )
     }
@@ -597,5 +618,233 @@ fn the_sampled_security_and_backup_sources_fire_and_resolve_in_the_history() {
     assert_eq!(row.subjects, ["automatic"]);
     assert_eq!(row.occurrences, 1);
     assert_eq!(metric(&service, "alerts.events_lost"), 0);
+    bench.stop(service);
+}
+
+// ---- the delivery channels (task 318) ------------------------------------------------------------
+
+const SECRET: &str = "Bearer canary-secret-81c2";
+
+/// A receiver of webhooks on this computer that answers every request with `reply`.
+struct Receiver {
+    url: String,
+    requests: Arc<Mutex<Vec<String>>>,
+}
+
+impl Receiver {
+    fn start(reply: &'static str) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/canary-path", listener.local_addr().unwrap());
+        let requests: Arc<Mutex<Vec<String>>> = Arc::default();
+        let seen = Arc::clone(&requests);
+        std::thread::spawn(move || {
+            while let Ok((mut stream, _)) = listener.accept() {
+                let mut text = String::new();
+                let mut buffer = [0_u8; 4096];
+                // The body is one JSON object: its last byte ends the request.
+                while !text.trim_end().ends_with('}') {
+                    match stream.read(&mut buffer) {
+                        Ok(read) if read > 0 => {
+                            text.push_str(&String::from_utf8_lossy(&buffer[..read]));
+                        }
+                        _ => break,
+                    }
+                }
+                seen.lock().unwrap().push(text);
+                let _ = write!(stream, "HTTP/1.1 {reply}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        Self { url, requests }
+    }
+
+    fn count(&self) -> usize {
+        self.requests.lock().unwrap().len()
+    }
+
+    fn body(&self, index: usize) -> serde_json::Value {
+        let requests = self.requests.lock().unwrap();
+        serde_json::from_str(requests[index].split_once("\r\n\r\n").unwrap().1).unwrap()
+    }
+}
+
+fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + PATIENCE;
+    while !done() {
+        assert!(Instant::now() < deadline, "never: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn webhook(sources: &[AlertSource], url: &str, enabled: bool) -> Alerts {
+    let mut alerts = rules(sources);
+    let webhook = &mut alerts.channels.webhook;
+    webhook.enabled = enabled;
+    webhook.url = Some(url.to_owned());
+    webhook.allow_private = true;
+    alerts
+}
+
+/// The files of the log of this test binary.
+fn logs() -> &'static std::path::Path {
+    static LOGS: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+    LOGS.get_or_init(|| {
+        let directory = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("alerts-logs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let handle = swr_logging::init(swr_logging::LogSettings {
+            level: tracing::Level::TRACE,
+            console: false,
+            directory: Some(directory.clone()),
+            ..swr_logging::LogSettings::default()
+        })
+        .unwrap();
+        // The log lives as long as the tests.
+        std::mem::forget(handle);
+        directory
+    })
+}
+
+fn log_text() -> String {
+    std::fs::read_dir(logs())
+        .unwrap()
+        .filter_map(|entry| std::fs::read(entry.unwrap().path()).ok())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .collect()
+}
+
+#[test]
+fn a_webhook_gets_a_test_and_a_real_alert_and_its_secret_is_nowhere_else() {
+    logs();
+    let receiver = Receiver::start("204 No Content");
+    let sources = [AlertSource::StorageLowSpace, AlertSource::SecurityLockout];
+    // A channel is off until it is turned on, but its saved destination can be tested.
+    let bench = Bench::new(webhook(&sources, &receiver.url, false));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    bench.start(&mut service);
+    delivery
+        .set_secret(Channel::Webhook, Some(Sensitive::new(SECRET.to_owned())))
+        .unwrap();
+    bench.storage.publish(StorageThresholdCrossed::new("data", StorageLevel::Normal, StorageLevel::Warning, 85.0, 1_000));
+    bench.wait(AlertSource::StorageLowSpace, AlertState::Active);
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(receiver.count(), 0, "nothing is sent while the channel is off");
+
+    let outcome = delivery.test(Channel::Webhook).unwrap();
+    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    let body = receiver.body(0);
+    assert_eq!((&body["event"], &body["test"]), (&"test".into(), &true.into()));
+    assert!(body["alert"].is_null());
+    let request = receiver.requests.lock().unwrap()[0].to_ascii_lowercase();
+    assert!(request.contains(&format!("authorization: {}\r\n", SECRET.to_ascii_lowercase())));
+
+    bench.set_alerts(webhook(&sources, &receiver.url, true));
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "203.0.113.9".into(),
+    });
+    until("the alert", || receiver.count() >= 2);
+    let body = receiver.body(1);
+    assert_eq!((&body["event"], &body["test"]), (&"raised".into(), &false.into()));
+    assert_eq!(body["alert"]["source"], "security.lockout");
+    assert_eq!(body["alert"]["subjects"][0], "203.0.113.9");
+    assert_eq!(body["alert"]["severity"], "warning");
+    until("the counters", || delivery.status(Channel::Webhook).delivered >= 1);
+    let status = delivery.status(Channel::Webhook);
+    assert_eq!((status.enabled, status.secret_set, status.failed), (true, Some(true), 0));
+    assert!(metric(&service, "alerts.delivered") >= 1);
+
+    // The secret is in the credential store and nowhere else.
+    let snapshot = bench.configuration.snapshot();
+    let document = snapshot.settings().to_value().unwrap().to_string();
+    assert!(!document.contains("canary-secret"));
+    assert!(!format!("{status:?}").contains("canary"));
+    until("the log", || log_text().contains("alert delivered"));
+    let text = log_text();
+    assert!(!text.contains("canary-secret") && !text.contains("canary-path"));
+
+    delivery.set_secret(Channel::Webhook, None).unwrap();
+    assert_eq!(delivery.status(Channel::Webhook).secret_set, Some(false));
+    bench.stop(service);
+}
+
+#[test]
+fn a_dead_endpoint_ends_in_a_bounded_failure_that_is_an_alert_of_its_own_without_a_loop() {
+    logs();
+    let receiver = Receiver::start("503 Service Unavailable");
+    let sources = [AlertSource::SecurityLockout, AlertSource::AlertDeliveryFailed];
+    let bench = Bench::new(webhook(&sources[..], &receiver.url, true));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    bench.start(&mut service);
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "203.0.113.9".into(),
+    });
+    // Raised and resolved: two messages of three attempts each.
+    until("the failures", || delivery.status(Channel::Webhook).failed == 2);
+    assert_eq!(receiver.count(), 6);
+    let last = delivery.status(Channel::Webhook).last.unwrap();
+    assert_eq!((last.error, last.attempts, last.test), (Some(DeliveryError::ServerFailed(503)), 3, false));
+    let row = bench.wait(AlertSource::AlertDeliveryFailed, AlertState::Resolved);
+    assert_eq!(row.subjects, ["webhook"]);
+    // That alert never goes through the channel that failed.
+    std::thread::sleep(Duration::from_secs(2));
+    assert_eq!(receiver.count(), 6);
+    assert_eq!(metric(&service, "alerts.deliveries_failed"), 2);
+    assert!(!log_text().contains("canary-path"));
+    bench.stop(service);
+}
+
+#[test]
+fn a_destination_inside_needs_permission_and_a_test_needs_a_destination() {
+    let receiver = Receiver::start("200 OK");
+    let mut alerts = webhook(&[], &receiver.url, true);
+    alerts.channels.webhook.allow_private = false;
+    let bench = Bench::new(alerts.clone());
+    let service = bench.service(None);
+    let delivery = service.delivery();
+    let outcome = delivery.test(Channel::Webhook).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::DestinationRefused));
+    alerts.channels.webhook.enabled = false;
+    alerts.channels.webhook.url = None;
+    bench.set_alerts(alerts);
+    assert_eq!(delivery.test(Channel::Webhook), Err(TestRefused::NotConfigured));
+    assert_eq!(receiver.count(), 0);
+}
+
+#[test]
+fn a_full_queue_of_a_channel_loses_the_oldest_records_and_counts_them() {
+    let receiver = Receiver::start("200 OK");
+    let bench = Bench::new(webhook(&[], &receiver.url, true));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    let bus = service.events();
+    let now = SystemTime::now();
+    for n in 0..100_u64 {
+        bus.publish(AlertEvent {
+            id: Arc::from(format!("run-{n}")),
+            record: AlertRecord {
+                alert: n,
+                kind: RecordKind::Raised,
+                rule: Arc::from("cpu"),
+                source: AlertSource::SystemCpu,
+                trigger: Trigger::Above(90.0),
+                // The least severe ones are not for this channel.
+                severity: if n % 2 == 0 { AlertSeverity::Warning } else { AlertSeverity::Information },
+                subjects: vec![Arc::from("station")],
+                subject_count: 1,
+                value: Some(95.0),
+                occurrences: 0,
+                since: now,
+                raised: now,
+                resolved: None,
+                at: now,
+            },
+        });
+    }
+    bench.start(&mut service);
+    until("the deliveries", || delivery.status(Channel::Webhook).delivered == 32);
+    assert_eq!(receiver.body(0)["alert"]["id"], "run-36");
+    assert_eq!(delivery.status(Channel::Webhook).dropped, 100 - 64);
+    assert_eq!(metric(&service, "alerts.deliveries_dropped"), 36);
     bench.stop(service);
 }

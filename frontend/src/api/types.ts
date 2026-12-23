@@ -187,6 +187,7 @@ export type ConfigFieldKind =
         | 'qualityHistory'
         | 'alertRules'
         | 'alertNoise'
+        | 'alertChannels'
         | 'publicGallery'
         | 'station'
         | 'antennaUnit'

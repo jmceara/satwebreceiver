@@ -741,7 +741,16 @@ one; a source this version does not read (none since task 314) would be disabled
 mirrors `AlertSource::spec()` and `is_connected` of `swr-config` for the form only (the server remains the authority; keep both in
 step). Editing needs `config.change` (the rules change with the configuration, not with `alerts.manage`); without it the table and
 noise form are read-only. Tests: `rules.test.tsx` (list and `Not Implemented`, create, edit, toggle, server message for an invalid
-threshold, conflict, noise with a quiet period, read-only, Brazilian Portuguese, axe).
+threshold, conflict, noise with a quiet period, read-only, Brazilian Portuguese, axe). The section is saved whole, so a save reads it
+first and keeps the channels.
+
+### Delivery channels (task 318)
+
+`ChannelsPanel.tsx`, under the rules, only with `alerts.manage` (its settings are read-only without `config.change`). The webhook
+settings are saved in the `alerts` section over the rules as they are at that moment; a channel changed by someone else since it was
+read is not overwritten. The secret is a password field that is emptied once stored: the page only knows whether one is set.
+The test uses the saved address and shows its outcome (30 s limit); the counters and the last delivery come from
+`getAlertChannels`. Tests: `channels.test.tsx`.
 
 ## Dashboard
 

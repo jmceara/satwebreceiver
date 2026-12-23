@@ -727,6 +727,7 @@ fn services(
         runtime,
         swr_auth::SessionPolicy::from_config(&configuration.startup().security),
     );
+    let alert_secrets = swr_auth::SecretStore::new(credentials.clone());
     let connections = ConnectionManager::with_threads(
         devices.clone(),
         ConnectionSettings::from_config(&configuration.startup().sdr)
@@ -1006,6 +1007,8 @@ fn services(
                 load: monitor.degradation_state(),
             }),
             database.clone(),
+            alert_secrets,
+            swr_alert::delivery::Retry::default(),
             product_threads.clone(),
         )
     };
@@ -1013,6 +1016,7 @@ fn services(
         swr_logging::system!(warn, "the alerts are not monitored: {error}");
     }
     let alert_events = alerts.events();
+    let alert_delivery = alerts.delivery();
     services.push(Box::new(alerts));
     services.extend(api_server(
             plan,
@@ -1039,7 +1043,7 @@ fn services(
                 recovery: recovery_reports,
                 catalogs,
                 quality: database.clone(),
-                alerts: (database.clone(), alert_events),
+                alerts: (database.clone(), alert_events, alert_delivery),
                 receptions: (database, reception_events),
                 auth,
             },
@@ -1239,7 +1243,11 @@ struct ApiResources {
     /// The database of the reception quality history (task 226).
     quality: swr_storage::db::Database,
     /// The alert history and the records of the evaluation (task 315).
-    alerts: (swr_storage::db::Database, EventBus<swr_alert::AlertEvent>),
+    alerts: (
+        swr_storage::db::Database,
+        EventBus<swr_alert::AlertEvent>,
+        crate::alerts::Delivery,
+    ),
     /// The database of the reception history and the notices of its recorder (task 170).
     receptions: (
         swr_storage::db::Database,
@@ -1393,12 +1401,13 @@ fn api_server(
         None => context,
     };
     let (reception_database, reception_events) = resources.receptions;
-    let (alert_database, alert_events) = resources.alerts;
+    let (alert_database, alert_events, alert_delivery) = resources.alerts;
     let context = context
         .with_alerts(alert_database, alert_events)
+        .with_alert_delivery(Arc::new(alert_delivery))
         .with_receptions(reception_database, reception_events)
         .with_alignment(resources.quality.clone())
-        // The only outbound HTTP of the application (task 110): used only while
+        // An outbound request (task 110): used only while
         // `antenna.orbitalData.enabled` is on, which it is not by default.
         .with_orbital(
             resources.quality.clone(),

@@ -3,7 +3,7 @@
 //! The orbital data side of the composition root (task 110): the HTTP client the refresh uses and
 //! the service that runs the scheduled refresh.
 //!
-//! **Network policy.** This is the only outbound HTTP client of the application. It is given a URL
+//! **Network policy.** The client is that of `outbound.rs`. It is given a URL
 //! the API built from a configured source (`antenna.orbitalData.sources`), called only while
 //! `antenna.orbitalData.enabled` is true (default: false), and the fixed address of the World
 //! Magnetic Model archive (`swr_satellite::WMM_SOURCE_URL`), called only when an operator presses
@@ -31,8 +31,6 @@ use swr_satellite::{FetchError, FetchLimits, Fetcher};
 const TICK: Duration = Duration::from_secs(60);
 /// Longest wait between two looks at the stop request.
 const SLICE: Duration = Duration::from_millis(500);
-/// The `User-Agent` of the requests: the project name, nothing about the station or the user.
-const USER_AGENT: &str = "SatWebReceiver";
 /// Redirects followed.
 const MAX_REDIRECTS: u32 = 3;
 
@@ -61,14 +59,7 @@ fn classify(error: &ureq::Error) -> FetchError {
 }
 
 fn agent(limits: FetchLimits) -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(limits.timeout))
-        .max_redirects(MAX_REDIRECTS)
-        .https_only(false)
-        .proxy(None)
-        .user_agent(USER_AGENT)
-        .build()
-        .into()
+    crate::outbound::config(limits.timeout, MAX_REDIRECTS).into()
 }
 
 impl Fetcher for HttpFetcher {

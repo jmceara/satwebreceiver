@@ -142,6 +142,11 @@ or repeated ones refused. `{id}` is parsed as an alert identifier (letters, digi
 reaches the database, which binds it as a parameter. The acknowledgment takes the user from the session, never from the
 body, and is idempotent. Rules are read from the configuration; there is no write route. No answer carries a secret.
 
+`src/alert_channels.rs` (task 318, administrators). `{channel}` is one of a closed list. The test takes no address and no text: it
+sends a fixed message to the address of the configuration ([outbound rules](network-security.md#alert-channels-task-318)), one at a
+time, and answers a code and a status, never what the server said. The secret is bounded, checked and write-only: it goes to
+the credential store in a redacted type and no answer, log or error carries it.
+
 ### Receptions
 
 `src/receptions.rs` (tasks 170, 262). Paged list with filters and sort: every parameter typed and bounded, unknown or
@@ -311,6 +316,10 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/alerts/count` | `alerts.view` | — | [Alerts](#alerts) |
 | `GET` | `/api/v1/alerts/{id}` | `alerts.view` | `id` | [Alerts](#alerts) |
 | `POST` | `/api/v1/alerts/{id}/acknowledge` | `alerts.acknowledge` | `id` | [Alerts](#alerts) |
+| `GET` | `/api/v1/alerts/channels` | `alerts.manage` | — | [Alerts](#alerts) |
+| `POST` | `/api/v1/alerts/channels/{channel}/test` | `alerts.manage` | `channel` | [Alerts](#alerts) |
+| `PUT` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` | `channel` | [Alerts](#alerts) |
+| `DELETE` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` | `channel` | [Alerts](#alerts) |
 | `GET` | `/api/v1/receptions` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/facets` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` | — | [Receptions](#receptions) |

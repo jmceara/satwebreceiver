@@ -1,0 +1,294 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The delivery of the alerts through the external channels (task 318, ADR-039 decisions 5 to 7).
+//! Each channel has a low-priority thread with its own bounded queue on the alert bus: a slow or
+//! dead server delays only that thread, and a full queue loses its oldest records, which are
+//! counted. A message is tried a limited number of times; the final failure is shown in the
+//! status of the channel and published, so that a rule on `alert.delivery_failed` can raise it.
+//!
+//! Alerts only inform: nothing here is waited for by the evaluation. The settings are read from
+//! the configuration at each attempt and the secret from the credential store, never kept.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::time::{Duration, SystemTime};
+
+use swr_alert::delivery::{
+    Channel, ChannelStatus, DeliveryError, Outcome, Retry, webhook_body, webhook_test_body,
+};
+use swr_alert::{AlertEvent, AlertSource};
+use swr_api::{AlertDelivery, TestRefused};
+use swr_auth::{AuthError, SecretStore};
+use swr_config::{ConfigManager, WebhookChannel};
+use swr_core::{
+    DegradationState, EventBus, Priority, Sensitive, StopToken, Subscription, Treatment,
+};
+
+use crate::outbound::{Post, post_json};
+
+/// Records waiting for a channel.
+pub const DELIVERY_QUEUE: usize = 64;
+/// The deadline of one request (as ADR-030).
+const DEADLINE: Duration = Duration::from_secs(20);
+/// The wait of an idle channel between two looks at its queue.
+const IDLE: Duration = Duration::from_millis(500);
+/// The pause between two messages while the station is under high load.
+const REDUCED_PAUSE: Duration = Duration::from_secs(5);
+/// The same under critical load.
+const MINIMAL_PAUSE: Duration = Duration::from_secs(15);
+
+/// What a channel did.
+#[derive(Debug, Default)]
+struct Progress {
+    queued: AtomicU64,
+    delivered: AtomicU64,
+    failed: AtomicU64,
+    dropped: AtomicU64,
+    last: Mutex<Option<Outcome>>,
+    /// Held while a test runs.
+    testing: Mutex<()>,
+}
+
+struct Shared {
+    configuration: Arc<ConfigManager>,
+    secrets: SecretStore,
+    retry: Retry,
+    load: DegradationState,
+    failures: EventBus<Channel>,
+    webhook: Progress,
+}
+
+/// The channels of the station; a clone is the same ones.
+#[derive(Clone)]
+pub struct Delivery(Arc<Shared>);
+
+impl Delivery {
+    pub(super) fn new(
+        configuration: Arc<ConfigManager>,
+        secrets: SecretStore,
+        retry: Retry,
+        load: DegradationState,
+    ) -> Self {
+        Self(Arc::new(Shared {
+            configuration,
+            secrets,
+            retry,
+            load,
+            failures: EventBus::new(),
+            webhook: Progress::default(),
+        }))
+    }
+
+    /// The channels whose delivery failed for good, one event for each lost message.
+    pub(super) fn failures(&self) -> &EventBus<Channel> {
+        &self.0.failures
+    }
+
+    fn progress(&self, channel: Channel) -> &Progress {
+        match channel {
+            Channel::Webhook => &self.0.webhook,
+        }
+    }
+
+    /// The messages delivered, given up and lost to a full queue, in every channel.
+    pub(super) fn totals(&self) -> [u64; 3] {
+        Channel::ALL.iter().fold([0; 3], |sum, channel| {
+            let p = self.progress(*channel);
+            [&p.delivered, &p.failed, &p.dropped]
+                .map(|n| n.load(Ordering::Relaxed))
+                .iter()
+                .zip(sum)
+                .map(|(n, before)| n + before)
+                .collect::<Vec<_>>()
+                .try_into()
+                .unwrap_or(sum)
+        })
+    }
+
+    fn webhook(&self) -> WebhookChannel {
+        let snapshot = self.0.configuration.snapshot();
+        snapshot.settings().alerts.channels.webhook.clone()
+    }
+
+    /// Whether the channel is on and gets the record, by the settings now.
+    fn wants(&self, channel: Channel, event: &AlertEvent) -> bool {
+        match channel {
+            Channel::Webhook => {
+                let settings = self.webhook();
+                settings.enabled && channel.takes(settings.minimum_severity, &event.record)
+            }
+        }
+    }
+
+    /// One attempt, with the settings now.
+    fn send(&self, channel: Channel, body: &str) -> Result<(), DeliveryError> {
+        match channel {
+            Channel::Webhook => {
+                let settings = self.webhook();
+                let url = settings.url.as_deref().ok_or(DeliveryError::NotConfigured)?;
+                let secret = self
+                    .0
+                    .secrets
+                    .get(channel.secret_name())
+                    .map_err(|_| DeliveryError::SecretUnavailable)?;
+                post_json(&Post {
+                    url,
+                    secret: secret.as_ref().map(|s| (settings.header_name.as_str(), s)),
+                    json: body,
+                    allow_private: settings.allow_private,
+                    timeout: DEADLINE,
+                })
+            }
+        }
+    }
+
+    fn ended(&self, channel: Channel, attempts: u32, test: bool, error: Option<DeliveryError>) -> Outcome {
+        let outcome = Outcome {
+            at: SystemTime::now(),
+            attempts,
+            test,
+            error,
+        };
+        let progress = self.progress(channel);
+        *progress.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(outcome);
+        let code = error.map_or("delivered", DeliveryError::code);
+        let status = error.and_then(DeliveryError::status);
+        if error.is_none() {
+            swr_logging::network!(info, channel = channel.name(), attempts, test, "alert delivered");
+        } else {
+            swr_logging::network!(
+                warn,
+                channel = channel.name(),
+                attempts,
+                test,
+                reason = code,
+                status,
+                "alert not delivered"
+            );
+        }
+        outcome
+    }
+
+    /// Sends one record until it is delivered, fails for good, is no longer wanted or the
+    /// application stops.
+    fn deliver(&self, channel: Channel, event: &AlertEvent, stop: &StopToken) {
+        let body = match channel {
+            Channel::Webhook => webhook_body(event),
+        };
+        let progress = self.progress(channel);
+        let mut attempts = 0;
+        while self.wants(channel, event) {
+            attempts += 1;
+            let Err(error) = self.send(channel, &body) else {
+                progress.delivered.fetch_add(1, Ordering::Relaxed);
+                self.ended(channel, attempts, false, None);
+                return;
+            };
+            if let Some(wait) = self.0.retry.wait(attempts, error) {
+                if stop.wait_timeout(wait) {
+                    return;
+                }
+                continue;
+            }
+            progress.failed.fetch_add(1, Ordering::Relaxed);
+            self.ended(channel, attempts, false, Some(error));
+            // A lost notice about another lost notice raises nothing: two dead channels would
+            // otherwise keep reporting each other.
+            if event.record.source != AlertSource::AlertDeliveryFailed {
+                self.0.failures.publish(channel);
+            }
+            return;
+        }
+    }
+
+    fn pause(&self) -> Duration {
+        match self.0.load.treatment(Priority::OperationalInformation) {
+            Treatment::Full => Duration::ZERO,
+            Treatment::Reduced => REDUCED_PAUSE,
+            Treatment::Minimal => MINIMAL_PAUSE,
+        }
+    }
+
+    /// The body of the thread of a channel. Returns after a stop request; what is still queued is
+    /// not sent.
+    pub(super) fn run(&self, channel: Channel, records: &Subscription<AlertEvent>, stop: &StopToken) {
+        let progress = self.progress(channel);
+        let count = |records: &Subscription<AlertEvent>| {
+            let queued = u64::try_from(records.len()).unwrap_or(u64::MAX);
+            progress.queued.store(queued, Ordering::Relaxed);
+            progress
+                .dropped
+                .store(records.dropped_total(), Ordering::Relaxed);
+        };
+        while !stop.is_stopped() {
+            count(records);
+            let Some(delivery) = records.try_recv() else {
+                let _ = stop.wait_timeout(IDLE);
+                continue;
+            };
+            // A channel that is off empties its queue: what happened then is not sent later.
+            if self.wants(channel, &delivery.event) {
+                self.deliver(channel, &delivery.event, stop);
+                let _ = stop.wait_timeout(self.pause());
+            }
+        }
+        if !records.is_empty() {
+            swr_logging::network!(
+                info,
+                channel = channel.name(),
+                records = records.len(),
+                "alerts left undelivered at the stop"
+            );
+        }
+    }
+}
+
+impl AlertDelivery for Delivery {
+    fn status(&self, channel: Channel) -> ChannelStatus {
+        let progress = self.progress(channel);
+        let (enabled, configured) = match channel {
+            Channel::Webhook => {
+                let settings = self.webhook();
+                (settings.enabled, settings.url.is_some())
+            }
+        };
+        ChannelStatus {
+            enabled,
+            configured,
+            secret_set: self.0.secrets.is_set(channel.secret_name()).ok(),
+            queued: progress.queued.load(Ordering::Relaxed),
+            delivered: progress.delivered.load(Ordering::Relaxed),
+            failed: progress.failed.load(Ordering::Relaxed),
+            dropped: progress.dropped.load(Ordering::Relaxed),
+            last: *progress.last.lock().unwrap_or_else(PoisonError::into_inner),
+        }
+    }
+
+    fn test(&self, channel: Channel) -> Result<Outcome, TestRefused> {
+        if !self.status(channel).configured {
+            return Err(TestRefused::NotConfigured);
+        }
+        let _one = match self.progress(channel).testing.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => return Err(TestRefused::Running),
+        };
+        let body = match channel {
+            Channel::Webhook => webhook_test_body(SystemTime::now()),
+        };
+        let result = self.send(channel, &body);
+        Ok(self.ended(channel, 1, true, result.err()))
+    }
+
+    fn set_secret(
+        &self,
+        channel: Channel,
+        secret: Option<Sensitive<String>>,
+    ) -> Result<(), AuthError> {
+        let name = channel.secret_name();
+        match secret {
+            Some(secret) => self.0.secrets.set(name, secret),
+            None => self.0.secrets.remove(name).map(|_| ()),
+        }
+    }
+}

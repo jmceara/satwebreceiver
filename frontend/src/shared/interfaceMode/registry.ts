@@ -159,7 +159,7 @@ export const FIELD_MODES: {
     connectTimeoutSeconds: 'advanced',
   },
   monitoring: { qualityHistory: 'advanced' },
-  alerts: { rules: 'advanced', noise: 'advanced' },
+  alerts: { rules: 'advanced', noise: 'advanced', channels: 'advanced' },
   plugins: { goesHritStoreLritFiles: 'advanced' },
   storage: {
     productsDir: 'simple',

@@ -1435,8 +1435,10 @@ name = "swr-alert"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "serde_json",
  "swr-config",
  "swr-core",
+ "time",
 ]
 
 [[package]]

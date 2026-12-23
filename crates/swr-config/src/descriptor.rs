@@ -97,6 +97,10 @@ pub enum FieldKind {
     /// Noise settings of the alerts (task 311): an object with the keys
     /// `repeatIntervalMinutes`, `groupingSeconds`, `quietPeriods` and `quietMinimumSeverity`.
     AlertNoise,
+    /// Delivery channels of the alerts (task 318): an object with the key `webhook`, an object
+    /// with `enabled`, `url`, `allowPrivate`, `minimumSeverity` and `headerName`. Edited by the
+    /// Alerts module; the secret of a channel is in the credential store, never here.
+    AlertChannels,
     /// The public gallery (task 274, ADR-036): an object with the keys `enabled`, `title`,
     /// `products` (selectors `rule:<id>`, `channel:<id>`, `title:<text>`), `maxAgeDays` and
     /// `showStationLocation`; shape and limits in `docs/operations/configuration.md`. Edited by the
@@ -148,6 +152,7 @@ impl FieldKind {
                 | Self::QualityHistory
                 | Self::AlertRules
                 | Self::AlertNoise
+                | Self::AlertChannels
                 | Self::PublicGallery
                 | Self::Station
                 | Self::AntennaUnit
@@ -1205,6 +1210,17 @@ const SPECS: &[Spec] = &[
         max_items: Some(4),
         items: Some(map(text(32), ENTRY)),
         ..Spec::new("alerts.noise", FieldKind::AlertNoise, "config.alerts.noise")
+    },
+    Spec {
+        // Read at each delivery (task 318): a change applies at once. Edited as a whole.
+        restart_required: false,
+        max_items: Some(1),
+        items: Some(map(text(32), ENTRY)),
+        ..Spec::new(
+            "alerts.channels",
+            FieldKind::AlertChannels,
+            "config.alerts.channels",
+        )
     },
     Spec {
         // Read when a calculation needs the location: a change applies at once. The object is

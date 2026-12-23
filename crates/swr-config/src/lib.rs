@@ -86,11 +86,12 @@ pub use schema::{
     DEFAULT_WS_MAX_CONNECTIONS_PER_USER, MAX_WS_CONNECTIONS,
 };
 pub use schema::{
-    ALERT_DAYS, AlertCondition, AlertNoise, AlertQuietPeriod, AlertRule, AlertSeverity,
-    AlertSource, AlertSourceSpec, Alerts, DEFAULT_ALERT_GROUPING_SECONDS,
-    DEFAULT_ALERT_REPEAT_MINUTES, MAX_ALERT_FOR_SECONDS, MAX_ALERT_GROUPING_SECONDS,
-    MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, default_alert_rules,
-    is_time_of_day,
+    ALERT_DAYS, AlertChannels, AlertCondition, AlertNoise, AlertQuietPeriod, AlertRule,
+    AlertSeverity, AlertSource, AlertSourceSpec, Alerts, DEFAULT_ALERT_GROUPING_SECONDS,
+    DEFAULT_ALERT_REPEAT_MINUTES, DEFAULT_ALERT_SECRET_HEADER, MAX_ALERT_FOR_SECONDS,
+    MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_HEADER_BYTES, MAX_ALERT_QUIET_PERIODS,
+    MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, MAX_ALERT_URL_BYTES, WebhookChannel,
+    channel_url_problem, default_alert_rules, is_secret_header_name, is_time_of_day,
 };
 pub use schema::{
     DEFAULT_QUALITY_KEEP_DAYS, DEFAULT_QUALITY_PREFIXES, MAX_QUALITY_KEEP_DAYS,

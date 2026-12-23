@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 
 import { api } from '../../api';
 import {
   ALERT_CONDITIONS,
+  ALERT_SETTINGS_CHANGED_EVENT,
   ALERT_SEVERITIES,
   ALERT_SOURCES,
   type AlertNoise,
@@ -417,6 +418,12 @@ export function RulesPanel({ services = APPLICATION_SERVICES }: { readonly servi
   const load = useCallback((signal: AbortSignal) => services.api.getAlertRules({ signal }), [services.api]);
   const rules = useRequest(load);
   const { reload } = rules;
+  useEffect(() => {
+    window.addEventListener(ALERT_SETTINGS_CHANGED_EVENT, reload);
+    return () => {
+      window.removeEventListener(ALERT_SETTINGS_CHANGED_EVENT, reload);
+    };
+  }, [reload]);
   const [editing, setEditing] = useState<{ readonly draft: RuleDraft; readonly creating: boolean } | null>(null);
   const [removing, setRemoving] = useState<AlertRule | null>(null);
   const [busy, setBusy] = useState(false);
@@ -432,7 +439,9 @@ export function RulesPanel({ services = APPLICATION_SERVICES }: { readonly servi
   ): Promise<SaveOutcome> => {
     setBusy(true);
     try {
-      await services.api.saveConfigSection('alerts', { rules: ruleSet, noise }, String(current.revision));
+      // The section is saved whole: what this editor does not show (the channels) stays as it is.
+      const { settings } = await services.api.getConfig();
+      await services.api.saveConfigSection('alerts', { ...(settings['alerts'] as object), rules: ruleSet, noise }, String(current.revision));
       toasts.notify({ role: 'success', message: t('configuration.saved') });
       setConflict(false);
       reload();

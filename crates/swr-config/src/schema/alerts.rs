@@ -25,6 +25,29 @@ pub const MAX_ALERT_GROUPING_SECONDS: u32 = 3_600;
 pub const DEFAULT_ALERT_GROUPING_SECONDS: u32 = 30;
 /// Most quiet periods.
 pub const MAX_ALERT_QUIET_PERIODS: usize = 8;
+/// Longest address of a delivery channel, in bytes.
+pub const MAX_ALERT_URL_BYTES: usize = 2_048;
+/// Longest name of the header that carries the secret of the webhook, in bytes.
+pub const MAX_ALERT_HEADER_BYTES: usize = 64;
+/// Header that carries the secret of the webhook when the document names none.
+pub const DEFAULT_ALERT_SECRET_HEADER: &str = "Authorization";
+/// Headers a secret cannot be sent in, in lowercase: they are part of the exchange itself.
+const RESERVED_HEADERS: [&str; 14] = [
+    "accept",
+    "accept-encoding",
+    "connection",
+    "content-encoding",
+    "content-length",
+    "content-type",
+    "expect",
+    "host",
+    "keep-alive",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+    "user-agent",
+];
 /// Names of the days of a quiet period, Monday first.
 pub const ALERT_DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
@@ -201,6 +224,8 @@ pub enum AlertSource {
     ConfigurationChanged,
     /// A backup could not be made.
     BackupFailed,
+    /// An alert could not be delivered through a channel.
+    AlertDeliveryFailed,
 }
 
 const STATE: AlertSourceSpec = AlertSourceSpec {
@@ -226,7 +251,7 @@ const fn above(unit: &'static str, minimum: f64, maximum: f64) -> AlertSourceSpe
 
 impl AlertSource {
     /// Every source, in documentation order.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 23] = [
         Self::DeviceDisconnected,
         Self::ModuleWarning,
         Self::ModuleError,
@@ -249,6 +274,7 @@ impl AlertSource {
         Self::SecurityLockout,
         Self::ConfigurationChanged,
         Self::BackupFailed,
+        Self::AlertDeliveryFailed,
     ];
 
     /// The stable name, as written in the file.
@@ -277,6 +303,7 @@ impl AlertSource {
             Self::SecurityLockout => "security.lockout",
             Self::ConfigurationChanged => "configuration.changed",
             Self::BackupFailed => "backup.failed",
+            Self::AlertDeliveryFailed => "alert.delivery_failed",
         }
     }
 
@@ -315,6 +342,7 @@ impl AlertSource {
                 | Self::SecurityLockout
                 | Self::ConfigurationChanged
                 | Self::BackupFailed
+                | Self::AlertDeliveryFailed
         )
     }
 
@@ -333,7 +361,8 @@ impl AlertSource {
             Self::StorageRetentionExecuted
             | Self::SecurityLockout
             | Self::ConfigurationChanged
-            | Self::BackupFailed => EVENT,
+            | Self::BackupFailed
+            | Self::AlertDeliveryFailed => EVENT,
             Self::ReceptionSampleLoss => above("samples/min", 0.0, 1e12),
             Self::ReceptionBufferOverruns => above("blocks/min", 0.0, 1e9),
             Self::SignalMer => AlertSourceSpec {
@@ -420,6 +449,45 @@ impl Default for AlertNoise {
     }
 }
 
+/// `alerts.channels.webhook` (task 318): the alerts sent as a JSON `POST` to one address. Its
+/// secret is not here: it is in the credential store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebhookChannel {
+    /// Whether the alerts are sent.
+    pub enabled: bool,
+    /// The address; required to enable the channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    /// Whether the address may be on this computer or in a private network.
+    pub allow_private: bool,
+    /// Least severity that is sent.
+    pub minimum_severity: AlertSeverity,
+    /// Name of the header that carries the secret, when one is set.
+    pub header_name: String,
+}
+
+impl Default for WebhookChannel {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            url: None,
+            allow_private: false,
+            minimum_severity: AlertSeverity::default(),
+            header_name: DEFAULT_ALERT_SECRET_HEADER.to_owned(),
+        }
+    }
+}
+
+/// `alerts.channels` (task 318): where the alerts are delivered outside the station. Every channel
+/// is off by default.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlertChannels {
+    /// The outbound webhook.
+    pub webhook: WebhookChannel,
+}
+
 /// `alerts` section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -428,6 +496,8 @@ pub struct Alerts {
     pub rules: BTreeMap<String, AlertRule>,
     /// The noise settings.
     pub noise: AlertNoise,
+    /// The delivery channels.
+    pub channels: AlertChannels,
 }
 
 impl Default for Alerts {
@@ -435,12 +505,14 @@ impl Default for Alerts {
         Self {
             rules: default_alert_rules(),
             noise: AlertNoise::default(),
+            channels: AlertChannels::default(),
         }
     }
 }
 
 /// The rules a document without `alerts.rules` has: a starting point, every one disabled.
 #[must_use]
+#[allow(clippy::too_many_lines)] // one entry for each rule
 pub fn default_alert_rules() -> BTreeMap<String, AlertRule> {
     use AlertCondition::{Above, Absent, Active, Occurs};
     use AlertSeverity::{Critical, Warning};
@@ -517,6 +589,14 @@ pub fn default_alert_rules() -> BTreeMap<String, AlertRule> {
             0,
             Warning,
         ),
+        (
+            "delivery-failed",
+            AlertSource::AlertDeliveryFailed,
+            Occurs,
+            None,
+            0,
+            Warning,
+        ),
     ]
     .into_iter()
     .map(
@@ -546,6 +626,75 @@ pub fn is_time_of_day(text: &str) -> bool {
         && [0, 1, 3, 4].iter().all(|i| bytes[*i].is_ascii_digit())
         && &bytes[..2] < b"24".as_slice()
         && bytes[3] < b'6'
+}
+
+/// What is wrong with the address of a delivery channel, or `None`: `http` or `https`, a host, no
+/// credentials, no fragment and only visible ASCII. Where the host may be is decided when its
+/// address is known, by the transport.
+#[must_use]
+pub fn channel_url_problem(url: &str) -> Option<&'static str> {
+    if url.len() > MAX_ALERT_URL_BYTES {
+        return Some("too_long");
+    }
+    if !url.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'\\' | b'"' | b'<' | b'>')) {
+        return Some("characters");
+    }
+    let Some(rest) = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))
+    else {
+        return Some("scheme");
+    };
+    if rest.contains('#') {
+        return Some("fragment");
+    }
+    let authority = rest.split(['/', '?']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return Some("credentials");
+    }
+    if authority.is_empty() || authority.starts_with(':') {
+        return Some("host");
+    }
+    None
+}
+
+/// Whether a secret can be sent in a header of this name: a token of HTTP that is not part of the
+/// exchange itself.
+#[must_use]
+pub fn is_secret_header_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_ALERT_HEADER_BYTES
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        && !RESERVED_HEADERS.contains(&name.to_ascii_lowercase().as_str())
+}
+
+/// `alerts.channels` from a value that passed validation: a missing key takes its default.
+pub(crate) fn alert_channels_from_value(value: &Value) -> Option<AlertChannels> {
+    let mut channels = AlertChannels::default();
+    if let Some(entry) = value.as_object()?.get("webhook") {
+        let entry = entry.as_object()?;
+        let defaults = WebhookChannel::default();
+        let flag = |key: &str| match entry.get(key) {
+            None => Some(false),
+            Some(v) => v.as_bool(),
+        };
+        channels.webhook = WebhookChannel {
+            enabled: flag("enabled")?,
+            url: match entry.get("url") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_str()?.to_owned()),
+            },
+            allow_private: flag("allowPrivate")?,
+            minimum_severity: severity(entry, "minimumSeverity", defaults.minimum_severity)?,
+            header_name: match entry.get("headerName") {
+                None => defaults.header_name,
+                Some(v) => v.as_str()?.to_owned(),
+            },
+        };
+    }
+    Some(channels)
 }
 
 /// `alerts.rules` from a value that passed validation; `None` when it cannot be read.
@@ -694,6 +843,50 @@ mod tests {
             alert_noise_from_value(&value["noise"]),
             Some(defaults.noise)
         );
+        assert_eq!(
+            alert_channels_from_value(&value["channels"]),
+            Some(defaults.channels.clone())
+        );
+        assert!(!defaults.channels.webhook.enabled);
+        assert!(!defaults.channels.webhook.allow_private);
+    }
+
+    #[test]
+    fn a_channel_address_has_a_scheme_and_a_host_and_no_credentials() {
+        for good in [
+            "https://hooks.example.org/a/b?c=d",
+            "http://192.168.1.20:8123/api/webhook/x",
+            "https://[2001:db8::1]:8443/",
+        ] {
+            assert_eq!(channel_url_problem(good), None, "{good}");
+        }
+        let long = format!("https://a/{}", "x".repeat(MAX_ALERT_URL_BYTES));
+        for (bad, reason) in [
+            ("ftp://a/b", "scheme"),
+            ("hooks.example.org", "scheme"),
+            ("", "scheme"),
+            ("https:///path", "host"),
+            ("https://:80/", "host"),
+            ("https://user:pass@a/", "credentials"),
+            ("https://user@a", "credentials"),
+            ("https://a/#x", "fragment"),
+            ("https://a/ b", "characters"),
+            ("https://a\\@b/", "characters"),
+            ("https://\u{e9}/", "characters"),
+            (long.as_str(), "too_long"),
+        ] {
+            assert_eq!(channel_url_problem(bad), Some(reason), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_secret_header_is_a_token_outside_the_exchange() {
+        for good in ["Authorization", "X-Secret", "x_api-key"] {
+            assert!(is_secret_header_name(good), "{good}");
+        }
+        for bad in ["", "Host", "content-length", "Transfer-Encoding", "a b", "a:b", "a\r\nb"] {
+            assert!(!is_secret_header_name(bad), "{bad}");
+        }
     }
 
     #[test]

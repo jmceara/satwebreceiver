@@ -46,6 +46,7 @@ mod passes;
 mod pointing;
 mod quality;
 mod rate_limit;
+mod alert_channels;
 mod alerts;
 mod receptions;
 mod recordings;
@@ -136,6 +137,10 @@ pub use quality::{
     QUALITY_MEASUREMENTS_PATH, QUALITY_SERIES_PATH,
 };
 pub use validation_report::{RECEPTION_VALIDATION_REPORT_PATH, REPORT_VERSION as VALIDATION_REPORT_VERSION};
+pub use alert_channels::{
+    ALERT_CHANNEL_SECRET_PATH, ALERT_CHANNEL_TEST_PATH, ALERT_CHANNELS_PATH, AlertDelivery,
+    TestRefused,
+};
 pub use alerts::{
     ALERT_ACKNOWLEDGE_PATH, ALERT_COUNT_PATH, ALERT_PATH, ALERT_RULES_PATH, ALERTS_PATH,
 };

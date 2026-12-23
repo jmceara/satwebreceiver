@@ -4,9 +4,10 @@
 //!
 //! The rule types and their evaluation with noise control ([`Evaluator`]). The rules as the
 //! operator writes them, with their validation, belong to `swr-config`. The application feeds the
-//! evaluator and stores its records; which sources are read is in `docs/modules/swr-alert.md`.
+//! evaluator, stores its records and carries the messages of [`delivery`] to the channels; which sources are read is in `docs/modules/swr-alert.md`.
 
 mod clock;
+pub mod delivery;
 mod evaluator;
 mod noise;
 mod record;

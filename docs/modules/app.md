@@ -259,17 +259,35 @@ inform.
   database delays only itself. At its start it withdraws the alerts the previous run left active.
 - **Counters.** Monitor source `alerts` (slow group): `alerts.active`, `alerts.raised`, `alerts.events_lost` (events lost to a full
   queue), `alerts.records_lost` (records lost before the history), `alerts.records_failed`, `alerts.subjects_dropped` and
-  `alerts.suppressed`.
+  `alerts.suppressed`; `alerts.delivered`, `alerts.deliveries_failed` and `alerts.deliveries_dropped` of the channels.
+
+### External delivery
+
+Task 318; `alerts/delivery.rs` over the contract of [swr-alert](swr-alert.md#external-delivery). Each channel has a queue of 64
+records and a thread of lowered priority (`swr-alerts-webhook`).
+
+- **Queue.** A record enters when the channel is on and takes it. A full queue loses its oldest record, counted and shown. While the
+  channel is off its queue is emptied: nothing is sent later. Records not delivered when the application stops are lost, with
+  their number in the log; the alerts themselves are in the history.
+- **Attempts.** The settings and the secret are read at each attempt. A failure that is not temporary, or the last attempt, is
+  final: logged by code, counted, shown in the status of the channel and published as `alert.delivery_failed`.
+- **No loop.** A channel never gets the alert about its own failure, and a failed delivery of such an alert publishes nothing.
+- **Load.** Under high or critical load the channel waits 5 or 15 s between messages.
+- **Test.** One message marked as a test to the saved address, one attempt, one at a time, also while the channel is off.
+- **Transport** (`outbound.rs`). `ureq` with a 20 s deadline and no proxy; redirects are not followed. The addresses the host
+  name resolves to are filtered before the connection, which goes only to those that passed, so a name cannot lead inside.
 
 Tests: `tests/alerts.rs`: a simulated receiver that feeds a pipeline lost and back, each other source raised, resolved and stored,
 rules changed at run time, a full queue counted with the states read again, and the sampled, security and backup sources stored;
-unit tests of the sources and of the time zones, and of each sampled source on a synthetic sequence under a simulated clock.
+a webhook (a fake receiver on the loopback) that gets a test and a real alert with the secret in no log, answer or configuration;
+a dead endpoint that ends in a bounded failure and one alert; an inside address refused; a full queue; unit tests of the
+transport (redirect, timeout, refused addresses), of the sources and of the time zones, and of each sampled source on a synthetic sequence under a simulated clock.
 
 ## Quality history
 
 ## Orbital data refresh
 
-Task 110 (`crates/app/src/orbital.rs`, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). The **only outbound HTTP of the application**. `HttpFetcher` is the `swr_satellite::Fetcher` the API uses: `ureq` 3.5.2 with
+Task 110 (`crates/app/src/orbital.rs`, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). The outbound HTTP of the application is in one place, `outbound.rs`, shared with the [alert channels](#external-delivery). `HttpFetcher` is the `swr_satellite::Fetcher` the API uses: `ureq` 3.5.2 with
 rustls, one blocking `GET` per call with a global deadline (20 s), a limit on the body (2 MiB), at most three redirects, no cookies, no credentials, no proxy read from the environment, the fixed
 `User-Agent` `SatWebReceiver`, and the certificates checked against the compiled-in Mozilla roots. Its errors carry no address. `OrbitalRefreshService` (name `orbital-refresh`, started before the API server) is one
 low-priority thread that every minute asks `ApiContext::orbital_refresh_due()` and, when it is due, calls `refresh_orbital_data("scheduled")` on the runtime; it never touches reception and a refresh that fails is logged

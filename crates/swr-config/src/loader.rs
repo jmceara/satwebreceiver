@@ -799,6 +799,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         settings.alerts.rules = rules;
     }
     settings.alerts.noise = noise.unwrap_or_default();
+    let channels = alerts
+        .and_then(|s| s.get("channels"))
+        .and_then(crate::schema::alert_channels_from_value);
+    origins.push(("alerts.channels", origin(channels.is_some())));
+    settings.alerts.channels = channels.unwrap_or_default();
 
     // The `antenna` section (task 107): only from the file; its shape was checked with the whole
     // document.

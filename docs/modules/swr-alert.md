@@ -7,8 +7,8 @@ Alert Engine (`crates/swr-alert`), layer 3 ([modules.md](../architecture/modules
 
 Holds the rule model and evaluates it: observations and the passing of time in, alert records out. State
 `Available`: the application feeds it from the event buses, the monitor and the security and backup events and stores
-the records ([Alerts](app.md#alerts), tasks 313 and 314). Every source of the catalogue is read; the external channels
-(318–321) are pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
+the records ([Alerts](app.md#alerts), tasks 313 and 314). Every source of the catalogue is read. The
+[external delivery](#external-delivery) has one channel, the webhook (task 318); e-mail, Telegram and ntfy (319–321) are pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
 source since task 314) would be accepted with the warning `config.not_implemented`.
 The API and the `alerts.events` channel (task 315) read the history and the record bus: [swr-api.md](swr-api.md#alerts-task-315).
 
@@ -78,6 +78,40 @@ On a reload a rule that is equal in every field keeps its state and alerts; the 
 disabled or left are `Withdrawn`. The noise settings apply from the next evaluation. A new or changed rule knows
 nothing, so **the caller observes the current states again after a reload**.
 
+## External delivery
+
+Task 318, ADR-039 decisions 5 to 7. `src/delivery.rs` has the part without network: which records a channel takes, what the
+message says, where a connection may go, what a failure is and when it is tried again. The queues and the transport are in the
+application ([app.md](app.md#external-delivery)); the settings in [configuration.md](../operations/configuration.md#alert-channels).
+
+| Item | Description |
+|---|---|
+| `Channel` | A way out (`webhook`): its stable name is the configuration key, the API name and the subject of a failed delivery; `secret_name()` names its secret in the credential store |
+| `Channel::takes(minimum, &AlertRecord)` | At or over the least severity of the channel, and never the alert about its own failure |
+| `DeliveryError` | Codes `not_configured`, `destination_refused`, `host_not_found`, `connection_failed`, `tls_failed`, `timeout`, `redirected`, `rejected`, `server_failed`, `secret_unavailable`, `failed`; an HTTP status when there was one, never the address or the answer |
+| `Retry` | Four attempts, with waits of 15, 60 and 300 s. Only a temporary failure is tried again: host not found, connection, timeout, status 408, 425, 429 or 5xx, secret that cannot be read. Any other one is final |
+| `place_of(IpAddr)` | Whether an address is public, inside (loopback, private, shared, unique local: only with `allowPrivate`) or never allowed (link-local with the cloud metadata address, multicast, unspecified, reserved); an IPv4 address carried in an IPv6 one is read as IPv4 |
+| `webhook_body(&AlertEvent, time)`, `webhook_test_body(time)` | The body below |
+
+A new channel adds its variant, its settings under `alerts.channels`, its message and its transport; the queue, the retries, the
+status, the test and the secret are common.
+
+### Webhook message
+
+`POST` with `Content-Type: application/json` and, when a secret is set, the header `headerName` with the secret as its whole value.
+Any 2xx status is a delivery; the body of the answer is not read. Names and values are codes, the same as in the API; a key may be
+added without a new `version`.
+
+```json
+{ "version": 1, "application": "SatWebReceiver", "event": "raised", "test": false, "time": "2026-12-23T10:00:00Z",
+  "alert": { "id": "…", "rule": "receiver-lost", "source": "device.disconnected", "condition": "active", "threshold": null,
+    "unit": null, "severity": "critical", "subjects": ["airspy:1"], "subjectCount": 1, "value": null, "occurrences": 1,
+    "since": "2026-12-23T09:59:00Z", "raised": "2026-12-23T10:00:00Z", "ended": null } }
+```
+
+`event` is `raised`, `repeated`, `resolved`, `withdrawn` or `test`. A test has `"test": true` and `"alert": null`. An alert tried
+again is the same message, so a receiver that must not repeat itself compares `alert.id`, `event` and `time`.
+
 ## Source catalogue
 
 The operator's view of the same sources, with thresholds and ranges:
@@ -104,6 +138,7 @@ a value read at a bounded rate. Every source is connected (tasks 313 and 314).
 | `security.lockout` | `SecurityEvent::Lockout`, reported by the sign-in throttle of `swr-api` when it refuses an address: at most once per address and minute, like its Security log entry | Bus | Client address | 314 |
 | `configuration.changed` | `ConfigurationChanged` (`swr-core`, published by the configuration manager): changed sections, no value | Bus | Section | 313 |
 | `backup.failed` | `BackupEvent::CreateFailed` (`swr-storage`, task 030; the log service of `crates/app/src/backup.rs` and the alerts subscribe); the subject is the kind of the backup (`manual`, `automatic`, `safety`), the error code stays in the log | Bus | Backup kind | 314 |
+| `alert.delivery_failed` | The application, when a channel gives a record up; the subject is the channel. Never published for the alert of this very source, so failures do not feed themselves | Bus | Channel | 318 |
 
 An unavailable measurement is not a value: it neither fires nor clears a rule. The sampled sources are read from
 `Monitor::snapshot` every 5 s (and at once after a reload of the rules), not at each step, and only turn values the
@@ -115,4 +150,5 @@ monitor already holds into observations.
 out, a rule without its threshold refused; under a simulated clock, each condition with and without duration, flapping,
 repeats, grouping, quiet periods (across midnight, in the time zone of the station, a severity that passes), the bound
 and the reload; a property test that no sequence of observations exceeds the bounds or breaks the order of the records
-of an alert. The rules of the document are tested in `swr-config`.
+of an alert; the message of each kind of record and of the test, the filter of a channel, the retry bound and the place of
+each kind of address. The rules of the document are tested in `swr-config`.

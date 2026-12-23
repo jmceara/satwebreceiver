@@ -30,7 +30,8 @@ function refusal(field: string, code: string, message: string) {
 function setup(held: AlertRules = rules(), save?: (section: string, values: Record<string, unknown>, revision: string) => Promise<unknown>) {
   const getAlertRules = vi.fn(() => Promise.resolve(held));
   const saveConfigSection = vi.fn(save ?? (() => Promise.resolve({ revision: '8', changedSections: ['alerts'], restartPending: [], warnings: [] })));
-  return { services: { api: { getAlertRules, saveConfigSection } } as unknown as AlertRuleServices, getAlertRules, saveConfigSection };
+  const getConfig = vi.fn(() => Promise.resolve({ revision: '7', restartPending: [], settings: { alerts: { rules: {}, noise: {}, channels: { webhook: { enabled: true } } } } }));
+  return { services: { api: { getAlertRules, getConfig, saveConfigSection } } as unknown as AlertRuleServices, getAlertRules, saveConfigSection };
 }
 
 const settle = () =>
@@ -86,7 +87,7 @@ describe('RulesPanel', () => {
     const source = screen.getByLabelText(/^Source/);
     // Every source is read since task 314: none is offered as Not Implemented.
     const options = within(source).getAllByRole('option');
-    expect(options.length).toBe(22);
+    expect(options.length).toBe(23);
     expect(options.filter((option) => (option as HTMLOptionElement).disabled)).toEqual([]);
     change(/^Rule identifier/, 'no-products');
     change(/^Source/, 'products.received');
@@ -96,6 +97,8 @@ describe('RulesPanel', () => {
     expect(h.saveConfigSection).toHaveBeenCalledTimes(1);
     const [section, values, revision] = h.saveConfigSection.mock.calls[0] as unknown as [string, { rules: Record<string, unknown>; noise: unknown }, string];
     expect(section).toBe('alerts');
+    // What the rule editor does not show is saved as it was.
+    expect(values).toHaveProperty('channels.webhook.enabled', true);
     expect(revision).toBe('7');
     expect(Object.keys(values.rules)).toEqual(['receiver-lost', 'hot', 'no-products']);
     expect(values.rules['no-products']).toEqual({ source: 'products.received', condition: 'absent', threshold: 120, forSeconds: 0, severity: 'warning', enabled: true });

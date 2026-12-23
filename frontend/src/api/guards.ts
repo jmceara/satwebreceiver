@@ -368,6 +368,7 @@ const CONFIG_KIND_TYPES = [
   'qualityHistory',
   'alertRules',
   'alertNoise',
+  'alertChannels',
   'publicGallery',
   'station',
   'antennaUnit',

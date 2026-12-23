@@ -32,3 +32,20 @@ be edited.
 - **Grouping window.** Seconds in which the alerts of one rule are joined in one; 0 joins none.
 - **Quiet periods.** Daily windows, in the station time zone, in which alerts are held back, on the chosen days; an end earlier
   than the start ends on the next day. Alerts at or above the *least severity during quiet periods* still pass.
+
+## Delivery channels
+
+Administrators can have the alerts sent outside the station. Every channel is off until it is turned on. This version has one, the
+**webhook**: each alert is sent as a JSON message to an address of yours, such as an automation service.
+
+1. Write the **Address**, choose the **least severity sent**, and choose **Save channel**. An address on this computer or in the
+   local network is refused unless *Allow an address on this computer or in the local network* is on.
+2. If the service asks for a token, write it in **Secret** (for example `Bearer` and the token) and choose **Save secret**. It is never shown
+   again; the page only says whether one is set. Do not put a token in the address, which other users may read.
+3. Choose **Send a test alert**. The message is marked as a test, and the page says whether it was delivered or why not. The test
+   works while the channel is off.
+4. Turn on **Send alerts through the webhook** and save.
+
+An alert that cannot be delivered is tried up to four times in about six minutes and then given up; the page shows the last failure and how many there were. Turn on
+the rule `delivery-failed` to be alerted on the station too. The alerts themselves are always in the list. The message format is in
+the [technical documentation](../modules/swr-alert.md#webhook-message).

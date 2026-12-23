@@ -7,7 +7,7 @@
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime};
 
-use swr_alert::{AlertEvent, AlertRecord, RecordKind, Trigger};
+use swr_alert::{AlertEvent, RecordKind};
 use swr_core::{StopToken, Subscription};
 use swr_storage::alerts::{self, AlertState, AlertUpdate, Bounds, Step};
 use swr_storage::db::Database;
@@ -29,8 +29,8 @@ pub fn update_of(event: &AlertEvent) -> AlertUpdate {
         id: id.to_string(),
         rule: record.rule.to_string(),
         source: record.source.name().to_owned(),
-        condition: condition_of(record).to_owned(),
-        threshold: threshold_of(record.trigger),
+        condition: record.trigger.condition().name().to_owned(),
+        threshold: record.trigger.threshold(),
         severity: record.severity.name().to_owned(),
         subjects: record.subjects.iter().map(ToString::to_string).collect(),
         subject_count: u32::try_from(record.subject_count).unwrap_or(u32::MAX),
@@ -46,27 +46,6 @@ pub fn update_of(event: &AlertEvent) -> AlertUpdate {
             }
             RecordKind::Withdrawn => Step::Ended(AlertState::Withdrawn, record.at),
         },
-    }
-}
-
-fn condition_of(record: &AlertRecord) -> &'static str {
-    use swr_alert::AlertCondition as C;
-    match record.trigger {
-        Trigger::Active => C::Active,
-        Trigger::Occurs => C::Occurs,
-        Trigger::Above(_) => C::Above,
-        Trigger::Below(_) => C::Below,
-        Trigger::Absent(_) => C::Absent,
-    }
-    .name()
-}
-
-/// The threshold in the unit of the source (minutes for `absent`).
-fn threshold_of(trigger: Trigger) -> Option<f64> {
-    match trigger {
-        Trigger::Active | Trigger::Occurs => None,
-        Trigger::Above(limit) | Trigger::Below(limit) => Some(limit),
-        Trigger::Absent(interval) => Some(interval.as_secs_f64() / 60.0),
     }
 }
 

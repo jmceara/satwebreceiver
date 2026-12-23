@@ -1025,13 +1025,21 @@ fn the_alerts_section_comes_from_the_file_or_the_disabled_defaults() {
         assert!(loaded.settings.alerts.rules.values().all(|r| !r.enabled));
         assert_eq!(loaded.origin("alerts.rules"), Some(Origin::Default));
         assert_eq!(loaded.origin("alerts.noise"), Some(Origin::Default));
+        assert_eq!(loaded.origin("alerts.channels"), Some(Origin::Default));
+        assert!(!loaded.settings.alerts.channels.webhook.enabled);
     }
     let loaded = from_file(
         r#"{ "alerts": { "rules": { "hot": { "source": "system.temperature", "condition": "above",
             "threshold": 75.5, "forSeconds": 60, "severity": "critical", "enabled": true } },
-            "noise": { "groupingSeconds": 0 } } }"#,
+            "noise": { "groupingSeconds": 0 },
+            "channels": { "webhook": { "enabled": true, "url": "https://hooks.example.org/a" } } } }"#,
     )
     .unwrap();
+    let webhook = &loaded.settings.alerts.channels.webhook;
+    assert!(webhook.enabled && !webhook.allow_private);
+    assert_eq!(webhook.url.as_deref(), Some("https://hooks.example.org/a"));
+    assert_eq!(webhook.header_name, "Authorization");
+    assert_eq!(loaded.origin("alerts.channels"), Some(Origin::File));
     let alerts = &loaded.settings.alerts;
     assert_eq!(alerts.rules.len(), 1);
     assert_eq!(alerts.rules["hot"].threshold.unwrap().0.to_bits(), 75.5_f64.to_bits());

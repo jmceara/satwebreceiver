@@ -1952,6 +1952,13 @@
           "severity": "warning",
           "source": "backup.failed"
         },
+        "delivery-failed": {
+          "condition": "occurs",
+          "enabled": false,
+          "forSeconds": 0,
+          "severity": "warning",
+          "source": "alert.delivery_failed"
+        },
         "high-temperature": {
           "condition": "above",
           "enabled": false,
@@ -2078,6 +2085,48 @@
         "type": "alertNoise"
       },
       "maxItems": 4,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": {
+        "webhook": {
+          "allowPrivate": false,
+          "enabled": false,
+          "headerName": "Authorization",
+          "minimumSeverity": "warning"
+        }
+      },
+      "descriptionKey": "config.alerts.channels",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 32,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "alerts.channels",
+      "kind": {
+        "type": "alertChannels"
+      },
+      "maxItems": 1,
       "maxLength": null,
       "maximum": null,
       "minimum": null,

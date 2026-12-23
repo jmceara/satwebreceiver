@@ -18,6 +18,7 @@ mod error;
 pub mod password;
 pub mod permission;
 mod pool;
+mod secrets;
 mod service;
 pub mod session;
 pub mod setup;
@@ -28,6 +29,7 @@ pub use error::{AuthError, ERROR_CODES, FIELD_CODES, FieldProblem};
 pub use password::{HashParams, Password};
 pub use permission::{Permission, PermissionSet, Subject, authorize};
 pub use pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
+pub use secrets::SecretStore;
 pub use service::{
     AuthOptions, Authenticator, Principal, PurgeReport, SetupRequest, SignedIn,
     check_sign_in_input,

@@ -390,6 +390,12 @@
     "system": {
       "unexpected_shutdown": "A execução anterior terminou de forma inesperada: veja o relatório de recuperação no Painel.",
       "recovery_report_not_found": "Não há relatório de recuperação aberto com este identificador."
+    },
+    "alert": {
+      "channel_not_found": "Não há canal de alertas com este nome.",
+      "channel_not_configured": "O canal não tem endereço. Salve um primeiro.",
+      "channel_test_running": "Já há um teste deste canal em andamento.",
+      "invalid_secret": "Use de 1 a 1024 caracteres visíveis sem acentos, com espaços apenas no meio."
     }
   },
   "pages": {
@@ -6244,7 +6250,8 @@
       "security_sign_in_failed": "Falhas de login",
       "security_lockout": "Login bloqueado",
       "configuration_changed": "Configuração alterada",
-      "backup_failed": "Falha no backup"
+      "backup_failed": "Falha no backup",
+      "alert_delivery_failed": "Alerta não entregue"
     },
     "rules": {
       "title": "Regras de alerta",
@@ -6307,6 +6314,61 @@
         "fri": "Sex",
         "sat": "Sáb",
         "sun": "Dom"
+      }
+    },
+    "channels": {
+      "title": "Canais de entrega",
+      "intro": "Os alertas também podem ser enviados para fora da estação. Todo canal fica desligado até você ligá-lo.",
+      "conflict": "A configuração mudou nesse meio-tempo. Os valores atuais são mostrados; refaça a sua mudança.",
+      "notSaved": "Não foi salvo",
+      "on": "Ligado",
+      "off": "Desligado",
+      "webhook": {
+        "title": "Webhook",
+        "intro": "Envia cada alerta como uma mensagem JSON (HTTP POST) para um endereço.",
+        "enabled": "Enviar alertas pelo webhook",
+        "url": "Endereço",
+        "urlHelp": "http:// ou https://, sem nome de usuário nem senha. Quem pode ler a configuração o vê: coloque um token no segredo, não aqui.",
+        "allowPrivate": "Permitir um endereço neste computador ou na rede local",
+        "allowPrivateHelp": "Somente para um servidor seu, como um sistema de automação residencial. Vale apenas para este endereço.",
+        "minimum": "Menor severidade enviada",
+        "header": "Cabeçalho do segredo",
+        "headerHelp": "Nome do cabeçalho HTTP que leva o segredo, quando há um."
+      },
+      "save": "Salvar canal",
+      "secret": {
+        "label": "Segredo",
+        "help": "Enviado como o valor inteiro do cabeçalho do segredo, por exemplo \"Bearer …\". Fica no repositório de credenciais e nunca é mostrado de novo.",
+        "isSet": "Há um segredo definido.",
+        "notSet": "Não há segredo definido.",
+        "unknown": "O repositório de credenciais não pode ser lido agora.",
+        "save": "Salvar segredo",
+        "remove": "Remover segredo",
+        "saved": "Segredo salvo.",
+        "removed": "Segredo removido.",
+        "plain": "O endereço não é https: o segredo e os alertas trafegam sem proteção."
+      },
+      "test": "Enviar um alerta de teste",
+      "testing": "Enviando…",
+      "testHelp": "Envia uma mensagem marcada como teste ao endereço salvo, mesmo com o canal desligado.",
+      "testDelivered": "O alerta de teste foi entregue.",
+      "testFailed": "O alerta de teste não foi entregue",
+      "status": "Desde o início: {delivered} entregues, {failed} não entregues, {queued} em espera, {dropped} perdidos por fila cheia.",
+      "lastDelivered": "Última entrega: {time}, entregue.",
+      "lastFailed": "Última entrega: {time}, falhou após {attempts} tentativa(s). {reason}",
+      "httpStatus": "(HTTP {status})",
+      "reasons": {
+        "not_configured": "O canal não tem endereço.",
+        "destination_refused": "O endereço está neste computador, na rede local ou é reservado, e não é permitido.",
+        "host_not_found": "O servidor não foi encontrado.",
+        "connection_failed": "A conexão falhou.",
+        "tls_failed": "O certificado ou a conexão segura foi recusado.",
+        "timeout": "O servidor não respondeu a tempo.",
+        "redirected": "O servidor respondeu com um redirecionamento, que não é seguido. Use o endereço final.",
+        "rejected": "O servidor recusou a mensagem.",
+        "server_failed": "O servidor falhou ou pediu para esperar.",
+        "secret_unavailable": "O segredo não pode ser lido.",
+        "failed": "A mensagem não pôde ser enviada."
       }
     }
   }

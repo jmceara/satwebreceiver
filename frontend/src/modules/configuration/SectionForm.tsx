@@ -338,6 +338,7 @@ export function SectionForm({
       case 'qualityHistory':
       case 'alertRules':
       case 'alertNoise':
+      case 'alertChannels':
       case 'publicGallery':
       case 'station':
       case 'antennaUnit':

@@ -10,6 +10,7 @@ use swr_monitor::{
 };
 
 use super::Counters;
+use super::delivery::Delivery;
 
 /// Alerts active now.
 pub const ACTIVE: &str = "alerts.active";
@@ -26,8 +27,15 @@ pub const SUBJECTS_DROPPED: &str = "alerts.subjects_dropped";
 /// Alerts that were not raised because the condition cleared while the noise settings held them.
 pub const SUPPRESSED: &str = "alerts.suppressed";
 
+/// Alerts delivered through the external channels.
+pub const DELIVERED: &str = "alerts.delivered";
+/// Alerts a channel gave up after the last attempt.
+pub const DELIVERIES_FAILED: &str = "alerts.deliveries_failed";
+/// Records lost to the full queue of a channel.
+pub const DELIVERIES_DROPPED: &str = "alerts.deliveries_dropped";
+
 /// The monitor source.
-pub struct AlertSourceMetrics(pub Arc<Counters>);
+pub struct AlertSourceMetrics(pub Arc<Counters>, pub Delivery);
 
 impl MeasurementSource for AlertSourceMetrics {
     fn id(&self) -> &'static str {
@@ -47,11 +55,15 @@ impl MeasurementSource for AlertSourceMetrics {
             MeasurementSpec::new(RECORDS_FAILED, "records", false),
             MeasurementSpec::new(SUBJECTS_DROPPED, "subjects", false),
             MeasurementSpec::new(SUPPRESSED, "alerts", false),
+            MeasurementSpec::new(DELIVERED, "alerts", false),
+            MeasurementSpec::new(DELIVERIES_FAILED, "alerts", false),
+            MeasurementSpec::new(DELIVERIES_DROPPED, "records", false),
         ]
     }
 
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
         let counters = &self.0;
+        let [delivered, failed, dropped] = self.1.totals();
         Ok([
             (ACTIVE, &counters.active),
             (RAISED, &counters.raised),
@@ -62,7 +74,13 @@ impl MeasurementSource for AlertSourceMetrics {
             (SUPPRESSED, &counters.suppressed),
         ]
         .into_iter()
-        .map(|(name, value)| Reading::measured(name, Value::Integer(value.load(Ordering::Relaxed))))
+        .map(|(name, value)| (name, value.load(Ordering::Relaxed)))
+        .chain([
+            (DELIVERED, delivered),
+            (DELIVERIES_FAILED, failed),
+            (DELIVERIES_DROPPED, dropped),
+        ])
+        .map(|(name, value)| Reading::measured(name, Value::Integer(value)))
         .collect())
     }
 }

@@ -71,12 +71,12 @@ fn the_credential_store_is_a_separate_owner_only_file() {
     assert!(path.exists());
     assert_eq!(
         store.database.info().schema_version,
-        Some(3),
+        Some(4),
         "own migration set"
     );
     let rt = runtime();
     let tables = rt.block_on(store.database.read(|s| s.tables())).unwrap();
-    for table in ["sessions", "users"] {
+    for table in ["secrets", "sessions", "users"] {
         assert!(tables.iter().any(|t| t == table), "{table}");
     }
     #[cfg(unix)]
@@ -416,4 +416,33 @@ fn a_reset_sets_the_change_flag_and_a_re_hash_keeps_it() {
     assert!(rt.block_on(set_password(&store.database, id, hash(), false)).unwrap());
     assert!(!flag(&store));
     assert!(!rt.block_on(set_password(&store.database, id + 99, hash(), false)).unwrap());
+}
+
+/// Task 318: a secret is replaced, read back, removed, and never in a debug text.
+#[test]
+fn a_secret_is_stored_replaced_and_removed() {
+    use crate::secrets;
+    let store = open();
+    let db = &store.database;
+    let value = |text: &str| Sensitive::new(text.to_owned());
+    let set = |name: &str, text: &str| {
+        secrets::set_blocking(db, name, value(text), SystemTime::now())
+    };
+    assert!(secrets::get_blocking(db, "alerts.webhook").unwrap().is_none());
+    assert!(!secrets::is_set_blocking(db, "alerts.webhook").unwrap());
+    set("alerts.webhook", "first").unwrap();
+    set("alerts.webhook", "second").unwrap();
+    set("alerts.other", "third").unwrap();
+    let read = secrets::get_blocking(db, "alerts.webhook").unwrap().unwrap();
+    assert_eq!(read.expose(), "second");
+    assert!(!format!("{read:?}").contains("second"));
+    assert!(secrets::is_set_blocking(db, "alerts.webhook").unwrap());
+    assert!(secrets::remove_blocking(db, "alerts.webhook").unwrap());
+    assert!(!secrets::remove_blocking(db, "alerts.webhook").unwrap());
+    assert!(secrets::is_set_blocking(db, "alerts.other").unwrap());
+    for (name, text) in [("", "x"), ("a", "")] {
+        assert_eq!(set(name, text), Err(DbError::InvalidRequest("secret")));
+    }
+    let long = "x".repeat(secrets::MAX_SECRET_BYTES + 1);
+    assert_eq!(set("a", &long), Err(DbError::InvalidRequest("secret")));
 }
