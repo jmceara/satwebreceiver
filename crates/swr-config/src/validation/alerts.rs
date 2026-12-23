@@ -7,12 +7,15 @@
 use serde_json::{Map, Value};
 
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
+use super::remote_sources::is_host;
 use super::sdr::{boolean, child, integer, object};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
     ALERT_DAYS, ALERT_RULE_KEYS, AlertCondition, AlertSeverity, AlertSource, MAX_ALERT_FOR_SECONDS,
     MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES,
     MAX_ALERT_CHAT_ID_BYTES, MAX_ALERT_TOPIC_BYTES, MAX_ALERT_URL_BYTES, is_ntfy_topic, channel_url_problem, is_chat_id, is_identifier, is_secret_header_name, is_time_of_day,
+    MAX_ALERT_ADDRESS_BYTES, MAX_ALERT_RECIPIENTS, MAX_ALERT_USERNAME_BYTES, SmtpSecurity,
+    is_email_address,
 };
 
 /// `alerts.rules`.
@@ -179,11 +182,12 @@ pub(crate) fn check_channels(
     value: &Value,
     report: &mut ValidationReport,
 ) {
-    let Some(entry) = object(field.key, value, &["webhook", "telegram", "ntfy"], report) else {
+    let Some(entry) = object(field.key, value, &["webhook", "telegram", "ntfy", "email"], report) else {
         return;
     };
     check_telegram(entry, field.key, report);
     check_ntfy(entry, field.key, report);
+    check_email(entry, field.key, report);
     let path = child(field.key, "webhook");
     let keys = ["enabled", "url", "allowPrivate", "minimumSeverity", "headerName"];
     let Some(entry) = entry
@@ -230,6 +234,126 @@ pub(crate) fn check_channels(
             ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "header_name"),
         ),
         Some(other) => report.push(wrong_type(&at, "string", other)),
+    }
+}
+
+fn check_email(channels: &Map<String, Value>, parent: &str, report: &mut ValidationReport) {
+    let path = child(parent, "email");
+    let keys = [
+        "enabled",
+        "host",
+        "port",
+        "security",
+        "username",
+        "from",
+        "to",
+        "allowPrivate",
+        "minimumSeverity",
+    ];
+    let Some(entry) = channels.get("email").and_then(|v| object(&path, v, &keys, report)) else {
+        return;
+    };
+    for key in ["enabled", "allowPrivate"] {
+        boolean(&child(&path, key), entry.get(key), report);
+    }
+    choice(
+        &child(&path, "minimumSeverity"),
+        entry.get("minimumSeverity"),
+        false,
+        &AlertSeverity::NAMES,
+        report,
+    );
+    let security = choice(
+        &child(&path, "security"),
+        entry.get("security"),
+        false,
+        &SmtpSecurity::NAMES,
+        report,
+    );
+    if let Some(port) = entry.get("port") {
+        integer(&child(&path, "port"), port, 1, u64::from(u16::MAX), report);
+    }
+    let enabled = entry.get("enabled") == Some(&Value::Bool(true));
+    let text = |key: &str, required: bool, maximum: usize, valid: fn(&str) -> bool, format: &str, report: &mut ValidationReport| {
+        let at = child(&path, key);
+        match entry.get(key) {
+            None | Some(Value::Null) => {
+                if required {
+                    report.push(ValidationIssue::error(at, code::REQUIRED));
+                }
+                false
+            }
+            Some(Value::String(text)) => {
+                if text.len() > maximum {
+                    report.push(
+                        ValidationIssue::error(at, code::TOO_LONG).with("maxLength", maximum),
+                    );
+                } else if !valid(text) {
+                    report.push(
+                        ValidationIssue::error(at, code::INVALID_FORMAT).with("format", format),
+                    );
+                }
+                true
+            }
+            Some(other) => {
+                report.push(wrong_type(&at, "string", other));
+                true
+            }
+        }
+    };
+    text("host", enabled, 253, is_host, "host", report);
+    text("from", enabled, MAX_ALERT_ADDRESS_BYTES, is_email_address, "email", report);
+    let signs_in = text(
+        "username",
+        false,
+        MAX_ALERT_USERNAME_BYTES,
+        |name| !name.is_empty() && !name.chars().any(char::is_control),
+        "username",
+        report,
+    );
+    // A connection without protection carries no password and stays inside.
+    if security == Some("none") {
+        if signs_in {
+            report.push(
+                ValidationIssue::error(child(&path, "username"), code::INVALID_FORMAT)
+                    .with("format", "username")
+                    .with("reason", "no_tls"),
+            );
+        }
+        if entry.get("allowPrivate") != Some(&Value::Bool(true)) {
+            report.push(
+                ValidationIssue::error(child(&path, "security"), code::NOT_ALLOWED_VALUE)
+                    .with("allowed", ["tls", "starttls"]),
+            );
+        }
+    }
+    check_recipients(&child(&path, "to"), entry.get("to"), enabled, report);
+}
+
+fn check_recipients(at: &str, value: Option<&Value>, required: bool, report: &mut ValidationReport) {
+    let items = match value {
+        None => &[][..],
+        Some(Value::Array(items)) => items,
+        Some(other) => return report.push(wrong_type(at, "array", other)),
+    };
+    if items.is_empty() && required {
+        report.push(ValidationIssue::error(at, code::REQUIRED));
+    }
+    if items.len() > MAX_ALERT_RECIPIENTS {
+        report.push(
+            ValidationIssue::error(at, code::TOO_MANY_ITEMS).with("maxItems", MAX_ALERT_RECIPIENTS),
+        );
+        return;
+    }
+    for (index, item) in items.iter().enumerate() {
+        let at = format!("{at}[{index}]");
+        match item {
+            Value::String(text) if is_email_address(text) => {}
+            Value::String(_) => report.push(
+                ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "email"),
+            ),
+            other => report.push(wrong_type(&at, "string", other)),
+        }
     }
 }
 

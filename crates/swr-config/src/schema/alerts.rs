@@ -543,6 +543,113 @@ pub struct NtfyChannel {
     pub minimum_severity: AlertSeverity,
 }
 
+/// Longest e-mail address, in bytes (RFC 5321, 4.5.3.1.3 without the brackets).
+pub const MAX_ALERT_ADDRESS_BYTES: usize = 254;
+/// Most recipients of the e-mail channel.
+pub const MAX_ALERT_RECIPIENTS: usize = 10;
+/// Longest user name of the SMTP server, in bytes.
+pub const MAX_ALERT_USERNAME_BYTES: usize = 256;
+/// Default port of the e-mail channel: message submission over implicit TLS (RFC 8314).
+pub const DEFAULT_ALERT_SMTP_PORT: u16 = 465;
+
+/// Whether `text` is an e-mail address the channel accepts: a plain ASCII local part (no quotes),
+/// one `@` and a host name. Nothing it accepts can end a header or a command.
+#[must_use]
+pub fn is_email_address(text: &str) -> bool {
+    let Some((local, domain)) = text.split_once('@') else {
+        return false;
+    };
+    let atom = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(&b))
+    };
+    let label = |part: &str| {
+        (1..=63).contains(&part.len())
+            && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !part.starts_with('-')
+            && !part.ends_with('-')
+    };
+    text.len() <= MAX_ALERT_ADDRESS_BYTES
+        && local.len() <= 64
+        && local.split('.').all(atom)
+        && domain.split('.').all(label)
+}
+
+/// How the connection to the SMTP server is protected.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SmtpSecurity {
+    /// TLS from the first byte.
+    #[default]
+    Tls,
+    /// A plain connection that must change to TLS before anything is sent.
+    StartTls,
+    /// No protection: only a relay on this computer or in the local network, without a sign-in.
+    None,
+}
+
+impl SmtpSecurity {
+    /// The names in the document.
+    pub const NAMES: [&'static str; 3] = ["tls", "starttls", "none"];
+
+    /// The value with this name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "tls" => Some(Self::Tls),
+            "starttls" => Some(Self::StartTls),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
+}
+
+/// `alerts.channels.email` (task 319): the alerts sent as plain-text e-mail through an SMTP server.
+/// The password is not here: it is in the credential store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmailChannel {
+    /// Whether the alerts are sent.
+    pub enabled: bool,
+    /// The host of the server; required to enable the channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    /// The port of the server.
+    pub port: u16,
+    /// How the connection is protected.
+    pub security: SmtpSecurity,
+    /// The user name; without one there is no sign-in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
+    /// The sender; required to enable the channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// The recipients; at least one is required to enable the channel.
+    pub to: Vec<String>,
+    /// Whether the server may be on this computer or in a private network.
+    pub allow_private: bool,
+    /// Least severity that is sent.
+    pub minimum_severity: AlertSeverity,
+}
+
+impl Default for EmailChannel {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            host: None,
+            port: DEFAULT_ALERT_SMTP_PORT,
+            security: SmtpSecurity::default(),
+            username: None,
+            from: None,
+            to: Vec::new(),
+            allow_private: false,
+            minimum_severity: AlertSeverity::default(),
+        }
+    }
+}
+
 /// `alerts.channels` (task 318): where the alerts are delivered outside the station. Every channel
 /// is off by default.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -554,6 +661,8 @@ pub struct AlertChannels {
     pub telegram: TelegramChannel,
     /// The ntfy push notifications.
     pub ntfy: NtfyChannel,
+    /// The e-mail through an SMTP server.
+    pub email: EmailChannel,
 }
 
 /// `alerts` section.
@@ -738,6 +847,40 @@ pub fn is_secret_header_name(name: &str) -> bool {
         && !RESERVED_HEADERS.contains(&name.to_ascii_lowercase().as_str())
 }
 
+fn email_from_value(value: &Value) -> Option<EmailChannel> {
+    let entry = value.as_object()?;
+    let defaults = EmailChannel::default();
+    let text = |key: &str| match entry.get(key) {
+        None | Some(Value::Null) => Some(None),
+        Some(v) => Some(Some(v.as_str()?.to_owned())),
+    };
+    let flag = |key: &str| entry.get(key).map_or(Some(false), Value::as_bool);
+    Some(EmailChannel {
+        enabled: flag("enabled")?,
+        host: text("host")?,
+        port: match entry.get("port") {
+            None => defaults.port,
+            Some(v) => u16::try_from(v.as_u64()?).ok()?,
+        },
+        security: match entry.get("security") {
+            None => defaults.security,
+            Some(v) => SmtpSecurity::from_name(v.as_str()?)?,
+        },
+        username: text("username")?,
+        from: text("from")?,
+        to: match entry.get("to") {
+            None => Vec::new(),
+            Some(v) => v
+                .as_array()?
+                .iter()
+                .map(|item| item.as_str().map(str::to_owned))
+                .collect::<Option<_>>()?,
+        },
+        allow_private: flag("allowPrivate")?,
+        minimum_severity: severity(entry, "minimumSeverity", defaults.minimum_severity)?,
+    })
+}
+
 /// `alerts.channels` from a value that passed validation: a missing key takes its default.
 pub(crate) fn alert_channels_from_value(value: &Value) -> Option<AlertChannels> {
     let mut channels = AlertChannels::default();
@@ -803,6 +946,9 @@ pub(crate) fn alert_channels_from_value(value: &Value) -> Option<AlertChannels> 
                 NtfyChannel::default().minimum_severity,
             )?,
         };
+    }
+    if let Some(entry) = value.as_object()?.get("email") {
+        channels.email = email_from_value(entry)?;
     }
     Some(channels)
 }
@@ -959,6 +1105,21 @@ mod tests {
         );
         assert!(!defaults.channels.webhook.enabled);
         assert!(!defaults.channels.webhook.allow_private);
+    }
+
+    #[test]
+    fn an_email_address_is_plain_and_cannot_carry_a_command() {
+        for good in ["a@b.example", "first.last+tag@mail.example.org", "root@localhost"] {
+            assert!(is_email_address(good), "{good}");
+        }
+        let long = format!("{}@b.example", "a".repeat(65));
+        for bad in [
+            "", "a", "@b", "a@", "a@@b", "a@b@c", "a b@c.example", "a@b.example\r\nRCPT TO:<x@y>",
+            "<a@b.example>", "a..b@c.example", ".a@c.example", "a@-b.example", "a@b..example",
+            "a@[127.0.0.1]", "é@b.example", "\"a\"@b.example", "a@b.example,c@d.example", &long,
+        ] {
+            assert!(!is_email_address(bad), "{bad:?}");
+        }
     }
 
     #[test]

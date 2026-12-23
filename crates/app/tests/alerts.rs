@@ -17,6 +17,9 @@ mod alerts;
 #[allow(dead_code)]
 #[path = "../src/outbound.rs"]
 mod outbound;
+#[allow(dead_code)]
+#[path = "../src/smtp.rs"]
+mod smtp;
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -30,6 +33,7 @@ use swr_api::{AlertDelivery, TestRefused};
 use swr_auth::{SecretStore, SecurityEvent};
 use swr_config::{
     AlertCondition, AlertRule, AlertSeverity, AlertSource, Alerts, ConfigManager, Real, Settings,
+    SmtpSecurity,
 };
 use swr_core::{
     DegradationState, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
@@ -846,7 +850,7 @@ fn a_full_queue_of_a_channel_loses_the_oldest_records_and_counts_them() {
     assert_eq!(receiver.body(0)["alert"]["id"], "run-36");
     assert_eq!(delivery.status(Channel::Webhook).dropped, 100 - 64);
     // Every channel has its own queue that lost the same records.
-    assert_eq!(metric(&service, "alerts.deliveries_dropped"), 3 * 36);
+    assert_eq!(metric(&service, "alerts.deliveries_dropped"), 4 * 36);
     bench.stop(service);
 }
 
@@ -1180,4 +1184,414 @@ fn a_refused_ntfy_token_is_reported_with_the_status_and_never_with_the_token() {
     let outcome = service.delivery().test(Channel::Ntfy).unwrap();
     assert_eq!(outcome.error, Some(DeliveryError::DestinationRefused));
     assert_eq!(server.count(), 1);
+}
+
+// ---- the e-mail channel (task 319) ---------------------------------------------------------------
+
+const MAIL_PASSWORD: &str = "CANARY smtp-password-93";
+const MAIL_USER: &str = "station-user";
+
+/// How the stand-in SMTP server behaves.
+#[derive(Clone, Copy)]
+struct Smtp {
+    /// TLS from the first byte.
+    implicit: bool,
+    /// Offers `STARTTLS`.
+    starttls: bool,
+    /// The mechanisms offered after `AUTH`.
+    mechanisms: &'static str,
+    /// The answer to the credentials.
+    auth: &'static str,
+    /// The answer to a recipient.
+    recipient: &'static str,
+    /// Sends a line in the clear right after the answer to `STARTTLS`.
+    injects: bool,
+}
+
+const SUBMISSION: Smtp = Smtp {
+    implicit: true,
+    starttls: false,
+    mechanisms: "PLAIN LOGIN",
+    auth: "235 2.7.0 ok",
+    recipient: "250 ok",
+    injects: false,
+};
+
+/// What one connection said: the commands (`tls` or `clear` first) and the text after `DATA`.
+#[derive(Default, Clone)]
+struct Conversation {
+    commands: Vec<String>,
+    data: String,
+}
+
+struct SmtpServer {
+    port: u16,
+    certificate: rustls::pki_types::CertificateDer<'static>,
+    conversations: Arc<Mutex<Vec<Conversation>>>,
+}
+
+trait Wire: Read + Write + Send {}
+impl<T: Read + Write + Send> Wire for T {}
+
+fn read_line(wire: &mut dyn Wire) -> Option<String> {
+    let mut line = Vec::new();
+    let mut byte = [0_u8; 1];
+    while !line.ends_with(b"\r\n") {
+        if wire.read(&mut byte).ok()? == 0 {
+            return None;
+        }
+        line.push(byte[0]);
+    }
+    line.truncate(line.len() - 2);
+    String::from_utf8(line).ok()
+}
+
+impl SmtpServer {
+    fn start(behaviour: Smtp) -> Self {
+        let rcgen::CertifiedKey { cert, signing_key } =
+            rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()]).unwrap();
+        let certificate = cert.der().clone();
+        let key = rustls::pki_types::PrivatePkcs8KeyDer::from(signing_key.serialize_der());
+        let config = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate.clone()], key.into())
+        .unwrap();
+        let config = Arc::new(config);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let conversations: Arc<Mutex<Vec<Conversation>>> = Arc::default();
+        let seen = Arc::clone(&conversations);
+        std::thread::spawn(move || {
+            while let Ok((stream, _)) = listener.accept() {
+                let index = {
+                    let mut all = seen.lock().unwrap();
+                    all.push(Conversation::default());
+                    all.len() - 1
+                };
+                let _ = Self::talk(stream, behaviour, &config, &seen, index);
+            }
+        });
+        Self {
+            port,
+            certificate,
+            conversations,
+        }
+    }
+
+    fn talk(
+        stream: std::net::TcpStream,
+        behaviour: Smtp,
+        config: &Arc<rustls::ServerConfig>,
+        seen: &Mutex<Vec<Conversation>>,
+        index: usize,
+    ) -> Option<()> {
+        let secure = |stream| {
+            let server = rustls::ServerConnection::new(Arc::clone(config)).unwrap();
+            Box::new(rustls::StreamOwned::new(server, stream))
+        };
+        let raw = stream.try_clone().ok()?;
+        let mut tls = behaviour.implicit;
+        let mut wire: Box<dyn Wire> = if tls { secure(stream) } else { Box::new(stream) };
+        let say = |wire: &mut Box<dyn Wire>, text: &str| {
+            wire.write_all(format!("{text}\r\n").as_bytes()).ok()?;
+            wire.flush().ok()
+        };
+        say(&mut wire, "220 mail.example ready")?;
+        loop {
+            let line = read_line(&mut *wire)?;
+            let mark = if tls { "tls" } else { "clear" };
+            seen.lock().unwrap()[index].commands.push(format!("{mark} {line}"));
+            let verb = line.split(' ').next().unwrap_or_default().to_owned();
+            match verb.as_str() {
+                "EHLO" => {
+                    let mut text = "250-mail.example\r\n250-SIZE 1000000".to_owned();
+                    if behaviour.starttls && !tls {
+                        text.push_str("\r\n250-STARTTLS");
+                    }
+                    if !behaviour.mechanisms.is_empty() {
+                        text.push_str(&format!("\r\n250-AUTH {}", behaviour.mechanisms));
+                    }
+                    say(&mut wire, &format!("{text}\r\n250 HELP"))?;
+                }
+                "STARTTLS" if behaviour.injects => say(&mut wire, "220 go\r\n250 injected")?,
+                "STARTTLS" => {
+                    say(&mut wire, "220 go")?;
+                    wire = secure(raw.try_clone().ok()?);
+                    tls = true;
+                }
+                "AUTH" if line == "AUTH LOGIN" => {
+                    for prompt in ["334 VXNlcm5hbWU6", "334 UGFzc3dvcmQ6"] {
+                        say(&mut wire, prompt)?;
+                        let answer = read_line(&mut *wire)?;
+                        seen.lock().unwrap()[index].commands.push(format!("{mark} {answer}"));
+                    }
+                    say(&mut wire, behaviour.auth)?;
+                }
+                "AUTH" => say(&mut wire, behaviour.auth)?,
+                "RCPT" => say(&mut wire, behaviour.recipient)?,
+                "DATA" => {
+                    say(&mut wire, "354 go")?;
+                    let mut data = String::new();
+                    loop {
+                        let line = read_line(&mut *wire)?;
+                        if line == "." {
+                            break;
+                        }
+                        data.push_str(&line);
+                        data.push('\n');
+                    }
+                    seen.lock().unwrap()[index].data = data;
+                    say(&mut wire, "250 queued")?;
+                }
+                "QUIT" => return say(&mut wire, "221 bye"),
+                _ => say(&mut wire, "250 ok")?,
+            }
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.conversations.lock().unwrap().len()
+    }
+
+    fn conversation(&self, index: usize) -> Conversation {
+        self.conversations.lock().unwrap()[index].clone()
+    }
+}
+
+fn base64_of(text: &str) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(text)
+}
+
+/// The headers and the decoded text of a message.
+fn mail_parts(data: &str) -> (String, String) {
+    use base64::Engine;
+    let (head, body) = data.split_once("\n\n").unwrap();
+    assert!(body.lines().all(|line| line.len() <= 76));
+    let text = base64::engine::general_purpose::STANDARD
+        .decode(body.replace('\n', ""))
+        .unwrap();
+    (head.to_owned(), String::from_utf8(text).unwrap())
+}
+
+fn email(sources: &[AlertSource], port: u16, security: SmtpSecurity) -> Alerts {
+    let mut alerts = rules(sources);
+    let email = &mut alerts.channels.email;
+    email.enabled = true;
+    email.host = Some("127.0.0.1".to_owned());
+    email.port = port;
+    email.security = security;
+    email.username = (security != SmtpSecurity::None).then(|| MAIL_USER.to_owned());
+    email.from = Some("station@mail.example".to_owned());
+    email.to = vec!["a@mail.example".to_owned(), "b@other.example".to_owned()];
+    email.allow_private = true;
+    alerts
+}
+
+/// One test message to a server that behaves like that.
+fn mail_test(behaviour: Smtp, security: SmtpSecurity) -> (Option<DeliveryError>, SmtpServer) {
+    logs();
+    let server = SmtpServer::start(behaviour);
+    let bench = Bench::new(email(&[], server.port, security));
+    let service = bench.service(None);
+    let delivery = service.delivery();
+    delivery.trust_smtp_certificate(server.certificate.clone());
+    delivery
+        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .unwrap();
+    let outcome = delivery.test(Channel::Email).unwrap();
+    assert!(!format!("{:?}", delivery.status(Channel::Email)).contains("CANARY"));
+    (outcome.error, server)
+}
+
+#[test]
+fn an_email_test_and_a_real_alert_arrive_over_implicit_tls_and_the_password_is_nowhere_else() {
+    logs();
+    let server = SmtpServer::start(SUBMISSION);
+    let bench = Bench::new(email(&[AlertSource::SecurityLockout], server.port, SmtpSecurity::Tls));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    delivery.trust_smtp_certificate(server.certificate.clone());
+    bench.start(&mut service);
+
+    // A user name without a password sends nothing.
+    let outcome = delivery.test(Channel::Email).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::NotConfigured));
+    assert_eq!(server.count(), 0);
+    delivery
+        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .unwrap();
+    let outcome = delivery.test(Channel::Email).unwrap();
+    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    let first = server.conversation(0);
+    let credentials = base64_of(&format!("\0{MAIL_USER}\0{MAIL_PASSWORD}"));
+    assert_eq!(
+        first.commands[..6],
+        [
+            "tls EHLO [127.0.0.1]".to_owned(),
+            format!("tls AUTH PLAIN {credentials}"),
+            "tls MAIL FROM:<station@mail.example>".to_owned(),
+            "tls RCPT TO:<a@mail.example>".to_owned(),
+            "tls RCPT TO:<b@other.example>".to_owned(),
+            "tls DATA".to_owned(),
+        ]
+    );
+    let (head, text) = mail_parts(&first.data);
+    assert!(head.contains("From: SatWebReceiver <station@mail.example>\nTo: a@mail.example,\n b@other.example\nSubject: SatWebReceiver: test\nDate: "), "{head}");
+    assert_eq!(text, "SatWebReceiver: alerts test message.");
+
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "203.0.113.9".into(),
+    });
+    until("the alert", || server.count() >= 2 && !server.conversation(1).data.is_empty());
+    let (head, text) = mail_parts(&server.conversation(1).data);
+    assert!(head.contains("Subject: SatWebReceiver: alert raised (security-lockout)\n"), "{head}");
+    assert!(head.contains("@mail.example>\nAuto-Submitted: auto-generated\n"), "{head}");
+    assert!(text.starts_with("Alert raised (warning)\r\nRule: security-lockout"), "{text}");
+    assert!(text.contains("203.0.113.9"));
+    until("the counters", || delivery.status(Channel::Email).delivered >= 1);
+
+    let status = delivery.status(Channel::Email);
+    assert_eq!((status.enabled, status.configured, status.secret_set), (true, true, Some(true)));
+    let snapshot = bench.configuration.snapshot();
+    assert!(!snapshot.settings().to_value().unwrap().to_string().contains("CANARY"));
+    until("the log", || log_text().contains("alert delivered"));
+    let log = log_text();
+    assert!(!log.contains("CANARY") && !log.contains(&credentials) && !log.contains("mail.example"));
+    bench.stop(service);
+}
+
+#[test]
+fn starttls_protects_the_password_and_nothing_goes_on_without_it() {
+    let submission = Smtp { implicit: false, starttls: true, mechanisms: "LOGIN", ..SUBMISSION };
+    let (error, server) = mail_test(submission, SmtpSecurity::StartTls);
+    assert_eq!(error, None);
+    let said = server.conversation(0);
+    assert_eq!(said.commands[..3], ["clear EHLO [127.0.0.1]", "clear STARTTLS", "tls EHLO [127.0.0.1]"]);
+    assert_eq!(said.commands[3], "tls AUTH LOGIN");
+    assert_eq!(said.commands[4], format!("tls {}", base64_of(MAIL_USER)));
+    assert_eq!(said.commands[5], format!("tls {}", base64_of(MAIL_PASSWORD)));
+    assert!(!said.data.is_empty());
+
+    // A server (or someone on the way) that hides STARTTLS, or speaks before the TLS.
+    for (behaviour, commands) in [
+        (Smtp { starttls: false, ..submission }, 1),
+        (Smtp { injects: true, ..submission }, 2),
+    ] {
+        let (error, server) = mail_test(behaviour, SmtpSecurity::StartTls);
+        assert_eq!(error, Some(DeliveryError::TlsFailed));
+        let said = server.conversation(0);
+        assert_eq!(said.commands.len(), commands, "{:?}", said.commands);
+    }
+}
+
+#[test]
+fn a_refused_sign_in_recipient_or_certificate_is_reported_and_nothing_is_sent() {
+    let refused = Smtp { auth: "535 5.7.8 CANARY bad credentials", ..SUBMISSION };
+    let (error, server) = mail_test(refused, SmtpSecurity::Tls);
+    assert_eq!(error, Some(DeliveryError::AuthenticationFailed(Some(535))));
+    assert!(!server.conversation(0).commands.iter().any(|c| c.contains("MAIL")));
+    let (error, _) = mail_test(Smtp { mechanisms: "", ..SUBMISSION }, SmtpSecurity::Tls);
+    assert_eq!(error, Some(DeliveryError::AuthenticationFailed(None)));
+    let (error, server) = mail_test(Smtp { recipient: "550 no such user", ..SUBMISSION }, SmtpSecurity::Tls);
+    assert_eq!(error, Some(DeliveryError::Rejected(550)));
+    assert!(server.conversation(0).data.is_empty());
+    assert!(!log_text().contains("CANARY"));
+
+    // The certificate of the stand-in is not one of the accepted roots.
+    let server = SmtpServer::start(SUBMISSION);
+    let bench = Bench::new(email(&[], server.port, SmtpSecurity::Tls));
+    let service = bench.service(None);
+    let delivery = service.delivery();
+    delivery
+        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .unwrap();
+    let outcome = delivery.test(Channel::Email).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::TlsFailed));
+    assert!(server.conversation(0).commands.is_empty());
+}
+
+#[test]
+fn an_email_without_protection_goes_only_inside_and_only_when_allowed() {
+    let relay = Smtp { implicit: false, mechanisms: "", ..SUBMISSION };
+    let (error, server) = mail_test(relay, SmtpSecurity::None);
+    assert_eq!(error, None);
+    assert!(!server.conversation(0).commands.iter().any(|c| c.contains("AUTH")));
+
+    for (host, allow_private) in [("127.0.0.1", false), ("8.8.8.8", true), ("169.254.169.254", true)] {
+        let mut alerts = email(&[], server.port, SmtpSecurity::None);
+        alerts.channels.email.host = Some(host.to_owned());
+        alerts.channels.email.allow_private = allow_private;
+        // Straight to the transport: the configuration refuses the first one already.
+        let settings = &alerts.channels.email;
+        let result = smtp::send(&smtp::Mail {
+            host,
+            port: settings.port,
+            security: settings.security,
+            sign_in: None,
+            from: "a@b.example",
+            to: &settings.to,
+            message: &swr_alert::delivery::email_test_message(
+                swr_config::InterfaceLanguage::English,
+                SystemTime::now(),
+            ),
+            allow_private,
+            extra_root: None,
+            timeout: Duration::from_secs(5),
+        });
+        assert_eq!(result, Err(DeliveryError::DestinationRefused), "{host}");
+    }
+    assert_eq!(server.count(), 1);
+}
+
+#[test]
+fn an_email_that_the_server_defers_is_tried_a_limited_number_of_times() {
+    logs();
+    let server = SmtpServer::start(Smtp { recipient: "451 try later", ..SUBMISSION });
+    let bench = Bench::new(email(&[AlertSource::SecurityLockout], server.port, SmtpSecurity::Tls));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    delivery.trust_smtp_certificate(server.certificate.clone());
+    delivery
+        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .unwrap();
+    bench.start(&mut service);
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "203.0.113.9".into(),
+    });
+    // Raised and resolved: two messages of three attempts each.
+    until("the final failures", || delivery.status(Channel::Email).failed == 2);
+    let last = delivery.status(Channel::Email).last.unwrap();
+    assert_eq!((last.error, last.attempts), (Some(DeliveryError::ServerFailed(451)), 3));
+    assert_eq!(server.count(), 6);
+    bench.stop(service);
+}
+
+#[test]
+fn a_silent_smtp_server_ends_in_a_timeout() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let started = Instant::now();
+    for security in [SmtpSecurity::Tls, SmtpSecurity::StartTls] {
+        let result = smtp::send(&smtp::Mail {
+            host: "127.0.0.1",
+            port: listener.local_addr().unwrap().port(),
+            security,
+            sign_in: None,
+            from: "a@b.example",
+            to: &["c@d.example".to_owned()],
+            message: &swr_alert::delivery::email_test_message(
+                swr_config::InterfaceLanguage::English,
+                SystemTime::now(),
+            ),
+            allow_private: true,
+            extra_root: None,
+            timeout: Duration::from_millis(400),
+        });
+        assert_eq!(result, Err(DeliveryError::Timeout));
+    }
+    assert!(started.elapsed() < Duration::from_secs(10));
 }

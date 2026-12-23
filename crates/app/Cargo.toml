@@ -36,6 +36,10 @@ jiff-tzdb.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 ureq.workspace = true
+# The SMTP client of the alerts (src/smtp.rs, task 319).
+rustls.workspace = true
+webpki-roots.workspace = true
+base64.workspace = true
 
 # SDR drivers, forwarded unchanged to swr-sdr-hal (docs/modules/swr-sdr-hal.md#build-features).
 # A build with none of them is valid: every driver is then reported as `Unsupported`.
@@ -58,6 +62,8 @@ swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file",
 # The test stages of the pipeline tests (src/pipelines.rs, tests/pipeline.rs).
 swr-plugin = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
+# The certificate of the SMTP server of the tests (tests/alerts.rs, task 319).
+rcgen.workspace = true
 # The stage chain driver of the GOES-R HRIT plugin on the reference recordings
 # (tests/goes_hrit_demodulation.rs, task 078).
 swr-plugin-goes-hrit = { workspace = true, features = ["test-support"] }

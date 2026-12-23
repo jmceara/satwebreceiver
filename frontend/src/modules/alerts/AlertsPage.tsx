@@ -33,6 +33,7 @@ import { PageHeader } from '../../layout/PageHeader';
 import { utcFromLocal } from '../logs/logsModel';
 import { activeFilterCount, EMPTY_VIEW, isPending, PAGE_SIZE, queryOf, severityTone, sourceKey, stateTone, type AlertView } from './alertsModel';
 import { ChannelsPanel } from './ChannelsPanel';
+import { EmailPanel } from './EmailPanel';
 import { NtfyPanel } from './NtfyPanel';
 import { TelegramPanel } from './TelegramPanel';
 import { RulesPanel } from './RulesPanel';
@@ -373,6 +374,7 @@ export function AlertsPage({
       {canManage && <ChannelsPanel {...(channelServices === undefined ? {} : { services: channelServices })} />}
       {canManage && <TelegramPanel {...(channelServices === undefined ? {} : { services: channelServices })} />}
       {canManage && <NtfyPanel {...(channelServices === undefined ? {} : { services: channelServices })} />}
+      {canManage && <EmailPanel {...(channelServices === undefined ? {} : { services: channelServices })} />}
     </>
   );
 }

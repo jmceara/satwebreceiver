@@ -13,19 +13,21 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
 
+use rustls::pki_types::CertificateDer;
 use swr_alert::delivery::{
-    Channel, ChannelStatus, DeliveryError, Outcome, Retry, NtfyMessage, ntfy_message, ntfy_test_message, ntfy_topic_url, telegram_body, telegram_retry_after,
+    Channel, ChannelStatus, DeliveryError, EmailMessage, Outcome, Retry, NtfyMessage, email_message, email_test_message, ntfy_message, ntfy_test_message, ntfy_topic_url, telegram_body, telegram_retry_after,
     telegram_test_text, telegram_text, webhook_body, webhook_test_body,
 };
 use swr_alert::{AlertEvent, AlertSource};
 use swr_api::{AlertDelivery, TestRefused};
 use swr_auth::{AuthError, SecretStore};
-use swr_config::{ConfigManager, InterfaceLanguage, NtfyChannel, TelegramChannel, WebhookChannel};
+use swr_config::{ConfigManager, EmailChannel, InterfaceLanguage, NtfyChannel, TelegramChannel, WebhookChannel};
 use swr_core::{
     DegradationState, EventBus, Priority, Sensitive, StopToken, Subscription, Treatment,
 };
 
 use crate::outbound::{Post, TextPost, post_json, post_json_reading, post_text};
+use crate::smtp::{self, Mail};
 
 /// Records waiting for a channel.
 pub const DELIVERY_QUEUE: usize = 64;
@@ -66,8 +68,49 @@ struct Shared {
     webhook: Progress,
     telegram: Progress,
     ntfy: Progress,
+    email: Progress,
     /// Another host for the Bot API, set by the code of a test, never by the settings.
     telegram_api: OnceLock<String>,
+    /// One more root certificate for the SMTP server, set by the code of a test, never by the
+    /// settings.
+    smtp_root: OnceLock<CertificateDer<'static>>,
+}
+
+/// A message ready for its channel: the text and what the channel adds to it.
+struct Message {
+    body: String,
+    ntfy: Option<NtfyMessage>,
+    email: Option<EmailMessage>,
+}
+
+impl From<String> for Message {
+    fn from(body: String) -> Self {
+        Self {
+            body,
+            ntfy: None,
+            email: None,
+        }
+    }
+}
+
+impl From<NtfyMessage> for Message {
+    fn from(message: NtfyMessage) -> Self {
+        Self {
+            body: message.text.clone(),
+            ntfy: Some(message),
+            email: None,
+        }
+    }
+}
+
+impl From<EmailMessage> for Message {
+    fn from(message: EmailMessage) -> Self {
+        Self {
+            body: String::new(),
+            ntfy: None,
+            email: Some(message),
+        }
+    }
 }
 
 /// The channels of the station; a clone is the same ones.
@@ -90,7 +133,9 @@ impl Delivery {
             webhook: Progress::default(),
             telegram: Progress::default(),
             ntfy: Progress::default(),
+            email: Progress::default(),
             telegram_api: OnceLock::new(),
+            smtp_root: OnceLock::new(),
         }))
     }
 
@@ -104,6 +149,18 @@ impl Delivery {
     #[allow(dead_code)] // Used by the tests of the application only.
     pub fn use_telegram_api(&self, base: &str) {
         let _ = self.0.telegram_api.set(base.trim_end_matches('/').to_owned());
+    }
+
+    /// Accepts the certificate of a stand-in SMTP server on this computer. Not reachable from the
+    /// settings or the API.
+    #[allow(dead_code)] // Used by the tests of the application only.
+    pub fn trust_smtp_certificate(&self, certificate: CertificateDer<'static>) {
+        let _ = self.0.smtp_root.set(certificate);
+    }
+
+    fn email(&self) -> EmailChannel {
+        let snapshot = self.0.configuration.snapshot();
+        snapshot.settings().alerts.channels.email.clone()
     }
 
     fn telegram(&self) -> TelegramChannel {
@@ -126,6 +183,7 @@ impl Delivery {
             Channel::Webhook => &self.0.webhook,
             Channel::Telegram => &self.0.telegram,
             Channel::Ntfy => &self.0.ntfy,
+            Channel::Email => &self.0.email,
         }
     }
 
@@ -156,6 +214,10 @@ impl Delivery {
                 let settings = self.webhook();
                 settings.enabled && channel.takes(settings.minimum_severity, &event.record)
             }
+            Channel::Email => {
+                let settings = self.email();
+                settings.enabled && channel.takes(settings.minimum_severity, &event.record)
+            }
             Channel::Ntfy => {
                 let settings = self.ntfy();
                 settings.enabled && channel.takes(settings.minimum_severity, &event.record)
@@ -168,17 +230,14 @@ impl Delivery {
     }
 
     /// One attempt, with the settings now.
-    fn send(
-        &self,
-        channel: Channel,
-        body: &str,
-        ntfy: Option<&NtfyMessage>,
-    ) -> Result<(), DeliveryError> {
+    fn send(&self, channel: Channel, message: &Message) -> Result<(), DeliveryError> {
+        let Message { body, ntfy, email } = message;
         match channel {
+            Channel::Email => self.send_email(email.as_ref().ok_or(DeliveryError::Failed)?),
             Channel::Ntfy => {
                 let settings = self.ntfy();
                 let (Some(server), Some(topic), Some(message)) =
-                    (settings.url.as_deref(), settings.topic.as_deref(), ntfy)
+                    (settings.url.as_deref(), settings.topic.as_deref(), ntfy.as_ref())
                 else {
                     return Err(DeliveryError::NotConfigured);
                 };
@@ -257,6 +316,40 @@ impl Delivery {
         }
     }
 
+    fn send_email(&self, message: &EmailMessage) -> Result<(), DeliveryError> {
+        let settings = self.email();
+        let (Some(host), Some(from), false) = (
+            settings.host.as_deref(),
+            settings.from.as_deref(),
+            settings.to.is_empty(),
+        ) else {
+            return Err(DeliveryError::NotConfigured);
+        };
+        // A user name without its password is a sign-in that would only be refused.
+        let password = match settings.username {
+            None => None,
+            Some(_) => Some(
+                self.0
+                    .secrets
+                    .get(Channel::Email.secret_name())
+                    .map_err(|_| DeliveryError::SecretUnavailable)?
+                    .ok_or(DeliveryError::NotConfigured)?,
+            ),
+        };
+        smtp::send(&Mail {
+            host,
+            port: settings.port,
+            security: settings.security,
+            sign_in: settings.username.as_deref().zip(password.as_ref()),
+            from,
+            to: &settings.to,
+            message,
+            allow_private: settings.allow_private,
+            extra_root: self.0.smtp_root.get(),
+            timeout: DEADLINE,
+        })
+    }
+
     fn ended(&self, channel: Channel, attempts: u32, test: bool, error: Option<DeliveryError>) -> Outcome {
         let outcome = Outcome {
             at: SystemTime::now(),
@@ -287,22 +380,17 @@ impl Delivery {
     /// Sends one record until it is delivered, fails for good, is no longer wanted or the
     /// application stops.
     fn deliver(&self, channel: Channel, event: &AlertEvent, stop: &StopToken) {
-        let mut ntfy = None;
-        let body = match channel {
-            Channel::Webhook => webhook_body(event),
-            Channel::Telegram => telegram_text(event, self.language()),
-            Channel::Ntfy => {
-                let message = ntfy_message(event, self.language());
-                let text = message.text.clone();
-                ntfy = Some(message);
-                text
-            }
+        let message: Message = match channel {
+            Channel::Webhook => webhook_body(event).into(),
+            Channel::Telegram => telegram_text(event, self.language()).into(),
+            Channel::Ntfy => ntfy_message(event, self.language()).into(),
+            Channel::Email => email_message(event, self.language()).into(),
         };
         let progress = self.progress(channel);
         let mut attempts = 0;
         while self.wants(channel, event) {
             attempts += 1;
-            let Err(error) = self.send(channel, &body, ntfy.as_ref()) else {
+            let Err(error) = self.send(channel, &message) else {
                 progress.delivered.fetch_add(1, Ordering::Relaxed);
                 self.ended(channel, attempts, false, None);
                 return;
@@ -390,6 +478,12 @@ impl AlertDelivery for Delivery {
                 let settings = self.ntfy();
                 (settings.enabled, settings.url.is_some() && settings.topic.is_some())
             }
+            Channel::Email => {
+                let settings = self.email();
+                let complete =
+                    settings.host.is_some() && settings.from.is_some() && !settings.to.is_empty();
+                (settings.enabled, complete)
+            }
         };
         ChannelStatus {
             enabled,
@@ -412,18 +506,13 @@ impl AlertDelivery for Delivery {
             Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => return Err(TestRefused::Running),
         };
-        let mut ntfy = None;
-        let body = match channel {
-            Channel::Webhook => webhook_test_body(SystemTime::now()),
-            Channel::Telegram => telegram_test_text(self.language()),
-            Channel::Ntfy => {
-                let message = ntfy_test_message(self.language());
-                let text = message.text.clone();
-                ntfy = Some(message);
-                text
-            }
+        let message: Message = match channel {
+            Channel::Webhook => webhook_test_body(SystemTime::now()).into(),
+            Channel::Telegram => telegram_test_text(self.language()).into(),
+            Channel::Ntfy => ntfy_test_message(self.language()).into(),
+            Channel::Email => email_test_message(self.language(), SystemTime::now()).into(),
         };
-        let result = self.send(channel, &body, ntfy.as_ref());
+        let result = self.send(channel, &message);
         Ok(self.ended(channel, 1, true, result.err()))
     }
 

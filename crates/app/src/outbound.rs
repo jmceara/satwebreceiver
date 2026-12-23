@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The one place where the application makes an outbound HTTP request (ADR-030, ADR-039). Two
+//! The one place where the application makes an outbound HTTP request (ADR-030, ADR-039); the e-mail
+//! channel (`smtp.rs`) takes its checked addresses from here ([`resolve`]). Two
 //! callers: the orbital data (`orbital.rs`), a `GET` to a configured source, and the channels of the
 //! alerts (`alerts/delivery.rs`), a `POST` to the saved address of the webhook or to Telegram.
 //!
@@ -10,6 +11,7 @@
 //! to an address that was checked after the name was resolved, so a name cannot lead inside the
 //! network of the station by what it resolves to.
 
+use std::net::{Ipv6Addr, SocketAddr};
 use std::time::Duration;
 
 use swr_alert::delivery::{DeliveryError, place_of};
@@ -72,6 +74,36 @@ impl Resolver for CheckedResolver {
         }
         Ok(allowed)
     }
+}
+
+/// The addresses of `host` that a channel may reach, for a connection that is not HTTP. The caller
+/// connects to one of them and does not resolve the name again.
+pub fn resolve(
+    host: &str,
+    port: u16,
+    allow_private: bool,
+    timeout: Duration,
+) -> Result<Vec<SocketAddr>, DeliveryError> {
+    let uri: Uri = if host.parse::<Ipv6Addr>().is_ok() {
+        format!("http://[{host}]:{port}/")
+    } else {
+        format!("http://{host}:{port}/")
+    }
+    .parse()
+    .map_err(|_| DeliveryError::HostNotFound)?;
+    let resolver = CheckedResolver {
+        allow_private,
+        ..CheckedResolver::default()
+    };
+    let limit = NextTimeout {
+        after: timeout.into(),
+        reason: ureq::Timeout::Resolve,
+        ..NextTimeout::default()
+    };
+    let found = resolver
+        .resolve(&uri, &config(timeout, 0), limit)
+        .map_err(|error| classify(&error))?;
+    Ok(found.iter().copied().collect())
 }
 
 /// A JSON message to the saved address of a channel.

@@ -92,6 +92,10 @@ windows-sys = { version = "=0.61.2", features = ["Win32_System_Threading"] }
 sgp4 = { version = "=2.4.0", default-features = false, features = ["std", "serde"] }
 # HTTPS client of the orbital data refresh (app, task 110): rustls with the ring provider and the compiled-in Mozilla roots; no gzip, no cookies, no proxy from the environment.
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
+# TLS of the e-mail channel (app, task 319): the crates and versions `ureq` already links, now direct; ring provider, no aws-lc-rs.
+rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "=1.0.12"
+base64 = { version = "=0.23.1", default-features = false, features = ["alloc"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting"] }
 # UTC offset of the time zone of the station, daylight saving included (app, task 313): pure Rust, MIT or Unlicense; the rules come from `jiff-tzdb` (the IANA database compiled in), so no platform needs its own.
 jiff = { version = "=1.0.1", default-features = false, features = ["std"] }

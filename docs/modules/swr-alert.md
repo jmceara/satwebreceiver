@@ -8,7 +8,7 @@ Alert Engine (`crates/swr-alert`), layer 3 ([modules.md](../architecture/modules
 Holds the rule model and evaluates it: observations and the passing of time in, alert records out. State
 `Available`: the application feeds it from the event buses, the monitor and the security and backup events and stores
 the records ([Alerts](app.md#alerts), tasks 313 and 314). Every source of the catalogue is read. The
-[external delivery](#external-delivery) has three channels, the webhook (task 318), Telegram (task 320) and ntfy (task 321); e-mail (319) is pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
+[external delivery](#external-delivery) has four channels, the webhook (task 318), Telegram (task 320), ntfy (task 321) and e-mail (task 319). An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
 source since task 314) would be accepted with the warning `config.not_implemented`.
 The API and the `alerts.events` channel (task 315) read the history and the record bus: [swr-api.md](swr-api.md#alerts-task-315).
 
@@ -86,12 +86,13 @@ application ([app.md](app.md#external-delivery)); the settings in [configuration
 
 | Item | Description |
 |---|---|
-| `Channel` | A way out (`webhook`, `telegram`, `ntfy`): its stable name is the configuration key, the API name and the subject of a failed delivery; `secret_name()` names its secret in the credential store |
+| `Channel` | A way out (`webhook`, `telegram`, `ntfy`, `email`): its stable name is the configuration key, the API name and the subject of a failed delivery; `secret_name()` names its secret in the credential store |
 | `Channel::takes(minimum, &AlertRecord)` | At or over the least severity of the channel, and never the alert about its own failure |
-| `DeliveryError` | Codes `not_configured`, `destination_refused`, `host_not_found`, `connection_failed`, `tls_failed`, `timeout`, `redirected`, `rejected`, `server_failed`, `secret_unavailable`, `failed`; an HTTP status when there was one, never the address or the answer |
+| `DeliveryError` | Codes `not_configured`, `destination_refused`, `host_not_found`, `connection_failed`, `tls_failed`, `timeout`, `redirected`, `rejected`, `server_failed`, `authentication_failed` (e-mail), `secret_unavailable`, `failed`; an HTTP status (e-mail: the SMTP reply code, 4xx temporary and 5xx final, `of_smtp`) when there was one, never the address or the answer |
 | `Retry` | Four attempts, with waits of 15, 60 and 300 s. Only a temporary failure is tried again: host not found, connection, timeout, status 408, 425, 429 or 5xx, secret that cannot be read. Any other one is final |
 | `place_of(IpAddr)` | Whether an address is public, inside (loopback, private, shared, unique local: only with `allowPrivate`) or never allowed (link-local with the cloud metadata address, multicast, unspecified, reserved); an IPv4 address carried in an IPv6 one is read as IPv4 |
 | `webhook_body(&AlertEvent, time)`, `webhook_test_body(time)` | The body below |
+| `email_message(&AlertEvent, InterfaceLanguage)`, `email_test_message(InterfaceLanguage, time)` | The e-mail without its addresses, below |
 | `ntfy_message(&AlertEvent, InterfaceLanguage)`, `ntfy_test_message`, `ntfy_topic_url(server, topic)` | The ntfy notification, below |
 | `telegram_text(&AlertEvent, InterfaceLanguage)`, `telegram_test_text`, `telegram_body(chat, text)`, `telegram_retry_after(answer)` | The Telegram message, below |
 
@@ -150,6 +151,20 @@ tag `white_check_mark` and a test priority 3. The optional access token is the s
 sent as `Authorization: Bearer <token>`, built at each attempt, held in a redacted type and never logged or returned. A 429 is a
 temporary failure, with the usual waits; 401 and 403 are final and reported as `rejected` with the status. Subscribing to a topic is
 out of scope.
+
+### E-mail
+
+Task 319. Plain text through the SMTP server of the operator (RFC 5321, `STARTTLS` of RFC 3207, `AUTH` of RFC 4954, implicit TLS of
+RFC 8314). The subject is the ntfy title with the rule (`SatWebReceiver: alert raised (hot)`, a test `SatWebReceiver: test`), reduced to
+plain ASCII; the body is the text of the Telegram message in the language of the interface, as UTF-8 in base64. `Message-ID` is made of the
+record, its kind and its time, so every attempt of one message has the same one; `Auto-Submitted: auto-generated` keeps automatic answers away. The
+client presents itself as `[127.0.0.1]`, never with the name or address of the station.
+
+The password is the secret `alerts.email`. A user name without a password is `not_configured`; without a user name there is no sign-in.
+A 5xx to the credentials, or a server that offers neither `PLAIN` nor `LOGIN`, is `authentication_failed` and final. Other replies: 4xx is
+`server_failed` and tried again, 5xx is `rejected` and final. A missing `STARTTLS` and a certificate outside the Mozilla roots are
+`tls_failed`. All recipients get the message or none does. If the connection is lost between the message and the answer of the server, the next
+attempt can deliver it twice. HTML and receiving mail are out of scope.
 
 ## Source catalogue
 

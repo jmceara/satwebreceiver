@@ -100,7 +100,9 @@ pub enum FieldKind {
     /// Delivery channels of the alerts (task 318): an object with the keys `webhook`, an object
     /// with `enabled`, `url`, `allowPrivate`, `minimumSeverity` and `headerName`, and `telegram`
     /// (task 320), an object with `enabled`, `chatId` and `minimumSeverity`, and `ntfy` (task 321),
-    /// an object with `enabled`, `url`, `topic`, `allowPrivate` and `minimumSeverity`. Edited by the
+    /// an object with `enabled`, `url`, `topic`, `allowPrivate` and `minimumSeverity`, and `email` (task
+    /// 319), an object with `enabled`, `host`, `port`, `security`, `username`, `from`, `to`,
+    /// `allowPrivate` and `minimumSeverity`. Edited by the
     /// Alerts module; the secret of a channel is in the credential store, never here.
     AlertChannels,
     /// The public gallery (task 274, ADR-036): an object with the keys `enabled`, `title`,

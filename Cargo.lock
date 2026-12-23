@@ -1256,8 +1256,11 @@ dependencies = [
 name = "satwebreceiver"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "jiff",
  "jiff-tzdb",
+ "rcgen",
+ "rustls",
  "serde_json",
  "sha2",
  "swr-alert",
@@ -1283,6 +1286,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "webpki-roots",
 ]
 
 [[package]]

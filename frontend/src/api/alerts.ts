@@ -417,6 +417,45 @@ export function ntfySettingsOf(section: unknown): NtfySettings | null {
   return { enabled, allowPrivate, minimumSeverity, ...(isText(url) ? { url } : {}), ...(isText(topic) ? { topic } : {}) };
 }
 
+/** How the connection to the SMTP server is protected. */
+export const SMTP_SECURITIES = ['tls', 'starttls', 'none'] as const;
+export type SmtpSecurity = (typeof SMTP_SECURITIES)[number];
+
+/** `alerts.channels.email` of the configuration (task 319). */
+export interface EmailSettings {
+  readonly enabled: boolean;
+  readonly host?: string;
+  readonly port: number;
+  readonly security: SmtpSecurity;
+  readonly username?: string;
+  readonly from?: string;
+  readonly to: readonly string[];
+  readonly allowPrivate: boolean;
+  readonly minimumSeverity: AlertSeverity;
+}
+
+/** The e-mail settings inside the `alerts` section of the configuration; `null` when it is not as expected. */
+export function emailSettingsOf(section: unknown): EmailSettings | null {
+  const channels = isObject(section) ? section['channels'] : undefined;
+  const email = isObject(channels) ? channels['email'] : undefined;
+  if (!isObject(email)) return null;
+  const { enabled, host, port, username, from, to, allowPrivate, minimumSeverity } = email;
+  const security = SMTP_SECURITIES.find((value) => value === email['security']);
+  if (typeof enabled !== 'boolean' || typeof allowPrivate !== 'boolean' || !isSeverity(minimumSeverity)) return null;
+  if (typeof port !== 'number' || security === undefined || !Array.isArray(to) || !to.every(isText)) return null;
+  return {
+    enabled,
+    port,
+    security,
+    to,
+    allowPrivate,
+    minimumSeverity,
+    ...(isText(host) ? { host } : {}),
+    ...(isText(username) ? { username } : {}),
+    ...(isText(from) ? { from } : {}),
+  };
+}
+
 /** A message of `alerts.events`. */
 export function isAlertNotice(value: unknown): value is AlertNotice {
   return (

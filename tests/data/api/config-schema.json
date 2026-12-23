@@ -2095,6 +2095,14 @@
     {
       "affectsReception": false,
       "default": {
+        "email": {
+          "allowPrivate": false,
+          "enabled": false,
+          "minimumSeverity": "warning",
+          "port": 465,
+          "security": "tls",
+          "to": []
+        },
         "ntfy": {
           "allowPrivate": false,
           "enabled": false,

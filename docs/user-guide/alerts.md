@@ -35,8 +35,8 @@ be edited.
 
 ## Delivery channels
 
-Administrators can have the alerts sent outside the station. Every channel is off until it is turned on. This version has two: the
-**webhook**, which sends each alert as a JSON message to an address of yours, such as an automation service, **Telegram**, described [below](#telegram), and **ntfy** push notifications, described [after it](#ntfy).
+Administrators can have the alerts sent outside the station. Every channel is off until it is turned on. This version has four: the
+**webhook**, which sends each alert as a JSON message to an address of yours, such as an automation service, **Telegram**, described [below](#telegram), **ntfy** push notifications, described [after it](#ntfy), and [**e-mail**](#e-mail).
 
 1. Write the **Address**, choose the **least severity sent**, and choose **Save channel**. An address on this computer or in the
    local network is refused unless *Allow an address on this computer or in the local network* is on.
@@ -73,3 +73,14 @@ Alerts can arrive as push notifications on your phone through [ntfy](https://ntf
 4. Choose **Send a test notification**, then turn on **Send alerts through ntfy** and save.
 
 The priority follows the severity (information normal, warning high, critical maximum) and the text is in the language of the interface. A refused token or topic is shown as *The server refused the message*, with the status.
+
+### E-mail
+
+Alerts can arrive as plain-text e-mail through an SMTP server, such as the one of your e-mail provider.
+
+1. In the **E-mail** card, write the **SMTP server**, choose the **Connection security** and write the **Port** your provider tells you (usually TLS with 465, or STARTTLS with 587).
+2. Write the **User name**, the **Sender** (an address the server accepts from that user) and up to ten **Recipients**, separated by commas. All of them see each other's address. Choose **Save e-mail settings**.
+3. Write the **Password** and choose **Save password**. Many providers ask for an *application password* instead of the one of the account. It is never shown again; the page only says whether one is set.
+4. Choose **Send a test e-mail**, check that it arrived (also in the spam folder), then turn on **Send alerts by e-mail** and save.
+
+A connection without security is only for a mail relay on this computer or in your own network, with **Allow a server on this computer or in the local network** turned on and no user name. The certificate of the server must come from a public authority. If one recipient is refused, nobody receives that message and the page shows *The server refused the message* with the SMTP code.

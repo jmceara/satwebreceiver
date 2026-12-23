@@ -37,6 +37,8 @@ pub use alerts::{
     DEFAULT_ALERT_REPEAT_MINUTES, DEFAULT_ALERT_SECRET_HEADER, MAX_ALERT_FOR_SECONDS,
     MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_HEADER_BYTES, MAX_ALERT_QUIET_PERIODS,
     MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, MAX_ALERT_URL_BYTES, TelegramChannel, WebhookChannel, MAX_ALERT_CHAT_ID_BYTES, MAX_ALERT_TOPIC_BYTES, NtfyChannel, is_chat_id, is_ntfy_topic,
+    DEFAULT_ALERT_SMTP_PORT, EmailChannel, MAX_ALERT_ADDRESS_BYTES, MAX_ALERT_RECIPIENTS,
+    MAX_ALERT_USERNAME_BYTES, SmtpSecurity, is_email_address,
     channel_url_problem, default_alert_rules, is_secret_header_name, is_time_of_day,
 };
 pub(crate) use alerts::{

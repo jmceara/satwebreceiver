@@ -2511,3 +2511,48 @@ fn the_ntfy_channel_is_checked() {
         assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
     }
 }
+
+/// Task 319: the e-mail channel needs a server, a sender and a recipient to be on, takes no password
+/// in the document, and goes without TLS only to an inside relay without a sign-in.
+#[test]
+fn the_email_channel_is_checked() {
+    let channels = |value: Value| json!({ "alerts": { "channels": { "email": value } } });
+    let set = validator()
+        .validate(&channels(json!({
+            "enabled": true, "host": "mail.example", "port": 587, "security": "starttls",
+            "username": "station", "from": "station@mail.example",
+            "to": ["a@mail.example", "b@other.example"], "minimumSeverity": "critical"
+        })))
+        .unwrap();
+    let email = &set.settings.alerts.channels.email;
+    assert!(email.enabled && !email.allow_private);
+    assert_eq!((email.port, email.security), (587, swr_config::SmtpSecurity::StartTls));
+    assert_eq!(email.to.len(), 2);
+    let value = set.settings.to_value().unwrap();
+    assert_eq!(value["alerts"]["channels"]["email"]["security"], "starttls");
+    assert!(
+        validator()
+            .validate(&channels(json!({ "security": "none", "allowPrivate": true, "host": "10.0.0.5", "port": 25 })))
+            .is_ok()
+    );
+
+    for (value, key, code) in [
+        (json!({ "enabled": true, "from": "a@b.example", "to": ["a@b.example"] }), "host", issue_code::REQUIRED),
+        (json!({ "enabled": true, "host": "h.example", "to": ["a@b.example"] }), "from", issue_code::REQUIRED),
+        (json!({ "enabled": true, "host": "h.example", "from": "a@b.example" }), "to", issue_code::REQUIRED),
+        (json!({ "host": "http://h.example" }), "host", issue_code::INVALID_FORMAT),
+        (json!({ "port": 0 }), "port", issue_code::OUT_OF_RANGE),
+        (json!({ "security": "ssl" }), "security", issue_code::NOT_ALLOWED_VALUE),
+        (json!({ "security": "none" }), "security", issue_code::NOT_ALLOWED_VALUE),
+        (json!({ "security": "none", "allowPrivate": true, "username": "u" }), "username", issue_code::INVALID_FORMAT),
+        (json!({ "username": "a\r\nb" }), "username", issue_code::INVALID_FORMAT),
+        (json!({ "from": "Station <a@b.example>" }), "from", issue_code::INVALID_FORMAT),
+        (json!({ "to": "a@b.example" }), "to", issue_code::INVALID_TYPE),
+        (json!({ "to": ["a@b.example", "a@b\r\nDATA"] }), "to[1]", issue_code::INVALID_FORMAT),
+        (json!({ "to": vec!["a@b.example"; 11] }), "to", issue_code::TOO_MANY_ITEMS),
+        (json!({ "password": "x" }), "password", issue_code::UNKNOWN_KEY),
+    ] {
+        let path = format!("alerts.channels.email.{key}");
+        assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
+    }
+}

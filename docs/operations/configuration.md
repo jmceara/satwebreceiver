@@ -152,7 +152,7 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `antenna.station` | `{}` (no station) | none (the Station page of Antenna Alignment; the Configuration page keeps it as it is) | Object with the optional keys `name` (up to 64 characters), `latitude` (-90 to 90) and `longitude` (-180 to 180) in decimal degrees WGS84 (both or neither), `altitudeM` (-500 to 9000 meters), `altitudeReference` (`msl` or `ellipsoid`), `timeZone` (IANA name) and `notes` (up to 500 characters). It is personal data: it is never logged above debug level ([station record](../modules/swr-config.md#antenna-options-task-107)) | no | no |
 | `monitoring.qualityHistory` | `{ "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30 }` | none (only the file; the Configuration page keeps it as it is) | Object with the keys `enabled` (`true` or `false`), `prefixes` (1 to 16 distinct texts of 1 to 64 printable ASCII characters: a monitor measurement is recorded when its name starts with one of them) and `keepDays` (integer 1 to 365: days the per-minute aggregates are kept). A missing key takes its default. A change applies from the next minute ([quality history](../modules/app.md#quality-history), [sizes](storage.md#reception-quality-history)) | no | no |
 | `alerts.rules` | Ten rules, all disabled | none (only the file; the Configuration page keeps it as it is) | Object `{ "<rule id>": { … } }`, at most 64: see [Alert rules](#alert-rules). No restart |
-| `alerts.channels` | `{ "webhook": { "enabled": false, "allowPrivate": false, "minimumSeverity": "warning", "headerName": "Authorization" }, "telegram": { "enabled": false, "minimumSeverity": "warning" }, "ntfy": { "enabled": false, "allowPrivate": false, "minimumSeverity": "warning" } }` | none (the file or the Alerts page) | See [Alert channels](#alert-channels). No restart |
+| `alerts.channels` | `{ "webhook": { "enabled": false, "allowPrivate": false, "minimumSeverity": "warning", "headerName": "Authorization" }, "telegram": { "enabled": false, "minimumSeverity": "warning" }, "ntfy": { "enabled": false, "allowPrivate": false, "minimumSeverity": "warning" }, "email": { "enabled": false, "port": 465, "security": "tls", "to": [], "allowPrivate": false, "minimumSeverity": "warning" } }` | none (the file or the Alerts page) | See [Alert channels](#alert-channels). No restart |
 | `alerts.noise` | `{ "repeatIntervalMinutes": 60, "groupingSeconds": 30, "quietPeriods": [], "quietMinimumSeverity": "critical" }` | none (only the file) | See [Alert rules](#alert-rules). No restart |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. **Compatibility alias since task 255** of the choices `storage.keepOriginalImageFiles`, `storage.keepDcsFiles` and `storage.keepOtherFiles`: it gives their value when the file does not set them (files written before those choices), and is not read otherwise. `storage.keepOnlyImages` on wins over it. Before task 255 it stored or dropped the original image files and the DCS and other files, and EMWIN products and text messages were always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
@@ -473,6 +473,25 @@ is fixed (`api.telegram.org`, HTTPS): no setting names another one.
 - **Token.** The access token (only for a topic that needs a sign-in) is not in this file: it is set on the Alerts page (or `PUT /api/v1/alerts/channels/ntfy/secret`)
   and kept in the credential store. The file refuses a `token` key. The topic is readable with `config.view` and left out of the diagnostic bundle.
 - **Backup.** As for the webhook: set the token again after a restore on another station.
+
+`alerts.channels.email` (task 319) sends each alert as a plain-text e-mail through an SMTP server. Off by default.
+
+| Key | Default | Accepted |
+|---|---|---|
+| `enabled` | `false` | `true` needs `host`, `from` and at least one address in `to` |
+| `host` | none | Host name, IPv4 or IPv6 address of the server; at most 253 bytes |
+| `port` | `465` | 1 to 65535; usually 465 with `tls` and 587 with `starttls` |
+| `security` | `tls` | `tls` (from the first byte), `starttls` (the message is not sent if the server does not offer it) or `none`: no protection, only with `allowPrivate`, only to an address on this computer or in the local network, and without `username` |
+| `username` | none | At most 256 bytes; without it there is no sign-in |
+| `from` | none | One plain address (`name@host`, ASCII, no display name); at most 254 bytes |
+| `to` | `[]` | Up to 10 such addresses; every one sees the others |
+| `allowPrivate` | `false` | `true` allows a server on this computer or in the local network (ADR-039) |
+| `minimumSeverity` | `warning` | `information`, `warning`, `critical` |
+
+- **Password.** It is not in this file: it is set on the Alerts page (or `PUT /api/v1/alerts/channels/email/secret`) and kept in the
+  credential store. The file refuses a `password` key. The server, the user name and the addresses are readable with `config.view` and left out of the diagnostic bundle.
+- **Certificate.** It must be valid for `host` and issued by a public authority (the compiled-in Mozilla roots): a server with a certificate of its own is refused.
+- **Backup.** As for the webhook: set the password again after a restore on another station.
 
 ### Raw playback files
 

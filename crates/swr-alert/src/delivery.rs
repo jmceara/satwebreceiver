@@ -24,11 +24,13 @@ pub enum Channel {
     Telegram,
     /// A push notification to one topic of an ntfy server.
     Ntfy,
+    /// An e-mail through an SMTP server.
+    Email,
 }
 
 impl Channel {
     /// Every channel.
-    pub const ALL: [Self; 3] = [Self::Webhook, Self::Telegram, Self::Ntfy];
+    pub const ALL: [Self; 4] = [Self::Webhook, Self::Telegram, Self::Ntfy, Self::Email];
 
     /// The stable name: the key in the configuration, the API and the subject of a failed delivery.
     #[must_use]
@@ -37,6 +39,7 @@ impl Channel {
             Self::Webhook => "webhook",
             Self::Telegram => "telegram",
             Self::Ntfy => "ntfy",
+            Self::Email => "email",
         }
     }
 
@@ -53,6 +56,7 @@ impl Channel {
             Self::Webhook => "alerts.webhook",
             Self::Telegram => "alerts.telegram",
             Self::Ntfy => "alerts.ntfy",
+            Self::Email => "alerts.email",
         }
     }
 
@@ -87,6 +91,9 @@ pub enum DeliveryError {
     Rejected(u16),
     /// The server failed, or asked to wait.
     ServerFailed(u16),
+    /// The SMTP server refused the user name and password, with its reply code; without one, it
+    /// offers no sign-in this station knows.
+    AuthenticationFailed(Option<u16>),
     /// The secret of the channel cannot be read.
     SecretUnavailable,
     /// Anything else.
@@ -104,6 +111,17 @@ impl DeliveryError {
         }
     }
 
+    /// The error of an SMTP reply that is not the expected one: 4xx may pass later, 5xx will not
+    /// (RFC 5321, 4.2.1), and anything else is not an SMTP server.
+    #[must_use]
+    pub const fn of_smtp(reply: u16) -> Self {
+        match reply {
+            400..=499 => Self::ServerFailed(reply),
+            500..=599 => Self::Rejected(reply),
+            _ => Self::Failed,
+        }
+    }
+
     /// The stable code.
     #[must_use]
     pub const fn code(self) -> &'static str {
@@ -117,18 +135,20 @@ impl DeliveryError {
             Self::Redirected(_) => "redirected",
             Self::Rejected(_) => "rejected",
             Self::ServerFailed(_) => "server_failed",
+            Self::AuthenticationFailed(_) => "authentication_failed",
             Self::SecretUnavailable => "secret_unavailable",
             Self::Failed => "failed",
         }
     }
 
-    /// The HTTP status, when the server answered.
+    /// The HTTP status (for the e-mail, the SMTP reply code), when the server answered.
     #[must_use]
     pub const fn status(self) -> Option<u16> {
         match self {
             Self::Redirected(status) | Self::Rejected(status) | Self::ServerFailed(status) => {
                 Some(status)
             }
+            Self::AuthenticationFailed(status) => status,
             _ => None,
         }
     }
@@ -503,6 +523,70 @@ pub fn ntfy_topic_url(server: &str, topic: &str) -> String {
     format!("{}/{topic}", server.trim_end_matches('/'))
 }
 
+/// An e-mail without its addresses, which are read at each attempt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailMessage {
+    /// Header `Subject`: ASCII text on one line.
+    pub subject: String,
+    /// Header `Date` (RFC 5322).
+    pub date: String,
+    /// The left side of `Message-ID`: the same in every attempt of one alert, so that a mail
+    /// system can tell a repeated message.
+    pub id: String,
+    /// The body: plain text in the language of the interface.
+    pub text: String,
+}
+
+/// The e-mail of a record: the title of the notification with the rule, and the text of Telegram.
+#[must_use]
+pub fn email_message(event: &AlertEvent, language: InterfaceLanguage) -> EmailMessage {
+    let record = &event.record;
+    // Identifiers are already plain; whatever else came would not reach a header.
+    let plain = |text: &str| -> String {
+        text.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            .collect()
+    };
+    EmailMessage {
+        subject: format!("{} ({})", ntfy_message(event, language).title, plain(&record.rule)),
+        date: mail_date(record.at),
+        id: format!("{}.{}.{}", plain(&event.id), record.kind.name(), nanoseconds(record.at)),
+        text: telegram_text(event, language),
+    }
+}
+
+/// The test e-mail.
+#[must_use]
+pub fn email_test_message(language: InterfaceLanguage, now: SystemTime) -> EmailMessage {
+    EmailMessage {
+        subject: ntfy_test_message(language).title.to_owned(),
+        date: mail_date(now),
+        id: format!("test.{}", nanoseconds(now)),
+        text: telegram_test_text(language),
+    }
+}
+
+fn nanoseconds(time: SystemTime) -> u128 {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos())
+}
+
+/// RFC 5322 date in UTC.
+fn mail_date(time: SystemTime) -> String {
+    let t = time::OffsetDateTime::from(time);
+    let (day, month) = (t.weekday().to_string(), t.month().to_string());
+    format!(
+        "{}, {:02} {} {:04} {:02}:{:02}:{:02} +0000",
+        &day[..3],
+        t.day(),
+        &month[..3],
+        t.year(),
+        t.hour(),
+        t.minute(),
+        t.second()
+    )
+}
+
 /// The body of `sendMessage`: the chat and the text, nothing that is parsed.
 #[must_use]
 pub fn telegram_body(chat_id: &str, text: &str) -> String {
@@ -675,6 +759,35 @@ mod tests {
         assert!(clipped.text.len() <= NTFY_MAX_BYTES);
         assert_eq!(clipped.priority, "4");
         assert_eq!(ntfy_topic_url("https://n.example/base/", "t_1"), "https://n.example/base/t_1");
+    }
+
+    #[test]
+    fn the_email_has_a_one_line_subject_a_date_and_the_text_in_the_language() {
+        let mut hot = event(AlertSource::SystemTemperature, AlertSeverity::Warning, "station");
+        let en = email_message(&hot, InterfaceLanguage::English);
+        assert_eq!(en.subject, "SatWebReceiver: alert resolved (hot)");
+        assert_eq!(en.date, "Tue, 14 Nov 2023 22:14:50 +0000");
+        assert_eq!(en.id, "18f-3.resolved.1700000090000000000");
+        assert!(en.text.starts_with("Alert resolved (warning)\nRule: hot"));
+        assert_eq!(en, email_message(&hot, InterfaceLanguage::English));
+        let pt = email_message(&hot, InterfaceLanguage::PortugueseBrazil);
+        assert!(pt.subject.contains("alerta resolvido") && pt.text.contains("Regra: hot"));
+        hot.record.rule = Arc::from("x\r\nBcc: é");
+        let odd = email_message(&hot, InterfaceLanguage::English);
+        assert_eq!(odd.subject, "SatWebReceiver: alert resolved (xBcc)");
+        let test = email_test_message(InterfaceLanguage::English, hot.record.at);
+        assert_eq!(test.subject, "SatWebReceiver: test");
+    }
+
+    #[test]
+    fn an_smtp_reply_is_temporary_or_final() {
+        assert_eq!(DeliveryError::of_smtp(451), DeliveryError::ServerFailed(451));
+        assert!(DeliveryError::of_smtp(451).is_temporary());
+        assert_eq!(DeliveryError::of_smtp(550), DeliveryError::Rejected(550));
+        assert_eq!(DeliveryError::of_smtp(200), DeliveryError::Failed);
+        let refused = DeliveryError::AuthenticationFailed(Some(535));
+        assert!(!refused.is_temporary());
+        assert_eq!((refused.code(), refused.status()), ("authentication_failed", Some(535)));
     }
 
     #[test]

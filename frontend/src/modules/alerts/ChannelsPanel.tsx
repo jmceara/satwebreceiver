@@ -48,6 +48,7 @@ const REASONS = [
   'redirected',
   'rejected',
   'server_failed',
+  'authentication_failed',
   'secret_unavailable',
   'failed',
 ] as const;
@@ -67,12 +68,13 @@ function bodyOf(draft: Draft): Record<string, unknown> {
   return { ...rest, headerName: headerName.trim(), ...(url.trim() === '' ? {} : { url: url.trim() }) };
 }
 
-export function useReason() {
+/** `smtp` when the status of the outcomes is an SMTP reply code, not an HTTP one. */
+export function useReason(protocol: 'http' | 'smtp' = 'http') {
   const { t } = useI18n();
   return (outcome: AlertDeliveryOutcome) => {
     const reason = REASONS.find((code) => code === outcome.error) ?? 'failed';
     const text = t(`alerts.channels.reasons.${reason}`);
-    return outcome.status === null ? text : `${text} ${t('alerts.channels.httpStatus', { status: String(outcome.status) })}`;
+    return outcome.status === null ? text : `${text} ${t(protocol === 'smtp' ? 'alerts.channels.smtpStatus' : 'alerts.channels.httpStatus', { status: String(outcome.status) })}`;
   };
 }
 
@@ -223,7 +225,7 @@ function Secret({ status, plain, busy, onSet, onRemove }: { readonly status: Ale
 
 export function Status({ status }: { readonly status: AlertChannelStatus }) {
   const { t, formatNumber, formatDateTime } = useI18n();
-  const reason = useReason();
+  const reason = useReason(status.channel === 'email' ? 'smtp' : 'http');
   const { last } = status;
   return (
     <>

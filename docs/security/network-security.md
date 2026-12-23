@@ -175,6 +175,13 @@ A third kind, from [ADR-039](../architecture/decisions/ADR-039-alert-subsystem.m
   credential store, held in a redacted type; the topic is as good as a password on a public server, so like the address it is left out of
   the diagnostic bundle and of every log and answer. The answer body is not read. What leaves is the text of the alert, as for Telegram.
 
+- **E-mail** (task 319). The one outbound connection that is not HTTP: SMTP to the saved host and port, to an address checked under the same
+  policy. Implicit TLS or `STARTTLS`, with the certificate checked against the compiled-in roots; a server that does not offer `STARTTLS`, or that
+  sends anything before the TLS, ends the attempt. Without TLS (`security` `none`) the destination must be on this computer or in the local network and
+  no user name is accepted, so the password never travels in the clear. The password is read from the credential store at each attempt and held in a
+  redacted type; the replies of the server are never logged or returned, only their code. The addresses accept no space, control character or
+  bracket, so they cannot add a command or a header. What leaves is the text of the alert, as for Telegram, and the saved addresses.
+
 ## Host and Origin checks
 
 - **Host allow-list:** `localhost`, `127.0.0.1`, `[::1]`, plus the names in `network.allowedHosts`
