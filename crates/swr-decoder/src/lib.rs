@@ -15,6 +15,7 @@
 mod acs;
 pub mod code;
 pub mod correction;
+pub mod dvbs2;
 mod error;
 pub mod frame;
 pub mod lrit;

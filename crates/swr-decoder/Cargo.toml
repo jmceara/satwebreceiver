@@ -32,5 +32,9 @@ harness = false
 name = "correction"
 harness = false
 
+[[bench]]
+name = "dvbs2"
+harness = false
+
 [lints]
 workspace = true

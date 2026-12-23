@@ -11,7 +11,7 @@ protocol or holds a protocol value (the plugins pass them, each citing its sourc
 synchronization (task 079), the encoders that tell what a marker looks like on the channel, error correction
 (task 080), transfer frames and virtual channels (task 081), packets (task 082), file assembly and LRIT
 headers (task 083), Rice decoding of CCSDS 121.0 (task 202, [Rice decoding](#rice-decoding)), MPEG transport stream to
-datagrams (task 370, [Transport stream and datagrams](#transport-stream-and-datagrams)). Module state `Not Implemented`
+datagrams (task 370, [Transport stream and datagrams](#transport-stream-and-datagrams)), and the channel layers of DVB-S2 (task 371, [DVB-S2](#dvb-s2)). Module state `Not Implemented`
 (`descriptor()`); its blocks run in the application inside the stages of the GOES HRIT plugin, registered by
 task 168 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)). The Meteor LRPT link
 decoder (task 289, [swr-plugin-meteor-lrpt.md](swr-plugin-meteor-lrpt.md#link-decoder)) uses frame
@@ -262,6 +262,45 @@ reference sample (raw) follows the identifier (and the extension bit) in the fir
 lines, and refuses any value outside the sample range: property tests in `tests/rice.rs` and the libFuzzer target
 `rice` ([testing.md](../development/testing.md#rust-test-conventions)).
 
+## DVB-S2
+
+`dvbs2` (task 371; ETSI EN 302 307-1 V1.4.1) takes the soft bits of a frame to the packets of a transport stream. The
+physical layer is in [swr-dsp](swr-dsp.md). Implemented: rate 3/5 with frames of 64 800 bits (MODCOD 5) and one transport
+stream of 188-octet packets; every other rate, short frames, generic or several streams and removed null packets are
+refused by name.
+
+| Item | Description |
+|---|---|
+| `FecDecoder::new(modcod, short, iterations)` | LDPC and BCH codes and the base-band descrambling. `decode(&soft)` gives a `FecOutcome`: `valid` (the BCH code accepted the frame), iterations, bits changed, bits corrected by the BCH code; `frame()` is the base-band frame |
+| `BasebandHeader::parse` | The 10-octet header, or `Damaged` (CRC-8), `Unsupported`, `Malformed` |
+| `PacketExtractor` | `push(frame, sink)` gives the packets that run over the frames, sync octet restored; `gap(sink)` where frames are missing. A packet is delivered when the next begins, because its CRC-8 travels there; the last before a gap is delivered without that check |
+| `testing` (feature `test-support`) | The transmitter side, written from the equations of the standard and not from the decoder's arrangement of them |
+
+- **LDPC.** Normalized min-sum (factor 3/4) by layers: the checks `j` with the same `j mod 72` form a layer, and each of
+  its 11 bits per check is one rotation of a group of 360, so a layer is computed on arrays of 360 values that the
+  compiler vectorizes. Some groups enter a layer more than once; the update adds differences, which stays exact. It stops
+  at the first codeword.
+- **BCH.** The remainder of the frame by the generator is zero for a clean frame, which ends the work. Up to 12 errors
+  are corrected; a locator without all its roots in the frame is reported and the frame left as received.
+- **Table.** The addresses are data of table B.5. The test checks what the standard implies (108 rows, nine information
+  bits in each of the 25 920 checks, no bit twice in a check); a changed digit breaks it unless it is a multiple of 72.
+
+Result (`cargo bench -p swr-decoder --bench dvbs2 -- 200`, release, Windows `x86_64`, Intel Core i7-7700K, Rust 1.100.0,
+2026-12-23, synthetic, ideal receiver with Gaussian noise; the computer was in use by other programs, which
+changed the times by up to two between runs):
+
+| Es/N0 (dB) | Frames lost of 200 | Mean iterations | ms per frame | One core at 77.7 frames/s |
+|---|---|---|---|---|
+| 2.1 | 180 | 49.6 | 9.6 | 75 % |
+| 2.2 | 49 | 42.0 | 13.4 | 104 % |
+| 2.3 | 0 | 29.5 | 9.7 | 76 % |
+| 2.5 | 0 | 19.7 | 6.7 | 52 % |
+| 3.0 | 0 | 10.5 | 3.8 | 29 % |
+| 6.0 | 0 | 3.4 | 1.1 | 8 % |
+
+The standard gives 2.23 dB for quasi error free reception. No other platform was measured: a Raspberry Pi is not promised
+to keep up near the threshold.
+
 ## Transport stream and datagrams
 
 `mpegts` (task 370; ISO/IEC 13818-1 clause 2.4, ETSI EN 301 192 clause 7) turns packets of 188 octets into UDP
@@ -335,3 +374,8 @@ packets, sections packed one per packet and contiguous, section headers split be
 costs at most two datagrams, damaged, repeated, foreign, null and scrambled packets, impossible lengths and pointers, each
 unsupported form; 650 received datagrams encapsulated and recovered with and without loss; property tests: noise and a
 changed octet never give a wrong datagram).
+DVB-S2 (task 371): `src/dvbs2/bch.rs` (roots of the twelve factors, 0 to 12 errors corrected anywhere, 13 to 5 000
+reported and left as received); `tests/dvbs2.rs` (structure of the table, a coded frame satisfies the parity equations,
+the first octets of the scrambling sequence `03 F6 08 34 30 B8`, 12 frames at 2.53 dB bit exact, frames at 0.8 dB and noise
+never valid, no state between frames, refusals by name, packets over the frames, each lost frame costs only the packets it
+touches, a damaged packet, headers; property tests: arbitrary frames, any division of the packets into frames).
