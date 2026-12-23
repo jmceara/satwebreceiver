@@ -49,13 +49,15 @@ mod reception_history;
 mod tuning;
 
 /// The synthetic packet layer of the plugin's own tests (never real data).
+// Declared at the root of this test so that the `#[path]` of each file resolves from `tests/` on
+// every platform: inside an inline module the base is a `tests/lrpt/` directory that does not exist.
+#[rustfmt::skip]
+#[path = "../../swr-plugin-meteor-lrpt/tests/common/msumr_vectors.rs"]
+mod msumr_vectors;
+#[path = "../../swr-plugin-meteor-lrpt/tests/common/pass.rs"]
+mod pass;
 mod lrpt {
-    #[rustfmt::skip]
-    #[path = "../../../swr-plugin-meteor-lrpt/tests/common/msumr_vectors.rs"]
-    pub mod msumr_vectors;
-    #[rustfmt::skip]
-    #[path = "../../../swr-plugin-meteor-lrpt/tests/common/pass.rs"]
-    pub mod pass;
+    pub(super) use super::pass;
 }
 
 use std::collections::BTreeMap;
