@@ -1,6 +1,6 @@
 # ADR-042 — The received text is also recorded in a search database of its own, written from memory
 
-- **Status:** Accepted within task 376, awaiting the owner's review
+- **Status:** Accepted. Written within task 376; reviewed by the owner and accepted as is on 2026-12-23
 - **Date:** 2026-12-23
 
 ## Context

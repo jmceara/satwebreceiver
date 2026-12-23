@@ -66,8 +66,8 @@ host administrator is out of scope.
 | T29 | B6, B1 | A webhook is used to reach the station itself, the local network or a cloud metadata address (SSRF, DNS rebinding, redirect) [Elevation, Information disclosure] | NET-9, NET-4, API-2 |
 | T30 | B6 | A secret or station data leaves through a hook or an exported file: a hook pointed at another server, the location derived from pass times, a serial number [Information disclosure] | NET-9 (origin of the secret), AUTH-2, OPS-4, OPS-7, HW-2 |
 | T31 | B6, B1 | An export rule writes outside the intended folder, over existing files or through a link [Tampering] | FILE-6, FILE-1, API-2 |
-| T32 | B3, B6 | Data from the air reaches a file name, an extension, a spreadsheet cell, a program argument or an environment variable and is executed by another program [Tampering, Elevation] | FILE-6, FILE-4, FILE-2 (FILE-7 if accepted) |
-| T33 | B1, B2, B4 | A stolen administrator session, or a restored backup, makes the station run a program, or send or write data somewhere new [Elevation] | FILE-2 (FILE-7 if accepted), API-2, FILE-3, FILE-6, OPS-8 (master switches and roots stay the station's on a restore) |
+| T32 | B3, B6 | Data from the air reaches a file name, an extension, a spreadsheet cell, a program argument or an environment variable and is executed by another program [Tampering, Elevation] | FILE-6, FILE-4, FILE-2 |
+| T33 | B1, B2, B4 | A stolen administrator session, or a restored backup, makes the station run a program, or send or write data somewhere new [Elevation] | FILE-2, API-2, FILE-3, FILE-6, OPS-8 (master switches and roots stay the station's on a restore) |
 | T34 | B6, B3 | A slow or dead destination, a hanging command or a flood of products starves reception or fills a disk [Denial of service] | OPS-8, OPS-3 |
 | T35 | B7, B1, B2 | An API token is stolen from a program, a repository or plain HTTP and used by someone else [Spoofing, Information disclosure] | AUTH-7, AUTH-8, NET-6 |
 | T36 | B7 | A token can do more than it needs, or more than its owner may do now, or reaches the internal API [Elevation] | AUTH-8, API-7, API-2 |
@@ -104,7 +104,7 @@ check in its execution log.
 - A webhook with `allowPrivate`, or with an `http://` address, trusts that network: the message and the secret travel in clear
   ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 6).
 - `images.animationFfmpegPath` lets an administrator name, also through a restored backup, a program the station runs with fixed
-  arguments (T33). **Not yet accepted:** the decision is with the owner ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 8, question b).
+  arguments (T33). Command hooks were refused by the owner on 2026-12-23 ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 8); **this path is still not accepted:** question (b) of that decision is with the owner.
 - Who holds a token with `receptions:read`, `products:read` or the events of a polar satellite can estimate roughly where the station is from the
   times and public orbital elements (T40). **For the owner's review** ([ADR-041](../architecture/decisions/ADR-041-public-api.md), point 5).
 - A token sent over plain HTTP crosses the network in clear, as the session cookie does (T35); the creation screen says so.

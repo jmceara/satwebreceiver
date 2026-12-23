@@ -1,8 +1,8 @@
 # ADR-040 — Data export and integration hooks: formats, destinations and threat model
 
-- **Status:** Accepted within task 350, **except decision 8 (local commands), which awaits the owner's review** and is
-  not in force. Until the owner answers, control FILE-2 applies unchanged and task 357 does not start; tasks 358 and
-  359 depend on it and wait too. Tasks 351 to 356 do not.
+- **Status:** Accepted within task 350. **Decision 8 (local commands) was decided by the owner on 2026-12-23: not
+  allowed.** There are no local command hooks; control FILE-2 applies unchanged and FILE-7 is not created. Task 357 is
+  closed as not done; tasks 358 and 359 no longer wait for it.
 - **Date:** 2026-12-23
 - **Related:** epic 192 and tasks 350–359, [ADR-015](ADR-015-credential-storage.md),
   [ADR-025](ADR-025-product-storage-policy.md), [ADR-027](ADR-027-automatic-derived-products.md),
@@ -27,7 +27,7 @@ No new crate and no new dependency between crates.
 | Table writer (CSV and JSON) and the columns of the reception history | `swr-storage` (it owns the rows; 351) |
 | Columns of the product list, metadata document, NetCDF writer | `swr-image` (352, 353) |
 | Records of the export runs | repository and migration of `swr-storage` (354) |
-| Export runner, webhook and command execution | composition root, `crates/app/src/exports/` and `hooks/`; requests only through `outbound.rs` (354, 356, 357) |
+| Export runner, webhook and command execution | composition root, `crates/app/src/exports/` and `hooks/`; requests only through `outbound.rs` (354, 356); no command execution (decision 8) |
 | Configuration sections | `swr-config`; routes: `swr-api` |
 
 ### 2. Tables: CSV and JSON
@@ -132,16 +132,21 @@ storage segments. An interactive export is of the heavy rate class.
 |---|---|
 | Export of the reception history | `receptions.view` (it holds nothing the list does not show) |
 | Product list, metadata document, NetCDF | `images.export` |
-| Export rules, hooks, their state, declared commands (identifier and description) | `config.view` |
+| Export rules, hooks and their state | `config.view` |
 | Change rules, roots and hooks; preview, run now, test, secret | `config.change` |
 
 Saved connections already work this way (*Test connection* of the remote sources). **For task 360:** both free bits are left to the
 public API. The mask is a private `u32` of `swr-auth` and clients receive names, so widening it to `u64` changes no contract and is the
 answer if more than two are needed. A scope of a token that covers exports maps to the permissions above.
 
-### 8. Local commands — awaiting the owner's review, not in force
+### 8. Local commands — decided: not allowed (owner, 2026-12-23)
 
-A command hook would amend **FILE-2**, which today forbids starting an external process with operator input. Proposed text:
+**Decision of the owner: local command hooks are not allowed.** No hook runs a program of the station, no command file or start-up
+argument exists, and **FILE-2 stays as written** (no external process is started with input from the network or the air). Hooks are
+webhooks only (decision 6). Task 357 is closed as not done, and 358 and 359 leave the command out. The text below is kept as the record of what
+was proposed and refused; it is **not in force** and must not be implemented without a new ADR approved by the owner.
+
+A command hook would have amended **FILE-2**, which today forbids starting an external process with operator input. Proposed text (refused):
 
 > No shell command is built with external data, and no external process is started with input from the network or the air. The one
 > exception is a command the host administrator declared in the command file of the station (FILE-7).
@@ -167,8 +172,8 @@ Proposed control **FILE-7** and design:
 - **What remains.** A declared program runs with every right of the service account, the credential store included: it is trusted code of the
   host administrator. On Linux a child that leaves the process group survives the time limit unless the service manager ends it.
 
-**Questions for the owner.** (a) Accept command hooks with this amendment, or refuse them? If refused, 357 closes as not done and 358 leaves the command
-out; the webhook covers most uses. (b) The review found that `images.animationFfmpegPath` (task 222) already lets an administrator choose
+**Questions for the owner.** (a) *Answered 2026-12-23: refused.* 357 closes as not done and 358 leaves the command
+out; the webhook covers most uses. (b) *Still open, separate from this decision:* The review found that `images.animationFfmpegPath` (task 222) already lets an administrator choose
 in the browser, or through a restored backup, an absolute program path that the station runs. The arguments are fixed and there is no shell, but the
 program is operator input and FILE-2 records no exception for it. Recommendation: move that path to the same kind of start-up
 declaration, or record it as an accepted exception. This ADR changes nothing about it.
@@ -183,7 +188,7 @@ Two additive sections with defaults; `schemaVersion` does not change.
 | `exports.roots.<id>.path` | none |
 | `exports.rules.<id>`: `name`, `enabled`, `source` (`products`, `receptions`), `satellites`, `regions`, `channels`, `products`, `productTypes`, `enhancementRules`, `formats`, `metadata`, `root`, `folder`, `trigger` (`arrival`, `daily`), `time` (`HH:MM`, station time zone) | none (32 at most) |
 | `hooks.enabled` | `false` |
-| `hooks.items.<id>`: `name`, `enabled`, `kind` (`webhook`; `command` only after decision 8), `events`, the same selector, `url`, `allowPrivate`, `headerName` | none (16 at most) |
+| `hooks.items.<id>`: `name`, `enabled`, `kind` (`webhook` only; a command hook is refused, decision 8), `events`, the same selector, `url`, `allowPrivate`, `headerName` | none (16 at most) |
 
 A `receptions` rule is always daily and writes the previous UTC day. A rule whose root does not exist in the section is a warning and
 an unavailable destination, not an invalid document. **Restore of a backup:** `exports.enabled`, `exports.roots` and `hooks.enabled` are machine-local, like
@@ -191,8 +196,8 @@ an unavailable destination, not an invalid document. **Restore of a backup:** `e
 
 ## Threats
 
-T29 to T34 of the [threat model](../../security/threat-model.md#threats-and-controls), answered by NET-9 (extended), FILE-6, OPS-8 and, if
-accepted, FILE-7.
+T29 to T34 of the [threat model](../../security/threat-model.md#threats-and-controls), answered by NET-9 (extended), FILE-6, OPS-8. FILE-7 was
+not created (decision 8) and T33 keeps only the case of `images.animationFfmpegPath`.
 
 ## Consequences
 

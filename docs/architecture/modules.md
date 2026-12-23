@@ -31,7 +31,7 @@ Crate names are confirmed. Each module crate lives in `crates/<crate>`; the bina
 
 Composition root: binary crate `satwebreceiver` (`crates/app`), the only place that knows all the
 modules and connects them at startup. The scheduled export and the hooks belong here too
-([ADR-040](decisions/ADR-040-export-and-integration-hooks.md), tasks 354 to 357), which need several modules; no crate and no dependency was added for them.
+([ADR-040](decisions/ADR-040-export-and-integration-hooks.md), tasks 354 to 356), which need several modules; no crate and no dependency was added for them.
 
 ## Dependency rules
 

@@ -74,7 +74,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 | FILE-4 | Data from the air is untrusted: parsers validate every size and limit, never panic, and are fuzz targets | M1-decoder |
 | FILE-5 | Reference data and recordings are verified against their SHA-256 before use ([reference-data](../development/reference-data.md#large-files)) | M1 |
 | FILE-6 | Files written outside the data directory go only below an export root an administrator configured, which must exist and may not overlap the directories of the application; names are built by the code from sanitized parts with an extension from a closed list, no link is followed, nothing is overwritten or deleted; a text cell of a CSV cannot be a spreadsheet formula ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decisions 2 and 4) | Tasks 351 (CSV) and 354 (roots) |
-| FILE-7 | **Proposed, not in force: awaits the owner's review** ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 8). A local command runs only as declared in a file on the station that the web, a configuration change and a restored backup cannot write or replace: fixed program and arguments, no shell, values from the air only in environment variables of a closed list, bounded time, output and number. It would amend FILE-2; until the review FILE-2 applies as written | Task 357, only if accepted |
+| FILE-7 | **Not created: refused by the owner on 2026-12-23** ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 8). No local command hook exists; FILE-2 applies as written. The identifier stays reserved so it is not reused | — |
 
 ## Operation
 

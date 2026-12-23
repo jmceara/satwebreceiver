@@ -7,6 +7,8 @@ registration. It is relayed by a communications satellite, **JCSAT-2B**, in C ba
 > **Status.** **This software has never received the real signal.** The decoder was tested on signals made by
 > the project itself and on files received by someone else in 2020. HimawariCast is **not declared compatible**
 > ([compatibility](../operations/compatibility.md)). If you are in the coverage area, expect to be the first to try it.
+> The file layer is the project's own reader. It is **not the official client** that JMA names (KenCast Fazzt
+> Professional Client) and is not endorsed by JMA or KenCast.
 
 ## Can I receive it?
 
