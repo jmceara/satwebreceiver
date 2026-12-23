@@ -25,9 +25,13 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
     const controller = new AbortController();
     api
       .getSystemInfo({ signal: controller.signal })
-      .then((info) => setBuild(info.build.number))
+      .then((info) => {
+        setBuild(info.build.number);
+      })
       .catch(() => undefined);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, []);
 
   function onLanguage(event: ChangeEvent<HTMLSelectElement>) {
@@ -68,7 +72,7 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
           <Icon icon={theme === 'dark' ? Moon : Sun} />
         </span>
       </button>
-      <div className="version-chip">{t('layout.version', { version: build === null ? VERSION : `${VERSION}.${build}` })}</div>
+      <div className="version-chip">{t('layout.version', { version: build === null ? VERSION : `${VERSION}.${String(build)}` })}</div>
     </div>
   );
 }

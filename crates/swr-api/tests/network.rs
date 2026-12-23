@@ -8,7 +8,7 @@
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
 // Scenario tests read top to bottom; fixtures build text and numbers directly.
-#![allow(clippy::format_push_string)]
+#![allow(clippy::format_push_string, clippy::large_types_passed_by_value)]
 
 use std::collections::HashMap;
 use std::net::SocketAddr;

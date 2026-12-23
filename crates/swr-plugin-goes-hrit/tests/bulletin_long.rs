@@ -114,7 +114,7 @@ fn ext_the_847_real_bulletins_match_the_independent_count() {
             ugc_numbers += b
                 .ugc()
                 .flat_map(|u| &u.groups)
-                .map(|g| g.count())
+                .map(swr_plugin_goes_hrit::bulletin::UgcGroup::count)
                 .sum::<usize>();
             vtec += b.vtec().count();
             polygons += b.polygons().count();

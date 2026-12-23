@@ -43,6 +43,7 @@ use tokio::task::JoinHandle;
 
 pub use delivery::{DELIVERY_QUEUE, Delivery};
 pub use metrics::AlertSourceMetrics;
+#[allow(unused_imports)] // the binary uses it; a test that includes this module does not
 pub use sampled::numbers;
 use sampled::{Measured, SAMPLE_EVERY, Sampled};
 use sources::{Out, States};

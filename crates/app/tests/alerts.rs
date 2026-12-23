@@ -91,6 +91,9 @@ fn rules(sources: &[AlertSource]) -> Alerts {
     alerts
 }
 
+/// One sampled metric: its name and the value, or `None` when it cannot be read.
+type Measurement = (&'static str, Option<f64>);
+
 struct Bench {
     runtime: tokio::runtime::Runtime,
     configuration: Arc<ConfigManager>,
@@ -103,7 +106,7 @@ struct Bench {
     receptions: EventBus<ReceptionEvent>,
     security: EventBus<SecurityEvent>,
     backups: EventBus<BackupEvent>,
-    measured: Arc<Mutex<Vec<(&'static str, Option<f64>)>>>,
+    measured: Arc<Mutex<Vec<Measurement>>>,
     database: Database,
     credentials: Database,
     threads: ThreadManager,
@@ -1038,9 +1041,12 @@ const TOPIC: &str = "station_alerts-7";
 
 /// A stand-in of an ntfy server on this computer: the first line, the headers (lowercase names) and
 /// the body of each request, answered with `status` (one line) and an empty JSON object.
+/// One request seen by the ntfy test server: path, headers and body.
+type NtfyRequest = (String, std::collections::HashMap<String, String>, String);
+
 struct NtfyServer {
     base: String,
-    requests: Arc<Mutex<Vec<(String, std::collections::HashMap<String, String>, String)>>>,
+    requests: Arc<Mutex<Vec<NtfyRequest>>>,
 }
 
 impl NtfyServer {
@@ -1313,7 +1319,8 @@ impl SmtpServer {
                         text.push_str("\r\n250-STARTTLS");
                     }
                     if !behaviour.mechanisms.is_empty() {
-                        text.push_str(&format!("\r\n250-AUTH {}", behaviour.mechanisms));
+                        text.push_str("\r\n250-AUTH ");
+                        text.push_str(behaviour.mechanisms);
                     }
                     say(&mut wire, &format!("{text}\r\n250 HELP"))?;
                 }

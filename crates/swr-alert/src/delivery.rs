@@ -4,6 +4,7 @@
 //! network: which records a channel gets, what the message says, where a connection may go, what a
 //! failure is and how often it is tried again. The transports and queues belong to the application.
 
+use std::fmt::Write as _;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::{Duration, SystemTime};
 
@@ -402,9 +403,9 @@ pub fn telegram_text(event: &AlertEvent, language: InterfaceLanguage) -> String 
         record.source.name()
     );
     if let Some(value) = record.value {
-        text.push_str(&format!("\n{}: {value}", if pt { "Valor" } else { "Value" }));
+        let _ = write!(text, "\n{}: {value}", if pt { "Valor" } else { "Value" });
         if let Some(unit) = record.source.spec().unit {
-            text.push_str(&format!(" {unit}"));
+            let _ = write!(text, " {unit}");
         }
     }
     if !record.subjects.is_empty() {
@@ -414,21 +415,23 @@ pub fn telegram_text(event: &AlertEvent, language: InterfaceLanguage) -> String 
             .take(TELEGRAM_SUBJECTS)
             .map(|s| &**s)
             .collect();
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "\n{}: {}",
             if pt { "Itens" } else { "Subjects" },
             shown.join(", ")
-        ));
+        );
         let more = record.subject_count.saturating_sub(shown.len());
         if more > 0 {
-            text.push_str(&format!(" (+{more})"));
+            let _ = write!(text, " (+{more})");
         }
     }
-    text.push_str(&format!(
+    let _ = write!(
+        text,
         "\n{}: {}",
         if pt { "Desde" } else { "Since" },
         time_text(record.since)
-    ));
+    );
     clip(text)
 }
 
