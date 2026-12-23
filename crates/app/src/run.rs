@@ -258,10 +258,7 @@ fn serve(options: &Options) -> ExitStatus {
     report_platform(&platform);
     crate::file_audit::report(
         &paths,
-        &configuration
-            .startup()
-            .database
-            .resolved_sqlite_file(&paths.data_dir),
+        &swr_storage::db::database_files(&configuration.startup().database, &paths.data_dir),
     );
     let status = start(&paths, platform, &configuration, logging.buffer(), startup);
     // The process reached the end of its shutdown sequence: the next start is a clean one.

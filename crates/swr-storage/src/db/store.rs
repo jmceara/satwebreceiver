@@ -51,6 +51,23 @@ pub fn credential_file(settings: &swr_config::Database, data_dir: &Path) -> Path
         .map_or_else(|| data_dir.join(CREDENTIAL_FILE), |dir| dir.join(CREDENTIAL_FILE))
 }
 
+/// Companion file name suffixes of the database file, the empty one being the file itself.
+const FILE_SUFFIXES: &[&str] = &["", "-wal", "-shm", "-journal"];
+
+/// Every file the local database can hold on disk: the metadata file and its companions.
+#[must_use]
+pub fn database_files(settings: &swr_config::Database, data_dir: &Path) -> Vec<PathBuf> {
+    let file = settings.resolved_sqlite_file(data_dir);
+    FILE_SUFFIXES
+        .iter()
+        .map(|suffix| {
+            let mut name = file.as_os_str().to_os_string();
+            name.push(suffix);
+            PathBuf::from(name)
+        })
+        .collect()
+}
+
 /// How the store is opened.
 #[derive(Debug, Clone)]
 pub struct DatabaseOptions {

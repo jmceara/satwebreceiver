@@ -26,8 +26,6 @@ const SECRET_DIRS: &[&str] = &[
 ];
 /// Names inside the data directory that hold data.
 const DATA_DIRS: &[&str] = &["logs"];
-/// The SQLite companions of the database file.
-const SQLITE_SUFFIXES: &[&str] = &["", "-wal", "-shm", "-journal"];
 /// Files directly in the data directory that hold a secret.
 const SECRET_FILES: &[&str] = &["setup-token"];
 
@@ -80,7 +78,7 @@ fn push_children(issues: &mut Vec<Issue>, directory: &Path, policy: Policy) {
 
 /// Checks the sensitive paths of the station; the list is empty on Windows.
 #[must_use]
-pub fn audit(paths: &Paths, sqlite_file: &Path) -> Vec<Issue> {
+pub fn audit(paths: &Paths, database_files: &[PathBuf]) -> Vec<Issue> {
     let mut issues = Vec::new();
     push(&mut issues, &paths.data_dir, Policy::Data);
     push(&mut issues, &paths.config, Policy::Secret);
@@ -98,17 +96,15 @@ pub fn audit(paths: &Paths, sqlite_file: &Path) -> Vec<Issue> {
     for name in SECRET_FILES {
         push(&mut issues, &paths.data_dir.join(name), Policy::Secret);
     }
-    for suffix in SQLITE_SUFFIXES {
-        let mut name = sqlite_file.as_os_str().to_os_string();
-        name.push(suffix);
-        push(&mut issues, Path::new(&name), Policy::Secret);
+    for file in database_files {
+        push(&mut issues, file, Policy::Secret);
     }
     issues
 }
 
 /// Runs the audit and logs one warning per path.
-pub fn report(paths: &Paths, sqlite_file: &Path) {
-    for issue in audit(paths, sqlite_file) {
+pub fn report(paths: &Paths, database_files: &[PathBuf]) {
+    for issue in audit(paths, database_files) {
         swr_logging::security!(
             warn,
             mode = format!("{:03o}", issue.mode).as_str(),
@@ -139,19 +135,19 @@ mod tests {
         set(&data.join("secrets/database-password"), 0o644);
         fs::write(data.join("satwebreceiver.json"), b"{}").unwrap();
         set(&data.join("satwebreceiver.json"), 0o600);
-        fs::write(data.join("metadata.sqlite"), b"").unwrap();
-        set(&data.join("metadata.sqlite"), 0o640);
+        fs::write(data.join("metadata.db"), b"").unwrap();
+        set(&data.join("metadata.db"), 0o640);
         let paths = Paths {
             data_dir: data.clone(),
             config: data.join("satwebreceiver.json"),
             products_dir: data.join("products"),
         };
-        let issues = audit(&paths, &data.join("metadata.sqlite"));
+        let issues = audit(&paths, &[data.join("metadata.db")]);
         let names: Vec<_> = issues
             .iter()
             .map(|i| i.path.file_name().unwrap().to_str().unwrap().to_owned())
             .collect();
-        assert_eq!(names, ["database-password", "metadata.sqlite"]);
+        assert_eq!(names, ["database-password", "metadata.db"]);
         assert!(issues[0].fix().starts_with("chmod 600 "));
     }
 }
