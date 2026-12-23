@@ -4,8 +4,10 @@ import {
   ALERTS_PATH,
   alertsQueryString,
   isAlertAcknowledged,
+  isAlertRules,
   isAlertsPage,
   type AlertAcknowledged,
+  type AlertRules,
   type AlertsPage,
   type AlertsQuery,
 } from './alerts';
@@ -721,6 +723,8 @@ export interface ApiClient {
   getLogs: (query: LogsQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<LogsPage>;
   /** `GET /api/v1/alerts`: a page of the alert history, last raised first (task 316). */
   getAlerts: (query: AlertsQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertsPage>;
+  /** `GET /api/v1/alerts/rules`: the rules and noise settings in effect (task 317). */
+  getAlertRules: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertRules>;
   /** `POST /api/v1/alerts/{id}/acknowledge`: records the signed-in user and the time (task 316). */
   acknowledgeAlert: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertAcknowledged>;
   /** `POST /api/v1/logs/frontend`: reports an error of the interface; `null` when accepted. */
@@ -1187,6 +1191,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request(`/api/v1/logs${logsQueryString(query)}`, isLogsPage, requestOptions),
     getAlerts: (query, requestOptions) =>
       request(`${ALERTS_PATH}${alertsQueryString(query)}`, isAlertsPage, requestOptions),
+    getAlertRules: (requestOptions) => request(`${ALERTS_PATH}/rules`, isAlertRules, requestOptions),
     acknowledgeAlert: (id, requestOptions) =>
       request(`${ALERTS_PATH}/${encodeURIComponent(id)}/acknowledge`, isAlertAcknowledged, {
         ...requestOptions,

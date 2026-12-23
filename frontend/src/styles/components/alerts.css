@@ -23,3 +23,9 @@
 .alerts-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
 .alerts-detail dt { color: var(--text-muted); }
 .alerts-detail dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Rule editor and noise settings (task 317). */
+.alerts-add { margin-top: var(--space-3); }
+.alerts-noise { margin-top: var(--space-5); }
+.alerts-quiet { margin: var(--space-3) 0; border: 1px solid var(--border-soft); border-radius: var(--radius); padding: var(--space-3); }
+.alerts-day { display: inline-flex; align-items: center; gap: var(--space-1); font-size: 13px; }

@@ -104,6 +104,49 @@ export interface AlertAcknowledged {
   readonly changed: boolean;
 }
 
+/** The conditions of a rule, as `AlertCondition` names them. */
+export const ALERT_CONDITIONS = ['active', 'occurs', 'above', 'below', 'absent'] as const;
+export type AlertCondition = (typeof ALERT_CONDITIONS)[number];
+
+/** One rule of `GET /api/v1/alerts/rules`; `status` says whether this version reads its source. */
+export interface AlertRule {
+  readonly id: string;
+  readonly source: string;
+  readonly condition: AlertCondition;
+  readonly threshold?: number | undefined;
+  readonly forSeconds: number;
+  readonly severity: AlertSeverity;
+  readonly enabled: boolean;
+  readonly status: 'available' | 'notImplemented';
+}
+
+/** A daily window in which alerts are held back. */
+export interface AlertQuietPeriod {
+  readonly from: string;
+  readonly to: string;
+  readonly days: readonly string[];
+}
+
+/** `alerts.noise`. */
+export interface AlertNoise {
+  readonly repeatIntervalMinutes: number;
+  readonly groupingSeconds: number;
+  readonly quietPeriods: readonly AlertQuietPeriod[];
+  readonly quietMinimumSeverity: AlertSeverity;
+}
+
+/** Body of `GET /api/v1/alerts/rules`; `revision` is the sequence of the configuration it was read from. */
+export interface AlertRules {
+  readonly items: readonly AlertRule[];
+  readonly noise: AlertNoise;
+  readonly revision: number;
+}
+
+/** What the rule editor needs from the application. */
+export interface AlertRuleServices {
+  readonly api: Pick<ApiClient, 'getAlertRules' | 'saveConfigSection'>;
+}
+
 /** What the alert screens need from the application. */
 export interface AlertServices {
   readonly api: Pick<ApiClient, 'getAlerts' | 'acknowledgeAlert'>;
@@ -191,6 +234,47 @@ export function isAlertsPage(value: unknown): value is AlertsPage {
 /** `POST /api/v1/alerts/{id}/acknowledge`. */
 export function isAlertAcknowledged(value: unknown): value is AlertAcknowledged {
   return isObject(value) && isAlertRecord(value['alert']) && typeof value['changed'] === 'boolean';
+}
+
+const isCondition = (value: unknown): value is AlertCondition => ALERT_CONDITIONS.some((c) => c === value);
+
+function isAlertRule(value: unknown): value is AlertRule {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['source']) &&
+    isCondition(value['condition']) &&
+    (value['threshold'] === undefined || isNumberOrNull(value['threshold'])) &&
+    isCount(value['forSeconds']) &&
+    isSeverity(value['severity']) &&
+    typeof value['enabled'] === 'boolean' &&
+    (value['status'] === 'available' || value['status'] === 'notImplemented')
+  );
+}
+
+function isAlertNoise(value: unknown): value is AlertNoise {
+  return (
+    isObject(value) &&
+    isCount(value['repeatIntervalMinutes']) &&
+    isCount(value['groupingSeconds']) &&
+    isSeverity(value['quietMinimumSeverity']) &&
+    Array.isArray(value['quietPeriods']) &&
+    value['quietPeriods'].every(
+      (period: unknown) =>
+        isObject(period) && isText(period['from']) && isText(period['to']) && Array.isArray(period['days']) && period['days'].every(isText),
+    )
+  );
+}
+
+/** `GET /api/v1/alerts/rules`. */
+export function isAlertRules(value: unknown): value is AlertRules {
+  return (
+    isObject(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isAlertRule) &&
+    isAlertNoise(value['noise']) &&
+    isCount(value['revision'])
+  );
 }
 
 /** A message of `alerts.events`. */

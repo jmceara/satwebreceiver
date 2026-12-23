@@ -106,10 +106,13 @@ const settle = () =>
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
   });
 
+/** The rule editor has its own tests (rules.test.tsx); here it only has to stay quiet. */
+const QUIET_RULES = { api: { getAlertRules: () => new Promise(() => undefined), saveConfigSection: vi.fn() } } as never;
+
 function showPage(h: Harness, granted?: readonly string[], language?: 'pt-BR') {
   const page = (
     <TestProviders language={language}>
-      <AlertsPage services={h.services} />
+      <AlertsPage services={h.services} ruleServices={QUIET_RULES} />
     </TestProviders>
   );
   return render(granted === undefined ? page : <PermissionsProvider granted={new Set(granted)}>{page}</PermissionsProvider>);

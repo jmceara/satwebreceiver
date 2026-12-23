@@ -729,6 +729,20 @@ lost or refused. Source names come from the catalog (`alerts.source.*`); a name 
 `alerts.test.tsx` (indicator count and severity, live arrival, permission, filters, detail, acknowledgment and its failure, no acknowledge
 button without the permission, English and Brazilian Portuguese, axe).
 
+### Rule editor (task 317)
+
+`RulesPanel.tsx` and `rulesModel.ts` under the list. The rules and the noise settings come from `GET /api/v1/alerts/rules`
+(`getAlertRules`, `revision` = configuration sequence). Every change (create, edit, enable or disable with the switch, delete, noise)
+saves the whole `alerts` section with `saveConfigSection('alerts', { rules, noise }, revision)`, so the version check of the
+configuration refuses a save made over a newer document (`conflict`: the rules are read again and a warning is shown). The server
+validates; its messages (`issueMessage`, falling back to the server text) are shown in the form and the form stays open. The form
+offers only the conditions a source accepts, the threshold with its unit and accepted range, and the duration where the condition has
+one; sources this version does not read are disabled in the source list (and marked `Not Implemented` in the table). `rulesModel.ts`
+mirrors `AlertSource::spec()` and `is_connected` of `swr-config` for the form only (the server remains the authority; keep both in
+step). Editing needs `config.change` (the rules change with the configuration, not with `alerts.manage`); without it the table and
+noise form are read-only. Tests: `rules.test.tsx` (list and `Not Implemented`, create, edit, toggle, server message for an invalid
+threshold, conflict, noise with a quiet period, read-only, Brazilian Portuguese, axe).
+
 ## Dashboard
 
 Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in

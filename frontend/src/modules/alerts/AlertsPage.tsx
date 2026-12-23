@@ -10,6 +10,7 @@ import {
   ALERT_STATES,
   ALERTS_CHANGED_EVENT,
   type AlertRecord,
+  type AlertRuleServices,
   type AlertServices,
 } from '../../api/alerts';
 import { useCan } from '../../app/permissions';
@@ -30,6 +31,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { utcFromLocal } from '../logs/logsModel';
 import { activeFilterCount, EMPTY_VIEW, isPending, PAGE_SIZE, queryOf, severityTone, sourceKey, stateTone, type AlertView } from './alertsModel';
+import { RulesPanel } from './RulesPanel';
 import { useAlertFeed, useAlertHistory } from './useAlerts';
 
 const APPLICATION_SERVICES: AlertServices = { api, socket };
@@ -214,9 +216,15 @@ function Detail({ alert, canAcknowledge, busy, onAcknowledge }: { readonly alert
 /**
  * Alerts (task 316): the alerts the station raised, with filters by severity, source, state,
  * acknowledgment and period, a detail, and the acknowledgment (`alerts.acknowledge`). New alerts
- * arrive over `alerts.events` without a reload. Alerts only inform; nothing here acts on the station.
+ * arrive over `alerts.events` without a reload. The rules are edited below (task 317). Alerts only inform; nothing here acts on the station.
  */
-export function AlertsPage({ services = APPLICATION_SERVICES }: { readonly services?: AlertServices }) {
+export function AlertsPage({
+  services = APPLICATION_SERVICES,
+  ruleServices,
+}: {
+  readonly services?: AlertServices;
+  readonly ruleServices?: AlertRuleServices;
+}) {
   const { t, formatDateTime, formatNumber } = useI18n();
   const canAcknowledge = useCan('alerts.acknowledge');
   const [view, setView] = useState<AlertView>(EMPTY_VIEW);
@@ -354,6 +362,7 @@ export function AlertsPage({ services = APPLICATION_SERVICES }: { readonly servi
           )}
         </CardBody>
       </Card>
+      <RulesPanel {...(ruleServices === undefined ? {} : { services: ruleServices })} />
     </>
   );
 }
