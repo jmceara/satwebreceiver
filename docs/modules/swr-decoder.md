@@ -10,7 +10,8 @@ The channel layers shared by the protocol plugins, generic over their parameters
 protocol or holds a protocol value (the plugins pass them, each citing its source row). Delivered: frame
 synchronization (task 079), the encoders that tell what a marker looks like on the channel, error correction
 (task 080), transfer frames and virtual channels (task 081), packets (task 082), file assembly and LRIT
-headers (task 083), Rice decoding of CCSDS 121.0 (task 202, [Rice decoding](#rice-decoding)). Module state `Not Implemented`
+headers (task 083), Rice decoding of CCSDS 121.0 (task 202, [Rice decoding](#rice-decoding)), MPEG transport stream to
+datagrams (task 370, [Transport stream and datagrams](#transport-stream-and-datagrams)). Module state `Not Implemented`
 (`descriptor()`); its blocks run in the application inside the stages of the GOES HRIT plugin, registered by
 task 168 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)). The Meteor LRPT link
 decoder (task 289, [swr-plugin-meteor-lrpt.md](swr-plugin-meteor-lrpt.md#link-decoder)) uses frame
@@ -261,6 +262,23 @@ reference sample (raw) follows the identifier (and the extension bit) in the fir
 lines, and refuses any value outside the sample range: property tests in `tests/rice.rs` and the libFuzzer target
 `rice` ([testing.md](../development/testing.md#rust-test-conventions)).
 
+## Transport stream and datagrams
+
+`mpegts` (task 370; ISO/IEC 13818-1 clause 2.4, ETSI EN 301 192 clause 7) turns packets of 188 octets into UDP
+datagrams. `MpeExtractor::new(pid)` takes the packets one by one and gives the caller each datagram, borrowed.
+
+- A section is used only when its CRC-32 matches. A lost, damaged or scrambled packet drops the open section; a
+  section can only start where a packet has a pointer, so reception resumes there.
+- A gap of the continuity counter is counted as the least number of packets that explains it (the counter has 16
+  values). A repeated packet is ignored. An announced discontinuity is no loss.
+- `udp_of_section` accepts one form: clear, without LLC/SNAP, one section per datagram, IPv4 with a correct header
+  checksum, no fragment, UDP. Every other form is counted as unsupported, malformed or another table. The UDP checksum
+  is not verified: the CRC-32 covers it.
+- Memory: one buffer of 4 096 octets. `MpeCounters` has a counter for everything discarded.
+
+`mpegts::testing` (feature `test-support`) is the multiplexer of the tests. No real transport stream was available: only
+the datagrams inside are received data.
+
 ## Errors
 
 `ERROR_CODES`: `decoder.invalid_parameter` (`invalid_input`): a parameter of a block outside its range, or an
@@ -312,3 +330,8 @@ property tests: random samples round-trip, hostile streams never panic or exceed
 inverse mapping for every pair of 8-bit samples, the second-extension table). The bit-exact comparison with
 Goestools is in `crates/app/tests/goes_hrit_transport.rs`
 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#file-reconstruction)).
+Transport stream (task 370): `tests/mpegts.rs` (the CRC-32/MPEG-2 check value `0376E6E7`, every header field, refused
+packets, sections packed one per packet and contiguous, section headers split between packets, every single lost packet
+costs at most two datagrams, damaged, repeated, foreign, null and scrambled packets, impossible lengths and pointers, each
+unsupported form; 650 received datagrams encapsulated and recovered with and without loss; property tests: noise and a
+changed octet never give a wrong datagram).

@@ -18,6 +18,7 @@ pub mod correction;
 mod error;
 pub mod frame;
 pub mod lrit;
+pub mod mpegts;
 pub mod packet;
 pub mod randomizer;
 pub mod reed_solomon;
