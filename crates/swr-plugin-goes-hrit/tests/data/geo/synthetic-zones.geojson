@@ -1,0 +1,8 @@
+{"type":"FeatureCollection","features":[
+{"type":"Feature","properties":{"code":"XXC001","name":"Alpha County"},"geometry":{"type":"Polygon","coordinates":[[[-100,30],[-99,30],[-99,31],[-100,31],[-100,30]]]}},
+{"type":"Feature","properties":{"code":"XXC002","name":"Beta County"},"geometry":{"type":"Polygon","coordinates":[[[-99,30],[-98,30],[-98,31],[-99,31],[-99,30]]]}},
+{"type":"Feature","properties":{"code":"XXZ010","name":"North Zone"},"geometry":{"type":"Polygon","coordinates":[[[-100,30.5],[-98,30.5],[-98,31],[-100,31],[-100,30.5]]]}},
+{"type":"Feature","properties":{"code":"XXZ011","name":"South Zone"},"geometry":{"type":"Polygon","coordinates":[[[-100,30],[-98,30],[-98,30.5],[-100,30.5],[-100,30]]]}},
+{"type":"Feature","properties":{"code":"XXC003","name":"Donut County"},"geometry":{"type":"Polygon","coordinates":[[[-97,30],[-95,30],[-95,32],[-97,32],[-97,30]],[[-96.5,30.5],[-95.5,30.5],[-95.5,31.5],[-96.5,31.5],[-96.5,30.5]]]}},
+{"type":"Feature","properties":{"code":"XXC090","name":"Pointonly County","lat":40.0,"lon":-90.0},"geometry":null}
+]}

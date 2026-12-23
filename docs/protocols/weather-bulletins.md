@@ -111,3 +111,29 @@ Free text, tables, METAR/TAF values and the hexadecimal DCP data are not interpr
 | BULL-OPEN-01 | Read B2 (Directives 10-1701/1702/1703) and the WMO Manual and confirm or correct the rows marked "implementation only"; extend `CATEGORY_TABLE` with the categories of BULL-CLASS-02 once their class is established |
 | BULL-OPEN-02 | The VTEC event key has no year: the retention policy (task 212) must bound the age of an event before it reuses a tracking number |
 | BULL-OPEN-03 | The bulletins have no alert-class sample with a polygon in the 847 (a quiet weather day); polygon parsing is verified on the 30 of B4 and on synthetic text only |
+
+## Geographic reference data
+
+Task 213, module `swr_plugin_goes_hrit::geo`. Maps a place or a point to the UGC county and zone codes
+that bulletins use, and tests a point against a warning polygon. Offline, no new dependency.
+
+- **File** (`SWRG`, version 1, little endian): three `u8`-prefixed texts (source, version, date), zone
+  and place counts (`u32`), then per zone the 6-character UGC code, name, centroid, bounding box
+  (`f32`), ring count (`u16`) and rings (`u32` count, `f32` lat/lon pairs); per place name, state
+  (2 bytes) and `f32` lat/lon. Built by `tools/geo-reference/build_reference.py`
+  (see `crates/swr-plugin-goes-hrit/data/README.md`). Coordinates: lat north, lon east positive.
+- **Resolution**: `resolve_place` / `resolve_point` return `Exact` (point inside the boundaries: at
+  most one county and one zone), `Approximate` (nearest centroid, only for zones the file holds without a
+  boundary, within 25 km) or `Unsupported`. An unknown place, a point outside every boundary or inside a
+  hole, and a name shared by several places without a state are `Unsupported`; a zone is never guessed.
+  A point on a shared edge belongs to the first zone by code.
+- **Polygon test**: `point_in_ring` (even-odd, `Inside`/`Outside`/`Edge`) and
+  `point_in_bulletin_polygon`, which converts the bulletin units (hundredths of a degree, west positive).
+  Polygons across the antimeridian are not supported.
+- **Lazy loading**: `LazyReference` reads and parses on first use, so start-up and reception never
+  wait for it.
+- **Tests**: `tests/geo.rs` on the synthetic fixture (not geography).
+
+| Id | Item |
+|---|---|
+| BULL-GEO-01 | The official NWS and Census files are not yet in the repository (no network in the session that did task 213): download, verify licence and date, build `ugc-reference.bin`, record size, load time and memory (development machine and Raspberry Pi 3), add the table of known places checked against the official data, and the licensing entries |
