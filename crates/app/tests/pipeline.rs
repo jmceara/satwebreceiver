@@ -179,9 +179,15 @@ fn a_recorded_iq_file_is_processed_to_the_end_and_the_pipeline_stops_cleanly() {
         )
         .unwrap();
 
+    // The stages bound their input by the block size of the profile, which differs between
+    // machines: the recording is made of blocks of the default acquisition settings.
+    let mut overrides = ProfileOverrides::new();
+    overrides
+        .set(swr_core::Parameter::BlockSizeSamples, BLOCK as u32)
+        .unwrap();
     let platform = Platform::from_description(
         PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
-        &ProfileOverrides::new(),
+        &overrides,
     );
     let threads = ThreadManager::new();
     let pipelines = pipelines(&connections, 8, threads.clone());
