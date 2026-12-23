@@ -11,10 +11,13 @@
 mod alerts;
 mod common;
 mod deprecation;
+mod events;
+mod feed;
 mod products;
 mod quality;
 mod receptions;
 mod station;
+mod stream;
 
 use swr_auth::Scope;
 
@@ -22,6 +25,9 @@ use crate::authorization::{Routes, TokenAccess};
 use crate::rate_limit::RateClass;
 
 pub use deprecation::Deprecation;
+pub use feed::publish as publish_events;
+pub use stream::StreamLimits;
+pub(crate) use stream::EventStream;
 
 /// The base of every route of the first version.
 pub const EXTERNAL_V1: &str = "/api/external/v1";
@@ -58,6 +64,8 @@ pub const QUALITY_SERIES_PATH: &str = "/api/external/v1/quality/series";
 pub const ALERTS_PATH: &str = "/api/external/v1/alerts";
 /// Path of one alert.
 pub const ALERT_PATH: &str = "/api/external/v1/alerts/{id}";
+/// Path of the event stream.
+pub const EVENTS_PATH: &str = "/api/external/v1/events";
 
 /// The routes of the external API, each with the scope it asks of the token. They are not part of
 /// [`crate::api_routes`]: those are the routes of the interface, which a session opens, and the
@@ -96,6 +104,9 @@ pub fn external_routes() -> Routes {
         .get_external(QUALITY_SERIES_PATH, Scope::QualityRead, quality::series)
         .get_external(ALERTS_PATH, Scope::AlertsRead, alerts::list)
         .get_external(ALERT_PATH, Scope::AlertsRead, alerts::detail)
+        // Any valid token: the scope of each type is checked by the handler, so a client may ask
+        // for several types.
+        .get_external(EVENTS_PATH, TokenAccess::Any, events::events)
 }
 
 #[cfg(test)]

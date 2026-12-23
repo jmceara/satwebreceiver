@@ -117,7 +117,7 @@ document for names, units, times, `null` and errors, with these differences:
 - answers have types of their own; a field of `/api/v1` is never public by itself;
 - stability is longer than that of `/api/v1`: additive changes only, and an old major version is served for 12 months after the new one;
 - a collection gives `items` and `nextCursor`, without a total;
-- events are server-sent events, not the WebSocket below, which does not accept tokens.
+- events are server-sent events (`GET /api/external/v1/events`, task 365: [swr-api.md](../modules/swr-api.md#event-stream-task-365)), not the WebSocket below, which does not accept tokens; the limit of 30 s of a request does not bind the stream, and it ends with its token;
 - the cursor is opaque (`c` and a number today, which a client must not rely on), the errors have their own codes (`external.invalid_query`, `external.invalid_cursor`, `external.not_found`, with `fields` as above), and every time is UTC;
 - a deprecated route says so on every answer with `Deprecation` (RFC 9745), `Sunset` (RFC 8594) and `Link; rel="deprecation"` ([ADR-041](decisions/ADR-041-public-api.md) decision 8).
 

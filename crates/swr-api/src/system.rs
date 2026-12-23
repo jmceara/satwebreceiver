@@ -187,6 +187,7 @@ struct Inner {
     auth: Option<swr_auth::Authenticator>,
     certificate: Option<crate::tls::Tls>,
     logs: Option<crate::logs::LogServices>,
+    events: Arc<crate::external::EventStream>,
 }
 
 impl ApiContext {
@@ -206,6 +207,7 @@ impl ApiContext {
         bus: EventBus<ChannelEvent>,
     ) -> Self {
         let limits = ApiLimits::for_profile(platform.profile());
+        let streams = crate::external::StreamLimits::for_profile(platform.profile());
         let registry = ChannelRegistry::standard();
         let hub = Hub::new(bus.clone(), registry.clone(), limits.ws);
         let monitor = Monitor::new(MonitorSettings::from_profile(platform.profile()));
@@ -259,6 +261,7 @@ impl ApiContext {
                 auth: None,
                 certificate: None,
                 logs: None,
+                events: Arc::new(crate::external::EventStream::new(streams)),
             }),
         }
     }
@@ -287,6 +290,22 @@ impl ApiContext {
                     .with_token_limits(tokens),
             );
         })
+    }
+
+    /// The same context with these bounds for the event stream of the external API (task 365).
+    #[must_use]
+    pub fn with_stream_limits(self, limits: crate::external::StreamLimits) -> Self {
+        self.rebuild(|inner| inner.events = Arc::new(crate::external::EventStream::new(limits)))
+    }
+
+    /// Event streams open now.
+    #[must_use]
+    pub fn event_streams_open(&self) -> usize {
+        self.inner.events.open()
+    }
+
+    pub(crate) fn event_stream(&self) -> &Arc<crate::external::EventStream> {
+        &self.inner.events
     }
 
     /// The same context with these limits for each API token (task 362); the other limits and

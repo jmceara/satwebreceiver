@@ -119,7 +119,7 @@ Everywhere else under `/api/`, a Bearer value starting with `swrt_` is `403 auth
 session, so the administration and configuration routes, the WebSocket and the public routes cannot be used to test tokens. Other
 `Authorization` values are ignored there. [Request pipeline](../modules/swr-api.md#bearer-authentication).
 
-### Routes of the external API (task 364)
+### Routes of the external API (tasks 364 and 365)
 
 Declared in `external_routes()` (`crates/swr-api/src/external/`), not in `api_routes()`: the suites that walk the routes of the interface
 (roles matrix, REST checks, leakage and fuzz suites) apply to routes a session opens, and these take a token. The tests of
@@ -145,6 +145,7 @@ Field lists are in [swr-api.md](../modules/swr-api.md#external-api).
 | `/api/external/v1/quality/series` | `quality:read` | read |
 | `/api/external/v1/alerts` | `alerts:read` | read |
 | `/api/external/v1/alerts/{id}` | `alerts:read` | read |
+| `/api/external/v1/events` | `any` | read |
 
 ## Public allow-list
 

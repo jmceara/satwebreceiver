@@ -233,6 +233,11 @@ computer, replace `127.0.0.1:8790` with its address and add the proxy to `truste
 
 The HAProxy PROXY protocol (`send-proxy`) is not supported by the station; use `option forwardfor`.
 
+Programs that read the event stream of the external API (`/api/external/v1/events`, server-sent events)
+need nothing more with the two examples: the station writes a comment every 20 s, which is inside both
+timeouts, and asks nginx not to buffer the stream with `X-Accel-Buffering: no`. Do not enable response
+compression for `text/event-stream`, and keep the idle timeout of the proxy over 20 s.
+
 ### What was tested
 
 The behaviour the examples rely on (headers read from a trusted proxy and ignored from anyone else, the

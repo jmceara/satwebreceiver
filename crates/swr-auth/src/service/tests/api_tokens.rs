@@ -626,3 +626,34 @@ fn a_token_and_a_session_of_one_user_end_independently() {
     assert!(is_valid(&s.check(&signed.token)));
     invalid(s.verify(&created.token));
 }
+
+#[test]
+fn the_standing_of_an_open_token_follows_revocation_role_and_expiry() {
+    let (s, clock) = timed_station();
+    let admin = s.admin("admin");
+    let owner = s.user("owner", Role::Operator);
+    let created = s.create(owner.id, &["status:read"], Some(2));
+    let other = s.create(admin.id, &["status:read"], None);
+    let id = created.info.id;
+    assert!(s.auth.api_token_standing(i64::MAX).is_none());
+    s.verify(&created.token).unwrap();
+    let seen = events(&s.auth);
+    let standing = s.auth.api_token_standing(id).unwrap();
+    assert_eq!((standing.token_id, standing.role), (id, Role::Operator));
+    // Asking records nothing: no use, no event.
+    assert!(taken(&seen).is_empty());
+
+    s.rt.block_on(s.auth.set_role(owner.id, Role::Viewer))
+        .unwrap();
+    assert_eq!(s.auth.api_token_standing(id).unwrap().role, Role::Viewer);
+
+    clock.advance(ALMOST_TWO_DAYS);
+    assert!(s.auth.api_token_standing(id).is_some());
+    clock.advance(Duration::from_secs(1));
+    assert!(s.auth.api_token_standing(id).is_none());
+
+    s.verify(&other.token).unwrap();
+    s.rt.block_on(s.auth.revoke_api_token(other.info.id))
+        .unwrap();
+    assert!(s.auth.api_token_standing(other.info.id).is_none());
+}

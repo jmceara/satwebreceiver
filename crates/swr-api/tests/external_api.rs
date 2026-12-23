@@ -514,7 +514,7 @@ async fn every_route_asks_for_its_scope_and_refuses_a_session_and_no_credential(
     let cookie = format!("swr_session={}", cookie.token.expose());
     let table = external_routes();
     let entries = table.table().entries();
-    assert_eq!(entries.len(), 16, "the first version has 16 routes");
+    assert_eq!(entries.len(), 17, "the first version has 17 routes");
     // A user holds at most 10 live tokens: one for each scope, made when first needed.
     let mut tokens: BTreeMap<&str, String> = BTreeMap::new();
     for decl in entries {
@@ -526,6 +526,10 @@ async fn every_route_asks_for_its_scope_and_refuses_a_session_and_no_credential(
             assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{path}");
             assert_eq!(reply.code(), "auth.not_authenticated", "{path}");
             assert_eq!(reply.headers[header::WWW_AUTHENTICATE], "Bearer");
+        }
+        // The event stream never ends: tests/external_events.rs reads it frame by frame.
+        if decl.path == swr_api::EVENTS_PATH {
+            continue;
         }
         // A token with the scope reaches the handler (whatever it answers there).
         let reply = station.get(&everything, &path).await;
@@ -1120,7 +1124,8 @@ async fn hostile_queries_never_reach_a_server_error_nor_a_private_word() {
     ];
     let routes = external_routes();
     for decl in routes.table().entries() {
-        if decl.path.ends_with("/download")
+        if decl.path == swr_api::EVENTS_PATH
+            || decl.path.ends_with("/download")
             || decl.path.ends_with("/thumbnail")
             || decl.path.ends_with("/preview")
         {

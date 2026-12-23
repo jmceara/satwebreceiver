@@ -514,6 +514,19 @@ impl Authenticator {
         }
     }
 
+    /// Where an open token stands now (task 365), for a connection that outlives its request: the
+    /// principal with the **present** role of the owner, or `None` when the token was revoked
+    /// (with its owner disabled or deleted, or the password reset), has expired, or is unknown.
+    /// It records no use and writes nothing. A token verified a moment ago is always in memory.
+    #[must_use]
+    pub fn api_token_standing(&self, token_id: i64) -> Option<ApiPrincipal> {
+        let now = self.inner.clock.monotonic();
+        let wall = self.inner.clock.wall();
+        let mut map = lock(&self.inner.tokens);
+        let live = map.values_mut().find(|live| live.id == token_id)?;
+        (live.time(now, wall) == Time::Valid).then(|| live.principal())
+    }
+
     /// The tokens of one user, or of every user, newest first, ended ones until purged. Never
     /// carries a token or its hash.
     ///

@@ -25,6 +25,7 @@ pub const ERROR_CODES: &[&str] = &[
     "api.internal_error",
     "api.ws_handshake_invalid",
     "api.ws_connection_limit",
+    "api.stream_limit",
     "api.rescan_in_progress",
     "api.rescan_rate_limited",
     "api.device_owned_by_pipeline",
@@ -95,6 +96,9 @@ pub enum ApiError {
     /// The WebSocket connection limit is reached, or the application is stopping.
     #[error("the WebSocket connection limit is reached")]
     WebSocketConnectionLimit,
+    /// The limit of event streams of a token, or in all, is reached (task 365).
+    #[error("the event stream limit is reached")]
+    StreamLimit,
     /// A rescan of the SDR devices was asked while another one runs.
     #[error("a device rescan is already in progress")]
     RescanInProgress,
@@ -138,6 +142,7 @@ impl ApiError {
             Self::QueryTooLong => "api.query_too_long",
             Self::WebSocketHandshakeInvalid => "api.ws_handshake_invalid",
             Self::WebSocketConnectionLimit => "api.ws_connection_limit",
+            Self::StreamLimit => "api.stream_limit",
             Self::RescanInProgress => "api.rescan_in_progress",
             Self::RescanRateLimited => "api.rescan_rate_limited",
             Self::DeviceOwnedByPipeline => "api.device_owned_by_pipeline",
@@ -155,7 +160,7 @@ impl ApiError {
             Self::NotImplemented => ErrorClass::NotImplemented,
             Self::NotFound => ErrorClass::NotFound,
             Self::OriginNotAllowed => ErrorClass::NotPermitted,
-            Self::RequestTimeout | Self::WebSocketConnectionLimit => {
+            Self::RequestTimeout | Self::WebSocketConnectionLimit | Self::StreamLimit => {
                 ErrorClass::TemporarilyUnavailable
             }
             Self::BodyTooLarge
@@ -193,7 +198,7 @@ impl ApiError {
             Self::MalformedBody | Self::FieldRequired | Self::WebSocketHandshakeInvalid => {
                 StatusCode::BAD_REQUEST
             }
-            Self::WebSocketConnectionLimit => StatusCode::SERVICE_UNAVAILABLE,
+            Self::WebSocketConnectionLimit | Self::StreamLimit => StatusCode::SERVICE_UNAVAILABLE,
             Self::NotImplemented
             | Self::NotFound
             | Self::OriginNotAllowed
@@ -229,6 +234,9 @@ impl ApiError {
             }
             Self::WebSocketConnectionLimit => {
                 "The server accepts no more WebSocket connections at this time."
+            }
+            Self::StreamLimit => {
+                "The server accepts no more event streams at this time, or this token has its share open."
             }
             Self::RescanInProgress => "A device rescan is already running; wait for it to finish.",
             Self::RescanRateLimited => {
@@ -290,6 +298,7 @@ mod tests {
             ApiError::QueryTooLong,
             ApiError::WebSocketHandshakeInvalid,
             ApiError::WebSocketConnectionLimit,
+            ApiError::StreamLimit,
             ApiError::RescanInProgress,
             ApiError::RescanRateLimited,
             ApiError::DeviceOwnedByPipeline,
@@ -345,6 +354,7 @@ mod tests {
             (ApiError::HeadersTooLarge, 431),
             (ApiError::WebSocketHandshakeInvalid, 400),
             (ApiError::WebSocketConnectionLimit, 503),
+            (ApiError::StreamLimit, 503),
             (ApiError::RescanInProgress, 409),
             (ApiError::RescanRateLimited, 429),
             (ApiError::DeviceOwnedByPipeline, 409),

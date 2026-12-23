@@ -142,9 +142,29 @@ of them per user and per address), invalid and rate-limited messages, and the cl
 (session ended, policy violation, too big, keep-alive, write timeout), besides the delivery counters
 of [swr-api.md](../modules/swr-api.md#counters).
 
+## Event stream of the external API (task 365)
+
+The WebSocket accepts no token ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 5). Programs that hold a token read
+`GET /api/external/v1/events`, a server-sent event stream with the same guarantees where they apply. Details and limits:
+[swr-api.md](../modules/swr-api.md#event-stream-task-365).
+
+| Control | The stream |
+|---|---|
+| Who | Any valid token; the scope of each type asked for (`products:read`, `receptions:read`, `alerts:read`) or `403 auth.scope_missing`. A session cookie is not read |
+| Continuous authorization | Revocation (so a disabled or deleted owner and a reset password) ends it at once through the token events; expiry and a lost permission of the owner at the next check, every 5 s, from memory (`api_token_standing`), within the 60 s of the ADR. The last block says why (`: end revoked`, `: end token`) |
+| What it sends | The type, a time, the identifier and the address of the object, nothing else: no state, no subject, no path. No `security.*` alert. The client reads the state from the resource with the same token |
+| Connections | 2 for each token, 8 in all (4 on the Raspberry Pi 3), `503 api.stream_limit` beyond; the place is taken before the answer |
+| Slow consumer | One memory of 1 024 events (256 on the Raspberry Pi 3) for all clients, each holding only a number: it loses events without cost to the others and is told (`stream.gap`). A chunk unread for 30 s drops the stream and closes the connection |
+| Keep-alive and end | A comment every 20 s; an orderly last comment at shutdown |
+| Sources | One subscriber of each source whatever the number of clients, with a bounded queue: reception and the WebSocket hub do not know the clients |
+| Request limit | The 30 s limit of a request ends with the headers and does not bind the body; every other route keeps it |
+
 ## Tests
 
-`crates/swr-api/tests/websocket_security.rs` (handshake with and without authentication, every
+`crates/swr-api/tests/external_events.rs` (every event from its source, filter and scopes, order and numbers, slow client, resumption inside and
+beyond the memory, loss of a source, end with revocation, expiry and a disabled or deleted owner, bounds, a client that does not read, the maximum of clients
+with the hub and the sources unchanged, and a real connection through a shutdown with a request limit shorter than the stream); `src/connections.rs`
+(a handler closing its connection); `crates/swr-api/tests/websocket_security.rs` (handshake with and without authentication, every
 session end, authentication becoming active, unknown field, flood, per-user and per-address limits,
 leak test), `crates/swr-api/tests/websocket.rs` (size, violations, total limit, stalled consumer,
 keep-alive, shutdown), the unit tests of `src/ws/` and `swr-auth` (`expire_due`, `is_live`), and

@@ -29,13 +29,37 @@ use hyper::service::service_fn;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use swr_core::ShutdownSignal;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::{Semaphore, mpsc};
+use tokio::sync::{Notify, Semaphore, mpsc};
 use tower::ServiceExt;
 
 use crate::limits::ApiLimits;
 
 /// Shortest time between two log entries about refused connections.
 const REFUSAL_LOG_INTERVAL: Duration = Duration::from_secs(10);
+
+/// A handle a handler can use to close the connection its request came on (task 365): the event
+/// stream drops a client that does not read, which no read of the body could do.
+#[derive(Clone, Debug)]
+pub(crate) struct ConnectionControl {
+    abort: Arc<Notify>,
+}
+
+impl ConnectionControl {
+    fn new() -> Self {
+        Self {
+            abort: Arc::new(Notify::new()),
+        }
+    }
+
+    /// Closes the connection; the answer in progress is cut.
+    pub(crate) fn close(&self) {
+        self.abort.notify_one();
+    }
+
+    async fn closed(&self) {
+        self.abort.notified().await;
+    }
+}
 
 /// The limits of one listener's connections.
 #[derive(Debug, Clone, Copy)]
@@ -98,8 +122,11 @@ pub(crate) async fn serve<L>(
         tokio::spawn(async move {
             let _place = place;
             let _alive = alive;
+            let control = ConnectionControl::new();
+            let own = control.clone();
             let service = service_fn(move |mut request: axum::extract::Request<Incoming>| {
                 request.extensions_mut().insert(ConnectInfo(peer));
+                request.extensions_mut().insert(own.clone());
                 let router = router.clone();
                 async move {
                     Ok::<_, Infallible>(
@@ -122,6 +149,7 @@ pub(crate) async fn serve<L>(
                         }
                         break;
                     }
+                    () = control.closed() => break,
                     () = shutdown.wait(), if !stopping => {
                         stopping = true;
                         connection.as_mut().graceful_shutdown();
@@ -134,4 +162,61 @@ pub(crate) async fn serve<L>(
     drop(alive);
     // Ends when every connection task has dropped its sender.
     let _ = finished.recv().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use axum::Extension;
+    use axum::body::Body;
+    use axum::routing::get;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    use super::*;
+
+    /// A handler can cut its own connection, which the event stream does to a client that does not
+    /// read (task 365): the peer sees the end of the connection although the answer never ends.
+    #[tokio::test]
+    async fn a_handler_can_close_its_connection_in_the_middle_of_an_answer() {
+        async fn endless(
+            Extension(control): Extension<ConnectionControl>,
+        ) -> axum::response::Response {
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                control.close();
+            });
+            let chunks = futures_util::stream::unfold((), |()| async {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                Some((
+                    Ok::<_, std::convert::Infallible>(axum::body::Bytes::from_static(b": x\n\n")),
+                    (),
+                ))
+            });
+            axum::response::Response::new(Body::from_stream(chunks))
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let shutdown = ShutdownSignal::new();
+        let limits = ConnectionLimits::from(&ApiLimits::default());
+        let router = Router::new().route("/endless", get(endless));
+        let server = tokio::spawn(serve(listener, router, limits, shutdown.clone(), "test"));
+        let mut socket = TcpStream::connect(address).await.unwrap();
+        socket
+            .write_all(format!("GET /endless HTTP/1.1\r\nHost: {address}\r\n\r\n").as_bytes())
+            .await
+            .unwrap();
+        let mut received = Vec::new();
+        let read =
+            tokio::time::timeout(Duration::from_secs(10), socket.read_to_end(&mut received)).await;
+        assert!(read.is_ok(), "the connection was not closed");
+        assert!(String::from_utf8_lossy(&received).contains(": x"));
+        shutdown.trigger();
+        tokio::time::timeout(Duration::from_secs(10), server)
+            .await
+            .unwrap()
+            .unwrap();
+    }
 }

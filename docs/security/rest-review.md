@@ -210,7 +210,7 @@ image as an attachment with a sanitized name, class `heavy`, and writes no histo
 ### External API
 
 `src/external/` (task 364, [ADR-041](../architecture/decisions/ADR-041-public-api.md)). The routes are `GET` and take only a token with the scope of the route
-([authorization.md](authorization.md#routes-of-the-external-api-task-364)); the session cookie is not read. The routes are not in the table below (that one is the
+([authorization.md](authorization.md#routes-of-the-external-api-tasks-364-and-365)); the session cookie is not read. The routes are not in the table below (that one is the
 registry of the interface); `tests/external_api.rs` walks `external_routes()` instead, and the router refuses to build a route of the prefix that is not declared with
 a scope. Inputs: every parameter typed and bounded (a filter value is plain text of at most 128 bytes without control characters, at most 20 values, `limit` 1 to 200, the
 cursor a bounded number, times RFC 3339 in UTC, at most 12 quality names), unknown and repeated parameters refused, `{id}` read against the shape of an identifier before the

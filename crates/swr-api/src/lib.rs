@@ -98,7 +98,9 @@ pub use config::{
 };
 pub use error::{ApiError, ERROR_CODES, status_for_class};
 pub use export::{PRODUCT_DOWNLOAD_PATH, PRODUCT_EXPORTS_PATH, PRODUCT_VERSION_DOWNLOAD_PATH};
-pub use external::{Deprecation, EXTERNAL_V1, external_routes};
+pub use external::{
+    Deprecation, EVENTS_PATH, EXTERNAL_V1, StreamLimits, external_routes, publish_events,
+};
 pub use json::JsonBody;
 pub use limits::{
     ApiLimits, DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_HEADER_BYTES, DEFAULT_MAX_QUERY_BYTES,

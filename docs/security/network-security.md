@@ -122,6 +122,20 @@ nginx, Caddy or similar), on the same host or on another. This is a first-class 
   and `Connection`) and keep an idle connection longer than the server's ping interval (20 s; an
   unanswered ping closes the connection after 60 s): the read timeout of the proxy must be at least
   90 s (the examples use one hour).
+- **Event stream of the external API** (`GET /api/external/v1/events`, task 365, long-lived server-sent
+  events). The station answers with `Content-Type: text/event-stream`, `Cache-Control: no-cache,
+  no-transform` and `X-Accel-Buffering: no`, with no `Content-Length` (chunked), and writes at least a
+  comment every 20 s. For the stream to reach the client as it is written, the proxy must not buffer or
+  compress the response and must keep the connection idle for longer than 20 s: nginx honours
+  `X-Accel-Buffering: no` unless `proxy_ignore_headers` lists it (otherwise `proxy_buffering off` on that
+  location), with `proxy_http_version 1.1` and a `proxy_read_timeout` over 20 s (the examples use one
+  hour); HAProxy needs `timeout server` over 20 s (60 s in the examples) and no `compression` for
+  `text/event-stream`; Caddy flushes `text/event-stream` by itself. A proxy that buffers the answer
+  delivers the events late or in bursts, and one that closes an idle connection makes the client
+  reconnect with `Last-Event-ID`, which the station resumes inside its memory of 1 024 events. The
+  station has no CORS: a page of another site must call the API from its own server. These settings were
+  checked against the station's headers and its keep-alive, not against a real nginx, HAProxy or Caddy
+  (none was available for the task).
 - **PROXY protocol** (HAProxy `send-proxy`) is **not** implemented: `X-Forwarded-For` carries the same
   information over HTTP, and a parser of a binary prefix in front of HTTP is attack surface that the
   trusted-address check would have to guard anyway. It is reconsidered if a proxy that cannot add

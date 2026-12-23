@@ -1158,9 +1158,9 @@ An alert has `id`, `rule`, `source`, `condition`, `threshold`, `severity`, `subj
 
 ### External API (task 364)
 
-`src/external/` ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 1, 2 and 8). Sixteen `GET` routes under `/api/external/v1`, declared in
+`src/external/` ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 1, 2 and 8). Seventeen `GET` routes under `/api/external/v1` (the sixteen resources of task 364 and the event stream of task 365), declared in
 `external_routes()` with `Routes::get_external` and served by `router()` beside the routes of the interface. A token opens a route with its
-scope ([authorization.md](../security/authorization.md#routes-of-the-external-api-task-364)); the pipeline of a token request is in
+scope ([authorization.md](../security/authorization.md#routes-of-the-external-api-tasks-364-and-365)); the pipeline of a token request is in
 [Bearer authentication](#bearer-authentication). The bodies are types of their own, written field by field (no `flatten`, no `skip_serializing_if`, no
 internal type: a source scan in `external/mod.rs` fails otherwise), so a field added to an internal type is never public by itself; the queries are the
 ones of the internal handlers (`receptions::list`, `index::list`, `quality::query_series`, `alerts::list` ...), the image and download handlers are the
@@ -1191,6 +1191,49 @@ fails when a field is removed, renamed, added or changes type, and `SWR_UPDATE_S
 **Deprecation** (decision 8). `Routes::deprecated(Deprecation {since, sunset, link})`, right after the declaration, adds to every answer of the route
 `Deprecation: @<since>` (RFC 9745), `Sunset: <IMF-fixdate>` (RFC 8594, when the date is known) and `Link: <link>; rel="deprecation"`; the entry of the endpoint
 reference names the same dates. It only takes a route of the external API. No route is deprecated in the first version; `token_tests.rs` tests it on a test route.
+
+### Event stream (task 365)
+
+`GET /api/external/v1/events`, server-sent events (`text/event-stream`), in `src/external/` (`events.rs` the route, `feed.rs` the sources, `stream.rs` the memory;
+[ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 6). The route takes any valid token (`any` in the table of
+[authorization.md](../security/authorization.md#routes-of-the-external-api-tasks-364-and-365)); the scope of each type is checked by the handler, because one stream
+may carry several. Security review of the stream: [websocket-security.md](../security/websocket-security.md#event-stream-of-the-external-api-task-365).
+
+| Type | When | Scope | `resource` |
+|---|---|---|---|
+| `product.stored` | the product entered the index (`IndexEvent::Indexed`) | `products:read` | `/api/external/v1/products/{id}` |
+| `product.completed` | a product that was still being received when it was indexed got a final status (`IndexEvent::Updated` with a status other than `in_progress`; the ids seen in progress are remembered, at most 512) | `products:read` | same |
+| `reception.started`, `reception.ended` | `ReceptionEvent::Opened`, `Closed` (a checkpoint is not an event) | `receptions:read` | `/api/external/v1/receptions/{id}` |
+| `alert.raised`, `alert.ended` | a record `raised`; a record `resolved` or `withdrawn` (the resource says which). A repeat is not an event. **No `security.*` alert** | `alerts:read` | `/api/external/v1/alerts/{id}` |
+| `stream.gap` | events were lost (below); sent whatever the filter | none | `null` |
+
+Each block has the lines `id` (a number, increasing, never reused in a run), `event` (the type) and `data`: `{"type", "time", "id", "resource"}`, where `id` is the
+identifier of the product, reception or alert (`null` for a gap), `time` is UTC and `resource` is its address. The state is read from the resource, so a lost or
+repeated event does no harm. The stream starts with `retry: 3000` (the wait of a client that reconnects), and every 20 s of silence sends a comment (`: keep-alive`).
+
+- **Filter.** `types=` lists types separated by commas; any other parameter, a repeated one, an unknown type or `stream.gap` is `400 external.invalid_query`. A type
+  without its scope is `403 auth.scope_missing` naming it; without the parameter the client gets every type its scopes allow, and `403` (naming `products:read`)
+  when there is none.
+- **One memory for all.** The feed subscribes once to each source (the index, the receptions and the alerts, queues of 256) and writes the events to a ring of 1 024
+  (256 on the Raspberry Pi 3: `StreamLimits::for_profile`). A client only holds the number of the last event it was sent, so a slow client costs the others and the
+  sources nothing, and no queue grows with the number of clients. A feed that lost events (a full queue of a source) writes a `stream.gap` into the ring, in place.
+- **Resumption.** A client that sends `Last-Event-ID` continues from there if the ring still has what follows it; if it does not, or the id comes from another run
+  (the numbers start at the time in milliseconds, so every number of a later run is higher), the stream sends `stream.gap` first (its `id` line is the number before the
+  first event kept, so a break right after it resumes exactly there) and goes on from the oldest event kept. A client that was too slow is told the same way. A
+  `Last-Event-ID` that is not a number is ignored. No guarantee of delivery: after a gap the client reads the lists again.
+- **Bounds.** 2 streams for each token and 8 in all (4 on the Raspberry Pi 3), else `503 api.stream_limit`; the place is taken before the answer and given back when the
+  body is dropped. A chunk the transport did not take for 30 s (a client that does not read) drops the stream and **closes its connection**
+  (`ConnectionControl`, a handle each request carries to close the connection it came on), and its place goes back at once.
+- **The limit of a request.** The 30 s limit (`request_timeout`) is the time to the answer's headers, which the stream sends at once; what follows is bounded by the
+  checks above and below, so the limit stays unchanged for every other route.
+- **The token.** A revoked token (which includes a disabled or deleted owner and a reset password) ends the stream at once: the stream subscribes to the token events.
+  Every 5 s (`recheck`) `Authenticator::api_token_standing` is read (memory only, no use is recorded): an expired token, or an owner whose role no longer holds the
+  permission behind a scope the stream carries, ends it, so an expiry is seen within 5 s (the ADR allows 60 s). The last block is a comment (`: end revoked`,
+  `: end token`, `: end shutdown`) and the body ends; a reconnection is answered `401` or `403` as any request. The three scopes of the stream belong to the viewer
+  role, so a demotion cannot reach them today; the check is there for a scope of a higher role.
+- **Shutdown.** The shutdown signal ends every stream with `: end shutdown`; the server's graceful stop waits for them.
+- **Proxy.** `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform` are sent; the settings of the proxy are in
+  [network-security.md](../security/network-security.md#reverse-proxy).
 
 ### Logs (task 156)
 
@@ -1283,6 +1326,8 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 Measured values only: no demonstration or random data.
 
 ### Delivery and drop policy
+
+The event stream of the external API has its own policy, a shared ring of events and a number for each client, in [Event stream](#event-stream-task-365).
 
 ```
 producer → EventBus (swr-core) → hub task → queue of client A → connection A → socket A
@@ -1426,6 +1471,7 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.internal_error` | `internal` | 500 | Unexpected failure while serving a request |
 | `api.ws_handshake_invalid` | `invalid_input` | 400 | The request to `/api/v1/ws` is not a valid WebSocket upgrade |
 | `api.ws_connection_limit` | `temporarily_unavailable` | 503 | Connection limit reached, or the application is stopping |
+| `api.stream_limit` | `temporarily_unavailable` | 503 | The event stream of the external API: the token has its 2 streams open, or the station its 8 (4 on the Raspberry Pi 3); task 365 |
 | `api.ws_malformed_message` | `invalid_input` | — | WebSocket message not a valid request; `fields` lists the problems |
 | `api.ws_unknown_type` | `invalid_input` | — | WebSocket message with an unknown `type` |
 | `api.ws_unknown_channel` | `not_found` | — | No channel with this name |
