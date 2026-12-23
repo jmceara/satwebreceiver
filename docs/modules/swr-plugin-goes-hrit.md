@@ -676,6 +676,26 @@ extensions, graphics by signature, unknown file type and compression, damaged he
 archive. Property tests (proptest, 256 cases each) on arbitrary archives, mutated reference archives and arbitrary
 files: no panic, expansion within the limits. Fuzz target `fuzz/fuzz_targets/emwin.rs`.
 
+## Weather bulletin classification
+
+Task 216 ([ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)). `src/bulletin.rs`
+turns the bytes of one EMWIN text product into a `Bulletin`: WMO heading and `BBB` revision, AWIPS
+identifier, class, segments (UGC strings, P-VTEC strings, `LAT...LON` polygons, headlines), stations or
+airports of the reports, retention keys and the list of lines that looked structured and did not parse.
+`bulletin::parse(&[u8])` is a pure function that never panics; UGC ranges are stored as ranges, a
+malformed line is listed and the rest is parsed, and a bulletin that is not of NWS origin is
+`NotParsed` (classified by heading only). Not wired into the pipeline yet: retention (task 212), place
+data (213) and alerts (186, 215) consume it. Every rule, its source and status, the category table and
+the results on the real bulletins are in [weather-bulletins.md](../protocols/weather-bulletins.md).
+
+**Validation:** `tests/bulletin.rs` (repository): the 30 bulletins of `goes19-hrit-lrit-nominal` against the
+independent count of `tests/data/goes-hrit/tools/bulletin-counts.py` (19 UGC strings naming 21 numbers, 1
+VTEC string, 1 polygon), UGC ranges and expiry, every VTEC action, several segments, wrapped strings,
+amended and corrected headings, stations, bulletins of other origin, malformed lines, and property tests
+(arbitrary bytes, mutated reference bulletins, arbitrary structured lines) that never panic.
+`tests/bulletin_long.rs` (external data, `--ignored`): the 847 real bulletins, all counts equal to the
+independent count; results in the protocol document.
+
 ## Message and text processing
 
 Task 169. `src/text.rs` (the text handler) and `src/unhandled.rs` (the raw delivery of the kinds that are not
@@ -1264,6 +1284,7 @@ Decompression); `tests/protocol_rows.rs` (the constants of `src/decompression.rs
 `tests/plugin.rs` (`rice-decompression` declared).
 EMWIN (task 084): `tests/emwin.rs` (results in [EMWIN processing](#emwin-processing)); `tests/protocol_rows.rs`
 (the constants of `src/emwin.rs` cite rows of emwin.md).
+Weather bulletin classification (task 216): `tests/bulletin.rs` and `tests/bulletin_long.rs` (results in [Weather bulletin classification](#weather-bulletin-classification)).
 Image processing (task 085): `tests/image.rs` and `tests/image_memory.rs` (results in [Image processing](#image-processing));
 `tests/protocol_rows.rs` (the constants of `src/image.rs` cite rows of lrit.md); `tests/plugin.rs` (`image-products` and
 the image types declared).

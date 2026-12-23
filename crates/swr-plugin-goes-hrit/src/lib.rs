@@ -14,6 +14,7 @@
 
 pub mod decompression;
 pub mod demod;
+pub mod bulletin;
 pub mod emwin;
 pub mod error_correction;
 pub mod file_reconstruction;
