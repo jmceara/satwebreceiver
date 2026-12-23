@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::expect_used)]
 #![allow(clippy::too_many_lines)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use axum::Router;
@@ -39,6 +39,8 @@ struct Station {
     backups: Backups,
     app: Router,
     _threads: ThreadManager,
+    /// The report of the last job `settled` returned: the next call waits for a different one.
+    seen: Mutex<Value>,
 }
 
 impl Drop for Station {
@@ -119,6 +121,7 @@ fn station() -> Station {
         backups,
         app,
         _threads: threads,
+        seen: Mutex::new(Value::Null),
     }
 }
 
@@ -175,7 +178,14 @@ impl Station {
             let (status, body) = self.send(Method::GET, "/api/v1/backups", None).await;
             assert_eq!(status, StatusCode::OK);
             let state = &body["status"];
-            if state["running"].is_null() && state["queued"].is_null() && !state["last"].is_null() {
+            // A new report: the one of the previous job stays in the status until the next ends.
+            let new = *self.seen.lock().unwrap() != state["last"];
+            if state["running"].is_null()
+                && state["queued"].is_null()
+                && !state["last"].is_null()
+                && new
+            {
+                *self.seen.lock().unwrap() = state["last"].clone();
                 return body;
             }
             assert!(Instant::now() < deadline, "the job did not end: {body}");
