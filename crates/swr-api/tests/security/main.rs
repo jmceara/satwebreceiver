@@ -16,6 +16,7 @@
 )]
 
 mod abuse;
+mod alerts;
 mod api_fuzz;
 mod common;
 mod leakage;

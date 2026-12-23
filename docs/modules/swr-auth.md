@@ -42,7 +42,7 @@ flag, and the administration resources and screens over this contract. Sign-in t
 
 | Item | Rule |
 |---|---|
-| `Permission` | Closed catalog of 27 permissions, `<area>.<action>` (`Permission::ALL`, `name`, `from_name`, `module`). Catalog and meaning: [authorization.md](../security/authorization.md#permissions) |
+| `Permission` | Closed catalog of 30 permissions, `<area>.<action>` (`Permission::ALL`, `name`, `from_name`, `module`). Catalog and meaning: [authorization.md](../security/authorization.md#permissions) |
 | `PermissionSet` | Bit set (`contains` is one bit test); `all`, `EMPTY`, `of`, `iter`, `names` (catalog order) |
 | `Role::permissions` | The one role → permission table ([authorization.md](../security/authorization.md#roles)); each role has every permission of the lower ones |
 | `Subject` | `Unrestricted` (authentication not active: every permission), `Anonymous` (no valid session: none), `User(&Principal)` (the role's) |

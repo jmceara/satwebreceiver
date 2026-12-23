@@ -170,6 +170,7 @@ struct Inner {
     storage: Option<crate::storage::StorageServices>,
     images: Option<crate::products::ImageServices>,
     receptions: Option<crate::receptions::ReceptionServices>,
+    alerts: Option<crate::alerts::AlertServices>,
     quality: Option<crate::quality::QualityServices>,
     alignment: Option<crate::alignment::AlignmentServices>,
     orbital: Option<crate::orbital::OrbitalServices>,
@@ -237,6 +238,7 @@ impl ApiContext {
                 storage: None,
                 images: None,
                 receptions: None,
+                alerts: None,
                 quality: None,
                 alignment: None,
                 orbital: None,
@@ -514,6 +516,20 @@ impl ApiContext {
         })
     }
 
+    /// The same with the alert history (task 315): the alert resources and the `alerts.events`
+    /// channel. Without it they answer `api.not_implemented`. `database` serves the queries and
+    /// `events` carries the records of the evaluation.
+    #[must_use]
+    pub fn with_alerts(
+        self,
+        database: swr_storage::db::Database,
+        events: swr_core::EventBus<swr_alert::AlertEvent>,
+    ) -> Self {
+        self.rebuild(|inner| {
+            inner.alerts = Some(crate::alerts::AlertServices { database, events });
+        })
+    }
+
     /// The same with the reception quality history (task 226): the quality resources. Without it
     /// they answer `api.not_implemented`. `database` serves the queries.
     #[must_use]
@@ -626,6 +642,10 @@ impl ApiContext {
 
     pub(crate) fn enhanced_products(&self) -> Option<&swr_image::AutoProducts> {
         self.inner.products.as_ref()
+    }
+
+    pub(crate) fn alerts(&self) -> Option<&crate::alerts::AlertServices> {
+        self.inner.alerts.as_ref()
     }
 
     pub(crate) fn receptions(&self) -> Option<&crate::receptions::ReceptionServices> {

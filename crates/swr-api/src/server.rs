@@ -188,6 +188,10 @@ impl Service for ApiServer {
             self.context.clone(),
             shutdown.clone(),
         )));
+        background.push(runtime.spawn(crate::alerts::publish(
+            self.context.clone(),
+            shutdown.clone(),
+        )));
         background.push(runtime.spawn(crate::products::publish(
             self.context.clone(),
             shutdown.clone(),

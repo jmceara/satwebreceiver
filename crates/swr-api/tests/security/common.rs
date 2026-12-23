@@ -113,6 +113,11 @@ impl Drop for Station {
 
 impl Station {
     pub async fn start() -> Self {
+        Self::start_with(|context| context).await
+    }
+
+    /// The station with `customize` applied to the context before the router is built.
+    pub async fn start_with(customize: impl FnOnce(ApiContext) -> ApiContext) -> Self {
         let logs = logging();
         let dir = tempfile::tempdir().unwrap();
         let threads = ThreadManager::new();
@@ -161,6 +166,7 @@ impl Station {
         // enable it on purpose.
         .with_rate_limits(swr_api::RateLimits::disabled())
         .with_auth(auth.clone());
+        let context = customize(context);
         let app = router(context.clone());
         let mut station = Self {
             app,

@@ -58,6 +58,9 @@ permissions! {
     ImagesExport => "images.export", "Images";
     ReceptionsView => "receptions.view", "Reception History";
     MonitorView => "monitor.view", "System Monitor";
+    AlertsView => "alerts.view", "Alerts";
+    AlertsAcknowledge => "alerts.acknowledge", "Alerts";
+    AlertsManage => "alerts.manage", "Alerts";
     LogsView => "logs.view", "Logs";
     LogsSecurity => "logs.security", "Logs";
     ConfigView => "config.view", "Configuration";
@@ -140,10 +143,11 @@ const VIEWER: &[Permission] = &[
     P::ImagesView,
     P::ReceptionsView,
     P::MonitorView,
+    P::AlertsView,
 ];
 
-/// What an operator may do beyond a viewer: control reception, process and export images, read
-/// the logs (without the `Security` category) and the configuration.
+/// What an operator may do beyond a viewer: control reception, process and export images,
+/// acknowledge alerts, read the logs (without the `Security` category) and the configuration.
 const OPERATOR_EXTRA: &[Permission] = &[
     P::SdrControl,
     P::SpectrumControl,
@@ -152,6 +156,7 @@ const OPERATOR_EXTRA: &[Permission] = &[
     P::PipelinesControl,
     P::ImagesProcess,
     P::ImagesExport,
+    P::AlertsAcknowledge,
     P::LogsView,
     P::ConfigView,
 ];
@@ -241,7 +246,8 @@ mod tests {
             | P::PipelinesView
             | P::ImagesView
             | P::ReceptionsView
-            | P::MonitorView => Role::Viewer,
+            | P::MonitorView
+            | P::AlertsView => Role::Viewer,
             P::SdrControl
             | P::SpectrumControl
             | P::AntennaManage
@@ -249,9 +255,11 @@ mod tests {
             | P::PipelinesControl
             | P::ImagesProcess
             | P::ImagesExport
+            | P::AlertsAcknowledge
             | P::LogsView
             | P::ConfigView => Role::Operator,
-            P::LogsSecurity
+            P::AlertsManage
+            | P::LogsSecurity
             | P::ConfigChange
             | P::SystemRestart
             | P::StorageManage

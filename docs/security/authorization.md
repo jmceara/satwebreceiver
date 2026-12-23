@@ -65,6 +65,9 @@ function) and `swr-api::authorization` (route declarations, enforcement layer).
 | `images.export` | Images (downloads, animation export) — file export | operator |
 | `receptions.view` | Reception History | viewer |
 | `monitor.view` | System Monitor | viewer |
+| `alerts.view` | Alerts (rules, history, active count, `alerts.events`; task 315) | viewer |
+| `alerts.acknowledge` | Alerts (acknowledgment) | operator |
+| `alerts.manage` | Alerts (rules and delivery channels; administrative, held for the channel settings of task 318, the rules themselves change with `config.change`) | admin |
 | `logs.view` | Logs | operator |
 | `logs.security` | Logs of the `Security` category | admin |
 | `config.view` | Configuration | operator |
@@ -82,8 +85,8 @@ Each role has every permission of the lower roles.
 
 | Role | Permissions |
 |---|---|
-| `viewer` | `dashboard.view`, `sdr.view`, `spectrum.view`, `antenna.view`, `satellites.view`, `plugins.view`, `pipelines.view`, `images.view`, `receptions.view`, `monitor.view` |
-| `operator` | viewer + `sdr.control`, `spectrum.control`, `antenna.manage`, `satellites.manage`, `pipelines.control`, `images.process`, `images.export`, `logs.view`, `config.view` |
+| `viewer` | `dashboard.view`, `sdr.view`, `spectrum.view`, `antenna.view`, `satellites.view`, `plugins.view`, `pipelines.view`, `images.view`, `receptions.view`, `monitor.view`, `alerts.view` |
+| `operator` | viewer + `sdr.control`, `spectrum.control`, `antenna.manage`, `satellites.manage`, `pipelines.control`, `images.process`, `images.export`, `alerts.acknowledge`, `logs.view`, `config.view` |
 | `admin` | every permission |
 
 Configuration changes are `admin` only in this version: the configuration endpoint changes whole
@@ -123,6 +126,7 @@ against the channel's permission and refused with an `error` message `auth.forbi
 | `receptions.history` | `receptions.view` |
 | `animation.export` | `images.export` |
 | `logs.entries` | `logs.view` (the `Security` category also needs `logs.security`) |
+| `alerts.events` | `alerts.view` |
 
 ## Menu
 
@@ -133,6 +137,7 @@ against the channel's permission and refused with an `error` message `auth.forbi
 | Spectrum Analyzer, Waterfall | `spectrum.view` |
 | Antenna Alignment | `antenna.view` |
 | Reception History, Reception Quality | `receptions.view` |
+| Alerts | `alerts.view` |
 | Satellite Manager | `satellites.view` |
 | Plugin Manager | `plugins.view` |
 | Pipeline Manager | `pipelines.view` |
@@ -233,6 +238,11 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/antenna/passes` | `antenna.view` |
 | `GET` | `/api/v1/quality/measurements` | `receptions.view` |
 | `GET` | `/api/v1/quality/series` | `receptions.view` |
+| `GET` | `/api/v1/alerts` | `alerts.view` |
+| `GET` | `/api/v1/alerts/rules` | `alerts.view` |
+| `GET` | `/api/v1/alerts/count` | `alerts.view` |
+| `GET` | `/api/v1/alerts/{id}` | `alerts.view` |
+| `POST` | `/api/v1/alerts/{id}/acknowledge` | `alerts.acknowledge` |
 | `GET` | `/api/v1/receptions` | `receptions.view` |
 | `GET` | `/api/v1/receptions/facets` | `receptions.view` |
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` |

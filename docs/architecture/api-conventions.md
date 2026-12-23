@@ -230,6 +230,9 @@ snapshot; data in [swr-api.md](../modules/swr-api.md#reception-history).
 subscription (`categories`, `level`, `text`; the second channel with parameters, after `spectrum.frames`); `DropOldest`, bounded per client, no
 snapshot; data and limits in [swr-api.md](../modules/swr-api.md#logs-task-156).
 
+`alerts.events` (task 315): one notice for each record of the alert evaluation (`raised`, `repeated`, `resolved`, `withdrawn`); `DropOldest`,
+bounded per client, no snapshot (the history is the record of truth); data in [swr-api.md](../modules/swr-api.md#alerts-task-315).
+
 #### `system.status`
 
 `system.status` (task 025): system state and uptime from the same source as

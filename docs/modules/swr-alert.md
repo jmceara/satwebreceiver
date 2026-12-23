@@ -7,9 +7,10 @@ Alert Engine (`crates/swr-alert`), layer 3 ([modules.md](../architecture/modules
 
 Holds the rule model and evaluates it: observations and the passing of time in, alert records out. State
 `Available`: the application feeds it from the event buses and stores the records
-([Alerts](app.md#alerts), task 313). The sampled, security and backup sources (314), the API (315), the interface
+([Alerts](app.md#alerts), task 313). The sampled, security and backup sources (314), the interface
 (316, 317) and the external channels (318–321) are pending; an enabled rule on a source nothing reads yet
 (`AlertSource::is_connected` of `swr-config`) is accepted with the warning `config.not_implemented`.
+The API and the `alerts.events` channel (task 315) read the history and the record bus: [swr-api.md](swr-api.md#alerts-task-315).
 
 ## Layer and allowed dependencies
 

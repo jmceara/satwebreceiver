@@ -293,6 +293,63 @@ async fn a_client_receives_only_its_channels() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_raised_alert_reaches_a_subscribed_client() {
+    use swr_alert::{AlertEvent, AlertRecord, AlertSeverity, AlertSource, RecordKind, Trigger};
+    let dir = tempfile::tempdir().unwrap();
+    let threads = swr_core::ThreadManager::new();
+    let database = swr_storage::db::Database::open_config(
+        &swr_config::Database::default(),
+        dir.path(),
+        swr_storage::db::DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    let alerts = EventBus::<AlertEvent>::new();
+    let bus = alerts.clone();
+    let harness = Harness::start_with(Harness::fast(), move |context| {
+        context.with_alerts(database, bus)
+    });
+    let mut ws = harness.connect().await;
+    subscribe(&mut ws, "a", "alerts.events").await;
+    assert_eq!(expect_json(&mut ws).await["type"], "subscribed");
+    // The publisher of the channel subscribes to the bus when the server starts.
+    let now = SystemTime::now();
+    let record = |kind| AlertRecord {
+        alert: 1,
+        kind,
+        rule: Arc::from("lost"),
+        source: AlertSource::DeviceDisconnected,
+        trigger: Trigger::Active,
+        severity: AlertSeverity::Critical,
+        subjects: vec![Arc::from("rtlsdr:one")],
+        subject_count: 1,
+        value: None,
+        occurrences: 0,
+        since: now,
+        raised: now,
+        resolved: None,
+        at: now,
+    };
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    alerts.publish(AlertEvent {
+        id: Arc::from("run-1"),
+        record: record(RecordKind::Raised),
+    });
+    let event = expect_json(&mut ws).await;
+    assert_eq!(event["channel"], "alerts.events");
+    let data = &event["data"];
+    assert_eq!(data["event"], "raised");
+    assert_eq!(data["alert"]["id"], "run-1");
+    assert_eq!(data["alert"]["rule"], "lost");
+    assert_eq!(data["alert"]["source"], "device.disconnected");
+    assert_eq!(data["alert"]["severity"], "critical");
+    assert_eq!(data["alert"]["subjects"], serde_json::json!(["rtlsdr:one"]));
+    assert!(data["alert"]["ended"].is_null());
+    harness.stop().await;
+    drop(threads);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn unknown_channels_and_malformed_messages_get_an_error_and_the_connection_stays() {
     let harness = Harness::start(Harness::fast());
     let mut ws = harness.connect().await;

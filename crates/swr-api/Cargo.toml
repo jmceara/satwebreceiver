@@ -36,6 +36,7 @@ swr-device.workspace = true
 swr-sdr-hal.workspace = true
 swr-dsp.workspace = true
 swr-auth.workspace = true
+swr-alert.workspace = true
 tokio-rustls.workspace = true
 rcgen.workspace = true
 sha2.workspace = true

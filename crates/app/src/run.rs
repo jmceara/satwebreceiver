@@ -1007,6 +1007,7 @@ fn services(
     if let Err(error) = monitor.register(Box::new(alerts.metrics())) {
         swr_logging::system!(warn, "the alerts are not monitored: {error}");
     }
+    let alert_events = alerts.events();
     services.push(Box::new(alerts));
     services.extend(api_server(
             plan,
@@ -1033,6 +1034,7 @@ fn services(
                 recovery: recovery_reports,
                 catalogs,
                 quality: database.clone(),
+                alerts: (database.clone(), alert_events),
                 receptions: (database, reception_events),
                 auth,
             },
@@ -1231,6 +1233,8 @@ struct ApiResources {
     storage: Option<(swr_storage::ProductStore, std::path::PathBuf)>,
     /// The database of the reception quality history (task 226).
     quality: swr_storage::db::Database,
+    /// The alert history and the records of the evaluation (task 315).
+    alerts: (swr_storage::db::Database, EventBus<swr_alert::AlertEvent>),
     /// The database of the reception history and the notices of its recorder (task 170).
     receptions: (
         swr_storage::db::Database,
@@ -1384,7 +1388,9 @@ fn api_server(
         None => context,
     };
     let (reception_database, reception_events) = resources.receptions;
+    let (alert_database, alert_events) = resources.alerts;
     let context = context
+        .with_alerts(alert_database, alert_events)
         .with_receptions(reception_database, reception_events)
         .with_alignment(resources.quality.clone())
         // The only outbound HTTP of the application (task 110): used only while

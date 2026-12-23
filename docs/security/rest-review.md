@@ -134,6 +134,14 @@ typed bodies with bounds (FFT size, averaging, band within the span). Rescan: on
 (`429`). Commands wait in the blocking pool with the command timeout (`503 device.not_responding`). Recording file
 names are made by the server; the request names the device only.
 
+### Alerts
+
+`src/alerts.rs` (task 315). Every query parameter typed and bounded (state, severity and source against their closed
+lists, rule text at most 256 bytes without control characters, page size at most 500, offset at most 10 000 000), unknown
+or repeated ones refused. `{id}` is parsed as an alert identifier (letters, digits, `-`, `_`, at most 64 bytes) before it
+reaches the database, which binds it as a parameter. The acknowledgment takes the user from the session, never from the
+body, and is idempotent. Rules are read from the configuration; there is no write route. No answer carries a secret.
+
 ### Receptions
 
 `src/receptions.rs` (tasks 170, 262). Paged list with filters and sort: every parameter typed and bounded, unknown or
@@ -298,6 +306,11 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/antenna/passes` | `antenna.view` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/quality/measurements` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/quality/series` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/alerts` | `alerts.view` | — | [Alerts](#alerts) |
+| `GET` | `/api/v1/alerts/rules` | `alerts.view` | — | [Alerts](#alerts) |
+| `GET` | `/api/v1/alerts/count` | `alerts.view` | — | [Alerts](#alerts) |
+| `GET` | `/api/v1/alerts/{id}` | `alerts.view` | `id` | [Alerts](#alerts) |
+| `POST` | `/api/v1/alerts/{id}/acknowledge` | `alerts.acknowledge` | `id` | [Alerts](#alerts) |
 | `GET` | `/api/v1/receptions` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/facets` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` | — | [Receptions](#receptions) |

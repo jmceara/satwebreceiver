@@ -49,6 +49,7 @@ use crate::magnetic;
 use crate::passes;
 use crate::pointing;
 use crate::quality;
+use crate::alerts;
 use crate::receptions;
 use crate::retention;
 use crate::enhanced_products;
@@ -176,6 +177,11 @@ pub fn api_routes() -> Routes {
         .get(passes::PASSES_PATH, P::AntennaView, passes::list)
         .get(quality::QUALITY_MEASUREMENTS_PATH, P::ReceptionsView, quality::measurements)
         .get(quality::QUALITY_SERIES_PATH, P::ReceptionsView, quality::series)
+        .get(alerts::ALERTS_PATH, P::AlertsView, alerts::list)
+        .get(alerts::ALERT_RULES_PATH, P::AlertsView, alerts::rules)
+        .get(alerts::ALERT_COUNT_PATH, P::AlertsView, alerts::count)
+        .get(alerts::ALERT_PATH, P::AlertsView, alerts::detail)
+        .post(alerts::ALERT_ACKNOWLEDGE_PATH, P::AlertsAcknowledge, alerts::acknowledge)
         .get(receptions::RECEPTIONS_PATH, P::ReceptionsView, receptions::list)
         .get(receptions::RECEPTIONS_FACETS_PATH, P::ReceptionsView, receptions::facets)
         .get(receptions::RECEPTION_SETTING_CHANGES_PATH, P::ReceptionsView, receptions::setting_changes)

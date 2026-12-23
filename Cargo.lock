@@ -1452,6 +1452,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "swr-alert",
  "swr-auth",
  "swr-config",
  "swr-core",
