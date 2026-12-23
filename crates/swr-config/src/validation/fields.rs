@@ -30,6 +30,32 @@ pub(crate) fn check(
             check_field(field, value, report);
         }
     }
+    check_bulletin_lists(document, report);
+}
+
+/// The lists of the bulletin retention (task 212): at most their entries, each of at most
+/// [`MAX_BULLETIN_ENTRY_CHARS`] characters and none with a space inside. A list the field rules
+/// already refused (not a string, too long) is not checked again.
+fn check_bulletin_lists(document: &Map<String, Value>, report: &mut ValidationReport) {
+    for (key, max_entries) in [
+        ("storage.bulletinFollow", crate::schema::MAX_BULLETIN_FOLLOW_ENTRIES),
+        ("storage.bulletinDropClasses", crate::schema::MAX_BULLETIN_DROP_ENTRIES),
+    ] {
+        let Some(text) = lookup(document, key).and_then(Value::as_str) else {
+            continue;
+        };
+        let entries = crate::schema::bulletin_entries(text);
+        if entries.len() > max_entries {
+            report.push(ValidationIssue::error(key, code::TOO_MANY_ITEMS).with("maxItems", max_entries));
+        } else if entries.iter().any(|entry| {
+            entry.chars().count() > crate::schema::MAX_BULLETIN_ENTRY_CHARS
+                || entry.chars().any(char::is_whitespace)
+        }) {
+            report.push(
+                ValidationIssue::error(key, code::INVALID_FORMAT).with("format", "bulletin_list"),
+            );
+        }
+    }
 }
 
 fn lookup<'a>(document: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
@@ -381,6 +407,22 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
     }
     if let Some(value) = lookup(document, "storage.backupKeep") {
         storage.backup_keep = value.as_u64()?;
+    }
+    for (key, target) in [
+        ("storage.bulletinBudgetMib", &mut storage.bulletin_budget_mib),
+        ("storage.bulletinAlertGraceDays", &mut storage.bulletin_alert_grace_days),
+        ("storage.bulletinFollowDays", &mut storage.bulletin_follow_days),
+        ("storage.bulletinMaxEventDays", &mut storage.bulletin_max_event_days),
+    ] {
+        if let Some(value) = lookup(document, key) {
+            *target = value.as_u64()?;
+        }
+    }
+    if let Some(value) = lookup(document, "storage.bulletinFollow") {
+        value.as_str()?.clone_into(&mut storage.bulletin_follow);
+    }
+    if let Some(value) = lookup(document, "storage.bulletinDropClasses") {
+        value.as_str()?.clone_into(&mut storage.bulletin_drop_classes);
     }
     if let Some(value) = lookup(document, "storage.keepDcsFiles") {
         storage.keep_dcs_files = value.as_bool()?;

@@ -722,6 +722,44 @@ fn the_handler_counts_and_emits_pairs() {
     assert_eq!(report.snapshot().unwrap().files, 0);
 }
 
+#[test]
+fn the_handler_offers_complete_text_products_to_the_tap_without_waiting() {
+    use std::sync::Mutex;
+    use std::sync::mpsc::sync_channel;
+    use swr_plugin_goes_hrit::emwin::BulletinTap;
+
+    // Nothing is offered without a sink.
+    let tap = Arc::new(BulletinTap::new());
+    let report = Arc::new(EmwinReport::default());
+    let mut handler = EmwinHandler::new(EmwinLimits::default(), Arc::clone(&report))
+        .with_tap(Arc::clone(&tap));
+    let mut output = Output::with_capacity(handler.max_outputs());
+    let text = |n: u8| {
+        zipped_file(&zip(
+            &[(format!("A{n}.TXT").as_bytes(), b"text", 0), (b"B.GIF", b"GIF89a", 0)],
+            false,
+        ))
+    };
+    handler.handle(&text(0), &mut output);
+    // A sink that never waits: a bounded channel nobody reads, so it is full after one product.
+    let (tx, _rx) = sync_channel::<(String, Vec<u8>)>(1);
+    let refused = Arc::new(Mutex::new(0_u32));
+    let counted = Arc::clone(&refused);
+    tap.set(Arc::new(move |name, bytes| {
+        if tx.try_send((name.to_owned(), bytes.to_vec())).is_err() {
+            *counted.lock().unwrap() += 1;
+        }
+    }));
+    for n in 1..=5 {
+        handler.handle(&text(n), &mut output);
+        output.drain().for_each(drop);
+    }
+    // Five text products offered (the graphics never are); the first fit, four were refused, and
+    // the handler still delivered every product.
+    assert_eq!(*refused.lock().unwrap(), 4);
+    assert_eq!(report.snapshot().unwrap().products, [5 + 1, 5 + 1, 0]);
+}
+
 // ---- Arbitrary input. ----
 
 fn check_bounded(x: &Extraction, input: usize, limits: &EmwinLimits) {

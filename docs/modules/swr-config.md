@@ -442,6 +442,17 @@ automatic backup off) and `storage.backupKeep` (`u64`, default 7, 1 to 100): rea
 check and after each automatic backup ([swr-storage](swr-storage.md#backup-and-restore)); `restart_required: false`.
 Additive; the schema version stays 2. Tests: `tests/validation.rs`, the schema sample of the API.
 
+**Weather bulletin retention (task 212).** In `storage`: `bulletinBudgetMib` (`u64`, default 256, 1 to 65 536, unit
+`MiB`), `bulletinAlertGraceDays` (default 3, 0 to 90, `d`), `bulletinFollowDays` (default 30, 1 to 365, `d`),
+`bulletinMaxEventDays` (default 14, 1 to 60, `d`) and two comma-separated text options, `bulletinFollow` (default
+empty; at most 64 entries) and `bulletinDropClasses` (default `other`; at most 16 entries), each entry at most 80
+characters with no space (`validation/fields.rs`, `check_bulletin_lists`: too many entries is `too_many_items`, a long
+or spaced entry is `invalid_format`). The lists are text, not arrays, so the existing text editor shows them; `Storage`
+has `bulletin_follow_entries()` and `bulletin_drop_entries()`. The limits are constants of the schema because this
+crate sits below `swr-storage`; the application checks that they equal `swr_storage::bulletins::limits`. Read by the
+bulletin worker at each cycle (`restart_required: false`); the intake queue capacity and the largest bulletin are not
+settings. Additive; the schema version stays 2. Tests: `tests/validation.rs`, the schema sample of the API.
+
 **Backup document (task 030).** `swr_config::backup`: `backup_document(&Settings)` (the stored document without any
 field marked `secret`), `restore_document(bytes)` (a JSON object of at most 4 MiB, schema version not newer than
 `SCHEMA_VERSION`, migrated by `migration::migrate` when older; `BackupDocumentError`), `keep_machine_local` (the

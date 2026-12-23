@@ -5,6 +5,7 @@
 mod args;
 mod auth;
 mod backup;
+mod bulletin_worker;
 mod bulletins;
 mod constellation;
 mod database;

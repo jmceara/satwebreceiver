@@ -210,6 +210,24 @@ and the store's queue is empty, the store is pointed at the saved folder and the
 runs the old folder stays in force, so one reception never writes to two folders; the new one applies when the
 receptions have all stopped and the next one starts. Products already written are not moved.
 
+### Weather bulletin retention
+
+Task 212 ([ADR-019](../architecture/decisions/ADR-019-weather-bulletin-triage.md)); `bulletin_worker.rs` (the run-time
+part) and `bulletins.rs` (the parser-to-store bridge). `reception` starts it with the plugin reports: the EMWIN stage
+offers each complete text product to `Reports::bulletins` ([hand-off](swr-plugin-goes-hrit.md#emwin-processing)); the sink
+(`bulletin_worker::sink`) parses it with `input_from` and calls `BulletinSender::try_submit`, which never waits: a full
+queue (1 024 bulletins) drops the bulletin and counts it (`bulletins.queue_dropped`), so reception never waits for storage.
+`BulletinService` (service `bulletins`, listed after the retention so it stops before the database) runs the thread
+`swr-bulletins`: it opens the `BulletinStore`, applies `policy_from(storage)` again whenever the configuration revision
+changes, drains the queue, sweeps expired tiers A and B and enforces the budget every 10 minutes, logs every removal
+(`Storage` log, one line each; the routine tier C replacements at debug level) and publishes the statistics at most every
+5 s. The monitor source `bulletins` (slow group) shows them as `bulletins.*` readings: received, stored, stored_bytes,
+alerts_stored, followed_stored, latest_stored, counted_only, replaced, duplicates, older, removed, budget_removals,
+queue_dropped, queued, failures and `classes` (`class=received/stored`); they are unavailable until the worker runs.
+Bulletins are retained only while the station stores EMWIN text (`storage.keepEmwinText`, or `keepOnlyImages` off): the
+selection decides before the handler. Tests: `bulletin_worker/tests.rs` (settings to policy and limits, a full queue never
+blocks the stage and is counted, the worker over a real database applies a new settings revision).
+
 ## Quality history
 
 ## Orbital data refresh

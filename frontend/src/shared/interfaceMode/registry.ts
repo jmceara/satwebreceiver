@@ -173,6 +173,13 @@ export const FIELD_MODES: {
     keepTextMessages: 'advanced',
     keepDcsFiles: 'advanced',
     keepOtherFiles: 'advanced',
+    // Weather bulletin retention (task 212).
+    bulletinBudgetMib: 'advanced',
+    bulletinAlertGraceDays: 'advanced',
+    bulletinFollowDays: 'advanced',
+    bulletinMaxEventDays: 'advanced',
+    bulletinFollow: 'advanced',
+    bulletinDropClasses: 'advanced',
   },
   images: {
     thumbnailSize: 'advanced',

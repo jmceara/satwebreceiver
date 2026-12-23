@@ -525,6 +525,68 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         ));
     }
 
+    // The weather bulletin retention (task 212): only from the file.
+    for (key, name, target) in [
+        (
+            "storage.bulletinBudgetMib",
+            "bulletinBudgetMib",
+            &mut settings.storage.bulletin_budget_mib,
+        ),
+        (
+            "storage.bulletinAlertGraceDays",
+            "bulletinAlertGraceDays",
+            &mut settings.storage.bulletin_alert_grace_days,
+        ),
+        (
+            "storage.bulletinFollowDays",
+            "bulletinFollowDays",
+            &mut settings.storage.bulletin_follow_days,
+        ),
+        (
+            "storage.bulletinMaxEventDays",
+            "bulletinMaxEventDays",
+            &mut settings.storage.bulletin_max_event_days,
+        ),
+    ] {
+        let value = storage.and_then(|s| s.get(name)).and_then(Value::as_u64);
+        if let Some(value) = value {
+            *target = value;
+        }
+        origins.push((
+            key,
+            if value.is_some() {
+                Origin::File
+            } else {
+                Origin::Default
+            },
+        ));
+    }
+    for (key, name, target) in [
+        (
+            "storage.bulletinFollow",
+            "bulletinFollow",
+            &mut settings.storage.bulletin_follow,
+        ),
+        (
+            "storage.bulletinDropClasses",
+            "bulletinDropClasses",
+            &mut settings.storage.bulletin_drop_classes,
+        ),
+    ] {
+        let value = storage.and_then(|s| s.get(name)).and_then(Value::as_str);
+        if let Some(value) = value {
+            value.clone_into(target);
+        }
+        origins.push((
+            key,
+            if value.is_some() {
+                Origin::File
+            } else {
+                Origin::Default
+            },
+        ));
+    }
+
     // The `images` section: only from the file.
     let images = section(input.path, document.as_ref(), "images", &mut notes)?;
     let thumbnail = images

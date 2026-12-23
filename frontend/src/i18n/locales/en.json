@@ -1519,7 +1519,13 @@
       "keepEmwinGraphics": "EMWIN graphics",
       "keepTextMessages": "Text messages",
       "keepDcsFiles": "DCS files",
-      "keepOtherFiles": "Other files"
+      "keepOtherFiles": "Other files",
+      "bulletinBudgetMib": "Weather bulletin storage budget",
+      "bulletinAlertGraceDays": "Alert bulletins kept after expiry",
+      "bulletinFollowDays": "Followed bulletins kept",
+      "bulletinMaxEventDays": "Longest life of an alert",
+      "bulletinFollow": "Followed bulletin products",
+      "bulletinDropClasses": "Bulletin classes not stored"
     },
     "images": {
       "thumbnailSize": "Thumbnail size",
@@ -1623,7 +1629,13 @@
       "keepEmwinGraphics": "Weather charts of the EMWIN service (not satellite images).",
       "keepTextMessages": "Administrative and NWS messages, with their readable copy.",
       "keepDcsFiles": "Data collection system files, stored as received.",
-      "keepOtherFiles": "Files of kinds the station does not decode, stored as received."
+      "keepOtherFiles": "Files of kinds the station does not decode, stored as received.",
+      "bulletinBudgetMib": "Total size of the stored weather bulletins (compressed text), in MiB. When it is exceeded the oldest followed bulletins go first, then expired alerts; an alert that has not expired is never removed by the budget.",
+      "bulletinAlertGraceDays": "Days an alert bulletin is kept after its expiry.",
+      "bulletinFollowDays": "Days a followed bulletin is kept, counted from reception. Applies to bulletins stored afterwards.",
+      "bulletinMaxEventDays": "Upper bound for the life of an alert, whatever its end time says, so an old event number reused later cannot keep a bulletin alive.",
+      "bulletinFollow": "Comma-separated retention keys, such as station:KSEA, airport:KSEA, product:KHNX:WSWHNX or heading:SAUS31:KWBC. An entry ending in * matches by prefix. Bulletins that match are kept for the followed period instead of being replaced by newer ones. Empty: none.",
+      "bulletinDropClasses": "Comma-separated bulletin classes that are counted but not stored. The default is other."
     },
     "images": {
       "thumbnailSize": "Longer side of a gallery thumbnail, in pixels. Applies to the thumbnails made from now on.",

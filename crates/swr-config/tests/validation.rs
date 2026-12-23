@@ -1251,7 +1251,9 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
             "retentionPolicies": {}, "retentionIntervalMinutes": 60,
             "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
             "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
-            "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7
+            "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7,
+            "bulletinBudgetMib": 256, "bulletinAlertGraceDays": 3, "bulletinFollowDays": 30,
+            "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other"
         })
     );
     let relative = validator()
@@ -2203,5 +2205,50 @@ fn the_backup_options_have_defaults_and_ranges() {
             report.at(&format!("storage.{key}")).is_some(),
             "{key}"
         );
+    }
+}
+
+/// Task 212: the weather bulletin retention options, their ranges and the lists.
+#[test]
+fn the_bulletin_retention_options_have_defaults_ranges_and_lists() {
+    let defaults = validator().validate(&json!({})).unwrap();
+    let storage = &defaults.settings.storage;
+    assert_eq!(storage.bulletin_budget_mib, 256);
+    assert_eq!(storage.bulletin_alert_grace_days, 3);
+    assert_eq!(storage.bulletin_follow_days, 30);
+    assert_eq!(storage.bulletin_max_event_days, 14);
+    assert!(storage.bulletin_follow_entries().is_empty());
+    assert_eq!(storage.bulletin_drop_entries(), ["other"]);
+    let set = validator()
+        .validate(&json!({ "storage": {
+            "bulletinBudgetMib": 1, "bulletinAlertGraceDays": 0, "bulletinFollowDays": 365,
+            "bulletinMaxEventDays": 60,
+            "bulletinFollow": "station:KSEA, product:KHNX:WSW*,, ", "bulletinDropClasses": ""
+        } }))
+        .unwrap();
+    let storage = &set.settings.storage;
+    assert_eq!(storage.bulletin_budget_mib, 1);
+    assert_eq!(storage.bulletin_alert_grace_days, 0);
+    assert_eq!(storage.bulletin_follow_entries(), ["station:KSEA", "product:KHNX:WSW*"]);
+    assert!(storage.bulletin_drop_entries().is_empty());
+    let long_entry = "x".repeat(81);
+    let many = vec!["a"; 65].join(",");
+    for (key, value) in [
+        ("bulletinBudgetMib", json!(0)),
+        ("bulletinBudgetMib", json!(65_537)),
+        ("bulletinAlertGraceDays", json!(91)),
+        ("bulletinFollowDays", json!(0)),
+        ("bulletinFollowDays", json!(366)),
+        ("bulletinMaxEventDays", json!(0)),
+        ("bulletinMaxEventDays", json!(61)),
+        ("bulletinBudgetMib", json!("big")),
+        ("bulletinFollow", json!(7)),
+        ("bulletinFollow", json!(long_entry)),
+        ("bulletinFollow", json!(many)),
+        ("bulletinFollow", json!("station:K SEA")),
+        ("bulletinDropClasses", json!(vec!["a"; 17].join(","))),
+    ] {
+        let report = report_of(&json!({ "storage": { key: value.clone() } }));
+        assert!(report.at(&format!("storage.{key}")).is_some(), "{key} {value}");
     }
 }

@@ -899,6 +899,74 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the bulletin worker at each cycle (task 212): a change applies to the next one.
+        restart_required: false,
+        minimum: Some(crate::schema::BULLETIN_BUDGET_MIB.0.cast_signed()),
+        maximum: Some(crate::schema::BULLETIN_BUDGET_MIB.1.cast_signed()),
+        unit: Some("MiB"),
+        ..Spec::new(
+            "storage.bulletinBudgetMib",
+            FieldKind::Integer,
+            "config.storage.bulletinBudgetMib",
+        )
+    },
+    Spec {
+        // Read by the bulletin worker at each cycle (task 212).
+        restart_required: false,
+        minimum: Some(crate::schema::BULLETIN_ALERT_GRACE_DAYS.0.cast_signed()),
+        maximum: Some(crate::schema::BULLETIN_ALERT_GRACE_DAYS.1.cast_signed()),
+        unit: Some("d"),
+        ..Spec::new(
+            "storage.bulletinAlertGraceDays",
+            FieldKind::Integer,
+            "config.storage.bulletinAlertGraceDays",
+        )
+    },
+    Spec {
+        // Read by the bulletin worker at each cycle (task 212); applies to bulletins stored afterwards.
+        restart_required: false,
+        minimum: Some(crate::schema::BULLETIN_FOLLOW_DAYS.0.cast_signed()),
+        maximum: Some(crate::schema::BULLETIN_FOLLOW_DAYS.1.cast_signed()),
+        unit: Some("d"),
+        ..Spec::new(
+            "storage.bulletinFollowDays",
+            FieldKind::Integer,
+            "config.storage.bulletinFollowDays",
+        )
+    },
+    Spec {
+        // Read by the bulletin worker at each cycle (task 212).
+        restart_required: false,
+        minimum: Some(crate::schema::BULLETIN_MAX_EVENT_DAYS.0.cast_signed()),
+        maximum: Some(crate::schema::BULLETIN_MAX_EVENT_DAYS.1.cast_signed()),
+        unit: Some("d"),
+        ..Spec::new(
+            "storage.bulletinMaxEventDays",
+            FieldKind::Integer,
+            "config.storage.bulletinMaxEventDays",
+        )
+    },
+    Spec {
+        // Comma-separated retention keys (task 212); read by the bulletin worker at each cycle.
+        restart_required: false,
+        max_length: Some(crate::schema::MAX_BULLETIN_FOLLOW_TEXT_BYTES),
+        ..Spec::new(
+            "storage.bulletinFollow",
+            FieldKind::Text,
+            "config.storage.bulletinFollow",
+        )
+    },
+    Spec {
+        // Comma-separated class names (task 212); read by the bulletin worker at each cycle.
+        restart_required: false,
+        max_length: Some(crate::schema::MAX_BULLETIN_DROP_TEXT_BYTES),
+        ..Spec::new(
+            "storage.bulletinDropClasses",
+            FieldKind::Text,
+            "config.storage.bulletinDropClasses",
+        )
+    },
+    Spec {
         // Read when a thumbnail is made (task 089); thumbnails already made keep their size until
         // they are regenerated.
         restart_required: false,

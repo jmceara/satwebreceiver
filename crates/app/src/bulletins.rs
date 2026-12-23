@@ -9,9 +9,6 @@
 //! The replay test of the 847 real bulletins is `ext_replaying_the_847_real_bulletins` (external
 //! data, run with `--ignored`).
 
-// The stage hook that feeds `input_from` into the intake queue is the second part of task 212.
-#![allow(dead_code, reason = "wired to the EMWIN stage in the second part of task 212")]
-
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use swr_plugin_goes_hrit::bulletin::{UgcKind, parse};

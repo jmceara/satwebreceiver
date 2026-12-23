@@ -945,6 +945,114 @@
     {
       "affectsReception": false,
       "default": 256,
+      "descriptionKey": "config.storage.bulletinBudgetMib",
+      "environment": null,
+      "items": null,
+      "key": "storage.bulletinBudgetMib",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 65536,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "MiB"
+    },
+    {
+      "affectsReception": false,
+      "default": 3,
+      "descriptionKey": "config.storage.bulletinAlertGraceDays",
+      "environment": null,
+      "items": null,
+      "key": "storage.bulletinAlertGraceDays",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 90,
+      "minimum": 0,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "d"
+    },
+    {
+      "affectsReception": false,
+      "default": 30,
+      "descriptionKey": "config.storage.bulletinFollowDays",
+      "environment": null,
+      "items": null,
+      "key": "storage.bulletinFollowDays",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 365,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "d"
+    },
+    {
+      "affectsReception": false,
+      "default": 14,
+      "descriptionKey": "config.storage.bulletinMaxEventDays",
+      "environment": null,
+      "items": null,
+      "key": "storage.bulletinMaxEventDays",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 60,
+      "minimum": 1,
+      "restartRequired": false,
+      "secret": false,
+      "unit": "d"
+    },
+    {
+      "affectsReception": false,
+      "default": "",
+      "descriptionKey": "config.storage.bulletinFollow",
+      "environment": null,
+      "items": null,
+      "key": "storage.bulletinFollow",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 5248,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": "other",
+      "descriptionKey": "config.storage.bulletinDropClasses",
+      "environment": null,
+      "items": null,
+      "key": "storage.bulletinDropClasses",
+      "kind": {
+        "type": "text"
+      },
+      "maxItems": null,
+      "maxLength": 1312,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": 256,
       "descriptionKey": "config.images.thumbnailSize",
       "environment": null,
       "items": null,

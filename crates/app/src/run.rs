@@ -778,7 +778,7 @@ fn services(
     let satellites = satellite_manager();
     // Plugins, product storage and the pipeline instances (tasks 164, 168 and 074).
     let links = Arc::new(crate::products::ReceptionLinks::new());
-    let (plugins, products, instances, constellation, meteor_reports) = reception(
+    let (plugins, products, instances, constellation, meteor_reports, bulletins) = reception(
         paths,
         &platform,
         &pipelines,
@@ -930,6 +930,8 @@ fn services(
     if let Some(service) = retention {
         services.push(Box::new(service));
     }
+    // The weather bulletin retention (task 212): stops before the database it writes to.
+    services.push(Box::new(bulletins));
     // The backups (task 030): after the retention in the list, so they stop before the database.
     let backups = crate::backup::start(
         &database,
@@ -1031,9 +1033,24 @@ fn reception(
     swr_pipeline::InstanceManager,
     Arc<crate::constellation::Constellation>,
     swr_plugin_meteor_lrpt::Reports,
+    crate::bulletin_worker::BulletinService,
 ) {
     let plugins = crate::plugins::registry(pipelines);
     let reports = crate::goes_hrit::reports(platform.profile());
+    // The weather bulletin retention (task 212): the EMWIN stage offers its text products to a
+    // bounded queue; the worker thread classifies and stores them. It never blocks reception.
+    let (bulletins, bulletin_status) = crate::bulletin_worker::start(
+        database,
+        paths.data_dir.clone(),
+        configuration,
+        &reports.bulletins,
+        threads,
+    );
+    if let Err(error) = monitor.register(Box::new(crate::bulletin_worker::BulletinSource::new(
+        bulletin_status,
+    ))) {
+        swr_logging::system!(warn, "the weather bulletins are not monitored: {error}");
+    }
     let mut stages = swr_pipeline::StageRegistry::with_catalog();
     crate::goes_hrit::register_stages_with(
         &mut stages,
@@ -1092,6 +1109,7 @@ fn reception(
         instances,
         constellation,
         meteor_reports,
+        bulletins,
     )
 }
 

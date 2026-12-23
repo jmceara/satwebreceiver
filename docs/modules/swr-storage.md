@@ -660,7 +660,8 @@ the defaults and the results on the real bulletins are in
   `BulletinStore::process` or `drain`. Reception never waits for storage ([data-flow.md](../architecture/data-flow.md)).
 - **Policy.** `BulletinPolicy` (grace days, event days, follow days and list, dropped classes, budget,
   largest bulletin, queue capacity) with limits in `bulletins::limits`; `clamped()` brings any value inside
-  them. The configuration settings that feed it are pending (see the task log).
+  them. The `storage.bulletin*` settings feed it ([configuration.md](../operations/configuration.md)); the application
+  builds it in `bulletin_worker::policy_from` and applies a change at the next cycle with `set_policy`.
 - **Storage.** The metadata and the retention index are in SQLite (migration 22), the text is one zlib file
   per bulletin, `<data>/bulletins/<first two hex digits>/<sha256>.z`, written to a private temporary file and
   renamed, read and removed only through `swr_core::confine`. A file without a row (an interrupted write) is

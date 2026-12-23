@@ -595,6 +595,14 @@ row (`tests/protocol_rows.rs`). Registered with
 pure transformation inside the file reconstruction stage, which runs behind the bounded queues of the pipeline,
 never on the sample path; no disk or network I/O.
 
+**Hand-off of the text products (task 212).** `emwin::BulletinTap` is an optional, shared sink
+(`Reports::bulletins`, `EmwinHandler::builder_tapped`). For each *complete* text product the handler delivers (the
+kind is kept by the selection) it calls the sink with the product name and bytes; without a sink nothing happens.
+The sink must return at once: the application's one parses the bulletin and offers it to a bounded queue that drops and
+counts when full ([app.md](app.md#weather-bulletin-retention)). Incomplete text products and graphics are never
+offered. Test: `tests/emwin.rs` (`the_handler_offers_complete_text_products_to_the_tap_without_waiting`, with a sink
+that is full after one product: the handler still delivers every product).
+
 **Identification.** The stage gives the handler every file classified EMWIN (NOAA `product_id` 9, LRIT-CLS-08).
 The NOAA header's `noaa_specific_compression` decides (EMWIN-ID-06): 0 — the data field is the product; 10 — it is
 a ZIP archive whose entries are the products; any other value — delivered raw as `unknown`, `not-extracted`.

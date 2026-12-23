@@ -30,6 +30,44 @@ pub const MAX_BACKUP_INTERVAL_HOURS: u64 = 8760;
 pub const DEFAULT_BACKUP_KEEP: u64 = 7;
 /// Largest number of automatic backups kept.
 pub const MAX_BACKUP_KEEP: u64 = 100;
+/// Default total size of the stored weather bulletins, in MiB (task 212).
+pub const DEFAULT_BULLETIN_BUDGET_MIB: u64 = 256;
+/// Limits of the bulletin storage budget, in MiB (1 MiB to 64 GiB).
+pub const BULLETIN_BUDGET_MIB: (u64, u64) = (1, 65_536);
+/// Default days an alert bulletin is kept after its expiry.
+pub const DEFAULT_BULLETIN_ALERT_GRACE_DAYS: u64 = 3;
+/// Limits of the days an alert bulletin is kept after its expiry.
+pub const BULLETIN_ALERT_GRACE_DAYS: (u64, u64) = (0, 90);
+/// Default days a followed bulletin is kept.
+pub const DEFAULT_BULLETIN_FOLLOW_DAYS: u64 = 30;
+/// Limits of the days a followed bulletin is kept.
+pub const BULLETIN_FOLLOW_DAYS: (u64, u64) = (1, 365);
+/// Default longest life of an alert event, in days.
+pub const DEFAULT_BULLETIN_MAX_EVENT_DAYS: u64 = 14;
+/// Limits of the longest life of an alert event, in days.
+pub const BULLETIN_MAX_EVENT_DAYS: (u64, u64) = (1, 60);
+/// Entries of the follow list and of the list of dropped classes.
+pub const MAX_BULLETIN_FOLLOW_ENTRIES: usize = 64;
+/// Entries of the list of dropped classes.
+pub const MAX_BULLETIN_DROP_ENTRIES: usize = 16;
+/// Longest entry of either list, in characters.
+pub const MAX_BULLETIN_ENTRY_CHARS: usize = 80;
+/// Default list of dropped bulletin classes.
+pub const DEFAULT_BULLETIN_DROP_CLASSES: &str = "other";
+/// Longest text of the follow list, in bytes (entries and their separators).
+pub const MAX_BULLETIN_FOLLOW_TEXT_BYTES: usize = MAX_BULLETIN_FOLLOW_ENTRIES * (MAX_BULLETIN_ENTRY_CHARS + 2);
+/// Longest text of the list of dropped classes, in bytes.
+pub const MAX_BULLETIN_DROP_TEXT_BYTES: usize = MAX_BULLETIN_DROP_ENTRIES * (MAX_BULLETIN_ENTRY_CHARS + 2);
+
+/// The entries of a comma-separated bulletin list: trimmed, empty ones skipped.
+#[must_use]
+pub fn bulletin_entries(text: &str) -> Vec<String> {
+    text.split(',')
+        .map(str::trim)
+        .filter(|entry| !entry.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
 
 /// `storage` section.
 #[allow(clippy::struct_excessive_bools)] // each kind stored is an independent choice
@@ -67,6 +105,19 @@ pub struct Storage {
     pub backup_interval_hours: u64,
     /// Automatic backups kept; the oldest beyond it are removed after each automatic backup.
     pub backup_keep: u64,
+    /// Total size of the stored weather bulletins (compressed), in MiB (task 212).
+    pub bulletin_budget_mib: u64,
+    /// Days an alert bulletin is kept after its expiry (task 212).
+    pub bulletin_alert_grace_days: u64,
+    /// Days a followed bulletin is kept (task 212).
+    pub bulletin_follow_days: u64,
+    /// Longest life of an alert event, in days, whatever its VTEC end says (task 212).
+    pub bulletin_max_event_days: u64,
+    /// The products followed (tier B), comma-separated retention keys; an entry ending in `*`
+    /// matches by prefix (task 212). Empty: none.
+    pub bulletin_follow: String,
+    /// The bulletin classes dropped (tier D), comma-separated (task 212).
+    pub bulletin_drop_classes: String,
 }
 
 /// The kinds of product a reception stores (task 255), plugin-neutral: the composition root turns
@@ -116,6 +167,12 @@ impl Default for Storage {
             keep_other_files: true,
             backup_interval_hours: DEFAULT_BACKUP_INTERVAL_HOURS,
             backup_keep: DEFAULT_BACKUP_KEEP,
+            bulletin_budget_mib: DEFAULT_BULLETIN_BUDGET_MIB,
+            bulletin_alert_grace_days: DEFAULT_BULLETIN_ALERT_GRACE_DAYS,
+            bulletin_follow_days: DEFAULT_BULLETIN_FOLLOW_DAYS,
+            bulletin_max_event_days: DEFAULT_BULLETIN_MAX_EVENT_DAYS,
+            bulletin_follow: String::new(),
+            bulletin_drop_classes: DEFAULT_BULLETIN_DROP_CLASSES.to_owned(),
         }
     }
 }
@@ -151,6 +208,18 @@ impl Storage {
         }
     }
 
+    /// The follow list of the bulletins (tier B) as entries.
+    #[must_use]
+    pub fn bulletin_follow_entries(&self) -> Vec<String> {
+        bulletin_entries(&self.bulletin_follow)
+    }
+
+    /// The dropped bulletin classes (tier D) as entries.
+    #[must_use]
+    pub fn bulletin_drop_entries(&self) -> Vec<String> {
+        bulletin_entries(&self.bulletin_drop_classes)
+    }
+
     /// Sets the choices that follow `plugins.goesHritStoreLritFiles` when the file does not give
     /// them (task 255): the original image files, the DCS files and the other files, which that
     /// option stored or dropped before the choices existed. `present` tells whether the document
@@ -181,7 +250,9 @@ mod tests {
                 "retentionPolicies": {}, "retentionIntervalMinutes": 60,
                 "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
                 "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
-                "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7
+                "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7,
+                "bulletinBudgetMib": 256, "bulletinAlertGraceDays": 3, "bulletinFollowDays": 30,
+                "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other"
             })
         );
         let data = Path::new("/srv/swr");

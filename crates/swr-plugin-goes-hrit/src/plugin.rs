@@ -19,7 +19,7 @@ use swr_plugin::{
 };
 
 use crate::demod::{self, DemodStage, Telemetry};
-use crate::emwin::{EmwinHandler, EmwinLimits, EmwinReport};
+use crate::emwin::{BulletinTap, EmwinHandler, EmwinLimits, EmwinReport};
 use crate::error_correction::{self, CorrectionReport, ErrorCorrectionFactory};
 use crate::file_reconstruction::{self, FileReconstructionFactory, FileReport};
 use crate::frame_decoding::{self, FrameDecodingFactory, FrameReport};
@@ -304,6 +304,8 @@ pub struct Reports {
     pub files: Arc<FileReport>,
     /// EMWIN products.
     pub emwin: Arc<EmwinReport>,
+    /// The hand-off of the complete EMWIN text products to the bulletin retention (task 212).
+    pub bulletins: Arc<BulletinTap>,
     /// Text messages.
     pub text: Arc<TextReport>,
     /// Images.
@@ -328,6 +330,7 @@ impl Reports {
             packets: Arc::new(PacketReport::new(interval)),
             files: Arc::new(FileReport::new(interval)),
             emwin: Arc::new(EmwinReport::new(interval)),
+            bulletins: Arc::new(BulletinTap::new()),
             text: Arc::new(TextReport::new(interval)),
             images: Arc::new(ImageReport::new(interval)),
             image_discards: Arc::new(DiscardNotes::new()),
@@ -379,9 +382,10 @@ pub fn stage_factories_with(
     factories.push(Arc::new(
         FileReconstructionFactory::new(Arc::clone(&reports.files))
             .with_selection(Arc::clone(selection))
-            .with_handler(EmwinHandler::builder(
+            .with_handler(EmwinHandler::builder_tapped(
                 EmwinLimits::default(),
                 Arc::clone(&reports.emwin),
+                Arc::clone(&reports.bulletins),
             ))
             .with_handler(ImageHandler::builder_noting(
                 ImageLimits::default(),

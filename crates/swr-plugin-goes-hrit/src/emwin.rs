@@ -13,7 +13,7 @@
 //! dropped silently: a product that cannot be extracted leaves as the container's original bytes,
 //! marked `not-extracted` with the reason, and every case is counted ([`EmwinStatus`]).
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use swr_decoder::lrit::LritHeaders;
 use swr_plugin::Output;
@@ -876,10 +876,47 @@ pub struct EmwinStatus {
 /// The statistics cell of the EMWIN handler.
 pub type EmwinReport = Published<EmwinStatus>;
 
+/// What takes a complete EMWIN text product (name and bytes) out of the stage: it must return at
+/// once and never wait (task 212: reception never waits for storage).
+pub type BulletinSink = Arc<dyn Fn(&str, &[u8]) + Send + Sync>;
+
+/// The shared, optional hand-off of the EMWIN text products to a consumer outside the plugin (the
+/// bulletin retention of the application, task 212). Without a sink nothing is offered.
+#[derive(Default)]
+pub struct BulletinTap {
+    sink: RwLock<Option<BulletinSink>>,
+}
+
+impl BulletinTap {
+    /// An empty tap.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the consumer; it replaces the previous one.
+    pub fn set(&self, sink: BulletinSink) {
+        *self.sink.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
+    }
+
+    /// Offers one product to the consumer, if any. The consumer does not block.
+    pub fn offer(&self, name: &str, bytes: &[u8]) {
+        let sink = self
+            .sink
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(sink) = sink {
+            sink(name, bytes);
+        }
+    }
+}
+
 /// The EMWIN product handler.
 pub struct EmwinHandler {
     limits: EmwinLimits,
     report: Arc<EmwinReport>,
+    tap: Arc<BulletinTap>,
     status: EmwinStatus,
     sequence: u64,
     /// Kinds delivered (order of [`EmwinKind::ALL`]; task 255).
@@ -903,10 +940,18 @@ impl EmwinHandler {
         Self {
             limits,
             report,
+            tap: Arc::new(BulletinTap::new()),
             status: EmwinStatus::default(),
             sequence: 0,
             keep: [true; 3],
         }
+    }
+
+    /// The same handler offering its complete text products to `tap` (task 212).
+    #[must_use]
+    pub fn with_tap(mut self, tap: Arc<BulletinTap>) -> Self {
+        self.tap = tap;
+        self
     }
 
     /// The builder to register with `FileReconstructionFactory::with_handler`.
@@ -914,6 +959,19 @@ impl EmwinHandler {
     pub fn builder(limits: EmwinLimits, report: Arc<EmwinReport>) -> HandlerBuilder {
         Arc::new(move || {
             Box::new(Self::new(limits, Arc::clone(&report))) as Box<dyn ProductHandler>
+        })
+    }
+
+    /// [`Self::builder`] whose handlers offer their complete text products to `tap`.
+    #[must_use]
+    pub fn builder_tapped(
+        limits: EmwinLimits,
+        report: Arc<EmwinReport>,
+        tap: Arc<BulletinTap>,
+    ) -> HandlerBuilder {
+        Arc::new(move || {
+            Box::new(Self::new(limits, Arc::clone(&report)).with_tap(Arc::clone(&tap)))
+                as Box<dyn ProductHandler>
         })
     }
 }
@@ -955,7 +1013,11 @@ impl ProductHandler for EmwinHandler {
                 continue;
             }
             s.products[p.kind.index()] += 1;
-            if p.product.status != ProductStatus::Complete {
+            if p.product.status == ProductStatus::Complete {
+                if p.kind == EmwinKind::Text {
+                    self.tap.offer(&p.product.name, &p.product.bytes);
+                }
+            } else {
                 s.products_incomplete += 1;
             }
             let n = push_product(&p.product, output, &mut self.sequence);

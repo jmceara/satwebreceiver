@@ -105,6 +105,12 @@ holder of their keys and dropped, 720 stored, 217 of them later replaced, 503 re
 followed and the smallest budget (1 MiB) the total never exceeds the budget, 61 tier B and C items are
 removed and no alert.
 
+**Settings and run time (task 212).** The numbers are the `storage.bulletin*` options (budget, alert grace days, follow
+days, longest event, follow list, dropped classes), with the limits above; they apply at the next cycle of the worker
+without a restart. The statistics of BULL-RET-08 are published as the `bulletins.*` readings of the monitor
+([app.md](../modules/app.md#weather-bulletin-retention)). The stage hands text products to the store through a bounded
+queue and never waits for it; a bulletin refused by a full queue is counted (`queue_dropped`).
+
 ## Real bulletins: results
 
 Run on `goes19-hrit-emwin-long` (`cargo test -p swr-plugin-goes-hrit --release --test bulletin_long -- --ignored`),

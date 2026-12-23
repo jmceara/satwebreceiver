@@ -1519,7 +1519,13 @@
       "keepEmwinGraphics": "Gráficos EMWIN",
       "keepTextMessages": "Mensagens de texto",
       "keepDcsFiles": "Arquivos DCS",
-      "keepOtherFiles": "Outros arquivos"
+      "keepOtherFiles": "Outros arquivos",
+      "bulletinBudgetMib": "Orçamento de armazenamento dos boletins meteorológicos",
+      "bulletinAlertGraceDays": "Boletins de alerta mantidos após expirar",
+      "bulletinFollowDays": "Boletins acompanhados mantidos",
+      "bulletinMaxEventDays": "Vida máxima de um alerta",
+      "bulletinFollow": "Produtos de boletim acompanhados",
+      "bulletinDropClasses": "Classes de boletim não armazenadas"
     },
     "images": {
       "thumbnailSize": "Tamanho da miniatura",
@@ -1623,7 +1629,13 @@
       "keepEmwinGraphics": "Cartas meteorológicas do serviço EMWIN (não são imagens de satélite).",
       "keepTextMessages": "Mensagens administrativas e do NWS, com sua cópia legível.",
       "keepDcsFiles": "Arquivos do sistema de coleta de dados, armazenados como recebidos.",
-      "keepOtherFiles": "Arquivos de tipos que a estação não decodifica, armazenados como recebidos."
+      "keepOtherFiles": "Arquivos de tipos que a estação não decodifica, armazenados como recebidos.",
+      "bulletinBudgetMib": "Tamanho total dos boletins meteorológicos armazenados (texto comprimido), em MiB. Ao exceder, saem primeiro os boletins acompanhados mais antigos, depois os alertas já expirados; um alerta que não expirou nunca é removido pelo orçamento.",
+      "bulletinAlertGraceDays": "Dias em que um boletim de alerta é mantido após expirar.",
+      "bulletinFollowDays": "Dias em que um boletim acompanhado é mantido, contados da recepção. Vale para boletins armazenados depois.",
+      "bulletinMaxEventDays": "Limite superior da vida de um alerta, qualquer que seja o horário de fim informado, para que um número de evento antigo reutilizado depois não mantenha um boletim vivo.",
+      "bulletinFollow": "Chaves de retenção separadas por vírgula, como station:KSEA, airport:KSEA, product:KHNX:WSWHNX ou heading:SAUS31:KWBC. Uma entrada terminada em * vale como prefixo. Os boletins que combinam são mantidos pelo período acompanhado em vez de serem substituídos por novos. Vazio: nenhum.",
+      "bulletinDropClasses": "Classes de boletim, separadas por vírgula, que são contadas mas não armazenadas. O padrão é other."
     },
     "images": {
       "thumbnailSize": "Lado maior da miniatura da galeria, em pixels. Vale para as miniaturas feitas a partir de agora.",
