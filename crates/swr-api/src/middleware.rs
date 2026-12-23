@@ -114,6 +114,12 @@ fn complete(mut response: Response, path: &str, id: &RequestId) -> (Response, Op
             .headers_mut()
             .insert(header::SET_COOKIE, cookie.clone());
     }
+    // A `401` of the external API names the scheme it wants (task 362); keep it.
+    if let Some(challenge) = response.headers().get(header::WWW_AUTHENTICATE) {
+        rendered
+            .headers_mut()
+            .insert(header::WWW_AUTHENTICATE, challenge.clone());
+    }
     // A `416` states the size of the file in `Content-Range` (task 095); keep it.
     if let Some(range) = response.headers().get(header::CONTENT_RANGE) {
         rendered

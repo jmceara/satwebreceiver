@@ -18,7 +18,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use swr_auth::{
-    AuthOptions, Authenticator, HashParams, Password, Role, SessionEnded, SessionPolicy,
+    AuthOptions, Authenticator, HashParams, Password, Role, SessionEnded, SessionPolicy, TokenEvent,
 };
 use swr_config::ConfigManager;
 use swr_core::{
@@ -34,6 +34,8 @@ const EVENT_QUEUE: usize = 16;
 const STOP_DEADLINE: Duration = Duration::from_secs(5);
 /// Capacity of the subscription that carries the ended sessions to the log.
 const SESSION_EVENT_QUEUE: usize = 256;
+/// Capacity of the subscription that carries the events of the API tokens to the log.
+const TOKEN_EVENT_QUEUE: usize = 256;
 /// Interval of the purge of ended and expired sessions.
 pub const PURGE_INTERVAL: Duration = Duration::from_mins(15);
 
@@ -165,6 +167,80 @@ fn log_session_end(event: &SessionEnded) {
     }
 }
 
+/// Writes one event of the life of an API token to the `Security` log (ADR-041 decision 7). The
+/// identifier and the name of the token are there, never the token, its hash or its digits; the
+/// field is `key_id` because the log drops every field whose name has `token`.
+fn log_token_event(event: &TokenEvent) {
+    match event {
+        TokenEvent::Created {
+            id,
+            user_id,
+            name,
+            scopes,
+            expires_at,
+        } => {
+            let expires = expires_at
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs());
+            swr_logging::security!(
+                info,
+                key_id = id,
+                key_name = name.as_str(),
+                owner_id = user_id,
+                scopes = scopes.names().join(","),
+                expires_at_unix = expires,
+                "API token created"
+            );
+        }
+        TokenEvent::Revoked {
+            id,
+            user_id,
+            name,
+            cause,
+        } => swr_logging::security!(
+            info,
+            key_id = id,
+            key_name = name.as_str(),
+            owner_id = user_id,
+            cause = cause.name(),
+            "API token revoked"
+        ),
+        TokenEvent::Expired { id, user_id, name } => swr_logging::security!(
+            info,
+            key_id = id,
+            key_name = name.as_str(),
+            owner_id = user_id,
+            "API token expired"
+        ),
+        TokenEvent::FirstUsed {
+            id,
+            user_id,
+            name,
+            address,
+        } => swr_logging::security!(
+            info,
+            key_id = id,
+            key_name = name.as_str(),
+            owner_id = user_id,
+            client = address.as_str(),
+            "API token used for the first time"
+        ),
+        TokenEvent::NewAddress {
+            id,
+            user_id,
+            name,
+            address,
+        } => swr_logging::security!(
+            warn,
+            key_id = id,
+            key_name = name.as_str(),
+            owner_id = user_id,
+            client = address.as_str(),
+            "API token used from another address"
+        ),
+    }
+}
+
 /// Logs the events of the credential store and the ended sessions, purges the sessions
 /// periodically, and closes the store, with the hashing threads, at shutdown.
 pub struct AuthService {
@@ -172,6 +248,7 @@ pub struct AuthService {
     auth: Option<Authenticator>,
     events: Option<Subscription<DatabaseEvent>>,
     sessions: Option<Subscription<SessionEnded>>,
+    tokens: Option<Subscription<TokenEvent>>,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 
@@ -186,11 +263,15 @@ impl AuthService {
         let sessions = auth
             .as_ref()
             .map(|auth| auth.session_events().subscribe(SESSION_EVENT_QUEUE));
+        let tokens = auth
+            .as_ref()
+            .map(|auth| auth.token_events().subscribe(TOKEN_EVENT_QUEUE));
         Self {
             database,
             auth,
             events: Some(events),
             sessions,
+            tokens,
             task: None,
         }
     }
@@ -210,6 +291,7 @@ impl Service for AuthService {
             .take()
             .ok_or_else(|| ServiceError::new("the authentication service is already started"))?;
         let sessions = self.sessions.take();
+        let tokens = self.tokens.take();
         let auth = self.auth.clone();
         let task = runtime.spawn(async move {
             let mut purge = tokio::time::interval(PURGE_INTERVAL);
@@ -223,6 +305,9 @@ impl Service for AuthService {
                         }
                         while let Some(delivery) = sessions.as_ref().and_then(Subscription::try_recv) {
                             log_session_end(&delivery.event);
+                        }
+                        while let Some(delivery) = tokens.as_ref().and_then(Subscription::try_recv) {
+                            log_token_event(&delivery.event);
                         }
                         return;
                     }
@@ -244,6 +329,21 @@ impl Service for AuthService {
                             );
                         }
                         log_session_end(&delivery.event);
+                    }
+                    Some(delivery) = async {
+                        match tokens.as_ref() {
+                            Some(tokens) => tokens.recv().await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        if delivery.dropped > 0 {
+                            swr_logging::security!(
+                                warn,
+                                dropped = delivery.dropped,
+                                "API token events lost to a full queue"
+                            );
+                        }
+                        log_token_event(&delivery.event);
                     }
                     _ = purge.tick() => {
                         if let Some(auth) = auth.as_ref() {

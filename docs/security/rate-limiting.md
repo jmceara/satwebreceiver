@@ -16,6 +16,7 @@ image work, and it never shares a lock with the WebSocket delivery, the receptio
 |---|---|
 | Every request, before authentication | The client address: the one a trusted proxy reports, else the socket peer ([network-security](network-security.md#reverse-proxy)). An IPv6 address counts by its `/64` network, which one host usually owns whole, so a host cannot spread a flood over its own addresses. |
 | A request with a signed-in user, after authentication | The user (a keyed hash of the name in lower case) as well: one account is limited across addresses. |
+| A request of the external API with a valid token (task 362) | The token (its identifier) as well, **instead of** the owner's user key: [limits of a token](#api-tokens). |
 
 A request must be admitted by both. Behind a reverse proxy that is not listed in
 `network.trustedProxies`, every client has the proxy's address and shares one allowance: list the
@@ -57,6 +58,29 @@ Integer arithmetic only, saturating at the ends, a constant-time decision.
 1) and the usual error body: code, safe message, request identifier, nothing else. The files of the
 interface get the same answer. A refused request is not handled any further: no session lookup, no
 handler, no body read.
+
+## API tokens
+
+Task 362, [ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 7. The limit by address comes first and is unchanged; then each token
+has its own allowance, a third or less of what an address may read, so one program does not use up
+the allowance of a shared address:
+
+| Class of the route | Computer, Raspberry Pi 4 and 5 | Raspberry Pi 3 |
+|---|---|---|
+| `read` | 600/min | 300/min |
+| `heavy` (downloads) | 15/min | 6/min |
+
+The burst is the usual `rateLimitBurstSeconds`. These are constants (`TokenLimits`), not part of the
+`security` section; task 367 measures them under load. Over the limit: `429 api.rate_limited` with
+`Retry-After`, counted by the pipeline as any other refusal, one `Security` entry per token and minute
+under the same global budget, naming `api key <id>`. A disabled limiter (`rateLimitEnabled`) disables these too.
+
+**Refused tokens by address.** Every refused token (malformed, unknown, expired, revoked, in the
+query string, or sent to a route that does not accept tokens) counts against its client address;
+past 30 a minute from one address the refusal is `429` with `Retry-After` instead of `401`/`403`.
+A valid token of the same address is **not** affected, because behind a proxy many clients share
+one address. A request without any credential is not a refused token. An unknown token is found in
+memory by its hash and never reads the store.
 
 ## Sign-in throttling
 

@@ -25,6 +25,7 @@ pub const ERROR_CODES: &[&str] = &[
     "auth.setup_closed",
     "auth.setup_code_invalid",
     "auth.token_invalid",
+    "auth.token_not_accepted",
     "auth.scope_missing",
     "auth.token_limit",
     "auth.token_not_found",
@@ -118,6 +119,10 @@ pub enum AuthError {
     /// (ADR-041 decision 5), so a caller learns nothing about which.
     #[error("the token is not valid")]
     TokenInvalid,
+    /// An API token was sent to a route that does not accept tokens (every path under `/api/`
+    /// but the external API), valid or not (ADR-041 decision 5).
+    #[error("API tokens are not accepted on this route")]
+    TokenNotAccepted,
     /// The token lacks the scope of the route, or its owner's role lost the permission behind it.
     #[error("the token lacks the scope {scope}")]
     ScopeMissing {
@@ -166,6 +171,7 @@ impl AuthError {
             Self::SetupClosed => "auth.setup_closed",
             Self::SetupCodeInvalid => "auth.setup_code_invalid",
             Self::TokenInvalid => "auth.token_invalid",
+            Self::TokenNotAccepted => "auth.token_not_accepted",
             Self::ScopeMissing { .. } => "auth.scope_missing",
             Self::TokenLimit => "auth.token_limit",
             Self::TokenNotFound => "auth.token_not_found",
@@ -189,6 +195,7 @@ impl AuthError {
             }
             Self::Forbidden
             | Self::ScopeMissing { .. }
+            | Self::TokenNotAccepted
             | Self::PasswordChangeRequired
             | Self::SetupCodeInvalid => ErrorClass::NotPermitted,
             Self::UserExists
@@ -233,6 +240,7 @@ impl AuthError {
                 "The setup code is not valid. Use the code printed in the log at start-up."
             }
             Self::TokenInvalid => "The token is not valid.",
+            Self::TokenNotAccepted => "This route does not accept API tokens.",
             Self::ScopeMissing { .. } => "The token does not have the scope this route needs.",
             Self::TokenLimit => "The limit of live API tokens has been reached.",
             Self::TokenNotFound => "The token does not exist or has ended.",
@@ -295,8 +303,12 @@ impl From<swr_storage::db::DbError> for AuthError {
 
 impl From<AuthError> for swr_core::Error {
     fn from(error: AuthError) -> Self {
-        let mut core =
-            swr_core::Error::new("auth", error.code(), error.class(), error.safe_message());
+        // The answer names the scope of the route (ADR-041 decision 5): the catalog is public.
+        let message = match &error {
+            AuthError::ScopeMissing { scope } => format!("The token needs the scope {scope}."),
+            other => other.safe_message().to_owned(),
+        };
+        let mut core = swr_core::Error::new("auth", error.code(), error.class(), message);
         for field in error.fields() {
             core = core.with_field(field);
         }
@@ -331,6 +343,7 @@ mod tests {
             AuthError::SetupClosed,
             AuthError::SetupCodeInvalid,
             AuthError::TokenInvalid,
+            AuthError::TokenNotAccepted,
             AuthError::ScopeMissing { scope: "x" },
             AuthError::TokenLimit,
             AuthError::TokenNotFound,

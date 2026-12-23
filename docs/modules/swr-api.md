@@ -103,9 +103,21 @@ Every request, in this order (`src/middleware.rs`, `src/router.rs`):
    ([rate-limiting.md](../security/rate-limiting.md)).
 8. **Session check** (task 116, [Authentication](#authentication)): while authentication is active,
    an `/api/` request outside the public list without a valid session cookie answers `401
-   auth.not_authenticated`, the WebSocket handshake included.
-9. **Rate limit by user** (task 121): a request with a signed-in user is counted against the user too,
-   so one account is limited across addresses.
+   auth.not_authenticated`, the WebSocket handshake included. Task 362 adds the token rules to this
+   layer (`src/authorization.rs`, [Bearer authentication](#bearer-authentication)):
+   - Under `/api/external/` only a token is read: the session cookie is ignored, neither opens a route
+     nor is cleared. No `Authorization: Bearer` header answers `401 auth.not_authenticated`; a malformed,
+     repeated, unknown, expired or revoked token, or one in the query string, `401 auth.token_invalid`
+     (the same answer for all); both with `WWW-Authenticate: Bearer`. A token without the scope of the
+     route, or whose owner lost its permission, `403 auth.scope_missing` naming the scope.
+   - Under every other `/api/` path (the WebSocket and the public routes included) a Bearer value that
+     starts with `swrt_` is `403 auth.token_not_accepted`, valid or not, also beside a valid session; any
+     other `Authorization` value is ignored.
+   - Every refused token counts against its client address; past 30 a minute the answer is `429`,
+     while a valid token of the same address is not affected.
+9. **Rate limit by user or by token** (task 121, task 362): a request with a signed-in user is counted
+   against the user too, so one account is limited across addresses; a request with a token is counted
+   against the token, with limits of its own and not the owner's.
 10. **Routing.** `/api/v1/...` goes to the endpoints. Any other path under `/api` answers `404
    api.not_found` and never falls through to the interface. A known path with another method answers
    `405 api.method_not_allowed` with `Allow`. Paths outside `/api` belong to the interface.
@@ -116,6 +128,27 @@ Limits are defined in one place, `ApiLimits` (`src/limits.rs`), and apply to eve
 review of every route against these controls, kept complete by a test:
 [rest-review.md](../security/rest-review.md) (task 119).
 Endpoints that will accept other media types (uploads) declare their own limit when they are added.
+
+### Bearer authentication
+
+Task 362, [ADR-041](../architecture/decisions/ADR-041-public-api.md) decisions 5 and 7.
+
+- **Declaration.** A route takes a token only when it is declared with `Routes::get_external(path,
+  scope, handler)`: the path must be under `/api/external/`, the method is `GET`, and the declaration
+  (`RouteDecl::token`, `TokenAccess::Any` or `Scope`) carries the scope. The builder panics for a
+  token route outside the prefix and for any other kind of route inside it, so the prefix is deny by
+  default. Its `access` is `Access::Public` with a fixed reason, since no session is read.
+- **Handlers** get the verified `swr_auth::ApiPrincipal` (token identifier, owner, scopes, present role)
+  as a request extension; a token has no `Principal`, and `swr_auth::authorize` refuses it everywhere.
+- **`Origin`.** Not needed for a `GET`; a change or the WebSocket handshake needs it as before, token or
+  not, so a cookie never relaxes it. `Host` is checked as always. No CORS header.
+- **Audit** in the `Security` category, within one budget of 20 a minute for the refusals of tokens
+  (apart from the one of the sessions, the rest reported in one line): `API token refused` with the
+  code, `key_id` (only when the token is known), the client and `METHOD path`. Creation, revocation,
+  expiry, first use and use from another address come from `TokenEvent` through the authentication
+  service of the application. The field is `key_id`, never one with `token` in its name, which the log
+  drops. The log layer and the diagnostic bundle also replace the form of a token (`swrt_` and the
+  characters that follow) wherever it appears in a message or a value, a path included.
 
 ### Error mapping
 

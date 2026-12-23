@@ -147,6 +147,11 @@ pub use rate_limit::throttle::{
     BASE_DELAY as SIGN_IN_BASE_DELAY, FORGET_AFTER as SIGN_IN_FORGET_AFTER,
     FREE_FAILURES as SIGN_IN_FREE_FAILURES, MAX_DELAY as SIGN_IN_MAX_DELAY,
 };
+pub use rate_limit::token::{
+    PI3_TOKEN_HEAVY_PER_MINUTE, PI3_TOKEN_READ_PER_MINUTE,
+    REFUSED_PER_MINUTE as TOKEN_REFUSED_PER_MINUTE, TOKEN_HEAVY_PER_MINUTE, TOKEN_READ_PER_MINUTE,
+    TokenLimits,
+};
 pub use rate_limit::{
     AUTH_PER_MINUTE, ClassLimit, DEFAULT_BURST_SECONDS, DEFAULT_HEAVY_PER_MINUTE, DEFAULT_MAX_KEYS,
     DEFAULT_READ_PER_MINUTE, DEFAULT_WRITE_PER_MINUTE, LOG_LIMIT,
@@ -217,3 +222,5 @@ pub fn descriptor() -> ModuleDescriptor {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod token_tests;

@@ -192,6 +192,8 @@ A third kind, from [ADR-039](../architecture/decisions/ADR-039-alert-subsystem.m
   header whose host is in the allow-list and whose scheme matches the connection (`https` when the
   station serves HTTPS or a trusted proxy says the request was HTTPS, `http` otherwise); otherwise
   `403`.
+- **Tokens (task 362):** `Host` is checked for a token request as for any other. A `GET` of the external API needs no `Origin`; a request that
+  changes state or opens the WebSocket needs it whatever it carries (a token, a cookie), so no credential relaxes the rule.
 - **No CORS:** the server never sends `Access-Control-Allow-*`; the frontend is same-origin.
   The API for third parties keeps this rule ([ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 5, from task 362): its routes are only
   `GET`, take only a token, ignore the session cookie, and are not meant for pages of other sites.

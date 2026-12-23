@@ -622,10 +622,7 @@ async fn a_route_without_a_declaration_is_refused_even_without_authentication() 
     let app: Router = declared
         .route("/api/v1/test/undeclared", axum::routing::get(invalid))
         .layer(from_fn_with_state(
-            Enforcer {
-                context: context.clone(),
-                table: Arc::new(table),
-            },
+            Enforcer::new(context.clone(), Arc::new(table)),
             enforce,
         ))
         .with_state(context);

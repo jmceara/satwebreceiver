@@ -43,7 +43,7 @@ pub use queue::{
     FanOutPushed, FanOutSender, OverflowPolicy, PopTimeoutError, Pushed, QueueError, QueueMonitor,
     QueueStats, Received, Receiver, Room, Sender, TryPopError, bounded, fan_out,
 };
-pub use redact::{REDACTED, Sensitive};
+pub use redact::{REDACTED, Sensitive, redact_api_tokens};
 pub use service::{Service, ServiceError};
 pub use shutdown::ShutdownSignal;
 pub use snapshot::{SNAPSHOT_CAPACITY, SNAPSHOT_MIN_INTERVAL, SymbolSnapshot};

@@ -117,6 +117,26 @@ fn sensitive_values_are_redacted_in_buffer_console_and_file() {
 }
 
 #[test]
+fn an_api_token_in_a_path_or_a_message_is_hidden_whatever_the_field() {
+    let dir = tempfile::tempdir().unwrap();
+    let (layer, handle) = build(quiet(Some(dir.path().join("logs")))).unwrap();
+    let token = format!("swrt_{}", "0123456789abcdef".repeat(4));
+    with_default(tracing_subscriber::registry().with(layer), || {
+        swr_logging::network!(info, path = %format!("/api/external/{token}"), "request");
+        swr_logging::security!(info, "refused {token} from a client");
+    });
+    assert!(handle.shutdown(TIMEOUT));
+    for entry in handle.buffer().latest(10) {
+        assert!(!console_line(&entry).contains("swrt_"));
+        let again = swr_logging::query::redacted((*entry).clone());
+        assert!(!console_line(&again).contains("swrt_"));
+    }
+    let file = fs::read_to_string(dir.path().join("logs").join("satwebreceiver.log")).unwrap();
+    assert!(!file.contains("swrt_"), "{file}");
+    assert!(file.contains("[redacted]"));
+}
+
+#[test]
 fn file_output_is_parseable_json_lines_and_flushed_on_shutdown() {
     let dir = tempfile::tempdir().unwrap();
     let (layer, handle) = build(quiet(Some(dir.path().to_path_buf()))).unwrap();

@@ -153,9 +153,14 @@ impl Prepared {
 /// records one. A stored line passes through it again before it leaves the process.
 #[must_use]
 pub fn redacted(mut entry: Entry) -> Entry {
+    if let std::borrow::Cow::Owned(message) = swr_core::redact_api_tokens(&entry.message) {
+        entry.message = message;
+    }
     for (key, value) in &mut entry.fields {
         if is_sensitive_name(key) {
             REDACTED.clone_into(value);
+        } else if let std::borrow::Cow::Owned(hidden) = swr_core::redact_api_tokens(value) {
+            *value = hidden;
         }
     }
     entry

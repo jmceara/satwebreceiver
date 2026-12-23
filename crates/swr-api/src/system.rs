@@ -20,6 +20,7 @@ use crate::access::AccessPolicy;
 use crate::assets::AssetSource;
 use crate::config::ConfigServices;
 use crate::limits::ApiLimits;
+use crate::rate_limit::token::TokenLimits;
 use crate::rate_limit::{RateCounters, RateLimitSource, RateLimiter, RateLimits};
 use crate::response::json_response;
 use crate::sdr::SdrServices;
@@ -209,10 +210,13 @@ impl ApiContext {
         let hub = Hub::new(bus.clone(), registry.clone(), limits.ws);
         let monitor = Monitor::new(MonitorSettings::from_profile(platform.profile()));
         let rate_counters = Arc::new(RateCounters::default());
-        let rate = Arc::new(RateLimiter::new(
-            RateLimits::for_profile(platform.profile()),
-            Arc::clone(&rate_counters),
-        ));
+        let rate = Arc::new(
+            RateLimiter::new(
+                RateLimits::for_profile(platform.profile()),
+                Arc::clone(&rate_counters),
+            )
+            .with_token_limits(TokenLimits::for_profile(platform.profile())),
+        );
         Self {
             inner: Arc::new(Inner {
                 build,
@@ -277,7 +281,23 @@ impl ApiContext {
     #[must_use]
     pub fn with_rate_limits(self, limits: RateLimits) -> Self {
         self.rebuild(|inner| {
-            inner.rate = Arc::new(RateLimiter::new(limits, Arc::clone(&inner.rate_counters)));
+            let tokens = inner.rate.token_limits();
+            inner.rate = Arc::new(
+                RateLimiter::new(limits, Arc::clone(&inner.rate_counters))
+                    .with_token_limits(tokens),
+            );
+        })
+    }
+
+    /// The same context with these limits for each API token (task 362); the other limits and
+    /// the counters carry on.
+    #[must_use]
+    pub fn with_token_limits(self, limits: TokenLimits) -> Self {
+        self.rebuild(|inner| {
+            let rates = *inner.rate.limits();
+            inner.rate = Arc::new(
+                RateLimiter::new(rates, Arc::clone(&inner.rate_counters)).with_token_limits(limits),
+            );
         })
     }
 

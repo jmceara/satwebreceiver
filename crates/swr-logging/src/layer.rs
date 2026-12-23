@@ -58,7 +58,7 @@ impl Shared {
             timestamp,
             level,
             category,
-            message: truncate(message, MAX_MESSAGE_CHARS),
+            message: truncate(&swr_core::redact_api_tokens(message), MAX_MESSAGE_CHARS),
             fields,
         });
         self.queue.push(entry);
@@ -80,7 +80,9 @@ impl Collector {
         let value = if is_sensitive_name(name) {
             swr_core::REDACTED.to_owned()
         } else {
-            truncate(value, MAX_FIELD_CHARS)
+            // An API token in a value (a path, an error text) is hidden whatever the field is
+            // called; before the cut, so a cut cannot leave its start.
+            truncate(&swr_core::redact_api_tokens(value), MAX_FIELD_CHARS)
         };
         self.fields.push((name.to_owned(), value));
     }

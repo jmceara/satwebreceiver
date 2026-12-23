@@ -879,10 +879,7 @@ pub(crate) fn build(context: ApiContext, extra: Routes) -> Router {
     let max_body = context.limits().max_body_bytes;
     let (routes, table) = api_routes().merge(extra).into_parts();
     let table = Arc::new(table);
-    let enforcer = Enforcer {
-        context: context.clone(),
-        table: Arc::clone(&table),
-    };
+    let enforcer = Enforcer::new(context.clone(), Arc::clone(&table));
     let gate = Gate {
         context: context.clone(),
         table,

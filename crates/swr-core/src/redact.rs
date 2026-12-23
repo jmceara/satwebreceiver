@@ -2,6 +2,7 @@
 
 //! Wrapper for sensitive values.
 
+use std::borrow::Cow;
 use std::fmt;
 
 /// Fixed marker printed instead of a sensitive value.
@@ -38,6 +39,32 @@ impl<T> fmt::Display for Sensitive<T> {
     }
 }
 
+/// Start of an API token of the external API (ADR-041 decision 3).
+const API_TOKEN_START: &str = "swrt_";
+
+/// The text with every API token in it replaced by [`REDACTED`]. A token is the start `swrt_` and
+/// the letters and digits that follow it, so a truncated or damaged one is hidden too. Text
+/// without the start is returned as it is, without a copy.
+#[must_use]
+pub fn redact_api_tokens(text: &str) -> Cow<'_, str> {
+    if !text.contains(API_TOKEN_START) {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(API_TOKEN_START) {
+        out.push_str(&rest[..at]);
+        out.push_str(REDACTED);
+        let after = &rest[at + API_TOKEN_START.len()..];
+        let end = after
+            .find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(after.len());
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -55,6 +82,23 @@ mod tests {
     }
 
     impl std::error::Error for LoginFailed {}
+
+    #[test]
+    fn an_api_token_is_hidden_wherever_it_appears() {
+        let token = format!("swrt_{}", "ab12".repeat(16));
+        let text = format!("GET /api/external/v1/{token}/x?q={token}, again {token}.");
+        let hidden = redact_api_tokens(&text);
+        assert!(!hidden.contains("swrt_"), "{hidden}");
+        assert_eq!(
+            hidden,
+            "GET /api/external/v1/[redacted]/x?q=[redacted], again [redacted]."
+        );
+        assert_eq!(redact_api_tokens("swrt_ab"), REDACTED);
+        assert!(matches!(
+            redact_api_tokens("nothing to hide"),
+            Cow::Borrowed(_)
+        ));
+    }
 
     #[test]
     fn display_and_debug_hide_the_value() {

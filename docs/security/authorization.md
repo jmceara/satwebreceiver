@@ -95,7 +95,7 @@ pipeline and satellite endpoints.
 
 ## Scopes of API tokens
 
-Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decision 4), implemented by tasks 361–364; not in the code yet. A token holds
+Decided in [ADR-041](../architecture/decisions/ADR-041-public-api.md) (decision 4); the catalog and the check are in `swr-auth` (task 361), the request rules in `swr-api` (task 362: below), the routes come with task 364. A token holds
 scopes, not permissions. Scopes are a catalog of their own, outside `PermissionSet`, which stays at 30 of its 32 bits. A request needs the scope
 of the route **and** its permission in the present role of the owner. `authorize` refuses a token for every permission, so no route
 or channel of `/api/v1` accepts one. No scope controls the station.
@@ -111,6 +111,13 @@ or channel of `/api/v1` accepts one. No scope controls the station.
 | `alerts:read` | `alerts.view` | Alerts and their events |
 
 Tokens are listed with `administration.view` and created or revoked with `users.manage`.
+
+**Where a token is accepted (task 362).** Only on routes declared with `Routes::get_external`, which are `GET` and under
+`/api/external/` (deny by default: the builder refuses any other combination). There the session cookie is not read and the token's
+scope is checked against the route (`403 auth.scope_missing`, naming the scope, also when the owner's present role lost the permission).
+Everywhere else under `/api/`, a Bearer value starting with `swrt_` is `403 auth.token_not_accepted`, valid or not, also beside a valid
+session, so the administration and configuration routes, the WebSocket and the public routes cannot be used to test tokens. Other
+`Authorization` values are ignored there. [Request pipeline](../modules/swr-api.md#bearer-authentication).
 
 ## Public allow-list
 

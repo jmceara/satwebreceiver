@@ -16,6 +16,8 @@
 //! - **Bounded state.** The keys live in [`lru::Lru`] tables of fixed capacity split in
 //!   [`SHARDS`] independent locks; a flood of distinct addresses replaces entries and never adds
 //!   memory. No lock is shared with the WebSocket delivery or the reception.
+//! - **Tokens** (task 362). A request of the external API is counted against its token, not a
+//!   user, with limits of its own ([`token::TokenLimits`]); refused tokens are counted by address.
 //! - **Refusal.** `429 api.rate_limited` with `Retry-After`, in the error format of every API
 //!   error (a file of the interface gets the same answer).
 //! - **Observability.** Counters per class ([`RateLimitSource`], `api.rate_limited.*` in
@@ -24,6 +26,7 @@
 
 mod lru;
 pub(crate) mod throttle;
+pub(crate) mod token;
 
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
@@ -35,7 +38,7 @@ use std::time::Duration;
 use axum::extract::{MatchedPath, Request, State};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use swr_auth::Principal;
+use swr_auth::{ApiPrincipal, Principal};
 use swr_core::{PerformanceProfile, ProfileId};
 use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
@@ -360,6 +363,8 @@ pub struct RateCounters {
     refused: [AtomicU64; 6],
     sign_in_throttled: AtomicU64,
     evicted: AtomicU64,
+    token_limited: AtomicU64,
+    token_addresses_limited: AtomicU64,
 }
 
 impl RateCounters {
@@ -379,6 +384,18 @@ impl RateCounters {
     #[must_use]
     pub fn evicted(&self) -> u64 {
         self.evicted.load(Ordering::Relaxed)
+    }
+
+    /// Requests of the external API refused by the limit of their token since the start.
+    #[must_use]
+    pub fn token_limited(&self) -> u64 {
+        self.token_limited.load(Ordering::Relaxed)
+    }
+
+    /// Refused tokens answered `429` because their address sent too many since the start.
+    #[must_use]
+    pub fn token_addresses_limited(&self) -> u64 {
+        self.token_addresses_limited.load(Ordering::Relaxed)
     }
 
     pub(crate) fn count_throttled(&self) {
@@ -434,6 +451,7 @@ pub struct RateLimiter {
     counters: Arc<RateCounters>,
     log: Mutex<LogBudget>,
     throttle: throttle::SignInThrottle,
+    token: token::TokenState,
 }
 
 impl std::fmt::Debug for RateLimiter {
@@ -461,6 +479,7 @@ impl RateLimiter {
             hasher: RandomState::new(),
             // Sign-in attempts come from far fewer clients than requests: a quarter of the keys.
             throttle: throttle::SignInThrottle::new(limits.max_keys / 4),
+            token: token::TokenState::new(token::TokenLimits::default(), limits.max_keys / 4),
             counters,
             log: Mutex::new(LogBudget {
                 window: u64::MAX,
@@ -468,6 +487,19 @@ impl RateLimiter {
                 suppressed: 0,
             }),
         }
+    }
+
+    /// This limiter with the limits of the external API of another profile.
+    #[must_use]
+    pub fn with_token_limits(mut self, limits: token::TokenLimits) -> Self {
+        self.token = token::TokenState::new(limits, self.limits.max_keys / 4);
+        self
+    }
+
+    /// The limits of the external API in force.
+    #[must_use]
+    pub fn token_limits(&self) -> token::TokenLimits {
+        self.token.limits()
     }
 
     /// The limits in force.
@@ -529,6 +561,33 @@ impl RateLimiter {
         }
     }
 
+    /// Admits or refuses one request of the token `id` (`heavy` for the downloads) at `now`.
+    pub(crate) fn check_token(&self, id: i64, heavy: bool, now: u64) -> Decision {
+        if !self.limits.enabled {
+            return Decision::Admit;
+        }
+        let decision = self.token.check(id, heavy, now);
+        if matches!(decision, Decision::Refuse { .. }) {
+            self.counters.token_limited.fetch_add(1, Ordering::Relaxed);
+        }
+        decision
+    }
+
+    /// Counts one refused token of the client address `key`; a refusal when the address is over
+    /// [`token::REFUSED_PER_MINUTE`] a minute.
+    pub(crate) fn count_refused_token(&self, key: Key, now: u64) -> Decision {
+        if !self.limits.enabled {
+            return Decision::Admit;
+        }
+        let decision = self.token.count_refused(key, now);
+        if matches!(decision, Decision::Refuse { .. }) {
+            self.counters
+                .token_addresses_limited
+                .fetch_add(1, Ordering::Relaxed);
+        }
+        decision
+    }
+
     /// Writes the aggregated `Security` entry of a key whose entry is due, within the budget.
     /// Returns whether it was written.
     pub(crate) fn log_refusal(&self, now: u64, who: &str, class: RateClass, refused: u32) -> bool {
@@ -571,7 +630,7 @@ pub(crate) struct Gate {
 }
 
 impl Gate {
-    fn class(&self, request: &Request) -> RateClass {
+    pub(crate) fn class(&self, request: &Request) -> RateClass {
         let path = request.uri().path();
         if !is_api_path(path) {
             return RateClass::Static;
@@ -583,7 +642,7 @@ impl Gate {
             .unwrap_or(RateClass::Write)
     }
 
-    fn now(&self) -> u64 {
+    pub(crate) fn now(&self) -> u64 {
         u64::try_from(self.context.clock().uptime().as_nanos()).unwrap_or(u64::MAX)
     }
 
@@ -619,7 +678,8 @@ pub(crate) async fn limit_client(
     next.run(request).await
 }
 
-/// The layer after authentication: a request with a signed-in user counted against the user too.
+/// The layer after authentication: a request with a signed-in user counted against the user too,
+/// and one with a token against the token (its own allowance, not the owner's).
 pub(crate) async fn limit_user(State(gate): State<Gate>, request: Request, next: Next) -> Response {
     if let Some(principal) = request.extensions().get::<Principal>() {
         let class = gate.class(&request);
@@ -627,6 +687,21 @@ pub(crate) async fn limit_user(State(gate): State<Gate>, request: Request, next:
         let name = principal.name.clone();
         if let Some(refused) = gate.decide(key, class, || format!("user {name}")) {
             return refused;
+        }
+    } else if let Some(principal) = request.extensions().get::<ApiPrincipal>() {
+        let heavy = gate.class(&request) == RateClass::Heavy;
+        let (id, now) = (principal.token_id, gate.now());
+        let limiter = gate.context.rate_limiter();
+        if let Decision::Refuse { retry_after, log } = limiter.check_token(id, heavy, now) {
+            if let Some(refused) = log {
+                let class = if heavy {
+                    RateClass::Heavy
+                } else {
+                    RateClass::Read
+                };
+                limiter.log_refusal(now, &format!("api key {id}"), class, refused);
+            }
+            return refusal(retry_after);
         }
     }
     next.run(request).await

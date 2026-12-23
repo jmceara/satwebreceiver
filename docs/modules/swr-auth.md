@@ -192,6 +192,7 @@ Error type `AuthError` (`src/error.rs`), convertible into `swr_core::Error` (fie
 | `auth.setup_closed` | `conflict` | The first-access flow is over (an administrator exists) |
 | `auth.setup_code_invalid` | `not_permitted` | The setup code is missing, wrong, expired or used up |
 | `auth.token_invalid` | `not_authenticated` | The API token is malformed, unknown, expired or revoked (one answer for all, task 361) |
+| `auth.token_not_accepted` | `not_permitted` | An API token was sent to a route outside the external API, valid or not, also beside a session (task 362) |
 | `auth.scope_missing` | `not_permitted` | The token lacks the scope of the route, or its owner's role lost the permission behind it |
 | `auth.token_limit` | `conflict` | 10 live tokens for the owner or 50 in all |
 | `auth.token_not_found` | `not_found` | No live token with this identifier |
