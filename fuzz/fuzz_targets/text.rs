@@ -6,7 +6,7 @@
 //! of a kind that is not decoded. Properties: no panic; at most two products; the original bytes
 //! are the data field; every name follows the file unit rules (no path separator, no leading dot);
 //! every record line is `key=value`; a rendition is valid UTF-8 with no control character other
-//! than the line feed and the tab, and one character per octet less one per CR LF pair. A small
+//! than the line feed and the tab, and, for ASCII input, one character per octet less one per CR LF pair (never more). A small
 //! size limit keeps each run bounded in memory and time.
 //!
 //! The same properties run on the stable toolchain in every test run
@@ -76,5 +76,12 @@ fuzz_target!(|data: &[u8]| {
     assert_eq!(raw.bytes, data);
     assert!(raw.record.encode().lines().all(|l| l.contains('=')));
     let pairs = data.windows(2).filter(|w| *w == b"\r\n").count();
-    assert_eq!(render(data).text.chars().count(), data.len() - pairs);
+    // One character per octet when no octet forms a multi-octet UTF-8 sequence; fewer otherwise
+    // (the same rule as the property test of the plugin).
+    let characters = render(data).text.chars().count();
+    if data.iter().all(|&b| b < 0x80) {
+        assert_eq!(characters, data.len() - pairs);
+    } else {
+        assert!(characters <= data.len() - pairs);
+    }
 });
