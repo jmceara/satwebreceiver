@@ -6126,6 +6126,12 @@
     "switchToLight": "Mudar para o tema claro",
     "switchToDark": "Mudar para o tema escuro"
   },
+  "groupToggle": {
+    "selectAll": "Selecionar tudo",
+    "unselectAll": "Desmarcar tudo",
+    "selectAllOf": "Selecionar tudo de {group}",
+    "unselectAllOf": "Desmarcar tudo de {group}"
+  },
   "publicGalleryAdmin": {
     "title": "Galeria pública",
     "intro": "Compartilha as imagens que você escolher numa página que qualquer pessoa abre sem conta. Só os produtos marcados abaixo aparecem: nada mais da estação pode ser acessado por ela. Desligada por padrão.",
@@ -6150,9 +6156,6 @@
     "channel": "Canal {channel}",
     "nothingChosen": "A galeria está ligada, mas nenhum produto foi escolhido: os visitantes veem uma página vazia.",
     "proxyNote": "Atrás de um proxy reverso, inclua-o em Rede, proxies confiáveis: senão todos os visitantes dividem a cota de requisições do proxy.",
-    "save": "Salvar a galeria pública",
-    "saved": "A galeria pública foi salva.",
-    "saveFailed": "Não foi possível salvar a galeria pública.",
     "daysInvalid": "Use um número inteiro de 1 a 365."
   },
   "enhancedProductRules": {

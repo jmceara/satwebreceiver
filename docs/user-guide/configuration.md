@@ -51,6 +51,8 @@ lines missing is discarded instead of being stored filled and marked incomplete.
 received** (1 to 100, default 100) to keep images that are nearly whole. Images already stored are not touched. See
 [goes-hrit-reception.md](goes-hrit-reception.md).
 
+The public gallery options are part of the Images form: the page's **Save** stores them with the other options ([public-gallery.md](public-gallery.md)).
+
 **Reception** is where you set up a reception: choose the receiver, the satellite and the folder of the
 products, and the station does the rest ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception)).
 In the Advanced mode the **SDR** and **Pipelines** sections are listed too, where every option of the

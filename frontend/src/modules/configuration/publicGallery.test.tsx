@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../../api/errors';
-import type { ConfigSaved, ProductFacets } from '../../api/types';
+import type { ConfigField, ConfigSaved, ProductFacets } from '../../api/types';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
 import { PublicGalleryPanel, publicGalleryOf, type PublicGalleryApi } from './PublicGalleryPanel';
+import { SectionForm, type FieldPanels, type SectionApi } from './SectionForm';
 
 const SAVED: ConfigSaved = { revision: 'r2', changedSections: ['images'], restartPending: [], warnings: [] };
 
@@ -34,31 +35,81 @@ const IMAGES = {
   publicGallery: { enabled: false, title: '', products: ['title:Rainfall rate'], maxAgeDays: 7, showStationLocation: false },
 };
 
-function renderPanel(api: PublicGalleryApi, onSaved = vi.fn(), onConflict = vi.fn()) {
+function field(key: string, kind: ConfigField['kind'], extra: Partial<ConfigField> = {}): ConfigField {
+  return {
+    key,
+    kind,
+    default: null,
+    minimum: null,
+    maximum: null,
+    maxLength: null,
+    maxItems: null,
+    unit: null,
+    restartRequired: false,
+    affectsReception: false,
+    environment: null,
+    descriptionKey: `config.${key}`,
+    secret: false,
+    ...extra,
+  };
+}
+
+const FIELDS: ConfigField[] = [
+  field('images.thumbnailSize', { type: 'integer' }, { default: 256 }),
+  field('images.enhancementRules', { type: 'enhancementRules' }, { default: {} }),
+  field('images.publicGallery', { type: 'publicGallery' }, { default: {} }),
+];
+
+const panelApi: PublicGalleryApi = { getProductFacets: vi.fn(() => Promise.resolve(FACETS)) };
+
+function renderForm(options: { images?: Record<string, unknown>; save?: SectionApi['saveConfigSection']; shown?: (key: string) => boolean; withPanel?: boolean } = {}) {
+  const images = options.images ?? IMAGES;
+  const saveConfigSection = options.save ?? vi.fn(() => Promise.resolve(SAVED));
+  const api = {
+    validateConfigSection: vi.fn(() => Promise.resolve({ valid: true, issues: [] })),
+    saveConfigSection,
+  } as unknown as SectionApi;
+  const onSaved = vi.fn();
+  const onConflict = vi.fn();
+  const panels: FieldPanels = {
+    'images.publicGallery': ({ value, onChange, error }) => (
+      <PublicGalleryPanel api={panelApi} settings={{ images }} value={value} onChange={onChange} error={error} />
+    ),
+  };
   const result = render(
     <TestProviders language="en">
-      <PublicGalleryPanel api={api} settings={{ images: IMAGES }} revision="r1" onSaved={onSaved} onConflict={onConflict} />
+      <SectionForm
+        section="images"
+        fields={FIELDS}
+        settings={{ images }}
+        revision="r1"
+        api={api}
+        onSaved={onSaved}
+        onConflict={onConflict}
+        shown={options.shown}
+        panels={options.withPanel === false ? undefined : panels}
+      />
     </TestProviders>,
   );
-  return { ...result, onSaved, onConflict };
+  return { ...result, api, saveConfigSection, onSaved, onConflict };
 }
 
-function fakeApi(save: PublicGalleryApi['saveConfigSection'] = vi.fn(() => Promise.resolve(SAVED))) {
-  return {
-    saveConfigSection: save,
-    getProductFacets: vi.fn(() => Promise.resolve(FACETS)),
-  } satisfies PublicGalleryApi;
-}
+const settle = () =>
+  act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
 
-describe('the public gallery panel', () => {
-  it('offers the colour products and the received channels, and saves only the public gallery of the images section', async () => {
-    const api = fakeApi();
-    const { onSaved, container } = renderPanel(api);
+const saveButton = () => screen.getByRole('button', { name: 'Save' });
+
+describe('the public gallery inside the Images form', () => {
+  it('saves the gallery with the page Save, in one images save, and has no button of its own', async () => {
+    const { saveConfigSection, onSaved, container } = renderForm();
     expect(screen.getByRole('heading', { name: 'Public gallery' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save the public gallery' })).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'False colour (FC)' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Infrared 13, enhanced (rule off)' })).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: 'Channel 13' })).toBeInTheDocument();
-    // A selector saved earlier that is no longer offered stays listed, checked, so it can be removed.
     expect(screen.getByRole('checkbox', { name: 'Rainfall rate' })).toBeChecked();
     expect(screen.getByText(`${window.location.origin}/public`)).toBeInTheDocument();
 
@@ -67,41 +118,109 @@ describe('the public gallery panel', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Rainfall rate' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Page title' }), { target: { value: '  Sky  ' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'Days of images shown' }), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save the public gallery' }));
-
+    expect(await accessibilityViolations(container)).toEqual([]);
+    fireEvent.click(saveButton());
+    await settle();
     await waitFor(() => {
       expect(onSaved).toHaveBeenCalled();
     });
-    const expected = {
-      ...IMAGES,
-      publicGallery: { enabled: true, title: 'Sky', products: ['false-colour-fc'].map((id) => `rule:${id}`), maxAgeDays: 3, showStationLocation: false },
-    };
-    expect(api.saveConfigSection).toHaveBeenCalledWith('images', expected, 'r1');
-    expect(onSaved).toHaveBeenCalledWith(SAVED, expected);
-    expect(await accessibilityViolations(container)).toEqual([]);
+    expect(saveConfigSection).toHaveBeenCalledTimes(1);
+    expect(saveConfigSection).toHaveBeenCalledWith(
+      'images',
+      expect.objectContaining({
+        thumbnailSize: 256,
+        publicGallery: { enabled: true, title: 'Sky', products: ['rule:false-colour-fc'], maxAgeDays: 3, showStationLocation: false },
+      }),
+      'r1',
+    );
   });
 
-  it('refuses a number of days outside 1 to 365 before saving', () => {
-    const api = fakeApi();
-    renderPanel(api);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Days of images shown' }), { target: { value: '400' } });
-    expect(screen.getByText('Use a whole number from 1 to 365.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save the public gallery' })).toBeDisabled();
-  });
-
-  it('warns when the gallery is on with nothing chosen, and reports a conflict to the page', async () => {
+  it('reports a conflict to the page with the one conflict path', async () => {
     const conflict = new ApiClientError({ kind: 'api', code: 'config.revision_conflict', message: 'Changed', status: 412, errorClass: 'conflict' });
-    const api = fakeApi(vi.fn(() => Promise.reject(conflict)));
-    const { onConflict } = renderPanel(api);
+    const { onConflict } = renderForm({ save: vi.fn(() => Promise.reject(conflict)) });
     fireEvent.click(screen.getByRole('switch', { name: 'Publish the public gallery' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Rainfall rate' }));
-    expect(screen.getByText('The gallery is on but no product is chosen: visitors see an empty page.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Save the public gallery' }));
+    fireEvent.click(saveButton());
+    await settle();
     await waitFor(() => {
       expect(onConflict).toHaveBeenCalled();
     });
   });
 
+  it('shows a days problem at the field and blocks the page Save', async () => {
+    const { saveConfigSection } = renderForm();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Days of images shown' }), { target: { value: '400' } });
+    expect(screen.getByText('Use a whole number from 1 to 365.')).toBeInTheDocument();
+    fireEvent.click(saveButton());
+    await settle();
+    expect(saveConfigSection).not.toHaveBeenCalled();
+    expect(screen.getByText('Use a whole number from 1 to 365.')).toBeInTheDocument();
+  });
+
+  it('warns when the gallery is on with nothing chosen', () => {
+    renderForm();
+    fireEvent.click(screen.getByRole('switch', { name: 'Publish the public gallery' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Rainfall rate' }));
+    expect(screen.getByText('The gallery is on but no product is chosen: visitors see an empty page.')).toBeInTheDocument();
+  });
+
+  it('keeps the stored gallery as it is when the panel is not shown', async () => {
+    const { saveConfigSection } = renderForm({ withPanel: false });
+    expect(screen.queryByRole('heading', { name: 'Public gallery' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Thumbnail size' }), { target: { value: '128' } });
+    fireEvent.click(saveButton());
+    await settle();
+    await waitFor(() => {
+      expect(saveConfigSection).toHaveBeenCalled();
+    });
+    const sent = (saveConfigSection as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(sent['publicGallery']).toEqual(IMAGES.publicGallery);
+  });
+});
+
+describe('select all in each group of the public gallery', () => {
+  const group = (name: string) => screen.getByRole('group', { name });
+
+  it('selects and clears one group only, and the label and the disabled state follow', async () => {
+    renderForm();
+    await screen.findByRole('checkbox', { name: 'Channel 13' });
+    const channels = group('Received channels');
+    const rules = group('Colour products');
+    const others = group('Other products');
+
+    fireEvent.click(within(channels).getByRole('button', { name: 'Select all of Received channels' }));
+    expect(within(channels).getByRole('checkbox', { name: 'Channel 13' })).toBeChecked();
+    expect(within(channels).getByRole('checkbox', { name: 'Channel 2' })).toBeChecked();
+    expect(within(rules).getByRole('checkbox', { name: 'False colour (FC)' })).not.toBeChecked();
+    expect(within(channels).getByRole('button', { name: 'Unselect all of Received channels' })).toHaveTextContent('Unselect all');
+
+    // The unlisted selector kept from the saved gallery survives "Select all" of another group.
+    fireEvent.click(within(rules).getByRole('button', { name: 'Select all of Colour products' }));
+    expect(within(rules).getByRole('checkbox', { name: 'False colour (FC)' })).toBeChecked();
+    expect(within(rules).getByRole('checkbox', { name: 'Infrared 13, enhanced (rule off)' })).toBeChecked();
+    expect(within(others).getByRole('checkbox', { name: 'Rainfall rate' })).toBeChecked();
+
+    fireEvent.click(within(channels).getByRole('button', { name: 'Unselect all of Received channels' }));
+    expect(within(channels).getByRole('checkbox', { name: 'Channel 13' })).not.toBeChecked();
+    expect(within(rules).getByRole('checkbox', { name: 'False colour (FC)' })).toBeChecked();
+    expect(within(channels).getByRole('button', { name: 'Select all of Received channels' })).toHaveTextContent('Select all');
+
+    fireEvent.click(within(others).getByRole('button', { name: 'Unselect all of Other products' }));
+    expect(screen.queryByRole('checkbox', { name: 'Rainfall rate' })).not.toBeInTheDocument();
+  });
+
+  it('is disabled for a group with nothing to choose', async () => {
+    const empty: PublicGalleryApi = { getProductFacets: vi.fn(() => Promise.resolve({ ...FACETS, channel: facet([]) })) };
+    render(
+      <TestProviders language="en">
+        <PublicGalleryPanel api={empty} settings={{ images: IMAGES }} value={IMAGES.publicGallery} onChange={vi.fn()} />
+      </TestProviders>,
+    );
+    await settle();
+    expect(within(group('Received channels')).getByRole('button', { name: 'Select all of Received channels' })).toBeDisabled();
+  });
+});
+
+describe('the public gallery setting', () => {
   it('reads the setting with defaults for what is missing', () => {
     expect(publicGalleryOf({})).toEqual({ enabled: false, title: '', products: [], maxAgeDays: 7, showStationLocation: false });
     expect(publicGalleryOf({ publicGallery: { enabled: true, products: ['rule:a', 3] } }).products).toEqual(['rule:a']);

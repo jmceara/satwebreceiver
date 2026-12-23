@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ExternalLink } from 'lucide-react';
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo } from 'react';
 
 import type { ApiClient } from '../../api/client';
-import { isApiClientError } from '../../api/errors';
 import { PUBLIC_PAGE_PATH, parseSelector, selectorOf } from '../../api/publicGallery';
-import type { ConfigSaved } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
-import { Button } from '../../components/Button';
 import { Field } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
 import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
 import { Switch } from '../../components/Switch';
-import { useToast } from '../../components/toastContext';
 import { useI18n } from '../../i18n/useI18n';
+import { GroupToggle } from './GroupToggle';
+import type { EntriesJson } from './sdrEntry';
 
 /** Without `getProductFacets` no received channel is offered (the selectors already saved stay listed). */
-export type PublicGalleryApi = Pick<ApiClient, 'saveConfigSection'> & Partial<Pick<ApiClient, 'getProductFacets'>>;
+export type PublicGalleryApi = Partial<Pick<ApiClient, 'getProductFacets'>>;
 
 /** `images.publicGallery` as the page holds it (task 274). */
 export interface PublicGallerySetting {
@@ -73,32 +71,35 @@ function days(text: string): number | null {
 
 interface PublicGalleryPanelProps {
   readonly api: PublicGalleryApi;
-  /** The whole settings document the page holds. */
+  /** The whole settings document the page holds (the rules of the enhanced products are read from it). */
   readonly settings: Record<string, unknown>;
-  readonly revision: string;
-  /** The images section was saved: the page keeps the new document. */
-  readonly onSaved: (result: ConfigSaved, images: Record<string, unknown>) => void;
-  readonly onConflict: () => void;
+  /** The draft of `images.publicGallery` the Images form holds; the page's Save stores it (task 390). */
+  readonly value: EntriesJson;
+  readonly onChange: (value: EntriesJson) => void;
+  /** The problem of the field, from reading it or from the server. */
+  readonly error?: string | undefined;
 }
 
 /**
- * The public gallery of task 274 (ADR-036), in Configuration → Images and in both interface modes: on or off, the
- * products a visitor sees (the rules of the automatic enhanced products and the received channels), the title, the age
- * window and the approximate station position. It saves the `images` section with only `publicGallery` changed.
+ * The public gallery of task 274 (ADR-036), in Configuration → Images: on or off, the products a visitor sees (the
+ * rules of the automatic enhanced products and the received channels), the title, the age window and the approximate
+ * station position. It edits `images.publicGallery` inside the form, which saves it with the rest of the page; it holds
+ * only view state (the received channels offered).
  */
-export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflict }: PublicGalleryPanelProps) {
+export function PublicGalleryPanel({ api, settings, value, onChange, error }: PublicGalleryPanelProps) {
   const { t } = useI18n();
-  const toasts = useToast();
   const headingId = useId();
   const images = record(settings['images']);
-  const current = publicGalleryOf(images);
-  const [enabled, setEnabled] = useState(current.enabled);
-  const [title, setTitle] = useState(current.title);
-  const [daysText, setDaysText] = useState(String(current.maxAgeDays));
-  const [showLocation, setShowLocation] = useState(current.showStationLocation);
-  const [chosen, setChosen] = useState<readonly string[]>(current.products);
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const current = publicGalleryOf({ publicGallery: value });
+  const enabled = current.enabled;
+  const title = current.title;
+  // The days are held as typed, so a half-typed number is not lost; the form reads them when it saves.
+  const daysText = typeof value['maxAgeDays'] === 'string' ? value['maxAgeDays'] : String(current.maxAgeDays);
+  const showLocation = current.showStationLocation;
+  const chosen = current.products;
+  const patch = (changes: Record<string, unknown>) => {
+    onChange({ ...value, ...changes });
+  };
 
   const loadFacets = useCallback(
     (signal: AbortSignal) => api.getProductFacets?.({ media: 'image' }, { signal }) ?? Promise.resolve(null),
@@ -137,44 +138,31 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
     .map((selector) => ({ selector, label: parseSelector(selector)?.value ?? selector }));
 
   const toggle = (selector: string, on: boolean) => {
-    setChosen((list) => (on ? (list.includes(selector) ? list : [...list, selector]) : list.filter((item) => item !== selector)));
+    patch({ products: on ? (chosen.includes(selector) ? chosen : [...chosen, selector]) : chosen.filter((item) => item !== selector) });
+  };
+
+  /** Chooses every selector of a group, or clears the group; the selectors of the other groups stay. */
+  const setGroup = (choices: readonly Choice[], on: boolean) => {
+    const selectors = new Set(choices.map((choice) => choice.selector));
+    const rest = chosen.filter((selector) => !selectors.has(selector));
+    patch({ products: on ? [...rest, ...choices.map((choice) => choice.selector)] : rest });
   };
 
   const maxAgeDays = days(daysText);
+  const daysProblem = maxAgeDays === null ? t('publicGalleryAdmin.daysInvalid') : error;
   const pageAddress = `${window.location.origin}${PUBLIC_PAGE_PATH}`;
-
-  const save = async () => {
-    if (maxAgeDays === null) return;
-    setSaving(true);
-    setFailure(null);
-    const values = {
-      ...images,
-      publicGallery: {
-        enabled,
-        title: title.trim(),
-        products: [...chosen],
-        maxAgeDays,
-        showStationLocation: showLocation,
-      },
-    };
-    try {
-      const result = await api.saveConfigSection('images', values, revision);
-      onSaved(result, values);
-      toasts.notify({ role: 'success', message: t('publicGalleryAdmin.saved') });
-    } catch (error) {
-      if (isApiClientError(error) && error.errorClass === 'conflict') {
-        onConflict();
-      } else {
-        setFailure(isApiClientError(error) && error.fields[0] !== undefined ? error.fields[0].message : t('publicGalleryAdmin.saveFailed'));
-      }
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const group = (legend: string, choices: readonly Choice[], empty: string | null) => (
     <fieldset className="kind-list public-gallery-products">
       <legend className="field-label">{legend}</legend>
+      <GroupToggle
+        groupName={legend}
+        total={choices.length}
+        chosen={choices.filter((choice) => chosen.includes(choice.selector)).length}
+        onSet={(on) => {
+          setGroup(choices, on);
+        }}
+      />
       {choices.length === 0 && empty !== null && <p className="field-help">{empty}</p>}
       {choices.map((choice) => (
         <label key={choice.selector} className="kind-option">
@@ -195,11 +183,6 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
     <section className="public-gallery-panel" aria-labelledby={headingId}>
       <h3 id={headingId}>{t('publicGalleryAdmin.title')}</h3>
       <p className="field-help">{t('publicGalleryAdmin.intro')}</p>
-      {failure !== null && (
-        <Alert tone="error" title={t('publicGalleryAdmin.saveFailed')}>
-          {failure}
-        </Alert>
-      )}
       <FormGrid>
         <div className="field field-full">
           <Switch
@@ -207,7 +190,7 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
             help={t('publicGalleryAdmin.enabledHelp')}
             checked={enabled}
             onChange={(event) => {
-              setEnabled(event.target.checked);
+              patch({ enabled: event.target.checked });
             }}
           />
         </div>
@@ -226,7 +209,7 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
               value={title}
               maxLength={MAX_TITLE_CHARS}
               onChange={(event) => {
-                setTitle(event.target.value);
+                patch({ title: event.target.value });
               }}
             />
           )}
@@ -234,7 +217,7 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
         <Field
           label={t('publicGalleryAdmin.maxAgeDays')}
           help={t('publicGalleryAdmin.maxAgeDaysHelp')}
-          error={maxAgeDays === null ? t('publicGalleryAdmin.daysInvalid') : undefined}
+          error={daysProblem}
         >
           {(control) => (
             <Input
@@ -242,7 +225,7 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
               inputMode="numeric"
               value={daysText}
               onChange={(event) => {
-                setDaysText(event.target.value);
+                patch({ maxAgeDays: event.target.value });
               }}
             />
           )}
@@ -253,7 +236,7 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
             help={t('publicGalleryAdmin.showLocationHelp')}
             checked={showLocation}
             onChange={(event) => {
-              setShowLocation(event.target.checked);
+              patch({ showStationLocation: event.target.checked });
             }}
           />
         </div>
@@ -269,14 +252,6 @@ export function PublicGalleryPanel({ api, settings, revision, onSaved, onConflic
       </FormGrid>
       {enabled && chosen.length === 0 && <Alert tone="attention">{t('publicGalleryAdmin.nothingChosen')}</Alert>}
       <p className="field-help">{t('publicGalleryAdmin.proxyNote')}</p>
-      <Button
-        disabled={saving || maxAgeDays === null}
-        onClick={() => {
-          void save();
-        }}
-      >
-        {t('publicGalleryAdmin.save')}
-      </Button>
     </section>
   );
 }

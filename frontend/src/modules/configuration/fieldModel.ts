@@ -54,6 +54,7 @@ export type Editor =
   | 'pipelineInstances'
   | 'remoteSources'
   | 'retention'
+  | 'publicGallery'
   | 'unavailable';
 
 /** Why a draft, or one of its rows, cannot be read. */
@@ -79,7 +80,8 @@ export type ParseReason =
   | 'missingSourceName'
   | 'missingHost'
   | 'badPort'
-  | 'badSeconds';
+  | 'badSeconds'
+  | 'badDays';
 
 /** A problem of a draft: of the whole field (`row` is `null`) or of one row. */
 export interface ParseProblem {
@@ -162,8 +164,8 @@ export function editorOf(field: ConfigField): Editor {
   if (field.kind.type === 'qualityHistory') return 'retention';
   // The alert rules and the noise settings (task 311) have no editor before task 317.
   if (field.kind.type === 'alertRules' || field.kind.type === 'alertNoise' || field.kind.type === 'alertChannels') return 'retention';
-  // The public gallery (task 274) is edited by its panel in Configuration → Images.
-  if (field.kind.type === 'publicGallery') return 'retention';
+  // The public gallery (task 274) is edited by its panel inside the Images form (task 390): one save for the page.
+  if (field.kind.type === 'publicGallery') return 'publicGallery';
   // The station (task 107) is edited by the Station page of the Antenna Alignment module.
   // The orbital data (task 110) is edited as a whole by the Orbit page, which keeps the sources and the intervals.
   if (
@@ -219,6 +221,12 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
       return instancesFromJson(value);
     case 'remoteSources':
       return remotesFromJson(value);
+    case 'publicGallery': {
+      // The days are held as the text typed; every other key stays as the document has it (hidden panel included).
+      const gallery = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
+      const maxAgeDays = gallery['maxAgeDays'];
+      return typeof maxAgeDays === 'number' ? { ...gallery, maxAgeDays: String(maxAgeDays) } : gallery;
+    }
     case 'retention':
     case 'unavailable':
       // Kept as the document has it, so saving the other options does not change it.
@@ -337,6 +345,15 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
       if (reason !== null) problems.push({ row: index, reason });
     });
     return problems.length === 0 ? { ok: true, value: remotesToJson(rows) } : { ok: false, problems };
+  }
+  if (editor === 'publicGallery') {
+    const gallery = draft as EntriesJson;
+    const text = gallery['maxAgeDays'];
+    if (typeof text !== 'string') return { ok: true, value: gallery };
+    const days = /^\d{1,3}$/.test(text.trim()) ? Number(text.trim()) : 0;
+    if (days < 1 || days > 365) return { ok: false, problems: [{ row: null, reason: 'badDays' }] };
+    const title = gallery['title'];
+    return { ok: true, value: { ...gallery, maxAgeDays: days, ...(typeof title === 'string' ? { title: title.trim() } : {}) } };
   }
   if (editor === 'unavailable' || editor === 'retention') return { ok: true, value: draft };
   if (Array.isArray(draft)) {

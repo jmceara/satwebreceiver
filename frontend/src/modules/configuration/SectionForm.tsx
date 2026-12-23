@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useState, type SubmitEvent } from 'react';
+import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { Link, useInRouterContext } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
@@ -35,6 +35,7 @@ import { issueMessage } from './issueMessage';
 import { FormActions } from './FormActions';
 import { KEEP_ONLY_IMAGES_KEY, KeptKindsField, isKeptKind } from './KeptKindsField';
 import type { InstanceApi } from './ReceptionDialog';
+import type { EntriesJson } from './sdrEntry';
 import { ListField, MapField, useChoiceData, type ChoiceApi } from './StructuredField';
 
 export type SectionApi = Pick<ApiClient, 'validateConfigSection' | 'saveConfigSection'> &
@@ -59,7 +60,22 @@ interface SectionFormProps {
    * problem, so the Simple mode never hides an error.
    */
   readonly shown?: ((key: string) => boolean) | undefined;
+  /** Panels of the fields that have one, by field key (the public gallery of the Images section). */
+  readonly panels?: FieldPanels | undefined;
 }
+
+/**
+ * A panel that edits a structured field inside the form (task 390): it receives the field's draft and reports a new
+ * one, so the page's Save stores it with the other options. A field without a panel is kept as it is.
+ */
+export interface FieldPanelProps {
+  readonly value: EntriesJson;
+  readonly onChange: (value: EntriesJson) => void;
+  /** The problem of the field, from reading it or from the server. */
+  readonly error: string | undefined;
+}
+
+export type FieldPanels = Readonly<Record<string, (props: FieldPanelProps) => ReactNode>>;
 
 const label = (field: ConfigField) => `configLabel.${field.key}` as TranslationKey;
 
@@ -87,6 +103,7 @@ const PARSE_PROBLEMS = {
   missingHost: 'configuration.parse.missingHost',
   badPort: 'configuration.parse.badPort',
   badSeconds: 'configuration.parse.badSeconds',
+  badDays: 'publicGalleryAdmin.daysInvalid',
 } as const satisfies Record<ParseReason, TranslationKey>;
 
 /** The problems of one field: of the whole field and of its rows (lists and maps). */
@@ -113,6 +130,7 @@ export function SectionForm({
   onSaved,
   onConflict,
   shown,
+  panels,
 }: SectionFormProps) {
   const { t, setLanguage } = useI18n();
   const toasts = useToast();
@@ -289,6 +307,9 @@ export function SectionForm({
       case 'pipelineInstances':
         // Edited in the Pipeline Manager (task 330); the document keeps the instances as they are.
         return <PipelinesMoved problem={errors[field.key]?.field} />;
+      case 'publicGallery':
+        // Rendered by its panel, in the loop below.
+        return null;
       case 'retention':
         // Shown by the retention panel of the section, never as a control of this form.
         return null;
@@ -365,6 +386,22 @@ export function SectionForm({
         {fields.map((field) => {
           // The retention policies are edited by their panel; the form keeps them as they are.
           if (keptHidden(field) || editorOf(field) === 'playbackFiles') return null;
+          if (editorOf(field) === 'publicGallery') {
+            const panel = panels?.[field.key];
+            const draft = drafts[field.key];
+            if (panel === undefined || typeof draft !== 'object' || Array.isArray(draft)) return null;
+            return (
+              <div key={field.key} className="field field-full">
+                {panel({
+                  value: draft as EntriesJson,
+                  onChange: (value) => {
+                    setDraft(field.key, value);
+                  },
+                  error: errors[field.key]?.field,
+                })}
+              </div>
+            );
+          }
           if (shown !== undefined && !shown(field.key) && errors[field.key] === undefined) return null;
           // The kinds stored (task 255) are one list of checkboxes, at the place of the first one.
           if (isKeptKind(field.key)) {

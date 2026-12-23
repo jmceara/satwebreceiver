@@ -6126,6 +6126,12 @@
     "switchToLight": "Switch to the light theme",
     "switchToDark": "Switch to the dark theme"
   },
+  "groupToggle": {
+    "selectAll": "Select all",
+    "unselectAll": "Unselect all",
+    "selectAllOf": "Select all of {group}",
+    "unselectAllOf": "Unselect all of {group}"
+  },
   "publicGalleryAdmin": {
     "title": "Public gallery",
     "intro": "Shares the images you choose on a page anyone can open without an account. Only the products checked below are shown: nothing else of the station is reachable from it. Off by default.",
@@ -6150,9 +6156,6 @@
     "channel": "Channel {channel}",
     "nothingChosen": "The gallery is on but no product is chosen: visitors see an empty page.",
     "proxyNote": "Behind a reverse proxy, list it in Network, trusted proxies: otherwise every visitor shares the proxy's request allowance.",
-    "save": "Save the public gallery",
-    "saved": "The public gallery was saved.",
-    "saveFailed": "The public gallery could not be saved.",
     "daysInvalid": "Use a whole number from 1 to 365."
   },
   "enhancedProductRules": {

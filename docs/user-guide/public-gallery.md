@@ -14,10 +14,13 @@ security rules: [ADR-036](../architecture/decisions/ADR-036-public-gallery-anony
      makes images only while the enhanced products are on ([enhanced-products.md](enhanced-products.md)).
    - **Received channels** — the images received in a channel (your own edited versions are never
      included).
+
+   Each group has a **Select all** / **Unselect all** button that chooses or clears only that group.
 4. Optionally write a **Page title** (the station name is never published), choose the **Days of images
    shown** (1 to 365, 7 by default) and whether to **Show the approximate station location** (rounded to
    0.1°, about 11 km; off by default).
-5. Press **Save the public gallery**. The change applies at once, without a restart.
+5. Press the **Save** button at the bottom of the page: it stores the gallery together with the other Images
+   options, in one save. The change applies at once, without a restart.
 
 The panel shows the address of the page, `https://<your station>/public`, and a button to open it.
 

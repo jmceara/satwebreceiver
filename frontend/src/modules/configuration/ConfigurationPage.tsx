@@ -41,7 +41,7 @@ import { BackupPanel } from './backup/BackupPanel';
 import { RetentionMoved } from './RetentionMoved';
 import { SimpleRetentionPanel } from './SimpleRetentionPanel';
 import { RECEPTION_SECTION } from './receptionMode';
-import { SectionForm, type SectionApi } from './SectionForm';
+import { SectionForm, type FieldPanels, type SectionApi } from './SectionForm';
 import { SimpleReceptionSetup, type SimpleSetupApi } from './SimpleReceptionSetup';
 
 /** The alert rules (task 311): stored and checked, but nothing evaluates them and there is no editor before task 317. */
@@ -142,6 +142,14 @@ export function ConfigurationPage({
   const visibleSections = candidates.filter((section) => sectionShown(mode, section) || section === current);
   const currentShown = sectionShown(mode, current);
   const fields = allFields.filter((field) => field.key.startsWith(`${current}.`));
+  // The public gallery is edited inside the Images form, so the page's Save stores it (task 390).
+  const galleryPanels: FieldPanels = {
+    'images.publicGallery': ({ value, onChange, error }) => (
+      <AdvancedOnly panel="publicGallery">
+        <PublicGalleryPanel api={api} settings={document.settings} value={value} onChange={onChange} error={error} />
+      </AdvancedOnly>
+    ),
+  };
   // In a section of the Simple mode, its advanced options are kept and saved but not shown.
   const hiddenFields = currentShown
     ? fields.filter((field) => !fieldShown(mode, field.key) && !keptHidden(field)).length
@@ -293,6 +301,7 @@ export function ConfigurationPage({
                 revision={document.revision}
                 api={api}
                 shown={currentShown ? (key) => fieldShown(mode, key) : undefined}
+                panels={galleryPanels}
                 onSaved={(result, values) => {
                   onSaved(result, values, current);
                 }}
@@ -317,22 +326,6 @@ export function ConfigurationPage({
             {current === 'images' && (
               <AdvancedOnly panel="enhancedProducts">
                 <EnhancedProductsPanel api={enhancedProducts} />
-              </AdvancedOnly>
-            )}
-            {current === 'images' && (
-              <AdvancedOnly panel="publicGallery">
-                <PublicGalleryPanel
-                  key={document.revision}
-                  api={api}
-                  settings={document.settings}
-                  revision={document.revision}
-                  onSaved={(result, images) => {
-                    onSaved(result, images, 'images');
-                  }}
-                  onConflict={() => {
-                    setConflict(true);
-                  }}
-                />
               </AdvancedOnly>
             )}
             </ActionsHostContext.Provider>
