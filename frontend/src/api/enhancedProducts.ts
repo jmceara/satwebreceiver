@@ -91,6 +91,8 @@ export interface BuiltInRecipe {
   readonly title: string;
   readonly note: string;
   readonly requires: readonly string[];
+  /** The credit of the tables or curves it uses, when it uses any (task 380). */
+  readonly credit: string | null;
 }
 
 /** `GET /api/v1/images/enhanced-products`. */
@@ -178,7 +180,7 @@ export function isBackfillState(value: unknown): value is BackfillState {
 }
 
 function isBuiltIn(value: unknown): value is BuiltInRecipe {
-  return isObject(value) && isText(value['id']) && isText(value['title']) && isText(value['note']) && isTexts(value['requires']);
+  return isObject(value) && isText(value['id']) && isText(value['title']) && isText(value['note']) && isTexts(value['requires']) && isTextOrNull(value['credit']);
 }
 
 export function isEnhancedProductsState(value: unknown): value is EnhancedProductsState {

@@ -1584,6 +1584,7 @@ dependencies = [
  "gif",
  "proptest",
  "serde_json",
+ "sha2",
  "swr-core",
 ]
 

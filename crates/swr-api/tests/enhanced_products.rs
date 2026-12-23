@@ -267,7 +267,7 @@ async fn the_state_lists_the_default_rules_and_the_master_switch_changes() {
     assert_eq!(body["enabled"], false);
     assert_eq!(body["running"], true);
     let rules = body["rules"].as_array().unwrap();
-    assert_eq!(rules.len(), 14);
+    assert_eq!(rules.len(), 20);
     let fc = rules.iter().find(|r| r["id"] == "fc").unwrap();
     assert_eq!(fc["problem"], Value::Null);
     assert_eq!(fc["needs"], json!(["2", "13"]));
@@ -384,13 +384,13 @@ async fn a_rule_is_saved_refused_removed_and_reset() {
             .images
             .enhancement_rules
             .len(),
-        13
+        19
     );
     let (status, body) = station
         .json(Method::POST, &format!("{STATE}/reset"), None)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["rules"].as_array().unwrap().len(), 14);
+    assert_eq!(body["rules"].as_array().unwrap().len(), 20);
     station.stop();
 }
 

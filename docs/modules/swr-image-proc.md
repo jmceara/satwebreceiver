@@ -126,7 +126,7 @@ cursor for it, and a gradient after such a step is refused. Crop, rotate and fli
 The tables of the three operations are data in two forms: the **built-in catalog** (`catalog`) and the **text formats**
 (`format`) of the `custom` parameter and of the imports of the Image Manager.
 
-**Catalog.** `catalog::entries()` lists 27 tables, each with an identifier (the value of `preset`), a title, a description,
+**Catalog.** `catalog::entries()` lists 28 tables, each with an identifier (the value of `preset`), a title, a description,
 its unit and range (gradients), whether it is transparent, and a `Credit` (source, author, license, address, how it was made):
 4 lookup-table curves and 3 colour maps of the project itself (`identity`, `inverted`, `s-curve`, `cold-tops`; `grayscale`,
 `grayscale-inverted`, `thermal`: a few control points each), 4 perceptually uniform maps from matplotlib (`viridis`,
@@ -281,6 +281,15 @@ SatDump split-window strip over -10 K to +10 K, made 2-D by counts on the nomina
 channel 15; `T13 - T15 = (c15 - c13) x 250.73 / 255` K), an approximation by counts, not calibrated temperatures. Every entry
 carries its `Credit`.
 
+**USRadioguy edition (task 380).** `usradioguy-night`, `usradioguy-natural` (curve `usradioguy`), `himawari9` and `himawari9-night`
+(curve of the rows `himawari9-vs`, curve of the columns `himawari9-ir`): `Entry::column_curve` is new, empty for the other tables, and
+`lookup_planes` takes the curve of the columns after the curve of the rows (the white fill is made black before both). The data
+files are the decoded PNG of `share/usradioguy/` of `creinemann/goestools`; credit (Carl Reinemann, Pieter Noordhuis, BSD-2-Clause,
+the repository) in `Credit`, checksums and layout in
+[goes-imagery-enhancements.md](../protocols/goes-imagery-enhancements.md#the-usradioguy-edition-of-goestools-task-380). The curve
+`usradioguy` is also the 1-D lookup table `usradioguy-ch02` of the catalog (`Data::Octets`: each octet times 257, so an 8-bit image gets
+the octet of the file back). A recipe may name `merge.columnCurve` (optional; a recipe without it is written and named as before).
+
 **Recipe merge.** A recipe (schema 1) may carry `"merge": {"kind": "lookup2d", "table": "<id>", "curve": "<id>"|null}`
 (`Recipe::merge()`, `Merge`). The `red` role is the rows source and `green` the columns source; `blue` is **not read**: the schema
 has three roles, so it must name the channel of `green` with no chain (`lookup_roles`), and the Image Manager never decodes it
@@ -296,7 +305,7 @@ range of the channel. An image with no scale is refused (`NoCalibration`), the r
 (`no_calibration`: the colour planes have no scale). Pointwise, so it is accepted in a role chain.
 
 **Recipes** (`examples()`, all noted "Example, not a calibrated product. Visual enhancement"; the credit travels in `credit`):
-`false-colour-fc`, `false-colour-fc-sat20`, `false-colour-usradioguy` (channels 2 and 13), `split-window-difference` (13 and 15),
+`false-colour-fc`, `false-colour-fc-sat20`, `false-colour-usradioguy` (channels 2 and 13), `false-colour-usradioguy-night` and `false-colour-usradioguy-natural` (channels 2 and 13), `false-colour-himawari9` and `false-colour-himawari9-night` (the bands `VIS` and `IR1`), `split-window-difference` (13 and 15),
 `day-cloud-convection` (red and green = channel 02 with gamma 1.70, blue = channel 13 from 323 K to 203 K) and `day-rocket-plume`
 (red = channel 07 273-338 K, green = channel 08 233-253 K, blue = channel 02), besides the plain `ir-plain-7-13-15` (SatDump 7-13-15)
 and `ir-plain-7-8-9` (789), and `nighttime-microphysics` (task 253, below).

@@ -69,6 +69,25 @@ the SHA-256 of every source PNG is printed by the script). Credit in `false_colo
 | `strip_split_difference.rgb` | SatDump `resources/lut/cal/abi_split_difference.png` | SatDump contributors | GPL-3.0 | Compatible with GPL-3.0-or-later; the 256 colours of the first row copied |
 | `table_usradioguy.rgb`, `curve_usradioguy.bin` | SatDump `resources/lut/goes/abi/usradioguycustomlut.png`; `usradioguy_goes16_ch02_curve.png` from usradioguy.com | Carl Reinemann | No license statement | Owner exception of 2026-11-18, with credit |
 
+## USRadioguy edition of Goestools (task 380)
+
+Binary data of `crates/swr-image-proc/data/`, decoded from the PNG files of `share/usradioguy/` of <https://github.com/creinemann/goestools>
+(Carl Reinemann, the USRadioguy edition; commit `fa5f2b73017d98d1c7e4fe1d7a74a3c4f8ab4f18`, read on 2026-12-23) with nothing else changed.
+The repository is licensed BSD-2-Clause, Copyright (c) 2017, Pieter Noordhuis; the PNG files carry no licence of their own, so the
+notice is that of the repository (reproduced in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md)), plus the authorization of the
+project owner. The SHA-256 of every PNG and of its decoded octets, the layout and the use of each file:
+[goes-imagery-enhancements.md](../protocols/goes-imagery-enhancements.md#the-usradioguy-edition-of-goestools-task-380). Credit in
+`false_colour::Entry` and in `catalog` (shown in the *False colour tables (2-D)* list, with the link to the repository, and in the
+overview of each rule), in the user guides and in the notices.
+
+| Data | Source file | Author | License found | Status |
+|---|---|---|---|---|
+| `table_usradioguy_night.rgb` | `usradioguy_night_lut.png` | Carl Reinemann; Pieter Noordhuis (Goestools) | BSD-2-Clause (repository) | Used with the notice of the repository and the owner's authorization, credited |
+| `table_usradioguy_natural.rgb` | `usradioguy_natural_lut.png` | As above | As above | As above |
+| `table_himawari9.rgb`, `table_himawari9_night.rgb` | `himawari9_lut.png`, `himawari9_night_lut.png` | As above | As above | As above |
+| `curve_himawari9_vs.bin`, `curve_himawari9_ir.bin` | `himawari9_vs_curve.png`, `himawari9_ir_curve.png` | As above | As above | As above |
+| `table_usradioguy.rgb`, `curve_usradioguy.bin` (task 105) | `usradioguy_lut.png`, `usradioguy_ch02_curve.png`: the same octets | As above | BSD-2-Clause (repository) | Already listed above; the lookup table `usradioguy-ch02` of the catalog is the curve file again |
+
 ## Map data (task 246)
 
 The map lines of `swr-image-proc` (`crates/swr-image-proc/data/map_lines.swrmap`, 309 114 octets), made by `crates/swr-image-proc/tools/generate_map_data.py` from two Natural Earth shapefiles downloaded on 2026-11-19 from the

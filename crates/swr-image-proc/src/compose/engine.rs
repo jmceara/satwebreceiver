@@ -273,9 +273,18 @@ pub fn compose_with_tables(
         }
     }
 
-    if let Merge::Lookup2d { table, curve } = recipe.merge() {
+    if let Merge::Lookup2d {
+        table,
+        curve,
+        column_curve,
+    } = recipe.merge()
+    {
         let table = tables(table).ok_or(ComposeError::UnknownTable)?;
         let curve = match curve {
+            Some(id) => Some(curves(id).ok_or(ComposeError::UnknownTable)?),
+            None => None,
+        };
+        let column_curve = match column_curve {
             Some(id) => Some(curves(id).ok_or(ComposeError::UnknownTable)?),
             None => None,
         };
@@ -291,6 +300,7 @@ pub fn compose_with_tables(
             columns.pixels,
             width as usize,
             curve.as_ref(),
+            column_curve.as_ref(),
             &table,
         );
         planes = [r, g, b]
@@ -594,6 +604,56 @@ mod tests {
         let again = Recipe::from_json(&recipe.to_json(), &Registry::standard()).unwrap();
         assert_eq!(again.canonical(), recipe.canonical());
         assert_ne!(recipe.canonical(), plain().canonical());
+    }
+
+    /// Task 380: the curve of the columns is applied to the second source, and a recipe without it is
+    /// written and named as before.
+    #[test]
+    fn a_lookup_recipe_can_name_a_curve_for_the_columns_too() {
+        let json = json!({"schema": 1, "name": "h9", "roles": {
+            "red": {"channel": "VIS"}, "green": {"channel": "IR1"},
+            "blue": {"channel": "IR1"}},
+            "merge": {"kind": "lookup2d", "table": "himawari9",
+                      "curve": "himawari9-vs", "columnCurve": "himawari9-ir"}});
+        let recipe = Recipe::from_json(&json, &Registry::standard()).unwrap();
+        assert_eq!(
+            recipe.canonical(),
+            "lookup2d@1:himawari9:himawari9-vs:columns=himawari9-ir|red=VIS[]|green=IR1[]|finish[]"
+        );
+        assert_eq!(recipe.to_json()["merge"]["columnCurve"], "himawari9-ir");
+        let again = Recipe::from_json(&recipe.to_json(), &Registry::standard()).unwrap();
+        assert_eq!(again.canonical(), recipe.canonical());
+        // Without the key the recipe has no `columnCurve` and the text it always had.
+        assert!(lookup("13").unwrap().to_json()["merge"]["columnCurve"].is_null());
+
+        let out = compose_with(
+            &recipe,
+            &mut |role| {
+                Ok(match role {
+                    Role::Red => gray(2, 1, 8, &[40, 120]),
+                    _ => gray(2, 1, 8, &[30, 60]),
+                })
+            },
+            &never,
+        )
+        .unwrap();
+        let table = crate::false_colour::entry("himawari9")
+            .unwrap()
+            .table()
+            .unwrap();
+        let (vs, _) = crate::false_colour::curve("himawari9-vs").unwrap();
+        let (ir, _) = crate::false_colour::curve("himawari9-ir").unwrap();
+        let mut expected = Vec::new();
+        for (r, c) in [(40_u8, 30_u8), (120, 60)] {
+            expected.extend(table.at(vs.get(r), ir.get(c)).map(u16::from));
+        }
+        assert_eq!(out.samples(), expected);
+
+        let mut unknown = recipe.to_json();
+        unknown["merge"]["columnCurve"] = json!("nothing");
+        let unknown = Recipe::from_json(&unknown, &Registry::standard()).unwrap();
+        let e = compose_with(&unknown, &mut |_| Ok(gray(1, 1, 8, &[1])), &never);
+        assert_eq!(e.unwrap_err(), ComposeError::UnknownTable);
     }
 
     // ---- the difference merge (task 253) ----

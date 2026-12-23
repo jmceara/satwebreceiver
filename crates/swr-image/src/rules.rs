@@ -512,7 +512,7 @@ mod tests {
     fn every_default_rule_of_the_configuration_prepares() {
         let defaults = serde_json::to_value(swr_config_defaults()).unwrap();
         let all = read_all(&defaults);
-        assert_eq!(all.len(), 14);
+        assert_eq!(all.len(), 20);
         for (rule, prepared) in &all {
             assert!(
                 prepared.is_ok(),

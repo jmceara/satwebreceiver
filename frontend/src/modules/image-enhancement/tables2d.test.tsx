@@ -15,7 +15,21 @@ const BUILTIN: Tables2d['builtin'] = [
     id: 'wxstar',
     title: 'wx-star',
     curve: 'wxstar',
+    columnCurve: '',
     credit: { source: 'wx-star.com', author: 'Harry Dove-Robinson', license: 'BSD-2-Clause', url: 'https://example.invalid', note: '' },
+  },
+  {
+    id: 'himawari9',
+    title: 'Himawari-9 table, day',
+    curve: 'himawari9-vs',
+    columnCurve: 'himawari9-ir',
+    credit: {
+      source: 'USRadioguy edition of Goestools',
+      author: 'Carl Reinemann (USRadioguy edition); Pieter Noordhuis (Goestools)',
+      license: 'BSD-2-Clause',
+      url: 'https://github.com/creinemann/goestools',
+      note: 'Decoded from the PNG of the repository without any change',
+    },
   },
 ];
 
@@ -63,6 +77,15 @@ describe('the two-dimensional tables', () => {
     expect(screen.getByText(/Harry Dove-Robinson, wx-star\.com \(BSD-2-Clause\)/)).toBeInTheDocument();
     expect(screen.getByText('My table')).toBeInTheDocument();
     expect(screen.getByText('mine')).toBeInTheDocument();
+  });
+
+  it('credits the USRadioguy edition with its authors, note and a link, and names the curve of the columns', async () => {
+    await open(harness());
+    expect(screen.getByText(/Carl Reinemann \(USRadioguy edition\); Pieter Noordhuis \(Goestools\), USRadioguy edition of Goestools \(BSD-2-Clause\)/)).toBeInTheDocument();
+    expect(screen.getByText('Decoded from the PNG of the repository without any change')).toBeInTheDocument();
+    expect(screen.getByText('Also with a curve for the columns: "himawari9-ir".')).toBeInTheDocument();
+    const links = screen.getAllByRole('link', { name: 'Open the source page' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['https://example.invalid', 'https://github.com/creinemann/goestools']);
   });
 
   it('says so when nothing was imported and has no accessibility violation', async () => {

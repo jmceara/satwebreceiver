@@ -573,7 +573,11 @@ Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products
   imagery the broadcast carries), regions `FD`, `M1`, `M2`, every rule enabled, borders and state
   lines on all: `ch07-enhanced` (`goestools-ch07`), `ch08-enhanced` and `ch09-enhanced` (`goestools-wv`), `ch13-enhanced`, `ch14-enhanced`
   and `ch15-enhanced` (`goestools-ir`), `fc` (composition `false-colour-fc`), and `l2-sst`, `l2-lst`, `l2-dsi`, `l2-tpw` (borders black),
-  `l2-rrqpe`, `l2-acht`, `l2-acha` (borders white), each through its `l2-*` gradient.
+  `l2-rrqpe`, `l2-acht`, `l2-acha` (borders white), each through its `l2-*` gradient. Task 380 adds six rules on the full disk only:
+  `fc-usradioguy`, `fc-usradioguy-night`, `fc-usradioguy-natural` and `ch02-usradioguy` (a `lut` step with the preset
+  `usradioguy-ch02`, channel 2) for `goes-19` and `goes-18`, and `fc-himawari9` and `fc-himawari9-night` for `himawari-9`; they are enabled,
+  and the easy mode leaves them off and on their own regions (`default_rules_following`). A station whose file already holds
+  `enhancementRules` keeps its rules: the new ones come with *Reset to the defaults* (which removes its own rules) or are added by hand.
 - **Following the easy mode.** A file without `enhancementRules` gets `Images::following_rules()`: the defaults, unless `colourFalseColour`
   or `colourInfrared` is on; then the false colour rule is enabled as `colourFalseColour` was, on the regions that were on, with
   `colourWaitMinutes` as its wait, the six infrared rules as `colourInfrared` was, and the Level 2+ rules off (the easy mode never made

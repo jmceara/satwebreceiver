@@ -59,6 +59,40 @@ Details: [docs/compliance/third-party.md](docs/compliance/third-party.md#false-c
 - **Goestools** (Pieter Noordhuis, BSD-2-Clause): the lookup semantics (`Image::generateFalseColor`, `remap`, `fillSides`) were
   read to reproduce the behaviour; no code was copied.
 
+### USRadioguy edition of Goestools (task 380)
+
+The night, natural and Himawari-9 false colour tables and the Himawari-9 and channel 02 curves (`crates/swr-image-proc/data/`,
+`false_colour.rs`, `catalog/`) are the files of `share/usradioguy/` of the **USRadioguy edition of Goestools**,
+<https://github.com/creinemann/goestools> (changes of the fork by **Carl Reinemann**, <https://usradioguy.com/goestools/>; Goestools by
+**Pieter Noordhuis**), decoded from their PNG files without any change. They are used with the notice of the repository, below, and
+with the authorization of the project owner. The 256 x 256 tables are the visible channel against the infrared channel; the
+Himawari-9 tables and curves were calibrated by the fork on the Himawari-9 images relayed by GOES-West. Details and checksums:
+[docs/compliance/third-party.md](docs/compliance/third-party.md#usradioguy-edition-of-goestools-task-380).
+
+> Copyright (c) 2017, Pieter Noordhuis
+> All rights reserved.
+>
+> Redistribution and use in source and binary forms, with or without
+> modification, are permitted provided that the following conditions are met:
+>
+> * Redistributions of source code must retain the above copyright notice, this
+>   list of conditions and the following disclaimer.
+>
+> * Redistributions in binary form must reproduce the above copyright notice,
+>   this list of conditions and the following disclaimer in the documentation
+>   and/or other materials provided with the distribution.
+>
+> THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+> AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+> IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+> DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+> FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+> DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+> SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+> CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+> OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+> OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ### GOES DCS decoding (task 377)
 
 The decoder of the GOES DCS files (`crates/swr-plugin-goes-hrit/src/dcs.rs`, `dcs_hub.rs`) and its platform filter were

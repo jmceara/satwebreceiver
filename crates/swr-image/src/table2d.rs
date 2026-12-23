@@ -383,7 +383,13 @@ mod tests {
             .unwrap();
         assert!(library.curve("my-table").is_none());
         // Built-in identifiers, bad identifiers and bad titles.
-        for id in ["wxstar", "usradioguy", "split-window"] {
+        for id in [
+            "wxstar",
+            "usradioguy",
+            "split-window",
+            "usradioguy-night",
+            "himawari9-night",
+        ] {
             assert_eq!(
                 library.save(id, "t", &table, None, true).unwrap_err(),
                 Table2dError::Exists,

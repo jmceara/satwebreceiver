@@ -17,8 +17,10 @@ export interface Table2dCredit {
 export interface BuiltinTable2d {
   readonly id: string;
   readonly title: string;
-  /** The curve it is meant to be used with; empty when it has none. */
+  /** The curve of the rows it is meant to be used with; empty when it has none. */
   readonly curve: string;
+  /** The curve of the columns it is meant to be used with; empty when it has none (task 380). */
+  readonly columnCurve: string;
   readonly credit: Table2dCredit;
 }
 
@@ -69,7 +71,7 @@ function isCredit(value: unknown): value is Table2dCredit {
 }
 
 function isBuiltin(value: unknown): value is BuiltinTable2d {
-  return isObject(value) && isText(value['id']) && isText(value['title']) && isText(value['curve']) && isCredit(value['credit']);
+  return isObject(value) && isText(value['id']) && isText(value['title']) && isText(value['curve']) && isText(value['columnCurve']) && isCredit(value['credit']);
 }
 
 export function isImportedTable2d(value: unknown): value is ImportedTable2d {

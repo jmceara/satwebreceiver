@@ -359,6 +359,12 @@ export function EnhancedProductRulesPage({
     const known = [...data.compositions, ...data.composites].find((recipe) => recipe.id === example);
     return known?.title ?? example;
   };
+  /** The credit of the tables a built-in recipe uses, when the rule names one that has it. */
+  const creditText = (rule: RuleView): string | null => {
+    if (rule.recipe.type === 'chain') return null;
+    const example = rule.recipe.example;
+    return [...data.compositions, ...data.composites].find((recipe) => recipe.id === example)?.credit ?? null;
+  };
   const selectsText = (rule: RuleView): string =>
     [
       rule.satellites.length > 0 ? rule.satellites.join(', ') : t('enhancedProducts.anySatellite'),
@@ -459,6 +465,7 @@ export function EnhancedProductRulesPage({
       { id: 'kind', label: t('enhancedProducts.form.kind'), value: t(`enhancedProducts.kind.${rule.kind}`) },
       { id: 'makes', label: t('enhancedProducts.column.makes'), value: recipeText(rule) },
       { id: 'selects', label: t('enhancedProducts.column.selects'), value: selectsText(rule) },
+      ...(creditText(rule) !== null ? [{ id: 'credit', label: t('enhancedProductRules.credit'), value: creditText(rule) ?? '' }] : []),
       { id: 'layers', label: t('enhancedProducts.form.overlay'), value: layersText(rule) },
       { id: 'legend', label: t('enhancedProducts.form.legend'), value: rule.legend ? t('enhancedProducts.ruleOn') : t('enhancedProducts.ruleOff') },
       ...(rule.recipe.type !== 'chain' ? [{ id: 'wait', label: t('enhancedProducts.form.wait'), value: formatNumber(rule.waitMinutes) }] : []),

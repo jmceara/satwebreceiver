@@ -62,6 +62,8 @@ SSEC/CIRA-style channel 13 gradient of usradioguy.com, the SatDump tables for th
 window (also in a **transparent** variant, whose warm side is see-through so the image can lie over another), the gradients
 of the Level 2+ products (sea and land surface temperature, CAPE, total precipitable water, rainfall rate, cloud top temperature and
 height), and the perceptually uniform maps viridis, magma, inferno and plasma.
+The *Lookup table* also has the **USRadioguy channel 02 curve** (Carl Reinemann and Pieter Noordhuis, BSD-2-Clause), the contrast curve of the visible channel that
+the USRadioguy false colour uses for its rows.
 
 **A gradient needs the physical values of the pixels.** It colours a pixel by what it measures (237.9 K), not by its count, so it
 works on an image that has an image data function (the ABI channels and Level 2+ products received over HRIT) and says so when it
@@ -194,6 +196,12 @@ composition* mode and is labelled so, with the credit of its tables.
      the column of the wx-star colour table. *False colour (FC), 20 % saturation* is the same at 20 % saturation, and *False
      colour, usradioguy.com table* uses the table (version 2.8) and curve of usradioguy.com, which brings out land and may turn winter
      scenes bluish. They need channels **2 and 13 of one scan**.
+   * **False colour, USRadioguy night table** and **natural table** read the same channels through other tables of the USRadioguy
+     edition of Goestools (Carl Reinemann and Pieter Noordhuis, BSD-2-Clause): the night table keeps the cloud tops visible in blue-grey where
+     channel 02 is dark, the natural table is experimental (its land colours are guessed from brightness and temperature).
+     **False colour, Himawari-9 table (day)** and **night table** need the bands **VIS and IR1** of one relayed Himawari-9 scan; they
+     use the Himawari curves that bring the relayed counts to the scale of the GOES channels. The credit is shown with each recipe
+     and in the list of 2-D tables.
    * **Split window difference** colours the difference between channels 13 and 15 (channels 13 and 15), from -10 K to +10 K.
    * **Day cloud convection** and **Day rocket plume** colour channel 02, 13 or 07 and 08 in kelvin, read from the image data
      function; they are meaningful by day.

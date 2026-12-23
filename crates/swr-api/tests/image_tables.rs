@@ -308,7 +308,7 @@ async fn the_catalog_lists_every_builtin_table_with_its_origin_and_license() {
     let (status, body) = json_of(&station.app, Method::GET, TABLES, None).await;
     assert_eq!(status, StatusCode::OK);
     let builtin = body["builtin"].as_array().unwrap();
-    assert_eq!(builtin.len(), 27);
+    assert_eq!(builtin.len(), 28);
     for entry in builtin {
         for field in ["source", "author", "license", "note"] {
             assert!(

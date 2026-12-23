@@ -116,8 +116,11 @@ pub struct Entry {
     pub id: &'static str,
     /// The title.
     pub title: &'static str,
-    /// The identifier of the curve the table is meant to be used with.
+    /// The identifier of the curve of the rows (the visible channel) the table is meant to be used with.
     pub curve: &'static str,
+    /// The identifier of the curve of the columns (the infrared channel), empty when there is none
+    /// (only the Himawari-9 tables of task 380 have one).
+    pub column_curve: &'static str,
     /// The origin and terms.
     pub credit: Credit,
     table: Source,
@@ -186,7 +189,17 @@ const USRADIOGUY: Credit = Credit {
     author: "Carl Reinemann",
     license: "No license statement; used here under the owner exception of 2026-11-18",
     url: "https://usradioguy.com/custom-color-lookup-table/",
-    note: "256 x 256 table (as in SatDump resources/lut/goes/abi) and the improved channel 02 curve of 2022-06, unchanged",
+    note: "256 x 256 table (as in SatDump resources/lut/goes/abi) and the improved channel 02 curve of 2022-06, unchanged; byte for byte the usradioguy_lut.png and usradioguy_ch02_curve.png of the USRadioguy edition of Goestools (BSD-2-Clause, github.com/creinemann/goestools)",
+};
+
+/// The `USRadioguy` edition of Goestools (task 380): the night and natural tables and the Himawari-9 tables and
+/// curves of `share/usradioguy/`, taken unchanged (commit `fa5f2b73017d`, 2026-12-23).
+const USRADIOGUY_EDITION: Credit = Credit {
+    source: "USRadioguy edition of Goestools, share/usradioguy (usradioguy.com/goestools)",
+    author: "Carl Reinemann (USRadioguy edition); Pieter Noordhuis (Goestools)",
+    license: "BSD-2-Clause, Copyright 2017 Pieter Noordhuis (the licence of the repository; the table files carry none of their own); used with the project owner's authorization, with credit",
+    url: "https://github.com/creinemann/goestools",
+    note: "256 x 256 table or 256-entry curve, decoded from the PNG of the repository without any change",
 };
 
 const SATDUMP: Credit = Credit {
@@ -197,11 +210,12 @@ const SATDUMP: Credit = Credit {
     note: "the 256 colours of the strip, spread over -10 K to +10 K of channel 13 minus channel 15 as the SatDump preset does",
 };
 
-static ENTRIES: [Entry; 4] = [
+static ENTRIES: [Entry; 8] = [
     Entry {
         id: "wxstar",
         title: "wx-star false colour (Goestools default)",
         curve: "wxstar",
+        column_curve: "",
         credit: WXSTAR,
         table: Source::Raw(include_bytes!("../data/table_wxstar.rgb")),
     },
@@ -209,6 +223,7 @@ static ENTRIES: [Entry; 4] = [
         id: "wxstar-sat20",
         title: "wx-star false colour, 20 % saturation",
         curve: "wxstar",
+        column_curve: "",
         credit: WXSTAR,
         table: Source::Raw(include_bytes!("../data/table_wxstar_sat20.rgb")),
     },
@@ -216,13 +231,47 @@ static ENTRIES: [Entry; 4] = [
         id: "usradioguy",
         title: "usradioguy.com custom table v2.8",
         curve: "usradioguy",
+        column_curve: "",
         credit: USRADIOGUY,
         table: Source::Raw(include_bytes!("../data/table_usradioguy.rgb")),
+    },
+    Entry {
+        id: "usradioguy-night",
+        title: "USRadioguy night table (cloud tops stay visible on the night side)",
+        curve: "usradioguy",
+        column_curve: "",
+        credit: USRADIOGUY_EDITION,
+        table: Source::Raw(include_bytes!("../data/table_usradioguy_night.rgb")),
+    },
+    Entry {
+        id: "usradioguy-natural",
+        title: "USRadioguy natural table (experimental)",
+        curve: "usradioguy",
+        column_curve: "",
+        credit: USRADIOGUY_EDITION,
+        table: Source::Raw(include_bytes!("../data/table_usradioguy_natural.rgb")),
+    },
+    Entry {
+        id: "himawari9",
+        title: "Himawari-9 table, day (visible and infrared, relayed counts)",
+        curve: "himawari9-vs",
+        column_curve: "himawari9-ir",
+        credit: USRADIOGUY_EDITION,
+        table: Source::Raw(include_bytes!("../data/table_himawari9.rgb")),
+    },
+    Entry {
+        id: "himawari9-night",
+        title: "Himawari-9 night table with natural land colours",
+        curve: "himawari9-vs",
+        column_curve: "himawari9-ir",
+        credit: USRADIOGUY_EDITION,
+        table: Source::Raw(include_bytes!("../data/table_himawari9_night.rgb")),
     },
     Entry {
         id: "split-window",
         title: "Split window difference, channel 13 and channel 15",
         curve: "",
+        column_curve: "",
         credit: SATDUMP,
         table: Source::SplitWindow(include_bytes!("../data/strip_split_difference.rgb")),
     },
@@ -240,12 +289,20 @@ pub fn entry(id: &str) -> Option<&'static Entry> {
     ENTRIES.iter().find(|e| e.id == id)
 }
 
-/// The built-in curve `id` (`wxstar`, `usradioguy`) and its credit.
+/// The built-in curve `id` (`wxstar`, `usradioguy`, `himawari9-vs`, `himawari9-ir`) and its credit.
 #[must_use]
 pub fn curve(id: &str) -> Option<(Curve, Credit)> {
     let (bytes, credit): (&[u8], Credit) = match id {
         "wxstar" => (include_bytes!("../data/curve_wxstar.bin"), WXSTAR),
         "usradioguy" => (include_bytes!("../data/curve_usradioguy.bin"), USRADIOGUY),
+        "himawari9-vs" => (
+            include_bytes!("../data/curve_himawari9_vs.bin"),
+            USRADIOGUY_EDITION,
+        ),
+        "himawari9-ir" => (
+            include_bytes!("../data/curve_himawari9_ir.bin"),
+            USRADIOGUY_EDITION,
+        ),
         _ => return None,
     };
     Some((Curve::from_bytes(bytes).ok()?, credit))
@@ -272,13 +329,15 @@ fn fill_sides(pixels: &mut [u8], width: usize) {
 }
 
 /// The planes of the colour image of two aligned 8-bit planes of `width` columns: the white fill of
-/// each row is made black, the curve is applied to the rows and the table is read.
+/// each row is made black, the curves are applied to the rows (and, when there is one, to the columns)
+/// and the table is read.
 #[must_use]
 pub fn lookup_planes(
     mut rows: Vec<u8>,
     mut columns: Vec<u8>,
     width: usize,
     row_curve: Option<&Curve>,
+    column_curve: Option<&Curve>,
     table: &Table2d,
 ) -> [Vec<u8>; 3] {
     fill_sides(&mut rows, width);
@@ -290,6 +349,7 @@ pub fn lookup_planes(
     ];
     for (&r, &c) in rows.iter().zip(&columns) {
         let r = row_curve.map_or(r, |k| k.get(r));
+        let c = column_curve.map_or(c, |k| k.get(c));
         let [cr, cg, cb] = table.at(r, c);
         out[0].push(cr);
         out[1].push(cg);
@@ -331,7 +391,7 @@ pub fn lookup(
     if cancelled() {
         return Err(FalseColourError::Cancelled);
     }
-    let [r, g, bl] = lookup_planes(a.2, b.2, gw as usize, row_curve, table);
+    let [r, g, bl] = lookup_planes(a.2, b.2, gw as usize, row_curve, None, table);
     let mut out = Vec::with_capacity(r.len() * 3);
     for ((&r, &g), &b) in r.iter().zip(&g).zip(&bl) {
         out.extend([u16::from(r), u16::from(g), u16::from(b)]);
@@ -476,6 +536,228 @@ mod tests {
         assert_eq!((curve.get(0), curve.get(16)), (0, 97));
         let sat = entry("wxstar-sat20").unwrap().table().unwrap();
         assert_ne!(sat.rgb(), wx.rgb());
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        use std::fmt::Write as _;
+        Sha256::digest(bytes)
+            .iter()
+            .fold(String::new(), |mut out, b| {
+                let _ = write!(out, "{b:02x}");
+                out
+            })
+    }
+
+    /// Task 380: the decoded octets of the PNG files of the `USRadioguy` edition of Goestools
+    /// (`creinemann/goestools`, commit `fa5f2b73017d`, 2026-12-23); the SHA-256 of the PNG files are in
+    /// `docs/protocols/goes-imagery-enhancements.md`.
+    #[test]
+    fn the_usradioguy_tables_and_curves_are_the_files_of_the_repository() {
+        for (id, sha) in [
+            (
+                "usradioguy",
+                "25f64f429528c314d14e359176958fc2480b8a82bfb10d49729ae65f3b92a064",
+            ),
+            (
+                "usradioguy-night",
+                "c44d4bf4f4f69b9dcbcad6890577ef85e5f16edd4842edca1385041640f4782f",
+            ),
+            (
+                "usradioguy-natural",
+                "07c328d43547fa6bcc438e3f8c0a39702aa4eab232f62f871721e3f8f5ce8867",
+            ),
+            (
+                "himawari9",
+                "d9b47326549c00217c390c25d3040e3129c5a40eec7c45e2f10ad61b622dd975",
+            ),
+            (
+                "himawari9-night",
+                "55914605c063179121ebee7d09b1477b7e6579d148f5b6c03e8b3f196be46c63",
+            ),
+        ] {
+            let table = entry(id).unwrap().table().unwrap();
+            assert_eq!(table.rgb().len(), 196_608, "{id}");
+            assert_eq!(hex(table.rgb()), sha, "{id}");
+        }
+        for (id, sha) in [
+            (
+                "usradioguy",
+                "44b3ca21cf1d97d4ce19788b402e456a2ea9ddca7040bca45f7a235d2a14ffb9",
+            ),
+            (
+                "himawari9-vs",
+                "c21a4cd856f73cd81860b94ba5a44f02881bcccecf11d88244b2a371f1e8e1c3",
+            ),
+            (
+                "himawari9-ir",
+                "bee6f5e2bef4c03cfbf4ccd4450902631630b7c54160df72da6b54bfd61fae4f",
+            ),
+        ] {
+            let (curve, credit) = curve(id).unwrap();
+            let octets: Vec<u8> = (0..=255).map(|v| curve.get(v)).collect();
+            assert_eq!(hex(&octets), sha, "{id}");
+            assert!(credit.author.contains("Reinemann"), "{id}");
+        }
+    }
+
+    #[test]
+    fn the_new_tables_have_the_colours_of_their_corners_and_centre() {
+        // (row 0, column 0), (0, 255), (255, 0), (255, 255) and (128, 128) read from the PNG files.
+        for (id, colours) in [
+            (
+                "usradioguy",
+                [
+                    [6, 6, 6],
+                    [6, 6, 8],
+                    [254, 254, 253],
+                    [254, 254, 254],
+                    [47, 85, 191],
+                ],
+            ),
+            (
+                "usradioguy-night",
+                [
+                    [6, 6, 6],
+                    [150, 168, 196],
+                    [254, 254, 253],
+                    [254, 254, 254],
+                    [47, 85, 191],
+                ],
+            ),
+            (
+                "usradioguy-natural",
+                [
+                    [4, 8, 22],
+                    [150, 168, 196],
+                    [200, 196, 188],
+                    [214, 236, 255],
+                    [40, 74, 111],
+                ],
+            ),
+            (
+                "himawari9",
+                [
+                    [7, 4, 3],
+                    [6, 6, 8],
+                    [255, 182, 116],
+                    [254, 254, 254],
+                    [47, 85, 191],
+                ],
+            ),
+            (
+                "himawari9-night",
+                [
+                    [10, 6, 4],
+                    [150, 168, 196],
+                    [255, 182, 116],
+                    [254, 254, 254],
+                    [47, 85, 191],
+                ],
+            ),
+        ] {
+            let t = entry(id).unwrap().table().unwrap();
+            let got = [
+                t.at(0, 0),
+                t.at(0, 255),
+                t.at(255, 0),
+                t.at(255, 255),
+                t.at(128, 128),
+            ];
+            assert_eq!(got, colours, "{id}");
+        }
+    }
+
+    #[test]
+    fn a_gradient_through_a_new_table_gives_the_pixels_of_the_table() {
+        let night = entry("usradioguy-night").unwrap().table().unwrap();
+        // Counts 1, 128 and 254 avoid the white fill at the ends of a row; the curve is the identity.
+        let out = lookup(
+            &gray(3, 1, &[1, 128, 254]),
+            &gray(3, 1, &[254, 128, 1]),
+            None,
+            &night,
+            &never,
+        )
+        .unwrap();
+        let mut expected = Vec::new();
+        for (r, c) in [(1, 254), (128, 128), (254, 1)] {
+            expected.extend(night.at(r, c).map(u16::from));
+        }
+        assert_eq!(out.samples(), expected);
+    }
+
+    #[test]
+    fn the_himawari_tables_read_the_visible_through_one_curve_and_the_infrared_through_another() {
+        let t = entry("himawari9").unwrap().table().unwrap();
+        let (vs, _) = curve("himawari9-vs").unwrap();
+        let (ir, _) = curve("himawari9-ir").unwrap();
+        assert_eq!(entry("himawari9").unwrap().curve, "himawari9-vs");
+        assert_eq!(entry("himawari9").unwrap().column_curve, "himawari9-ir");
+        assert_eq!((vs.get(1), vs.get(2), vs.get(3)), (19, 32, 51));
+        assert_eq!((ir.get(1), ir.get(2), ir.get(255)), (34, 36, 250));
+        let [r, g, b] = lookup_planes(vec![1, 2, 3], vec![1, 2, 3], 3, Some(&vs), Some(&ir), &t);
+        for (n, (row, column)) in [(1_u8, 1_u8), (2, 2), (3, 3)].into_iter().enumerate() {
+            assert_eq!(
+                [r[n], g[n], b[n]],
+                t.at(vs.get(row), ir.get(column)),
+                "pixel {n}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_new_entry_names_curves_that_exist_and_credits_its_authors() {
+        for e in entries() {
+            for id in [e.curve, e.column_curve] {
+                assert!(id.is_empty() || curve(id).is_some(), "{} {id}", e.id);
+            }
+            if e.credit.url.contains("creinemann/goestools") {
+                assert!(e.credit.author.contains("Reinemann"), "{}", e.id);
+                assert!(e.credit.license.contains("BSD-2-Clause"), "{}", e.id);
+            }
+        }
+        for id in [
+            "usradioguy-night",
+            "usradioguy-natural",
+            "himawari9",
+            "himawari9-night",
+        ] {
+            let c = entry(id).unwrap().credit;
+            assert!(
+                c.author.contains("Reinemann") && c.author.contains("Noordhuis"),
+                "{id}"
+            );
+            assert!(
+                c.license.contains("BSD-2-Clause") && c.license.contains("Pieter Noordhuis"),
+                "{id}"
+            );
+            assert_eq!(c.url, "https://github.com/creinemann/goestools", "{id}");
+        }
+    }
+
+    /// Task 380: the notice files carry the credit of every table taken from the `USRadioguy` edition.
+    #[test]
+    fn the_notice_files_credit_the_authors_and_the_data_files_of_the_usradioguy_edition() {
+        let notices = include_str!("../../../THIRD-PARTY-NOTICES.md");
+        let inventory = include_str!("../../../docs/compliance/third-party.md");
+        for text in [notices, inventory] {
+            for needle in [
+                "https://github.com/creinemann/goestools",
+                "Carl Reinemann",
+                "Pieter Noordhuis",
+                "BSD-2-Clause",
+            ] {
+                assert!(text.contains(needle), "{needle}");
+            }
+        }
+        for file in ["table_usradioguy_night.rgb", "curve_himawari9_ir.bin"] {
+            assert!(inventory.contains(file), "{file}");
+        }
+        assert!(notices.contains("Copyright (c) 2017, Pieter Noordhuis"));
+        assert!(
+            notices.contains("THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS")
+        );
     }
 
     #[test]

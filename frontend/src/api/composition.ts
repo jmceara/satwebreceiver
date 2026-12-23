@@ -52,6 +52,8 @@ export interface RecipeMerge {
   readonly table: string;
   /** The remap curve of the rows, when there is one. */
   readonly curve?: string | null | undefined;
+  /** The remap curve of the columns (the Himawari-9 tables, task 380), when there is one. */
+  readonly columnCurve?: string | null | undefined;
 }
 
 /** A built-in recipe: always an example, never a calibrated product. */
@@ -218,7 +220,8 @@ function isRecipeMerge(value: unknown): value is RecipeMerge {
     isObject(value) &&
     value['kind'] === 'lookup2d' &&
     isText(value['table']) &&
-    (value['curve'] === undefined || value['curve'] === null || isText(value['curve']))
+    (value['curve'] === undefined || value['curve'] === null || isText(value['curve'])) &&
+    (value['columnCurve'] === undefined || value['columnCurve'] === null || isText(value['columnCurve']))
   );
 }
 

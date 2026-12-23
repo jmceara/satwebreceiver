@@ -329,6 +329,87 @@ fn gradient(preset: &str) -> RuleRecipe {
     ])
 }
 
+/// The rules of task 380 (the `USRadioguy` tables), added to `rules`; `base` makes a rule as the other
+/// default rules are made.
+fn add_usradioguy_rules(
+    rules: &mut BTreeMap<String, EnhancementRule>,
+    base: &dyn Fn(&str, RuleKind, RuleRecipe) -> EnhancementRule,
+) {
+    // The USRadioguy edition of Goestools (task 380): the full disk only, so the extra files are four
+    // per GOES full disk (three tables and the channel 02 curve) and two per Himawari-9 full disk, not
+    // one set per mesoscale minute; the regions are editable.
+    let usradioguy =
+        |name: &str, kind: RuleKind, recipe: RuleRecipe, satellites: &[&str]| EnhancementRule {
+            satellites: owned(satellites),
+            regions: owned(&["FD"]),
+            ..base(name, kind, recipe)
+        };
+    let goes = ["goes-19", "goes-18"];
+    for (id, name, example) in [
+        (
+            "fc-usradioguy",
+            "False colour, USRadioguy table (day)",
+            "false-colour-usradioguy",
+        ),
+        (
+            "fc-usradioguy-night",
+            "False colour, USRadioguy night table",
+            "false-colour-usradioguy-night",
+        ),
+        (
+            "fc-usradioguy-natural",
+            "False colour, USRadioguy natural table",
+            "false-colour-usradioguy-natural",
+        ),
+    ] {
+        rules.insert(
+            id.to_owned(),
+            usradioguy(
+                name,
+                RuleKind::FalseColour,
+                RuleRecipe::Composition(example.to_owned()),
+                &goes,
+            ),
+        );
+    }
+    for (id, name, example) in [
+        (
+            "fc-himawari9",
+            "False colour, Himawari-9 table (day)",
+            "false-colour-himawari9",
+        ),
+        (
+            "fc-himawari9-night",
+            "False colour, Himawari-9 night table",
+            "false-colour-himawari9-night",
+        ),
+    ] {
+        rules.insert(
+            id.to_owned(),
+            usradioguy(
+                name,
+                RuleKind::FalseColour,
+                RuleRecipe::Composition(example.to_owned()),
+                &["himawari-9"],
+            ),
+        );
+    }
+    rules.insert(
+        "ch02-usradioguy".to_owned(),
+        EnhancementRule {
+            channels: owned(&["2"]),
+            ..usradioguy(
+                "Channel 02, USRadioguy curve",
+                RuleKind::Enhanced,
+                RuleRecipe::Chain(vec![
+                    json!({"id": "lut", "parameters": {"preset": "usradioguy-ch02"}}),
+                ]),
+                &goes,
+            )
+        },
+    );
+}
+
 /// The default rule set, equal in effect to the owner's Goestools configuration
 /// (`goes_config_samples/goesproc-goesr.conf`) and the Level 2+ colouring of `GOESnoncmip.conf`,
 /// every rule enabled (the master switch decides whether any runs). Borders and state lines on all of
@@ -380,6 +461,7 @@ pub fn default_rules() -> BTreeMap<String, EnhancementRule> {
             RuleRecipe::Composition("false-colour-fc".to_owned()),
         ),
     );
+    add_usradioguy_rules(&mut rules, &base);
     for (product, preset, colour, label) in [
         ("SST", "l2-sst", "black", "sea surface temperature"),
         ("LST", "l2-lst", "black", "land surface temperature"),
@@ -405,6 +487,16 @@ pub fn default_rules() -> BTreeMap<String, EnhancementRule> {
     rules
 }
 
+/// The default rules of task 380 (the `USRadioguy` tables), which the easy mode never made.
+const USRADIOGUY_RULES: [&str; 6] = [
+    "fc-usradioguy",
+    "fc-usradioguy-night",
+    "fc-usradioguy-natural",
+    "fc-himawari9",
+    "fc-himawari9-night",
+    "ch02-usradioguy",
+];
+
 /// The default rule set following the switches of the easy mode of task 252 (see the module):
 /// every default rule enabled when neither switch is on, else only what the easy mode made.
 #[must_use]
@@ -425,6 +517,11 @@ pub fn default_rules_following(
         .map(|(region, _)| (*region).to_owned())
         .collect();
     for (id, rule) in &mut rules {
+        if USRADIOGUY_RULES.contains(&id.as_str()) {
+            // What the easy mode never made stays off (the rule can be switched on), on its own regions.
+            rule.enabled = false;
+            continue;
+        }
         rule.enabled = match rule.kind {
             RuleKind::FalseColour => false_colour,
             RuleKind::Enhanced if id.starts_with("ch") => infrared,
@@ -447,7 +544,7 @@ mod tests {
     #[test]
     fn the_default_set_round_trips_and_mirrors_the_goestools_configuration() {
         let rules = default_rules();
-        assert_eq!(rules.len(), 14);
+        assert_eq!(rules.len(), 20);
         let value = serde_json::to_value(&rules).unwrap();
         assert_eq!(rules_from_value(&value).unwrap(), rules);
         let ch13 = &rules["ch13-enhanced"];
@@ -463,6 +560,47 @@ mod tests {
         assert_eq!(rules["l2-acht"].products, ["ACHT"]);
         assert_eq!(rules["l2-sst"].overlay.as_ref().unwrap().colour, "black");
         assert!(rules.values().all(|rule| rule.enabled));
+    }
+
+    #[test]
+    fn the_usradioguy_rules_are_on_by_default_for_the_full_disk_and_the_right_satellites() {
+        let rules = default_rules();
+        for id in USRADIOGUY_RULES {
+            let rule = &rules[id];
+            assert!(rule.enabled, "{id}");
+            assert_eq!(rule.regions, ["FD"], "{id}");
+            let himawari = id.contains("himawari9");
+            assert_eq!(
+                rule.satellites,
+                if himawari {
+                    vec!["himawari-9"]
+                } else {
+                    vec!["goes-19", "goes-18"]
+                },
+                "{id}"
+            );
+        }
+        assert_eq!(
+            rules["fc-usradioguy-night"].recipe,
+            RuleRecipe::Composition("false-colour-usradioguy-night".to_owned())
+        );
+        assert_eq!(
+            rules["ch02-usradioguy"].recipe,
+            RuleRecipe::Chain(vec![
+                json!({"id": "lut", "parameters": {"preset": "usradioguy-ch02"}})
+            ])
+        );
+        assert_eq!(rules["ch02-usradioguy"].channels, ["2"]);
+        assert!(rules.len() <= MAX_ENHANCEMENT_RULES);
+    }
+
+    #[test]
+    fn the_easy_mode_does_not_switch_the_usradioguy_rules_on_or_change_their_regions() {
+        let rules = default_rules_following(true, true, [true, false, true], 9);
+        for id in USRADIOGUY_RULES {
+            assert!(!rules[id].enabled, "{id}");
+            assert_eq!(rules[id].regions, ["FD"], "{id}");
+        }
     }
 
     #[test]

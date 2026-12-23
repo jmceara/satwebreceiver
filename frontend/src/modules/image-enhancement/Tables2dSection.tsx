@@ -18,6 +18,7 @@ import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { formatBytes } from '../../components/bytes';
 import { useI18n } from '../../i18n/useI18n';
 import { readAsBase64 } from './readFile';
+import { isWebAddress } from './TablePicker';
 
 /** What the two-dimensional table section needs from the application. */
 export interface Table2dServices {
@@ -277,6 +278,9 @@ export function Tables2dSection({ services }: { readonly services: Table2dServic
                     ? t('imageEnhancement.tables2d.noCurve')
                     : t('imageEnhancement.tables2d.withCurve', { curve: table.curve })}
                 </p>
+                {table.columnCurve !== '' && (
+                  <p className="enhance-note">{t('imageEnhancement.tables2d.withColumnCurve', { curve: table.columnCurve })}</p>
+                )}
                 <p className="enhance-note">
                   {t('imageEnhancement.tables2d.credit', {
                     author: table.credit.author,
@@ -284,6 +288,14 @@ export function Tables2dSection({ services }: { readonly services: Table2dServic
                     license: table.credit.license,
                   })}
                 </p>
+                {table.credit.note !== '' && <p className="enhance-note">{table.credit.note}</p>}
+                {isWebAddress(table.credit.url) && (
+                  <p className="enhance-note">
+                    <a href={table.credit.url} target="_blank" rel="noopener noreferrer">
+                      {t('imageEnhancement.tables.creditLink')}
+                    </a>
+                  </p>
+                )}
               </li>
             ))}
           </ul>

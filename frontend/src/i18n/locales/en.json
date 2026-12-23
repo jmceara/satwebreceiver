@@ -3242,7 +3242,7 @@
     "off": "The master switch Colour images like Goestools is off: no rule runs. Turn it on in the form above.",
     "notMeasurement": "A coloured product is a picture to look at, a visual enhancement and not a calibrated measurement. The borders are drawn from the image navigation and Natural Earth data (about one pixel).",
     "format": "Each product is stored as a lossless PNG; the gallery and the viewer show a JPEG preview of it.",
-    "credit": "False colour table and channel 02 curve: Harry Dove-Robinson, wx-star.com, as shipped with Goestools (Pieter Noordhuis, BSD-2-Clause). Gradients: the Goestools configuration as edited by usradioguy.com; Level 2+ gradients: EMWIN-NON-CMIP scripts. Map data: Natural Earth (public domain).",
+    "credit": "False colour table and channel 02 curve: Harry Dove-Robinson, wx-star.com, as shipped with Goestools (Pieter Noordhuis, BSD-2-Clause). USRadioguy night, natural and Himawari-9 tables and curves: Carl Reinemann (USRadioguy edition of Goestools, github.com/creinemann/goestools) and Pieter Noordhuis (Goestools), BSD-2-Clause. Gradients: the Goestools configuration as edited by usradioguy.com; Level 2+ gradients: EMWIN-NON-CMIP scripts. Map data: Natural Earth (public domain).",
     "counters": "Since the application started",
     "notRunning": "The runner is not running: the counters are not available.",
     "counter": {
@@ -4257,6 +4257,7 @@
       "noCurve": "No curve for the rows.",
       "hasCurve": "With a curve for the rows.",
       "withCurve": "Meant for the row curve \"{curve}\".",
+      "withColumnCurve": "Also with a curve for the columns: \"{curve}\".",
       "credit": "Credit: {author}, {source} ({license}).",
       "deleteNamed": "Delete the table {name}",
       "confirmTitle": "Delete this table?",
@@ -4375,6 +4376,22 @@
         "false-colour-usradioguy": {
           "title": "False colour, usradioguy.com table",
           "note": "Example, not a calibrated product. Visual enhancement: the usradioguy.com custom table (v2.8) with its improved channel 02 curve; it brings out land without washing out clouds, and winter scenes may turn bluish. Needs channels 2 and 13 of one scan."
+        },
+        "false-colour-usradioguy-night": {
+          "title": "False colour, USRadioguy night table",
+          "note": "Example, not a calibrated product. Visual enhancement: the USRadioguy table with a night side. By day it paints like the usradioguy.com table (v2.8); where channel 02 is dark, cloud tops stay visible in blue-grey instead of going black. Same channel 02 curve. Needs channels 2 and 13 of one scan."
+        },
+        "false-colour-usradioguy-natural": {
+          "title": "False colour, USRadioguy natural table",
+          "note": "Example, not a calibrated product. Visual enhancement: the experimental natural table of the USRadioguy edition (dark navy oceans, green and tan land, warm grey low cloud, white high cloud, blue-grey cloud tops on the night side), read through the same channel 02 curve. The colours of land are guessed from brightness and temperature, not measured. Needs channels 2 and 13 of one scan."
+        },
+        "false-colour-himawari9": {
+          "title": "False colour, Himawari-9 table (day)",
+          "note": "Example, not a calibrated product. Visual enhancement: the Himawari-9 table of the USRadioguy edition, day only. The relayed visible band (VIS) goes through the Himawari visible curve and the relayed infrared band (IR1) through the Himawari infrared curve, which bring the relayed counts to the scale of the GOES channels 2 and 13 the tables are made for. Calibrated on counts of the relay received through GOES-West. Needs the bands VIS and IR1 of one scan."
+        },
+        "false-colour-himawari9-night": {
+          "title": "False colour, Himawari-9 night table",
+          "note": "Example, not a calibrated product. Visual enhancement: the Himawari-9 night table of the USRadioguy edition, the day table with a night side whose land colours were repainted from red to rust, brown and dry grass so the Australian outback is not orange. Same curves as the day table. Needs the bands VIS and IR1 of one scan."
         },
         "split-window-difference": {
           "title": "Split window difference",
@@ -6139,6 +6156,7 @@
     "daysInvalid": "Use a whole number from 1 to 365."
   },
   "enhancedProductRules": {
+    "credit": "Credit of the tables",
     "purpose": "The rules that colour the images by themselves as they arrive, each switched on or off, previewed and run again over stored images.",
     "noun": {
       "one": "rule",

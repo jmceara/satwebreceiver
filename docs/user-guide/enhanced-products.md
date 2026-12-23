@@ -28,6 +28,17 @@ A **rule** says which images it takes and what it makes from them. The station s
 | Channel 13, 14 and 15 enhanced | channels 13, 14 and 15 | the infrared gradient (cold tops in colour), with borders |
 | False colour (FC) | channels 2 and 13 of one scan | the false colour (wx-star table and channel 02 curve), with borders |
 | Level 2+ rules (SST, LST, CAPE, TPW, rainfall rate, cloud top temperature and height) | the Level 2+ product of that code | the product in colour in its unit, with borders |
+| USRadioguy false colour (day, night and natural tables), with the channel 02 curve | channels 2 and 13 of one **full disk** of GOES-19 or GOES-18; the channel 2 image alone for the curve | three colour pictures and one gray picture of the scan, with borders |
+| USRadioguy Himawari-9 false colour (day and night tables) | the bands VIS and IR1 of one relayed Himawari-9 full disk | two colour pictures, with borders |
+
+The USRadioguy rules are the tables of the **USRadioguy edition of Goestools** by Carl Reinemann (usradioguy.com), on the Goestools of
+Pieter Noordhuis (BSD-2-Clause, <https://github.com/creinemann/goestools>), shown with their credit in each rule's overview and in the list
+of 2-D tables of Image Enhancement. They are on by default (when the master switch is on), take the full disk only, and each can be
+switched off like any rule. The night table is the day table with the cloud tops of the night side kept visible, and works by day too;
+the natural table is experimental. Their colours are visual enhancements; those of Himawari-9 were calibrated by the authors on the
+images relayed through GOES-West, so a HimawariCast image, whose samples have another scale, may come out with wrong colours.
+A station that already saved its rules does not get the new ones by itself: **Reset to the defaults** adds them (and removes rules you
+made), or create them by hand with **New rule**. An upgraded station that used the old switches keeps these rules off.
 
 The **Enhanced Product Rules** screen lists every rule with what it makes, what it takes, its state, what it made since the application
 started and when it last made something; it is drawn in the layout style chosen in Configuration → General
@@ -89,3 +100,7 @@ dropped) are on the panel and in the System Monitor as `images.colour.*`.
 
 On the computer the rules were measured on (a desktop PC), one rule takes 3 to 5 seconds of one processor core for a full disk. A
 Raspberry Pi was not measured yet: turn the rules you do not need off.
+
+The USRadioguy rules add **four files per GOES full disk** (three colour, one gray) and **two per Himawari-9 relay scan** (about one an hour);
+their size on a real full disk was not measured. The table lookup alone takes under half a second of one core for a full disk on that PC;
+the rest of the work is that of any other rule.

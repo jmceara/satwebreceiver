@@ -102,6 +102,66 @@ contrast, slight land and ocean enhancement) but its points are not published.
 | `wxstar_goes16_ch02_curve.png`, `wxstar_goes16_lut.png` | wx-star.com (Harry Dove-Robinson), shipped in Goestools `share/wxstar` and in SatDump `resources/lut/goes/abi/wxstar` | Default `fc` of Goestools; *ABI False Color* of SatDump. A variant at 20 % saturation exists (`…_sat20.png`) |
 | `usradioguycustomlut.png` (version 2.8, 2020-07) and `usradioguy_goes16_ch02_curve.png` (2022-06) | usradioguy.com, also in SatDump `resources/lut/goes/abi/` | Enhances land without washing out clouds; winter scenes may turn bluish |
 
+### The USRadioguy edition of Goestools (task 380)
+
+The fork <https://github.com/creinemann/goestools> (Carl Reinemann; BSD-2-Clause, Copyright 2017 Pieter Noordhuis; documentation
+<https://usradioguy.com/goestools/> and `USRADIOGUY.md` of the repository) publishes in `share/usradioguy/` the tables its
+`goesproc` uses. They were read on 2026-12-23 at commit `fa5f2b73017d98d1c7e4fe1d7a74a3c4f8ab4f18` of the branch `main`, and decoded
+unchanged (8 bits, not interlaced: the four tables 256 x 256 pixels of RGB, the curves 256 x 1 pixels of grayscale) into
+`crates/swr-image-proc/data/`. The layout of every table is the one of the tables above: **row = the visible source** (GOES
+channel 02, Himawari VS) and **column = the infrared source** (channel 13, Himawari IR; a higher count is colder). The fork's
+`make_natural_lut.py` states these axes and that the visible one is read after the contrast curve; on the files, the corner of a dark
+visible and a cold infrared is the blue-grey of a cloud top of the night side, and the corner of a bright visible and a warm infrared
+is white. The product is made as the `fc` product is: the white fill at the sides of each row is made black, the curve of the rows is
+applied, then the table is read. The two Himawari tables also use a curve for the columns.
+
+| File of `share/usradioguy/` | PNG octets | SHA-256 of the PNG | SHA-256 of the decoded octets | Built in as |
+|---|---|---|---|---|
+| `usradioguy_lut.png` (day) | 65 668 | `e45e981484475d2b5e4a69049eac09794ec4af7f24dc2f650935d3724ff3a6c5` | `25f64f429528c314d14e359176958fc2480b8a82bfb10d49729ae65f3b92a064` | Table `usradioguy`, **built in since task 105** (the same octets as the version 2.8 table) |
+| `usradioguy_ch02_curve.png` | 15 416 | `937803edd9a96907fff1f913b12e42bd63ab69cc37fd6ba5dff251f90c51bc98` | `44b3ca21cf1d97d4ce19788b402e456a2ea9ddca7040bca45f7a235d2a14ffb9` | Curve `usradioguy`, built in since task 105 (the 2022-06 curve); now also the lookup table `usradioguy-ch02` of the *Lookup table* operation |
+| `usradioguy_night_lut.png` | 62 832 | `29b06bb31ae77467b6ef28b67a84ff18cd12ca68c0d506c688f1f95353503258` | `c44d4bf4f4f69b9dcbcad6890577ef85e5f16edd4842edca1385041640f4782f` | Table `usradioguy-night`: the day colours, with the cloud tops visible in blue-grey where channel 02 is dark |
+| `usradioguy_natural_lut.png` | 23 981 | `981adc85757abb6221f16ff5d50e658a43aa35c77ac73f64b100d79243bbd74e` | `07c328d43547fa6bcc438e3f8c0a39702aa4eab232f62f871721e3f8f5ce8867` | Table `usradioguy-natural` (experimental, made from scratch by the fork; read through the curve `usradioguy`) |
+| `himawari9_lut.png` | 61 704 | `61618a9dbc430db7d63023bf42973ce1018c09d04e67856d14eeec4d8a541805` | `d9b47326549c00217c390c25d3040e3129c5a40eec7c45e2f10ad61b622dd975` | Table `himawari9` (day only) |
+| `himawari9_night_lut.png` | 58 845 | `3ba9a86c1a91ee46cde647a16f3fc35088a15ef583032d35ffef8c99db3b9942` | `55914605c063179121ebee7d09b1477b7e6579d148f5b6c03e8b3f196be46c63` | Table `himawari9-night`: the night table with the land colours repainted (rust, brown, dry grass) |
+| `himawari9_vs_curve.png` | 120 | `0d421d33dc891808d13de6d191e0d1d06682cd57fab336f130426d9437f9130f` | `c21a4cd856f73cd81860b94ba5a44f02881bcccecf11d88244b2a371f1e8e1c3` | Curve `himawari9-vs` of the rows: brings the relayed visible counts (about 2.6 times darker) to the scale of channel 02 |
+| `himawari9_ir_curve.png` | 130 | `99d21cb8f2ad55849cd3ea7698b77876118d5a47f9d4209bb5e358f165f18eed` | `bee6f5e2bef4c03cfbf4ccd4450902631630b7c54160df72da6b54bfd61fae4f` | Curve `himawari9-ir` of the columns: brings the relayed infrared counts (warm land at 14 to 26) to the scale of channel 13 (45 to 50) |
+
+The eight PNG files hold 288 696 octets. The built-in data grew by 786 944 octets (four tables of 196 608 and two curves of 256; the
+day table and the channel 02 curve were already there). `docs/development/reference-data.md` sets a size policy for test data, not for
+built-in assets, so no limit applies; the increase is about 0.8 MB of the binary. The licence of the files is that of the
+repository, BSD-2-Clause (the table files carry none of their own), plus the authorization of the project owner; the credit is in the
+metadata of each table and curve, in the screens, in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md) and in
+[third-party.md](../compliance/third-party.md#usradioguy-edition-of-goestools-task-380).
+
+**What is made automatically.** Six default rules (all enabled; the master switch *Colour images like Goestools* decides whether
+any runs), on the **full disk** only so that the extra files stay few; the regions are editable:
+
+| Rule | Takes | Makes |
+|---|---|---|
+| `fc-usradioguy` | GOES-19 and GOES-18, channels 2 and 13 | day table `usradioguy` with the curve `usradioguy` |
+| `fc-usradioguy-night` | the same scans | `usradioguy-night` with the same curve |
+| `fc-usradioguy-natural` | the same scans | `usradioguy-natural` with the same curve |
+| `ch02-usradioguy` | GOES-19 and GOES-18, channel 2 | channel 02 through the curve `usradioguy-ch02`, in gray |
+| `fc-himawari9` | Himawari-9, bands VIS and IR1 | `himawari9` with the curves `himawari9-vs` (rows) and `himawari9-ir` (columns) |
+| `fc-himawari9-night` | the same scans | `himawari9-night` with the same curves |
+
+*Night variants.* The fork has no day/night switch: the night table is a replacement of the day table that also reads well by day, and
+its own configurations make both products; so do the rules (the day and the night product of each scan, the Himawari-9 pair
+likewise). Himawari-9 images are those listed under *himawari-9* (the relay of task 344, bands `VIS` and `IR1` of JMA, 8 bits).
+The HimawariCast images of task 373 have the same satellite and band names and are also taken by these rules; their samples are 16 bits (or 8 bits)
+with a scale of their own, not the 8-bit counts of the relay the curves were calibrated on, so **their colours are not verified**
+(the same pending point as the relay itself, which no received image has checked). A GOES-18 scan relayed by GOES-19 has channel 13 only
+and gets no product (the scan is given up after the wait, with the reason, as for the other rules). The default rules are not
+switched on by the easy mode of task 252 (an upgraded station keeps making what it made).
+
+**Cost.** Extra files per full disk scan with the rules at their defaults: **4** for GOES (three colour PNG and one gray PNG
+of channel 02), **2** for a Himawari-9 relay scan (about one per hour, see [goes-hrit.md](goes-hrit.md)). Each is a lossless
+PNG like the products of the other rules; their size on a real full disk was not measured. CPU: the table lookup of a 5 424 x 5 424
+pixel pair took 0.29 s (day), 0.34 s (night), 0.48 s (natural) and 0.32 s (Himawari-9) of one core on the Windows PC (release build, single
+run); the rest of a rule (reading the sources, the borders, the PNG) is what the 3 to 5 seconds per rule of
+[enhanced-products.md](../user-guide/enhanced-products.md) measure. **A Raspberry Pi 3 was not measured**: it is slower than the PC by an
+unmeasured factor, so on a Pi 3 turn off the rules that are not wanted.
+
 ### Level 2+ products (virtual channel 25)
 
 `GOESnoncmip.conf` colours the Level 2+ products with gradients in their physical units: SST
@@ -168,6 +228,7 @@ credit (the *Owner exception* row of the licensing rules):
 | SatDump colour tables (`lut/cal`, `lut/goes/abi/L2`, `lut/generic`) | GPL-3.0 (SatDump) | Compatible with GPL-3.0-or-later; copy with notices |
 | wx-star table and curve | `hdoverobinson/wx-star_false-color` has no license file; SatDump states it uses them by permission; Goestools ships them | Usable under the owner exception, with credit |
 | usradioguy custom table and curve, SSEC/CIRA-style gradient | No license statement; the table is also in SatDump | Usable under the owner exception, with credit |
+| `share/usradioguy/` of `creinemann/goestools` (night, natural and Himawari-9 tables and curves; task 380) | BSD-2-Clause, Copyright 2017 Pieter Noordhuis (the repository); the files carry none of their own | Usable with the notice of the repository, plus the owner's authorization of 2026-12-23; open source GPL-3.0-or-later is no restriction, the credit is mandatory |
 | `GOESnoncmip.conf` stop lists | Repository without a license file | Usable under the owner exception, with credit; SatDump's GPL-3.0 Level 2+ tables remain an alternative |
 | Natural Earth vector data | Public domain | Usable; record in third-party.md |
 | NASA night lights (Black Marble) | NASA imagery, public domain | Usable for the night underlay; confirm the specific file's terms |
@@ -185,6 +246,7 @@ Every built-in table, curve or gradient taken from these sources names its sourc
 |---|---|---|---|
 | Goestools | Pieter Noordhuis (BSD-2-Clause) | `goesproc` semantics, default gradients for channels 07, 08/09 and 13/14/15 (approximations of the McIDAS enhancements of NOAA/NESDIS/STAR) | <https://github.com/pietern/goestools> |
 | wx-star.com false colour | Harry Dove-Robinson | 2-D false-colour table and channel 02 contrast curve | <https://github.com/hdoverobinson/wx-star_false-color>, <https://wx-star.com/post/169608535305/designing-false-colors-for-goes-r-hrit> |
+| USRadioguy edition of Goestools | Carl Reinemann (changes), Pieter Noordhuis (Goestools); BSD-2-Clause | Night, natural and Himawari-9 tables, the Himawari-9 curves and the channel 02 curve of `share/usradioguy/` (task 380) | <https://github.com/creinemann/goestools>, <https://usradioguy.com/goestools/> |
 | usradioguy.com | Carl Reinemann | Custom false-colour table (v2.8) and channel 02 curve, SSEC/CIRA-style channel 13 gradient, the owner's `goesproc-goesr.conf` edition, post-processing practices | <https://usradioguy.com/goes-satellite-imagery-reception/>, <https://usradioguy.com/custom-color-lookup-table/>, <https://usradioguy.com/custom-imagery-scripts-for-goes/> |
 | EMWIN-NON-CMIP scripts | Carl Reinemann, scripts by Taylor Bates | Level 2+ gradients (SST, LST, DSI-CAPE, TPW, RRQPE, ACHT, ACHA) | <https://github.com/creinemann/EMWIN-NON-CMIP-SCRIPTS-FOR-GOESTOOLS> |
 | SatDump | SatDump contributors (GPL-3.0) | ABI preset recipes and colour tables (IR, water vapour, shortwave, split window, Level 2+) | <https://github.com/SatDump/SatDump> |

@@ -1503,6 +1503,41 @@
     {
       "affectsReception": false,
       "default": {
+        "ch02-usradioguy": {
+          "channels": [
+            "2"
+          ],
+          "enabled": true,
+          "kind": "enhanced",
+          "legend": false,
+          "name": "Channel 02, USRadioguy curve",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "steps": [
+              {
+                "id": "lut",
+                "parameters": {
+                  "preset": "usradioguy-ch02"
+                }
+              }
+            ],
+            "type": "chain"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "goes-19",
+            "goes-18"
+          ],
+          "waitMinutes": 5
+        },
         "ch07-enhanced": {
           "channels": [
             "7"
@@ -1730,6 +1765,134 @@
             "M2"
           ],
           "satellites": [],
+          "waitMinutes": 5
+        },
+        "fc-himawari9": {
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "False colour, Himawari-9 table (day)",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "false-colour-himawari9",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "himawari-9"
+          ],
+          "waitMinutes": 5
+        },
+        "fc-himawari9-night": {
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "False colour, Himawari-9 night table",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "false-colour-himawari9-night",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "himawari-9"
+          ],
+          "waitMinutes": 5
+        },
+        "fc-usradioguy": {
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "False colour, USRadioguy table (day)",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "false-colour-usradioguy",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "goes-19",
+            "goes-18"
+          ],
+          "waitMinutes": 5
+        },
+        "fc-usradioguy-natural": {
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "False colour, USRadioguy natural table",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "false-colour-usradioguy-natural",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "goes-19",
+            "goes-18"
+          ],
+          "waitMinutes": 5
+        },
+        "fc-usradioguy-night": {
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "False colour, USRadioguy night table",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "false-colour-usradioguy-night",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "goes-19",
+            "goes-18"
+          ],
           "waitMinutes": 5
         },
         "l2-acha": {

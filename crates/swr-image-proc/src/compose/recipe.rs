@@ -124,6 +124,9 @@ pub enum Merge {
         table: String,
         /// The remap curve of the rows (the `remap.ch02` of Goestools), when there is one.
         curve: Option<String>,
+        /// The remap curve of the columns (the `remap.ir` of the Himawari-9 handler of the `USRadioguy`
+        /// edition of Goestools, task 380), when there is one.
+        column_curve: Option<String>,
     },
     /// A difference of two sources in calibrated values (task 253), the *Nighttime Microphysics* kind:
     /// each colour is `plus - minus` read through the image data function of the sources (kelvin) at the
@@ -326,11 +329,17 @@ impl Recipe {
             out.insert("description".to_owned(), json!(description));
         }
         out.insert("roles".to_owned(), Value::Object(roles));
-        if let Merge::Lookup2d { table, curve } = &self.merge {
-            out.insert(
-                "merge".to_owned(),
-                json!({"kind": "lookup2d", "table": table, "curve": curve}),
-            );
+        if let Merge::Lookup2d {
+            table,
+            curve,
+            column_curve,
+        } = &self.merge
+        {
+            let mut merge = json!({"kind": "lookup2d", "table": table, "curve": curve});
+            if let Some(column_curve) = column_curve {
+                merge["columnCurve"] = json!(column_curve);
+            }
+            out.insert("merge".to_owned(), merge);
         }
         if let Merge::Difference { terms } = &self.merge {
             let mut colours = Map::new();
@@ -359,9 +368,16 @@ impl Recipe {
     pub fn canonical(&self) -> String {
         let mut parts = vec![match &self.merge {
             Merge::Rgb => format!("rgb@{SCHEMA}"),
-            Merge::Lookup2d { table, curve } => format!(
-                "lookup2d@{SCHEMA}:{table}:{}",
-                curve.as_deref().unwrap_or("-")
+            Merge::Lookup2d {
+                table,
+                curve,
+                column_curve,
+            } => format!(
+                "lookup2d@{SCHEMA}:{table}:{}{}",
+                curve.as_deref().unwrap_or("-"),
+                column_curve
+                    .as_deref()
+                    .map_or_else(String::new, |id| format!(":columns={id}"))
             ),
             Merge::Difference { terms } => {
                 let list: Vec<String> = terms
@@ -523,10 +539,11 @@ fn read_difference(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Me
 }
 
 fn read_lookup2d(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError> {
-    reject_unknown(map, &["kind", "table", "curve"], "merge")?;
+    reject_unknown(map, &["kind", "table", "curve", "columnCurve"], "merge")?;
     let table = read_table_id(map.get("table"), "merge.table")?
         .ok_or_else(|| RecipeError::new("merge.table", "missing", "the table is required"))?;
     let curve = read_table_id(map.get("curve"), "merge.curve")?;
+    let column_curve = read_table_id(map.get("columnCurve"), "merge.columnCurve")?;
     let (green, blue) = (&roles[Role::Green.index()], &roles[Role::Blue.index()]);
     if blue.channel != green.channel || !blue.chain.is_empty() {
         return Err(RecipeError::new(
@@ -535,7 +552,11 @@ fn read_lookup2d(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Merg
             "a lookup uses two sources: `blue` is not read and must name the channel of `green` with no chain",
         ));
     }
-    Ok(Merge::Lookup2d { table, curve })
+    Ok(Merge::Lookup2d {
+        table,
+        curve,
+        column_curve,
+    })
 }
 
 fn reject_unknown(

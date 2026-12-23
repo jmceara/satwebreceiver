@@ -167,8 +167,46 @@ async fn the_built_in_tables_are_listed_with_their_credit() {
         .collect();
     assert_eq!(
         ids,
-        ["wxstar", "wxstar-sat20", "usradioguy", "split-window"]
+        [
+            "wxstar",
+            "wxstar-sat20",
+            "usradioguy",
+            "usradioguy-night",
+            "usradioguy-natural",
+            "himawari9",
+            "himawari9-night",
+            "split-window"
+        ]
     );
+    // Task 380: the Himawari-9 tables name a curve for the rows and one for the columns, and every table of
+    // the USRadioguy edition credits its authors and the repository.
+    let tables = body["builtin"].as_array().unwrap();
+    let find = |id: &str| tables.iter().find(|t| t["id"] == id).unwrap();
+    assert_eq!(find("himawari9")["curve"], "himawari9-vs");
+    assert_eq!(find("himawari9")["columnCurve"], "himawari9-ir");
+    assert_eq!(find("wxstar")["columnCurve"], "");
+    for id in [
+        "usradioguy-night",
+        "usradioguy-natural",
+        "himawari9",
+        "himawari9-night",
+    ] {
+        let credit = &find(id)["credit"];
+        assert!(
+            credit["author"]
+                .as_str()
+                .unwrap()
+                .contains("Carl Reinemann")
+        );
+        assert!(
+            credit["author"]
+                .as_str()
+                .unwrap()
+                .contains("Pieter Noordhuis")
+        );
+        assert!(credit["license"].as_str().unwrap().contains("BSD-2-Clause"));
+        assert_eq!(credit["url"], "https://github.com/creinemann/goestools");
+    }
     for table in body["builtin"].as_array().unwrap() {
         assert!(
             table["credit"]["author"].as_str().unwrap().len() > 3,

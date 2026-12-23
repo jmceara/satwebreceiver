@@ -904,3 +904,150 @@ fn measure_the_automatic_false_colour() {
     );
     auto.stop();
 }
+
+// ---- the USRadioguy tables (task 380) ----
+
+/// The default rules of task 380 as the runner reads them, without the overlay (the test images have no
+/// navigation), the false colour ones with a short wait.
+fn usradioguy_rules(only: &[&str]) -> Vec<Rule> {
+    swr_config::default_rules()
+        .into_iter()
+        .filter(|(id, _)| id.contains("usradioguy") || id.contains("himawari9"))
+        .filter(|(id, _)| only.is_empty() || only.contains(&id.as_str()))
+        .map(|(id, rule)| {
+            let mut value = rule.to_value();
+            value["overlay"] = Value::Null;
+            let mut rule = Rule::from_value(&id, &value).unwrap();
+            rule.wait = SHORT_WAIT;
+            rule
+        })
+        .collect()
+}
+
+/// A band of a relayed Himawari-9 full disk, in the index as the relay writes it.
+fn himawari_band(band: &str, seconds: u64) -> StoredProduct {
+    let mut product = scan_image(band, "FD", seconds, "complete", false);
+    product.record = product
+        .record
+        .replace("image.satellite=GOES-19", "image.satellite=HIMAWARI-9");
+    product
+}
+
+fn made_by(auto: &Auto) -> Vec<String> {
+    let mut rules: Vec<String> = auto
+        .enhanced()
+        .into_iter()
+        .filter_map(|p| p.entry.rule)
+        .collect();
+    rules.sort();
+    rules
+}
+
+#[test]
+fn a_goes_scan_gets_the_three_usradioguy_colour_products_and_the_channel_02_curve_by_itself() {
+    let auto = Auto::new(settings(usradioguy_rules(&[])));
+    assert_eq!(usradioguy_rules(&[]).len(), 6);
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("2", "FD", 10, "complete", false),
+    ]);
+    wait("the four products are stored", || auto.status().done == 4);
+    assert_eq!(
+        made_by(&auto),
+        [
+            "ch02-usradioguy",
+            "fc-usradioguy",
+            "fc-usradioguy-natural",
+            "fc-usradioguy-night"
+        ]
+    );
+    // The tables differ: four different pictures of one scan.
+    let mut pictures = std::collections::BTreeSet::new();
+    for product in auto.enhanced() {
+        let file = auto.station.dir.path().join("derived").join(&product.path);
+        let bytes = std::fs::read(&file).unwrap();
+        assert!(!bytes.is_empty());
+        pictures.insert(bytes);
+    }
+    assert_eq!(pictures.len(), 4);
+    assert_eq!(auto.status().failed, 0);
+    auto.stop();
+}
+
+#[test]
+fn a_himawari_scan_gets_only_the_himawari_tables_and_a_goes_scan_none_of_them() {
+    let auto = Auto::new(settings(usradioguy_rules(&[])));
+    auto.offer(vec![himawari_band("VIS", 0), himawari_band("IR1", 20)]);
+    wait("the two products are stored", || auto.status().done == 2);
+    assert_eq!(made_by(&auto), ["fc-himawari9", "fc-himawari9-night"]);
+    auto.stop();
+
+    // The Himawari rules never take a GOES scan (and the other way round, above).
+    let auto = Auto::new(settings(usradioguy_rules(&[
+        "fc-himawari9",
+        "fc-himawari9-night",
+    ])));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", false),
+        scan_image("2", "FD", 10, "complete", false),
+    ]);
+    Auto::settle();
+    assert!(auto.enhanced().is_empty());
+    assert_eq!(auto.status(), ProductStatus::default());
+    auto.stop();
+}
+
+#[test]
+fn the_usradioguy_rules_take_the_full_disk_only_and_a_rule_that_is_off_makes_nothing() {
+    let mut rules = usradioguy_rules(&[]);
+    for rule in &mut rules {
+        if rule.id == "fc-usradioguy-night" {
+            rule.enabled = false;
+        }
+    }
+    let auto = Auto::new(settings(rules));
+    auto.offer(vec![
+        scan_image("13", "M1", 0, "complete", false),
+        scan_image("2", "M1", 10, "complete", false),
+    ]);
+    Auto::settle();
+    assert!(
+        auto.enhanced().is_empty(),
+        "the default regions are FD only"
+    );
+    auto.offer(vec![
+        scan_image("13", "FD", 600, "complete", false),
+        scan_image("2", "FD", 610, "complete", false),
+    ]);
+    wait("three products are stored", || auto.status().done == 3);
+    assert_eq!(
+        made_by(&auto),
+        ["ch02-usradioguy", "fc-usradioguy", "fc-usradioguy-natural"]
+    );
+    auto.stop();
+}
+
+#[test]
+fn a_scan_without_its_second_channel_is_given_up_for_every_usradioguy_table_and_nothing_is_invented()
+ {
+    let auto = Auto::new(settings(usradioguy_rules(&[
+        "fc-usradioguy",
+        "fc-usradioguy-night",
+        "fc-usradioguy-natural",
+    ])));
+    auto.offer(vec![scan_image("2", "FD", 0, "complete", false)]);
+    wait("the three scans are given up", || {
+        auto.status().given_up == 3
+    });
+    assert!(auto.enhanced().is_empty());
+    let missing: Vec<String> = auto
+        .drain()
+        .into_iter()
+        .filter_map(|event| match event {
+            ProductEvent::GivenUp { missing, .. } => Some(missing),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(missing, ["13", "13", "13"]);
+    auto.stop();
+}

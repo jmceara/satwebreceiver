@@ -63,6 +63,22 @@ describe('the layout styles (task 340)', () => {
   });
 });
 
+describe('the credit of the tables (task 380)', () => {
+  it('shows the credit of the tables a built-in composition uses in the overview of the rule, in both languages', async () => {
+    for (const language of ['en', 'pt-BR'] as const) {
+      const view = await show(services(), { language, path: '/enhanced-product-rules/fc' });
+      expect(screen.getAllByText('Table: Harry Dove-Robinson, wx-star.com.').length).toBeGreaterThan(0);
+      expect(CATALOGS[language].get('enhancedProductRules.credit')).toBeTruthy();
+      view.unmount();
+    }
+  });
+
+  it('shows no credit row for a chain', async () => {
+    await show(services(), { path: '/enhanced-product-rules/ch13-enhanced' });
+    expect(screen.queryByText(/Harry Dove-Robinson/)).toBeNull();
+  });
+});
+
 describe('the Settings section', () => {
   it('draws the recipe fields of the type the rule makes and puts a problem of the server on its field', async () => {
     const api = services();

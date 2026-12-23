@@ -3242,7 +3242,7 @@
     "off": "A chave geral Imagens coloridas como no Goestools está desligada: nenhuma regra é executada. Ligue-a no formulário acima.",
     "notMeasurement": "Um produto colorido é uma imagem para ver, um realce visual e não uma medida calibrada. As fronteiras são desenhadas a partir da navegação da imagem e dos dados do Natural Earth (cerca de um pixel).",
     "format": "Cada produto é guardado como PNG sem perdas; a galeria e o visualizador mostram uma prévia JPEG dele.",
-    "credit": "Tabela da cor falsa e curva do canal 02: Harry Dove-Robinson, wx-star.com, como distribuídas com o Goestools (Pieter Noordhuis, BSD-2-Clause). Gradientes: a configuração do Goestools editada por usradioguy.com; gradientes Level 2+: scripts EMWIN-NON-CMIP. Dados do mapa: Natural Earth (domínio público).",
+    "credit": "Tabela da cor falsa e curva do canal 02: Harry Dove-Robinson, wx-star.com, como distribuídas com o Goestools (Pieter Noordhuis, BSD-2-Clause). Tabelas e curvas noturna, natural e do Himawari-9 do USRadioguy: Carl Reinemann (edição USRadioguy do Goestools, github.com/creinemann/goestools) e Pieter Noordhuis (Goestools), BSD-2-Clause. Gradientes: a configuração do Goestools editada por usradioguy.com; gradientes Level 2+: scripts EMWIN-NON-CMIP. Dados do mapa: Natural Earth (domínio público).",
     "counters": "Desde que a aplicação iniciou",
     "notRunning": "O executor não está em funcionamento: os contadores não estão disponíveis.",
     "counter": {
@@ -4257,6 +4257,7 @@
       "noCurve": "Sem curva para as linhas.",
       "hasCurve": "Com curva para as linhas.",
       "withCurve": "Feita para a curva de linhas \"{curve}\".",
+      "withColumnCurve": "Também com uma curva para as colunas: \"{curve}\".",
       "credit": "Crédito: {author}, {source} ({license}).",
       "deleteNamed": "Excluir a tabela {name}",
       "confirmTitle": "Excluir esta tabela?",
@@ -4375,6 +4376,22 @@
         "false-colour-usradioguy": {
           "title": "Cor falsa, tabela do usradioguy.com",
           "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela personalizada do usradioguy.com (v2.8) com a curva melhorada do canal 02; realça a terra sem apagar as nuvens, e cenas de inverno podem ficar azuladas. Precisa dos canais 2 e 13 de uma mesma varredura."
+        },
+        "false-colour-usradioguy-night": {
+          "title": "Cor falsa, tabela noturna do USRadioguy",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela do USRadioguy com lado noturno. De dia pinta como a tabela do usradioguy.com (v2.8); onde o canal 02 é escuro, os topos de nuvem continuam visíveis em azul-acinzentado em vez de ficarem pretos. Mesma curva do canal 02. Precisa dos canais 2 e 13 de uma mesma varredura."
+        },
+        "false-colour-usradioguy-natural": {
+          "title": "Cor falsa, tabela natural do USRadioguy",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela natural experimental da edição USRadioguy (oceanos azul-marinho escuros, terra verde e bege, nuvem baixa cinza quente, nuvem alta branca, topos de nuvem azul-acinzentados no lado noturno), lida pela mesma curva do canal 02. As cores da terra são estimadas pelo brilho e pela temperatura, não medidas. Precisa dos canais 2 e 13 de uma mesma varredura."
+        },
+        "false-colour-himawari9": {
+          "title": "Cor falsa, tabela do Himawari-9 (dia)",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela do Himawari-9 da edição USRadioguy, só para o dia. A banda visível retransmitida (VIS) passa pela curva visível do Himawari e a banda infravermelha retransmitida (IR1) pela curva infravermelha do Himawari, que levam as contagens retransmitidas à escala dos canais 2 e 13 do GOES para os quais as tabelas foram feitas. Calibrada com contagens da retransmissão recebida pelo GOES-West. Precisa das bandas VIS e IR1 de uma mesma varredura."
+        },
+        "false-colour-himawari9-night": {
+          "title": "Cor falsa, tabela noturna do Himawari-9",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela noturna do Himawari-9 da edição USRadioguy, a tabela do dia com lado noturno e as cores de terra repintadas de vermelho para ferrugem, marrom e capim seco, para o interior da Austrália não ficar laranja. Mesmas curvas da tabela do dia. Precisa das bandas VIS e IR1 de uma mesma varredura."
         },
         "split-window-difference": {
           "title": "Diferença de janela dividida",
@@ -6139,6 +6156,7 @@
     "daysInvalid": "Use um número inteiro de 1 a 365."
   },
   "enhancedProductRules": {
+    "credit": "Crédito das tabelas",
     "purpose": "As regras que colorem as imagens sozinhas à medida que chegam, cada uma ligada ou desligada, pré-visualizada e executada de novo sobre imagens armazenadas.",
     "noun": {
       "one": "regra",

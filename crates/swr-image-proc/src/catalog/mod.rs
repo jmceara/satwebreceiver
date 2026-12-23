@@ -92,6 +92,13 @@ const USRADIOGUY: Credit = Credit {
     url: "https://usradioguy.com/custom-color-lookup-table/",
     note: "The SSEC/CIRA-style channel 13 block published on the page, stops unchanged.",
 };
+const USRADIOGUY_CH02: Credit = Credit {
+    source: "USRadioguy edition of Goestools, share/usradioguy/usradioguy_ch02_curve.png",
+    author: "Carl Reinemann (USRadioguy edition); Pieter Noordhuis (Goestools)",
+    license: "BSD-2-Clause, Copyright 2017 Pieter Noordhuis (the licence of the repository); used with the project owner's authorization, with credit",
+    url: "https://github.com/creinemann/goestools",
+    note: "The 256 entries of the improved channel 02 contrast curve (usradioguy.com), unchanged; it is the curve the false colour products of the usradioguy tables use for the rows.",
+};
 const SATDUMP: Credit = Credit {
     source: "SatDump resources/lut/cal and resources/instrument_cfgs/abi.json",
     author: "SatDump contributors",
@@ -126,6 +133,8 @@ enum Data {
     Colors(&'static [u32]),
     /// Lookup-table entries, spread evenly.
     Points(&'static [u16]),
+    /// A curve of 256 octets (the output for each 8-bit count), the data file of a false colour curve.
+    Octets(&'static [u8; 256]),
 }
 
 struct Item {
@@ -227,6 +236,19 @@ static ITEMS: &[Item] = &[
         "Darkens the warm half and spreads the cold cloud tops of an infrared image sent with the coldest as the brightest.",
         &[0, 1_311, 3_932, 13_107, 36_044, 65_535],
     ),
+    Item {
+        entry: Entry {
+            id: "usradioguy-ch02",
+            kind: Kind::Lut,
+            title: "USRadioguy channel 02 curve",
+            description: "The contrast curve of the USRadioguy false colour for the visible channel 2: it brightens the dark half so land and low cloud show. Used alone it makes the visible channel easier to look at.",
+            unit: "",
+            range: None,
+            transparent: false,
+            credit: &USRADIOGUY_CH02,
+        },
+        data: Data::Octets(include_bytes!("../../data/curve_usradioguy.bin")),
+    },
     map(
         "grayscale",
         "Grayscale",
@@ -445,7 +467,14 @@ static ITEMS: &[Item] = &[
 pub const CUSTOM: &str = "custom";
 
 /// The values of the `preset` parameter of the `lut` operation.
-pub const LUT_PRESETS: &[&str] = &[CUSTOM, "identity", "inverted", "s-curve", "cold-tops"];
+pub const LUT_PRESETS: &[&str] = &[
+    CUSTOM,
+    "identity",
+    "inverted",
+    "s-curve",
+    "cold-tops",
+    "usradioguy-ch02",
+];
 /// The values of the `preset` parameter of the `colormap` operation.
 pub const COLORMAP_PRESETS: &[&str] = &[
     CUSTOM,
@@ -542,6 +571,11 @@ pub fn color_list_named(id: &str) -> Option<ColorList> {
 pub fn lut_named(id: &str) -> Option<LutTable> {
     match item(Kind::Lut, id)?.data {
         Data::Points(points) => LutTable::new(points.to_vec()).ok(),
+        // 65 535 = 255 x 257: an octet scaled to the 16-bit range exactly, so an 8-bit image gets back
+        // the octet of the data file.
+        Data::Octets(octets) => {
+            LutTable::new(octets.iter().map(|&v| u16::from(v) * 257).collect()).ok()
+        }
         _ => None,
     }
 }
@@ -593,6 +627,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_channel_02_curve_of_the_usradioguy_edition_gives_back_the_octets_of_its_file() {
+        let table = lut_named("usradioguy-ch02").unwrap();
+        let file = include_bytes!("../../data/curve_usradioguy.bin");
+        for value in 0..=255_u32 {
+            assert_eq!(
+                table.output_for(value, 255, 255),
+                u32::from(file[value as usize]),
+                "{value}"
+            );
+        }
+        let credit = entry(Kind::Lut, "usradioguy-ch02").unwrap().credit;
+        assert!(credit.author.contains("Carl Reinemann") && credit.author.contains("Noordhuis"));
+        assert!(credit.license.contains("BSD-2-Clause"));
+        assert_eq!(credit.url, "https://github.com/creinemann/goestools");
     }
 
     #[test]

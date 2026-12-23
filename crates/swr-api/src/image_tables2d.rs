@@ -121,8 +121,10 @@ struct CreditBody {
 struct BuiltinBody {
     id: &'static str,
     title: &'static str,
-    /// The curve it is meant to be used with (empty when it has none).
+    /// The curve of the rows it is meant to be used with (empty when it has none).
     curve: &'static str,
+    /// The curve of the columns it is meant to be used with (empty when it has none).
+    column_curve: &'static str,
     credit: CreditBody,
 }
 
@@ -154,6 +156,7 @@ pub(crate) async fn list(State(context): State<ApiContext>) -> Result<Response, 
             id: e.id,
             title: e.title,
             curve: e.curve,
+            column_curve: e.column_curve,
             credit: CreditBody {
                 source: e.credit.source,
                 author: e.credit.author,

@@ -59,6 +59,23 @@ fn lookup_recipe(
     rows: &str,
     columns: &str,
 ) -> Value {
+    lookup_recipe_with(name, description, table, curve, None, rows, columns)
+}
+
+/// A lookup recipe with a curve for the columns too (the Himawari-9 tables, task 380).
+fn lookup_recipe_with(
+    name: &str,
+    description: &str,
+    table: &str,
+    curve: Option<&str>,
+    column_curve: Option<&str>,
+    rows: &str,
+    columns: &str,
+) -> Value {
+    let mut merge = json!({"kind": "lookup2d", "table": table, "curve": curve});
+    if let Some(column_curve) = column_curve {
+        merge["columnCurve"] = json!(column_curve);
+    }
     json!({
         "schema": 1,
         "name": name,
@@ -68,14 +85,83 @@ fn lookup_recipe(
             "green": {"channel": columns},
             "blue": {"channel": columns}
         },
-        "merge": {"kind": "lookup2d", "table": table, "curve": curve},
+        "merge": merge,
         "finish": []
     })
 }
 
 const WXSTAR_CREDIT: &str = "Table and channel 02 curve: Harry Dove-Robinson, wx-star.com (https://github.com/hdoverobinson/wx-star_false-color), as shipped with Goestools (Pieter Noordhuis, BSD-2-Clause).";
 const USRADIOGUY_CREDIT: &str = "Table v2.8 and channel 02 curve: Carl Reinemann, usradioguy.com (https://usradioguy.com/custom-color-lookup-table/).";
+const USRADIOGUY_EDITION_CREDIT: &str = "Tables and curves: Carl Reinemann, USRadioguy edition of Goestools, share/usradioguy (https://github.com/creinemann/goestools, https://usradioguy.com/goestools/), and Pieter Noordhuis, Goestools; BSD-2-Clause, Copyright 2017 Pieter Noordhuis; used unchanged with the project owner's authorization.";
 const SATDUMP_CREDIT: &str = "Colour strip: SatDump contributors, GPL-3.0 (https://github.com/SatDump/SatDump); recipe idea from its ABI presets.";
+
+/// The tables of the `USRadioguy` edition of Goestools (task 380), after `false-colour-usradioguy`.
+fn usradioguy_edition_examples() -> Vec<Example> {
+    vec![
+        Example {
+            id: "false-colour-usradioguy-night",
+            title: "False colour, USRadioguy night table",
+            note: "Example, not a calibrated product. Visual enhancement: the USRadioguy table with a night side. By day it paints like the usradioguy.com table (v2.8); where channel 02 is dark, cloud tops stay visible in blue-grey instead of going black. Same channel 02 curve. Needs channels 2 and 13 of one scan.",
+            credit: Some(USRADIOGUY_EDITION_CREDIT),
+            requires: vec!["2", "13"],
+            recipe: lookup_recipe(
+                "False colour, USRadioguy night table",
+                "USRadioguy night table and channel 02 curve.",
+                "usradioguy-night",
+                Some("usradioguy"),
+                "2",
+                "13",
+            ),
+        },
+        Example {
+            id: "false-colour-usradioguy-natural",
+            title: "False colour, USRadioguy natural table",
+            note: "Example, not a calibrated product. Visual enhancement: the experimental natural table of the USRadioguy edition (dark navy oceans, green and tan land, warm grey low cloud, white high cloud, blue-grey cloud tops on the night side), read through the same channel 02 curve. The colours of land are guessed from brightness and temperature, not measured. Needs channels 2 and 13 of one scan.",
+            credit: Some(USRADIOGUY_EDITION_CREDIT),
+            requires: vec!["2", "13"],
+            recipe: lookup_recipe(
+                "False colour, USRadioguy natural table",
+                "USRadioguy natural table and channel 02 curve.",
+                "usradioguy-natural",
+                Some("usradioguy"),
+                "2",
+                "13",
+            ),
+        },
+        Example {
+            id: "false-colour-himawari9",
+            title: "False colour, Himawari-9 table (day)",
+            note: "Example, not a calibrated product. Visual enhancement: the Himawari-9 table of the USRadioguy edition, day only. The relayed visible band (VIS) goes through the Himawari visible curve and the relayed infrared band (IR1) through the Himawari infrared curve, which bring the relayed counts to the scale of the GOES channels 2 and 13 the tables are made for. Calibrated on counts of the relay received through GOES-West. Needs the bands VIS and IR1 of one scan.",
+            credit: Some(USRADIOGUY_EDITION_CREDIT),
+            requires: vec!["VIS", "IR1"],
+            recipe: lookup_recipe_with(
+                "False colour, Himawari-9 table (day)",
+                "Himawari-9 day table with the visible and infrared curves.",
+                "himawari9",
+                Some("himawari9-vs"),
+                Some("himawari9-ir"),
+                "VIS",
+                "IR1",
+            ),
+        },
+        Example {
+            id: "false-colour-himawari9-night",
+            title: "False colour, Himawari-9 night table",
+            note: "Example, not a calibrated product. Visual enhancement: the Himawari-9 night table of the USRadioguy edition, the day table with a night side whose land colours were repainted from red to rust, brown and dry grass so the Australian outback is not orange. Same curves as the day table. Needs the bands VIS and IR1 of one scan.",
+            credit: Some(USRADIOGUY_EDITION_CREDIT),
+            requires: vec!["VIS", "IR1"],
+            recipe: lookup_recipe_with(
+                "False colour, Himawari-9 night table",
+                "Himawari-9 night table with the visible and infrared curves.",
+                "himawari9-night",
+                Some("himawari9-vs"),
+                Some("himawari9-ir"),
+                "VIS",
+                "IR1",
+            ),
+        },
+    ]
+}
 
 /// The false colour recipes (task 105), all labelled as visual enhancements.
 fn false_colour_examples() -> Vec<Example> {
@@ -295,7 +381,13 @@ pub fn examples() -> Vec<Example> {
             }),
         },
     ];
-    all.extend(false_colour_examples());
+    let mut colours = false_colour_examples();
+    let after = colours
+        .iter()
+        .position(|e| e.id == "false-colour-usradioguy")
+        .map_or(colours.len(), |at| at + 1);
+    colours.splice(after..after, usradioguy_edition_examples());
+    all.extend(colours);
     all.push(nighttime_example());
     all
 }
@@ -308,13 +400,15 @@ mod tests {
 
     /// The channels the HRIT broadcast carries.
     const HRIT_CHANNELS: [&str; 7] = ["2", "7", "8", "9", "13", "14", "15"];
+    /// The band names of the relayed Himawari-9 images.
+    const HIMAWARI_BANDS: [&str; 2] = ["VIS", "IR1"];
     /// The MSU-MR channels every Meteor-M LRPT mode of the protocol document carries.
     const LRPT_CHANNELS: [&str; 2] = ["1", "2"];
 
     #[test]
     fn there_are_a_few_examples_with_distinct_identifiers() {
         let all = examples();
-        assert!((2..=12).contains(&all.len()), "{}", all.len());
+        assert!((2..=20).contains(&all.len()), "{}", all.len());
         let mut ids: Vec<&str> = all.iter().map(|e| e.id).collect();
         ids.sort_unstable();
         ids.dedup();
@@ -339,6 +433,8 @@ mod tests {
             assert!(e.note.contains("not a calibrated product"));
             let carried: &[&str] = if e.id.starts_with("meteor-lrpt-") {
                 &LRPT_CHANNELS
+            } else if e.id.contains("himawari9") {
+                &HIMAWARI_BANDS
             } else {
                 &HRIT_CHANNELS
             };

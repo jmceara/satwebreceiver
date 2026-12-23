@@ -230,6 +230,8 @@ struct RecipeBody {
     title: &'static str,
     note: &'static str,
     requires: Vec<&'static str>,
+    /// The credit of the tables or curves the recipe uses (task 380), when it uses any.
+    credit: Option<&'static str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -290,6 +292,7 @@ fn state_body(manager: &ConfigManager, runner: Option<&AutoProducts>) -> StateBo
                 title: e.title,
                 note: e.note,
                 requires: e.requires,
+                credit: e.credit,
             })
             .collect(),
         composites: swr_image_proc::composite::examples()
@@ -299,6 +302,7 @@ fn state_body(manager: &ConfigManager, runner: Option<&AutoProducts>) -> StateBo
                 title: e.title,
                 note: e.note,
                 requires: e.requires,
+                credit: None,
             })
             .collect(),
         max_rules: swr_config::MAX_ENHANCEMENT_RULES,

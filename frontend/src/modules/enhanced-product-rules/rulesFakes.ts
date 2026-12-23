@@ -44,8 +44,10 @@ export function stateOf(change: Partial<EnhancedProductsState> = {}): EnhancedPr
     counters: { waiting: 1, done: 22, skipped: 5, givenUp: 1, failed: 0, dropped: 0 },
     backfill: null,
     rules: [rule('ch13-enhanced'), FC, BROKEN],
-    compositions: [{ id: 'false-colour-fc', title: 'False colour (FC)', note: 'Example', requires: ['2', '13'] }],
-    composites: [{ id: 'fc-ir-cold-tops-blend', title: 'Cold tops over FC', note: 'Visual', requires: ['2', '13'] }],
+    compositions: [
+      { id: 'false-colour-fc', title: 'False colour (FC)', note: 'Example', requires: ['2', '13'], credit: 'Table: Harry Dove-Robinson, wx-star.com.' },
+    ],
+    composites: [{ id: 'fc-ir-cold-tops-blend', title: 'Cold tops over FC', note: 'Visual', requires: ['2', '13'], credit: null }],
     maxRules: 32,
     maxBackfillDays: 31,
     ...change,
