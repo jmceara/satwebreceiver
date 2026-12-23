@@ -105,7 +105,8 @@
     "configuration": "Configuration",
     "administration": "Administration",
     "retentionPolicies": "Retention Policies",
-    "enhancedProductRules": "Enhanced Product Rules"
+    "enhancedProductRules": "Enhanced Product Rules",
+    "alerts": "Alerts"
   },
   "collection": {
     "flow": "Fluxo",
@@ -6148,6 +6149,102 @@
       "restored": "original restaurado",
       "completed": "operação interrompida concluída",
       "unresolved": "deixado no lugar, sem decisão"
+    }
+  },
+  "alerts": {
+    "intro": "Os alertas que a estação levantou. Alertas apenas informam: nada aqui age sobre a estação. Os horários são UTC.",
+    "list": "Lista de alertas",
+    "none": "Nenhum",
+    "waiting": "Aguardando",
+    "acknowledge": "Reconhecer",
+    "acknowledgeAlert": "Reconhecer o alerta: {source}",
+    "acknowledgedBy": "Por {user} em {time}",
+    "acknowledgeFailedTitle": "O alerta não foi reconhecido",
+    "acknowledgeFailedText": "A estação recusou ou não respondeu. Tente de novo.",
+    "details": "Detalhes",
+    "total_one": "{count} alerta",
+    "total_other": "{count} alertas",
+    "emptyTitle": "Nenhum alerta",
+    "emptyText": "Nenhum alerta corresponde aos filtros, ou nenhum foi levantado.",
+    "severity": {
+      "information": "Informação",
+      "warning": "Aviso",
+      "critical": "Crítico"
+    },
+    "state": {
+      "active": "Ativo",
+      "resolved": "Resolvido",
+      "withdrawn": "Retirado"
+    },
+    "col": {
+      "raised": "Levantado",
+      "severity": "Gravidade",
+      "source": "Origem",
+      "subjects": "Itens",
+      "state": "Estado",
+      "acknowledgment": "Reconhecimento",
+      "actions": "Ações"
+    },
+    "filters": {
+      "label": "Filtros de alertas",
+      "severity": "Gravidade",
+      "source": "Origem",
+      "state": "Estado",
+      "acknowledgment": "Reconhecimento",
+      "any": "Qualquer",
+      "waiting": "Aguardando reconhecimento",
+      "acknowledged": "Reconhecidos",
+      "from": "De (UTC)",
+      "to": "Até (UTC)",
+      "clear": "Limpar filtros"
+    },
+    "detail": {
+      "title": "Detalhe do alerta",
+      "rule": "Regra",
+      "subjects": "Itens",
+      "moreSubjects": "e mais {count}",
+      "threshold": "Limite",
+      "value": "Último valor",
+      "occurrences": "Ocorrências",
+      "since": "Condição desde",
+      "repeated": "Última repetição",
+      "repeatedAt": "{count} repetições, a última em {time}",
+      "ended": "Terminou"
+    },
+    "indicator": {
+      "none": "Nenhum alerta aguardando",
+      "waiting": "{count} alertas aguardando, maior: {severity}",
+      "unavailable": "Alertas indisponíveis"
+    },
+    "live": {
+      "refusedTitle": "Alertas ao vivo recusados",
+      "refusedText": "A estação recusou a assinatura ao vivo. A lista ainda carrega ao recarregar.",
+      "offlineTitle": "Alertas ao vivo pausados",
+      "offlineText": "A conexão foi perdida. Os novos alertas aparecem quando ela voltar."
+    },
+    "source": {
+      "device_disconnected": "Um receptor foi perdido",
+      "module_warning": "Um módulo está em aviso ou erro",
+      "module_error": "Um módulo está em erro",
+      "pipeline_warning": "Um pipeline está em aviso ou erro",
+      "pipeline_error": "Um pipeline está em erro",
+      "pipeline_lock_lost": "Um pipeline perdeu a sincronização",
+      "reception_sample_loss": "Amostras perdidas",
+      "reception_buffer_overruns": "Estouros de buffer",
+      "signal_mer": "MER do sinal",
+      "signal_channel_error_rate": "Taxa de erro do canal",
+      "products_received": "Produtos recebidos",
+      "storage_low_space": "Armazenamento com pouco espaço",
+      "storage_critical_space": "Armazenamento com espaço crítico",
+      "storage_used": "Armazenamento usado",
+      "storage_retention_executed": "A retenção removeu produtos",
+      "system_temperature": "Temperatura do processador",
+      "system_cpu": "Uso do processador",
+      "system_memory": "Uso de memória",
+      "security_sign_in_failed": "Falhas de login",
+      "security_lockout": "Login bloqueado",
+      "configuration_changed": "Configuração alterada",
+      "backup_failed": "Falha no backup"
     }
   }
 }

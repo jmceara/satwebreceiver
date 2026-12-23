@@ -6,6 +6,7 @@ import { Outlet, useLocation } from 'react-router';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useI18n } from '../i18n/useI18n';
 import { useServerLanguage } from '../i18n/useServerLanguage';
+import { AlertIndicator } from '../layout/AlertIndicator';
 import { ConnectionIndicator } from '../layout/ConnectionIndicator';
 import { useMenuCollapsed } from '../layout/menuState';
 import { usePageMeta } from '../layout/pageMeta';
@@ -54,7 +55,12 @@ export function AppLayout() {
       crumbs={meta?.crumbs ?? []}
       mainRef={mainRef}
       menuCollapsed={collapsed}
-      topBarEnd={<ConnectionIndicator />}
+      topBarEnd={
+        <>
+          <AlertIndicator />
+          <ConnectionIndicator />
+        </>
+      }
       menu={<Rail collapsed={collapsed} canCollapse={!drawer} onToggle={toggleCollapsed} />}
     >
       <SetupBanner />

@@ -38,7 +38,7 @@ screen* banner. Never redirect it, and never remove it from the routes.
 
 | Mode | Modules |
 |---|---|
-| Simple | Dashboard, Antenna Alignment, Latest Images, Image Gallery, Image Viewer, Image Comparison, Image Animation, Product Catalog, Enhanced Product Rules (each rule switched on or off; its editor and other actions are advanced, task 340), Configuration, Administration |
+| Simple | Dashboard, Antenna Alignment, Latest Images, Image Gallery, Image Viewer, Image Comparison, Image Animation, Product Catalog, Enhanced Product Rules (each rule switched on or off; its editor and other actions are advanced, task 340), Configuration, Alerts (read and acknowledge, task 316), Administration |
 | Advanced | SDR Manager, Spectrum Analyzer, Waterfall, Reception History, Reception Quality, Satellite Manager, Plugin Manager, Pipeline Manager, Image Enhancement, System Monitor, Logs |
 
 Antenna Alignment is simple, with every page of the module (Station, Signal with its field mode, gain, AGC and

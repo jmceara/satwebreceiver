@@ -33,6 +33,8 @@ export const MODULE_MODES = {
   'image-enhancement': 'advanced',
   'system-monitor': 'advanced',
   logs: 'advanced',
+  // The alerts the station raised (task 316): the operator reads and acknowledges them in both modes.
+  alerts: 'simple',
   configuration: 'simple',
   // Securing the station and its users is not an advanced task: it is in the Simple mode too.
   administration: 'simple',

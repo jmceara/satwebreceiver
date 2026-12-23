@@ -69,13 +69,14 @@ describe('names that are the same in every language (ADR-001)', () => {
     'Administration',
     'Retention Policies',
     'Enhanced Product Rules',
+    'Alerts',
   ];
   const STATES = ['Available', 'Running', 'Stopped', 'Initializing', 'Warning', 'Error', 'Not Implemented', 'Unsupported'];
 
   const group = (catalog: ReadonlyMap<string, string>, prefix: string) =>
     [...catalog].filter(([key]) => key.startsWith(`${prefix}.`)).map(([, text]) => text);
 
-  it('has the twenty-two module names, identical in both languages', () => {
+  it('has the twenty-three module names, identical in both languages', () => {
     expect(group(EN, 'modules')).toEqual(MODULES);
     expect(group(PT, 'modules')).toEqual(MODULES);
   });

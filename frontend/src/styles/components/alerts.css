@@ -1,0 +1,25 @@
+/* Alert indicator of the top bar and the alert list (task 316). Tokens only. */
+.alert-indicator { display: inline-flex; align-items: center; gap: var(--space-2); margin-right: var(--space-4); font-size: 13px; color: var(--text-muted); text-decoration: none; }
+.alert-indicator:hover { text-decoration: underline; }
+.alert-indicator .icon { width: 16px; height: 16px; }
+.alert-indicator.information .icon { color: var(--acc-info-fg); }
+.alert-indicator.warning .icon { color: var(--acc-attention-fg); }
+.alert-indicator.critical .icon { color: var(--acc-error-fg); }
+.alert-indicator.critical { color: var(--text); font-weight: 600; }
+/* The text says the count; on a narrow screen only the number stays visible. */
+.alert-indicator-count { display: none; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
+@media (max-width: 560px) { .alert-indicator-count { display: inline; } .alert-indicator-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+
+.alerts-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
+.alerts-filter { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; }
+.alerts-count { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: 14px; }
+.alerts-table-wrap { overflow-x: auto; }
+.alerts-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.alerts-table th, .alerts-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); }
+.alerts-table thead th { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.alerts-time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.alerts-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.alerts-detail { margin-top: var(--space-4); }
+.alerts-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
+.alerts-detail dt { color: var(--text-muted); }
+.alerts-detail dd { margin: 0; overflow-wrap: anywhere; }

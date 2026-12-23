@@ -105,7 +105,8 @@
     "configuration": "Configuration",
     "administration": "Administration",
     "retentionPolicies": "Retention Policies",
-    "enhancedProductRules": "Enhanced Product Rules"
+    "enhancedProductRules": "Enhanced Product Rules",
+    "alerts": "Alerts"
   },
   "collection": {
     "flow": "Flow",
@@ -6148,6 +6149,102 @@
       "restored": "original restored",
       "completed": "interrupted operation completed",
       "unresolved": "left in place, undecided"
+    }
+  },
+  "alerts": {
+    "intro": "The alerts the station raised. Alerts only inform: nothing here acts on the station. Times are UTC.",
+    "list": "Alert list",
+    "none": "None",
+    "waiting": "Waiting",
+    "acknowledge": "Acknowledge",
+    "acknowledgeAlert": "Acknowledge the alert: {source}",
+    "acknowledgedBy": "By {user} at {time}",
+    "acknowledgeFailedTitle": "The alert was not acknowledged",
+    "acknowledgeFailedText": "The station refused or did not answer. Try again.",
+    "details": "Details",
+    "total_one": "{count} alert",
+    "total_other": "{count} alerts",
+    "emptyTitle": "No alerts",
+    "emptyText": "No alert matches the filters, or none was raised.",
+    "severity": {
+      "information": "Information",
+      "warning": "Warning",
+      "critical": "Critical"
+    },
+    "state": {
+      "active": "Active",
+      "resolved": "Resolved",
+      "withdrawn": "Withdrawn"
+    },
+    "col": {
+      "raised": "Raised",
+      "severity": "Severity",
+      "source": "Source",
+      "subjects": "Subjects",
+      "state": "State",
+      "acknowledgment": "Acknowledgment",
+      "actions": "Actions"
+    },
+    "filters": {
+      "label": "Alert filters",
+      "severity": "Severity",
+      "source": "Source",
+      "state": "State",
+      "acknowledgment": "Acknowledgment",
+      "any": "Any",
+      "waiting": "Waiting for acknowledgment",
+      "acknowledged": "Acknowledged",
+      "from": "From (UTC)",
+      "to": "To (UTC)",
+      "clear": "Clear filters"
+    },
+    "detail": {
+      "title": "Alert detail",
+      "rule": "Rule",
+      "subjects": "Subjects",
+      "moreSubjects": "and {count} more",
+      "threshold": "Threshold",
+      "value": "Last value",
+      "occurrences": "Occurrences",
+      "since": "Condition since",
+      "repeated": "Last repeat",
+      "repeatedAt": "{count} repeats, the last at {time}",
+      "ended": "Ended"
+    },
+    "indicator": {
+      "none": "No alerts waiting",
+      "waiting": "{count} alerts waiting, highest: {severity}",
+      "unavailable": "Alerts unavailable"
+    },
+    "live": {
+      "refusedTitle": "Live alerts refused",
+      "refusedText": "The station refused the live subscription. The list still loads when you reload.",
+      "offlineTitle": "Live alerts paused",
+      "offlineText": "The connection was lost. New alerts appear when it is back."
+    },
+    "source": {
+      "device_disconnected": "A receiver was lost",
+      "module_warning": "A module is in warning or error",
+      "module_error": "A module is in error",
+      "pipeline_warning": "A pipeline is in warning or error",
+      "pipeline_error": "A pipeline is in error",
+      "pipeline_lock_lost": "A pipeline lost the lock",
+      "reception_sample_loss": "Samples lost",
+      "reception_buffer_overruns": "Buffer overruns",
+      "signal_mer": "Signal MER",
+      "signal_channel_error_rate": "Channel error rate",
+      "products_received": "Products received",
+      "storage_low_space": "Storage low on space",
+      "storage_critical_space": "Storage critically low on space",
+      "storage_used": "Storage used",
+      "storage_retention_executed": "Retention removed products",
+      "system_temperature": "Processor temperature",
+      "system_cpu": "Processor use",
+      "system_memory": "Memory use",
+      "security_sign_in_failed": "Failed sign-ins",
+      "security_lockout": "Sign-in blocked",
+      "configuration_changed": "Configuration changed",
+      "backup_failed": "Backup failed"
     }
   }
 }

@@ -31,6 +31,7 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Error block and boundary | `alert error`, `error-block-*` | Failed request; unexpected rendering failure | Implemented (task 026): `ErrorBlock`, `ErrorBoundary` |
 | Value | `value`, `value-unit`, `value-mark` | Real-time and operational values | Implemented (task 026): `Value` |
 | Connection indicator | `connection` | Top bar: connected, reconnecting, disconnected | Implemented (task 026): `ConnectionIndicator` |
+| Alert indicator | `alert-indicator` | Top bar, before the connection indicator: how many active alerts wait for an acknowledgment and the highest severity among them, a link to Alerts; live over `alerts.events`; absent without `alerts.view` | Implemented (task 316): `AlertIndicator` |
 | Sign-in screen | `session-screen`, `session-panel`, `session-form` | Shown instead of the shell while authentication is active and nobody is signed in | Implemented (task 116): `SignInScreen`, built from `Field`, `Input`, `Button` and `Alert` ([navigation.md](navigation.md#sign-in-gate)) |
 | Account item | `account`, `account-row`, `sign-out` | Rail footer: signed-in user, role, sign out | Implemented (task 116): `AccountItem`, in `RailFooter` |
 | Icon | Stroke SVG, 24×24, `stroke: currentColor` | Menu and buttons | Implemented (task 020): `Icon` (with `lucide-react`) |

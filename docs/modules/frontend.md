@@ -717,6 +717,18 @@ part of each device of `GET /api/v1/sdr/devices` and of its status (`SdrDevice.r
   browser test `e2e/remote-sources.spec.ts` (a Node stand-in for an rtl_tcp server: add, test, connect, stop, see
   *Reconnecting*, start again, see *Connected* without a click).
 
+## Alerts module (task 316)
+
+`src/modules/alerts/` (`AlertsPage`, `useAlerts`, `alertsModel`) and `src/layout/AlertIndicator.tsx`; the client in `src/api/alerts.ts`
+(types, guards, `getAlerts`, `acknowledgeAlert`). The list reads `GET /api/v1/alerts` with the filters severity, source, state,
+acknowledgment and a UTC period (50 a page) and follows `alerts.events`: every notice reads the history again, because a notice carries
+no acknowledgment. The acknowledgment (`POST /api/v1/alerts/{id}/acknowledge`, only with `alerts.acknowledge`) shows who acknowledged and
+when, and fires the window event `swr:alerts-changed` so the indicator counts again. The indicator reads the active alerts waiting for an
+acknowledgment (up to 500, so the highest severity is exact below that) and refreshes on each notice. Both say when the live connection is
+lost or refused. Source names come from the catalog (`alerts.source.*`); a name the interface does not know is shown as it is. Tests:
+`alerts.test.tsx` (indicator count and severity, live arrival, permission, filters, detail, acknowledgment and its failure, no acknowledge
+button without the permission, English and Brazilian Portuguese, axe).
+
 ## Dashboard
 
 Task 023. `src/modules/dashboard/`; the route is the index route (`/`), delivered through `SCREENS` in

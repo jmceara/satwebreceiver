@@ -4,6 +4,7 @@ import type { Permission } from './permissionCatalog';
 import {
   Activity,
   Archive,
+  Bell,
   AudioWaveform,
   ChartLine,
   BookOpen,
@@ -149,6 +150,7 @@ const MODULE_PERMISSIONS: Record<ModuleId, Permission> = {
   'enhanced-product-rules': 'images.view',
   'system-monitor': 'monitor.view',
   logs: 'logs.view',
+  alerts: 'alerts.view',
   configuration: 'config.view',
   administration: 'administration.view',
   // Reading the policies and their runs is `config.view` on the server (`docs/security/authorization.md`).
@@ -242,6 +244,8 @@ export const MODULES: readonly ModuleEntry[] = [
     state: 'available',
     collection: true,
   },
+  // Delivered (task 316): the alerts the station raised, with filters, detail and acknowledgment.
+  { ...entry('alerts', '/alerts', 'modules.alerts', Bell, 'system', 6), state: 'available' },
 ];
 
 /**

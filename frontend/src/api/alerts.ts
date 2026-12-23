@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import type { ApiClient } from './client';
+import type { SocketClient } from './socket';
+
+/** Name of the channel with one notice for each record the alert evaluation makes (task 315). */
+export const ALERTS_CHANNEL = 'alerts.events';
+/** Path of the alert history. */
+export const ALERTS_PATH = '/api/v1/alerts';
+
+/** Event of the window an acknowledgment fires, so the indicator reads the count again. */
+export const ALERTS_CHANGED_EVENT = 'swr:alerts-changed';
+
+/** The severities, least first. */
+export const ALERT_SEVERITIES = ['information', 'warning', 'critical'] as const;
+export type AlertSeverity = (typeof ALERT_SEVERITIES)[number];
+
+/** The states of an alert: still followed, cleared, or no longer followed without knowing if it cleared. */
+export const ALERT_STATES = ['active', 'resolved', 'withdrawn'] as const;
+export type AlertState = (typeof ALERT_STATES)[number];
+
+/** The sources the server knows (`AlertSource` names); a name outside the list is shown as it is. */
+export const ALERT_SOURCES = [
+  'device.disconnected',
+  'module.warning',
+  'module.error',
+  'pipeline.warning',
+  'pipeline.error',
+  'pipeline.lock_lost',
+  'reception.sample_loss',
+  'reception.buffer_overruns',
+  'signal.mer',
+  'signal.channel_error_rate',
+  'products.received',
+  'storage.low_space',
+  'storage.critical_space',
+  'storage.used',
+  'storage.retention_executed',
+  'system.temperature',
+  'system.cpu',
+  'system.memory',
+  'security.sign_in_failed',
+  'security.lockout',
+  'configuration.changed',
+  'backup.failed',
+] as const;
+
+/** Who acknowledged an alert, and when (UTC, RFC 3339). */
+export interface AlertAcknowledgment {
+  readonly at: string;
+  readonly by: string;
+}
+
+/** One alert of `GET /api/v1/alerts`. */
+export interface AlertRecord {
+  readonly id: string;
+  readonly rule: string;
+  readonly source: string;
+  readonly condition: string;
+  readonly threshold: number | null;
+  readonly severity: AlertSeverity;
+  readonly subjects: readonly string[];
+  readonly subjectCount: number;
+  readonly value: number | null;
+  readonly occurrences: number;
+  readonly state: AlertState;
+  readonly since: string;
+  readonly raised: string;
+  readonly repeated: string | null;
+  readonly repeats: number;
+  readonly ended: string | null;
+  readonly acknowledged: AlertAcknowledgment | null;
+}
+
+/** A page of the history, last raised first. */
+export interface AlertsPage {
+  readonly items: readonly AlertRecord[];
+  readonly total: number;
+  readonly offset: number;
+  readonly limit: number;
+}
+
+/** What the history is filtered by; absent members select everything. Times are UTC with `Z`. */
+export interface AlertsQuery {
+  readonly severity?: AlertSeverity | undefined;
+  readonly source?: string | undefined;
+  readonly state?: AlertState | undefined;
+  readonly acknowledged?: boolean | undefined;
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  readonly offset?: number | undefined;
+  readonly limit?: number | undefined;
+}
+
+/** A message of `alerts.events`; the notice carries no acknowledgment, the history does. */
+export interface AlertNotice {
+  readonly event: 'raised' | 'repeated' | 'resolved' | 'withdrawn';
+  readonly alert: { readonly id: string; readonly rule: string; readonly source: string; readonly severity: AlertSeverity };
+}
+
+/** The answer of an acknowledgment. */
+export interface AlertAcknowledged {
+  readonly alert: AlertRecord;
+  readonly changed: boolean;
+}
+
+/** What the alert screens need from the application. */
+export interface AlertServices {
+  readonly api: Pick<ApiClient, 'getAlerts' | 'acknowledgeAlert'>;
+  readonly socket: Pick<SocketClient, 'subscribe'>;
+}
+
+/** The query string (with its `?`, or empty) of a history request. */
+export function alertsQueryString(query: AlertsQuery): string {
+  const params = new URLSearchParams();
+  if (query.severity !== undefined) params.set('severity', query.severity);
+  if (query.source !== undefined && query.source !== '') params.set('source', query.source);
+  if (query.state !== undefined) params.set('state', query.state);
+  if (query.acknowledged !== undefined) params.set('acknowledged', String(query.acknowledged));
+  if (query.from !== undefined) params.set('from', query.from);
+  if (query.to !== undefined) params.set('to', query.to);
+  if (query.offset !== undefined && query.offset > 0) params.set('offset', String(query.offset));
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const encoded = params.toString();
+  return encoded === '' ? '' : `?${encoded}`;
+}
+
+/** The most severe of `severities`, or `null` for none. */
+export function highestSeverity(severities: readonly AlertSeverity[]): AlertSeverity | null {
+  let best: AlertSeverity | null = null;
+  for (const severity of severities) {
+    if (best === null || ALERT_SEVERITIES.indexOf(severity) > ALERT_SEVERITIES.indexOf(best)) best = severity;
+  }
+  return best;
+}
+
+// ---- guards ------------------------------------------------------------------------------------
+
+type Json = Record<string, unknown>;
+
+function isObject(value: unknown): value is Json {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isTextOrNull = (value: unknown): value is string | null => value === null || typeof value === 'string';
+const isNumberOrNull = (value: unknown): value is number | null => value === null || (typeof value === 'number' && Number.isFinite(value));
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const isSeverity = (value: unknown): value is AlertSeverity => ALERT_SEVERITIES.some((s) => s === value);
+const isState = (value: unknown): value is AlertState => ALERT_STATES.some((s) => s === value);
+
+function isAcknowledgment(value: unknown): value is AlertAcknowledgment {
+  return value === null || (isObject(value) && isText(value['at']) && isText(value['by']));
+}
+
+export function isAlertRecord(value: unknown): value is AlertRecord {
+  return (
+    isObject(value) &&
+    isText(value['id']) &&
+    isText(value['rule']) &&
+    isText(value['source']) &&
+    isText(value['condition']) &&
+    isNumberOrNull(value['threshold']) &&
+    isSeverity(value['severity']) &&
+    Array.isArray(value['subjects']) &&
+    value['subjects'].every(isText) &&
+    isCount(value['subjectCount']) &&
+    isNumberOrNull(value['value']) &&
+    isCount(value['occurrences']) &&
+    isState(value['state']) &&
+    isText(value['since']) &&
+    isText(value['raised']) &&
+    isTextOrNull(value['repeated']) &&
+    isCount(value['repeats']) &&
+    isTextOrNull(value['ended']) &&
+    isAcknowledgment(value['acknowledged'])
+  );
+}
+
+/** `GET /api/v1/alerts`. */
+export function isAlertsPage(value: unknown): value is AlertsPage {
+  return (
+    isObject(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isAlertRecord) &&
+    isCount(value['total']) &&
+    isCount(value['offset']) &&
+    isCount(value['limit'])
+  );
+}
+
+/** `POST /api/v1/alerts/{id}/acknowledge`. */
+export function isAlertAcknowledged(value: unknown): value is AlertAcknowledged {
+  return isObject(value) && isAlertRecord(value['alert']) && typeof value['changed'] === 'boolean';
+}
+
+/** A message of `alerts.events`. */
+export function isAlertNotice(value: unknown): value is AlertNotice {
+  return (
+    isObject(value) &&
+    (value['event'] === 'raised' || value['event'] === 'repeated' || value['event'] === 'resolved' || value['event'] === 'withdrawn') &&
+    isObject(value['alert']) &&
+    isText(value['alert']['id']) &&
+    isText(value['alert']['rule']) &&
+    isText(value['alert']['source']) &&
+    isSeverity(value['alert']['severity'])
+  );
+}

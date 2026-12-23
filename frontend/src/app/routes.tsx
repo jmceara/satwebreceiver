@@ -27,6 +27,7 @@ import { PluginManagerPage } from '../modules/plugin-manager/PluginManagerPage';
 import { ProductCatalogPage } from '../modules/product-catalog/ProductCatalogPage';
 import { ReceptionHistoryPage } from '../modules/reception-history/ReceptionHistoryPage';
 import { ReceptionQualityPage } from '../modules/reception-quality/ReceptionQualityPage';
+import { AlertsPage } from '../modules/alerts/AlertsPage';
 import { LogsPage } from '../modules/logs/LogsPage';
 import { SystemMonitorPage } from '../modules/system-monitor/SystemMonitorPage';
 import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteManagerPage';
@@ -117,6 +118,7 @@ const SCREENS: Readonly<Record<string, () => ReactElement>> = {
   'reception-quality': () => <ReceptionQualityPage />,
   'system-monitor': () => <SystemMonitorPage />,
   logs: () => <LogsPage />,
+  alerts: () => <AlertsPage />,
   'sdr-manager': () => <SdrManagerPage />,
   // The waterfall is fed by the same single subscription: it is on the screen of the analyzer.
   'spectrum-analyzer': () => <SpectrumPage />,

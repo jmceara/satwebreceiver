@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import {
+  ALERTS_PATH,
+  alertsQueryString,
+  isAlertAcknowledged,
+  isAlertsPage,
+  type AlertAcknowledged,
+  type AlertsPage,
+  type AlertsQuery,
+} from './alerts';
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
 import { logsQueryString } from './logs';
 import { isMapOverlay, type MapLayerId, type MapOverlay } from './overlay';
@@ -710,6 +719,10 @@ export interface ApiClient {
   ) => Promise<MonitorHistory>;
   /** `GET /api/v1/logs`: a page of the history, newest first (task 156). */
   getLogs: (query: LogsQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<LogsPage>;
+  /** `GET /api/v1/alerts`: a page of the alert history, last raised first (task 316). */
+  getAlerts: (query: AlertsQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertsPage>;
+  /** `POST /api/v1/alerts/{id}/acknowledge`: records the signed-in user and the time (task 316). */
+  acknowledgeAlert: (id: string, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<AlertAcknowledged>;
   /** `POST /api/v1/logs/frontend`: reports an error of the interface; `null` when accepted. */
   reportFrontendError: (
     report: FrontendReport,
@@ -1172,6 +1185,14 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),
     getLogs: (query, requestOptions) =>
       request(`/api/v1/logs${logsQueryString(query)}`, isLogsPage, requestOptions),
+    getAlerts: (query, requestOptions) =>
+      request(`${ALERTS_PATH}${alertsQueryString(query)}`, isAlertsPage, requestOptions),
+    acknowledgeAlert: (id, requestOptions) =>
+      request(`${ALERTS_PATH}/${encodeURIComponent(id)}/acknowledge`, isAlertAcknowledged, {
+        ...requestOptions,
+        method: 'POST',
+        body: {},
+      }),
     reportFrontendError: (report, requestOptions) =>
       request('/api/v1/logs/frontend', isNoContent, { ...requestOptions, method: 'POST', body: report }),
     getMonitorHistory: (name, requestOptions) =>
