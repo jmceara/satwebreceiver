@@ -59,10 +59,14 @@ pub const DCS_ROWS: &str = "text_index.dcs_rows";
 pub const USED_BYTES: &str = "text_index.used_bytes";
 /// Octets of the database file and its journal.
 pub const FILE_BYTES: &str = "text_index.file_bytes";
+/// Searches answered (task 378).
+pub const QUERIES: &str = "text_index.queries";
+/// Searches cancelled at their time limit.
+pub const QUERY_TIMEOUTS: &str = "text_index.query_timeouts";
 /// The last error, empty when there is none.
 pub const LAST_ERROR: &str = "text_index.last_error";
 
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 18] = [
     BUFFERED_RECORDS,
     BUFFERED_BYTES,
     PUSHED,
@@ -78,6 +82,8 @@ const NAMES: [&str; 16] = [
     DCS_ROWS,
     USED_BYTES,
     FILE_BYTES,
+    QUERIES,
+    QUERY_TIMEOUTS,
     LAST_ERROR,
 ];
 
@@ -342,6 +348,8 @@ pub fn readings(status: &IndexStatus, now: SystemTime) -> Vec<Reading> {
     out.push(count(DCS_ROWS, status.store.dcs.rows));
     out.push(count(USED_BYTES, status.store.used_bytes));
     out.push(count(FILE_BYTES, status.store.file_bytes));
+    out.push(count(QUERIES, status.queries));
+    out.push(count(QUERY_TIMEOUTS, status.query_timeouts));
     out.push(Reading::measured(
         LAST_ERROR,
         Value::Text(status.last_error.clone().unwrap_or_default()),
@@ -375,6 +383,8 @@ impl MeasurementSource for TextIndexSource {
             MeasurementSpec::new(DCS_ROWS, "rows", false),
             MeasurementSpec::new(USED_BYTES, "bytes", true),
             MeasurementSpec::new(FILE_BYTES, "bytes", true),
+            MeasurementSpec::new(QUERIES, "queries", false),
+            MeasurementSpec::new(QUERY_TIMEOUTS, "queries", false),
             MeasurementSpec::new(LAST_ERROR, "text", false),
         ]
     }

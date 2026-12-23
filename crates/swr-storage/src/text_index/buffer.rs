@@ -15,7 +15,7 @@
 //! one of the snapshot, and merges: a record that was flushed in between is read once, from the
 //! snapshot.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -103,6 +103,10 @@ pub struct IndexStatus {
     pub duplicates: u64,
     /// Rows removed by the retention.
     pub retention_deleted: u64,
+    /// Queries answered (task 378); the text of a query is never recorded, only how many.
+    pub queries: u64,
+    /// Queries cancelled at their deadline.
+    pub query_timeouts: u64,
     /// Time of the last successful flush (milliseconds since the epoch).
     pub last_flush_unix_ms: Option<i64>,
     /// Duration of the last successful flush, milliseconds.
@@ -167,6 +171,8 @@ struct Counters {
     flush_failures: AtomicU64,
     duplicates: AtomicU64,
     retention_deleted: AtomicU64,
+    queries: AtomicU64,
+    query_timeouts: AtomicU64,
 }
 
 struct Shared {
@@ -683,27 +689,104 @@ impl TextIndex {
     ///
     /// A bad query, or the store error.
     pub fn query(&self, query: &TextQuery) -> Result<Vec<TextRow>, TextError> {
+        self.query_until(query, None)
+    }
+
+    /// [`query`](Self::query) with a time limit: the database statement is cancelled when
+    /// `deadline` passes ([`TextError::Timeout`]).
+    ///
+    /// # Errors
+    ///
+    /// A bad query, the deadline, or the store error.
+    pub fn query_until(
+        &self,
+        query: &TextQuery,
+        deadline: Option<std::time::Instant>,
+    ) -> Result<Vec<TextRow>, TextError> {
+        let counters = &self.shared.counters;
+        counters.queries.fetch_add(1, Ordering::Relaxed);
+        let result = self.run_query(query, deadline);
+        if matches!(result, Err(TextError::Timeout)) {
+            counters.query_timeouts.fetch_add(1, Ordering::Relaxed);
+        }
+        result
+    }
+
+    fn run_query(
+        &self,
+        query: &TextQuery,
+        deadline: Option<std::time::Instant>,
+    ) -> Result<Vec<TextRow>, TextError> {
         let plan = Plan::new(query)?;
         let (snapshot, boundary) = self.snapshot();
-        let mut rows: Vec<Vec<FieldValue>> = snapshot
+        let want = query.offset.saturating_add(u64::from(query.limit));
+        let skip = usize::try_from(query.offset).unwrap_or(usize::MAX);
+        // Late materialisation: the rows that are skipped or cut are never read whole. The first
+        // statement reads only the identifier and the sort fields of the first `offset + limit`
+        // rows (a large text column of a page that is not shown costs nothing); the second reads
+        // the columns of the rows of the page.
+        let narrow_query = TextQuery {
+            columns: vec!["id".to_owned()],
+            ..query.clone()
+        };
+        let narrow = Plan::new(&narrow_query)?;
+        let matching: Vec<&Arc<TextRecord>> = snapshot
             .iter()
             .filter(|r| r.source() == plan.source)
             .filter(|r| query.filter.as_ref().is_none_or(|f| f.matches(r)))
-            .map(|r| plan.select.iter().map(|d| r.value(d.name)).collect())
             .collect();
-        let want = query.offset.saturating_add(u64::from(query.limit));
-        rows.extend(
-            self.shared
-                .store
-                .select(&plan, query.filter.as_ref(), boundary, want)?,
-        );
-        rows.sort_by(|a, b| plan.compare(a, b));
-        let skip = usize::try_from(query.offset).unwrap_or(usize::MAX);
-        Ok(rows
+        let mut rows: Vec<Vec<FieldValue>> = matching
+            .iter()
+            .map(|r| narrow.select.iter().map(|d| r.value(d.name)).collect())
+            .collect();
+        rows.extend(self.shared.store.select(
+            &narrow,
+            query.filter.as_ref(),
+            boundary,
+            want,
+            deadline,
+        )?);
+        rows.sort_by(|a, b| narrow.compare(a, b));
+        let page: Vec<i64> = rows
             .iter()
             .skip(skip)
             .take(query.limit as usize)
-            .map(|row| plan.project(row))
+            .filter_map(|row| row[0].as_i64())
+            .collect();
+        let buffered: HashMap<i64, &Arc<TextRecord>> =
+            matching.iter().map(|r| (r.id, *r)).collect();
+        let stored: Vec<FieldValue> = page
+            .iter()
+            .filter(|id| !buffered.contains_key(id))
+            .map(|id| FieldValue::Integer(*id))
+            .collect();
+        let mut fetched: HashMap<i64, Vec<FieldValue>> = HashMap::new();
+        if !stored.is_empty() {
+            let count = stored.len() as u64;
+            let by_id = super::Filter::condition("id", super::Operator::In(stored));
+            for row in self
+                .shared
+                .store
+                .select(&plan, Some(&by_id), boundary, count, deadline)?
+            {
+                if let Some(id) = row[0].as_i64() {
+                    fetched.insert(id, row);
+                }
+            }
+        }
+        // A row that the retention removed between the two statements is left out of the page.
+        Ok(page
+            .iter()
+            .filter_map(|id| match buffered.get(id) {
+                Some(record) => Some(plan.project(
+                    &plan
+                        .select
+                        .iter()
+                        .map(|d| record.value(d.name))
+                        .collect::<Vec<_>>(),
+                )),
+                None => fetched.get(id).map(|row| plan.project(row)),
+            })
             .collect())
     }
 
@@ -717,6 +800,20 @@ impl TextIndex {
         source: TextSource,
         filter: Option<&super::Filter>,
     ) -> Result<u64, TextError> {
+        self.count_until(source, filter, None)
+    }
+
+    /// [`count`](Self::count) with a time limit ([`TextError::Timeout`] when it passes).
+    ///
+    /// # Errors
+    ///
+    /// A bad filter, the deadline, or the store error.
+    pub fn count_until(
+        &self,
+        source: TextSource,
+        filter: Option<&super::Filter>,
+        deadline: Option<std::time::Instant>,
+    ) -> Result<u64, TextError> {
         if let Some(filter) = filter {
             filter.validate(source)?;
         }
@@ -726,7 +823,7 @@ impl TextIndex {
             .filter(|r| r.source() == source)
             .filter(|r| filter.is_none_or(|f| f.matches(r)))
             .count() as u64;
-        Ok(self.shared.store.count(source, filter, boundary)? + buffered)
+        Ok(self.shared.store.count(source, filter, boundary, deadline)? + buffered)
     }
 
     /// The state for the monitoring status.
@@ -745,6 +842,8 @@ impl TextIndex {
             flush_failures: c.flush_failures.load(Ordering::Relaxed),
             duplicates: c.duplicates.load(Ordering::Relaxed),
             retention_deleted: c.retention_deleted.load(Ordering::Relaxed),
+            queries: c.queries.load(Ordering::Relaxed),
+            query_timeouts: c.query_timeouts.load(Ordering::Relaxed),
             last_flush_unix_ms: state.last_flush_unix_ms,
             last_flush_ms: state.last_flush_ms,
             last_error: state.last_error.clone(),

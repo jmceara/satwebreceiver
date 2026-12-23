@@ -171,6 +171,7 @@ struct Inner {
     storage: Option<crate::storage::StorageServices>,
     images: Option<crate::products::ImageServices>,
     receptions: Option<crate::receptions::ReceptionServices>,
+    text_search: Option<crate::text_search::TextSearchServices>,
     alerts: Option<crate::alerts::AlertServices>,
     alert_delivery: Option<Arc<dyn crate::alert_channels::AlertDelivery>>,
     quality: Option<crate::quality::QualityServices>,
@@ -245,6 +246,7 @@ impl ApiContext {
                 storage: None,
                 images: None,
                 receptions: None,
+                text_search: None,
                 alerts: None,
                 alert_delivery: None,
                 quality: None,
@@ -563,6 +565,37 @@ impl ApiContext {
         })
     }
 
+    /// The same with the text search (task 378): the composite search over the text database of
+    /// the received text, its saved filters and its export. Without it the resources answer
+    /// `api.not_implemented`. `database` keeps the saved filters.
+    #[must_use]
+    pub fn with_text_search(
+        self,
+        index: swr_storage::text_index::TextIndex,
+        database: swr_storage::db::Database,
+    ) -> Self {
+        self.with_text_search_limits(
+            index,
+            database,
+            crate::text_search::TextSearchLimits::default(),
+        )
+    }
+
+    /// [`with_text_search`](Self::with_text_search) with other time and concurrency limits.
+    #[must_use]
+    pub fn with_text_search_limits(
+        self,
+        index: swr_storage::text_index::TextIndex,
+        database: swr_storage::db::Database,
+        limits: crate::text_search::TextSearchLimits,
+    ) -> Self {
+        self.rebuild(|inner| {
+            inner.text_search = Some(crate::text_search::TextSearchServices::new(
+                index, database, limits,
+            ));
+        })
+    }
+
     /// The same with the alert history (task 315): the alert resources and the `alerts.events`
     /// channel. Without it they answer `api.not_implemented`. `database` serves the queries and
     /// `events` carries the records of the evaluation.
@@ -713,6 +746,10 @@ impl ApiContext {
 
     pub(crate) fn receptions(&self) -> Option<&crate::receptions::ReceptionServices> {
         self.inner.receptions.as_ref()
+    }
+
+    pub(crate) fn text_search(&self) -> Option<&crate::text_search::TextSearchServices> {
+        self.inner.text_search.as_ref()
     }
 
     /// The same with the product catalogs of the plugins (task 218). Without them the catalog

@@ -40,6 +40,7 @@ pub mod retention;
 pub mod secrets;
 pub mod setting_changes;
 pub mod table;
+pub mod text_filters;
 pub mod text_index;
 
 pub use error::{ERROR_CODES, StorageError};

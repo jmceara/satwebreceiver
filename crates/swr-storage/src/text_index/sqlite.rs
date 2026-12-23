@@ -9,6 +9,8 @@
 //! fragment by [`where_clause`], which agrees with the in-memory matcher of the buffer: a comparison
 //! with a missing value is false, a negation is made two-valued.
 
+use std::time::Instant;
+
 use crate::db::contract::{execute, query, transaction};
 use crate::db::{Database, DbValue};
 
@@ -322,6 +324,32 @@ fn insert_params(record: &TextRecord) -> (&'static str, Vec<DbValue>) {
     }
 }
 
+/// Runs a read with a time limit: the limit is removed again whatever the outcome, because the
+/// reader connection serves other statements afterwards.
+fn with_deadline(
+    session: &mut dyn crate::db::contract::Session,
+    deadline: Option<Instant>,
+    sql: &str,
+    params: &[DbValue],
+) -> Result<crate::db::Rows, crate::db::DbError> {
+    if deadline.is_some() {
+        session.set_deadline(deadline);
+    }
+    let rows = query(session, sql, params);
+    if deadline.is_some() {
+        session.set_deadline(None);
+    }
+    rows
+}
+
+/// A database error as a text error: the cancelled statement keeps its own variant.
+fn map_db(error: crate::db::DbError) -> TextError {
+    match error {
+        crate::db::DbError::Timeout => TextError::Timeout,
+        other => TextError::Database(other),
+    }
+}
+
 fn first_int(rows: &crate::db::Rows) -> i64 {
     rows.rows
         .first()
@@ -385,11 +413,13 @@ impl TextStore for SqliteTextStore {
         filter: Option<&Filter>,
         below_id: i64,
         limit: u64,
+        deadline: Option<Instant>,
     ) -> Result<Vec<Vec<FieldValue>>, TextError> {
         let (sql, params) = select_sql(plan, filter, below_id, limit)?;
         let rows = self
             .database
-            .read_blocking(move |session| query(session, &sql, &params))?;
+            .read_blocking(move |session| with_deadline(session, deadline, &sql, &params))
+            .map_err(map_db)?;
         Ok(rows
             .rows
             .iter()
@@ -402,6 +432,7 @@ impl TextStore for SqliteTextStore {
         source: TextSource,
         filter: Option<&Filter>,
         below_id: i64,
+        deadline: Option<Instant>,
     ) -> Result<u64, TextError> {
         let mut params = vec![DbValue::Integer(below_id)];
         let mut sql = format!("SELECT count(*) FROM {} WHERE +id < ?", source.table());
@@ -412,7 +443,8 @@ impl TextStore for SqliteTextStore {
         }
         let rows = self
             .database
-            .read_blocking(move |session| query(session, &sql, &params))?;
+            .read_blocking(move |session| with_deadline(session, deadline, &sql, &params))
+            .map_err(map_db)?;
         Ok(u64::try_from(first_int(&rows)).unwrap_or(0))
     }
 

@@ -42,6 +42,7 @@ No new crate and no new dependency between crates.
   `null` for unknown.
 - **Limit.** 100 000 rows, read in pages and streamed. The answer states the total, the rows sent and the truncation in headers
   (`X-Export-Total`, `X-Export-Rows`, `X-Export-Truncated`, `X-Export-Format`): a CSV has no line that is not data.
+- **Text v1 (task 378).** `swr.text-bulletins` and `swr.text-dcs`, version 1, only in CSV and JSON (JSON Lines, NetCDF and XLSX are not offered for text). The columns are the ones the user selected from the fields catalogue, in that order; names and meaning are those of the catalogue. The export holds the messages received up to the start of the request, at most 100 000 rows and 128 MiB; it needs `images.export`.
 - **Receptions v1:** `id, instance, startedAtUtc, endedAtUtc, endedAtIsCheckpoint, inProgress, durationSeconds, endReason, endDetail,
   lastCheckpointAtUtc, satellite, satelliteVersion, plugin, pluginVersion, pipeline, pipelineVersion, sourceKind, sourceModel,
   sourceSerialMasked, frequencyHz, sampleRateHz, passGated, packetsReceived, packetsLost, decodingErrors, filesReconstructed,

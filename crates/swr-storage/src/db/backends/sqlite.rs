@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::types::{Value, ValueRef};
 use rusqlite::{Connection, ErrorCode, OpenFlags, params_from_iter};
@@ -290,6 +290,7 @@ pub(crate) fn map_error(error: rusqlite::Error) -> DbError {
             ErrorCode::ConstraintViolation => DbError::Constraint,
             ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => DbError::Corrupt,
             ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => DbError::Busy,
+            ErrorCode::OperationInterrupted => DbError::Timeout,
             ErrorCode::CannotOpen => DbError::Io("CannotOpen".into()),
             ErrorCode::PermissionDenied => DbError::Io("PermissionDenied".into()),
             ErrorCode::ReadOnly => DbError::Io("ReadOnly".into()),
@@ -346,6 +347,13 @@ impl Session for SqliteSession {
             row(&values)?;
         }
         Ok(columns)
+    }
+
+    fn set_deadline(&mut self, deadline: Option<Instant>) {
+        // The handler runs every 200 virtual machine instructions: a statement that does not
+        // return rows for a long time (a scan with a filter that matches nothing) is cancelled too.
+        let handler = deadline.map(|limit| move || Instant::now() >= limit);
+        let _ = self.connection.progress_handler(200, handler);
     }
 
     fn execute_script(&mut self, sql: &str) -> Result<(), DbError> {

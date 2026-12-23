@@ -90,7 +90,7 @@ or-equal), is empty, not empty and `Match` (full text, only on the field `text`,
 heading). A comparison with a missing value is false, a negation is made two-valued, so SQL and memory agree.
 The fields of each source (name, type, sortable) are one table in code (`fields.rs`); a field that is not in it
 cannot be filtered, sorted or selected, and a value must have the type of its field. The tree is limited to depth
-16 and 256 conditions (task 378 sets lower limits and its own error codes).
+16 and 256 conditions (the API of task 378 sets lower limits, 5 and 50, and its own error codes).
 
 **Full-text input** is turned into a safe query by `FtsQuery`: words, `prefix*` and `"quoted phrases"`, every
 part required; each part reaches the engine as a quoted phrase of letters and digits, so `OR`, `NEAR`, column
@@ -133,11 +133,24 @@ corresponds to about 1.3 GB of index if every bulletin were indexed; the default
 version and the screens for eight options of the same subject, so it was recorded as a deviation). All are read
 live by the writer (`restart_required` false); a smaller buffer is enforced by the next push.
 
+## Query API (task 378)
+
+The HTTP layer is in [swr-api.md](swr-api.md#text-search-api-task-378); this part is what the index adds for it.
+
+- **Time limit.** `TextIndex::query_until(query, deadline)` and `count_until` give the statement a deadline. The SQLite backend installs a progress handler
+  (the `hooks` feature of `rusqlite`, no new crate) on the reader connection for the statement; when the deadline has passed the engine cancels it and the
+  answer is `TextError::Timeout` (`storage.database_timeout`), and the reader serves the next statement. The buffer is scanned first, so a query is never
+  cancelled half way through merging. `Session::set_deadline` is the contract hook; a backend without it ignores the deadline.
+- **Late materialisation.** A page is read in two steps: a narrow select of the identifiers and the sort fields of the first `offset + limit` rows, then
+  one `id IN (...)` select of the columns of the rows of the page. A deep page of a wide table does not read the text of the rows it skips.
+- **Counts.** `IndexStatus.queries` and `.query_timeouts` are published as `text_index.queries` and `text_index.query_timeouts` (counts only, never text).
+- **Saved filters** are a table of the metadata database (`text_search_filters`, migration 24): [swr-storage.md](swr-storage.md#saved-text-search-filters).
+
 ## Monitoring
 
 The monitor source `text_index` (slow group) publishes `text_index.buffered_records`, `buffered_bytes`, `pushed`,
 `flushed`, `dropped_records`, `flushes`, `flush_failures`, `duplicates`, `retention_deleted`, `last_flush_age`
-(s), `last_flush_ms`, `bulletin_rows`, `dcs_rows`, `used_bytes`, `file_bytes` and `last_error`; all are
+(s), `last_flush_ms`, `bulletin_rows`, `dcs_rows`, `used_bytes`, `file_bytes`, `last_error`, `queries` and `query_timeouts` (task 378); all are
 unavailable while the index is off. (The task called the dropped counter `textIndex.droppedRecords`; the monitor
 contract allows lowercase names with `_` and `.`, so it is `text_index.dropped_records`.) The rows, size and last
 error are refreshed every minute by the writer.
@@ -189,7 +202,7 @@ thread, identifiers after a restart), `src/bulletins/tests.rs` (the store feeds 
 
 ## Not done here
 
-The query API (task 378) and the screen (task 379) are separate tasks. The DCS decoder (task 377) fills the DCS
+The screen (task 379) is a separate task; the query API is done (task 378, above). The DCS decoder (task 377) fills the DCS
 table: [DCS messages](#dcs-messages) below. The
 spacecraft of a bulletin is empty until the EMWIN hand-off carries it. A real Raspberry Pi 3 run (memory and SD
 write measurements) was not made in this task.

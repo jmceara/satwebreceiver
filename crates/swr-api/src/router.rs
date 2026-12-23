@@ -54,6 +54,7 @@ use crate::satellites;
 use crate::sdr;
 use crate::storage;
 use crate::system::{self, ApiContext};
+use crate::text_search;
 use crate::users;
 use crate::validation_report;
 use crate::ws;
@@ -460,6 +461,54 @@ pub fn api_routes() -> Routes {
             validation_report::report,
         )
         .class(RateClass::Heavy)
+        .get(
+            text_search::TEXT_SEARCH_CATALOG_PATH,
+            P::ReceptionsView,
+            text_search::catalog_route,
+        )
+        // A search is a read written as a POST (it has a body): it takes the class of its method,
+        // and has its own limits on time and concurrency.
+        .post(
+            text_search::TEXT_SEARCH_QUERY_PATH,
+            P::ReceptionsView,
+            text_search::query,
+        )
+        .post(
+            text_search::TEXT_SEARCH_EXPORT_PATH,
+            P::ImagesExport,
+            text_search::export,
+        )
+        .class(RateClass::Heavy)
+        .get(
+            text_search::TEXT_SEARCH_FILTERS_PATH,
+            P::ReceptionsView,
+            text_search::list_filters,
+        )
+        .post(
+            text_search::TEXT_SEARCH_FILTERS_PATH,
+            P::ReceptionsView,
+            text_search::create_filter,
+        )
+        .get(
+            text_search::TEXT_SEARCH_FILTER_PATH,
+            P::ReceptionsView,
+            text_search::get_filter,
+        )
+        .put(
+            text_search::TEXT_SEARCH_FILTER_PATH,
+            P::ReceptionsView,
+            text_search::replace_filter,
+        )
+        .delete(
+            text_search::TEXT_SEARCH_FILTER_PATH,
+            P::ReceptionsView,
+            text_search::delete_filter,
+        )
+        .get(
+            text_search::TEXT_SEARCH_RECORD_PATH,
+            P::ReceptionsView,
+            text_search::record,
+        )
         .get(backup::BACKUPS_PATH, P::ConfigView, backup::list)
         .post(backup::BACKUPS_PATH, P::BackupManage, backup::create)
         .delete(backup::BACKUP_PATH, P::BackupManage, backup::delete)

@@ -941,6 +941,8 @@ fn services(
     if let Some(service) = retention {
         services.push(Box::new(service));
     }
+    // The search database of the received text, for the text search API (task 378).
+    let text_index = bulletins.text_index();
     // The weather bulletin retention (task 212): stops before the database it writes to.
     services.push(Box::new(bulletins));
     // The backups (task 030): after the retention in the list, so they stop before the database.
@@ -1052,6 +1054,7 @@ fn services(
             catalogs,
             quality: database.clone(),
             alerts: (database.clone(), alert_events, alert_delivery),
+            text_search: text_index.map(|index| (index, database.clone())),
             receptions: (database, reception_events),
             auth,
         },
@@ -1275,6 +1278,12 @@ struct ApiResources {
         EventBus<swr_alert::AlertEvent>,
         crate::alerts::Delivery,
     ),
+    /// The search database of the received text and the database of the saved filters of the
+    /// text search (task 378); `None` when the text store did not open.
+    text_search: Option<(
+        swr_storage::text_index::TextIndex,
+        swr_storage::db::Database,
+    )>,
     /// The database of the reception history and the notices of its recorder (task 170).
     receptions: (
         swr_storage::db::Database,
@@ -1429,6 +1438,10 @@ fn api_server(
     };
     let (reception_database, reception_events) = resources.receptions;
     let (alert_database, alert_events, alert_delivery) = resources.alerts;
+    let context = match resources.text_search {
+        Some((index, database)) => context.with_text_search(index, database),
+        None => context,
+    };
     let context = context
         .with_alerts(alert_database, alert_events)
         .with_alert_delivery(Arc::new(alert_delivery))

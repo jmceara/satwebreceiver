@@ -308,6 +308,15 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/receptions/{id}` | `receptions.view` |
 | `GET` | `/api/v1/receptions/{id}/products` | `receptions.view` |
 | `GET` | `/api/v1/receptions/{id}/validation-report` | `receptions.view` |
+| `GET` | `/api/v1/text-search/catalog` | `receptions.view` |
+| `POST` | `/api/v1/text-search/query` | `receptions.view` |
+| `POST` | `/api/v1/text-search/export` | `images.export` |
+| `GET` | `/api/v1/text-search/filters` | `receptions.view` |
+| `POST` | `/api/v1/text-search/filters` | `receptions.view` |
+| `GET` | `/api/v1/text-search/filters/{id}` | `receptions.view` |
+| `PUT` | `/api/v1/text-search/filters/{id}` | `receptions.view` |
+| `DELETE` | `/api/v1/text-search/filters/{id}` | `receptions.view` |
+| `GET` | `/api/v1/text-search/{source}/{id}` | `receptions.view` |
 | `GET` | `/api/v1/storage/retention` | `config.view` |
 | `PUT` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` |
 | `DELETE` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` |

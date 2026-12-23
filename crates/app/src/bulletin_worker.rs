@@ -214,6 +214,15 @@ pub struct BulletinService {
     text_index: Option<Arc<TextIndexRuntime>>,
 }
 
+impl BulletinService {
+    /// The search database of the received text, for the text search API (task 378); `None`
+    /// when its store did not open.
+    #[must_use]
+    pub fn text_index(&self) -> Option<swr_storage::text_index::TextIndex> {
+        self.text_index.as_ref().map(|runtime| runtime.index().clone())
+    }
+}
+
 impl Service for BulletinService {
     fn name(&self) -> &'static str {
         "bulletins"

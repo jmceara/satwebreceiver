@@ -428,7 +428,7 @@ fn verification_detects_a_flipped_byte_a_missing_entry_and_a_wrong_checksum() {
     }
 
     let (configuration, database) = contents_of(&station, &info);
-    let manifest = manifest_for(&configuration, &database, 2, 23);
+    let manifest = manifest_for(&configuration, &database, 2, 24);
     let missing = craft(
         ARCHIVE_VERSION,
         &[
@@ -443,7 +443,7 @@ fn verification_detects_a_flipped_byte_a_missing_entry_and_a_wrong_checksum() {
     // The container is consistent, but the manifest names another checksum.
     let mut other = database.clone();
     other.extend_from_slice(b"\n");
-    let wrong_manifest = manifest_for(&configuration, &other, 2, 23);
+    let wrong_manifest = manifest_for(&configuration, &other, 2, 24);
     let wrong = craft(
         ARCHIVE_VERSION,
         &[
@@ -486,9 +486,9 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
     insert_runs(&station.database, &["current"]);
     let info = station.create();
     let (configuration, database) = contents_of(&station, &info);
-    let good = archive_of(&configuration, &database, 2, 23);
+    let good = archive_of(&configuration, &database, 2, 24);
     assert_eq!(code(&station.upload(&good, false)), None);
-    let manifest = manifest_for(&configuration, &database, 2, 23);
+    let manifest = manifest_for(&configuration, &database, 2, 24);
     let entries = |extra: Vec<Part>| {
         let mut parts = vec![
             part(MANIFEST_ENTRY, 0, &manifest),
@@ -601,7 +601,7 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
     };
     cases.push((
         "invalid configuration",
-        archive_of(&invalid_configuration, &database, 2, 23),
+        archive_of(&invalid_configuration, &database, 2, 24),
         "storage.minFreeMib",
     ));
     // A removal that references a run the export does not hold: the foreign key fails.
@@ -634,7 +634,7 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
     };
     cases.push((
         "corrupt database",
-        archive_of(&configuration, &corrupt_database, 2, 23),
+        archive_of(&configuration, &corrupt_database, 2, 24),
         "storage.database",
     ));
 
@@ -687,7 +687,7 @@ fn an_older_backup_is_migrated_on_restore() {
     assert_eq!(verified.database_schema_version, 18);
     assert_eq!(runs(&station.database), vec!["old-run"]);
     assert_eq!(station.document()["storage"]["minFreeMib"], json!(4096));
-    assert_eq!(station.database.info().schema_version, Some(23));
+    assert_eq!(station.database.info().schema_version, Some(24));
 }
 
 // --- Rollback --------------------------------------------------------------------------------
@@ -782,7 +782,7 @@ fn an_archive_holds_the_settings_and_the_database_and_nothing_else() {
         manifest.configuration_schema_version,
         swr_config::SCHEMA_VERSION
     );
-    assert_eq!(manifest.database_schema_version, 23);
+    assert_eq!(manifest.database_schema_version, 24);
 }
 
 // --- Schedule, kept count, requests ----------------------------------------------------------
@@ -960,7 +960,7 @@ fn sample_cases(station: &Fixture) -> Vec<(&'static str, Vec<u8>, Option<&'stati
         value["general"]["dataDir"] = json!("/var/lib/satwebreceiver");
         serde_json::to_vec_pretty(&value).unwrap()
     };
-    let manifest = manifest_for(&configuration, &database, 2, 23);
+    let manifest = manifest_for(&configuration, &database, 2, 24);
     let mut traversal = vec![
         part(MANIFEST_ENTRY, 0, &manifest),
         part(CONFIGURATION_ENTRY, 1, &configuration),
@@ -969,7 +969,7 @@ fn sample_cases(station: &Fixture) -> Vec<(&'static str, Vec<u8>, Option<&'stati
     traversal[1].name = "../configuration.json".to_owned();
     let mut bomb = part(DATABASE_ENTRY, 1, &vec![b'{'; 4 << 20]);
     bomb.size = Some(64);
-    let valid = archive_of(&configuration, &database, 2, 23);
+    let valid = archive_of(&configuration, &database, 2, 24);
     vec![
         ("valid.swrbak", valid.clone(), None),
         (

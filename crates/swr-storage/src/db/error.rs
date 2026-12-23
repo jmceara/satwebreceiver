@@ -16,6 +16,7 @@ pub const DB_ERROR_CODES: &[&str] = &[
     "storage.database_migration_altered",
     "storage.database_constraint",
     "storage.database_invalid_request",
+    "storage.database_timeout",
     "storage.database_failed",
     "storage.database_io",
     "storage.database_password_missing",
@@ -67,6 +68,9 @@ pub enum DbError {
     /// The request is malformed (an identifier, a value the portable model refuses).
     #[error("the database request is not valid: {0}")]
     InvalidRequest(&'static str),
+    /// The statement ran past its deadline and was cancelled (a query with a time limit).
+    #[error("the database operation took too long and was cancelled")]
+    Timeout,
     /// The engine reported another failure.
     #[error("the database operation failed")]
     Failed,
@@ -101,6 +105,7 @@ impl DbError {
             Self::MigrationAltered { .. } => "storage.database_migration_altered",
             Self::Constraint => "storage.database_constraint",
             Self::InvalidRequest(_) => "storage.database_invalid_request",
+            Self::Timeout => "storage.database_timeout",
             Self::Failed => "storage.database_failed",
             Self::Io(_) => "storage.database_io",
             Self::PasswordMissing => "storage.database_password_missing",
@@ -114,7 +119,7 @@ impl DbError {
     #[must_use]
     pub fn class(&self) -> ErrorClass {
         match self {
-            Self::Busy | Self::Unavailable => ErrorClass::TemporarilyUnavailable,
+            Self::Busy | Self::Unavailable | Self::Timeout => ErrorClass::TemporarilyUnavailable,
             Self::NotImplemented => ErrorClass::NotImplemented,
             Self::Newer { .. } | Self::Constraint | Self::NotEmpty => ErrorClass::Conflict,
             Self::InvalidRequest(_) | Self::ExportInvalid(_) => ErrorClass::InvalidInput,
@@ -141,6 +146,7 @@ impl DbError {
             Self::MigrationAltered { .. } => "The database schema differs from this version's.",
             Self::Constraint => "The change breaks a rule of the database.",
             Self::InvalidRequest(_) => "The database request is not valid.",
+            Self::Timeout => "The database operation took too long and was cancelled.",
             Self::Failed => "The database operation failed.",
             Self::Io(_) => "A database file cannot be used.",
             Self::PasswordMissing => "No database password is stored.",
@@ -177,6 +183,7 @@ mod tests {
             DbError::MigrationAltered { number: 1 },
             DbError::Constraint,
             DbError::InvalidRequest("x"),
+            DbError::Timeout,
             DbError::Failed,
             DbError::Io("NotFound".into()),
             DbError::PasswordMissing,

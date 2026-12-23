@@ -155,6 +155,10 @@ repeated ones refused, page size at most 200, opaque cursor. `{id}` is a recepti
 runs at once (`429` beyond), is in the heavy rate class, streams in pages and stops at 100 000 rows, says so in headers; the serial is masked and
 the source identifier and predicted pass times are not columns.
 
+### Text search
+
+`src/text_search/` (task 378). Internal routes behind a session; a token never reaches them, and the public API has no scope for message text (a later `texts:read` scope would need an amendment of ADR-041). Reading, the saved filters and the record use `receptions.view`; the export uses `images.export` (ADR-040 decision 7: no new permission). The body of a search is typed (`deny_unknown_fields`) and checked against the fields catalogue: a field, an operator, a column and a sort key are looked up in the table of fields that is also the whitelist of the SQL builder, a value is converted to the type of its field and reaches the engine only as a bound parameter; full-text input is rebuilt from letters and digits in quotes, so the syntax of the engine cannot be used. Limits, each with its own `textsearch.*` code: depth 5, 50 conditions, 200 values of a list, 512 octets of a text value, page size 500, three sort keys, page offset 50 000, a time limit of 5 s that the engine enforces by cancelling the statement (2 s for the count of a total, then the answer says the total is approximate), two searches at once for a user and six in all, two exports at once, 50 saved filters of 64 KB for a user. A saved filter is read and changed only by its owner (another user's identifier is `404`). The export is in the heavy rate class, streams in pages, is limited to 100 000 rows and 128 MiB, applies the formula guard of the table writer and writes an entry of the `Security` log with the user, the source, the format and the rows, never the text or the values. A search is counted in the metrics (`text_index.queries`, `text_index.query_timeouts`) and its text is never logged.
+
 ### Retention
 
 `src/retention.rs` (task 171). Policy bodies are validated by the configuration gate (`storage.retentionPolicies`
@@ -342,6 +346,15 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/receptions/{id}` | `receptions.view` | `id` | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/{id}/products` | `receptions.view` | `id` | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/{id}/validation-report` | `receptions.view` | `id` | [Receptions](#receptions) |
+| `GET` | `/api/v1/text-search/catalog` | `receptions.view` | — | [Text search](#text-search) |
+| `POST` | `/api/v1/text-search/query` | `receptions.view` | — | [Text search](#text-search) |
+| `POST` | `/api/v1/text-search/export` | `images.export` | — | [Text search](#text-search) |
+| `GET` | `/api/v1/text-search/filters` | `receptions.view` | — | [Text search](#text-search) |
+| `POST` | `/api/v1/text-search/filters` | `receptions.view` | — | [Text search](#text-search) |
+| `GET` | `/api/v1/text-search/filters/{id}` | `receptions.view` | `id` | [Text search](#text-search) |
+| `PUT` | `/api/v1/text-search/filters/{id}` | `receptions.view` | `id` | [Text search](#text-search) |
+| `DELETE` | `/api/v1/text-search/filters/{id}` | `receptions.view` | `id` | [Text search](#text-search) |
+| `GET` | `/api/v1/text-search/{source}/{id}` | `receptions.view` | `source`, `id` | [Text search](#text-search) |
 | `GET` | `/api/v1/storage/retention` | `config.view` | — | [Retention](#retention) |
 | `PUT` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` | `id` | [Retention](#retention) |
 | `DELETE` | `/api/v1/storage/retention/policies/{id}` | `storage.manage` | `id` | [Retention](#retention) |

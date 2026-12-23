@@ -164,7 +164,9 @@ enum State {
 
 /// Writes one table: [`begin`](Self::begin), [`row`](Self::row) for each row, [`finish`](Self::finish).
 pub struct TableWriter {
-    spec: TableSpec,
+    format_name: &'static str,
+    version: u32,
+    columns: Vec<&'static str>,
     format: TableFormat,
     preamble: Preamble,
     rows: u64,
@@ -175,8 +177,24 @@ impl TableWriter {
     /// A writer of `spec` in `format`. `preamble` is used by JSON only.
     #[must_use]
     pub fn new(spec: TableSpec, format: TableFormat, preamble: Preamble) -> Self {
+        Self::with_columns(spec.format, spec.version, spec.columns.to_vec(), format, preamble)
+    }
+
+    /// A writer of the table `format_name` at `version` with the columns the caller chose (a table
+    /// whose columns are selected by the reader, such as the text search export); each name is a
+    /// constant of the code, never input.
+    #[must_use]
+    pub fn with_columns(
+        format_name: &'static str,
+        version: u32,
+        columns: Vec<&'static str>,
+        format: TableFormat,
+        preamble: Preamble,
+    ) -> Self {
         Self {
-            spec,
+            format_name,
+            version,
+            columns,
             format,
             preamble,
             rows: 0,
@@ -198,7 +216,7 @@ impl TableWriter {
         self.state = State::Open;
         match self.format {
             TableFormat::Csv => {
-                for (index, name) in self.spec.columns.iter().enumerate() {
+                for (index, name) in self.columns.iter().enumerate() {
                     if index > 0 {
                         out.push(b',');
                     }
@@ -208,8 +226,8 @@ impl TableWriter {
             }
             TableFormat::Json => {
                 out.extend_from_slice(b"{\"format\":");
-                json_string(self.spec.format, out);
-                let _ = write!(out_string(out), ",\"version\":{}", self.spec.version);
+                json_string(self.format_name, out);
+                let _ = write!(out_string(out), ",\"version\":{}", self.version);
                 out.extend_from_slice(b",\"generatedAtUtc\":");
                 json_string(&self.preamble.generated_at_utc, out);
                 let _ = write!(
@@ -231,9 +249,9 @@ impl TableWriter {
         if self.state != State::Open {
             return Err(TableError::NotOpen);
         }
-        if cells.len() != self.spec.columns.len() {
+        if cells.len() != self.columns.len() {
             return Err(TableError::Width {
-                expected: self.spec.columns.len(),
+                expected: self.columns.len(),
                 found: cells.len(),
             });
         }
@@ -255,7 +273,7 @@ impl TableWriter {
                     out.push(b',');
                 }
                 out.push(b'{');
-                for (index, (name, cell)) in self.spec.columns.iter().zip(cells).enumerate() {
+                for (index, (name, cell)) in self.columns.iter().zip(cells).enumerate() {
                     if index > 0 {
                         out.push(b',');
                     }
@@ -414,6 +432,39 @@ mod tests {
 
     fn row(name: &str, value: Cell, note: Cell) -> Vec<Cell> {
         vec![Cell::Text(name.to_owned()), value, note]
+    }
+
+    #[test]
+    fn a_table_can_take_the_columns_a_reader_chose() {
+        let mut writer = TableWriter::with_columns(
+            "swr.chosen",
+            1,
+            vec!["b", "a"],
+            TableFormat::Csv,
+            preamble(1, false),
+        );
+        let mut out = Vec::new();
+        writer.begin(&mut out);
+        writer
+            .row(&[Cell::Integer(2), Cell::Text("=x".to_owned())], &mut out)
+            .expect("row");
+        assert!(matches!(
+            writer.row(&[Cell::Empty], &mut out),
+            Err(TableError::Width { expected: 2, found: 1 })
+        ));
+        assert_eq!(String::from_utf8(out).unwrap(), "b,a\r\n2,'=x\r\n");
+        let mut json = TableWriter::with_columns(
+            "swr.chosen",
+            3,
+            vec!["only"],
+            TableFormat::Json,
+            preamble(0, false),
+        );
+        let mut out = Vec::new();
+        json.begin(&mut out);
+        json.finish(&mut out);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.starts_with("{\"format\":\"swr.chosen\",\"version\":3,"));
     }
 
     #[test]

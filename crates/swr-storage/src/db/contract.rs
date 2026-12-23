@@ -122,6 +122,13 @@ pub trait Session: Send {
         row: &mut dyn FnMut(&[DbValue]) -> Result<(), DbError>,
     ) -> Result<Vec<String>, DbError>;
 
+    /// Sets the time after which a running statement is cancelled and answers
+    /// [`DbError::Timeout`]; `None` removes the limit. A backend that cannot cancel keeps the
+    /// default, which does nothing: the caller must not rely on it for safety of the engine.
+    fn set_deadline(&mut self, deadline: Option<std::time::Instant>) {
+        let _ = deadline;
+    }
+
     /// Runs a script of statements without parameters (a migration).
     fn execute_script(&mut self, sql: &str) -> Result<(), DbError>;
 

@@ -146,11 +146,18 @@ impl TextStore for FakeStore {
         _filter: Option<&Filter>,
         _below_id: i64,
         _limit: u64,
+        _deadline: Option<std::time::Instant>,
     ) -> Result<Vec<Vec<FieldValue>>, TextError> {
         Ok(Vec::new())
     }
 
-    fn count(&self, _: TextSource, _: Option<&Filter>, _: i64) -> Result<u64, TextError> {
+    fn count(
+        &self,
+        _: TextSource,
+        _: Option<&Filter>,
+        _: i64,
+        _: Option<std::time::Instant>,
+    ) -> Result<u64, TextError> {
         Ok(0)
     }
 
@@ -1393,4 +1400,42 @@ fn identifiers_continue_after_a_restart() {
     assert_eq!(all(&index, TextSource::Bulletins, None), vec![3, 2, 1]);
     index.shutdown();
     assert!(database.shutdown(DEADLINE));
+}
+
+// ---- Time limit (task 378). ----
+
+#[test]
+fn a_query_past_its_deadline_is_cancelled_and_the_reader_serves_the_next_one() {
+    let r = real(config());
+    for i in 0..1_500 {
+        push(&r.index, i, "a long enough line of weather text for the scan to take a while");
+    }
+    r.index.flush_now();
+    let slow = Some(Filter::condition(
+        "text",
+        Operator::Contains("no such words".to_owned()),
+    ));
+    let mut q = TextQuery::newest(TextSource::Bulletins, 10);
+    q.filter = slow.clone();
+    // A deadline that has passed: the statement is cancelled by the engine, not run to the end.
+    let past = std::time::Instant::now();
+    assert!(matches!(
+        r.index.query_until(&q, Some(past)),
+        Err(TextError::Timeout)
+    ));
+    assert!(matches!(
+        r.index.count_until(TextSource::Bulletins, slow.as_ref(), Some(past)),
+        Err(TextError::Timeout)
+    ));
+    // The limit does not stay on the connection: the same statement runs to the end without one,
+    // and with a distant one.
+    assert!(r.index.query(&q).unwrap().is_empty());
+    let far = std::time::Instant::now() + Duration::from_secs(60);
+    assert!(r.index.query_until(&q, Some(far)).unwrap().is_empty());
+    assert_eq!(
+        r.index
+            .count_until(TextSource::Bulletins, None, Some(far))
+            .unwrap(),
+        1_500
+    );
 }

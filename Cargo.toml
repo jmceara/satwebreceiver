@@ -75,7 +75,7 @@ gif = { version = "=0.14.2", default-features = false, features = ["std"] }
 # JPEG decoding of the previews the animation export reads back (swr-image, task 222): no `x86` or `neon` feature, so only safe scalar code is built.
 zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] }
 # Metadata database (swr-storage, task 154, ADR-024): bundled SQLite 3.54.1, one version on every platform.
-rusqlite = { version = "=0.41.1", features = ["bundled"] }
+rusqlite = { version = "=0.41.1", features = ["bundled", "hooks"] }
 rust-embed = { version = "=8.13.0", features = ["debug-embed", "mime-guess"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"

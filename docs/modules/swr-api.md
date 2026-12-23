@@ -1033,6 +1033,48 @@ the device), like the readings. `null` when no device is named, the device is no
 `crates/swr-api/tests/sdr_control.rs` (a simulated device: not open, an overall gain, a preset, no device, the list).
 Storage: [swr-storage.md](swr-storage.md#alignment-log). Contract test `crates/swr-api/tests/alignment.rs`; the `measuring` state needs a running tap and is covered by the browser test `frontend/e2e/antenna-signal.spec.ts`.
 
+### Text search API (task 378)
+
+`crates/swr-api/src/text_search/` (`501 api.not_implemented` while the text index is off). Internal routes behind the session for the search screen (task 379) and
+for scripts of a signed-in user; they are **not** part of the public API of [ADR-041](../architecture/decisions/ADR-041-public-api.md) (a token never reaches
+them; a `texts:read` scope would need an amendment). They search the received text of the two sources, `bulletins` (EMWIN) and `dcs` (GOES DCS), kept by the
+[text index](text-index.md) (memory buffer first, then the database), with the typed filter tree of that module.
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/text-search/catalog` | `receptions.view`. The fields of each source (`key`, `labelKey`, `type`, `sortable`, `filterable`, `selectable`, `defaultColumn`, `operators`, `values` of an enumeration), the operators of each type, the default columns and sort, the limits and `{rows, oldestAt, newestAt}` of each source |
+| `POST /api/v1/text-search/query` | `receptions.view`; a POST, so the write rate class (the limits below protect it too). Body `{source, filter?, columns?, sort?, offset?, limit?, total?}`. Answer `{source, columns, items: [{id, values, cut}], offset, limit, hasMore, total, totalApproximate, sourceRows}`; `total` is `null` (and `totalApproximate` true) when the count took more than its limit or `total` was `false` |
+| `POST /api/v1/text-search/export` | `images.export`, heavy rate class. Same body without `offset` and `limit`, plus `format` (`csv` or `json`). The matching rows received up to the request, newest first unless `sort` says otherwise, read in pages of 500 and streamed; headers `X-Export-Total`, `X-Export-Rows`, `X-Export-Truncated`, `X-Export-Format` (`swr.text-bulletins; version=1`) and `Content-Disposition: attachment; filename="swr-text-<source>-<UTC stamp>.<format>"` |
+| `GET /api/v1/text-search/{source}/{id}` | `receptions.view`. One record with every field and the whole text (a table cell is cut at 300 characters, `cut` lists the columns). Unknown: `404 textsearch.not_found` |
+| `GET /api/v1/text-search/filters`, `POST` | The caller's saved filters (`?source=` narrows; most recently changed first) and the creation of one (`201`): `{name, source, definition}` |
+| `GET`, `PUT`, `DELETE /api/v1/text-search/filters/{id}` | One saved filter of the caller; another user's identifier is `404 textsearch.not_found`; `DELETE` is `204` |
+
+**The filter** is a recursive group `{"op": "and"|"or"|"not", "children": [...]}` whose leaves are conditions `{"field", "operator", "value"|"values"}`; a body may also
+be a single condition. A group may hold groups, to the depth of the limits, so `A and (B or (C and not D))` is one request. A group with no child is dropped; a request with
+nothing left selects everything. Operators by type: text (`equals`, `not_equals`, `contains`, `starts_with`, `ends_with`, `in`, `not_in`, `is_empty`, `not_empty`), the
+field `text` (`match`, a full-text search with words, `prefix*` and "phrases", `contains`, `starts_with`, `ends_with`, `is_empty`, `not_empty`), integer and decimal (`equals`,
+`not_equals`, `greater`, `greater_or_equal`, `less`, `less_or_equal`, `between`, `in`, `not_in`, `is_empty`, `not_empty`), datetime (the comparisons and `between`, RFC 3339 in UTC or
+milliseconds), enumeration and boolean (`equals`, `not_equals`, `in`, `not_in` for an enumeration, `is_empty`, `not_empty`). A value is converted to the type of its field; a `null`
+`value` on `is_empty` and `not_empty` is the same as none. `between` with swapped bounds is put in order.
+
+**Where the idea comes from.** The dynamic filter (groups of conditions, each group with its own AND/OR, each condition a field, an operator and a value, chosen by the user) is the
+one of the owner's `flightdata_feeder` project. What is different here: the groups are a **tree** of any depth up to the limit instead of two fixed levels, with `not`; the
+operators are **typed** (a number is never compared as text, an enumeration lists its values); every field, operator, column and sort key is looked up in the catalogue, which is also
+the whitelist of the SQL builder, and every value is a bound parameter; the limits are explicit and each has its code; and the same body runs on the memory buffer and on the database.
+
+**Limits** (`textsearch.*`, `400` unless noted; the field path is in `fields`): depth 5 (`too_deep`), 50 conditions (`too_many_conditions`), 200 values in a list (`too_many_values`), 512 octets in a text value
+(`value_too_long`), 3 sort keys (`too_many_sort_keys`), page size 1 to 500 (`invalid_page`), page offset at most 50 000 (`page_too_deep`; use a narrower filter or the export). The statement
+has 5 s, a total 2 s; past its time the query is `429 textsearch.query_timeout` and a total is approximate. Two searches at once for a user and six in all
+(`429 textsearch.too_many_searches`, `Retry-After`), two exports at once (`429 textsearch.too_many_exports`). Other codes: `unknown_source`, `invalid_filter`, `unknown_field`,
+`unknown_operator`, `operator_not_allowed`, `invalid_value`, `invalid_columns`, `invalid_sort`, `invalid_format`, `invalid_name`, `definition_too_large`, `filter_name_taken` (`409`),
+`filter_limit` (`429`, 50 saved filters for a user) and `not_found` (`404`). The limits are the same in the catalogue answer.
+
+**Export.** At most 100 000 rows and 128 MiB; past the size the stream is cut with an error, because the headers have already promised the rows, so narrow the filter or drop the `text` column.
+Text cells follow the formula guard of the [table writer](swr-storage.md#table-export). Each export writes two entries of the `Security` log (started, finished) with the user, source, format, row and column
+counts, never text. Saved filters: [swr-storage.md](swr-storage.md#saved-text-search-filters). Contract tests: `crates/swr-api/tests/text_search.rs` (every operator of every type against known data,
+nested groups, hostile values, pages, sort, totals, approximate totals, time limit, concurrency, saved filters of two users, export equal to the query, permissions and a token); the engine-side tests are
+in [text-index.md](text-index.md#tests). Security review: [rest-review.md](../security/rest-review.md#text-search).
+
 ### Reception quality history
 
 Task 226 (`501 api.not_implemented` without the history; `crates/swr-api/src/quality.rs`). The per-minute aggregates of the reception and pipeline measurements

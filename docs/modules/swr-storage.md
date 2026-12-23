@@ -250,6 +250,10 @@ recorder publishes. The history **cannot be rebuilt from the files** ([ADR-006](
 of every backup: the logical export covers every table, and a test exports it. Who writes it: the recorder of the composition root
 ([Reception history recorder](../architecture/threading.md#reception-history-recorder) and [the user guide](../user-guide/reception-history.md)).
 
+## Saved text search filters
+
+Task 378, `src/text_filters.rs`; migration 24 (`0024_text_search_filters.sql`), table `text_search_filters`: `id`, `owner` (user identifier; 0 when authentication is off), `name`, `source` (`bulletins` or `dcs`), `definition` (the JSON of the filter, columns and sort the screen saved; the API checks it against the catalogue before it is stored, and again when it is used), `created_at`, `updated_at`; `UNIQUE (owner, name)`. `list`, `get`, `create`, `replace` and `delete` take the owner and never see another owner's row; `create` and `replace` run in one transaction on the writer thread and answer `Stored`, `NameTaken`, `LimitReached` (50 for an owner) or `NotFound`. A name is 1 to 80 characters, a definition at most 64 KiB. Part of every backup and of the logical export; the filters of a deleted user stay until the owner is gone from the database (they are never read by another user). Tests: the inline tests of the module and the fixture `tests/data/db/sqlite/v0024.sqlite` of the migration tests. `DbError::Timeout` (`storage.database_timeout`, temporarily unavailable) is the answer of a statement that passed its deadline (`Session::set_deadline`).
+
 ## Table export
 
 Task 351 ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 2). `src/table.rs` is the **generic** table writer of the data
@@ -265,6 +269,8 @@ I/O and holds no row, so the caller streams. It refuses a row of the wrong width
 - **JSON:** `{format, version, generatedAtUtc, total, truncated, items}`, items flat by column name, `null` for unknown, a text as it is.
   A value that is not finite is unknown in both.
 - A new column goes at the end and keeps the version; removing, renaming or changing the meaning of one raises it.
+
+`TableWriter::with_columns(format_name, version, columns, format, preamble)` (task 378) is the same writer for a table whose columns the reader chose (the text search export: `swr.text-bulletins` and `swr.text-dcs`, version 1); `new(spec, ...)` calls it. The names are constants of the code, never input.
 
 `src/receptions_export.rs` defines `RECEPTIONS_TABLE` (`swr.receptions`, version 1, 35 columns) and `reception_row(reception, mask_serial)`. The source
 identifier and the times and elevation of a predicted pass are not columns (they give the serial or the position of the station); the serial is passed
@@ -757,6 +763,7 @@ Error type `StorageError` (`src/error.rs`), convertible into `swr_core::Error`.
 | `storage.database_migration_altered` | `internal` | An applied migration differs from the one this version carries |
 | `storage.database_constraint` | `conflict` | A uniqueness, key or check rule refused the change |
 | `storage.database_invalid_request` | `invalid_input` | An identifier or a value the portable model refuses |
+| `storage.database_timeout` | `temporarily_unavailable` | A statement passed its deadline and was cancelled (task 378) |
 | `storage.database_failed` | `internal` | Another engine failure |
 | `storage.database_io` | `internal` | A file of the store cannot be used (the system's error kind only) |
 | `storage.database_password_missing` | `internal` | A server backend has no stored password |

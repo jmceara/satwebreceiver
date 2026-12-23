@@ -64,6 +64,7 @@ mod sdr;
 mod server;
 mod storage;
 mod system;
+mod text_search;
 mod tls;
 mod users;
 mod validation_report;
@@ -191,6 +192,10 @@ pub use storage::STORAGE_STATUS_PATH;
 pub use system::{
     ApiContext, Clock, ProductTypeInfo, SystemClock, SystemInfo, SystemStatus, SystemStatusData,
     format_time,
+};
+pub use text_search::{
+    TEXT_SEARCH_CATALOG_PATH, TEXT_SEARCH_EXPORT_PATH, TEXT_SEARCH_FILTER_PATH,
+    TEXT_SEARCH_FILTERS_PATH, TEXT_SEARCH_QUERY_PATH, TEXT_SEARCH_RECORD_PATH, TextSearchLimits,
 };
 pub use tls::{
     CertificateInfo, CertificateSource, Tls, TlsError, TlsRequest, default_names, fingerprint,

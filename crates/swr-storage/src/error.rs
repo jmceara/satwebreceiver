@@ -25,6 +25,7 @@ pub const ERROR_CODES: &[&str] = &[
     "storage.database_migration_altered",
     "storage.database_constraint",
     "storage.database_invalid_request",
+    "storage.database_timeout",
     "storage.database_failed",
     "storage.database_io",
     "storage.database_password_missing",

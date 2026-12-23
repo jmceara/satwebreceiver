@@ -25,6 +25,7 @@ pub mod sqlite;
 mod tests;
 
 use std::sync::Arc;
+use std::time::Instant;
 
 pub use buffer::{
     real_clock, Clock, EventSink, FlushReport, IndexEvent, IndexStatus, PushOutcome, TextIndex,
@@ -84,6 +85,9 @@ pub enum TextError {
     /// A query that cannot be applied.
     #[error("invalid query: {0}")]
     InvalidQuery(&'static str),
+    /// The query ran past its deadline and was cancelled.
+    #[error("the query took too long")]
+    Timeout,
     /// The index is switched off or not started.
     #[error("the text index is not available")]
     Unavailable,
@@ -424,25 +428,28 @@ pub trait TextStore: Send + Sync {
     ///
     /// # Errors
     ///
-    /// The engine error.
+    /// The engine error; [`TextError::Timeout`] when `deadline` passes before the statement ends
+    /// (the engine cancels it).
     fn select(
         &self,
         plan: &Plan,
         filter: Option<&Filter>,
         below_id: i64,
         limit: u64,
+        deadline: Option<Instant>,
     ) -> Result<Vec<Vec<FieldValue>>, TextError>;
 
     /// How many rows satisfy `filter` and have an identifier below `below_id`.
     ///
     /// # Errors
     ///
-    /// The engine error.
+    /// The engine error; [`TextError::Timeout`] when `deadline` passes first.
     fn count(
         &self,
         source: TextSource,
         filter: Option<&Filter>,
         below_id: i64,
+        deadline: Option<Instant>,
     ) -> Result<u64, TextError>;
 
     /// Deletes up to `limit` rows received before `cutoff` (milliseconds), oldest first; returns
