@@ -49,7 +49,7 @@ or when the station stops.
 
 ## Recording a pass automatically
 
-An instance with a [pass gate](../operations/configuration.md#pipelines) can record the IQ of each pass: on the
+An instance with a [pass gate](../operations/configuration.md#pipeline-instances) can record the IQ of each pass: on the
 Configuration page, in the reception, switch on **Record the IQ of each pass** (`passGate.recordIq`, off by
 default; the source must be a receiver). The recording starts just after the reception of the pass starts and
 stops just before it stops, so it covers the pass and the margins. The limits above apply (4 GiB, 1 hour, 512 MiB

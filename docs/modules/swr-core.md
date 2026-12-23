@@ -206,6 +206,7 @@ reader asked for it. Rules of the sample path: [data-flow.md](../architecture/da
 The cost on the sample path is one relaxed load per block without a reader, and one copy of at most
 8 KiB per 200 ms with one.
 
+## Thread management
 
 Task 060. `crates/swr-core/src/threads/` (`mod.rs` manager, `stop.rs` stop token, `os.rs` system
 calls); model in [threading.md](../architecture/threading.md). Acquisition and DSP threads are created
