@@ -43,9 +43,9 @@ use swr_core::{
     SampleFormat, Service, ShutdownSignal, ThreadManager,
 };
 use swr_device::{
-    ConnectionError, ConnectionManager, ConnectionSettings, ConsumerClass, DeviceId, DeviceManager,
-    DiscoverySettings, DriverSource, ReconnectPolicy, RemoteSource, StaticRemoteSources,
-    SubscriberSpec,
+    AcquisitionSettings, ConnectionError, ConnectionManager, ConnectionSettings, ConsumerClass,
+    DeviceId, DeviceManager, DiscoverySettings, DriverSource, ReconnectPolicy, RemoteSource,
+    StaticRemoteSources, SubscriberSpec,
 };
 use swr_pipeline::{InstanceManager, Pipelines, StateKind, validate};
 use swr_plugin::testing::TestPlugin;
@@ -243,6 +243,10 @@ impl Station {
         connect: &[(&DeviceId, DeviceSettings)],
         instances: &[(&str, PipelineInstance)],
     ) -> Self {
+        let platform = Platform::from_description(
+            PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
+            &ProfileOverrides::new(),
+        );
         let devices = DeviceManager::new(
             DriverSource::registry(),
             DiscoverySettings {
@@ -257,6 +261,9 @@ impl Station {
             devices,
             ConnectionSettings {
                 max_connected,
+                // The blocks the stages are built for: the block size follows the profile of the
+                // machine, as in the application.
+                acquisition: AcquisitionSettings::from_profile(platform.profile()),
                 ..ConnectionSettings::default()
             },
             None,
@@ -295,10 +302,6 @@ impl Station {
             .register(&plugin)
             .unwrap_or_else(|e| panic!("{e:?}"));
         let plugins = Arc::new(builder.build(Arc::new(NoActivity)));
-        let platform = Platform::from_description(
-            PlatformDescription::from_identification(PlatformInfo::detect(), OsFamily::Linux),
-            &ProfileOverrides::new(),
-        );
         let pipelines = pipelines(&connections, ThreadManager::new());
         let manager = instances::manager(
             plugins,
@@ -371,6 +374,20 @@ impl Station {
             self.state(name),
             StateKind::Initializing | StateKind::Running
         )
+    }
+
+    /// Waits until the instance runs with no condition again: the `no input` warning of a source
+    /// that was off clears some time after its samples resume, which depends on the machine.
+    fn wait_healthy(&self, name: &str) {
+        let deadline = Instant::now() + WAIT;
+        while !self.healthy(name) {
+            assert!(
+                Instant::now() < deadline,
+                "{name} does not recover: {:?}",
+                self.state(name)
+            );
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     fn stop(mut self) {
@@ -570,7 +587,7 @@ fn three_sources_on_different_hosts_feed_three_pipelines_and_each_host_off_affec
         });
     });
     for name in ["usb", "rtl", "spy"] {
-        assert!(station.healthy(name), "{name}: {:?}", station.state(name));
+        station.wait_healthy(name);
     }
     station.stop();
     simulated::uninstall(unit.descriptor());
