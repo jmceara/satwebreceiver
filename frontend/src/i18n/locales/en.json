@@ -1105,6 +1105,7 @@
       "database": "Database",
       "images": "Images",
       "monitoring": "Monitoring",
+      "alerts": "Alerts",
       "plugins": "Plugins"
     },
     "noOptions": "This section has no editable option in this version.",

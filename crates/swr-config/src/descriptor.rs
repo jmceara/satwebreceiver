@@ -90,6 +90,13 @@ pub enum FieldKind {
     /// The reception quality history (task 226): an object with the keys `enabled`, `prefixes`
     /// and `keepDays`; shape and limits in `docs/operations/configuration.md`.
     QualityHistory,
+    /// Alert rules (task 311, ADR-039): an object whose keys are rule identifiers and whose
+    /// values are objects (`source`, `condition`, `threshold`, `forSeconds`, `severity`,
+    /// `enabled`); shape and limits in `docs/operations/configuration.md`.
+    AlertRules,
+    /// Noise settings of the alerts (task 311): an object with the keys
+    /// `repeatIntervalMinutes`, `groupingSeconds`, `quietPeriods` and `quietMinimumSeverity`.
+    AlertNoise,
     /// The public gallery (task 274, ADR-036): an object with the keys `enabled`, `title`,
     /// `products` (selectors `rule:<id>`, `channel:<id>`, `title:<text>`), `maxAgeDays` and
     /// `showStationLocation`; shape and limits in `docs/operations/configuration.md`. Edited by the
@@ -139,6 +146,8 @@ impl FieldKind {
                 | Self::RetentionPolicies
                 | Self::EnhancementRules
                 | Self::QualityHistory
+                | Self::AlertRules
+                | Self::AlertNoise
                 | Self::PublicGallery
                 | Self::Station
                 | Self::AntennaUnit
@@ -1184,6 +1193,20 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the alert evaluation when the configuration changes (task 311, ADR-039): a
+        // change applies at once. Both objects are edited as a whole.
+        restart_required: false,
+        max_items: Some(crate::schema::MAX_ALERT_RULES),
+        items: Some(map(identifier(None), ENTRY)),
+        ..Spec::new("alerts.rules", FieldKind::AlertRules, "config.alerts.rules")
+    },
+    Spec {
+        restart_required: false,
+        max_items: Some(4),
+        items: Some(map(text(32), ENTRY)),
+        ..Spec::new("alerts.noise", FieldKind::AlertNoise, "config.alerts.noise")
+    },
+    Spec {
         // Read when a calculation needs the location: a change applies at once. The object is
         // edited as a whole, by the Antenna Alignment module.
         restart_required: false,
@@ -1491,6 +1514,7 @@ mod tests {
                     || field.key.starts_with("plugins.")
                     || field.key.starts_with("images.")
                     || field.key.starts_with("monitoring.")
+                    || field.key.starts_with("alerts.")
                     || field.key.starts_with("antenna.")
                     || field.key.starts_with("storage.")
                     || field.key.starts_with("database.")

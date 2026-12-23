@@ -784,6 +784,22 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.monitoring.quality_history = quality.clone().unwrap_or_default();
     origins.push(("monitoring.qualityHistory", origin(quality.is_some())));
 
+    // The `alerts` section (task 311): only from the file; its shape was checked with the whole
+    // document. Without `rules` the disabled default rules apply.
+    let alerts = section(input.path, document.as_ref(), "alerts", &mut notes)?;
+    let rules = alerts
+        .and_then(|s| s.get("rules"))
+        .and_then(crate::schema::alert_rules_from_value);
+    origins.push(("alerts.rules", origin(rules.is_some())));
+    let noise = alerts
+        .and_then(|s| s.get("noise"))
+        .and_then(crate::schema::alert_noise_from_value);
+    origins.push(("alerts.noise", origin(noise.is_some())));
+    if let Some(rules) = rules {
+        settings.alerts.rules = rules;
+    }
+    settings.alerts.noise = noise.unwrap_or_default();
+
     // The `antenna` section (task 107): only from the file; its shape was checked with the whole
     // document.
     let station = section(input.path, document.as_ref(), "antenna", &mut notes)?
@@ -1176,6 +1192,7 @@ fn reserved_sections(
                 | Section::Storage
                 | Section::Database
                 | Section::Monitoring
+                | Section::Alerts
                 | Section::Security
         )
     }) {

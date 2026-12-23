@@ -1014,3 +1014,36 @@ fn the_recovery_options_are_read_from_the_file_with_defaults() {
     assert!(from_file(r#"{ "general": { "crashLoopLimit": 0 } }"#).is_err());
     assert!(from_file(r#"{ "general": { "crashLoopWindowMinutes": 1441 } }"#).is_err());
 }
+
+/// Task 311: a file of any schema version without `alerts` gets the default rules, all disabled;
+/// a file with the section is read as written, and an invalid rule is refused at load.
+#[test]
+fn the_alerts_section_comes_from_the_file_or_the_disabled_defaults() {
+    for text in ["{}", r#"{ "schemaVersion": 1 }"#, r#"{ "schemaVersion": 2, "alerts": {} }"#] {
+        let loaded = from_file(text).unwrap();
+        assert_eq!(loaded.settings.alerts, swr_config::Alerts::default(), "{text}");
+        assert!(loaded.settings.alerts.rules.values().all(|r| !r.enabled));
+        assert_eq!(loaded.origin("alerts.rules"), Some(Origin::Default));
+        assert_eq!(loaded.origin("alerts.noise"), Some(Origin::Default));
+    }
+    let loaded = from_file(
+        r#"{ "alerts": { "rules": { "hot": { "source": "system.temperature", "condition": "above",
+            "threshold": 75.5, "forSeconds": 60, "severity": "critical", "enabled": true } },
+            "noise": { "groupingSeconds": 0 } } }"#,
+    )
+    .unwrap();
+    let alerts = &loaded.settings.alerts;
+    assert_eq!(alerts.rules.len(), 1);
+    assert_eq!(alerts.rules["hot"].threshold.unwrap().0.to_bits(), 75.5_f64.to_bits());
+    assert_eq!(alerts.noise.grouping_seconds, 0);
+    assert_eq!(alerts.noise.repeat_interval_minutes, 60);
+    assert_eq!(loaded.origin("alerts.rules"), Some(Origin::File));
+    // An explicit empty object is a station without rules.
+    let none = from_file(r#"{ "alerts": { "rules": {} } }"#).unwrap();
+    assert!(none.settings.alerts.rules.is_empty());
+    let refused = from_file(
+        r#"{ "alerts": { "rules": { "hot": { "source": "system.heat", "condition": "above" } } } }"#,
+    )
+    .unwrap_err();
+    assert!(refused.report().unwrap().at("alerts.rules.hot.source").is_some());
+}

@@ -1,6 +1,6 @@
 # Architecture — modules
 
-The 17 modules, their responsibilities, what they may depend on and their conceptual contracts.
+The 18 modules, their responsibilities, what they may depend on and their conceptual contracts.
 Signatures are defined by the implementation tasks and maintained in `docs/modules/`.
 
 ## Modules and crates
@@ -27,6 +27,7 @@ Crate names are confirmed. Each module crate lives in `crates/<crate>`; the bina
 | 15 | Logging | `swr-logging` | 1 | Centralized logs by category, rotation, querying | core |
 | 16 | Authentication and Authorization | `swr-auth` | 4 | Users, sessions, permissions, credentials | core, config, storage |
 | 17 | Frontend | `frontend/` | — | Web interface; consumes only the Web API | — |
+| 18 | Alert Engine | `swr-alert` | 3 | Alert rules as evaluated, their evaluation and the message texts; no I/O ([ADR-039](decisions/ADR-039-alert-subsystem.md)) | core, config |
 
 Composition root: binary crate `satwebreceiver` (`crates/app`), the only place that knows all the
 modules and connects them at startup.
@@ -135,6 +136,12 @@ settings source the composition root gives (the crate does not depend on `swr-co
 own index events and on back-fills ([ADR-027](decisions/ADR-027-automatic-derived-products.md)).
 Receives: product stored events. Events: image indexed; enhanced product events (made, given up,
 dropped, failed, back-fill ended) for the Image log category.
+
+**`swr-alert`** — Provides: the alert rules as evaluated, built from the `alerts` section; the pure evaluation
+with noise control and the message formatting come with tasks 312 and 318. Receives: the configuration, events and
+metric samples, and the time, handed over by the composition root, which owns the subscriptions, the evaluator task
+and the outbound transports ([ADR-039](decisions/ADR-039-alert-subsystem.md)). Events: none yet (alert records,
+task 313).
 
 **`swr-auth`** — Provides: users, password hashing, sessions, permission checks (milestone M4).
 Receives: credential storage from `swr-storage`, policy from `swr-config`. Events: security

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The complete `satwebreceiver.json` document: the schema version and the 14 sections, each a
+//! The complete `satwebreceiver.json` document: the schema version and the 15 sections, each a
 //! strongly typed structure with a default for every option
 //! (`docs/operations/configuration.md`).
 
+mod alerts;
 mod database;
 mod enhancement;
 mod antenna;
@@ -30,6 +31,14 @@ use serde::Serialize;
 
 use crate::error::ConfigError;
 
+pub use alerts::{
+    ALERT_DAYS, AlertCondition, AlertNoise, AlertQuietPeriod, AlertRule, AlertSeverity,
+    AlertSource, AlertSourceSpec, Alerts, DEFAULT_ALERT_GROUPING_SECONDS,
+    DEFAULT_ALERT_REPEAT_MINUTES, MAX_ALERT_FOR_SECONDS, MAX_ALERT_GROUPING_SECONDS,
+    MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, default_alert_rules,
+    is_time_of_day,
+};
+pub(crate) use alerts::{ALERT_RULE_KEYS, alert_noise_from_value, alert_rules_from_value};
 pub use database::{
     DEFAULT_CONNECT_TIMEOUT_SECONDS, DEFAULT_DATABASE_NAME, DEFAULT_SQLITE_FILE, Database,
     DatabaseBackend, MAX_CONNECT_TIMEOUT_SECONDS, MAX_DATABASE_NAME_BYTES, MAX_DATABASE_USER_BYTES,
@@ -198,6 +207,8 @@ pub struct Settings {
     pub images: Images,
     /// Monitoring section.
     pub monitoring: Monitoring,
+    /// Alerts section.
+    pub alerts: Alerts,
     /// Plugins section.
     pub plugins: Plugins,
 }
@@ -280,13 +291,15 @@ pub enum Section {
     Images,
     /// `monitoring`.
     Monitoring,
+    /// `alerts`.
+    Alerts,
     /// `plugins`.
     Plugins,
 }
 
 impl Section {
     /// Every section, in schema order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::General,
         Self::Network,
         Self::Interface,
@@ -300,6 +313,7 @@ impl Section {
         Self::Database,
         Self::Images,
         Self::Monitoring,
+        Self::Alerts,
         Self::Plugins,
     ];
 
@@ -320,6 +334,7 @@ impl Section {
             Self::Database => "database",
             Self::Images => "images",
             Self::Monitoring => "monitoring",
+            Self::Alerts => "alerts",
             Self::Plugins => "plugins",
         }
     }
@@ -345,6 +360,7 @@ impl Section {
             Self::Database => a.database == b.database,
             Self::Images => a.images == b.images,
             Self::Monitoring => a.monitoring == b.monitoring,
+            Self::Alerts => a.alerts == b.alerts,
             Self::Plugins => a.plugins == b.plugins,
         }
     }
@@ -374,7 +390,7 @@ mod tests {
     }
 
     #[test]
-    fn the_document_has_the_version_and_the_fourteen_sections_in_order() {
+    fn the_document_has_the_version_and_the_fifteen_sections_in_order() {
         let value = Settings::default().to_value().unwrap();
         let keys: Vec<&str> = value
             .as_object()
@@ -410,6 +426,8 @@ mod tests {
                 serde_json::to_value(Antenna::default()).unwrap()
             } else if *section == Section::Monitoring {
                 serde_json::to_value(Monitoring::default()).unwrap()
+            } else if *section == Section::Alerts {
+                serde_json::to_value(Alerts::default()).unwrap()
             } else if *section == Section::Security {
                 serde_json::json!({
                     "sessionIdleMinutes": 480,

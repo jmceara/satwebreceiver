@@ -12,6 +12,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
     ("swr-core", &[]),
     ("swr-config", &["swr-core"]),
     ("swr-storage", &["swr-core", "swr-config"]),
+    ("swr-alert", &["swr-core", "swr-config"]),
     ("swr-logging", &["swr-core"]),
     ("swr-monitor", &["swr-core"]),
     ("swr-satellite", &["swr-core", "swr-config"]),
@@ -39,6 +40,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
         "swr-api",
         &[
             "swr-core",
+            "swr-alert",
             "swr-config",
             "swr-storage",
             "swr-image",
@@ -58,6 +60,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
         "satwebreceiver",
         &[
             "swr-core",
+            "swr-alert",
             "swr-config",
             "swr-storage",
             "swr-image",

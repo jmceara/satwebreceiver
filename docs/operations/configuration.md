@@ -18,7 +18,7 @@ must be UTF-8 JSON (a byte order mark is accepted).
 
 ## Document
 
-A top-level `schemaVersion` (integer, current version **2**) and 14 sections, one object each, with
+A top-level `schemaVersion` (integer, current version **2**) and 15 sections, one object each, with
 `camelCase` keys. Every option has a default: a missing file, a missing section or a missing key
 yields it. The complete default document, as the application writes it:
 
@@ -32,6 +32,7 @@ yields it. The complete default document, as the application writes it:
     "maxConnectedDevices": 1, "devices": {} },
   "satellites": {}, "antenna": {}, "pipelines": {},
   "processing": {}, "storage": { "productsDir": "products", "minFreeMib": 512, "keepOnlyImages": true, "retentionPolicies": {}, "retentionIntervalMinutes": 60, "backupIntervalHours": 24, "backupKeep": 7, "bulletinBudgetMib": 256, "bulletinAlertGraceDays": 3, "bulletinFollowDays": 30, "bulletinMaxEventDays": 14, "bulletinFollow": "", "bulletinDropClasses": "other" }, "images": { "thumbnailSize": 256, "previewMaxSide": 2048, "tileSize": 512, "jpegQuality": 85, "tilesKeepDays": 7, "animationMaxFrames": 96, "animationFfmpegPath": "", "animationMaxExportMib": 200 }, "monitoring": {},
+  "alerts": {},
   "plugins": { "goesHritStoreLritFiles": true }
 }
 ```
@@ -57,6 +58,7 @@ A section that is present must be an object. Unknown keys, inside a section or a
 | `database` | Database engine of the metadata and histories, and how to reach it ([ADR-024](../architecture/decisions/ADR-024-database-backends.md)) | `backend`, `sqliteFile`, `host`, `port`, `name`, `user`, `tlsMode`, `caFile`, `connectTimeoutSeconds` |
 | `images` | Image products | none yet |
 | `monitoring` | System monitor and the reception quality history | `qualityHistory` |
+| `alerts` | Alert rules and noise settings (not evaluated yet) | `rules`, `noise` |
 | `plugins` | Plugin settings | `goesHritStoreLritFiles` |
 
 A section without options is an empty object. Its options are added by the task that implements
@@ -149,6 +151,8 @@ option are also available to the program as field descriptors ([swr-config](../m
 | `antenna.antenna` | `{}` (no antenna) | none (the Antenna page of Antenna Alignment; the Configuration page keeps it as it is) | Object with the optional keys `type` (`dish`, `grid`, `patchHelix`, `other`), `diameterM`, `widthM`, `heightM` (0.01 to 30 meters), `feed` (up to 64 characters), `polarization` (`linear`, `rhcp`, `lhcp`, `dual`), `mount` (`fixed`, `polar`, `azEl`), `frontEnd` (up to 12 objects with a `kind` of `lna`, `filter`, `cable` or `other` and a `description`) and `notes` (up to 500 characters) ([antenna record](../modules/swr-config.md#antenna-record-task-108)) | no | no |
 | `antenna.station` | `{}` (no station) | none (the Station page of Antenna Alignment; the Configuration page keeps it as it is) | Object with the optional keys `name` (up to 64 characters), `latitude` (-90 to 90) and `longitude` (-180 to 180) in decimal degrees WGS84 (both or neither), `altitudeM` (-500 to 9000 meters), `altitudeReference` (`msl` or `ellipsoid`), `timeZone` (IANA name) and `notes` (up to 500 characters). It is personal data: it is never logged above debug level ([station record](../modules/swr-config.md#antenna-options-task-107)) | no | no |
 | `monitoring.qualityHistory` | `{ "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30 }` | none (only the file; the Configuration page keeps it as it is) | Object with the keys `enabled` (`true` or `false`), `prefixes` (1 to 16 distinct texts of 1 to 64 printable ASCII characters: a monitor measurement is recorded when its name starts with one of them) and `keepDays` (integer 1 to 365: days the per-minute aggregates are kept). A missing key takes its default. A change applies from the next minute ([quality history](../modules/app.md#quality-history), [sizes](storage.md#reception-quality-history)) | no | no |
+| `alerts.rules` | Nine rules, all disabled | none (only the file; the Configuration page keeps it as it is) | Object `{ "<rule id>": { … } }`, at most 64: see [Alert rules](#alert-rules). No restart |
+| `alerts.noise` | `{ "repeatIntervalMinutes": 60, "groupingSeconds": 30, "quietPeriods": [], "quietMinimumSeverity": "critical" }` | none (only the file) | See [Alert rules](#alert-rules). No restart |
 | `plugins.goesHritStoreLritFiles` | `true` | none (only the file, or the Configuration page) | `true` or `false`. **Compatibility alias since task 255** of the choices `storage.keepOriginalImageFiles`, `storage.keepDcsFiles` and `storage.keepOtherFiles`: it gives their value when the file does not set them (files written before those choices), and is not read otherwise. `storage.keepOnlyImages` on wins over it. Before task 255 it stored or dropped the original image files and the DCS and other files, and EMWIN products and text messages were always stored. Read when a pipeline instance starts | no | no |
 | `sdr.playbackFiles` | `{}` (none) | none (the file, or the playback files editor of the Configuration page: no JSON typed) | Object `{ "<name>": { "path", "format", "sampleRate", "frequencyHz" } }`, at most 64: see [Raw playback files](#raw-playback-files). Read at startup | yes | no |
 | `sdr.remoteSources` | `[]` (none) | none (the *Remote SDR sources* editor of the SDR section, or the file) | List of at most 16 receivers served over the network: see [Remote SDR sources](#remote-sdr-sources). Applied without a restart; a change that reaches a connected source is refused | no | yes |
@@ -359,6 +363,63 @@ protocol has no driver in the running build is not listed and is logged once at 
   ],
   "devices": { "rtltcp:net:roof": { "connectAtStartup": true } }
 } }
+```
+
+### Alert rules
+
+**Nothing evaluates the rules yet** (tasks 312 to 314): they are stored and checked, an enabled rule is accepted with
+a warning, and the Configuration page shows the section as `Not Implemented` until its editor exists (task 317).
+
+`alerts.rules` is an object `{ "<rule id>": { … } }` of at most 64 rules; the identifier has lowercase letters, digits
+and hyphens. Alerts only inform: a rule has no action.
+
+| Key | Default | Accepted |
+|---|---|---|
+| `source` | required | One of the sources below |
+| `condition` | required | The condition of the source |
+| `threshold` | required for `above`, `below` and `absent`, refused for the others | A number in the range of the source, in its unit |
+| `forSeconds` | `0` | 0 to 86400: how long the condition must hold before the rule fires; only 0 for `occurs` and `absent` |
+| `severity` | `warning` | `information`, `warning`, `critical` |
+| `enabled` | `false` | `true` or `false` |
+
+| Source | Condition | Threshold | Meaning |
+|---|---|---|---|
+| `device.disconnected` | `active` | — | A receiver in use was lost and is not back |
+| `module.warning`, `module.error` | `active` | — | The station is in `Warning` or worse; in `Error` |
+| `pipeline.warning`, `pipeline.error` | `active` | — | A pipeline is in `Warning` or worse; in `Error` |
+| `pipeline.lock_lost` | `active` | — | A running pipeline has no lock |
+| `reception.sample_loss` | `above` | 0 to 10^12 samples/min | Samples lost in the last minute |
+| `reception.buffer_overruns` | `above` | 0 to 10^9 blocks/min | Buffer overruns in the last minute |
+| `signal.mer` | `below` | -20 to 60 dB | Modulation error ratio while locked |
+| `signal.channel_error_rate` | `above` | 0 to 100 % | Channel error rate (an estimate) |
+| `products.received` | `absent` | 1 to 43200 min | No product arrived for this long |
+| `storage.low_space`, `storage.critical_space` | `active` | — | A volume passed its warning, or its error, threshold |
+| `storage.used` | `above` | 0 to 100 % | Used share of a volume |
+| `storage.retention_executed` | `occurs` | — | The retention removed products |
+| `system.temperature` | `above` | -40 to 150 °C | Processor temperature, where the platform reports it |
+| `system.cpu`, `system.memory` | `above` | 0 to 100 % | Processor use, memory in use |
+| `security.sign_in_failed` | `above` | 0 to 10000 attempts/min | Failed sign-ins in the last minute |
+| `security.lockout` | `occurs` | — | Sign-in was blocked after repeated failures |
+| `configuration.changed` | `occurs` | — | The configuration changed |
+| `backup.failed` | `occurs` | — | A backup could not be made |
+
+Without `rules` the station has nine rules, **all disabled**: `receiver-lost` (60 s, critical), `pipeline-error` (30 s,
+critical), `lock-lost` (300 s), `sample-loss` (above 0 for 60 s), `no-products` (120 min), `low-storage`,
+`high-temperature` (above 80 °C for 300 s), `sign-in-failures` (above 5 per minute) and `backup-failed`, the others
+with severity `warning`. A file that has `rules` has exactly those; `{}` is none.
+
+`alerts.noise` limits repetition; a missing key takes its default:
+
+| Key | Default | Accepted |
+|---|---|---|
+| `repeatIntervalMinutes` | `60` | 0 to 10080: minutes between repeats of an alert that stays active; 0 never repeats |
+| `groupingSeconds` | `30` | 0 to 3600: alerts of one rule in this window are joined; 0 joins none |
+| `quietPeriods` | `[]` | At most 8 objects `{ "from": "22:00", "to": "07:00", "days": ["mon", …] }`, in the time zone of the station. `to` earlier than `from` ends on the next day, equal is refused; `days` (`mon` to `sun`, default all) are those on which the window starts |
+| `quietMinimumSeverity` | `critical` | Least severity that passes during a quiet period |
+
+```json
+"alerts": { "rules": { "hot": { "source": "system.temperature", "condition": "above", "threshold": 75,
+  "forSeconds": 120, "severity": "critical", "enabled": true } } }
 ```
 
 ### Raw playback files

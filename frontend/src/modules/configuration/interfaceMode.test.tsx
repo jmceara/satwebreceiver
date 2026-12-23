@@ -197,6 +197,7 @@ describe('the Configuration page in the Simple mode', () => {
       'Database',
       'Images',
       'Monitoring',
+      'Alerts',
       'Plugins',
     ]);
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
@@ -371,7 +372,7 @@ describe('the Configuration page in the Advanced mode', () => {
     await settle();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
     expect(screen.getByRole('radiogroup', { name: 'Layout of list screens' })).toBeInTheDocument();
-    expect(sections()).toHaveLength(15);
+    expect(sections()).toHaveLength(16);
     await go('Network');
     expect(screen.getByRole('textbox', { name: /Certificate file/ })).toBeInTheDocument();
     expect(screen.queryByText(/more options? of this section/)).toBeNull();

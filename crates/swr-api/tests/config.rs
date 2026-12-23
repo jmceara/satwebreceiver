@@ -123,11 +123,11 @@ async fn the_configuration_is_read_with_its_revision_etag_and_pending_restart() 
 }
 
 #[tokio::test]
-async fn the_schema_lists_the_fourteen_sections_and_every_field_with_its_metadata() {
+async fn the_schema_lists_the_fifteen_sections_and_every_field_with_its_metadata() {
     let app = app(&manager(), None);
     let reply = get(&app, "/api/v1/config/schema").await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.body["sections"].as_array().unwrap().len(), 14);
+    assert_eq!(reply.body["sections"].as_array().unwrap().len(), 15);
     let host = reply.body["fields"]
         .as_array()
         .unwrap()
@@ -171,6 +171,8 @@ async fn the_schema_describes_the_items_of_every_list_and_map_option() {
             "retentionPolicies",
             "enhancementRules",
             "qualityHistory",
+            "alertRules",
+            "alertNoise",
             "publicGallery",
             "station",
             "antennaUnit",

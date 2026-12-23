@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use swr_config::{
+    AlertCondition, AlertSeverity, AlertSource,
     Applied, ConfigError, ConfigManager, ISSUE_CODES, IssueSeverity, MAX_FILE_BYTES, MAX_ISSUES,
     Section, SectionValidator, Settings, ValidationContext, ValidationIssue, ValidationReport,
     Validator, issue_code, rules,
@@ -58,6 +59,11 @@ fn code_at(report: &ValidationReport, path: &str) -> &'static str {
 /// File of `tests/data/config/invalid`, the path of the error and its code.
 const REJECTED: &[(&str, &str, &str)] = &[
     ("not-an-object.json", "", issue_code::INVALID_TYPE),
+    (
+        "alert-condition.json",
+        "alerts.rules.hot.condition",
+        issue_code::NOT_ALLOWED_VALUE,
+    ),
     ("malformed.json", "", issue_code::MALFORMED_JSON),
     ("unknown-section.json", "weather", issue_code::UNKNOWN_KEY),
     ("unknown-key.json", "network.prot", issue_code::UNKNOWN_KEY),
@@ -2250,5 +2256,154 @@ fn the_bulletin_retention_options_have_defaults_ranges_and_lists() {
     ] {
         let report = report_of(&json!({ "storage": { key: value.clone() } }));
         assert!(report.at(&format!("storage.{key}")).is_some(), "{key} {value}");
+    }
+}
+
+// ---- alerts (task 311) ------------------------------------------------------------------
+
+/// A valid rule on `source`: its first condition and, when it takes one, its largest threshold.
+fn alert_rule(source: AlertSource) -> Value {
+    let spec = source.spec();
+    let condition = spec.conditions[0];
+    let mut rule = json!({ "source": source.name(), "condition": condition.name() });
+    if condition.has_threshold() {
+        rule["threshold"] = json!(spec.maximum);
+    }
+    rule
+}
+
+fn alert_report(rule: &Value) -> ValidationReport {
+    report_of(&json!({ "alerts": { "rules": { "r": rule } } }))
+}
+
+#[test]
+fn every_alert_source_accepts_its_conditions_and_thresholds_and_refuses_the_others() {
+    for source in AlertSource::ALL {
+        let name = source.name();
+        let spec = source.spec();
+        let good = alert_rule(source);
+        let document = json!({ "alerts": { "rules": { "r": good } } });
+        let set = validator().validate(&document).unwrap();
+        let rule = &set.settings.alerts.rules["r"];
+        assert_eq!(rule.source, source);
+        assert_eq!(rule.threshold.is_some(), spec.unit.is_some(), "{name}");
+        assert!(!rule.enabled, "{name}");
+        assert_eq!(rule.for_seconds, 0, "{name}");
+
+        for condition in AlertCondition::ALL {
+            if !spec.conditions.contains(&condition) {
+                let mut bad = good.clone();
+                bad["condition"] = json!(condition.name());
+                let report = alert_report(&bad);
+                assert_eq!(
+                    code_at(&report, "alerts.rules.r.condition"),
+                    issue_code::NOT_ALLOWED_VALUE,
+                    "{name} {}",
+                    condition.name()
+                );
+            }
+        }
+        let threshold = "alerts.rules.r.threshold";
+        let mut bad = good.clone();
+        if spec.unit.is_some() {
+            for value in [spec.minimum - 1.0, spec.maximum * 2.0] {
+                bad["threshold"] = json!(value);
+                assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::OUT_OF_RANGE, "{name}");
+            }
+            bad["threshold"] = json!("high");
+            assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::INVALID_TYPE, "{name}");
+            bad["threshold"] = Value::Null;
+            assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::REQUIRED, "{name}");
+        } else {
+            bad["threshold"] = json!(1);
+            assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::NOT_ALLOWED_VALUE, "{name}");
+        }
+        let mut lasting = good.clone();
+        lasting["forSeconds"] = json!(1);
+        let report = alert_report(&lasting);
+        if spec.conditions[0].has_duration() {
+            assert!(!report.has_errors(), "{name}");
+        } else {
+            assert_eq!(code_at(&report, "alerts.rules.r.forSeconds"), issue_code::OUT_OF_RANGE, "{name}");
+        }
+    }
+}
+
+#[test]
+fn an_alert_rule_is_refused_with_the_place_and_the_reason() {
+    let good = json!({ "source": "system.cpu", "condition": "above", "threshold": 90 });
+    assert!(!alert_report(&good).has_errors());
+    for (key, value, code) in [
+        ("source", json!("weather.rain"), issue_code::NOT_ALLOWED_VALUE),
+        ("source", json!(1), issue_code::INVALID_TYPE),
+        ("condition", json!("sometimes"), issue_code::NOT_ALLOWED_VALUE),
+        ("forSeconds", json!(86_401), issue_code::OUT_OF_RANGE),
+        ("forSeconds", json!(-1), issue_code::OUT_OF_RANGE),
+        ("forSeconds", json!(1.5), issue_code::INVALID_TYPE),
+        ("severity", json!("fatal"), issue_code::NOT_ALLOWED_VALUE),
+        ("enabled", json!("yes"), issue_code::INVALID_TYPE),
+        ("action", json!("restart"), issue_code::UNKNOWN_KEY),
+    ] {
+        let mut bad = good.clone();
+        bad[key] = value;
+        assert_eq!(code_at(&alert_report(&bad), &format!("alerts.rules.r.{key}")), code, "{key}");
+    }
+    let empty = alert_report(&json!({}));
+    assert_eq!(code_at(&empty, "alerts.rules.r.source"), issue_code::REQUIRED);
+    assert_eq!(code_at(&empty, "alerts.rules.r.condition"), issue_code::REQUIRED);
+    let named = report_of(&json!({ "alerts": { "rules": { "Not valid": good } } }));
+    assert_eq!(code_at(&named, "alerts.rules.Not valid"), issue_code::INVALID_FORMAT);
+    let many: serde_json::Map<String, Value> =
+        (0..65).map(|i| (format!("r{i}"), good.clone())).collect();
+    let many = report_of(&json!({ "alerts": { "rules": many } }));
+    assert_eq!(code_at(&many, "alerts.rules"), issue_code::TOO_MANY_ITEMS);
+}
+
+#[test]
+fn an_enabled_alert_rule_is_accepted_with_the_warning_that_nothing_evaluates_it() {
+    let mut rule = alert_rule(AlertSource::SystemCpu);
+    rule["enabled"] = json!(true);
+    let valid = validator()
+        .validate(&json!({ "alerts": { "rules": { "r": rule } } }))
+        .unwrap();
+    assert!(valid.settings.alerts.rules["r"].enabled);
+    let warnings: Vec<_> = valid.warnings.iter().map(|w| (w.path.as_str(), w.code)).collect();
+    assert_eq!(warnings, [("alerts.rules.r.enabled", issue_code::NOT_IMPLEMENTED)]);
+}
+
+#[test]
+fn the_alert_noise_settings_have_limits_and_quiet_periods_are_checked() {
+    let noise = |value: Value| report_of(&json!({ "alerts": { "noise": value } }));
+    let set = validator()
+        .validate(&json!({ "alerts": { "noise": {
+            "repeatIntervalMinutes": 0,
+            "quietPeriods": [
+                { "from": "22:00", "to": "07:00" },
+                { "from": "12:00", "to": "13:00", "days": ["sat", "sun"] }
+            ]
+        } } }))
+        .unwrap();
+    let read = &set.settings.alerts.noise;
+    assert_eq!((read.repeat_interval_minutes, read.grouping_seconds), (0, 30));
+    assert_eq!(read.quiet_periods[0].days.len(), 7);
+    assert_eq!(read.quiet_periods[1].days, ["sat", "sun"]);
+    assert_eq!(read.quiet_minimum_severity, AlertSeverity::Critical);
+
+    let period = |value: Value| json!({ "quietPeriods": [value] });
+    let at = "alerts.noise.quietPeriods[0]";
+    for (value, path, code) in [
+        (json!({ "repeatIntervalMinutes": 10_081 }), "alerts.noise.repeatIntervalMinutes".to_owned(), issue_code::OUT_OF_RANGE),
+        (json!({ "groupingSeconds": 3_601 }), "alerts.noise.groupingSeconds".to_owned(), issue_code::OUT_OF_RANGE),
+        (json!({ "quietMinimumSeverity": "all" }), "alerts.noise.quietMinimumSeverity".to_owned(), issue_code::NOT_ALLOWED_VALUE),
+        (json!({ "mute": true }), "alerts.noise.mute".to_owned(), issue_code::UNKNOWN_KEY),
+        (json!({ "quietPeriods": vec![json!({}); 9] }), "alerts.noise.quietPeriods".to_owned(), issue_code::TOO_MANY_ITEMS),
+        (period(json!({ "to": "07:00" })), format!("{at}.from"), issue_code::REQUIRED),
+        (period(json!({ "from": "24:00", "to": "07:00" })), format!("{at}.from"), issue_code::INVALID_FORMAT),
+        (period(json!({ "from": "07:00", "to": "07:00" })), format!("{at}.to"), issue_code::NOT_ALLOWED_VALUE),
+        (period(json!({ "from": "07:00", "to": "08:00", "days": [] })), format!("{at}.days"), issue_code::REQUIRED),
+        (period(json!({ "from": "07:00", "to": "08:00", "days": ["mon", "mon"] })), format!("{at}.days[1]"), issue_code::DUPLICATE_ENTRY),
+        (period(json!({ "from": "07:00", "to": "08:00", "days": ["monday"] })), format!("{at}.days[0]"), issue_code::NOT_ALLOWED_VALUE),
+    ] {
+        assert_eq!(code_at(&noise(value), &path), code, "{path}");
     }
 }

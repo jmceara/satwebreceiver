@@ -18,6 +18,7 @@ mod antenna;
 mod antenna_unit;
 mod orbital;
 mod pointing;
+mod alerts;
 mod monitoring;
 mod public_gallery;
 mod pipelines;

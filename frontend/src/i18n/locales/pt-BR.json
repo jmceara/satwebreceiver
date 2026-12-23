@@ -1105,6 +1105,7 @@
       "database": "Banco de dados",
       "images": "Imagens",
       "monitoring": "Monitoramento",
+      "alerts": "Alertas",
       "plugins": "Plugins"
     },
     "noOptions": "Esta seção não tem opção editável nesta versão.",

@@ -33,7 +33,7 @@ beforeEach(() => {
   window.localStorage.setItem(INTERFACE_MODE_KEY, 'advanced');
 });
 
-const SECTIONS = ['general', 'network', 'interface', 'security', 'sdr', 'satellites', 'antenna', 'pipelines', 'processing', 'storage', 'database', 'images', 'monitoring', 'plugins'];
+const SECTIONS = ['general', 'network', 'interface', 'security', 'sdr', 'satellites', 'antenna', 'pipelines', 'processing', 'storage', 'database', 'images', 'monitoring', 'alerts', 'plugins'];
 
 function field(key: string, kind: ConfigField['kind'], extra: Partial<ConfigField> = {}): ConfigField {
   return {
@@ -65,6 +65,7 @@ const SATELLITES: SatelliteList = satellitesSample;
 const FIELDS: ConfigField[] = [
   field('general.dataDir', { type: 'path' }, { default: 'data' }),
   field('general.logLevel', { type: 'enumeration', values: ['error', 'warning', 'information', 'debug', 'trace'] }, { default: 'information' }),
+  field('alerts.rules', { type: 'alertRules' }, { default: {}, restartRequired: false }),
   field('interface.language', { type: 'enumeration', values: ['en', 'pt-BR'] }, { default: 'en', restartRequired: false }),
   field('network.listenAddress', { type: 'ipAddress' }, { default: '127.0.0.1' }),
   field('network.port', { type: 'integer' }, { default: 8790, minimum: 1, maximum: 65535 }),
@@ -319,14 +320,21 @@ describe('the response guards', () => {
 });
 
 describe('the Configuration page', () => {
-  it('lists the fourteen sections and the simple setup, and shows Not Implemented for those without options', async () => {
+  it('lists the fifteen sections and the simple setup, and shows Not Implemented for those without options', async () => {
     await open(harness());
     const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
     // The Advanced mode shows everything, the simple Reception setup included.
-    expect(within(nav).getAllByRole('button')).toHaveLength(15);
+    expect(within(nav).getAllByRole('button')).toHaveLength(16);
     await go('SDR');
     expect(screen.getByText('Not Implemented')).toBeInTheDocument();
     expect(screen.getByText('This section has no editable option in this version.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('shows the alerts section as Not Implemented although the server describes its options', async () => {
+    await open(harness());
+    await go('Alerts');
+    expect(screen.getByText('Not Implemented')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 

@@ -65,6 +65,7 @@ export const SECTION_MODES: Readonly<Record<ConfigSectionId, InterfaceMode>> = {
   database: 'simple',
   images: 'simple',
   monitoring: 'simple',
+  alerts: 'simple',
   plugins: 'simple',
 };
 
@@ -89,6 +90,7 @@ export const FIELD_MODES: {
   readonly database: Readonly<Record<OptionsOf<'database'>, InterfaceMode>>;
   readonly images: Readonly<Record<OptionsOf<'images'>, InterfaceMode>>;
   readonly monitoring: Readonly<Record<string, InterfaceMode>>;
+  readonly alerts: Readonly<Record<string, InterfaceMode>>;
   readonly plugins: Readonly<Record<OptionsOf<'plugins'>, InterfaceMode>>;
 } = {
   // The recovery after an unexpected shutdown (task 158) is tuning: the defaults suit a station.
@@ -155,6 +157,7 @@ export const FIELD_MODES: {
     connectTimeoutSeconds: 'advanced',
   },
   monitoring: { qualityHistory: 'advanced' },
+  alerts: { rules: 'advanced', noise: 'advanced' },
   plugins: { goesHritStoreLritFiles: 'advanced' },
   storage: {
     productsDir: 'simple',

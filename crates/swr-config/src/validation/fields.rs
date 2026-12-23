@@ -14,7 +14,7 @@ use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
 use crate::schema::{Database, DatabaseBackend, HttpsMode, Security, TlsMode};
 use crate::schema::{
-    Antenna, General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
+    Alerts, Antenna, General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
     Images, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
     split_override_key,
 };
@@ -126,6 +126,8 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::QualityHistory => {
             super::monitoring::check_quality_history(field, value, report);
         }
+        FieldKind::AlertRules => super::alerts::check_rules(field, value, report),
+        FieldKind::AlertNoise => super::alerts::check_noise(field, value, report),
         FieldKind::PublicGallery => {
             super::public_gallery::check_public_gallery(field, value, report);
         }
@@ -515,6 +517,18 @@ fn monitoring_from_document(document: &Map<String, Value>) -> Option<Monitoring>
     Some(monitoring)
 }
 
+/// The `alerts` section of a document that passed the field rules.
+fn alerts_from_document(document: &Map<String, Value>) -> Option<Alerts> {
+    let mut alerts = Alerts::default();
+    if let Some(value) = lookup(document, "alerts.rules") {
+        alerts.rules = crate::schema::alert_rules_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "alerts.noise") {
+        alerts.noise = crate::schema::alert_noise_from_value(value)?;
+    }
+    Some(alerts)
+}
+
 /// The `database` section of a document that passed the field rules.
 fn database_from_document(document: &Map<String, Value>) -> Option<Database> {
     let mut database = Database::default();
@@ -723,6 +737,7 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
         images: images_from_document(document)?,
         antenna,
         monitoring: monitoring_from_document(document)?,
+        alerts: alerts_from_document(document)?,
         database: database_from_document(document)?,
         plugins,
     })

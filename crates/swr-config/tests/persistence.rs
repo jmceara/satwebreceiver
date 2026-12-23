@@ -315,3 +315,24 @@ fn a_manager_without_store_works_in_memory_and_reload_changes_nothing() {
     assert_eq!(manager.reload().unwrap(), Applied::Unchanged(revision));
     assert!(manager.store().is_none());
 }
+
+/// Task 311: the alert rules and noise settings survive the atomic write unchanged.
+#[test]
+fn the_alerts_section_round_trips_through_the_file() {
+    let station = Station::new();
+    let (manager, _) = station.open();
+    let mut settings = manager.snapshot().settings().clone();
+    let rule = settings.alerts.rules.get_mut("high-temperature").unwrap();
+    rule.enabled = true;
+    rule.threshold = Some(swr_config::Real(72.25));
+    settings.alerts.rules.remove("no-products");
+    settings.alerts.noise.quiet_periods = vec![swr_config::AlertQuietPeriod {
+        from: "22:00".to_owned(),
+        to: "07:00".to_owned(),
+        days: vec!["fri".to_owned()],
+    }];
+    manager
+        .apply(manager.snapshot().revision(), settings.clone())
+        .unwrap();
+    assert_eq!(station.document_on_disk(), settings);
+}

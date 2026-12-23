@@ -4,6 +4,7 @@
 resolver = "3"
 members = [
     "crates/app",
+    "crates/swr-alert",
     "crates/swr-api",
     "crates/swr-auth",
     "crates/swr-config",

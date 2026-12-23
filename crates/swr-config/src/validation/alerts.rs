@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Rules of `alerts.rules` and `alerts.noise` (task 311, ADR-039): a rule names a known source, a
+//! condition that source accepts, a threshold inside the range of the source exactly when the
+//! condition has one, and a duration only when the condition can hold for a time.
+
+use serde_json::{Map, Value};
+
+use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
+use super::sdr::{boolean, child, integer, object};
+use crate::descriptor::FieldDescriptor;
+use crate::schema::{
+    ALERT_DAYS, ALERT_RULE_KEYS, AlertCondition, AlertSeverity, AlertSource, MAX_ALERT_FOR_SECONDS,
+    MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES,
+    is_identifier, is_time_of_day,
+};
+
+/// `alerts.rules`.
+pub(crate) fn check_rules(field: &FieldDescriptor, value: &Value, report: &mut ValidationReport) {
+    let Value::Object(map) = value else {
+        report.push(wrong_type(field.key, "object", value));
+        return;
+    };
+    if map.len() > MAX_ALERT_RULES {
+        report.push(
+            ValidationIssue::error(field.key, code::TOO_MANY_ITEMS)
+                .with("maxItems", MAX_ALERT_RULES),
+        );
+        return;
+    }
+    for (id, entry) in map {
+        let path = child(field.key, id);
+        if !is_identifier(id) {
+            report.push(
+                ValidationIssue::error(path.clone(), code::INVALID_FORMAT)
+                    .with("format", "identifier"),
+            );
+        }
+        if let Some(entry) = object(&path, entry, &ALERT_RULE_KEYS, report) {
+            check_rule(&path, entry, report);
+        }
+    }
+}
+
+fn check_rule(path: &str, entry: &Map<String, Value>, report: &mut ValidationReport) {
+    let source = choice(
+        &child(path, "source"),
+        entry.get("source"),
+        true,
+        &AlertSource::ALL.map(AlertSource::name),
+        report,
+    )
+    .and_then(AlertSource::from_name);
+    // Without a known source every condition is accepted here: the source is the problem to report.
+    let conditions: Vec<&str> = source.map_or_else(
+        || AlertCondition::ALL.map(AlertCondition::name).to_vec(),
+        |s| s.spec().conditions.iter().map(|c| c.name()).collect(),
+    );
+    let condition = choice(
+        &child(path, "condition"),
+        entry.get("condition"),
+        true,
+        &conditions,
+        report,
+    )
+    .and_then(AlertCondition::from_name);
+    if let (Some(source), Some(condition)) = (source, condition) {
+        check_threshold(
+            &child(path, "threshold"),
+            entry.get("threshold"),
+            source,
+            condition,
+            report,
+        );
+    }
+    if let Some(value) = entry.get("forSeconds") {
+        let holds = condition.is_none_or(AlertCondition::has_duration);
+        let maximum = if holds { MAX_ALERT_FOR_SECONDS } else { 0 };
+        integer(
+            &child(path, "forSeconds"),
+            value,
+            0,
+            u64::from(maximum),
+            report,
+        );
+    }
+    choice(
+        &child(path, "severity"),
+        entry.get("severity"),
+        false,
+        &AlertSeverity::NAMES,
+        report,
+    );
+    let enabled = child(path, "enabled");
+    boolean(&enabled, entry.get("enabled"), report);
+    if entry.get("enabled") == Some(&Value::Bool(true)) {
+        // Nothing evaluates the rules yet; tasks 313 and 314 remove the warning.
+        report.push(ValidationIssue::warning(enabled, code::NOT_IMPLEMENTED));
+    }
+}
+
+fn check_threshold(
+    path: &str,
+    value: Option<&Value>,
+    source: AlertSource,
+    condition: AlertCondition,
+    report: &mut ValidationReport,
+) {
+    let spec = source.spec();
+    match value {
+        None | Some(Value::Null) => {
+            if condition.has_threshold() {
+                report.push(ValidationIssue::error(path, code::REQUIRED));
+            }
+        }
+        Some(_) if !condition.has_threshold() => report.push(
+            ValidationIssue::error(path, code::NOT_ALLOWED_VALUE)
+                .with("reason", "condition_without_threshold"),
+        ),
+        Some(value) => match value.as_f64() {
+            None => report.push(wrong_type(path, "number", value)),
+            Some(n) if !(spec.minimum..=spec.maximum).contains(&n) => report.push(
+                ValidationIssue::error(path, code::OUT_OF_RANGE)
+                    .with("minimum", spec.minimum)
+                    .with("maximum", spec.maximum),
+            ),
+            Some(_) => {}
+        },
+    }
+}
+
+/// `alerts.noise`.
+pub(crate) fn check_noise(field: &FieldDescriptor, value: &Value, report: &mut ValidationReport) {
+    let path = field.key;
+    let keys = [
+        "repeatIntervalMinutes",
+        "groupingSeconds",
+        "quietPeriods",
+        "quietMinimumSeverity",
+    ];
+    let Some(entry) = object(path, value, &keys, report) else {
+        return;
+    };
+    for (key, maximum) in [
+        ("repeatIntervalMinutes", MAX_ALERT_REPEAT_MINUTES),
+        ("groupingSeconds", MAX_ALERT_GROUPING_SECONDS),
+    ] {
+        if let Some(value) = entry.get(key) {
+            integer(&child(path, key), value, 0, u64::from(maximum), report);
+        }
+    }
+    choice(
+        &child(path, "quietMinimumSeverity"),
+        entry.get("quietMinimumSeverity"),
+        false,
+        &AlertSeverity::NAMES,
+        report,
+    );
+    let at = child(path, "quietPeriods");
+    match entry.get("quietPeriods") {
+        None => {}
+        Some(Value::Array(items)) if items.len() > MAX_ALERT_QUIET_PERIODS => report.push(
+            ValidationIssue::error(at, code::TOO_MANY_ITEMS)
+                .with("maxItems", MAX_ALERT_QUIET_PERIODS),
+        ),
+        Some(Value::Array(items)) => {
+            for (index, item) in items.iter().enumerate() {
+                check_period(&format!("{at}[{index}]"), item, report);
+            }
+        }
+        Some(other) => report.push(wrong_type(&at, "array", other)),
+    }
+}
+
+fn check_period(path: &str, value: &Value, report: &mut ValidationReport) {
+    let Some(entry) = object(path, value, &["from", "to", "days"], report) else {
+        return;
+    };
+    let from = time(path, entry, "from", report);
+    let to = time(path, entry, "to", report);
+    if from.is_some() && from == to {
+        report.push(
+            ValidationIssue::error(child(path, "to"), code::NOT_ALLOWED_VALUE)
+                .with("reason", "same_as_from"),
+        );
+    }
+    let at = child(path, "days");
+    match entry.get("days") {
+        None => {}
+        Some(Value::Array(days)) if days.is_empty() => {
+            report.push(ValidationIssue::error(at, code::REQUIRED));
+        }
+        Some(Value::Array(days)) => {
+            let mut seen: Vec<&str> = Vec::new();
+            for (index, day) in days.iter().enumerate() {
+                let at = format!("{at}[{index}]");
+                if let Some(day) = choice(&at, Some(day), true, &ALERT_DAYS, report) {
+                    if seen.contains(&day) {
+                        // Every repetition is an error, so the list stays bounded by the days.
+                        report.push(ValidationIssue::error(at, code::DUPLICATE_ENTRY));
+                    } else {
+                        seen.push(day);
+                    }
+                }
+            }
+        }
+        Some(other) => report.push(wrong_type(&at, "array", other)),
+    }
+}
+
+fn time<'a>(
+    path: &str,
+    entry: &'a Map<String, Value>,
+    key: &str,
+    report: &mut ValidationReport,
+) -> Option<&'a str> {
+    let at = child(path, key);
+    match entry.get(key) {
+        None => report.push(ValidationIssue::error(at, code::REQUIRED)),
+        Some(value) => match value.as_str() {
+            Some(text) if is_time_of_day(text) => return Some(text),
+            Some(_) => report.push(
+                ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "time_of_day"),
+            ),
+            None => report.push(wrong_type(&at, "string", value)),
+        },
+    }
+    None
+}
+
+/// One of `allowed`; `None` when it is missing or refused (reported, unless it is optional).
+fn choice<'a>(
+    path: &str,
+    value: Option<&'a Value>,
+    required: bool,
+    allowed: &[&str],
+    report: &mut ValidationReport,
+) -> Option<&'a str> {
+    match value {
+        None if required => report.push(ValidationIssue::error(path, code::REQUIRED)),
+        None => {}
+        Some(value) => match value.as_str() {
+            Some(text) if allowed.contains(&text) => return Some(text),
+            Some(_) => report.push(
+                ValidationIssue::error(path, code::NOT_ALLOWED_VALUE).with("allowed", allowed),
+            ),
+            None => report.push(wrong_type(path, "string", value)),
+        },
+    }
+    None
+}

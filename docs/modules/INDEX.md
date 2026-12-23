@@ -8,8 +8,9 @@ The document of a module is created by the task that implements it and listed he
 | Document | Purpose | Consult when |
 |---|---|---|
 | [app.md](app.md) | Composition root: startup and shutdown sequence, arguments, signals, exit codes | Changing how the process starts or stops |
+| [swr-alert.md](swr-alert.md) | Alert Engine: the rule model and the catalogue of alert sources with the publisher of each (evaluation pending, task 312) | Working on alerts (epic 186) |
 | [swr-core.md](swr-core.md) | Layer 0 crate: shared types, errors, event bus, platform and profile, sample blocks and block pool | Adding anything shared by several crates |
-| [swr-config.md](swr-config.md) | Configuration Manager: schema of the 14 sections, loading, precedence, migration, snapshots and change event, field descriptors, errors | Reading or extending the configuration |
+| [swr-config.md](swr-config.md) | Configuration Manager: schema of the 15 sections, loading, precedence, migration, snapshots and change event, field descriptors, errors | Reading or extending the configuration |
 | [swr-storage.md](swr-storage.md) | Storage Manager: the minimal product store (directory layout, atomic writes, no overwrite, failure and shutdown rules); database store; the product index repository; retention not implemented | Storing products or working on this crate |
 | [swr-image.md](swr-image.md) | Image Manager: the product index (schema, extraction, indexing on arrival and removal, re-indexing, query contract, events, source headers and history; the enhancement worker, the preview and the derived versions, editing a version from its recipe) | Working on the image index or anything that lists products |
 | [swr-image-proc.md](swr-image-proc.md) | Image Processing Engine: the enhancement operation contract (pure, parameterized, deterministic), the operation chain, the registry and the first operations (invert, crop, rotate, flip, levels) | Adding or changing an enhancement operation, or anything that applies a chain |

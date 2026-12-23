@@ -1944,6 +1944,149 @@
     },
     {
       "affectsReception": false,
+      "default": {
+        "backup-failed": {
+          "condition": "occurs",
+          "enabled": false,
+          "forSeconds": 0,
+          "severity": "warning",
+          "source": "backup.failed"
+        },
+        "high-temperature": {
+          "condition": "above",
+          "enabled": false,
+          "forSeconds": 300,
+          "severity": "warning",
+          "source": "system.temperature",
+          "threshold": 80.0
+        },
+        "lock-lost": {
+          "condition": "active",
+          "enabled": false,
+          "forSeconds": 300,
+          "severity": "warning",
+          "source": "pipeline.lock_lost"
+        },
+        "low-storage": {
+          "condition": "active",
+          "enabled": false,
+          "forSeconds": 0,
+          "severity": "warning",
+          "source": "storage.low_space"
+        },
+        "no-products": {
+          "condition": "absent",
+          "enabled": false,
+          "forSeconds": 0,
+          "severity": "warning",
+          "source": "products.received",
+          "threshold": 120.0
+        },
+        "pipeline-error": {
+          "condition": "active",
+          "enabled": false,
+          "forSeconds": 30,
+          "severity": "critical",
+          "source": "pipeline.error"
+        },
+        "receiver-lost": {
+          "condition": "active",
+          "enabled": false,
+          "forSeconds": 60,
+          "severity": "critical",
+          "source": "device.disconnected"
+        },
+        "sample-loss": {
+          "condition": "above",
+          "enabled": false,
+          "forSeconds": 60,
+          "severity": "warning",
+          "source": "reception.sample_loss",
+          "threshold": 0.0
+        },
+        "sign-in-failures": {
+          "condition": "above",
+          "enabled": false,
+          "forSeconds": 0,
+          "severity": "warning",
+          "source": "security.sign_in_failed",
+          "threshold": 5.0
+        }
+      },
+      "descriptionKey": "config.alerts.rules",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "identifier",
+          "maxLength": 64,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "alerts.rules",
+      "kind": {
+        "type": "alertRules"
+      },
+      "maxItems": 64,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": {
+        "groupingSeconds": 30,
+        "quietMinimumSeverity": "critical",
+        "quietPeriods": [],
+        "repeatIntervalMinutes": 60
+      },
+      "descriptionKey": "config.alerts.noise",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 32,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "alerts.noise",
+      "kind": {
+        "type": "alertNoise"
+      },
+      "maxItems": 4,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": {},
       "descriptionKey": "config.antenna.station",
       "environment": null,
@@ -2446,6 +2589,7 @@
     "database",
     "images",
     "monitoring",
+    "alerts",
     "plugins"
   ]
 }

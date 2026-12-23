@@ -44,6 +44,9 @@ import { RECEPTION_SECTION } from './receptionMode';
 import { SectionForm, type SectionApi } from './SectionForm';
 import { SimpleReceptionSetup, type SimpleSetupApi } from './SimpleReceptionSetup';
 
+/** The alert rules (task 311): stored and checked, but nothing evaluates them and there is no editor before task 317. */
+const ALERTS_SECTION = 'alerts';
+
 /** `storage.keepOnlyImages` in the settings the page holds (task 255). */
 function keepsOnlyImages(settings: Record<string, unknown>): boolean {
   const storage = settings['storage'];
@@ -276,7 +279,7 @@ export function ConfigurationPage({
                   setCurrent(section);
                 }}
               />
-            ) : fields.length === 0 ? (
+            ) : fields.length === 0 || current === ALERTS_SECTION ? (
               <div className="dashboard-block">
                 <StateBadge state="Not Implemented" />
                 <p>{t('configuration.noOptions')}</p>

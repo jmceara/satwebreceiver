@@ -7,7 +7,7 @@ Operator reference: [configuration.md](../operations/configuration.md).
 
 Owns `satwebreceiver.json`: the only crate that reads and writes it; no other crate opens or parses
 the file. State `Available` for what is delivered: the complete versioned schema (task 027:
-`schemaVersion` and the 14 sections, a default for every option), loading with overrides and origins
+`schemaVersion` and the 15 sections, a default for every option), loading with overrides and origins
 (task 017; network keys of task 024), the migration chain, the field descriptors, the validation gate
 (task 028), the manager of the current document (snapshots, revision, change event, pending restart)
 and the persistence (task 029: atomic write, previous good copy, external change detection,
@@ -622,6 +622,22 @@ item metadata the form edits), with the keys `enabled` (`bool`, default `true`),
 period ([app.md](app.md#quality-history)). Additive: the schema version stays 1 and no migration step is needed (a file of version 1 without the key gets the defaults). The generic form of the Configuration page
 keeps the object as it is (like the retention policies): it is changed in the file. Tests: `tests/validation.rs` (defaults, the limits and the type of each key, a partial object), `tests/loader.rs` and the unit tests of
 the module.
+
+## Alert options (task 311)
+
+`src/schema/alerts.rs` and `src/validation/alerts.rs`; operator reference
+[configuration.md](../operations/configuration.md#alert-rules), design
+[ADR-039](../architecture/decisions/ADR-039-alert-subsystem.md). `Alerts { rules, noise }`: `alerts.rules`
+(`FieldKind::AlertRules`, `AlertRule` by identifier) and `alerts.noise` (`FieldKind::AlertNoise`, `AlertNoise`), each
+edited as a whole, `restart_required: false`, read from the file only. `AlertSource` (22), `AlertCondition` (5) and
+`AlertSeverity` (3) own the stable names; `AlertSource::spec()` gives the conditions, unit and threshold range of a
+source, the only place they are declared. Problems are reported at `alerts.rules.<id>.<key>` and
+`alerts.noise.quietPeriods[n].<key>` with the existing issue codes; new parameters: `format` `time_of_day`, `reason`
+`condition_without_threshold` and `same_as_from`. An enabled rule gets the **warning** `config.not_implemented` until
+tasks 313 and 314 wire the evaluation. Without `rules` the disabled `default_alert_rules()` apply; `{}` is a station
+without rules. Additive: `schemaVersion` stays 2 and no migration step exists. Tests: every source with its valid and
+refused conditions, thresholds and durations, the noise limits (`tests/validation.rs`), files of versions 1 and 2
+without the section (`tests/loader.rs`), the atomic write (`tests/persistence.rs`).
 
 ## Antenna record (task 108)
 

@@ -4,7 +4,7 @@
 //!
 //! Exclusive resource: the `satwebreceiver.json` file (the only reader and writer).
 //!
-//! Delivered so far: the complete versioned schema (14 sections, a default for every option),
+//! Delivered so far: the complete versioned schema (15 sections, a default for every option),
 //! loading with environment and command-line overrides and origin tracking, the schema migration
 //! chain, the field descriptors, the validation gate, the manager of the current document
 //! (immutable snapshots, revision token, change notification, pending restart) and the
@@ -84,6 +84,13 @@ pub use schema::{
 pub use schema::{
     DEFAULT_WS_MAX_CONNECTIONS, DEFAULT_WS_MAX_CONNECTIONS_PER_ADDRESS,
     DEFAULT_WS_MAX_CONNECTIONS_PER_USER, MAX_WS_CONNECTIONS,
+};
+pub use schema::{
+    ALERT_DAYS, AlertCondition, AlertNoise, AlertQuietPeriod, AlertRule, AlertSeverity,
+    AlertSource, AlertSourceSpec, Alerts, DEFAULT_ALERT_GROUPING_SECONDS,
+    DEFAULT_ALERT_REPEAT_MINUTES, MAX_ALERT_FOR_SECONDS, MAX_ALERT_GROUPING_SECONDS,
+    MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, default_alert_rules,
+    is_time_of_day,
 };
 pub use schema::{
     DEFAULT_QUALITY_KEEP_DAYS, DEFAULT_QUALITY_PREFIXES, MAX_QUALITY_KEEP_DAYS,
