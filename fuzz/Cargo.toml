@@ -22,7 +22,7 @@ swr-core = { path = "../crates/swr-core" }
 swr-plugin = { path = "../crates/swr-plugin" }
 swr-plugin-goes-hrit = { path = "../crates/swr-plugin-goes-hrit" }
 swr-storage = { path = "../crates/swr-storage" }
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"
 
 [[bin]]
 name = "ws_client_message"
