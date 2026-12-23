@@ -213,7 +213,8 @@ Pass scheduler and automatic reception · L193 Weather bulletin classification �
 retention policy and storage · L195 Geographic reference data for bulletins · L196 Watch areas and
 bulletin rules · L197 Bulletin alerts · L239 Temporal comparison subtasks · L240 Data export and hooks
 subtasks · L241 Public API subtasks · L242 Relayed satellites on the GOES HRIT broadcast · L243 HimawariCast
-subtasks.
+subtasks · L244 Weather text database, DCS and text search · L245 USRadioguy false colours, GeoColor and
+multi-satellite map · L246 Dashboard trends and test fixes.
 **Outcome:** none before version 1.0. These are epics: each one is scheduled only by decision of the
 project owner and is split into session-sized tasks first. They are planned so that contracts are
 checked against them, not so that they are built early. Exceptions by decision of the project owner: Meteor LRPT
