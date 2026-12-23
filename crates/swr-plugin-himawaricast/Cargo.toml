@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+name = "swr-plugin-himawaricast"
+description = "SatWebReceiver HimawariCast plugin: protocol parameters and files of the broadcast (layer 3)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Protocol plugins may use swr-core, swr-dsp, swr-decoder and swr-plugin (docs/architecture/modules.md);
+# the layer rule is enforced by crates/app/tests/dependency_direction.rs.
+[dependencies]
+
+[dev-dependencies]
+proptest.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true

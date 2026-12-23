@@ -356,6 +356,17 @@ the project writes the classic format itself.
 Builds and vulnerabilities of the rejected candidates were not tested. Revisit if netCDF-4 (compression, groups) is asked for.
 `hmac` 0.13.0 (MIT OR Apache-2.0) and `csv` 1.4.0 (Unlicense/MIT) were considered for the webhook signature and the tables and are not needed.
 
+### bzip2 (task 369)
+
+Evaluated 2026-12-23 on crates.io (licence, versions and dates only). **Nothing adopted:** the project reads the format itself
+([swr-plugin-himawaricast.md](../modules/swr-plugin-himawaricast.md#decompression)).
+
+| Candidate | License | Maintenance | Result |
+|---|---|---|---|
+| `bzip2` 0.6.1 (2025-10-16) over `libbz2-rs-sys` 0.2.8 (2026-12-15) | MIT OR Apache-2.0; the library is `bzip2-1.0.6`, not in the [accepted list](../compliance/licensing.md#accepted-licenses) | Active | Rejected: a new licence to accept for one file format |
+| `bzip2-rs` 0.1.2 (2021-02-16) | MIT/Apache-2.0 | No release for almost six years | Rejected: a parser of untrusted data without maintenance |
+| Reader of the project | — | About 300 lines, read only, bounded output, every checksum verified | Chosen; tested against files of libbzip2 and received files |
+
 ### OpenAPI (task 360)
 
 Evaluated 2026-12-23 from the crates.io and PyPI records, for [ADR-041](../architecture/decisions/ADR-041-public-api.md) decision 9. **Nothing adopted in the product:**

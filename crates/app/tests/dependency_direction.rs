@@ -27,6 +27,10 @@ const ALLOWED: &[(&str, &[&str])] = &[
         &["swr-core", "swr-dsp", "swr-decoder", "swr-plugin"],
     ),
     (
+        "swr-plugin-himawaricast",
+        &["swr-core", "swr-dsp", "swr-decoder", "swr-plugin"],
+    ),
+    (
         "swr-plugin-meteor-lrpt",
         &["swr-core", "swr-dsp", "swr-decoder", "swr-plugin"],
     ),

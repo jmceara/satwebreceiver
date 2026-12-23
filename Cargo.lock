@@ -1647,6 +1647,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "swr-plugin-himawaricast"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "sha2",
+]
+
+[[package]]
 name = "swr-plugin-meteor-lrpt"
 version = "0.1.0"
 dependencies = [

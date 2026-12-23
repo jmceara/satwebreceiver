@@ -46,7 +46,7 @@ modules and connects them at startup. The scheduled export and the hooks belong 
 - Only `swr-api` knows HTTP and WebSocket.
 - Modules emit log records through the `tracing` facade (a library, not a module dependency);
   `swr-logging` installs the subscriber that stores them.
-- Protocol plugins live in their own crates (`swr-plugin-<protocol>`, first: `swr-plugin-goes-hrit`; then `swr-plugin-meteor-lrpt`, task 289),
+- Protocol plugins live in their own crates (`swr-plugin-<protocol>`, first: `swr-plugin-goes-hrit`; then `swr-plugin-meteor-lrpt`, task 289, and `swr-plugin-himawaricast`, task 369),
   depend on `core`, `dsp`, `decoder` and `plugin`, and are registered in the composition root.
 
 ## Conceptual contracts

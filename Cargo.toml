@@ -19,6 +19,7 @@ members = [
     "crates/swr-pipeline",
     "crates/swr-plugin",
     "crates/swr-plugin-goes-hrit",
+    "crates/swr-plugin-himawaricast",
     "crates/swr-plugin-meteor-lrpt",
     "crates/swr-satellite",
     "crates/swr-sdr-hal",
