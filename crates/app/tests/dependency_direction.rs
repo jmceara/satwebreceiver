@@ -79,6 +79,7 @@ const ALLOWED: &[(&str, &[&str])] = &[
             "swr-auth",
             "swr-api",
             "swr-plugin-goes-hrit",
+            "swr-plugin-himawaricast",
             "swr-plugin-meteor-lrpt",
             "swr-decoder",
         ],

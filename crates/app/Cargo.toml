@@ -20,6 +20,7 @@ swr-device.workspace = true
 swr-dsp.workspace = true
 swr-plugin.workspace = true
 swr-plugin-goes-hrit.workspace = true
+swr-plugin-himawaricast.workspace = true
 swr-plugin-meteor-lrpt.workspace = true
 swr-pipeline.workspace = true
 swr-logging.workspace = true

@@ -1,0 +1,473 @@
+{
+  "format": "swr-product-catalog/1",
+  "schemaVersion": 1,
+  "productKinds": [
+    {
+      "id": "himawari-hrit-image",
+      "name": {
+        "en": "Himawari full disk",
+        "pt-BR": "Disco inteiro do Himawari"
+      },
+      "description": {
+        "en": "Full disk of one band of the Himawari imager, at 4 km (band 7 also at 2 km), with the counts of the received segments unchanged. Segments not received are left black and marked as missing.",
+        "pt-BR": "Disco inteiro de uma banda do imageador do Himawari, a 4 km (a banda 7 também a 2 km), com as contagens dos segmentos recebidos sem alteração. Segmentos não recebidos ficam pretos e marcados como ausentes."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": 10,
+      "source": "docs/protocols/himawaricast.md (HC-FILE-02, HC-FILE-05 to HC-FILE-07) and docs/modules/swr-plugin-himawaricast.md (products)",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "himawari-lrit-image",
+      "name": {
+        "en": "Himawari full disk, low resolution",
+        "pt-BR": "Disco inteiro do Himawari, baixa resolução"
+      },
+      "description": {
+        "en": "The same observation at 5 km, sent for four bands: visible, two infrared and water vapor.",
+        "pt-BR": "A mesma observação a 5 km, transmitida para quatro bandas: visível, duas de infravermelho e vapor d'água."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": 10,
+      "source": "docs/protocols/himawaricast.md (HC-FILE-03) and docs/modules/swr-plugin-himawaricast.md (products)",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "himawari-segment",
+      "name": {
+        "en": "Himawari image segment, as received",
+        "pt-BR": "Segmento de imagem do Himawari, como recebido"
+      },
+      "description": {
+        "en": "One of the ten parts of an image, stored as received because it is not put together: the visible band at 1 km is larger than this software handles, or the file could not be read (its record says which).",
+        "pt-BR": "Uma das dez partes de uma imagem, guardada como recebida porque não é montada: a banda visível a 1 km é maior do que este software trata, ou o arquivo não pôde ser lido (o registro diz qual dos casos)."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/protocols/himawaricast.md (HC-FILE-02) and docs/modules/swr-plugin-himawaricast.md (products)",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "himawaricast-grid",
+      "name": {
+        "en": "Forecast grids, not decoded",
+        "pt-BR": "Grades de previsão, não decodificadas"
+      },
+      "description": {
+        "en": "Numerical forecast data of JMA in the SATAID format, stored as received. This software does not read it.",
+        "pt-BR": "Dados de previsão numérica da JMA no formato SATAID, guardados como recebidos. Este software não os lê."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/protocols/himawaricast.md (HC-FILE-04) and docs/modules/swr-plugin-himawaricast.md (products)",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "himawaricast-observations",
+      "name": {
+        "en": "Weather observations, not decoded",
+        "pt-BR": "Observações meteorológicas, não decodificadas"
+      },
+      "description": {
+        "en": "Surface and upper-air observations in the SATAID format, stored as received. This software does not read them.",
+        "pt-BR": "Observações de superfície e de altitude no formato SATAID, guardadas como recebidas. Este software não as lê."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/protocols/himawaricast.md (HC-FILE-04) and docs/modules/swr-plugin-himawaricast.md (products)",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "himawaricast-winds",
+      "name": {
+        "en": "Ocean surface winds, not decoded",
+        "pt-BR": "Ventos na superfície do mar, não decodificados"
+      },
+      "description": {
+        "en": "Winds measured by the ASCAT scatterometer in the SATAID format, stored as received. This software does not read them.",
+        "pt-BR": "Ventos medidos pelo escaterômetro ASCAT no formato SATAID, guardados como recebidos. Este software não os lê."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/protocols/himawaricast.md (HC-FILE-04) and docs/modules/swr-plugin-himawaricast.md (products)",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "himawaricast-other",
+      "name": {
+        "en": "Other files, not decoded",
+        "pt-BR": "Outros arquivos, não decodificados"
+      },
+      "description": {
+        "en": "A file of the broadcast whose name is not in the published list, stored as received.",
+        "pt-BR": "Um arquivo da transmissão cujo nome não está na lista publicada, guardado como recebido."
+      },
+      "virtualChannels": [],
+      "nominalRepeatMinutes": null,
+      "source": "docs/protocols/himawaricast.md (HC-FILE-04) and docs/modules/swr-plugin-himawaricast.md (products)",
+      "verifiedOn": "2026-12-23"
+    }
+  ],
+  "channels": [
+    {
+      "id": "VIS",
+      "instrument": "ahi",
+      "number": 3,
+      "wavelengthMicrometers": 0.64,
+      "category": "visible",
+      "shortName": {
+        "en": "Red",
+        "pt-BR": "Vermelho"
+      },
+      "shows": {
+        "en": "Clouds in daylight at the highest resolution: fog, storms",
+        "pt-BR": "Nuvens de dia na maior resolução: nevoeiro, tempestades"
+      },
+      "uses": {
+        "en": "Cloud observation, fog and storm structure; the sharpest channel; daytime only.",
+        "pt-BR": "Observação de nuvens, nevoeiro e estrutura de tempestades; o canal mais nítido; somente de dia."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B04",
+      "instrument": "ahi",
+      "number": 4,
+      "wavelengthMicrometers": 0.86,
+      "category": "near-infrared",
+      "shortName": {
+        "en": "Veggie",
+        "pt-BR": "Vegetação"
+      },
+      "shows": {
+        "en": "Vegetation, burn scars, land and water contrast",
+        "pt-BR": "Vegetação, cicatrizes de queimadas, contraste entre terra e água"
+      },
+      "uses": {
+        "en": "Vegetation monitoring and burn-scar detection; daytime only.",
+        "pt-BR": "Monitoramento da vegetação e detecção de áreas queimadas; somente de dia."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B05",
+      "instrument": "ahi",
+      "number": 5,
+      "wavelengthMicrometers": 1.6,
+      "category": "near-infrared",
+      "shortName": {
+        "en": "Snow/Ice",
+        "pt-BR": "Neve/Gelo"
+      },
+      "shows": {
+        "en": "Snow and ice against cloud, cloud phase",
+        "pt-BR": "Neve e gelo em contraste com nuvens, fase da nuvem"
+      },
+      "uses": {
+        "en": "Discrimination of snow and ice from cloud, and of cloud phase; daytime only.",
+        "pt-BR": "Distinção entre neve, gelo e nuvem e da fase da nuvem; somente de dia."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B06",
+      "instrument": "ahi",
+      "number": 6,
+      "wavelengthMicrometers": 2.3,
+      "category": "near-infrared",
+      "shortName": {
+        "en": "Cloud Particle Size",
+        "pt-BR": "Tamanho de partículas de nuvem"
+      },
+      "shows": {
+        "en": "Cloud particle size, snow and cloud phase",
+        "pt-BR": "Tamanho das partículas das nuvens, neve e fase da nuvem"
+      },
+      "uses": {
+        "en": "Estimation of cloud particle size and phase; daytime only.",
+        "pt-BR": "Estimativa do tamanho das partículas e da fase das nuvens; somente de dia."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "IR4",
+      "instrument": "ahi",
+      "number": 7,
+      "wavelengthMicrometers": 3.9,
+      "category": "infrared",
+      "shortName": {
+        "en": "Shortwave Window",
+        "pt-BR": "Janela de onda curta"
+      },
+      "shows": {
+        "en": "Fires and hot spots; fog and low cloud at night",
+        "pt-BR": "Incêndios e pontos quentes; nevoeiro e nuvens baixas à noite"
+      },
+      "uses": {
+        "en": "Fire and volcanic hot-spot detection, fog and stratus at night.",
+        "pt-BR": "Detecção de incêndios (fogo) e pontos quentes vulcânicos, nevoeiro e estratos à noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B07",
+      "instrument": "ahi",
+      "number": 7,
+      "wavelengthMicrometers": 3.9,
+      "category": "infrared",
+      "shortName": {
+        "en": "Shortwave Window",
+        "pt-BR": "Janela de onda curta"
+      },
+      "shows": {
+        "en": "Fires and hot spots; fog and low cloud at night",
+        "pt-BR": "Incêndios e pontos quentes; nevoeiro e nuvens baixas à noite"
+      },
+      "uses": {
+        "en": "Fire and volcanic hot-spot detection, fog and stratus at night.",
+        "pt-BR": "Detecção de incêndios (fogo) e pontos quentes vulcânicos, nevoeiro e estratos à noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "IR3",
+      "instrument": "ahi",
+      "number": 8,
+      "wavelengthMicrometers": 6.2,
+      "category": "water-vapor",
+      "shortName": {
+        "en": "Upper-Level Water Vapor",
+        "pt-BR": "Vapor d'água em altos níveis"
+      },
+      "shows": {
+        "en": "Water vapor in the upper troposphere: jet streams",
+        "pt-BR": "Vapor d'água na alta troposfera: correntes de jato"
+      },
+      "uses": {
+        "en": "Upper-level moisture, jet streams and upper-air features, day and night.",
+        "pt-BR": "Umidade em altos níveis, correntes de jato e feições da alta atmosfera, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B09",
+      "instrument": "ahi",
+      "number": 9,
+      "wavelengthMicrometers": 6.9,
+      "category": "water-vapor",
+      "shortName": {
+        "en": "Mid-Level Water Vapor",
+        "pt-BR": "Vapor d'água em médios níveis"
+      },
+      "shows": {
+        "en": "Water vapor in the middle troposphere",
+        "pt-BR": "Vapor d'água na média troposfera"
+      },
+      "uses": {
+        "en": "Mid-level moisture and its motion, day and night.",
+        "pt-BR": "Umidade em médios níveis e seu movimento, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B10",
+      "instrument": "ahi",
+      "number": 10,
+      "wavelengthMicrometers": 7.3,
+      "category": "water-vapor",
+      "shortName": {
+        "en": "Lower-Level Water Vapor",
+        "pt-BR": "Vapor d'água em baixos níveis"
+      },
+      "shows": {
+        "en": "Water vapor in the lower troposphere",
+        "pt-BR": "Vapor d'água na baixa troposfera"
+      },
+      "uses": {
+        "en": "Lower-level moisture, day and night.",
+        "pt-BR": "Umidade em baixos níveis, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B11",
+      "instrument": "ahi",
+      "number": 11,
+      "wavelengthMicrometers": 8.6,
+      "category": "infrared",
+      "shortName": {
+        "en": "Cloud-Top Phase",
+        "pt-BR": "Fase do topo das nuvens"
+      },
+      "shows": {
+        "en": "Cloud-top phase: ice or water",
+        "pt-BR": "Fase do topo das nuvens: gelo ou água"
+      },
+      "uses": {
+        "en": "Distinguishing ice from water at cloud tops, day and night.",
+        "pt-BR": "Distinção entre gelo e água no topo das nuvens, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B12",
+      "instrument": "ahi",
+      "number": 12,
+      "wavelengthMicrometers": 9.6,
+      "category": "infrared",
+      "shortName": {
+        "en": "Ozone",
+        "pt-BR": "Ozônio"
+      },
+      "shows": {
+        "en": "Total column ozone",
+        "pt-BR": "Ozônio total na coluna atmosférica"
+      },
+      "uses": {
+        "en": "Total ozone and upper-level dynamics, day and night.",
+        "pt-BR": "Ozônio total e dinâmica em altos níveis, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "IR1",
+      "instrument": "ahi",
+      "number": 13,
+      "wavelengthMicrometers": 10.4,
+      "category": "infrared",
+      "shortName": {
+        "en": "Clean Longwave IR Window",
+        "pt-BR": "Janela do infravermelho limpa"
+      },
+      "shows": {
+        "en": "Clouds day and night, cloud-top temperature, storms",
+        "pt-BR": "Nuvens de dia e de noite, temperatura do topo das nuvens, tempestades"
+      },
+      "uses": {
+        "en": "The reference infrared channel for clouds and storms: cloud-top temperature, day and night.",
+        "pt-BR": "O canal infravermelho de referência para nuvens e tempestades: temperatura do topo das nuvens, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B14",
+      "instrument": "ahi",
+      "number": 14,
+      "wavelengthMicrometers": 11.2,
+      "category": "infrared",
+      "shortName": {
+        "en": "Longwave IR Window",
+        "pt-BR": "Janela do infravermelho de onda longa"
+      },
+      "shows": {
+        "en": "Clouds day and night, surface temperature",
+        "pt-BR": "Nuvens de dia e de noite, temperatura da superfície"
+      },
+      "uses": {
+        "en": "Cloud observation and surface temperature, day and night.",
+        "pt-BR": "Observação de nuvens e temperatura da superfície, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "IR2",
+      "instrument": "ahi",
+      "number": 15,
+      "wavelengthMicrometers": 12.4,
+      "category": "infrared",
+      "shortName": {
+        "en": "Dirty Longwave IR Window",
+        "pt-BR": "Janela do infravermelho suja"
+      },
+      "shows": {
+        "en": "Low-level moisture, volcanic ash, dust",
+        "pt-BR": "Umidade em baixos níveis, cinzas vulcânicas, poeira"
+      },
+      "uses": {
+        "en": "Low-level moisture, volcanic ash and dust, day and night.",
+        "pt-BR": "Umidade em baixos níveis, cinzas vulcânicas e poeira, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    },
+    {
+      "id": "B16",
+      "instrument": "ahi",
+      "number": 16,
+      "wavelengthMicrometers": 13.3,
+      "category": "infrared",
+      "shortName": {
+        "en": "CO2 Longwave IR",
+        "pt-BR": "Infravermelho de CO2"
+      },
+      "shows": {
+        "en": "Cloud-top height, air-mass temperature",
+        "pt-BR": "Altura do topo das nuvens, temperatura das massas de ar"
+      },
+      "uses": {
+        "en": "Cloud-top height and air temperature, day and night.",
+        "pt-BR": "Altura do topo das nuvens e temperatura do ar, de dia e de noite."
+      },
+      "transmissions": [
+        "himawaricast"
+      ],
+      "source": "Nominal wavelengths: JMA, Imager (AHI), data.jma.go.jp/mscweb/en/himawari89/space_segment/spsg_ahi.html, read 2026-12-23; codes and bands sent: docs/protocols/himawaricast.md (HC-FILE-02) and docs/protocols/lrit.md (LRIT-IMG-17); names and uses: those of the ABI band of the same wavelength in crates/swr-plugin-goes-hrit/catalog/goes-r-hrit.json",
+      "verifiedOn": "2026-12-23"
+    }
+  ]
+}

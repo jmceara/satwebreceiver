@@ -112,3 +112,45 @@ pub fn contents(file: u32, data: &[u8], redundant: usize) -> Vec<Vec<u8>> {
         })
         .collect()
 }
+
+/// An uncompressed image segment laid out as the received ones [HC-FILE-05 to -07], whose sample at
+/// column `x` and line `y` of the whole image is `sample(x, y)`.
+pub fn image_segment(
+    number: u8,
+    segments: u8,
+    columns: u16,
+    lines: u16,
+    sample: impl Fn(u16, u16) -> u16,
+) -> Vec<u8> {
+    let first = u16::from(number - 1) * lines;
+    let mut records = vec![1, 0, 9, 16];
+    records.extend_from_slice(&columns.to_be_bytes());
+    records.extend_from_slice(&lines.to_be_bytes());
+    records.extend_from_slice(&[0, 2, 0, 51]);
+    records.extend_from_slice(format!("{:32}", "GEOS(140.70)").as_bytes());
+    // The scaling of the 4 km images, for the number of columns.
+    let scaling = i32::try_from(10_233_137 * i64::from(columns) / 2750).unwrap();
+    for value in [scaling, scaling] {
+        records.extend_from_slice(&value.to_be_bytes());
+    }
+    for value in [columns / 2, columns / 2] {
+        records.extend_from_slice(&i32::from(value).to_be_bytes());
+    }
+    records.extend_from_slice(&[128, 0, 7, number, segments]);
+    records.extend_from_slice(&(first + 1).to_be_bytes());
+    let function = b"$HALFTONE:=16\r_NAME:=INFRARED\r_UNIT:=KELVIN\r0:=330.00\r1023:=130.00\r";
+    records.push(3);
+    records.extend_from_slice(&u16::try_from(3 + function.len()).unwrap().to_be_bytes());
+    records.extend_from_slice(function);
+    let mut file = vec![0, 0, 16, 0];
+    file.extend_from_slice(&u32::try_from(16 + records.len()).unwrap().to_be_bytes());
+    let bits = u64::from(columns) * u64::from(lines) * 16;
+    file.extend_from_slice(&bits.to_be_bytes());
+    file.extend_from_slice(&records);
+    for y in first..first + lines {
+        for x in 0..columns {
+            file.extend_from_slice(&sample(x, y).to_be_bytes());
+        }
+    }
+    file
+}

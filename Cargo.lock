@@ -1277,6 +1277,7 @@ dependencies = [
  "swr-pipeline",
  "swr-plugin",
  "swr-plugin-goes-hrit",
+ "swr-plugin-himawaricast",
  "swr-plugin-meteor-lrpt",
  "swr-satellite",
  "swr-sdr-hal",
@@ -1651,8 +1652,11 @@ dependencies = [
 name = "swr-plugin-himawaricast"
 version = "0.1.0"
 dependencies = [
+ "miniz_oxide",
  "proptest",
  "sha2",
+ "swr-decoder",
+ "swr-plugin",
 ]
 
 [[package]]

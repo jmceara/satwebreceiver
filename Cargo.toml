@@ -50,6 +50,7 @@ swr-monitor = { path = "crates/swr-monitor" }
 swr-pipeline = { path = "crates/swr-pipeline" }
 swr-plugin = { path = "crates/swr-plugin" }
 swr-plugin-goes-hrit = { path = "crates/swr-plugin-goes-hrit" }
+swr-plugin-himawaricast = { path = "crates/swr-plugin-himawaricast" }
 swr-plugin-meteor-lrpt = { path = "crates/swr-plugin-meteor-lrpt" }
 swr-satellite = { path = "crates/swr-satellite" }
 swr-sdr-hal = { path = "crates/swr-sdr-hal", default-features = false }

@@ -12,8 +12,12 @@ publish.workspace = true
 # Protocol plugins may use swr-core, swr-dsp, swr-decoder and swr-plugin (docs/architecture/modules.md);
 # the layer rule is enforced by crates/app/tests/dependency_direction.rs.
 [dependencies]
+swr-decoder.workspace = true
+swr-plugin.workspace = true
 
 [dev-dependencies]
+# Inflating the PNG of the images in the tests (already in the graph through swr-plugin).
+miniz_oxide.workspace = true
 proptest.workspace = true
 sha2.workspace = true
 
