@@ -107,8 +107,13 @@ cargo build --release --locked --target aarch64-unknown-linux-gnu   # needs an A
 
 For the ARM64 cross build from an x86_64 Linux host install a cross linker (Debian/Ubuntu:
 `gcc-aarch64-linux-gnu`) and set `CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc`.
-These Linux steps are not verified yet. Compiling for a target is not a support declaration; support
-is declared only after the tests of Phase 13.
+Both ARM64 routes were executed in task 126 and are recorded in
+[../hardware/platform-linux-arm64.md](../hardware/platform-linux-arm64.md): the native build on a
+Raspberry Pi 4 (Debian 13, Rust 1.100) and the cross build from x86_64 Linux (WSL Ubuntu) with
+`gcc-aarch64-linux-gnu` as the linker and the web interface built beforehand. The cross build needs no
+sysroot without driver features; with `driver-airspy` or `driver-rtlsdr` it needs the ARM64 libraries
+(`SWR_<LIB>_LIB_DIR`) and was not executed. Compiling for a target is not a support declaration;
+reception on a board is declared only by tasks 127–129.
 
 ## Version and build number
 
@@ -164,6 +169,7 @@ Linux reproducibility was not checked. Note that `RUSTFLAGS` in the environment 
 | Build number on Linux and in CI | Not executed: no machine or remote in this session |
 | `--locked` with an out-of-date `Cargo.lock` | Executed: build fails as expected |
 | `cargo check --target aarch64-unknown-linux-gnu` from Windows | Executed, passed (type check only) |
-| ARM64 release link | Blocked: no ARM64 linker on the development machine |
-| Linux x86_64 builds | Not executed: no machine in this session |
+| ARM64 release link, cross from x86_64 Linux (WSL) | Executed, passed: ELF aarch64 binary (task 126) |
+| ARM64 debug and release builds, native on a Raspberry Pi 4 | Executed, passed (task 126) |
+| Linux x86_64 builds and level 1 tests (WSL Ubuntu) | Executed, passed (task 126) |
 | CI run | Not executed: the repository has no remote yet |

@@ -29,7 +29,12 @@ three platforms because native code (`rusqlite` bundled SQLite, Vite's native bi
 target. Passing on a runner proves the build on that platform, not support on the target hardware
 (Raspberry Pi validation: milestone M9).
 
-Runners: `ubuntu-24.04`, `ubuntu-24.04-arm` and `windows-2025`. The ARM64 Linux runner is free for
+Runners: `ubuntu-24.04`, `ubuntu-24.04-arm` and `windows-2025`. The ARM64 job is **native** (an
+ARM64 machine, not emulation): it runs the same steps as the x86_64 job, including the clippy,
+build, release build and the whole level 1 suite, and it is part of the required `report` check, so a
+failure on ARM64 blocks the merge. Its run on a Raspberry Pi 4 is recorded in
+[../hardware/platform-linux-arm64.md](../hardware/platform-linux-arm64.md); the hosted runner itself
+has not run yet (the repository has no remote). The ARM64 Linux runner is free for
 public repositories only; for a private repository it requires a paid larger runner or a
 self-hosted ARM64 runner with the same label.
 

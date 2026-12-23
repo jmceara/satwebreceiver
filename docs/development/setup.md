@@ -30,7 +30,7 @@ and Windows SDK), required by `rusqlite` bundled SQLite. Use PowerShell or Git B
 Debian/Ubuntu: `sudo apt install build-essential pkg-config git curl`. Other distributions: a C
 compiler (GCC or Clang), `make`, `pkg-config`.
 
-## Linux ARM64, Raspberry Pi 3/4/5 (not verified)
+## Linux ARM64, Raspberry Pi 3/4/5 (native build verified on a Raspberry Pi 4)
 
 64-bit operating system required. Same packages as Linux x86_64. Prefer building on a faster
 machine or in CI; a native build on a Pi 3 is slow and memory-limited. SDR driver packages are added

@@ -129,3 +129,7 @@ compiling on another platform does not count. Platform detection has its own rea
 (`hw_` test of `swr-core`, [../development/testing.md](../development/testing.md)); its runs are
 recorded in [../hardware/platform-detection.md](../hardware/platform-detection.md). A detection run is
 not a support declaration.
+
+Linux ARM64 is validated natively for the software (builds, level 1 suite, driver features) on a
+Raspberry Pi 4 ([../hardware/platform-linux-arm64.md](../hardware/platform-linux-arm64.md), task 126);
+that is not a declaration of reception on any board, which tasks 127–129 make.

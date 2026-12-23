@@ -4,6 +4,7 @@ SDR receivers, the particularities of each device and the record of tests with r
 
 | Document | Purpose |
 |---|---|
+| [platform-linux-arm64.md](platform-linux-arm64.md) | Validation of the workspace on Linux ARM64 (task 126): environment, builds native and cross, level 1 report, differences from x86_64, issues |
 | [platform-detection.md](platform-detection.md) | Runs of the platform detection test (task 153) on real machines |
 | [sdr-overview.md](sdr-overview.md) | Overview of the SDR-HAL and driver table: device, library, license, feature, real-hardware test status |
 | [airspy.md](airspy.md) | Airspy family over libairspy: library, thread safety, identification, capabilities with sources, sample type, loss, Bias-T, errors, real-hardware record (Airspy R0/R2 and Airspy Mini, with the comparison table) |
