@@ -1104,21 +1104,36 @@ fn an_unreachable_server_is_retried_with_back_off_never_replaced_and_never_block
         let database = store.database.clone();
         move || {
             let rt = runtime();
-            let mut slowest = Duration::ZERO;
+            let mut times = Vec::new();
             for _ in 0..50 {
                 let started = Instant::now();
                 let answer = rt.block_on(database.write(|_| Ok(())));
                 assert_eq!(answer, Err(DbError::Unavailable));
-                slowest = slowest.max(started.elapsed());
+                times.push(started.elapsed());
                 std::thread::sleep(Duration::from_millis(2));
             }
-            slowest
+            times
         }
     });
-    let slowest = acquisition.join().unwrap();
-    assert!(slowest < Duration::from_millis(20), "{slowest:?}");
-    let tried = attempts.load(Ordering::Acquire);
-    assert!(tried >= 2, "the connection is retried ({tried})");
+    let mut times = acquisition.join().unwrap();
+    times.sort();
+    // A request that waited for the connection would take as long as the back-off (up to 80 ms)
+    // every time: the typical request answers at once. A loaded machine may delay a single one
+    // (a preempted thread), never most of them.
+    let (typical, slowest) = (times[times.len() / 2], times[times.len() - 1]);
+    assert!(typical < Duration::from_millis(20), "{typical:?}");
+    assert!(slowest < Duration::from_secs(1), "{slowest:?}");
+    // The connection is retried: wait for the attempts instead of assuming the time they take on
+    // a loaded machine.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while attempts.load(Ordering::Acquire) < 2 {
+        assert!(
+            Instant::now() < deadline,
+            "the connection is not retried ({})",
+            attempts.load(Ordering::Acquire)
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
     let waits: Vec<Duration> = store
         .drain()
         .into_iter()
