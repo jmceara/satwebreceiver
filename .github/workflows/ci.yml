@@ -280,9 +280,46 @@ jobs:
       # Build tooling too, but only high and critical fail (moderate findings are triaged in the document).
       - run: npm audit --audit-level=high
 
+  security:
+    name: Security tests and short fuzz runs (linux-x86_64)
+    needs: detect
+    if: needs.detect.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      # The suite of task 125 (docs/security/security-tests.md): the endpoint matrix from the route
+      # registry, API-input fuzzing, abuse and leakage tests, then the security tests of the
+      # earlier tasks. They also run in the `rust` job; this job reports them as one result.
+      - run: cargo test -p swr-api --locked --test security --test rest_security --test websocket_security --test rate_limit --test parser_fuzz --test auth
+      # Short libFuzzer runs of every target (cargo-fuzz needs the nightly toolchain); the long runs
+      # are documented in docs/security/security-tests.md#long-runs.
+      - run: rustup toolchain install nightly --profile minimal
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - name: Short fuzz runs
+        working-directory: fuzz
+        run: |
+          for target in $(cargo +nightly fuzz list); do
+            echo "::group::$target"
+            cargo +nightly fuzz run "$target" -- -max_total_time=20 -rss_limit_mb=2048
+            echo "::endgroup::"
+          done
+      - name: Record the run
+        if: always()
+        run: |
+          {
+            echo "## Security tests"
+            echo
+            echo "Job status: ${{ job.status }} on commit ${GITHUB_SHA::7}, run ${GITHUB_RUN_NUMBER}."
+            echo "Recorded per release in docs/security/test-results.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+
   report:
     name: Test report
-    needs: [detect, docs, rust-format, rust, scripts, rust-msrv, rust-dependencies, frontend, e2e, frontend-audit]
+    needs: [detect, docs, rust-format, rust, scripts, rust-msrv, rust-dependencies, frontend, e2e, frontend-audit, security]
     if: always()
     runs-on: ubuntu-24.04
     env:
@@ -298,6 +335,7 @@ jobs:
       R_FRONTEND: ${{ needs.frontend.result }}
       R_E2E: ${{ needs.e2e.result }}
       R_FRONTEND_AUDIT: ${{ needs.frontend-audit.result }}
+      R_SECURITY: ${{ needs.security.result }}
     steps:
       - name: Write the report and fail on any failed check
         run: |
@@ -333,6 +371,7 @@ jobs:
           row "End-to-end tests with the real binary (Linux x86_64)" "$R_E2E" "$no_rust or $no_frontend"
           echo "| End-to-end tests (Linux ARM64, Windows) | Not executed | the job runs on Linux x86_64 only; run locally with npm run e2e (docs/development/testing.md) |" >> "$GITHUB_STEP_SUMMARY"
           row "Frontend dependency audit" "$R_FRONTEND_AUDIT" "$no_frontend"
+          row "Security tests and short fuzz runs (Linux x86_64)" "$R_SECURITY" "$no_rust"
           echo "| Level 2 hardware tests | Requires real hardware | manual, recorded in docs/hardware/ |" >> "$GITHUB_STEP_SUMMARY"
           cat "$GITHUB_STEP_SUMMARY"
           exit "$failed"

@@ -21,6 +21,7 @@ run in progress. The workflow token is read-only (`permissions: contents: read`)
 | `rust-dependencies` | always | Linux x86_64 | `cargo deny check`, `cargo audit`, `scripts/check-audit-ignores.py` (every ignore has a reason and an unexpired date) |
 | `frontend` | frontend project exists (since task 019) | Linux x86_64, Linux ARM64, Windows x86_64 | `npm ci`, lint, typecheck, tests, build |
 | `frontend-audit` | frontend project exists | Linux x86_64 | `npm audit --omit=dev --audit-level=moderate` (runtime) and `npm audit --audit-level=high` (build tooling) |
+| `security` | Rust project exists (task 125) | Linux x86_64 | The security suite of `swr-api` (endpoint matrix, API-input fuzzing, abuse, leakage and the earlier security tests), then a 20 s libFuzzer run of every target in `fuzz/` on the nightly toolchain ([security-tests.md](../security/security-tests.md)) |
 | `report` | always (after all others) | Linux x86_64 | Test report in the run summary; fails if any job failed or was cancelled |
 
 Formatting, MSRV and audits are platform-independent and run once. Lint, build and tests run on the

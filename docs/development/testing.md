@@ -269,6 +269,15 @@ What the rounds found, as rules for new tests:
 - **Make the interval longer than the lateness.** The monitor service test samples every 200 ms (slow
   group 1.2 s), not every 20 ms: a late wake samples every group that is due at once.
 
+## Security tests
+
+The security suite (`crates/swr-api/tests/security/` and the security tests of tasks 119–122) runs with the
+workspace tests and as the `security` CI job, which adds a 20 s libFuzzer run of every target. A new route is
+covered by the endpoint matrix without a test of its own; a new parser of external input gets a fuzz target
+(or a deterministic twin) and a line in [../security/security-tests.md](../security/security-tests.md). Results:
+[../security/test-results.md](../security/test-results.md). A long run behind an environment variable
+(`SWR_SECURITY_LONG`) is not `#[ignore]` and prints that it was skipped.
+
 ## Continuous integration
 
 Platform: GitHub Actions. Checks: formatting, lint, build, unit tests, applicable integration tests,
