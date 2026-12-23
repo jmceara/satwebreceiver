@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
-use swr_config::{AlertSeverity, AlertSource};
+use swr_config::{AlertSeverity, AlertSource, InterfaceLanguage};
 
 use crate::{AlertEvent, AlertRecord};
 
@@ -20,17 +20,20 @@ pub const WEBHOOK_VERSION: u32 = 1;
 pub enum Channel {
     /// A JSON `POST` to one address.
     Webhook,
+    /// A message of a Telegram bot to one chat.
+    Telegram,
 }
 
 impl Channel {
     /// Every channel.
-    pub const ALL: [Self; 1] = [Self::Webhook];
+    pub const ALL: [Self; 2] = [Self::Webhook, Self::Telegram];
 
     /// The stable name: the key in the configuration, the API and the subject of a failed delivery.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Webhook => "webhook",
+            Self::Telegram => "telegram",
         }
     }
 
@@ -45,6 +48,7 @@ impl Channel {
     pub const fn secret_name(self) -> &'static str {
         match self {
             Self::Webhook => "alerts.webhook",
+            Self::Telegram => "alerts.telegram",
         }
     }
 
@@ -336,6 +340,105 @@ pub fn webhook_test_body(now: SystemTime) -> String {
     webhook_envelope("test", true, now, Value::Null)
 }
 
+/// Most characters of a message of Telegram (`sendMessage`, 1 to 4096 after parsing).
+pub const TELEGRAM_MAX_CHARS: usize = 4_096;
+
+/// Most subjects named in a message; the others are counted.
+const TELEGRAM_SUBJECTS: usize = 10;
+
+/// The text of a message to Telegram for a record, in the language of the interface. Plain text:
+/// no markup is parsed, so no name inside it can change the message.
+#[must_use]
+pub fn telegram_text(event: &AlertEvent, language: InterfaceLanguage) -> String {
+    let record = &event.record;
+    let pt = language == InterfaceLanguage::PortugueseBrazil;
+    let kind = match (record.kind.name(), pt) {
+        ("raised", false) => "Alert raised",
+        ("raised", true) => "Alerta disparado",
+        ("repeated", false) => "Alert still active",
+        ("repeated", true) => "Alerta ainda ativo",
+        ("resolved", false) => "Alert resolved",
+        ("resolved", true) => "Alerta resolvido",
+        (_, false) => "Alert withdrawn",
+        (_, true) => "Alerta retirado",
+    };
+    let severity = match (record.severity, pt) {
+        (AlertSeverity::Information, false) => "information",
+        (AlertSeverity::Information, true) => "informação",
+        (AlertSeverity::Warning, false) => "warning",
+        (AlertSeverity::Warning, true) => "aviso",
+        (AlertSeverity::Critical, false) => "critical",
+        (AlertSeverity::Critical, true) => "crítico",
+    };
+    let mut text = format!(
+        "{kind} ({severity})\n{}: {}\n{}: {}",
+        if pt { "Regra" } else { "Rule" },
+        record.rule,
+        if pt { "Fonte" } else { "Source" },
+        record.source.name()
+    );
+    if let Some(value) = record.value {
+        text.push_str(&format!("\n{}: {value}", if pt { "Valor" } else { "Value" }));
+        if let Some(unit) = record.source.spec().unit {
+            text.push_str(&format!(" {unit}"));
+        }
+    }
+    if !record.subjects.is_empty() {
+        let shown: Vec<&str> = record
+            .subjects
+            .iter()
+            .take(TELEGRAM_SUBJECTS)
+            .map(|s| &**s)
+            .collect();
+        text.push_str(&format!(
+            "\n{}: {}",
+            if pt { "Itens" } else { "Subjects" },
+            shown.join(", ")
+        ));
+        let more = record.subject_count.saturating_sub(shown.len());
+        if more > 0 {
+            text.push_str(&format!(" (+{more})"));
+        }
+    }
+    text.push_str(&format!(
+        "\n{}: {}",
+        if pt { "Desde" } else { "Since" },
+        time_text(record.since)
+    ));
+    clip(text)
+}
+
+/// The text of a test message.
+#[must_use]
+pub fn telegram_test_text(language: InterfaceLanguage) -> String {
+    if language == InterfaceLanguage::PortugueseBrazil {
+        "SatWebReceiver: mensagem de teste dos alertas.".to_owned()
+    } else {
+        "SatWebReceiver: alerts test message.".to_owned()
+    }
+}
+
+fn clip(text: String) -> String {
+    match text.char_indices().nth(TELEGRAM_MAX_CHARS) {
+        Some((end, _)) => text[..end].to_owned(),
+        None => text,
+    }
+}
+
+/// The body of `sendMessage`: the chat and the text, nothing that is parsed.
+#[must_use]
+pub fn telegram_body(chat_id: &str, text: &str) -> String {
+    json!({ "chat_id": chat_id, "text": text, "disable_web_page_preview": true }).to_string()
+}
+
+/// `parameters.retry_after` of an answer of the Bot API that refused a message for flood control.
+#[must_use]
+pub fn telegram_retry_after(answer: &str) -> Option<Duration> {
+    let value: Value = serde_json::from_str(answer).ok()?;
+    let seconds = value.get("parameters")?.get("retry_after")?.as_u64()?;
+    Some(Duration::from_secs(seconds))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -459,6 +562,26 @@ mod tests {
         assert!(Place::Public.is_allowed(false));
         assert!(!Place::Private.is_allowed(false) && Place::Private.is_allowed(true));
         assert!(!Place::Refused.is_allowed(true));
+    }
+
+    #[test]
+    fn the_telegram_text_is_plain_bounded_and_in_the_language() {
+        let hot = event(AlertSource::SystemTemperature, AlertSeverity::Warning, "station");
+        let en = telegram_text(&hot, InterfaceLanguage::English);
+        assert!(en.starts_with("Alert resolved (warning)\nRule: hot\nSource: system.temperature\nValue: 82.5"));
+        assert!(en.contains("Subjects: station"));
+        let pt = telegram_text(&hot, InterfaceLanguage::PortugueseBrazil);
+        assert!(pt.starts_with("Alerta resolvido (aviso)\nRegra: hot"));
+        let long = event(AlertSource::SystemCpu, AlertSeverity::Warning, &"é".repeat(9_000));
+        assert!(telegram_text(&long, InterfaceLanguage::English).chars().count() <= TELEGRAM_MAX_CHARS);
+        let body: Value = serde_json::from_str(&telegram_body("-100", "x")).unwrap();
+        assert_eq!((&body["chat_id"], &body["text"]), (&json!("-100"), &json!("x")));
+        assert!(body.get("parse_mode").is_none());
+        assert_eq!(
+            telegram_retry_after(r#"{"ok":false,"error_code":429,"parameters":{"retry_after":7}}"#),
+            Some(Duration::from_secs(7))
+        );
+        assert_eq!(telegram_retry_after("nope"), None);
     }
 
     #[test]

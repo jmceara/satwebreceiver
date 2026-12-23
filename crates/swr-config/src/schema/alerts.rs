@@ -479,6 +479,38 @@ impl Default for WebhookChannel {
     }
 }
 
+/// Longest chat identifier of the Telegram channel, in bytes.
+pub const MAX_ALERT_CHAT_ID_BYTES: usize = 64;
+
+/// Whether `text` names a Telegram chat: a number (negative for groups and channels) or `@name` of
+/// a public channel.
+#[must_use]
+pub fn is_chat_id(text: &str) -> bool {
+    if text.len() > MAX_ALERT_CHAT_ID_BYTES {
+        return false;
+    }
+    if let Some(name) = text.strip_prefix('@') {
+        return (5..=32).contains(&name.len())
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    }
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `alerts.channels.telegram` (task 320): the alerts sent to one chat by a bot of the operator. The
+/// token is not here: it is in the credential store. The host is fixed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TelegramChannel {
+    /// Whether the alerts are sent.
+    pub enabled: bool,
+    /// The chat; required to enable the channel.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chat_id: Option<String>,
+    /// Least severity that is sent.
+    pub minimum_severity: AlertSeverity,
+}
+
 /// `alerts.channels` (task 318): where the alerts are delivered outside the station. Every channel
 /// is off by default.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -486,6 +518,8 @@ impl Default for WebhookChannel {
 pub struct AlertChannels {
     /// The outbound webhook.
     pub webhook: WebhookChannel,
+    /// The Telegram bot.
+    pub telegram: TelegramChannel,
 }
 
 /// `alerts` section.
@@ -692,6 +726,24 @@ pub(crate) fn alert_channels_from_value(value: &Value) -> Option<AlertChannels> 
                 None => defaults.header_name,
                 Some(v) => v.as_str()?.to_owned(),
             },
+        };
+    }
+    if let Some(entry) = value.as_object()?.get("telegram") {
+        let entry = entry.as_object()?;
+        channels.telegram = TelegramChannel {
+            enabled: match entry.get("enabled") {
+                None => false,
+                Some(v) => v.as_bool()?,
+            },
+            chat_id: match entry.get("chatId") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_str()?.to_owned()),
+            },
+            minimum_severity: severity(
+                entry,
+                "minimumSeverity",
+                TelegramChannel::default().minimum_severity,
+            )?,
         };
     }
     Some(channels)

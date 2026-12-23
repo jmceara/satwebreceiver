@@ -67,7 +67,7 @@ function bodyOf(draft: Draft): Record<string, unknown> {
   return { ...rest, headerName: headerName.trim(), ...(url.trim() === '' ? {} : { url: url.trim() }) };
 }
 
-function useReason() {
+export function useReason() {
   const { t } = useI18n();
   return (outcome: AlertDeliveryOutcome) => {
     const reason = REASONS.find((code) => code === outcome.error) ?? 'failed';
@@ -221,7 +221,7 @@ function Secret({ status, plain, busy, onSet, onRemove }: { readonly status: Ale
   );
 }
 
-function Status({ status }: { readonly status: AlertChannelStatus }) {
+export function Status({ status }: { readonly status: AlertChannelStatus }) {
   const { t, formatNumber, formatDateTime } = useI18n();
   const reason = useReason();
   const { last } = status;

@@ -142,8 +142,8 @@ or repeated ones refused. `{id}` is parsed as an alert identifier (letters, digi
 reaches the database, which binds it as a parameter. The acknowledgment takes the user from the session, never from the
 body, and is idempotent. Rules are read from the configuration; there is no write route. No answer carries a secret.
 
-`src/alert_channels.rs` (task 318, administrators). `{channel}` is one of a closed list. The test takes no address and no text: it
-sends a fixed message to the address of the configuration ([outbound rules](network-security.md#alert-channels-task-318)), one at a
+`src/alert_channels.rs` (task 318, administrators). `{channel}` is one of a closed list (`webhook`, `telegram` since task 320). The test takes no address and no text: it
+sends a fixed message to the address of the configuration (for Telegram, the fixed Bot API host) ([outbound rules](network-security.md#alert-channels-task-318)), one at a
 time, and answers a code and a status, never what the server said. The secret is bounded, checked and write-only: it goes to
 the credential store in a redacted type and no answer, log or error carries it.
 

@@ -97,8 +97,9 @@ pub enum FieldKind {
     /// Noise settings of the alerts (task 311): an object with the keys
     /// `repeatIntervalMinutes`, `groupingSeconds`, `quietPeriods` and `quietMinimumSeverity`.
     AlertNoise,
-    /// Delivery channels of the alerts (task 318): an object with the key `webhook`, an object
-    /// with `enabled`, `url`, `allowPrivate`, `minimumSeverity` and `headerName`. Edited by the
+    /// Delivery channels of the alerts (task 318): an object with the keys `webhook`, an object
+    /// with `enabled`, `url`, `allowPrivate`, `minimumSeverity` and `headerName`, and `telegram`
+    /// (task 320), an object with `enabled`, `chatId` and `minimumSeverity`. Edited by the
     /// Alerts module; the secret of a channel is in the credential store, never here.
     AlertChannels,
     /// The public gallery (task 274, ADR-036): an object with the keys `enabled`, `title`,

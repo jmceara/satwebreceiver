@@ -8,7 +8,7 @@ Alert Engine (`crates/swr-alert`), layer 3 ([modules.md](../architecture/modules
 Holds the rule model and evaluates it: observations and the passing of time in, alert records out. State
 `Available`: the application feeds it from the event buses, the monitor and the security and backup events and stores
 the records ([Alerts](app.md#alerts), tasks 313 and 314). Every source of the catalogue is read. The
-[external delivery](#external-delivery) has one channel, the webhook (task 318); e-mail, Telegram and ntfy (319–321) are pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
+[external delivery](#external-delivery) has two channels, the webhook (task 318) and Telegram (task 320); e-mail and ntfy (319, 321) are pending. An enabled rule on a source nothing reads (`AlertSource::is_connected` of `swr-config`, true for every
 source since task 314) would be accepted with the warning `config.not_implemented`.
 The API and the `alerts.events` channel (task 315) read the history and the record bus: [swr-api.md](swr-api.md#alerts-task-315).
 
@@ -86,12 +86,13 @@ application ([app.md](app.md#external-delivery)); the settings in [configuration
 
 | Item | Description |
 |---|---|
-| `Channel` | A way out (`webhook`): its stable name is the configuration key, the API name and the subject of a failed delivery; `secret_name()` names its secret in the credential store |
+| `Channel` | A way out (`webhook`, `telegram`): its stable name is the configuration key, the API name and the subject of a failed delivery; `secret_name()` names its secret in the credential store |
 | `Channel::takes(minimum, &AlertRecord)` | At or over the least severity of the channel, and never the alert about its own failure |
 | `DeliveryError` | Codes `not_configured`, `destination_refused`, `host_not_found`, `connection_failed`, `tls_failed`, `timeout`, `redirected`, `rejected`, `server_failed`, `secret_unavailable`, `failed`; an HTTP status when there was one, never the address or the answer |
 | `Retry` | Four attempts, with waits of 15, 60 and 300 s. Only a temporary failure is tried again: host not found, connection, timeout, status 408, 425, 429 or 5xx, secret that cannot be read. Any other one is final |
 | `place_of(IpAddr)` | Whether an address is public, inside (loopback, private, shared, unique local: only with `allowPrivate`) or never allowed (link-local with the cloud metadata address, multicast, unspecified, reserved); an IPv4 address carried in an IPv6 one is read as IPv4 |
 | `webhook_body(&AlertEvent, time)`, `webhook_test_body(time)` | The body below |
+| `telegram_text(&AlertEvent, InterfaceLanguage)`, `telegram_test_text`, `telegram_body(chat, text)`, `telegram_retry_after(answer)` | The Telegram message, below |
 
 A new channel adds its variant, its settings under `alerts.channels`, its message and its transport; the queue, the retries, the
 status, the test and the secret are common.
@@ -111,6 +112,22 @@ added without a new `version`.
 
 `event` is `raised`, `repeated`, `resolved`, `withdrawn` or `test`. A test has `"test": true` and `"alert": null`. An alert tried
 again is the same message, so a receiver that must not repeat itself compares `alert.id`, `event` and `time`.
+
+### Telegram message
+
+Task 320. Source: Telegram Bot API reference, <https://core.telegram.org/bots/api> (Bot API 10.5 of 2026-11-22), read on 2026-12-23:
+`POST https://api.telegram.org/bot<token>/sendMessage` with JSON `chat_id` and `text` (1 to 4096 characters after parsing); the answer is
+`{ "ok", "description", "error_code", "parameters" }`, and a flood-control refusal (HTTP 429) carries `parameters.retry_after`, the
+seconds to wait. An invalid token answers 401 (an unknown one, 404).
+
+The message is plain text (no `parse_mode`, so no name inside it is read as markup), at most 4096 characters, with the kind (raised,
+still active, resolved, withdrawn), the severity, the rule, the source code, the value with its unit, up to ten subjects with the
+count of the others, and the time since. The words are in the language of the interface (`en`, `pt-BR`); codes and names are as in
+the API. A test says only that it is a test. The chat is a number (negative for a group or channel) or `@name` of a public channel.
+The token is the secret `alerts.telegram` of the credential store and is part of the path of the request, so the address is built
+at each attempt, held in a redacted type and never logged or returned. The host is fixed: no setting changes it. A 429 is a temporary
+failure; the next attempt waits at least `retry_after` seconds (at most 300), and the usual waits otherwise. 401, 403 (the bot may not
+write in the chat), 400 (chat not found) and 404 are final and reported as `rejected` with the status. Receiving commands from Telegram is out of scope.
 
 ## Source catalogue
 

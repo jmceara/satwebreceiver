@@ -845,6 +845,184 @@ fn a_full_queue_of_a_channel_loses_the_oldest_records_and_counts_them() {
     until("the deliveries", || delivery.status(Channel::Webhook).delivered == 32);
     assert_eq!(receiver.body(0)["alert"]["id"], "run-36");
     assert_eq!(delivery.status(Channel::Webhook).dropped, 100 - 64);
-    assert_eq!(metric(&service, "alerts.deliveries_dropped"), 36);
+    // Every channel has its own queue that lost the same records.
+    assert_eq!(metric(&service, "alerts.deliveries_dropped"), 2 * 36);
     bench.stop(service);
+}
+
+// ---- the Telegram channel (task 320) -------------------------------------------------------------
+
+const TOKEN: &str = "123456:CANARY-token-77";
+const CHAT: &str = "-1001234567890";
+
+/// A stand-in of the Bot API on this computer: answers the requests with `replies` in order, the
+/// last one for every later request, and keeps the path, the body and the time of each.
+struct BotApi {
+    base: String,
+    requests: Arc<Mutex<Vec<(String, String, Instant)>>>,
+}
+
+impl BotApi {
+    fn start(replies: &[(&'static str, &'static str)]) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let requests: Arc<Mutex<Vec<(String, String, Instant)>>> = Arc::default();
+        let seen = Arc::clone(&requests);
+        let replies = replies.to_vec();
+        std::thread::spawn(move || {
+            let mut served = 0;
+            while let Ok((mut stream, _)) = listener.accept() {
+                let mut text = String::new();
+                let mut buffer = [0_u8; 4096];
+                while !text.trim_end().ends_with('}') {
+                    match stream.read(&mut buffer) {
+                        Ok(read) if read > 0 => {
+                            text.push_str(&String::from_utf8_lossy(&buffer[..read]));
+                        }
+                        _ => break,
+                    }
+                }
+                let path = text.split_whitespace().nth(1).unwrap_or_default().to_owned();
+                let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b).to_owned();
+                seen.lock().unwrap().push((path, body, Instant::now()));
+                let (status, answer) = replies[served.min(replies.len() - 1)];
+                served += 1;
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
+                    answer.len()
+                );
+            }
+        });
+        Self { base, requests }
+    }
+
+    fn count(&self) -> usize {
+        self.requests.lock().unwrap().len()
+    }
+}
+
+fn telegram(sources: &[AlertSource], enabled: bool) -> Alerts {
+    let mut alerts = rules(sources);
+    alerts.channels.telegram.enabled = enabled;
+    alerts.channels.telegram.chat_id = Some(CHAT.to_owned());
+    alerts
+}
+
+const OK: (&str, &str) = ("200 OK", r#"{"ok":true,"result":{}}"#);
+
+#[test]
+fn a_telegram_message_reaches_the_stand_in_and_the_token_is_nowhere_else() {
+    logs();
+    let api = BotApi::start(&[OK]);
+    let bench = Bench::new(telegram(&[AlertSource::SecurityLockout], true));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    delivery.use_telegram_api(&api.base);
+    bench.start(&mut service);
+    // Without a token nothing can be sent, and the test says so.
+    let outcome = delivery.test(Channel::Telegram).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::NotConfigured));
+    assert_eq!(api.count(), 0);
+    delivery
+        .set_secret(Channel::Telegram, Some(Sensitive::new(TOKEN.to_owned())))
+        .unwrap();
+
+    let outcome = delivery.test(Channel::Telegram).unwrap();
+    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    {
+        let requests = api.requests.lock().unwrap();
+        assert_eq!(requests[0].0, format!("/bot{TOKEN}/sendMessage"));
+        let body: serde_json::Value = serde_json::from_str(&requests[0].1).unwrap();
+        assert_eq!(body["chat_id"], CHAT);
+        assert_eq!(body["text"], "SatWebReceiver: alerts test message.");
+    }
+
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "203.0.113.9".into(),
+    });
+    until("the alert", || api.count() >= 2);
+    let body: serde_json::Value = serde_json::from_str(&api.requests.lock().unwrap()[1].1).unwrap();
+    let text = body["text"].as_str().unwrap();
+    assert!(text.starts_with("Alert raised (warning)\nRule: "), "{text}");
+    assert!(text.contains("security.lockout") && text.contains("203.0.113.9"));
+    until("the counters", || delivery.status(Channel::Telegram).delivered >= 1);
+    let status = delivery.status(Channel::Telegram);
+    assert_eq!((status.enabled, status.configured, status.secret_set), (true, true, Some(true)));
+    assert_eq!(delivery.status(Channel::Webhook).delivered, 0);
+
+    let snapshot = bench.configuration.snapshot();
+    assert!(!snapshot.settings().to_value().unwrap().to_string().contains("CANARY"));
+    assert!(!format!("{status:?}").contains("CANARY"));
+    until("the log", || log_text().contains("alert delivered"));
+    assert!(!log_text().contains("CANARY"));
+    delivery.set_secret(Channel::Telegram, None).unwrap();
+    assert_eq!(delivery.status(Channel::Telegram).secret_set, Some(false));
+    bench.stop(service);
+}
+
+#[test]
+fn a_telegram_flood_control_answer_is_waited_for_and_an_invalid_token_is_reported() {
+    logs();
+    // A delivery waits at least what the server asked, instead of the 50 ms of the bench.
+    let api = BotApi::start(&[
+        (
+            "429 Too Many Requests",
+            r#"{"ok":false,"error_code":429,"description":"Too Many Requests: retry after 1","parameters":{"retry_after":1}}"#,
+        ),
+        OK,
+    ]);
+    let bench = Bench::new(telegram(&[AlertSource::SecurityLockout], true));
+    let mut service = bench.service(None);
+    let delivery = service.delivery();
+    delivery.use_telegram_api(&api.base);
+    delivery
+        .set_secret(Channel::Telegram, Some(Sensitive::new(TOKEN.to_owned())))
+        .unwrap();
+    bench.start(&mut service);
+    bench.security.publish(SecurityEvent::Lockout {
+        client: "203.0.113.9".into(),
+    });
+    // The alert is raised and then resolved: the first message is tried again after the wait.
+    until("the delivery", || delivery.status(Channel::Telegram).delivered >= 1);
+    {
+        let requests = api.requests.lock().unwrap();
+        assert!(requests.len() >= 2);
+        assert!(requests[1].2 - requests[0].2 >= Duration::from_millis(950));
+    }
+    assert_eq!(delivery.status(Channel::Telegram).failed, 0);
+    bench.stop(service);
+
+    // A test is one attempt: the refusal is a temporary failure, shown with its status.
+    let busy = BotApi::start(&[(
+        "429 Too Many Requests",
+        r#"{"ok":false,"error_code":429,"parameters":{"retry_after":1}}"#,
+    )]);
+    let bench = Bench::new(telegram(&[], true));
+    let service = bench.service(None);
+    let delivery = service.delivery();
+    delivery.use_telegram_api(&busy.base);
+    delivery
+        .set_secret(Channel::Telegram, Some(Sensitive::new(TOKEN.to_owned())))
+        .unwrap();
+    let outcome = delivery.test(Channel::Telegram).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::ServerFailed(429)));
+
+    // An invalid token is final at once and reported with the status, never with the token.
+    let invalid = BotApi::start(&[(
+        "401 Unauthorized",
+        r#"{"ok":false,"error_code":401,"description":"Unauthorized"}"#,
+    )]);
+    let bench = Bench::new(telegram(&[], true));
+    let service = bench.service(None);
+    let delivery = service.delivery();
+    delivery.use_telegram_api(&invalid.base);
+    delivery
+        .set_secret(Channel::Telegram, Some(Sensitive::new(TOKEN.to_owned())))
+        .unwrap();
+    let outcome = delivery.test(Channel::Telegram).unwrap();
+    assert_eq!(outcome.error, Some(DeliveryError::Rejected(401)));
+    assert_eq!(outcome.error.unwrap().code(), "rejected");
+    assert_eq!(invalid.count(), 1);
+    assert!(!log_text().contains("CANARY"));
 }

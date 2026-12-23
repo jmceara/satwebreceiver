@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The one place where the application makes an outbound HTTP request (ADR-030, ADR-039). Two
-//! callers: the orbital data (`orbital.rs`), a `GET` to a configured source, and the webhook of the
-//! alerts (`alerts/delivery.rs`), a `POST` to the saved address of the channel.
+//! callers: the orbital data (`orbital.rs`), a `GET` to a configured source, and the channels of the
+//! alerts (`alerts/delivery.rs`), a `POST` to the saved address of the webhook or to Telegram.
 //!
 //! Every request has a global deadline, no cookies, no proxy read from the environment, the fixed
 //! `User-Agent` [`USER_AGENT`] and the certificates checked against the compiled-in Mozilla roots.
@@ -89,9 +89,39 @@ pub struct Post<'a> {
     pub timeout: Duration,
 }
 
+/// What the server answered, when the caller asked to read it.
+#[derive(Debug)]
+pub struct Answer {
+    /// The HTTP status.
+    pub status: u16,
+    /// The first bytes of the body, as text; empty when it was not read.
+    pub body: String,
+}
+
+/// Most bytes read from the body of an answer.
+const ANSWER_LIMIT: u64 = 4_096;
+
 /// Sends the message; a 2xx status is a delivery. The error says neither the address nor the
 /// answer.
 pub fn post_json(message: &Post<'_>) -> Result<(), DeliveryError> {
+    let answer = exchange(message, false)?;
+    match answer.status {
+        200..=299 => Ok(()),
+        status => Err(DeliveryError::of_status(status)),
+    }
+}
+
+/// The same, and a refusal also hands over the start of the body of the answer, for the channel
+/// that must read why (the wait asked for by the Bot API of Telegram).
+pub fn post_json_reading(message: &Post<'_>) -> Result<(), (DeliveryError, String)> {
+    let answer = exchange(message, true).map_err(|error| (error, String::new()))?;
+    match answer.status {
+        200..=299 => Ok(()),
+        status => Err((DeliveryError::of_status(status), answer.body)),
+    }
+}
+
+fn exchange(message: &Post<'_>, read_body: bool) -> Result<Answer, DeliveryError> {
     let agent = ureq::Agent::with_parts(
         config(message.timeout, 0),
         DefaultConnector::default(),
@@ -106,13 +136,21 @@ pub fn post_json(message: &Post<'_>) -> Result<(), DeliveryError> {
     if let Some((name, secret)) = message.secret {
         request = request.header(name, secret.expose().as_str());
     }
-    let response = request
+    let mut response = request
         .send(message.json.as_bytes())
         .map_err(|error| classify(&error))?;
-    match response.status().as_u16() {
-        200..=299 => Ok(()),
-        status => Err(DeliveryError::of_status(status)),
-    }
+    let status = response.status().as_u16();
+    let body = if read_body && !(200..=299).contains(&status) {
+        response
+            .body_mut()
+            .with_config()
+            .limit(ANSWER_LIMIT)
+            .read_to_string()
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    Ok(Answer { status, body })
 }
 
 fn classify(error: &ureq::Error) -> DeliveryError {

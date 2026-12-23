@@ -2447,3 +2447,33 @@ fn the_alert_channels_are_checked() {
         assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
     }
 }
+
+/// Task 320: the Telegram channel is off by default, needs a chat to be on and takes no token in
+/// the document (the token is in the credential store).
+#[test]
+fn the_telegram_channel_is_checked() {
+    let channels = |value: Value| json!({ "alerts": { "channels": { "telegram": value } } });
+    let set = validator()
+        .validate(&channels(json!({
+            "enabled": true, "chatId": "-1001234567890", "minimumSeverity": "warning"
+        })))
+        .unwrap();
+    let telegram = &set.settings.alerts.channels.telegram;
+    assert!(telegram.enabled);
+    assert_eq!(telegram.chat_id.as_deref(), Some("-1001234567890"));
+    assert!(!set.settings.alerts.channels.webhook.enabled);
+    assert!(validator().validate(&channels(json!({ "chatId": "@weather_group" }))).is_ok());
+
+    for (value, key, code) in [
+        (json!({ "enabled": true }), "chatId", issue_code::REQUIRED),
+        (json!({ "chatId": 5 }), "chatId", issue_code::INVALID_TYPE),
+        (json!({ "chatId": "abc" }), "chatId", issue_code::INVALID_FORMAT),
+        (json!({ "chatId": "@a b" }), "chatId", issue_code::INVALID_FORMAT),
+        (json!({ "chatId": "1".repeat(65) }), "chatId", issue_code::TOO_LONG),
+        (json!({ "minimumSeverity": "all" }), "minimumSeverity", issue_code::NOT_ALLOWED_VALUE),
+        (json!({ "token": "123:abc" }), "token", issue_code::UNKNOWN_KEY),
+    ] {
+        let path = format!("alerts.channels.telegram.{key}");
+        assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
+    }
+}

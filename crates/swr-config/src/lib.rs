@@ -90,7 +90,7 @@ pub use schema::{
     AlertSeverity, AlertSource, AlertSourceSpec, Alerts, DEFAULT_ALERT_GROUPING_SECONDS,
     DEFAULT_ALERT_REPEAT_MINUTES, DEFAULT_ALERT_SECRET_HEADER, MAX_ALERT_FOR_SECONDS,
     MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_HEADER_BYTES, MAX_ALERT_QUIET_PERIODS,
-    MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, MAX_ALERT_URL_BYTES, WebhookChannel,
+    MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, MAX_ALERT_URL_BYTES, TelegramChannel, WebhookChannel, MAX_ALERT_CHAT_ID_BYTES, is_chat_id,
     channel_url_problem, default_alert_rules, is_secret_header_name, is_time_of_day,
 };
 pub use schema::{

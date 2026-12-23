@@ -35,8 +35,8 @@ be edited.
 
 ## Delivery channels
 
-Administrators can have the alerts sent outside the station. Every channel is off until it is turned on. This version has one, the
-**webhook**: each alert is sent as a JSON message to an address of yours, such as an automation service.
+Administrators can have the alerts sent outside the station. Every channel is off until it is turned on. This version has two: the
+**webhook**, which sends each alert as a JSON message to an address of yours, such as an automation service, and **Telegram**, described [below](#telegram).
 
 1. Write the **Address**, choose the **least severity sent**, and choose **Save channel**. An address on this computer or in the
    local network is refused unless *Allow an address on this computer or in the local network* is on.
@@ -49,3 +49,16 @@ Administrators can have the alerts sent outside the station. Every channel is of
 An alert that cannot be delivered is tried up to four times in about six minutes and then given up; the page shows the last failure and how many there were. Turn on
 the rule `delivery-failed` to be alerted on the station too. The alerts themselves are always in the list. The message format is in
 the [technical documentation](../modules/swr-alert.md#webhook-message).
+
+### Telegram
+
+Alerts can arrive as a message in a Telegram chat, sent by a bot that you create.
+
+1. In Telegram, talk to **BotFather**, create a bot and copy its token. Add the bot to the chat (or start a conversation with it) and note the chat number, or the `@name` of a public channel.
+2. In the **Telegram** card, write the **Chat**, choose the least severity and choose **Save Telegram settings**.
+3. Write the **Bot token** and choose **Save bot token**. It is never shown again; the page only says whether one is set.
+4. Choose **Send a test message**, then turn on **Send alerts through Telegram** and save.
+
+The messages are in the language of the interface. If Telegram asks the station to slow down, it waits as long as asked. A refused
+token or a chat the bot cannot write to is shown as *The server refused the message*, with the status. Telegram is reached over the
+internet, so this channel needs the station to have it.

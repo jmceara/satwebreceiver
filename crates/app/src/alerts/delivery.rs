@@ -10,21 +10,22 @@
 //! the configuration at each attempt and the secret from the credential store, never kept.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, SystemTime};
 
 use swr_alert::delivery::{
-    Channel, ChannelStatus, DeliveryError, Outcome, Retry, webhook_body, webhook_test_body,
+    Channel, ChannelStatus, DeliveryError, Outcome, Retry, telegram_body, telegram_retry_after,
+    telegram_test_text, telegram_text, webhook_body, webhook_test_body,
 };
 use swr_alert::{AlertEvent, AlertSource};
 use swr_api::{AlertDelivery, TestRefused};
 use swr_auth::{AuthError, SecretStore};
-use swr_config::{ConfigManager, WebhookChannel};
+use swr_config::{ConfigManager, InterfaceLanguage, TelegramChannel, WebhookChannel};
 use swr_core::{
     DegradationState, EventBus, Priority, Sensitive, StopToken, Subscription, Treatment,
 };
 
-use crate::outbound::{Post, post_json};
+use crate::outbound::{Post, post_json, post_json_reading};
 
 /// Records waiting for a channel.
 pub const DELIVERY_QUEUE: usize = 64;
@@ -32,6 +33,11 @@ pub const DELIVERY_QUEUE: usize = 64;
 const DEADLINE: Duration = Duration::from_secs(20);
 /// The wait of an idle channel between two looks at its queue.
 const IDLE: Duration = Duration::from_millis(500);
+/// The host of the Bot API of Telegram: the only destination of the channel.
+const TELEGRAM_API: &str = "https://api.telegram.org";
+/// The longest wait asked for by Telegram that is honoured; a longer one ends the delivery at the
+/// next attempt like any other failure.
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(300);
 /// The pause between two messages while the station is under high load.
 const REDUCED_PAUSE: Duration = Duration::from_secs(5);
 /// The same under critical load.
@@ -47,6 +53,8 @@ struct Progress {
     last: Mutex<Option<Outcome>>,
     /// Held while a test runs.
     testing: Mutex<()>,
+    /// The wait the server asked for after the last refusal.
+    retry_after: Mutex<Option<Duration>>,
 }
 
 struct Shared {
@@ -56,6 +64,9 @@ struct Shared {
     load: DegradationState,
     failures: EventBus<Channel>,
     webhook: Progress,
+    telegram: Progress,
+    /// Another host for the Bot API, set by the code of a test, never by the settings.
+    telegram_api: OnceLock<String>,
 }
 
 /// The channels of the station; a clone is the same ones.
@@ -76,6 +87,8 @@ impl Delivery {
             load,
             failures: EventBus::new(),
             webhook: Progress::default(),
+            telegram: Progress::default(),
+            telegram_api: OnceLock::new(),
         }))
     }
 
@@ -84,9 +97,27 @@ impl Delivery {
         &self.0.failures
     }
 
+    /// Sends the Telegram messages to `base` (a test double on this computer) instead of the Bot
+    /// API. Not reachable from the settings or the API.
+    #[allow(dead_code)] // Used by the tests of the application only.
+    pub fn use_telegram_api(&self, base: &str) {
+        let _ = self.0.telegram_api.set(base.trim_end_matches('/').to_owned());
+    }
+
+    fn telegram(&self) -> TelegramChannel {
+        let snapshot = self.0.configuration.snapshot();
+        snapshot.settings().alerts.channels.telegram.clone()
+    }
+
+    fn language(&self) -> InterfaceLanguage {
+        let snapshot = self.0.configuration.snapshot();
+        snapshot.settings().interface.language
+    }
+
     fn progress(&self, channel: Channel) -> &Progress {
         match channel {
             Channel::Webhook => &self.0.webhook,
+            Channel::Telegram => &self.0.telegram,
         }
     }
 
@@ -117,6 +148,10 @@ impl Delivery {
                 let settings = self.webhook();
                 settings.enabled && channel.takes(settings.minimum_severity, &event.record)
             }
+            Channel::Telegram => {
+                let settings = self.telegram();
+                settings.enabled && channel.takes(settings.minimum_severity, &event.record)
+            }
         }
     }
 
@@ -138,6 +173,41 @@ impl Delivery {
                     allow_private: settings.allow_private,
                     timeout: DEADLINE,
                 })
+            }
+            Channel::Telegram => {
+                let settings = self.telegram();
+                let chat = settings.chat_id.as_deref().ok_or(DeliveryError::NotConfigured)?;
+                let token = self
+                    .0
+                    .secrets
+                    .get(channel.secret_name())
+                    .map_err(|_| DeliveryError::SecretUnavailable)?
+                    .ok_or(DeliveryError::NotConfigured)?;
+                let base = self.0.telegram_api.get().map_or(TELEGRAM_API, String::as_str);
+                // The token is part of the path: the address is never logged or returned.
+                let url = Sensitive::new(format!("{base}/bot{}/sendMessage", token.expose()));
+                let json = telegram_body(chat, body);
+                let result = post_json_reading(&Post {
+                    url: url.expose(),
+                    secret: None,
+                    json: &json,
+                    allow_private: self.0.telegram_api.get().is_some(),
+                    timeout: DEADLINE,
+                });
+                match result {
+                    Ok(()) => Ok(()),
+                    Err((error, answer)) => {
+                        *self
+                            .0
+                            .telegram
+                            .retry_after
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner) = (error.status() == Some(429))
+                            .then(|| telegram_retry_after(&answer))
+                            .flatten();
+                        Err(error)
+                    }
+                }
             }
         }
     }
@@ -174,6 +244,7 @@ impl Delivery {
     fn deliver(&self, channel: Channel, event: &AlertEvent, stop: &StopToken) {
         let body = match channel {
             Channel::Webhook => webhook_body(event),
+            Channel::Telegram => telegram_text(event, self.language()),
         };
         let progress = self.progress(channel);
         let mut attempts = 0;
@@ -185,6 +256,14 @@ impl Delivery {
                 return;
             };
             if let Some(wait) = self.0.retry.wait(attempts, error) {
+                // A flood-control refusal says how long to wait: never sooner than that.
+                let asked = progress
+                    .retry_after
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take()
+                    .map_or(Duration::ZERO, |asked| asked.min(MAX_RETRY_AFTER));
+                let wait = wait.max(asked);
                 if stop.wait_timeout(wait) {
                     return;
                 }
@@ -251,6 +330,10 @@ impl AlertDelivery for Delivery {
                 let settings = self.webhook();
                 (settings.enabled, settings.url.is_some())
             }
+            Channel::Telegram => {
+                let settings = self.telegram();
+                (settings.enabled, settings.chat_id.is_some())
+            }
         };
         ChannelStatus {
             enabled,
@@ -275,6 +358,7 @@ impl AlertDelivery for Delivery {
         };
         let body = match channel {
             Channel::Webhook => webhook_test_body(SystemTime::now()),
+            Channel::Telegram => telegram_test_text(self.language()),
         };
         let result = self.send(channel, &body);
         Ok(self.ended(channel, 1, true, result.err()))

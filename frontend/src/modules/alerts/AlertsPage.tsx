@@ -33,6 +33,7 @@ import { PageHeader } from '../../layout/PageHeader';
 import { utcFromLocal } from '../logs/logsModel';
 import { activeFilterCount, EMPTY_VIEW, isPending, PAGE_SIZE, queryOf, severityTone, sourceKey, stateTone, type AlertView } from './alertsModel';
 import { ChannelsPanel } from './ChannelsPanel';
+import { TelegramPanel } from './TelegramPanel';
 import { RulesPanel } from './RulesPanel';
 import { useAlertFeed, useAlertHistory } from './useAlerts';
 
@@ -369,6 +370,7 @@ export function AlertsPage({
       </Card>
       <RulesPanel {...(ruleServices === undefined ? {} : { services: ruleServices })} />
       {canManage && <ChannelsPanel {...(channelServices === undefined ? {} : { services: channelServices })} />}
+      {canManage && <TelegramPanel {...(channelServices === undefined ? {} : { services: channelServices })} />}
     </>
   );
 }

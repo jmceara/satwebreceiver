@@ -195,6 +195,13 @@ export interface WebhookSettings {
   readonly headerName: string;
 }
 
+/** `alerts.channels.telegram` of the configuration (task 320). */
+export interface TelegramSettings {
+  readonly enabled: boolean;
+  readonly chatId?: string;
+  readonly minimumSeverity: AlertSeverity;
+}
+
 /** What the channel settings need from the application. */
 export interface AlertChannelServices {
   readonly api: Pick<
@@ -379,6 +386,16 @@ export function webhookSettingsOf(section: unknown): WebhookSettings | null {
   const { enabled, url, allowPrivate, minimumSeverity, headerName } = webhook;
   if (typeof enabled !== 'boolean' || typeof allowPrivate !== 'boolean' || !isSeverity(minimumSeverity) || !isText(headerName)) return null;
   return { enabled, allowPrivate, minimumSeverity, headerName, ...(isText(url) ? { url } : {}) };
+}
+
+/** The Telegram settings inside the `alerts` section of the configuration; `null` when it is not as expected. */
+export function telegramSettingsOf(section: unknown): TelegramSettings | null {
+  const channels = isObject(section) ? section['channels'] : undefined;
+  const telegram = isObject(channels) ? channels['telegram'] : undefined;
+  if (!isObject(telegram)) return null;
+  const { enabled, chatId, minimumSeverity } = telegram;
+  if (typeof enabled !== 'boolean' || !isSeverity(minimumSeverity)) return null;
+  return { enabled, minimumSeverity, ...(isText(chatId) ? { chatId } : {}) };
 }
 
 /** A message of `alerts.events`. */

@@ -6358,7 +6358,7 @@
       "lastFailed": "Last delivery: {time}, failed after {attempts} attempt(s). {reason}",
       "httpStatus": "(HTTP {status})",
       "reasons": {
-        "not_configured": "The channel has no address.",
+        "not_configured": "The channel has no address, chat or token.",
         "destination_refused": "The address is on this computer, in the local network or reserved, and is not allowed.",
         "host_not_found": "The host was not found.",
         "connection_failed": "The connection failed.",
@@ -6370,6 +6370,25 @@
         "secret_unavailable": "The secret cannot be read.",
         "failed": "The message could not be sent."
       }
+    },
+    "telegram": {
+      "title": "Telegram",
+      "intro": "Sends each alert as a message from a Telegram bot of yours to one chat. Create the bot with BotFather and keep its token secret.",
+      "enabled": "Send alerts through Telegram",
+      "chat": "Chat",
+      "chatHelp": "The number of the chat (negative for a group or channel) or @name of a public channel. The bot must be able to write there.",
+      "minimum": "Least severity sent",
+      "save": "Save Telegram settings",
+      "token": "Bot token",
+      "tokenHelp": "Kept in the credential store and never shown again. The messages go only to the Telegram servers.",
+      "tokenIsSet": "A bot token is set.",
+      "tokenNotSet": "No bot token is set.",
+      "tokenSave": "Save bot token",
+      "tokenRemove": "Remove bot token",
+      "tokenSaved": "Bot token saved.",
+      "tokenRemoved": "Bot token removed.",
+      "test": "Send a test message",
+      "testHelp": "Sends a message marked as a test to the saved chat, even while the channel is off."
     }
   }
 }

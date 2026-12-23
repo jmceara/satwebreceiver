@@ -12,7 +12,7 @@ use crate::descriptor::FieldDescriptor;
 use crate::schema::{
     ALERT_DAYS, ALERT_RULE_KEYS, AlertCondition, AlertSeverity, AlertSource, MAX_ALERT_FOR_SECONDS,
     MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES,
-    MAX_ALERT_URL_BYTES, channel_url_problem, is_identifier, is_secret_header_name, is_time_of_day,
+    MAX_ALERT_CHAT_ID_BYTES, MAX_ALERT_URL_BYTES, channel_url_problem, is_chat_id, is_identifier, is_secret_header_name, is_time_of_day,
 };
 
 /// `alerts.rules`.
@@ -179,9 +179,10 @@ pub(crate) fn check_channels(
     value: &Value,
     report: &mut ValidationReport,
 ) {
-    let Some(entry) = object(field.key, value, &["webhook"], report) else {
+    let Some(entry) = object(field.key, value, &["webhook", "telegram"], report) else {
         return;
     };
+    check_telegram(entry, field.key, report);
     let path = child(field.key, "webhook");
     let keys = ["enabled", "url", "allowPrivate", "minimumSeverity", "headerName"];
     let Some(entry) = entry
@@ -226,6 +227,44 @@ pub(crate) fn check_channels(
         Some(Value::String(name)) if is_secret_header_name(name) => {}
         Some(Value::String(_)) => report.push(
             ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "header_name"),
+        ),
+        Some(other) => report.push(wrong_type(&at, "string", other)),
+    }
+}
+
+fn check_telegram(
+    channels: &serde_json::Map<String, Value>,
+    parent: &str,
+    report: &mut ValidationReport,
+) {
+    let path = child(parent, "telegram");
+    let Some(entry) = channels
+        .get("telegram")
+        .and_then(|v| object(&path, v, &["enabled", "chatId", "minimumSeverity"], report))
+    else {
+        return;
+    };
+    boolean(&child(&path, "enabled"), entry.get("enabled"), report);
+    choice(
+        &child(&path, "minimumSeverity"),
+        entry.get("minimumSeverity"),
+        false,
+        &AlertSeverity::NAMES,
+        report,
+    );
+    let at = child(&path, "chatId");
+    match entry.get("chatId") {
+        None | Some(Value::Null) => {
+            if entry.get("enabled") == Some(&Value::Bool(true)) {
+                report.push(ValidationIssue::error(at, code::REQUIRED));
+            }
+        }
+        Some(Value::String(id)) if id.len() > MAX_ALERT_CHAT_ID_BYTES => report.push(
+            ValidationIssue::error(at, code::TOO_LONG).with("maxLength", MAX_ALERT_CHAT_ID_BYTES),
+        ),
+        Some(Value::String(id)) if is_chat_id(id) => {}
+        Some(Value::String(_)) => report.push(
+            ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "chat_id"),
         ),
         Some(other) => report.push(wrong_type(&at, "string", other)),
     }

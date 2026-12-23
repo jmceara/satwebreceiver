@@ -164,6 +164,12 @@ A third kind, from [ADR-039](../architecture/decisions/ADR-039-alert-subsystem.m
 - **The secret** is in the credential store, write-only in the API, in a type that is redacted when printed. The URL is in the
   configuration, readable with `config.view`, and is left out of the diagnostic bundle.
 
+- **Telegram** (task 320). The one destination is `https://api.telegram.org`, fixed in the code: no setting or API field changes it, and
+  the certificate is checked as for every request. The bot token is in the path of the request, so the address is built at each
+  attempt from the credential store, held in a redacted type and never logged, returned or kept. Only the first 4 KiB of a refused
+  answer is read, for `retry_after`; nothing of it is logged or returned. What leaves is the text of the alert (rule, source code,
+  value, subjects, time) and the chat; no station name or location.
+
 ## Host and Origin checks
 
 - **Host allow-list:** `localhost`, `127.0.0.1`, `[::1]`, plus the names in `network.allowedHosts`
