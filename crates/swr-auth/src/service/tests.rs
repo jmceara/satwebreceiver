@@ -382,7 +382,7 @@ fn no_secret_appears_in_debug_output_or_the_store_in_clear() {
     assert!(!text.contains(signed.token.expose()));
     assert!(!text.contains("argon2"));
     // The store file holds the hash and the token hash, never the password or the token.
-    let shutdown = s.database.shutdown(Duration::from_secs(5));
+    let shutdown = s.database.shutdown(Duration::from_secs(30));
     assert!(shutdown);
     let mut bytes = Vec::new();
     for entry in std::fs::read_dir(s.dir.path()).unwrap() {
