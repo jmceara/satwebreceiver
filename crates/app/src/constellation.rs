@@ -235,7 +235,10 @@ impl MeasurementSource for MerSource {
 
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
         let frame = self.constellation.poll();
-        Ok(vec![reading(frame.as_deref()), lock_reading(frame.as_deref())])
+        Ok(vec![
+            reading(frame.as_deref()),
+            lock_reading(frame.as_deref()),
+        ])
     }
 }
 
@@ -329,7 +332,11 @@ mod tests {
     #[test]
     fn the_lock_is_published_as_one_or_zero() {
         let ring = bpsk(128, 1.0, 0.05, 4);
-        for (locked, expected) in [(Some(true), Some(1.0)), (Some(false), Some(0.0)), (None, None)] {
+        for (locked, expected) in [
+            (Some(true), Some(1.0)),
+            (Some(false), Some(0.0)),
+            (None, None),
+        ] {
             let f = frame("i".to_owned(), SystemTime::UNIX_EPOCH, locked, &ring);
             let r = lock_reading(Some(&f));
             match expected {

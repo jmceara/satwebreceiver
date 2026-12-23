@@ -96,7 +96,11 @@ impl ContentPlan {
     /// missing lines is shown as a partial rendition (the fill the producer put in the missing
     /// lines is never sent as image data), any other as [`ContentPlan::of`] decides.
     #[must_use]
-    pub fn of_covered(entry: &IndexEntry, max_side: Option<u32>, coverage: &Coverage) -> Option<Self> {
+    pub fn of_covered(
+        entry: &IndexEntry,
+        max_side: Option<u32>,
+        coverage: &Coverage,
+    ) -> Option<Self> {
         let plan = Self::of(entry, max_side)?;
         if !coverage.is_partial() || coverage.height != entry.height {
             return Some(plan);
@@ -252,7 +256,12 @@ mod tests {
     use super::*;
     use swr_storage::index::ReceptionStatus;
 
-    fn entry(format: Option<&str>, depth: Option<u32>, side: Option<u32>, media: Media) -> IndexEntry {
+    fn entry(
+        format: Option<&str>,
+        depth: Option<u32>,
+        side: Option<u32>,
+        media: Media,
+    ) -> IndexEntry {
         IndexEntry {
             id: "a".repeat(32),
             satellite: None,
@@ -282,20 +291,35 @@ mod tests {
         let gif = entry(Some("gif"), None, None, Media::Image);
         assert_eq!(plan(&gif, None), Some(ContentPlan::Original));
         let png10 = entry(Some("png"), Some(16), Some(3000), Media::Image);
-        assert_eq!(plan(&png10, None), Some(ContentPlan::Display { max_side: 0 }));
+        assert_eq!(
+            plan(&png10, None),
+            Some(ContentPlan::Display { max_side: 0 })
+        );
         let other = entry(Some("tif"), Some(8), Some(3000), Media::Image);
-        assert_eq!(plan(&other, None), Some(ContentPlan::Display { max_side: 0 }));
+        assert_eq!(
+            plan(&other, None),
+            Some(ContentPlan::Display { max_side: 0 })
+        );
         // A reduction is made only when the image is larger than the asked side.
-        assert_eq!(plan(&png8, Some(2048)), Some(ContentPlan::Display { max_side: 2048 }));
+        assert_eq!(
+            plan(&png8, Some(2048)),
+            Some(ContentPlan::Display { max_side: 2048 })
+        );
         assert_eq!(plan(&png8, Some(4096)), Some(ContentPlan::Original));
-        assert_eq!(plan(&png10, Some(4096)), Some(ContentPlan::Display { max_side: 0 }));
+        assert_eq!(
+            plan(&png10, Some(4096)),
+            Some(ContentPlan::Display { max_side: 0 })
+        );
         let text = entry(Some("txt"), None, None, Media::Other);
         assert_eq!(plan(&text, None), None);
     }
 
     #[test]
     fn the_media_type_comes_from_the_content() {
-        assert_eq!(media_type(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]), Some("image/png"));
+        assert_eq!(
+            media_type(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]),
+            Some("image/png")
+        );
         assert_eq!(media_type(b"GIF89a.."), Some("image/gif"));
         assert_eq!(media_type(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
         assert_eq!(media_type(b"<svg onload=alert(1)>"), None);
@@ -306,6 +330,9 @@ mod tests {
     fn tags_differ_per_variant() {
         assert_eq!(ContentPlan::Original.tag(), "original");
         assert_eq!(ContentPlan::Display { max_side: 0 }.tag(), "display-full");
-        assert_eq!(ContentPlan::Display { max_side: 1024 }.tag(), "display-1024");
+        assert_eq!(
+            ContentPlan::Display { max_side: 1024 }.tag(),
+            "display-1024"
+        );
     }
 }

@@ -20,8 +20,8 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    ALIGNMENT_ASSISTANT_PATH, ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH, AccessPolicy, ApiContext, Asset, AssetSource,
-    SystemStatus, router,
+    ALIGNMENT_ASSISTANT_PATH, ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH, AccessPolicy, ApiContext,
+    Asset, AssetSource, SystemStatus, router,
 };
 use swr_core::{
     BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
@@ -473,8 +473,18 @@ async fn the_assistant_completes_clears_and_validates_the_step_and_the_satellite
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = send(&f.app, Method::PUT, ALIGNMENT_ASSISTANT_PATH, Some(json!({}))).await;
+    let (status, _) = send(
+        &f.app,
+        Method::PUT,
+        ALIGNMENT_ASSISTANT_PATH,
+        Some(json!({})),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let (_, body) = send(&f.app, Method::GET, ALIGNMENT_ASSISTANT_PATH, None).await;
-    assert_eq!(body["session"], Value::Null, "a refused update writes nothing");
+    assert_eq!(
+        body["session"],
+        Value::Null,
+        "a refused update writes nothing"
+    );
 }

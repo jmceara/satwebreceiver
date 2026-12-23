@@ -34,8 +34,8 @@ use swr_core::{
 use swr_device::{ConnectionEvent, ConnectionManager};
 use swr_pipeline::{State, Transition};
 use swr_storage::ProductRemoved;
-use swr_storage::backup::BackupEvent;
 use swr_storage::alerts::Bounds;
+use swr_storage::backup::BackupEvent;
 use swr_storage::db::Database;
 use swr_storage::receptions::{self, ReceptionEvent, Statistics};
 use tokio::runtime::Handle;
@@ -166,9 +166,15 @@ impl Feeds {
     /// Every lost event, except those of the receptions.
     fn lost(&self) -> u64 {
         self.lost_states()
-            + self.security.as_ref().map_or(0, Subscription::dropped_total)
+            + self
+                .security
+                .as_ref()
+                .map_or(0, Subscription::dropped_total)
             + self.backups.as_ref().map_or(0, Subscription::dropped_total)
-            + self.deliveries.as_ref().map_or(0, Subscription::dropped_total)
+            + self
+                .deliveries
+                .as_ref()
+                .map_or(0, Subscription::dropped_total)
             + self.changes.dropped_total()
             + self.storage.dropped_total()
             + self.removed.as_ref().map_or(0, Subscription::dropped_total)

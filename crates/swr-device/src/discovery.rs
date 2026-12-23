@@ -262,7 +262,9 @@ impl DeviceManager {
         let changed = {
             let mut remote = lock(&self.inner.remote);
             match failure {
-                Some(reason) => remote.unreachable.insert(id.clone(), reason.clone()) != Some(reason),
+                Some(reason) => {
+                    remote.unreachable.insert(id.clone(), reason.clone()) != Some(reason)
+                }
                 None => remote.unreachable.remove(id).is_some(),
             }
         };
@@ -274,7 +276,10 @@ impl DeviceManager {
     /// Remote Connect of a driver, or why the driver cannot open a remote source: not compiled
     /// (`sdr.driver_not_compiled`) or without a remote entry point
     /// (`sdr.driver_not_implemented`).
-    pub(crate) fn remote_connector(&self, driver: DriverId) -> Result<ConnectRemoteFn, SdrHalError> {
+    pub(crate) fn remote_connector(
+        &self,
+        driver: DriverId,
+    ) -> Result<ConnectRemoteFn, SdrHalError> {
         if let Some(connect) = self.inner.remote_connectors.get(&driver) {
             return Ok(Arc::clone(connect));
         }

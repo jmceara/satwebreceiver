@@ -179,7 +179,10 @@ pub(crate) fn text_member(field: &str, value: &str) -> Result<String, ApiFailure
 }
 
 /// An optional member that may be absent, `null` or empty (the products that have none).
-pub(crate) fn optional_member(field: &str, value: Option<&str>) -> Result<Option<String>, ApiFailure> {
+pub(crate) fn optional_member(
+    field: &str,
+    value: Option<&str>,
+) -> Result<Option<String>, ApiFailure> {
     match value {
         None | Some("") => Ok(None),
         Some(value) => text_member(field, value).map(Some),

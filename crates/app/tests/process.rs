@@ -265,7 +265,10 @@ fn create_admin_activates_authentication_and_the_password_stays_secret() {
     // Without a session the other resources answer 401; the system information stays public.
     let platform = http_get(app.port, "/api/v1/system/platform").unwrap();
     assert_eq!(platform.status, 401, "{}", platform.head);
-    assert_eq!(http_get(app.port, "/api/v1/system/info").unwrap().status, 200);
+    assert_eq!(
+        http_get(app.port, "/api/v1/system/info").unwrap().status,
+        200
+    );
     let outcome = app.terminate();
     assert_eq!(outcome.status.code(), Some(0), "{}", outcome.stdout);
 

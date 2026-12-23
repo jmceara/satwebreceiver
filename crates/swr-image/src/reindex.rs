@@ -308,28 +308,28 @@ fn relative_path(root: &Path, path: &Path) -> Option<String> {
 fn scan_file(job: &Job, path: &Path, relative: &str) {
     job.report().files_seen += 1;
     let shared = &job.shared;
-    let (reference, rebuilt) = match files::find_blocking(&shared.database, Area::Products, relative)
-    {
-        Ok(Some(reference)) => (reference, false),
-        Ok(None) => {
-            let Some(reference) = rebuild_reference(path, relative) else {
-                note_unparsable(job, relative);
-                return;
-            };
-            let Ok(added) = files::record_blocking(&shared.database, &reference) else {
+    let (reference, rebuilt) =
+        match files::find_blocking(&shared.database, Area::Products, relative) {
+            Ok(Some(reference)) => (reference, false),
+            Ok(None) => {
+                let Some(reference) = rebuild_reference(path, relative) else {
+                    note_unparsable(job, relative);
+                    return;
+                };
+                let Ok(added) = files::record_blocking(&shared.database, &reference) else {
+                    job.report().errors += 1;
+                    return;
+                };
+                if added {
+                    job.report().references_added += 1;
+                }
+                (reference, true)
+            }
+            Err(_) => {
                 job.report().errors += 1;
                 return;
-            };
-            if added {
-                job.report().references_added += 1;
             }
-            (reference, true)
-        }
-        Err(_) => {
-            job.report().errors += 1;
-            return;
-        }
-    };
+        };
     let (entry, problem, fields) = read_entry(shared, &reference, SystemTime::now());
     if problem.is_some() {
         note_unparsable(job, relative);
@@ -361,7 +361,11 @@ fn scan_file(job: &Job, path: &Path, relative: &str) {
                 None
             };
             if let Some(change) = change {
-                shared.note(&entry.id, "reindexed", &serde_json::json!({ "change": change }));
+                shared.note(
+                    &entry.id,
+                    "reindexed",
+                    &serde_json::json!({ "change": change }),
+                );
             }
         }
         Err(_) => job.report().errors += 1,
@@ -444,7 +448,9 @@ fn reconcile(job: &Job, stop: &StopToken) -> Result<(), &'static str> {
                         report.missing.push(relative.clone());
                     }
                     drop(report);
-                    shared.events.publish(IndexEvent::Removed { id: id.clone() });
+                    shared
+                        .events
+                        .publish(IndexEvent::Removed { id: id.clone() });
                 }
                 Err(_) => job.report().errors += 1,
             }

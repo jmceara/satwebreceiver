@@ -250,7 +250,9 @@ pub fn build(
                 tile.clear();
                 for row in top..top + tile_h as usize {
                     let start = (row * width + left) * channels;
-                    tile.extend_from_slice(&level.pixels[start..start + tile_w as usize * channels]);
+                    tile.extend_from_slice(
+                        &level.pixels[start..start + tile_w as usize * channels],
+                    );
                 }
                 let encoded = encode_tile(&tile, tile_w, tile_h, level.channels, quality)
                     .map_err(BuildError::Rendition)?;
@@ -571,7 +573,9 @@ mod tests {
 
     #[test]
     fn a_colour_pyramid_has_the_geometry_of_the_grayscale_one_with_colour_tiles() {
-        for (channels, signature, components) in [(3_u8, [0xFF, 0xD8], Some(3_u8)), (4, [0x89, b'P'], None)] {
+        for (channels, signature, components) in
+            [(3_u8, [0xFF, 0xD8], Some(3_u8)), (4, [0x89, b'P'], None)]
+        {
             let mut written = BTreeMap::new();
             let mut write = |z: u32, x: u32, y: u32, tile: &[u8]| -> io::Result<()> {
                 assert_eq!(&tile[..2], &signature, "{channels} channels");
@@ -589,11 +593,22 @@ mod tests {
                 assert!(written.insert((z, x, y), size).is_none());
                 Ok(())
             };
-            let geometry = build(colour_image(700, 500, channels), 256, 85, &mut write, &|| false).unwrap();
+            let geometry = build(
+                colour_image(700, 500, channels),
+                256,
+                85,
+                &mut write,
+                &|| false,
+            )
+            .unwrap();
             assert_eq!(geometry, Geometry::new(700, 500, 256));
             assert_eq!(u64::try_from(written.len()).unwrap(), geometry.tile_count());
             for ((z, x, y), size) in &written {
-                assert_eq!(Some(*size), geometry.tile_size_at(*z, *x, *y), "{z}/{x}/{y}");
+                assert_eq!(
+                    Some(*size),
+                    geometry.tile_size_at(*z, *x, *y),
+                    "{z}/{x}/{y}"
+                );
             }
         }
     }
@@ -602,12 +617,30 @@ mod tests {
     fn the_manifest_of_a_pyramid_with_alpha_says_its_tiles_are_png() {
         let dir = tempfile::tempdir().unwrap();
         let id = "7c".repeat(16);
-        let plain = write(dir.path(), &id, colour_image(300, 200, 3), 128, 85, "abc", &|| false).unwrap();
+        let plain = write(
+            dir.path(),
+            &id,
+            colour_image(300, 200, 3),
+            128,
+            85,
+            "abc",
+            &|| false,
+        )
+        .unwrap();
         assert!(!plain.alpha);
         assert_eq!(plain.encoding(), "jpeg");
         let value: serde_json::Value = serde_json::from_str(&plain.to_json()).unwrap();
         assert_eq!(value["encoding"], "jpeg");
-        let with_alpha = write(dir.path(), &id, colour_image(300, 200, 4), 128, 85, "abc", &|| false).unwrap();
+        let with_alpha = write(
+            dir.path(),
+            &id,
+            colour_image(300, 200, 4),
+            128,
+            85,
+            "abc",
+            &|| false,
+        )
+        .unwrap();
         assert!(with_alpha.alpha);
         let value: serde_json::Value = serde_json::from_str(&with_alpha.to_json()).unwrap();
         assert_eq!(value["encoding"], "png");
@@ -615,7 +648,10 @@ mod tests {
         let tile = cache::read(&cache::tile_path(dir.path(), &id, 0, 0, 0).unwrap()).unwrap();
         assert_eq!(&tile[..8], &crate::thumbnail::SIGNATURE);
         // The files of a grayscale image are the ones of task 219: JPEG, manifest unchanged.
-        let gray = write(dir.path(), &id, gradient(300, 200), 128, 85, "abc", &|| false).unwrap();
+        let gray = write(dir.path(), &id, gradient(300, 200), 128, 85, "abc", &|| {
+            false
+        })
+        .unwrap();
         assert!(!gray.alpha);
         let tile = cache::read(&cache::tile_path(dir.path(), &id, 0, 0, 0).unwrap()).unwrap();
         assert_eq!(frame_of(&tile).2, 1);

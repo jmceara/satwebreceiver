@@ -332,7 +332,10 @@ fn a_disabled_gallery_answers_not_found_on_every_public_route() {
 }
 
 #[test]
-#[allow(clippy::too_many_lines, reason = "one tour of every route of the gallery")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one tour of every route of the gallery"
+)]
 fn a_visitor_sees_and_zooms_only_the_published_false_colour_images() {
     let station = station();
     run(async {
@@ -434,7 +437,10 @@ fn a_visitor_sees_and_zooms_only_the_published_false_colour_images() {
         .await;
         assert_eq!(status, StatusCode::OK, "{overlay}");
         assert_eq!(overlay["id"], fc.as_str());
-        assert_eq!(overlay["georeferenced"], false, "a plain PNG has no navigation");
+        assert_eq!(
+            overlay["georeferenced"], false,
+            "a plain PNG has no navigation"
+        );
         for private in ["station", "navigationFrom", "source", "reception"] {
             assert!(overlay.get(private).is_none(), "{private} is not public");
         }
@@ -464,11 +470,21 @@ fn a_visitor_sees_and_zooms_only_the_published_false_colour_images() {
         let (status, values, _) =
             get(&app, &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/values")).await;
         assert_eq!(status, StatusCode::OK, "{values}");
-        for private in ["reception", "file", "checksum", "path", "navigationFrom", "id"] {
+        for private in [
+            "reception",
+            "file",
+            "checksum",
+            "path",
+            "navigationFrom",
+            "id",
+        ] {
             assert!(values.get(private).is_none(), "{private} is not public");
         }
-        let (status, _, _) =
-            get(&app, &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/values?x=1")).await;
+        let (status, _, _) = get(
+            &app,
+            &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{fc}/values?x=1"),
+        )
+        .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
 
         // Every other product, and an identifier that does not exist, answer the same 404.

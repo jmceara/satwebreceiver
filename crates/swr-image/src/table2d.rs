@@ -315,10 +315,7 @@ mod tests {
     fn a_table_is_256_by_256_rgb_or_rgba_and_the_alpha_is_dropped() {
         let rgb = parse_table(&colour(256, 256, 3)).unwrap();
         assert_eq!(rgb.rgb().len(), 196_608);
-        assert_eq!(
-            rgb.at(0, 1),
-            [21, 28, 35]
-        );
+        assert_eq!(rgb.at(0, 1), [21, 28, 35]);
         let rgba = parse_table(&colour(256, 256, 4)).unwrap();
         // The first pixel's colour is the first three samples whatever follows.
         assert_eq!(rgba.at(0, 0), [0, 7, 14]);

@@ -251,14 +251,22 @@ fn a_refresh_of_the_orbital_data_plans_the_passes_again() {
     run(&mut gate, &world, 0, 100);
     assert_eq!(world.with(|w| w.predictions), 1, "planned once");
     run(&mut gate, &world, 101, 1_000);
-    assert_eq!(world.with(|w| w.predictions), 1, "unchanged elements: no new plan");
+    assert_eq!(
+        world.with(|w| w.predictions),
+        1,
+        "unchanged elements: no new plan"
+    );
     // New elements arrive: the pass is predicted 200 s later.
     world.with(|w| {
         w.stamp = Some(Ok(stamp(1_000)));
         w.passes = vec![pass(5_200, 5_800, 31.0)];
     });
     let commands = run(&mut gate, &world, 1_001, 6_000);
-    assert_eq!(world.with(|w| w.predictions), 2, "planned again after the refresh");
+    assert_eq!(
+        world.with(|w| w.predictions),
+        2,
+        "planned again after the refresh"
+    );
     assert_eq!(
         commands,
         [
@@ -438,7 +446,10 @@ fn the_application_planner_predicts_from_the_stored_elements_and_refuses_stale_o
     let now = UNIX_EPOCH + Duration::from_secs(EPOCH + 3_600);
     let stamp = planner.stamp("meteor-m2-4", now).unwrap();
     assert_eq!(stamp.epoch, UNIX_EPOCH + Duration::from_secs(EPOCH));
-    assert_eq!(stamp.fetched_at, UNIX_EPOCH + Duration::from_secs(EPOCH + 600));
+    assert_eq!(
+        stamp.fetched_at,
+        UNIX_EPOCH + Duration::from_secs(EPOCH + 600)
+    );
     let passes = planner
         .passes("meteor-m2-4", now, now + Duration::from_hours(24), now)
         .unwrap();
@@ -456,7 +467,10 @@ fn the_application_planner_predicts_from_the_stored_elements_and_refuses_stale_o
         Err(Refusal::ElementsStale)
     );
     assert_eq!(planner.stamp("goes-19", now), Err(Refusal::Geostationary));
-    assert_eq!(planner.stamp("nothing", now), Err(Refusal::UnknownSatellite));
+    assert_eq!(
+        planner.stamp("nothing", now),
+        Err(Refusal::UnknownSatellite)
+    );
     assert_eq!(planner.stamp("meteor-m2-3", now), Err(Refusal::NoElements));
     let (planner, _dir, _threads) = planner_with(true, false);
     assert_eq!(
@@ -467,15 +481,16 @@ fn the_application_planner_predicts_from_the_stored_elements_and_refuses_stale_o
 
 #[test]
 fn the_gated_instances_come_from_the_configuration() {
-    let instance = |satellite: &str, gate: Option<swr_config::PassGate>| swr_config::PipelineInstance {
-        plugin: "p".to_owned(),
-        pipeline: "q".to_owned(),
-        source: swr_config::PipelineSource::Device("airspy:sn:A1".to_owned()),
-        satellite: Some(satellite.to_owned()),
-        parameters: std::collections::BTreeMap::new(),
-        autostart: gate.is_none(),
-        pass_gate: gate,
-    };
+    let instance =
+        |satellite: &str, gate: Option<swr_config::PassGate>| swr_config::PipelineInstance {
+            plugin: "p".to_owned(),
+            pipeline: "q".to_owned(),
+            source: swr_config::PipelineSource::Device("airspy:sn:A1".to_owned()),
+            satellite: Some(satellite.to_owned()),
+            parameters: std::collections::BTreeMap::new(),
+            autostart: gate.is_none(),
+            pass_gate: gate,
+        };
     let mut settings = swr_config::Settings::default();
     settings.pipelines.instances.insert(
         "meteor".to_owned(),
@@ -539,7 +554,10 @@ fn without_the_switch_nothing_is_recorded_and_a_refused_start_records_nothing() 
     });
     let (mut gate, _) = gate(&world);
     let commands = run(&mut gate, &world, 0, 1_700);
-    assert!(commands.iter().all(|(_, c)| !c.contains("record")), "{commands:?}");
+    assert!(
+        commands.iter().all(|(_, c)| !c.contains("record")),
+        "{commands:?}"
+    );
     // A start the instance manager refuses leaves no recording behind, switch on or not.
     world.with(|w| {
         w.refuse_start = true;
@@ -549,7 +567,10 @@ fn without_the_switch_nothing_is_recorded_and_a_refused_start_records_nothing() 
         }];
     });
     let commands = run(&mut gate, &world, 6_900, 7_600);
-    assert!(commands.iter().all(|(_, c)| !c.contains("record")), "{commands:?}");
+    assert!(
+        commands.iter().all(|(_, c)| !c.contains("record")),
+        "{commands:?}"
+    );
 }
 
 #[test]
@@ -567,7 +588,10 @@ fn finishing_closes_the_recording_before_stopping_the_reception() {
     let started = run(&mut gate, &world, 900, 1_200);
     assert_eq!(
         started,
-        [(1_000, "start meteor".to_owned()), (1_000, "record meteor".to_owned())]
+        [
+            (1_000, "start meteor".to_owned()),
+            (1_000, "record meteor".to_owned())
+        ]
     );
     gate.finish();
     let commands = world.with(|w| w.commands.clone());

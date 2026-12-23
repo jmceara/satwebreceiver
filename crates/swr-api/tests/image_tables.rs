@@ -265,9 +265,27 @@ async fn the_operations_include_the_colour_operations_with_their_text_parameters
     assert_eq!(
         ids,
         [
-            "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
-            "median", "gaussian", "bilateral",
-            "equalize", "percentile_stretch", "clahe", "overlay", "stretch", "lut", "colormap", "gradient", "annotate"
+            "invert",
+            "crop",
+            "rotate",
+            "flip",
+            "levels",
+            "brightness",
+            "contrast",
+            "gamma",
+            "sharpen",
+            "median",
+            "gaussian",
+            "bilateral",
+            "equalize",
+            "percentile_stretch",
+            "clahe",
+            "overlay",
+            "stretch",
+            "lut",
+            "colormap",
+            "gradient",
+            "annotate"
         ]
     );
     let gradient = &ops[19];
@@ -580,7 +598,13 @@ async fn a_gradient_colours_an_image_with_a_data_function_and_is_refused_without
     assert_eq!(saved["version"]["channels"], 3);
     assert_eq!(saved["version"]["bitDepth"], 8);
     assert_eq!(saved["version"]["kind"], "enhanced");
-    assert_eq!((saved["version"]["widthPx"].as_u64(), saved["version"]["heightPx"].as_u64()), (Some(40), Some(30)));
+    assert_eq!(
+        (
+            saved["version"]["widthPx"].as_u64(),
+            saved["version"]["heightPx"].as_u64()
+        ),
+        (Some(40), Some(30))
+    );
     let version = saved["version"]["id"].as_str().unwrap().to_owned();
     let (_, versions) = json_of(&station.app, Method::GET, &save, None).await;
     assert_eq!(versions["items"].as_array().unwrap().len(), 1);
@@ -595,7 +619,13 @@ async fn a_gradient_colours_an_image_with_a_data_function_and_is_refused_without
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{again}");
-    assert_eq!((again["created"].clone(), again["version"]["channels"].clone()), (json!(false), json!(3)));
+    assert_eq!(
+        (
+            again["created"].clone(),
+            again["version"]["channels"].clone()
+        ),
+        (json!(false), json!(3))
+    );
     // A grayscale chain says it has one channel.
     let (status, gray) = json_of(
         &station.app,
@@ -620,19 +650,49 @@ async fn a_gradient_colours_an_image_with_a_data_function_and_is_refused_without
     assert_eq!((png[24], png[25]), (8, 2));
     // The version is a product: its pixel is the colour, there is no count and no calibration.
     let pixel = format!("/api/v1/products/{version}/pixel");
-    let (status, body) = json_of(&station.app, Method::GET, &format!("{pixel}?x=3&y=4"), None).await;
+    let (status, body) =
+        json_of(&station.app, Method::GET, &format!("{pixel}?x=3&y=4"), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["channels"], 3);
     assert_eq!(body["color"].as_array().unwrap().len(), 3);
-    assert!(body["color"].as_array().unwrap().iter().all(|v| v.as_u64().is_some_and(|n| n <= 255)));
+    assert!(
+        body["color"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v.as_u64().is_some_and(|n| n <= 255))
+    );
     assert!(body.get("count").is_none(), "{body}");
-    assert_eq!((body["x"].as_u64(), body["y"].as_u64(), body["received"].clone()), (Some(3), Some(4), json!(true)));
-    let (status, body) = json_of(&station.app, Method::GET, &format!("{pixel}?x=40&y=0"), None).await;
+    assert_eq!(
+        (
+            body["x"].as_u64(),
+            body["y"].as_u64(),
+            body["received"].clone()
+        ),
+        (Some(3), Some(4), json!(true))
+    );
+    let (status, body) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("{pixel}?x=40&y=0"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"]["code"], "image.pixel_out_of_range");
-    let (status, product) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}"), None).await;
+    let (status, product) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{product}");
-    assert_eq!(product["calibration"], Value::Null, "a colour is not a measurement");
+    assert_eq!(
+        product["calibration"],
+        Value::Null,
+        "a colour is not a measurement"
+    );
     assert_eq!(product["bitDepth"], 8);
     // A table that cannot be read names its step before any image is touched.
     let (status, error) = json_of(

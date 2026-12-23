@@ -109,7 +109,9 @@ fn internal<E>(_: E) -> ApiFailure {
 /// not open or was never configured. Read from the last status snapshot: never waits for the
 /// device.
 pub(crate) fn applied_gain(context: &ApiContext, id: &str) -> Option<String> {
-    let id = (id.len() <= MAX_ID).then(|| DeviceId::parse(id)).flatten()?;
+    let id = (id.len() <= MAX_ID)
+        .then(|| DeviceId::parse(id))
+        .flatten()?;
     status::applied_gain(context.sdr()?.connections(), &id)
 }
 

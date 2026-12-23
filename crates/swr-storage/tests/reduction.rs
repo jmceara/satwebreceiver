@@ -320,7 +320,6 @@ impl Drop for Station {
     }
 }
 
-
 impl Station {
     fn reduced(&self, id: &str) -> bool {
         compaction::reduction_blocking(&self.database, id)
@@ -419,7 +418,12 @@ fn only_an_image_old_enough_unprotected_and_not_reduced_is_selected() {
     // Oldest first.
     assert_eq!(
         preview_ids(&retention),
-        [old_source.clone(), webp.clone(), sixteen.clone(), png.clone()]
+        [
+            old_source.clone(),
+            webp.clone(),
+            sixteen.clone(),
+            png.clone()
+        ]
     );
 
     // The lossless encoding holds 8 bits: the 16-bit image is not selected for it.
@@ -531,10 +535,16 @@ fn a_reduced_file_is_replaced_audited_and_its_renditions_are_dropped() {
     );
     assert_eq!(station.journal()[0].outcome, "compacted");
     // The product is a reduced one now, with the dimensions of the new file.
-    let product = index::get_blocking(&station.database, &id).unwrap().unwrap();
+    let product = index::get_blocking(&station.database, &id)
+        .unwrap()
+        .unwrap();
     assert_eq!(product.entry.status, ReceptionStatus::Reduced);
     assert_eq!(
-        (product.entry.width, product.entry.height, product.entry.bit_depth),
+        (
+            product.entry.width,
+            product.entry.height,
+            product.entry.bit_depth
+        ),
         (Some(5), Some(5), Some(8))
     );
     // The renditions made from the original are gone (the readers rebuild them on demand).
@@ -543,7 +553,11 @@ fn a_reduced_file_is_replaced_audited_and_its_renditions_are_dropped() {
     // A `Storage` event per file.
     assert!(std::iter::from_fn(|| events.try_recv()).any(|d| matches!(
         d.event,
-        RetentionEvent::Compacted { before: 3000, after: 1000, .. }
+        RetentionEvent::Compacted {
+            before: 3000,
+            after: 1000,
+            ..
+        }
     )));
 }
 
@@ -576,7 +590,11 @@ fn a_reduction_that_saves_too_little_or_is_refused_keeps_the_original() {
                 },
             ),
         );
-        assert_eq!(preview_ids(&retention), std::slice::from_ref(&id), "{mode:?}");
+        assert_eq!(
+            preview_ids(&retention),
+            std::slice::from_ref(&id),
+            "{mode:?}"
+        );
     }
 }
 

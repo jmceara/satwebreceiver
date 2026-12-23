@@ -89,12 +89,21 @@ fn a_duplicate_is_dropped_and_a_replay_stores_nothing() {
     let a = bulletin("A.TXT", "first", "station:KAAA", 1);
     assert_eq!(
         f.store.process(&a, at(2)).unwrap(),
-        Outcome::Stored { tier: Tier::C, replaced: 0 }
+        Outcome::Stored {
+            tier: Tier::C,
+            replaced: 0
+        }
     );
     assert_eq!(f.store.process(&a, at(2)).unwrap(), Outcome::Duplicate);
     // Same content under another name is the same bulletin.
-    let renamed = BulletinInput { name: "B.TXT".to_owned(), ..a.clone() };
-    assert_eq!(f.store.process(&renamed, at(2)).unwrap(), Outcome::Duplicate);
+    let renamed = BulletinInput {
+        name: "B.TXT".to_owned(),
+        ..a.clone()
+    };
+    assert_eq!(
+        f.store.process(&renamed, at(2)).unwrap(),
+        Outcome::Duplicate
+    );
     assert_eq!(f.store.stats().duplicates, 2);
     assert_eq!(f.store.inventory().unwrap()[2].items, 1);
 }
@@ -112,7 +121,10 @@ fn a_restart_still_recognizes_what_is_stored() {
     let mut again = BulletinStore::open(database, &f.path, BulletinPolicy::default()).unwrap();
     assert_eq!(again.process(&a, at(3)).unwrap(), Outcome::Duplicate);
     assert_eq!(again.inventory().unwrap()[2].items, 1);
-    assert_eq!(again.read_text(&hex(&Sha256::digest(&a.bytes))).unwrap(), b"first");
+    assert_eq!(
+        again.read_text(&hex(&Sha256::digest(&a.bytes))).unwrap(),
+        b"first"
+    );
 }
 
 #[test]
@@ -126,15 +138,24 @@ fn tier_c_keeps_the_latest_per_key_and_an_older_one_does_not_replace() {
     f.store.process(&other, at(6)).unwrap();
     assert_eq!(
         f.store.process(&new, at(6)).unwrap(),
-        Outcome::Stored { tier: Tier::C, replaced: 1 }
+        Outcome::Stored {
+            tier: Tier::C,
+            replaced: 1
+        }
     );
     assert_eq!(f.store.process(&older, at(6)).unwrap(), Outcome::Older);
     let inv = f.store.inventory().unwrap();
     assert_eq!(inv[2].items, 2, "one per key");
     let id = |b: &BulletinInput| hex(&Sha256::digest(&b.bytes));
     assert_eq!(f.store.read_text(&id(&new)).unwrap(), b"new");
-    assert!(f.store.read_text(&id(&old)).is_err(), "the replaced file is gone");
-    assert!(f.store.read_text(&id(&older)).is_err(), "the older one was never kept");
+    assert!(
+        f.store.read_text(&id(&old)).is_err(),
+        "the replaced file is gone"
+    );
+    assert!(
+        f.store.read_text(&id(&older)).is_err(),
+        "the older one was never kept"
+    );
     let stats = f.store.stats();
     assert_eq!(stats.older, 1);
     assert_eq!(stats.tiers[Tier::C.index()].replaced, 1);
@@ -151,7 +172,10 @@ fn tier_c_keeps_the_latest_per_key_and_an_older_one_does_not_replace() {
     f.store.process(&multi, at(6)).unwrap();
     assert_eq!(
         f.store.process(&cover, at(6)).unwrap(),
-        Outcome::Stored { tier: Tier::C, replaced: 0 },
+        Outcome::Stored {
+            tier: Tier::C,
+            replaced: 0
+        },
         "the multi-key bulletin still holds KDDD"
     );
     assert_eq!(f.store.inventory().unwrap()[2].items, 4);
@@ -160,15 +184,25 @@ fn tier_c_keeps_the_latest_per_key_and_an_older_one_does_not_replace() {
 #[test]
 fn an_equal_issue_time_with_other_content_replaces() {
     let mut f = fixture(BulletinPolicy::default());
-    f.store.process(&bulletin("1", "v1", "station:KAAA", 1), at(2)).unwrap();
+    f.store
+        .process(&bulletin("1", "v1", "station:KAAA", 1), at(2))
+        .unwrap();
     assert_eq!(
-        f.store.process(&bulletin("2", "v2", "station:KAAA", 1), at(2)).unwrap(),
-        Outcome::Stored { tier: Tier::C, replaced: 1 }
+        f.store
+            .process(&bulletin("2", "v2", "station:KAAA", 1), at(2))
+            .unwrap(),
+        Outcome::Stored {
+            tier: Tier::C,
+            replaced: 1
+        }
     );
 }
 
 #[test]
-#[allow(clippy::many_single_char_names, reason = "one bulletin per tier, named by its tier")]
+#[allow(
+    clippy::many_single_char_names,
+    reason = "one bulletin per tier, named by its tier"
+)]
 fn tiers_are_assigned_by_the_rules() {
     let policy = BulletinPolicy {
         follow: vec!["airport:KSEA".to_owned(), "product:KHNX:*".to_owned()],
@@ -176,14 +210,38 @@ fn tiers_are_assigned_by_the_rules() {
     };
     let mut f = fixture(policy);
     let a = alert("W", "warning", 1, Some(30));
-    assert_eq!(f.store.process(&a, at(2)).unwrap(), Outcome::Stored { tier: Tier::A, replaced: 0 });
+    assert_eq!(
+        f.store.process(&a, at(2)).unwrap(),
+        Outcome::Stored {
+            tier: Tier::A,
+            replaced: 0
+        }
+    );
     let mut b = bulletin("T", "taf", "airport:KSEA", 1);
     b.class = "aviation".to_owned();
-    assert_eq!(f.store.process(&b, at(2)).unwrap(), Outcome::Stored { tier: Tier::B, replaced: 0 });
+    assert_eq!(
+        f.store.process(&b, at(2)).unwrap(),
+        Outcome::Stored {
+            tier: Tier::B,
+            replaced: 0
+        }
+    );
     let b2 = bulletin("P", "prefix", "product:KHNX:AFDHNX", 1);
-    assert_eq!(f.store.process(&b2, at(2)).unwrap(), Outcome::Stored { tier: Tier::B, replaced: 0 });
+    assert_eq!(
+        f.store.process(&b2, at(2)).unwrap(),
+        Outcome::Stored {
+            tier: Tier::B,
+            replaced: 0
+        }
+    );
     let c = bulletin("O", "obs", "station:KZZZ", 1);
-    assert_eq!(f.store.process(&c, at(2)).unwrap(), Outcome::Stored { tier: Tier::C, replaced: 0 });
+    assert_eq!(
+        f.store.process(&c, at(2)).unwrap(),
+        Outcome::Stored {
+            tier: Tier::C,
+            replaced: 0
+        }
+    );
     let mut d = bulletin("D", "other", "heading:X:Y", 1);
     d.class = "other".to_owned();
     assert_eq!(f.store.process(&d, at(2)).unwrap(), Outcome::Counted);
@@ -203,7 +261,11 @@ fn tiers_are_assigned_by_the_rules() {
 
 #[test]
 fn an_alert_expiry_is_bounded_and_an_expired_alert_is_not_stored() {
-    let policy = BulletinPolicy { alert_grace_days: 1, max_event_days: 2, ..BulletinPolicy::default() };
+    let policy = BulletinPolicy {
+        alert_grace_days: 1,
+        max_event_days: 2,
+        ..BulletinPolicy::default()
+    };
     let mut f = fixture(policy);
     // The VTEC string ends in 30 days (a reused tracking number, a typo): the age is bounded to 2.
     let long = alert("L", "long", 0, Some(24 * 30));
@@ -211,12 +273,23 @@ fn an_alert_expiry_is_bounded_and_an_expired_alert_is_not_stored() {
     // Without an end: the bound.
     let open = alert("O", "open", 0, None);
     f.store.process(&open, at(1)).unwrap();
-    assert_eq!(f.store.sweep(at(24 * 2 + 12)).unwrap(), 0, "inside expiry plus grace");
-    assert_eq!(f.store.sweep(at(24 * 3 + 1)).unwrap(), 2, "past two days plus one of grace");
+    assert_eq!(
+        f.store.sweep(at(24 * 2 + 12)).unwrap(),
+        0,
+        "inside expiry plus grace"
+    );
+    assert_eq!(
+        f.store.sweep(at(24 * 3 + 1)).unwrap(),
+        2,
+        "past two days plus one of grace"
+    );
     assert_eq!(f.store.inventory().unwrap()[0].items, 0);
     // Arriving already past expiry plus grace.
     let stale = alert("S", "stale", 0, Some(1));
-    assert_eq!(f.store.process(&stale, at(24 * 5)).unwrap(), Outcome::Expired);
+    assert_eq!(
+        f.store.process(&stale, at(24 * 5)).unwrap(),
+        Outcome::Expired
+    );
     assert_eq!(f.store.stats().expired_on_arrival, 1);
 }
 
@@ -228,9 +301,17 @@ fn followed_products_expire_after_the_follow_days() {
         ..BulletinPolicy::default()
     };
     let mut f = fixture(policy);
-    f.store.process(&bulletin("1", "a", "station:KAAA", 0), at(0)).unwrap();
-    f.store.process(&bulletin("2", "b", "station:KAAA", 30), at(30)).unwrap();
-    assert_eq!(f.store.inventory().unwrap()[1].items, 2, "tier B keeps every bulletin");
+    f.store
+        .process(&bulletin("1", "a", "station:KAAA", 0), at(0))
+        .unwrap();
+    f.store
+        .process(&bulletin("2", "b", "station:KAAA", 30), at(30))
+        .unwrap();
+    assert_eq!(
+        f.store.inventory().unwrap()[1].items,
+        2,
+        "tier B keeps every bulletin"
+    );
     assert_eq!(f.store.sweep(at(24 * 2 + 1)).unwrap(), 1);
     assert_eq!(f.store.inventory().unwrap()[1].items, 1);
 }
@@ -272,7 +353,13 @@ fn the_budget_removes_b_then_expired_a_and_never_an_unexpired_alert() {
     f.store.policy.budget_bytes = one * 4 + 100;
     f.store.enforce_budget(now).unwrap();
     let removed = f.store.take_removals();
-    assert_eq!(removed.iter().map(|r| (r.tier, r.reason)).collect::<Vec<_>>(), [(Tier::B, RemovalReason::Budget)]);
+    assert_eq!(
+        removed
+            .iter()
+            .map(|r| (r.tier, r.reason))
+            .collect::<Vec<_>>(),
+        [(Tier::B, RemovalReason::Budget)]
+    );
     // Allow two: B2, then the expired alert, then C; the unexpired alert stays.
     f.store.policy.budget_bytes = one * 2 - 200;
     f.store.enforce_budget(now).unwrap();
@@ -291,7 +378,10 @@ fn the_budget_removes_b_then_expired_a_and_never_an_unexpired_alert() {
     assert_eq!(f.store.inventory().unwrap()[0].items, 1);
     assert_eq!(f.store.stats().budget_blocked, 1);
     assert_eq!(f.store.stats().budget_removals, 4);
-    assert_eq!(f.store.stored_bytes(), f.store.inventory().unwrap()[0].bytes);
+    assert_eq!(
+        f.store.stored_bytes(),
+        f.store.inventory().unwrap()[0].bytes
+    );
 }
 
 #[test]
@@ -344,7 +434,10 @@ fn a_full_queue_is_counted_and_never_blocks() {
 
 #[test]
 fn an_oversize_bulletin_is_refused_and_the_policy_is_clamped() {
-    let policy = BulletinPolicy { max_bulletin_bytes: 4096, ..BulletinPolicy::default() };
+    let policy = BulletinPolicy {
+        max_bulletin_bytes: 4096,
+        ..BulletinPolicy::default()
+    };
     let mut f = fixture(policy);
     let big = bulletin("big", &"x".repeat(5000), "station:KAAA", 1);
     assert_eq!(f.store.process(&big, at(2)).unwrap(), Outcome::TooLarge);
@@ -362,7 +455,12 @@ fn an_oversize_bulletin_is_refused_and_the_policy_is_clamped() {
     let c = wild.clamped();
     assert!(c.is_valid());
     assert_eq!(
-        (c.alert_grace_days, c.max_event_days, c.follow_days, c.queue_capacity),
+        (
+            c.alert_grace_days,
+            c.max_event_days,
+            c.follow_days,
+            c.queue_capacity
+        ),
         (90, 1, 1, 16)
     );
     assert_eq!(c.follow, ["ok"]);

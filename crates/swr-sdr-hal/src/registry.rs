@@ -158,7 +158,9 @@ static RTLTCP: DriverInfo = DriverInfo {
 static SPYSERVER: DriverInfo = DriverInfo {
     id: "spyserver",
     display_name: "SpyServer",
-    devices: &["RTL-SDR, Airspy One and Airspy HF+ served by SpyServer (configured remote sources)"],
+    devices: &[
+        "RTL-SDR, Airspy One and Airspy HF+ served by SpyServer (configured remote sources)",
+    ],
     feature: "driver-spyserver",
     library: None,
     // Discovery of a remote driver lists nothing and opens no connection (ADR-034 decision 3).

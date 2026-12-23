@@ -34,8 +34,7 @@ pub const PRODUCT_ENHANCEMENTS_PATH: &str = "/api/v1/products/{id}/enhancements"
 /// Path of the preview of a chain.
 pub const PRODUCT_ENHANCEMENT_PREVIEW_PATH: &str = "/api/v1/products/{id}/enhancements/preview";
 /// Path of the histogram of a chain (task 099).
-pub const PRODUCT_ENHANCEMENT_HISTOGRAM_PATH: &str =
-    "/api/v1/products/{id}/enhancements/histogram";
+pub const PRODUCT_ENHANCEMENT_HISTOGRAM_PATH: &str = "/api/v1/products/{id}/enhancements/histogram";
 /// Path of the legend and the caption facts of a chain (task 248).
 pub const PRODUCT_ENHANCEMENT_LEGEND_PATH: &str = "/api/v1/products/{id}/enhancements/legend";
 /// Path of the picture of a stored version.
@@ -50,7 +49,11 @@ const RETRY_SECONDS: u32 = 2;
 /// with no bound: 0 is accepted and means "as stored").
 const PICTURE_SIDES: [u32; 4] = [0, 1_024, 2_048, 4_096];
 
-pub(crate) fn failure(code: &'static str, class: ErrorClass, message: impl Into<String>) -> swr_core::Error {
+pub(crate) fn failure(
+    code: &'static str,
+    class: ErrorClass,
+    message: impl Into<String>,
+) -> swr_core::Error {
     swr_core::Error::new("image", code, class, message)
 }
 
@@ -66,7 +69,9 @@ pub(crate) fn chain_failure(error: &ChainError) -> ApiFailure {
 /// The chain applied after the combination of a composition or a composite (task 273): the member
 /// `post` of the body, `[]` or absent for none; only the map overlay and the legend band. `400
 /// image.invalid_chain` names the step as `post[N]`.
-pub(crate) fn post_output(value: Option<&serde_json::Value>) -> Result<swr_image::Output, ApiFailure> {
+pub(crate) fn post_output(
+    value: Option<&serde_json::Value>,
+) -> Result<swr_image::Output, ApiFailure> {
     let Some(value) = value else {
         return Ok(swr_image::Output::default());
     };
@@ -109,7 +114,10 @@ pub(crate) fn chain_failure_at(error: &ChainError, member: &str) -> ApiFailure {
         ChainError::Parameter { step, error } => (
             match error {
                 ParamError::Unknown(_) | ParamError::Type(_) | ParamError::Range(_) => {
-                    format!("{member}[{step}].parameters.{}", safe_name(error.parameter()))
+                    format!(
+                        "{member}[{step}].parameters.{}",
+                        safe_name(error.parameter())
+                    )
                 }
             },
             match error {
@@ -726,8 +734,8 @@ pub(crate) async fn versions_of(
         .copied()
         .collect();
     let shared = swr_storage::files::derived_named_in_metadata(&services.database, &names, id)
-    .await
-    .map_err(database_failure)?;
+        .await
+        .map_err(database_failure)?;
     for (version, reference) in shared {
         if !found.iter().any(|(known, _)| *known == version) {
             found.push((version, reference));

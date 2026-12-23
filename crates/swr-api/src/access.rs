@@ -299,7 +299,14 @@ mod tests {
 
     #[test]
     fn the_configured_address_is_always_used() {
-        for address in ["0.0.0.0", "192.168.1.20", "::", "127.0.0.1", "127.5.5.5", "::1"] {
+        for address in [
+            "0.0.0.0",
+            "192.168.1.20",
+            "::",
+            "127.0.0.1",
+            "127.5.5.5",
+            "::1",
+        ] {
             let configured = network(|n| n.listen_address = address.parse().unwrap());
             let plan = plan(&configured);
             assert_eq!(plan.address().ip().to_string(), address);
@@ -345,12 +352,10 @@ mod tests {
 
     #[test]
     fn host_rule_with_names_and_a_remote_address() {
-        let plan = plan(
-            &network(|n| {
-                n.listen_address = "192.168.1.20".parse().unwrap();
-                n.allowed_hosts = vec!["receiver.lan".to_owned()];
-            }),
-        );
+        let plan = plan(&network(|n| {
+            n.listen_address = "192.168.1.20".parse().unwrap();
+            n.allowed_hosts = vec!["receiver.lan".to_owned()];
+        }));
         let policy = plan.access();
         assert!(policy.host_allowed("receiver.lan:8787"));
         assert!(policy.host_allowed("RECEIVER.LAN"));
@@ -363,11 +368,9 @@ mod tests {
 
     #[test]
     fn a_loopback_listen_address_is_allowed_as_host() {
-        let plan = plan(
-            &network(|n| {
-                n.listen_address = "127.0.0.2".parse().unwrap();
-            }),
-        );
+        let plan = plan(&network(|n| {
+            n.listen_address = "127.0.0.2".parse().unwrap();
+        }));
         assert!(plan.access().host_allowed("127.0.0.2:8787"));
         assert!(!plan.access().host_allowed("10.0.0.1"));
     }

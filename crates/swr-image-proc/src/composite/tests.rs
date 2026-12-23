@@ -253,7 +253,11 @@ fn every_example_is_a_valid_labelled_recipe_that_round_trips() {
     let ids: Vec<&str> = all.iter().map(|e| e.id).collect();
     assert_eq!(
         ids,
-        ["fc-ir-cold-tops-blend", "fc-ir-cold-tops-layer", "fc-day-ir-night"]
+        [
+            "fc-ir-cold-tops-blend",
+            "fc-ir-cold-tops-layer",
+            "fc-day-ir-night"
+        ]
     );
 }
 
@@ -281,7 +285,12 @@ fn the_slots_name_every_source_with_its_part_and_role() {
         slots.iter().find(|s| s.part == Part::Top).unwrap().channel,
         "15"
     );
-    assert!(slots.iter().filter(|s| s.part == Part::Base).all(|s| s.role.is_some()));
+    assert!(
+        slots
+            .iter()
+            .filter(|s| s.part == Part::Base)
+            .all(|s| s.role.is_some())
+    );
 }
 
 fn refused(change: impl FnOnce(&mut Value)) -> RecipeError {
@@ -297,9 +306,25 @@ fn a_recipe_that_is_not_valid_names_the_member_and_a_stable_code() {
     };
     at(refused(|v| v["schema"] = json!(2)), "schema", "schema");
     at(refused(|v| v["name"] = json!("")), "name", "name");
-    at(refused(|v| v["extra"] = json!(1)), "$.extra", "unknown_member");
-    at(refused(|v| { v.as_object_mut().unwrap().remove("mode"); }), "mode", "missing");
-    at(refused(|v| { v.as_object_mut().unwrap().remove("top"); }), "top", "missing");
+    at(
+        refused(|v| v["extra"] = json!(1)),
+        "$.extra",
+        "unknown_member",
+    );
+    at(
+        refused(|v| {
+            v.as_object_mut().unwrap().remove("mode");
+        }),
+        "mode",
+        "missing",
+    );
+    at(
+        refused(|v| {
+            v.as_object_mut().unwrap().remove("top");
+        }),
+        "top",
+        "missing",
+    );
     at(
         refused(|v| v["mode"] = json!({"type": "blend", "opacity": 10_001})),
         "mode.opacity",
@@ -326,17 +351,24 @@ fn a_recipe_that_is_not_valid_names_the_member_and_a_stable_code() {
         "invalid_combination",
     );
     at(
-        refused(|v| v["mode"] = json!({"type": "dayNight", "twilightLow": -500, "twilightHigh": 0})),
+        refused(|v| {
+            v["mode"] = json!({"type": "dayNight", "twilightLow": -500, "twilightHigh": 0})
+        }),
         "mode.twilightLow",
         "parameter",
     );
     at(
-        refused(|v| v["mode"] = json!({"type": "layer", "key": {"type": "colour", "colour": "red", "tolerance": 1}})),
+        refused(|v| {
+            v["mode"] =
+                json!({"type": "layer", "key": {"type": "colour", "colour": "red", "tolerance": 1}})
+        }),
         "mode.key.colour",
         "parameter",
     );
     at(
-        refused(|v| v["mode"] = json!({"type": "layer", "key": {"type": "colour", "colour": "#000000", "tolerance": 300}})),
+        refused(
+            |v| v["mode"] = json!({"type": "layer", "key": {"type": "colour", "colour": "#000000", "tolerance": 300}}),
+        ),
         "mode.key.tolerance",
         "parameter",
     );
@@ -415,7 +447,10 @@ type Scan = Vec<(Slot, SourceFacts)>;
 fn scan() -> Scan {
     vec![
         (slot(Part::Base, Some(Role::Red), "2"), fact("02", T0)),
-        (slot(Part::Base, Some(Role::Green), "13"), fact("13", T0 + 1_000)),
+        (
+            slot(Part::Base, Some(Role::Green), "13"),
+            fact("13", T0 + 1_000),
+        ),
         (slot(Part::Top, None, "15"), fact("15", T0 + 2_000)),
     ]
 }
@@ -429,22 +464,40 @@ fn sources_of_one_scan_match_and_each_rule_names_the_slot_at_fault() {
         match_slots(&slots).unwrap_err()
     };
     let e = reason(&|s| s[2].1.time_unix_ms = T0 + 61_000);
-    assert_eq!((e.reason, e.slot.as_str()), (MismatchReason::TimeApart, "top"));
+    assert_eq!(
+        (e.reason, e.slot.as_str()),
+        (MismatchReason::TimeApart, "top")
+    );
     assert_eq!(e.against.as_deref(), Some("base.red"));
     // Exactly at the tolerance is still the same scan.
     let mut at_limit = scan();
     at_limit[2].1.time_unix_ms = T0 + 60_000;
     assert_eq!(match_slots(&at_limit), Ok(()));
     let e = reason(&|s| s[1].1.derived = true);
-    assert_eq!((e.reason, e.slot.as_str()), (MismatchReason::Derived, "base.green"));
+    assert_eq!(
+        (e.reason, e.slot.as_str()),
+        (MismatchReason::Derived, "base.green")
+    );
     let e = reason(&|s| s[0].1.complete = false);
-    assert_eq!((e.reason, e.slot.as_str()), (MismatchReason::Incomplete, "base.red"));
+    assert_eq!(
+        (e.reason, e.slot.as_str()),
+        (MismatchReason::Incomplete, "base.red")
+    );
     let e = reason(&|s| s[2].1.satellite = Some("GOES-18".to_owned()));
-    assert_eq!((e.reason, e.slot.as_str()), (MismatchReason::DifferentSatellite, "top"));
+    assert_eq!(
+        (e.reason, e.slot.as_str()),
+        (MismatchReason::DifferentSatellite, "top")
+    );
     let e = reason(&|s| s[1].1.region = Some("M1".to_owned()));
-    assert_eq!((e.reason, e.slot.as_str()), (MismatchReason::DifferentRegion, "base.green"));
+    assert_eq!(
+        (e.reason, e.slot.as_str()),
+        (MismatchReason::DifferentRegion, "base.green")
+    );
     let e = reason(&|s| s[2].1.channel = Some("14".to_owned()));
-    assert_eq!((e.reason, e.slot.as_str()), (MismatchReason::WrongChannel, "top"));
+    assert_eq!(
+        (e.reason, e.slot.as_str()),
+        (MismatchReason::WrongChannel, "top")
+    );
     let e = reason(&|s| s[0].1.channel = None);
     assert_eq!(e.reason, MismatchReason::MissingChannel);
     let e = reason(&|s| s[0].1.satellite = None);

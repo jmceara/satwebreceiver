@@ -41,10 +41,10 @@ mod rtlsdr;
 mod rtltcp;
 #[cfg(feature = "driver-simulated")]
 pub(crate) mod simulated;
-#[cfg(feature = "driver-spyserver")]
-mod spyserver;
 #[cfg(any(feature = "driver-soapysdr", test))]
 mod soapysdr;
+#[cfg(feature = "driver-spyserver")]
+mod spyserver;
 
 /// Whether the driver is compiled into this binary (its feature was enabled at build time).
 pub(crate) fn compiled(id: DriverId) -> bool {

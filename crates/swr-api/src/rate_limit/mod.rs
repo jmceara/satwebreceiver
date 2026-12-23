@@ -37,7 +37,9 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use swr_auth::Principal;
 use swr_core::{PerformanceProfile, ProfileId};
-use swr_monitor::{IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value};
+use swr_monitor::{
+    IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
+};
 
 use crate::authorization::RouteTable;
 use crate::error::ApiError;
@@ -138,7 +140,11 @@ impl RateClass {
     /// The class a route gets from its method when it declares none.
     #[must_use]
     pub fn for_method(method: &str) -> Self {
-        if method == "GET" { Self::Read } else { Self::Write }
+        if method == "GET" {
+            Self::Read
+        } else {
+            Self::Write
+        }
     }
 }
 
@@ -250,10 +256,20 @@ impl RateLimits {
                 u32::try_from(value).unwrap_or(u32::MAX)
             }
         };
-        let burst = u32::try_from(security.rate_limit_burst_seconds).unwrap_or(DEFAULT_BURST_SECONDS);
-        let read = rate(security.rate_limit_read_per_minute, self.limit(RateClass::Read));
-        let write = rate(security.rate_limit_write_per_minute, self.limit(RateClass::Write));
-        let heavy = rate(security.rate_limit_heavy_per_minute, self.limit(RateClass::Heavy));
+        let burst =
+            u32::try_from(security.rate_limit_burst_seconds).unwrap_or(DEFAULT_BURST_SECONDS);
+        let read = rate(
+            security.rate_limit_read_per_minute,
+            self.limit(RateClass::Read),
+        );
+        let write = rate(
+            security.rate_limit_write_per_minute,
+            self.limit(RateClass::Write),
+        );
+        let heavy = rate(
+            security.rate_limit_heavy_per_minute,
+            self.limit(RateClass::Heavy),
+        );
         Self {
             enabled: security.rate_limit_enabled,
             ..Self::with_rates(read, write, heavy, burst, self.max_keys)
@@ -439,7 +455,9 @@ impl RateLimiter {
         let per_shard = limits.max_keys.div_ceil(SHARDS).max(1);
         Self {
             limits,
-            shards: (0..SHARDS).map(|_| Mutex::new(Lru::new(per_shard))).collect(),
+            shards: (0..SHARDS)
+                .map(|_| Mutex::new(Lru::new(per_shard)))
+                .collect(),
             hasher: RandomState::new(),
             // Sign-in attempts come from far fewer clients than requests: a quarter of the keys.
             throttle: throttle::SignInThrottle::new(limits.max_keys / 4),
@@ -486,7 +504,8 @@ impl RateLimiter {
             return Decision::Admit;
         }
         let limit = self.limits.limit(class);
-        let shard = usize::try_from(self.hasher.hash_one((key, class)) % SHARDS as u64).unwrap_or(0);
+        let shard =
+            usize::try_from(self.hasher.hash_one((key, class)) % SHARDS as u64).unwrap_or(0);
         let mut table = lock(&self.shards[shard]);
         let (slot, evicted) = table.entry((key, class), Slot::new);
         if evicted {
@@ -584,7 +603,11 @@ impl Gate {
 }
 
 /// The layer before authentication: every request counted against its client address.
-pub(crate) async fn limit_client(State(gate): State<Gate>, request: Request, next: Next) -> Response {
+pub(crate) async fn limit_client(
+    State(gate): State<Gate>,
+    request: Request,
+    next: Next,
+) -> Response {
     let class = gate.class(&request);
     let route = request.extensions().get::<RequestRoute>();
     let client = route.and_then(RequestRoute::client);

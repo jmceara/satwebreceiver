@@ -67,9 +67,15 @@ fn params(given: &serde_json::Value) -> Params {
 fn the_packaged_data_decodes_and_holds_both_layers() {
     let data = data();
     let (lines, points) = data.size(Layer::Borders);
-    assert!(lines > 1_500 && points > 70_000, "{lines} lines {points} points");
+    assert!(
+        lines > 1_500 && points > 70_000,
+        "{lines} lines {points} points"
+    );
     let (lines, points) = data.size(Layer::States);
-    assert!(lines > 1_000 && points > 10_000, "{lines} lines {points} points");
+    assert!(
+        lines > 1_000 && points > 10_000,
+        "{lines} lines {points} points"
+    );
     assert_eq!(data.size(Layer::Grid), (0, 0));
     // Every point is a longitude and a latitude.
     for layer in [Layer::Borders, Layer::States] {
@@ -116,7 +122,10 @@ fn known_coastline_points_are_on_the_borders_layer() {
             .flatten()
             .map(|&(x, y)| (f64::from(x) / 1000.0 - lon).hypot(f64::from(y) / 1000.0 - lat))
             .fold(f64::MAX, f64::min);
-        assert!(nearest < 0.25, "{name}: nearest vertex {nearest:.3} degrees away");
+        assert!(
+            nearest < 0.25,
+            "{name}: nearest vertex {nearest:.3} degrees away"
+        );
     }
 }
 
@@ -131,7 +140,10 @@ fn the_graticule_has_the_equator_and_the_meridians_of_the_step() {
     assert!(lines.iter().any(|l| l.iter().all(|&(lon, _)| lon == 0)));
     // Every point of a line is on a degree, and every line is a multiple of the step.
     for line in &lines {
-        assert!(line.iter().all(|&(lon, lat)| lon % 1000 == 0 && lat % 1000 == 0));
+        assert!(
+            line.iter()
+                .all(|&(lon, lat)| lon % 1000 == 0 && lat % 1000 == 0)
+        );
     }
     assert_eq!(grid_lines(30).len(), 5 + 12);
     assert_eq!(grid_lines(0).len(), grid_lines(1).len());
@@ -153,8 +165,14 @@ fn a_line_is_cut_at_the_limb_and_its_ends_are_on_it() {
     let line = &out[0];
     let (first, last) = (line[0], line[line.len() - 1]);
     // The ends are the limb: a pixel 450 from the centre on the equator.
-    assert!((f64::from(first.0) - (500.0 - 450.0)).abs() < 0.05, "{first:?}");
-    assert!((f64::from(last.0) - (500.0 + 450.0)).abs() < 0.05, "{last:?}");
+    assert!(
+        (f64::from(first.0) - (500.0 - 450.0)).abs() < 0.05,
+        "{first:?}"
+    );
+    assert!(
+        (f64::from(last.0) - (500.0 + 450.0)).abs() < 0.05,
+        "{last:?}"
+    );
     assert!(line.iter().all(|p| (f64::from(p.1) - 500.0).abs() < 1e-3));
     // A line wholly behind the Earth gives nothing; one that leaves and comes back gives two.
     let behind: Line = (100..=170).map(|lon| (lon * 1000, 0)).collect();
@@ -203,7 +221,9 @@ fn projected_layers_are_cached_per_navigation() {
 
 #[test]
 fn simplification_keeps_the_shape_within_the_tolerance() {
-    let line: Polyline = (0..=100).map(|i| (i as f32, ((i as f32) * 0.2).sin() * 0.05)).collect();
+    let line: Polyline = (0..=100)
+        .map(|i| (i as f32, ((i as f32) * 0.2).sin() * 0.05))
+        .collect();
     let out = simplify(std::slice::from_ref(&line), 0.2);
     assert_eq!(out[0].len(), 2);
     let sharp: Polyline = vec![(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (20.0, 10.0)];
@@ -242,7 +262,14 @@ fn stroke(width: f32, target: u16, opacity: u32) -> Stroke {
 fn a_one_pixel_line_on_a_pixel_row_is_that_row_at_full_ink() {
     let mut samples = vec![0_u16; 8 * 8];
     let line: Polyline = vec![(0.0, 3.0), (7.0, 3.0)];
-    draw(&mut samples, (8, 8), &[line], 1.0, stroke(1.0, 255, 10_000), None);
+    draw(
+        &mut samples,
+        (8, 8),
+        &[line],
+        1.0,
+        stroke(1.0, 255, 10_000),
+        None,
+    );
     for y in 0..8 {
         for x in 0..8 {
             let v = samples[y * 8 + x];
@@ -259,14 +286,28 @@ fn a_one_pixel_line_on_a_pixel_row_is_that_row_at_full_ink() {
 fn a_line_between_two_rows_shares_its_ink_and_the_opacity_scales_it() {
     let mut samples = vec![0_u16; 8 * 8];
     let line: Polyline = vec![(0.0, 3.5), (7.0, 3.5)];
-    draw(&mut samples, (8, 8), std::slice::from_ref(&line), 1.0, stroke(1.0, 200, 10_000), None);
+    draw(
+        &mut samples,
+        (8, 8),
+        std::slice::from_ref(&line),
+        1.0,
+        stroke(1.0, 200, 10_000),
+        None,
+    );
     // Coverage 0.5 on each of the two rows.
     assert_eq!(samples[3 * 8 + 4], 100);
     assert_eq!(samples[4 * 8 + 4], 100);
     assert_eq!(samples[2 * 8 + 4], 0);
     // At half opacity the ink halves; at no opacity nothing is drawn.
     let mut half = vec![0_u16; 64];
-    draw(&mut half, (8, 8), std::slice::from_ref(&line), 1.0, stroke(1.0, 200, 5_000), None);
+    draw(
+        &mut half,
+        (8, 8),
+        std::slice::from_ref(&line),
+        1.0,
+        stroke(1.0, 200, 5_000),
+        None,
+    );
     assert_eq!(half[3 * 8 + 4], 50);
     let mut none = vec![7_u16; 64];
     draw(&mut none, (8, 8), &[line], 1.0, stroke(1.0, 200, 0), None);
@@ -277,7 +318,14 @@ fn a_line_between_two_rows_shares_its_ink_and_the_opacity_scales_it() {
 fn a_wide_line_is_wider_and_a_black_line_darkens() {
     let mut samples = vec![200_u16; 16 * 16];
     let line: Polyline = vec![(0.0, 8.0), (15.0, 8.0)];
-    draw(&mut samples, (16, 16), &[line], 1.0, stroke(4.0, 0, 10_000), None);
+    draw(
+        &mut samples,
+        (16, 16),
+        &[line],
+        1.0,
+        stroke(4.0, 0, 10_000),
+        None,
+    );
     // Four pixels wide: three rows fully inked and half a row on each side.
     let dark: Vec<usize> = (0..16).filter(|&y| samples[y * 16 + 8] == 0).collect();
     assert_eq!(dark, [7, 8, 9]);
@@ -290,7 +338,14 @@ fn a_wide_line_is_wider_and_a_black_line_darkens() {
 fn a_diagonal_line_is_continuous_and_stays_inside_the_image() {
     let mut samples = vec![0_u16; 32 * 32];
     let line: Polyline = vec![(-10.0, -10.0), (40.0, 40.0)];
-    draw(&mut samples, (32, 32), &[line], 1.0, stroke(1.0, 255, 10_000), None);
+    draw(
+        &mut samples,
+        (32, 32),
+        &[line],
+        1.0,
+        stroke(1.0, 255, 10_000),
+        None,
+    );
     for i in 0..32 {
         assert!(samples[i * 32 + i] > 200, "the diagonal at {i}");
     }
@@ -305,7 +360,14 @@ fn the_scale_of_a_reduced_image_brings_the_line_to_the_same_place() {
     // (40 + 0.5) * 0.2 - 0.5 = 7.6.
     let mut samples = vec![0_u16; 20 * 20];
     let line: Polyline = vec![(0.0, 40.0), (99.0, 40.0)];
-    draw(&mut samples, (20, 20), &[line], 0.2, stroke(1.0, 255, 10_000), None);
+    draw(
+        &mut samples,
+        (20, 20),
+        &[line],
+        0.2,
+        stroke(1.0, 255, 10_000),
+        None,
+    );
     let rows: Vec<usize> = (0..20).filter(|&y| samples[y * 20 + 10] > 0).collect();
     assert!(rows.contains(&7) && rows.contains(&8), "{rows:?}");
     // The line is at 7.6: nearer the centre of row 8.
@@ -318,7 +380,14 @@ fn the_fill_is_not_drawn_on_and_a_result_is_never_the_fill() {
     samples[3 * 8 + 4] = 0;
     let line: Polyline = vec![(0.0, 3.0), (7.0, 3.0)];
     // Black ink over a fill of 0: the fill stays, and the other pixels do not become 0.
-    draw(&mut samples, (8, 8), &[line], 1.0, stroke(1.0, 0, 10_000), Some(0));
+    draw(
+        &mut samples,
+        (8, 8),
+        &[line],
+        1.0,
+        stroke(1.0, 0, 10_000),
+        Some(0),
+    );
     assert_eq!(samples[3 * 8 + 4], 0);
     assert_eq!(samples[3 * 8 + 3], 50);
     assert_eq!(samples[3 * 8 + 5], 50);
@@ -390,7 +459,11 @@ fn an_image_without_a_georeference_or_with_moved_pixels_is_refused() {
     let crop = crate::operations::Crop
         .apply(
             georeferenced.clone(),
-            &Params::resolve(&crate::operations::Crop.parameters(), &json!({"left": 1000})).unwrap(),
+            &Params::resolve(
+                &crate::operations::Crop.parameters(),
+                &json!({"left": 1000}),
+            )
+            .unwrap(),
         )
         .unwrap();
     assert!(crop.georeference().is_none());
@@ -408,7 +481,12 @@ fn an_image_without_a_georeference_or_with_moved_pixels_is_refused() {
     assert!(inverted.georeference().is_some());
     assert!(georeferenced.reduced(16).georeference().is_some());
     let colour = Image::new_color(2, 2, 3, vec![0; 12]).unwrap();
-    assert!(colour.with_georeference(Some(globe(2, "c"))).georeference().is_some());
+    assert!(
+        colour
+            .with_georeference(Some(globe(2, "c")))
+            .georeference()
+            .is_some()
+    );
 }
 
 /// Task 249: the borders are burned into a colour image (RGB and RGBA) after a colour step, in the
@@ -447,7 +525,12 @@ fn the_borders_are_drawn_on_a_colour_image() {
         let black = crate::operations::Overlay
             .apply(image, &params(&json!({"colour": "black"})))
             .unwrap();
-        assert!(black.samples().chunks(usize::from(channels)).any(|p| p[0] == 0));
+        assert!(
+            black
+                .samples()
+                .chunks(usize::from(channels))
+                .any(|p| p[0] == 0)
+        );
     }
     // A chain may now put the overlay after a gradient: the gradient keeps the georeference.
     let chain = crate::Chain::from_json(

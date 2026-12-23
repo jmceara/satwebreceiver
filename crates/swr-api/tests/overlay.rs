@@ -302,8 +302,6 @@ async fn index_all(station: &Station, specs: &[Spec]) -> Vec<String> {
         .collect()
 }
 
-
-
 const NAVIGATION: &str = "lrit.segment.start_column=0\nlrit.segment.start_line=0\n\
     lrit.navigation.projection=geos(-75.0)\nlrit.navigation.column_scaling=218453\n\
     lrit.navigation.line_scaling=218453\nlrit.navigation.column_offset=30\n\
@@ -324,7 +322,13 @@ fn disk(navigated: bool) -> StoredProduct {
 async fn only_product(station: &Station, product: StoredProduct) -> String {
     station.offer(product);
     wait("indexed", || station.index.status().indexed == 1);
-    let (_, list) = json_of(&station.app, Method::GET, "/api/v1/products?limit=10&type=image-abi", None).await;
+    let (_, list) = json_of(
+        &station.app,
+        Method::GET,
+        "/api/v1/products?limit=10&type=image-abi",
+        None,
+    )
+    .await;
     list["items"][0]["id"].as_str().unwrap().to_owned()
 }
 
@@ -337,7 +341,10 @@ async fn the_layers_of_an_original_are_vectors_in_its_own_pixels() {
     let (status, body) = json_of(&station.app, Method::GET, &path, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["georeferenced"], true);
-    assert_eq!((body["widthPx"].as_u64(), body["heightPx"].as_u64()), (Some(60), Some(60)));
+    assert_eq!(
+        (body["widthPx"].as_u64(), body["heightPx"].as_u64()),
+        (Some(60), Some(60))
+    );
     assert_eq!(body["gridStepDegrees"], 10);
     assert!(body["credit"].as_str().unwrap().contains("Natural Earth"));
     let layers = body["layers"].as_array().unwrap();
@@ -349,18 +356,42 @@ async fn the_layers_of_an_original_are_vectors_in_its_own_pixels() {
         let flat = line.as_array().unwrap();
         assert!(flat.len() >= 4 && flat.len() % 2 == 0);
         // Every coordinate is within the image and a margin.
-        assert!(flat.iter().all(|v| (-17.0..=77.0).contains(&v.as_f64().unwrap())), "{flat:?}");
+        assert!(
+            flat.iter()
+                .all(|v| (-17.0..=77.0).contains(&v.as_f64().unwrap())),
+            "{flat:?}"
+        );
     }
     // The three layers, in the order asked, with the step asked.
-    let (status, body) = json_of(&station.app, Method::GET, &format!("{path}?layers=grid,borders,states&gridStep=15"), None).await;
+    let (status, body) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("{path}?layers=grid,borders,states&gridStep=15"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let ids: Vec<&str> = body["layers"].as_array().unwrap().iter().map(|l| l["id"].as_str().unwrap()).collect();
+    let ids: Vec<&str> = body["layers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["id"].as_str().unwrap())
+        .collect();
     assert_eq!(ids, ["grid", "borders", "states"]);
     assert_eq!(body["gridStepDegrees"], 15);
     assert!(!body["layers"][0]["lines"].as_array().unwrap().is_empty());
     // A finer graticule has more lines.
-    let (_, fine) = json_of(&station.app, Method::GET, &format!("{path}?layers=grid&gridStep=5"), None).await;
-    assert!(fine["layers"][0]["lines"].as_array().unwrap().len() > body["layers"][0]["lines"].as_array().unwrap().len());
+    let (_, fine) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("{path}?layers=grid&gridStep=5"),
+        None,
+    )
+    .await;
+    assert!(
+        fine["layers"][0]["lines"].as_array().unwrap().len()
+            > body["layers"][0]["lines"].as_array().unwrap().len()
+    );
     // Nothing is stored and nothing changes: the image is still the original.
     assert_eq!(station.index.status().indexed, 1);
     station.stop();
@@ -391,12 +422,24 @@ async fn an_image_without_navigation_and_a_moved_derived_version_say_why_nothing
     assert_eq!(status, StatusCode::CREATED, "{saved}");
     let version = saved["version"]["id"].as_str().unwrap();
     // A version whose pixels did not move inherits the layers of its source (task 292), named.
-    let (status, body) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/overlay"), None).await;
+    let (status, body) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}/overlay"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["georeferenced"], true, "{body}");
     assert_eq!(body["navigationFrom"]["id"], id.as_str());
     assert_eq!(body["navigationFrom"]["channel"], "13");
-    let (_, original) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{id}/overlay"), None).await;
+    let (_, original) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{id}/overlay"),
+        None,
+    )
+    .await;
     assert_eq!(body["layers"], original["layers"]);
     assert!(original.get("navigationFrom").is_none());
     // A flipped version moved its pixels: it says so.
@@ -409,12 +452,35 @@ async fn an_image_without_navigation_and_a_moved_derived_version_say_why_nothing
     .await;
     assert_eq!(status, StatusCode::CREATED, "{flipped}");
     let flipped = flipped["version"]["id"].as_str().unwrap();
-    let (status, body) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{flipped}/overlay"), None).await;
+    let (status, body) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{flipped}/overlay"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["georeferenced"], false);
-    assert!(body["reason"].as_str().unwrap().contains("moved its pixels"), "{body}");
-    let (_, metadata) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{flipped}/metadata"), None).await;
-    assert!(metadata["inherited"]["navigationReason"].as_str().unwrap().contains("moved"));
+    assert!(
+        body["reason"]
+            .as_str()
+            .unwrap()
+            .contains("moved its pixels"),
+        "{body}"
+    );
+    let (_, metadata) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{flipped}/metadata"),
+        None,
+    )
+    .await;
+    assert!(
+        metadata["inherited"]["navigationReason"]
+            .as_str()
+            .unwrap()
+            .contains("moved")
+    );
     assert!(metadata["inherited"].get("valuesFrom").is_none());
     station.stop();
 }
@@ -435,30 +501,60 @@ async fn a_derived_version_reads_the_value_and_the_location_of_its_source() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{saved}");
     let version = saved["version"]["id"].as_str().unwrap();
-    let (status, metadata) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/metadata"), None).await;
+    let (status, metadata) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}/metadata"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{metadata}");
     let inherited = &metadata["inherited"];
     assert_eq!(inherited["navigationFrom"]["id"], id.as_str());
     assert_eq!(inherited["navigationFrom"]["role"], "");
     assert_eq!(inherited["valuesFrom"]["id"], id.as_str());
     assert_eq!(inherited["valuesFrom"]["channel"], "13");
-    assert_eq!(inherited["valuesFrom"]["calibration"]["quantity"], "brightness_temperature");
+    assert_eq!(
+        inherited["valuesFrom"]["calibration"]["quantity"],
+        "brightness_temperature"
+    );
     assert_eq!(inherited["valuesFrom"]["calibration"]["unit"], "K");
     assert!(inherited.get("navigationReason").is_none() && inherited.get("valuesReason").is_none());
-    let (_, own) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{id}/metadata"), None).await;
+    let (_, own) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{id}/metadata"),
+        None,
+    )
+    .await;
     assert!(own.get("inherited").is_none());
 
-    let (status, pixel) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/pixel?x=12&y=20"), None).await;
+    let (status, pixel) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}/pixel?x=12&y=20"),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK, "{pixel}");
     let source = &pixel["source"];
     assert_eq!(source["id"], id.as_str());
     assert_eq!(source["channel"], "13");
-    assert_eq!((source["x"].as_u64(), source["y"].as_u64()), (Some(12), Some(20)));
+    assert_eq!(
+        (source["x"].as_u64(), source["y"].as_u64()),
+        (Some(12), Some(20))
+    );
     assert_eq!(source["count"], (12 * 7 + 20 * 13) % 256);
     assert_eq!(source["received"], true);
     // The version is the inverse of its source: its own count is the complement.
     assert_eq!(pixel["count"], 255 - (12 * 7 + 20 * 13) % 256);
-    let (_, original) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{id}/pixel?x=12&y=20"), None).await;
+    let (_, original) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{id}/pixel?x=12&y=20"),
+        None,
+    )
+    .await;
     assert_eq!(pixel["location"], original["location"]);
     assert_eq!(pixel["location"]["onDisk"], true);
     assert!(original.get("source").is_none());
@@ -476,14 +572,25 @@ async fn what_is_wrong_in_the_query_is_named_and_an_unknown_product_is_not_found
         ("gridStep=31", "gridStep", "image.invalid_grid_step"),
         ("gridStep=ten", "gridStep", "image.invalid_grid_step"),
         ("opacity=1", "query", "image.unknown_parameter"),
-        ("layers=grid&layers=borders", "query", "image.repeated_parameter"),
+        (
+            "layers=grid&layers=borders",
+            "query",
+            "image.repeated_parameter",
+        ),
     ] {
-        let (status, body) = json_of(&station.app, Method::GET, &format!("{path}?{query}"), None).await;
+        let (status, body) =
+            json_of(&station.app, Method::GET, &format!("{path}?{query}"), None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {body}");
         assert_eq!(body["error"]["fields"][0]["field"], field, "{query}");
         assert_eq!(body["error"]["fields"][0]["code"], code, "{query}");
     }
-    let (status, _) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{}/overlay", "0".repeat(32)), None).await;
+    let (status, _) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{}/overlay", "0".repeat(32)),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     station.stop();
 }
@@ -492,12 +599,28 @@ async fn what_is_wrong_in_the_query_is_named_and_an_unknown_product_is_not_found
 async fn the_overlay_step_is_listed_and_burned_into_a_stored_version() {
     let station = station();
     let id = only_product(&station, disk(true)).await;
-    let (_, operations) = json_of(&station.app, Method::GET, "/api/v1/image-operations", None).await;
-    let overlay = operations["operations"].as_array().unwrap().iter().find(|o| o["id"] == "overlay").unwrap();
+    let (_, operations) =
+        json_of(&station.app, Method::GET, "/api/v1/image-operations", None).await;
+    let overlay = operations["operations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["id"] == "overlay")
+        .unwrap();
     // Since task 249 the overlay can follow a colour step.
     assert_eq!(overlay["channels"], "any");
-    let names: Vec<&str> = overlay["parameters"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["borders", "states", "grid", "gridStep", "colour", "width", "opacity"]);
+    let names: Vec<&str> = overlay["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "borders", "states", "grid", "gridStep", "colour", "width", "opacity"
+        ]
+    );
     let (status, saved) = json_of(
         &station.app,
         Method::POST,
@@ -517,6 +640,11 @@ async fn the_overlay_step_is_listed_and_burned_into_a_stored_version() {
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["error"]["fields"][0]["field"], "chain[1]");
-    assert!(body["error"]["fields"][0]["message"].as_str().unwrap().contains("navigation"));
+    assert!(
+        body["error"]["fields"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("navigation")
+    );
     station.stop();
 }

@@ -506,28 +506,36 @@ async fn the_setting_changes_are_served_oldest_first_with_their_values_as_json()
     use swr_storage::setting_changes::{self, NewChange, Setting};
     let station = station();
     station.fill();
-    let row = |reception: &str, second: u64, setting: Setting, previous: Option<&str>, value: &str| {
-        NewChange {
-            reception: reception.to_owned(),
-            at: at(second),
-            setting,
-            previous: previous.map(str::to_owned),
-            value: value.to_owned(),
-            actor: None,
-        }
-    };
+    let row =
+        |reception: &str, second: u64, setting: Setting, previous: Option<&str>, value: &str| {
+            NewChange {
+                reception: reception.to_owned(),
+                at: at(second),
+                setting,
+                previous: previous.map(str::to_owned),
+                value: value.to_owned(),
+                actor: None,
+            }
+        };
     setting_changes::record_blocking(
         &station.database,
         &[
             row("c", 2_000, Setting::Gain, None, r#"{"overallDb":20.0}"#),
             row("c", 2_000, Setting::BiasTee, None, "false"),
-            row("c", 2_060, Setting::Gain, Some(r#"{"overallDb":20.0}"#), r#"{"overallDb":30.0}"#),
+            row(
+                "c",
+                2_060,
+                Setting::Gain,
+                Some(r#"{"overallDb":20.0}"#),
+                r#"{"overallDb":30.0}"#,
+            ),
             row("a", 10, Setting::Agc, None, r#"{"mode":null}"#),
         ],
     )
     .unwrap();
     let app = &station.app;
-    let path = "/api/v1/receptions/setting-changes?from=2023-11-14T22:13:20Z&to=2023-11-14T23:13:20Z";
+    let path =
+        "/api/v1/receptions/setting-changes?from=2023-11-14T22:13:20Z&to=2023-11-14T23:13:20Z";
     let (status, body) = get(app, path).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total"], 4);
@@ -554,7 +562,8 @@ async fn the_setting_changes_are_served_oldest_first_with_their_values_as_json()
 }
 
 #[tokio::test]
-async fn the_validation_report_is_one_download_without_personal_data_and_says_what_is_unavailable() {
+async fn the_validation_report_is_one_download_without_personal_data_and_says_what_is_unavailable()
+{
     let station = station();
     station.fill();
     let db = &station.database;
@@ -565,7 +574,13 @@ async fn the_validation_report_is_one_download_without_personal_data_and_says_wh
             los: at(760),
             max_elevation_deg: 47.25,
         }),
-        ..new("pass", 140, "meteor-m2-4", "meteor-lrpt-reception", SourceKind::Device)
+        ..new(
+            "pass",
+            140,
+            "meteor-m2-4",
+            "meteor-lrpt-reception",
+            SourceKind::Device,
+        )
     };
     receptions::open_blocking(db, &gated).unwrap();
     let summary = r#"{"version":1,"protocol":"meteor-lrpt","link":{"framesValid":922}}"#;
@@ -592,9 +607,17 @@ async fn the_validation_report_is_one_download_without_personal_data_and_says_wh
         .unwrap();
     let response = station.app.clone().oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let disposition = response.headers()[header::CONTENT_DISPOSITION].to_str().unwrap().to_owned();
-    assert!(disposition.starts_with("attachment; filename=\"swr-validation-"), "{disposition}");
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let disposition = response.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        disposition.starts_with("attachment; filename=\"swr-validation-"),
+        "{disposition}"
+    );
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
     let text = String::from_utf8(bytes.to_vec()).unwrap();
     let report: Value = serde_json::from_str(&text).unwrap();
 
@@ -608,7 +631,10 @@ async fn the_validation_report_is_one_download_without_personal_data_and_says_wh
     assert_eq!(report["pass"]["endedAfterSetSeconds"], 40.0);
     assert_eq!(report["statistics"]["packetsReceived"], 9);
     assert_eq!(report["statistics"]["link"]["link"]["framesValid"], 922);
-    assert!(report["statistics"]["sampleLoss"].is_null(), "unavailable is null, never zero");
+    assert!(
+        report["statistics"]["sampleLoss"].is_null(),
+        "unavailable is null, never zero"
+    );
     // This station has no recorder and no log attached: the report says so.
     let unavailable: Vec<&str> = report["unavailable"]
         .as_array()
@@ -616,10 +642,16 @@ async fn the_validation_report_is_one_download_without_personal_data_and_says_wh
         .iter()
         .map(|v| v.as_str().unwrap())
         .collect();
-    assert!(unavailable.contains(&"recordings") && unavailable.contains(&"log"), "{unavailable:?}");
+    assert!(
+        unavailable.contains(&"recordings") && unavailable.contains(&"log"),
+        "{unavailable:?}"
+    );
     // The unit of the receiver, its identifier and the serial never enter the report.
     assert!(!text.contains("sn:"), "{text}");
-    assert!(!text.contains("source_serial") && !text.contains("\"serial\""), "{text}");
+    assert!(
+        !text.contains("source_serial") && !text.contains("\"serial\""),
+        "{text}"
+    );
 
     // A reception without a summary or a pass says so, and the products carry their checksums.
     let (_, a) = get(&station.app, "/api/v1/receptions/a").await;
@@ -632,10 +664,15 @@ async fn the_validation_report_is_one_download_without_personal_data_and_says_wh
         .body(Body::empty())
         .unwrap();
     let response = station.app.clone().oneshot(request).await.unwrap();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
     let plain: Value = serde_json::from_slice(&bytes).unwrap();
     let list = plain["unavailable"].as_array().unwrap();
-    assert!(list.iter().any(|v| v == "statistics.link") && list.iter().any(|v| v == "pass"), "{list:?}");
+    assert!(
+        list.iter().any(|v| v == "statistics.link") && list.iter().any(|v| v == "pass"),
+        "{list:?}"
+    );
     assert_eq!(plain["products"].as_array().unwrap().len(), 2);
     assert_eq!(plain["products"][0]["sha256"].as_str().unwrap().len(), 64);
 
@@ -644,6 +681,9 @@ async fn the_validation_report_is_one_download_without_personal_data_and_says_wh
     assert_eq!(body["error"]["code"], "reception.not_found");
     // The summary is also in the detail, as the plugin wrote it.
     let (_, detail) = get(&station.app, "/api/v1/receptions/pass").await;
-    assert_eq!(detail["reception"]["statistics"]["linkSummary"]["version"], 1);
+    assert_eq!(
+        detail["reception"]["statistics"]["linkSummary"]["version"],
+        1
+    );
     station.stop();
 }

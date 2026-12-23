@@ -74,8 +74,7 @@ pub fn encode_with(image: &Image, keyword: &str, text: Option<&str>) -> Vec<u8> 
     if bits != depth && channels == 1 {
         chunk(b"sBIT", &[bits]);
     }
-    if let Some(text) = text.filter(|t| t.is_ascii() && t.len() <= 16 * 1024 && !t.contains('\0'))
-    {
+    if let Some(text) = text.filter(|t| t.is_ascii() && t.len() <= 16 * 1024 && !t.contains('\0')) {
         let mut data = keyword.as_bytes().to_vec();
         data.push(0);
         data.extend_from_slice(text.as_bytes());

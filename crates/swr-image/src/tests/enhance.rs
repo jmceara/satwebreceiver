@@ -435,10 +435,16 @@ fn measure_the_enhancement_of_a_real_image() {
     ]));
     for side in [1_024, 2_048] {
         let first = Instant::now();
-        let preview = station.index.enhance_preview(&product, &steps, side).unwrap();
+        let preview = station
+            .index
+            .enhance_preview(&product, &steps, side)
+            .unwrap();
         let first = first.elapsed();
         let again = Instant::now();
-        station.index.enhance_preview(&product, &steps, side).unwrap();
+        station
+            .index
+            .enhance_preview(&product, &steps, side)
+            .unwrap();
         println!(
             "preview {side}: first {first:.2?} (decode and reduce), second {:.2?}, {}x{}, {} octets",
             again.elapsed(),
@@ -476,8 +482,16 @@ fn measure_clahe_on_a_real_image() {
     let product = index_one(&station, product);
     let steps = chain(&json!([{"id": "clahe"}]));
     let started = Instant::now();
-    let preview = station.index.enhance_preview(&product, &steps, 2_048).unwrap();
-    println!("clahe preview 2048: {:.2?}, {}x{}", started.elapsed(), preview.width, preview.height);
+    let preview = station
+        .index
+        .enhance_preview(&product, &steps, 2_048)
+        .unwrap();
+    println!(
+        "clahe preview 2048: {:.2?}, {}x{}",
+        started.elapsed(),
+        preview.width,
+        preview.height
+    );
     if let Ok(out) = std::env::var("SWR_ENHANCE_OUT") {
         std::fs::write(out, &preview.png).unwrap();
     }
@@ -493,7 +507,10 @@ fn measure_clahe_on_a_real_image() {
         product.size
     );
     // The original is the same file.
-    assert_eq!(std::fs::read(station.root.join(&product.path)).unwrap(), bytes);
+    assert_eq!(
+        std::fs::read(station.root.join(&product.path)).unwrap(),
+        bytes
+    );
     station.stop();
 }
 
@@ -503,36 +520,70 @@ fn a_stored_version_is_listed_in_the_index_beside_its_original_and_shown_like_an
     let product = index_one(&station, real("a.png", 0, 40, 30));
     let saved = station
         .index
-        .enhance_save(&product, &chain(&json!([{"id": "invert"}, {"id": "rotate"}])))
+        .enhance_save(
+            &product,
+            &chain(&json!([{"id": "invert"}, {"id": "rotate"}])),
+        )
         .unwrap();
     wait("the version is indexed", || station.all().len() == 2);
     let rows = station.all();
     let version = rows.iter().find(|p| p.entry.id == saved.id).unwrap();
-    let original = rows.iter().find(|p| p.entry.id == product.entry.id).unwrap();
+    let original = rows
+        .iter()
+        .find(|p| p.entry.id == product.entry.id)
+        .unwrap();
     assert_eq!(original.parent_id, None);
-    assert_eq!(version.parent_id.as_deref(), Some(product.entry.id.as_str()));
+    assert_eq!(
+        version.parent_id.as_deref(),
+        Some(product.entry.id.as_str())
+    );
     assert_eq!(version.area, Area::Derived);
     let (e, o) = (&version.entry, &original.entry);
     assert_eq!(e.product_type, "enhanced");
-    assert_eq!((e.satellite.as_ref(), e.channel.as_ref(), e.region.as_ref()), (o.satellite.as_ref(), o.channel.as_ref(), o.region.as_ref()));
-    assert_eq!((e.product_time, e.status, e.media), (o.product_time, o.status, o.media));
-    assert_eq!((e.width, e.height, e.bit_depth), (Some(30), Some(40), Some(8)));
+    assert_eq!(
+        (e.satellite.as_ref(), e.channel.as_ref(), e.region.as_ref()),
+        (o.satellite.as_ref(), o.channel.as_ref(), o.region.as_ref())
+    );
+    assert_eq!(
+        (e.product_time, e.status, e.media),
+        (o.product_time, o.status, o.media)
+    );
+    assert_eq!(
+        (e.width, e.height, e.bit_depth),
+        (Some(30), Some(40), Some(8))
+    );
     assert_eq!(e.format.as_deref(), Some("png"));
     // Its source headers are the enhancement metadata, and its history says where it came from.
     let fields = metadata::list_blocking(&station.database, &saved.id).unwrap();
     assert!(fields.iter().any(|f| f.name == "enhance.parent"));
     wait("the history", || {
-        swr_storage::history::list_blocking(&station.database, &saved.id, 50)
-            .is_ok_and(|h| h.iter().any(|x| x.kind == "derived_created") && h.iter().any(|x| x.kind == "indexed"))
+        swr_storage::history::list_blocking(&station.database, &saved.id, 50).is_ok_and(|h| {
+            h.iter().any(|x| x.kind == "derived_created") && h.iter().any(|x| x.kind == "indexed")
+        })
     });
     // The thumbnail and the content of the version are made from its own file.
     wait("the thumbnail", || {
-        matches!(station.index.thumbnail(version), ThumbnailLookup::Ready { .. })
+        matches!(
+            station.index.thumbnail(version),
+            ThumbnailLookup::Ready { .. }
+        )
     });
-    let content = station.index.content(version, crate::ContentPlan::of(&version.entry, None).unwrap());
-    assert!(matches!(content, crate::RenditionLookup::Ready(_)), "{content:?}");
+    let content = station.index.content(
+        version,
+        crate::ContentPlan::of(&version.entry, None).unwrap(),
+    );
+    assert!(
+        matches!(content, crate::RenditionLookup::Ready(_)),
+        "{content:?}"
+    );
     // Saving again changes nothing; the original's row is untouched.
-    station.index.enhance_save(&product, &chain(&json!([{"id": "invert"}, {"id": "rotate"}]))).unwrap();
+    station
+        .index
+        .enhance_save(
+            &product,
+            &chain(&json!([{"id": "invert"}, {"id": "rotate"}])),
+        )
+        .unwrap();
     assert_eq!(station.all().len(), 2);
     // Removing the original with its versions is the retention's job and removes the row of the
     // version through the same event.

@@ -11,11 +11,12 @@ use super::remote_sources::is_host;
 use super::sdr::{boolean, child, integer, object};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    ALERT_DAYS, ALERT_RULE_KEYS, AlertCondition, AlertSeverity, AlertSource, MAX_ALERT_FOR_SECONDS,
-    MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_QUIET_PERIODS, MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES,
-    MAX_ALERT_CHAT_ID_BYTES, MAX_ALERT_TOPIC_BYTES, MAX_ALERT_URL_BYTES, is_ntfy_topic, channel_url_problem, is_chat_id, is_identifier, is_secret_header_name, is_time_of_day,
-    MAX_ALERT_ADDRESS_BYTES, MAX_ALERT_RECIPIENTS, MAX_ALERT_USERNAME_BYTES, SmtpSecurity,
-    is_email_address,
+    ALERT_DAYS, ALERT_RULE_KEYS, AlertCondition, AlertSeverity, AlertSource,
+    MAX_ALERT_ADDRESS_BYTES, MAX_ALERT_CHAT_ID_BYTES, MAX_ALERT_FOR_SECONDS,
+    MAX_ALERT_GROUPING_SECONDS, MAX_ALERT_QUIET_PERIODS, MAX_ALERT_RECIPIENTS,
+    MAX_ALERT_REPEAT_MINUTES, MAX_ALERT_RULES, MAX_ALERT_TOPIC_BYTES, MAX_ALERT_URL_BYTES,
+    MAX_ALERT_USERNAME_BYTES, SmtpSecurity, channel_url_problem, is_chat_id, is_email_address,
+    is_identifier, is_ntfy_topic, is_secret_header_name, is_time_of_day,
 };
 
 /// `alerts.rules`.
@@ -182,14 +183,25 @@ pub(crate) fn check_channels(
     value: &Value,
     report: &mut ValidationReport,
 ) {
-    let Some(entry) = object(field.key, value, &["webhook", "telegram", "ntfy", "email"], report) else {
+    let Some(entry) = object(
+        field.key,
+        value,
+        &["webhook", "telegram", "ntfy", "email"],
+        report,
+    ) else {
         return;
     };
     check_telegram(entry, field.key, report);
     check_ntfy(entry, field.key, report);
     check_email(entry, field.key, report);
     let path = child(field.key, "webhook");
-    let keys = ["enabled", "url", "allowPrivate", "minimumSeverity", "headerName"];
+    let keys = [
+        "enabled",
+        "url",
+        "allowPrivate",
+        "minimumSeverity",
+        "headerName",
+    ];
     let Some(entry) = entry
         .get("webhook")
         .and_then(|webhook| object(&path, webhook, &keys, report))
@@ -230,9 +242,8 @@ pub(crate) fn check_channels(
     match entry.get("headerName") {
         None => {}
         Some(Value::String(name)) if is_secret_header_name(name) => {}
-        Some(Value::String(_)) => report.push(
-            ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "header_name"),
-        ),
+        Some(Value::String(_)) => report
+            .push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "header_name")),
         Some(other) => report.push(wrong_type(&at, "string", other)),
     }
 }
@@ -250,7 +261,10 @@ fn check_email(channels: &Map<String, Value>, parent: &str, report: &mut Validat
         "allowPrivate",
         "minimumSeverity",
     ];
-    let Some(entry) = channels.get("email").and_then(|v| object(&path, v, &keys, report)) else {
+    let Some(entry) = channels
+        .get("email")
+        .and_then(|v| object(&path, v, &keys, report))
+    else {
         return;
     };
     for key in ["enabled", "allowPrivate"] {
@@ -274,7 +288,12 @@ fn check_email(channels: &Map<String, Value>, parent: &str, report: &mut Validat
         integer(&child(&path, "port"), port, 1, u64::from(u16::MAX), report);
     }
     let enabled = entry.get("enabled") == Some(&Value::Bool(true));
-    let text = |key: &str, required: bool, maximum: usize, valid: fn(&str) -> bool, format: &str, report: &mut ValidationReport| {
+    let text = |key: &str,
+                required: bool,
+                maximum: usize,
+                valid: fn(&str) -> bool,
+                format: &str,
+                report: &mut ValidationReport| {
         let at = child(&path, key);
         match entry.get(key) {
             None | Some(Value::Null) => {
@@ -302,7 +321,14 @@ fn check_email(channels: &Map<String, Value>, parent: &str, report: &mut Validat
         }
     };
     text("host", enabled, 253, is_host, "host", report);
-    text("from", enabled, MAX_ALERT_ADDRESS_BYTES, is_email_address, "email", report);
+    text(
+        "from",
+        enabled,
+        MAX_ALERT_ADDRESS_BYTES,
+        is_email_address,
+        "email",
+        report,
+    );
     let signs_in = text(
         "username",
         false,
@@ -330,7 +356,12 @@ fn check_email(channels: &Map<String, Value>, parent: &str, report: &mut Validat
     check_recipients(&child(&path, "to"), entry.get("to"), enabled, report);
 }
 
-fn check_recipients(at: &str, value: Option<&Value>, required: bool, report: &mut ValidationReport) {
+fn check_recipients(
+    at: &str,
+    value: Option<&Value>,
+    required: bool,
+    report: &mut ValidationReport,
+) {
     let items = match value {
         None => &[][..],
         Some(Value::Array(items)) => items,
@@ -349,9 +380,8 @@ fn check_recipients(at: &str, value: Option<&Value>, required: bool, report: &mu
         let at = format!("{at}[{index}]");
         match item {
             Value::String(text) if is_email_address(text) => {}
-            Value::String(_) => report.push(
-                ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "email"),
-            ),
+            Value::String(_) => report
+                .push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "email")),
             other => report.push(wrong_type(&at, "string", other)),
         }
     }
@@ -364,7 +394,10 @@ fn check_ntfy(
 ) {
     let path = child(parent, "ntfy");
     let keys = ["enabled", "url", "topic", "allowPrivate", "minimumSeverity"];
-    let Some(entry) = channels.get("ntfy").and_then(|v| object(&path, v, &keys, report)) else {
+    let Some(entry) = channels
+        .get("ntfy")
+        .and_then(|v| object(&path, v, &keys, report))
+    else {
         return;
     };
     for key in ["enabled", "allowPrivate"] {
@@ -414,9 +447,9 @@ fn check_ntfy(
             ValidationIssue::error(at, code::TOO_LONG).with("maxLength", MAX_ALERT_TOPIC_BYTES),
         ),
         Some(Value::String(topic)) if is_ntfy_topic(topic) => {}
-        Some(Value::String(_)) => report.push(
-            ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "topic"),
-        ),
+        Some(Value::String(_)) => {
+            report.push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "topic"))
+        }
         Some(other) => report.push(wrong_type(&at, "string", other)),
     }
 }
@@ -452,9 +485,9 @@ fn check_telegram(
             ValidationIssue::error(at, code::TOO_LONG).with("maxLength", MAX_ALERT_CHAT_ID_BYTES),
         ),
         Some(Value::String(id)) if is_chat_id(id) => {}
-        Some(Value::String(_)) => report.push(
-            ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "chat_id"),
-        ),
+        Some(Value::String(_)) => {
+            report.push(ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "chat_id"))
+        }
         Some(other) => report.push(wrong_type(&at, "string", other)),
     }
 }

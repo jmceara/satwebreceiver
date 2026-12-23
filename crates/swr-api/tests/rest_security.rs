@@ -63,17 +63,19 @@ fn app() -> Router {
         ),
         &ProfileOverrides::new(),
     );
-    router(ApiContext::new(
-        BuildInfo::new("0.1.0", 7, "abc1234", BuildKind::Local, Some("h00000")),
-        platform,
-        SystemStatus::new(StandardState::Running, UNIX_EPOCH),
-        UNIX_EPOCH,
-        Arc::new(Files),
-        AccessPolicy::loopback(),
-        swr_core::EventBus::new(),
+    router(
+        ApiContext::new(
+            BuildInfo::new("0.1.0", 7, "abc1234", BuildKind::Local, Some("h00000")),
+            platform,
+            SystemStatus::new(StandardState::Running, UNIX_EPOCH),
+            UNIX_EPOCH,
+            Arc::new(Files),
+            AccessPolicy::loopback(),
+            swr_core::EventBus::new(),
+        )
+        // Every route in quick succession: the rate limiter (task 121) is tested in `rate_limit.rs`.
+        .with_rate_limits(swr_api::RateLimits::disabled()),
     )
-    // Every route in quick succession: the rate limiter (task 121) is tested in `rate_limit.rs`.
-    .with_rate_limits(swr_api::RateLimits::disabled()))
 }
 
 struct Reply {
@@ -348,7 +350,14 @@ async fn every_answer_carries_the_security_headers_and_no_cors_grant() {
         );
         // Errors are the safe format only: no source text, no path of the server.
         if reply.status.is_client_error() || reply.status.is_server_error() {
-            for leak in ["panicked", "/home/", "C:\\", "serde", "sql\x69te", "at line"] {
+            for leak in [
+                "panicked",
+                "/home/",
+                "C:\\",
+                "serde",
+                "sql\x69te",
+                "at line",
+            ] {
                 assert!(
                     !reply.body.contains(leak),
                     "{leak} in {method} {path}: {}",

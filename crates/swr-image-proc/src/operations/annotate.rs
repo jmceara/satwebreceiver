@@ -80,7 +80,12 @@ impl Canvas {
         for _ in 0..cells {
             data.extend_from_slice(background);
         }
-        Self { width, height, channels, data }
+        Self {
+            width,
+            height,
+            channels,
+            data,
+        }
     }
 
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, paint: &[u16]) {
@@ -204,14 +209,19 @@ fn wrap(lines: &[String], chars: usize, limit: usize) -> Vec<String> {
 
 /// The ticks that fit along `length` pixels with labels of `unit` pixels per unit.
 fn fitting_ticks(legend: &Legend, length: i32, unit: i32, language: Language) -> Vec<Tick> {
-    let guess = usize::try_from(length / (ADVANCE * unit * 6)).unwrap_or(2).max(2);
+    let guess = usize::try_from(length / (ADVANCE * unit * 6))
+        .unwrap_or(2)
+        .max(2);
     for count in (2..=guess).rev() {
         let ticks = legend.ticks(count);
         let widths: Vec<i32> = ticks
             .iter()
             .map(|t| {
                 let a = font::text_width(&language.number(&t.text));
-                let b = t.celsius.as_ref().map_or(0, |c| font::text_width(&language.number(c)));
+                let b = t
+                    .celsius
+                    .as_ref()
+                    .map_or(0, |c| font::text_width(&language.number(c)));
                 a.max(b) * unit
             })
             .collect();
@@ -220,9 +230,10 @@ fn fitting_ticks(legend: &Legend, length: i32, unit: i32, language: Language) ->
             .iter()
             .map(|t| i64::from(t.position) * span / 1_000_000)
             .collect();
-        let fits = centres.windows(2).zip(widths.windows(2)).all(|(c, w)| {
-            c[1] - c[0] >= i64::from(i32::midpoint(w[0], w[1]) + 3 * unit)
-        });
+        let fits = centres
+            .windows(2)
+            .zip(widths.windows(2))
+            .all(|(c, w)| c[1] - c[0] >= i64::from(i32::midpoint(w[0], w[1]) + 3 * unit));
         if fits || count == 2 {
             return ticks;
         }
@@ -232,7 +243,11 @@ fn fitting_ticks(legend: &Legend, length: i32, unit: i32, language: Language) ->
 
 fn unit_label(legend: &Legend, language: Language) -> String {
     let unit = legend.unit();
-    let unit = if unit.is_empty() { language.counts() } else { unit };
+    let unit = if unit.is_empty() {
+        language.counts()
+    } else {
+        unit
+    };
     unit.chars().take(MAX_UNIT_CHARS).collect()
 }
 
@@ -256,7 +271,12 @@ fn bottom_band(
     } else {
         0
     };
-    let height = 2 * pad + caption_height + legend_height - if legend.is_some() && caption.is_empty() { 3 * unit } else { 0 };
+    let height = 2 * pad + caption_height + legend_height
+        - if legend.is_some() && caption.is_empty() {
+            3 * unit
+        } else {
+            0
+        };
     let mut canvas = Canvas::new(width, height, paints.channels, &paints.background);
     let mut y = pad;
     for line in &caption {
@@ -269,24 +289,43 @@ fn bottom_band(
     }
     let first = unit_label(legend, language);
     let second = "\u{b0}C";
-    let margin = (font::text_width(&first).max(if rows == 2 { font::text_width(second) } else { 0 }) + 2 * ADVANCE / 3) * unit;
+    let margin = (font::text_width(&first).max(if rows == 2 {
+        font::text_width(second)
+    } else {
+        0
+    }) + 2 * ADVANCE / 3)
+        * unit;
     let bar_len = (width - 2 * pad - margin).max(8);
     let (span, low) = (i128::from(legend.high() - legend.low()), legend.low());
     for x in 0..bar_len {
-        let milli = low + i64::try_from(span * i128::from(2 * x + 1) / i128::from(2 * bar_len)).unwrap_or(0);
+        let milli = low
+            + i64::try_from(span * i128::from(2 * x + 1) / i128::from(2 * bar_len)).unwrap_or(0);
         let paint = paints.bar(legend.color_over(milli, paints.rgb));
         canvas.rect(pad + x, y, 1, bar_height, &paint);
     }
     let ticks = fitting_ticks(legend, bar_len, unit, language);
     for tick in &ticks {
-        let at = pad + i32::try_from(i64::from(tick.position) * i64::from(bar_len) / 1_000_000).unwrap_or(0);
+        let at = pad
+            + i32::try_from(i64::from(tick.position) * i64::from(bar_len) / 1_000_000).unwrap_or(0);
         let length = if tick.hard_step { 4 * unit } else { 2 * unit };
-        canvas.rect(at - unit / 2, y + bar_height, unit.max(1), length, &paints.foreground);
+        canvas.rect(
+            at - unit / 2,
+            y + bar_height,
+            unit.max(1),
+            length,
+            &paints.foreground,
+        );
         let label = |canvas: &mut Canvas, text: &str, row: i32| {
             let text = language.number(text);
             let w = font::text_width(&text) * unit;
             let left = (at - w / 2).clamp(pad, (pad + bar_len - w).max(pad));
-            canvas.text(left, y + bar_height + 2 * unit + row * LINE * unit, unit, &text, &paints.foreground);
+            canvas.text(
+                left,
+                y + bar_height + 2 * unit + row * LINE * unit,
+                unit,
+                &text,
+                &paints.foreground,
+            );
         };
         label(&mut canvas, &tick.text, 0);
         if let Some(celsius) = &tick.celsius {
@@ -294,9 +333,21 @@ fn bottom_band(
         }
     }
     let right = pad + bar_len + 2 * unit;
-    canvas.text(right, y + bar_height + 2 * unit, unit, &first, &paints.foreground);
+    canvas.text(
+        right,
+        y + bar_height + 2 * unit,
+        unit,
+        &first,
+        &paints.foreground,
+    );
     if rows == 2 {
-        canvas.text(right, y + bar_height + 2 * unit + LINE * unit, unit, second, &paints.foreground);
+        canvas.text(
+            right,
+            y + bar_height + 2 * unit + LINE * unit,
+            unit,
+            second,
+            &paints.foreground,
+        );
     }
     canvas
 }
@@ -318,23 +369,41 @@ fn right_band(
     let header = if legend.is_some() { pitch } else { 0 };
     let room = height - 2 * pad - header;
     let caption_limit = if legend.is_some() {
-        usize::try_from((room - 5 * pitch) / pitch).unwrap_or(0).min(MAX_CAPTION_LINES)
+        usize::try_from((room - 5 * pitch) / pitch)
+            .unwrap_or(0)
+            .min(MAX_CAPTION_LINES)
     } else {
-        usize::try_from((height - 2 * pad) / pitch).unwrap_or(0).min(MAX_CAPTION_LINES)
+        usize::try_from((height - 2 * pad) / pitch)
+            .unwrap_or(0)
+            .min(MAX_CAPTION_LINES)
     };
     let min_chars = 20_usize;
     // Width: the caption wraps at 20 characters, the legend needs its labels.
     let ticks_for = |bar_len: i32| {
         legend.map(|l| {
-            let count = usize::try_from(bar_len / (2 * pitch)).unwrap_or(2).clamp(2, 12);
+            let count = usize::try_from(bar_len / (2 * pitch))
+                .unwrap_or(2)
+                .clamp(2, 12);
             l.ticks(count)
         })
     };
     let caption_guess = wrap(lines, min_chars, caption_limit);
     let used = i32::try_from(caption_guess.len()).unwrap_or(0) * pitch;
-    let bar_len = (room - used - if caption_guess.is_empty() { 0 } else { 3 * unit }).max(8);
+    let bar_len = (room
+        - used
+        - if caption_guess.is_empty() {
+            0
+        } else {
+            3 * unit
+        })
+    .max(8);
     let ticks = ticks_for(bar_len).unwrap_or_default();
-    let col1 = ticks.iter().map(|t| font::text_width(&language.number(&t.text))).max().unwrap_or(0) * unit;
+    let col1 = ticks
+        .iter()
+        .map(|t| font::text_width(&language.number(&t.text)))
+        .max()
+        .unwrap_or(0)
+        * unit;
     let col2 = ticks
         .iter()
         .filter_map(|t| t.celsius.as_ref())
@@ -344,7 +413,11 @@ fn right_band(
         * unit;
     let unit_text = legend.map(|l| unit_label(l, language)).unwrap_or_default();
     let head1 = font::text_width(&unit_text) * unit;
-    let head2 = if kelvin { font::text_width("\u{b0}C") * unit } else { 0 };
+    let head2 = if kelvin {
+        font::text_width("\u{b0}C") * unit
+    } else {
+        0
+    };
     let (col1, col2) = (col1.max(head1), col2.max(head2));
     let legend_width = if legend.is_some() {
         bar_width + 3 * unit + col1 + if kelvin { 3 * unit + col2 } else { 0 }
@@ -375,18 +448,32 @@ fn right_band(
     let bar_len = (height - pad - y).max(8);
     let (span, low) = (i128::from(legend.high() - legend.low()), legend.low());
     for row in 0..bar_len {
-        let milli = legend.high() - i64::try_from(span * i128::from(2 * row + 1) / i128::from(2 * bar_len)).unwrap_or(0);
+        let milli = legend.high()
+            - i64::try_from(span * i128::from(2 * row + 1) / i128::from(2 * bar_len)).unwrap_or(0);
         let _ = low;
         let paint = paints.bar(legend.color_over(milli, paints.rgb));
         canvas.rect(pad, y + row, bar_width, 1, &paint);
     }
     let ticks = ticks_for(bar_len).unwrap_or_default();
     for tick in &ticks {
-        let at = y + bar_len - i32::try_from(i64::from(tick.position) * i64::from(bar_len) / 1_000_000).unwrap_or(0);
+        let at = y + bar_len
+            - i32::try_from(i64::from(tick.position) * i64::from(bar_len) / 1_000_000).unwrap_or(0);
         let length = if tick.hard_step { 4 * unit } else { 2 * unit };
-        canvas.rect(pad + bar_width, at - unit / 2, length.min(3 * unit), unit.max(1), &paints.foreground);
+        canvas.rect(
+            pad + bar_width,
+            at - unit / 2,
+            length.min(3 * unit),
+            unit.max(1),
+            &paints.foreground,
+        );
         let top = (at - (ABOVE + ROWS / 2) * unit).clamp(y - 2 * unit, y + bar_len - 9 * unit);
-        canvas.text(x1, top, unit, &language.number(&tick.text), &paints.foreground);
+        canvas.text(
+            x1,
+            top,
+            unit,
+            &language.number(&tick.text),
+            &paints.foreground,
+        );
         if let Some(celsius) = &tick.celsius {
             canvas.text(x2, top, unit, &language.number(celsius), &paints.foreground);
         }
@@ -411,24 +498,43 @@ impl Operation for Annotate {
         vec![
             ParamDescriptor {
                 name: "position",
-                kind: ParamKind::Choice { options: &["bottom", "right"], default: "bottom" },
+                kind: ParamKind::Choice {
+                    options: &["bottom", "right"],
+                    default: "bottom",
+                },
                 unit: "",
             },
-            ParamDescriptor { name: "legend", kind: ParamKind::Boolean { default: true }, unit: "" },
-            ParamDescriptor { name: "caption", kind: ParamKind::Boolean { default: true }, unit: "" },
+            ParamDescriptor {
+                name: "legend",
+                kind: ParamKind::Boolean { default: true },
+                unit: "",
+            },
+            ParamDescriptor {
+                name: "caption",
+                kind: ParamKind::Boolean { default: true },
+                unit: "",
+            },
             ParamDescriptor {
                 name: "template",
-                kind: ParamKind::Text { max_len: MAX_TEMPLATE_BYTES },
+                kind: ParamKind::Text {
+                    max_len: MAX_TEMPLATE_BYTES,
+                },
                 unit: "",
             },
             ParamDescriptor {
                 name: "style",
-                kind: ParamKind::Choice { options: &["dark", "light"], default: "dark" },
+                kind: ParamKind::Choice {
+                    options: &["dark", "light"],
+                    default: "dark",
+                },
                 unit: "",
             },
             ParamDescriptor {
                 name: "language",
-                kind: ParamKind::Choice { options: &["en", "pt-BR"], default: "en" },
+                kind: ParamKind::Choice {
+                    options: &["en", "pt-BR"],
+                    default: "en",
+                },
                 unit: "",
             },
         ]
@@ -436,20 +542,32 @@ impl Operation for Annotate {
 
     fn check(&self, params: &Params) -> Result<(), OperationError> {
         if !(params.boolean("legend") || params.boolean("caption")) {
-            return Err(OperationError::InvalidCombination("choose the legend, the caption or both"));
+            return Err(OperationError::InvalidCombination(
+                "choose the legend, the caption or both",
+            ));
         }
         expand_template(params.text("template"), None)
             .map(|_| ())
-            .map_err(|_| OperationError::InvalidCombination("the caption template has a field that does not exist or a brace left open"))
+            .map_err(|_| {
+                OperationError::InvalidCombination(
+                    "the caption template has a field that does not exist or a brace left open",
+                )
+            })
     }
 
     fn apply(&self, image: Image, params: &Params) -> Result<Image, OperationError> {
         self.check(params)?;
-        let language = if params.choice("language") == "pt-BR" { Language::Portuguese } else { Language::English };
+        let language = if params.choice("language") == "pt-BR" {
+            Language::Portuguese
+        } else {
+            Language::English
+        };
         let right = params.choice("position") == "right";
         let side = if right { image.height() } else { image.width() };
         if side < MIN_SIDE {
-            return Err(OperationError::InvalidCombination("the image is too small to carry a band"));
+            return Err(OperationError::InvalidCombination(
+                "the image is too small to carry a band",
+            ));
         }
         let template = if params.text("template").trim().is_empty() {
             DEFAULT_TEMPLATE
@@ -457,13 +575,22 @@ impl Operation for Annotate {
             params.text("template")
         };
         let mut lines = if params.boolean("caption") {
-            expand_template(template, image.facts().map(|f| &**f))
-                .map_err(|_| OperationError::InvalidCombination("the caption template cannot be used"))?
+            expand_template(template, image.facts().map(|f| &**f)).map_err(|_| {
+                OperationError::InvalidCombination("the caption template cannot be used")
+            })?
         } else {
             Vec::new()
         };
-        let legend = if params.boolean("legend") { image.legend().cloned() } else { None };
-        if params.boolean("legend") && legend.is_none() && image.is_color() && params.boolean("caption") {
+        let legend = if params.boolean("legend") {
+            image.legend().cloned()
+        } else {
+            None
+        };
+        if params.boolean("legend")
+            && legend.is_none()
+            && image.is_color()
+            && params.boolean("caption")
+        {
             lines.push(language.note().to_owned());
         }
         if lines.is_empty() && legend.is_none() {
@@ -475,9 +602,23 @@ impl Operation for Annotate {
         let paints = Paints::new(&image, params.choice("style") == "light");
         let (width, height) = (image.width(), image.height());
         let band = if right {
-            right_band(i32::try_from(height).unwrap_or(i32::MAX), unit, &lines, legend.as_deref(), &paints, language)
+            right_band(
+                i32::try_from(height).unwrap_or(i32::MAX),
+                unit,
+                &lines,
+                legend.as_deref(),
+                &paints,
+                language,
+            )
         } else {
-            bottom_band(i32::try_from(width).unwrap_or(i32::MAX), unit, &lines, legend.as_deref(), &paints, language)
+            bottom_band(
+                i32::try_from(width).unwrap_or(i32::MAX),
+                unit,
+                &lines,
+                legend.as_deref(),
+                &paints,
+                language,
+            )
         };
         let channels = usize::from(image.channels());
         let (bits, is_color, wide) = (image.bits(), image.is_color(), image.width() as usize);
@@ -532,13 +673,17 @@ mod tests {
     }
 
     fn infrared() -> Arc<ValueScale> {
-        let milli = (0_i64..256).map(|n| Some(340_350 - (340_350 - 89_620) * n / 255)).collect();
+        let milli = (0_i64..256)
+            .map(|n| Some(340_350 - (340_350 - 89_620) * n / 255))
+            .collect();
         Arc::new(ValueScale::new("K", milli))
     }
 
     /// A 600 x 100 channel 13 image coloured with the Goestools gradient.
     fn coloured() -> Image {
-        let samples = (0..600 * 100).map(|i| u16::try_from(i % 256).unwrap()).collect();
+        let samples = (0..600 * 100)
+            .map(|i| u16::try_from(i % 256).unwrap())
+            .collect();
         let gray = Image::new(600, 100, 8, samples)
             .unwrap()
             .with_scale(Some(infrared()))
@@ -574,19 +719,25 @@ mod tests {
         assert!(out.width() > 600);
         let stride = out.width() as usize * 3;
         for row in 0..100 {
-            assert_eq!(&out.samples()[row * stride..row * stride + 1800], &before[row * 1800..(row + 1) * 1800]);
+            assert_eq!(
+                &out.samples()[row * stride..row * stride + 1800],
+                &before[row * 1800..(row + 1) * 1800]
+            );
         }
     }
 
     #[test]
     fn the_band_dimensions_follow_the_size_of_the_image() {
         let small = run(coloured(), &json!({})).unwrap();
-        let big_samples: Vec<u16> = (0..1920 * 20).map(|i| u16::try_from(i % 256).unwrap()).collect();
+        let big_samples: Vec<u16> = (0..1920 * 20)
+            .map(|i| u16::try_from(i % 256).unwrap())
+            .collect();
         let gray = Image::new(1920, 20, 8, big_samples)
             .unwrap()
             .with_scale(Some(infrared()))
             .with_facts(Some(facts()));
-        let params = Params::resolve(&crate::operations::GradientMap.parameters(), &json!({})).unwrap();
+        let params =
+            Params::resolve(&crate::operations::GradientMap.parameters(), &json!({})).unwrap();
         let big = crate::operations::GradientMap.apply(gray, &params).unwrap();
         let big = run(big, &json!({})).unwrap();
         // A wider image has bigger text, so a taller band.
@@ -602,19 +753,32 @@ mod tests {
         let line = &out.samples()[row * 600 * 3..(row + 1) * 600 * 3];
         let pixels: Vec<&[u16]> = line.chunks(3).collect();
         let jump = |i: usize| -> bool {
-            pixels[i].iter().zip(pixels[i + 1]).map(|(a, b)| a.abs_diff(*b)).sum::<u16>() > 150
+            pixels[i]
+                .iter()
+                .zip(pixels[i + 1])
+                .map(|(a, b)| a.abs_diff(*b))
+                .sum::<u16>()
+                > 150
         };
         // The bar is 584 pixels from x = 3 over 178 K to 333 K: 238 K is at x = 3 + 60 / 155 * 584.
         let found = (225..=235).any(jump);
         // And the colour scale below it is smooth: no other jump inside the bar.
-        assert!((8..580).filter(|i| !(225..=235).contains(i)).all(|i| !jump(i)));
+        assert!(
+            (8..580)
+                .filter(|i| !(225..=235).contains(i))
+                .all(|i| !jump(i))
+        );
         assert!(found);
     }
 
     #[test]
     fn a_gray_image_gets_the_caption_only_and_keeps_its_depth() {
-        let samples = (0..200 * 100).map(|i| u16::try_from(i % 1024).unwrap()).collect();
-        let image = Image::new(200, 100, 10, samples).unwrap().with_facts(Some(facts()));
+        let samples = (0..200 * 100)
+            .map(|i| u16::try_from(i % 1024).unwrap())
+            .collect();
+        let image = Image::new(200, 100, 10, samples)
+            .unwrap()
+            .with_facts(Some(facts()));
         let before = image.samples().to_vec();
         let out = run(image, &json!({})).unwrap();
         assert_eq!((out.bits(), out.channels(), out.width()), (10, 1, 200));
@@ -636,30 +800,53 @@ mod tests {
 
     #[test]
     fn template_fields_are_checked_and_an_empty_result_refused() {
-        let params = Params::resolve(&Annotate.parameters(), &json!({"template": "{colour}"})).unwrap();
+        let params =
+            Params::resolve(&Annotate.parameters(), &json!({"template": "{colour}"})).unwrap();
         assert!(Annotate.check(&params).is_err());
-        let none = Params::resolve(&Annotate.parameters(), &json!({"legend": false, "caption": false})).unwrap();
+        let none = Params::resolve(
+            &Annotate.parameters(),
+            &json!({"legend": false, "caption": false}),
+        )
+        .unwrap();
         assert!(Annotate.check(&none).is_err());
         let gray = Image::new(200, 100, 8, vec![0; 20_000]).unwrap();
         assert!(run(gray, &json!({"legend": false})).is_err());
-        let tiny = Image::new(50, 50, 8, vec![0; 2_500]).unwrap().with_facts(Some(facts()));
+        let tiny = Image::new(50, 50, 8, vec![0; 2_500])
+            .unwrap()
+            .with_facts(Some(facts()));
         assert!(run(tiny, &json!({})).is_err());
     }
 
     #[test]
     fn the_caption_lines_come_from_the_template() {
         let image = coloured();
-        let one = run(image.clone(), &json!({"legend": false, "template": "{satellite}"})).unwrap();
-        let two = run(image, &json!({"legend": false, "template": "{satellite}\n{time}"})).unwrap();
+        let one = run(
+            image.clone(),
+            &json!({"legend": false, "template": "{satellite}"}),
+        )
+        .unwrap();
+        let two = run(
+            image,
+            &json!({"legend": false, "template": "{satellite}\n{time}"}),
+        )
+        .unwrap();
         assert_eq!(two.height() - one.height(), 11);
     }
 
     #[test]
     fn a_colour_map_image_is_annotated_in_counts() {
-        let gray = Image::new(300, 120, 8, (0..300 * 120).map(|i| u16::try_from(i % 256).unwrap()).collect())
-            .unwrap()
-            .with_facts(Some(facts()));
-        let params = Params::resolve(&crate::operations::ColorMap.parameters(), &json!({})).unwrap();
+        let gray = Image::new(
+            300,
+            120,
+            8,
+            (0..300 * 120)
+                .map(|i| u16::try_from(i % 256).unwrap())
+                .collect(),
+        )
+        .unwrap()
+        .with_facts(Some(facts()));
+        let params =
+            Params::resolve(&crate::operations::ColorMap.parameters(), &json!({})).unwrap();
         let mapped = crate::operations::ColorMap.apply(gray, &params).unwrap();
         assert!(mapped.legend().is_some());
         assert!(run(mapped, &json!({"position": "right", "language": "pt-BR"})).is_ok());
@@ -669,7 +856,8 @@ mod tests {
     fn it_follows_a_colour_step_in_a_chain_and_only_there() {
         use crate::{Chain, ChainError, Registry};
         let registry = Registry::standard();
-        let chain = Chain::from_json(&json!([{"id": "gradient"}, {"id": "annotate"}]), &registry).unwrap();
+        let chain =
+            Chain::from_json(&json!([{"id": "gradient"}, {"id": "annotate"}]), &registry).unwrap();
         assert!(chain.makes_color());
         let out = chain
             .apply(
@@ -681,8 +869,12 @@ mod tests {
             .unwrap();
         assert!(out.height() > 50);
         assert_eq!(
-            Chain::from_json(&json!([{"id": "gradient"}, {"id": "invert"}]), &registry).unwrap_err(),
-            ChainError::Operation { step: 1, error: OperationError::ColourInput }
+            Chain::from_json(&json!([{"id": "gradient"}, {"id": "invert"}]), &registry)
+                .unwrap_err(),
+            ChainError::Operation {
+                step: 1,
+                error: OperationError::ColourInput
+            }
         );
         let _ = catalog::GRADIENT_PRESETS;
     }

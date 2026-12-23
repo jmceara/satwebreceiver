@@ -301,7 +301,13 @@ pub(crate) async fn start(
     State(context): State<ApiContext>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiFailure> {
-    command(context, name, IntendedState::Running, InstanceManager::start).await
+    command(
+        context,
+        name,
+        IntendedState::Running,
+        InstanceManager::start,
+    )
+    .await
 }
 
 /// `POST /api/v1/pipelines/{name}/stop`: the instance after the stop.
@@ -317,7 +323,13 @@ pub(crate) async fn restart(
     State(context): State<ApiContext>,
     Path(name): Path<String>,
 ) -> Result<Response, ApiFailure> {
-    command(context, name, IntendedState::Running, InstanceManager::restart).await
+    command(
+        context,
+        name,
+        IntendedState::Running,
+        InstanceManager::restart,
+    )
+    .await
 }
 
 /// One value to change.

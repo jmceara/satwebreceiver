@@ -8,9 +8,7 @@
 
 use std::fmt::Write as _;
 
-use swr_image_proc::composite::{
-    CompositeRecipe, MismatchReason, Mode, Part, examples,
-};
+use swr_image_proc::composite::{CompositeRecipe, MismatchReason, Mode, Part, examples};
 use swr_storage::metadata;
 
 use super::*;
@@ -191,7 +189,10 @@ fn refused(result: Result<impl std::fmt::Debug, MixError>) -> (MismatchReason, S
 fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_untouched() {
     let station = station();
     let products = index_all(&station, &scan());
-    let before: Vec<Vec<u8>> = products.iter().map(|p| original_bytes(&station, p)).collect();
+    let before: Vec<Vec<u8>> = products
+        .iter()
+        .map(|p| original_bytes(&station, p))
+        .collect();
     let recipe = example("fc-ir-cold-tops-blend");
     let sources = sources_of(&recipe, &products);
     assert_eq!(sources.parts().len(), recipe.slots().len());
@@ -199,7 +200,12 @@ fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_un
     let saved = station.index.composite_save(&sources, &recipe).unwrap();
     assert!(saved.version.created);
     assert_eq!(
-        (saved.version.width, saved.version.height, saved.version.bits, saved.version.channels),
+        (
+            saved.version.width,
+            saved.version.height,
+            saved.version.bits,
+            saved.version.channels
+        ),
         (SIDE, SIDE, 8, 3)
     );
     assert_eq!(saved.recipe_digest, recipe_digest(&recipe));
@@ -208,7 +214,12 @@ fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_un
     for product in &products {
         assert!(parent_ids.contains(&product.entry.id.as_str()));
     }
-    assert!(saved.parents.iter().all(|p| p.available && p.checksum.is_some()));
+    assert!(
+        saved
+            .parents
+            .iter()
+            .all(|p| p.available && p.checksum.is_some())
+    );
 
     // The originals, byte for byte.
     for (n, product) in products.iter().enumerate() {
@@ -219,13 +230,22 @@ fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_un
     let reference = &saved.version.reference;
     assert_eq!(reference.area, Area::Derived);
     assert!(reference.path.contains("_mix-"), "{}", reference.path);
-    assert!(reference.path.ends_with(&format!("_mix-{}.png", saved.version.digest)));
+    assert!(
+        reference
+            .path
+            .ends_with(&format!("_mix-{}.png", saved.version.digest))
+    );
 
     // Listed in the index beside its first source, as an 8-bit colour image with no channel.
-    wait("the version is indexed", || station.all().len() == products.len() + 1);
+    wait("the version is indexed", || {
+        station.all().len() == products.len() + 1
+    });
     let all = station.all();
     let version = all.iter().find(|p| p.entry.id == saved.version.id).unwrap();
-    assert_eq!(version.parent_id.as_deref(), Some(sources.parts()[0].1.entry.id.as_str()));
+    assert_eq!(
+        version.parent_id.as_deref(),
+        Some(sources.parts()[0].1.entry.id.as_str())
+    );
     assert_eq!(version.entry.product_type, "enhanced");
     assert_eq!(version.entry.channel, None);
     assert_eq!(version.entry.bit_depth, Some(8));
@@ -238,9 +258,16 @@ fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_un
     let fields = metadata::list_blocking(&station.database, &saved.version.id).unwrap();
     let info = info_from_fields(&fields).unwrap();
     assert_eq!(info.parents.len(), recipe.slots().len());
-    assert_eq!(info.recipe_digest.as_deref(), Some(saved.recipe_digest.as_str()));
+    assert_eq!(
+        info.recipe_digest.as_deref(),
+        Some(saved.recipe_digest.as_str())
+    );
     assert_eq!(info.recipe, Some(recipe.to_json()));
-    assert!(fields.iter().any(|f| f.name == "enhance.kind" && f.value == COMPOSITE));
+    assert!(
+        fields
+            .iter()
+            .any(|f| f.name == "enhance.kind" && f.value == COMPOSITE)
+    );
     let described = station.index.describe_composite(&saved.version.id).unwrap();
     assert!(described.parents.iter().all(|p| p.available));
 
@@ -249,7 +276,10 @@ fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_un
         let listed = also_in(&station, &product.entry.id);
         let direct = derived_of(&station, &product.entry.id);
         assert!(
-            listed.iter().chain(direct.iter()).any(|(id, _)| *id == saved.version.id),
+            listed
+                .iter()
+                .chain(direct.iter())
+                .any(|(id, _)| *id == saved.version.id),
             "channel {:?} does not list the version",
             product.entry.channel
         );
@@ -269,12 +299,22 @@ fn a_blend_is_stored_once_with_every_source_as_a_parent_and_the_originals_are_un
 
     // Another opacity is another version.
     let softer = recipe.with_mode(Mode::Blend { opacity: 2_000 });
-    let other = station.index.composite_save(&sources_of(&softer, &products), &softer).unwrap();
+    let other = station
+        .index
+        .composite_save(&sources_of(&softer, &products), &softer)
+        .unwrap();
     assert!(other.version.created);
     assert_ne!(other.version.id, saved.version.id);
 
     // The stored file decodes as RGB of the size of the sources.
-    let bytes = std::fs::read(station.dir.path().join("derived").join(&saved.version.reference.path)).unwrap();
+    let bytes = std::fs::read(
+        station
+            .dir
+            .path()
+            .join("derived")
+            .join(&saved.version.reference.path),
+    )
+    .unwrap();
     let (w, h, samples) = rgb_of(&bytes);
     assert_eq!((w, h), (SIDE, SIDE));
     assert_eq!(samples.len(), (SIDE * SIDE * 3) as usize);
@@ -287,14 +327,34 @@ fn the_preview_has_the_geometry_and_the_pixels_of_the_stored_version() {
     let products = index_all(&station, &scan());
     let recipe = example("fc-ir-cold-tops-blend");
     let sources = sources_of(&recipe, &products);
-    let preview = station.index.composite_preview(&sources, &recipe, 1_024).unwrap();
-    assert_eq!((preview.width, preview.height, preview.channels), (SIDE, SIDE, 3));
+    let preview = station
+        .index
+        .composite_preview(&sources, &recipe, 1_024)
+        .unwrap();
+    assert_eq!(
+        (preview.width, preview.height, preview.channels),
+        (SIDE, SIDE, 3)
+    );
     assert!(!preview.reduced);
     let saved = station.index.composite_save(&sources, &recipe).unwrap();
-    let stored = std::fs::read(station.dir.path().join("derived").join(&saved.version.reference.path)).unwrap();
-    assert_eq!(rgb_of(&preview.png), rgb_of(&stored), "the preview of an unreduced image is the version");
+    let stored = std::fs::read(
+        station
+            .dir
+            .path()
+            .join("derived")
+            .join(&saved.version.reference.path),
+    )
+    .unwrap();
+    assert_eq!(
+        rgb_of(&preview.png),
+        rgb_of(&stored),
+        "the preview of an unreduced image is the version"
+    );
     // A reduced preview is a smaller picture of the same composite.
-    let small = station.index.composite_preview(&sources, &recipe, 64).unwrap();
+    let small = station
+        .index
+        .composite_preview(&sources, &recipe, 64)
+        .unwrap();
     assert_eq!((small.source_width, small.source_height), (SIDE, SIDE));
     station.stop();
 }
@@ -305,16 +365,27 @@ fn a_layer_shows_only_the_transparent_gradient_over_the_false_colour() {
     let products = index_all(&station, &scan());
     let layer = example("fc-ir-cold-tops-layer");
     let sources = sources_of(&layer, &products);
-    let over = station.index.composite_preview(&sources, &layer, 1_024).unwrap();
+    let over = station
+        .index
+        .composite_preview(&sources, &layer, 1_024)
+        .unwrap();
     // With the top at no opacity the picture is the false colour alone.
     let blend = |opacity| {
         let r = layer.with_mode(Mode::Blend { opacity });
-        station.index.composite_preview(&sources_of(&r, &products), &r, 1_024).unwrap()
+        station
+            .index
+            .composite_preview(&sources_of(&r, &products), &r, 1_024)
+            .unwrap()
     };
     let base = rgb_of(&blend(0).png);
     let top_over = rgb_of(&over.png);
     assert_eq!(base.0, top_over.0);
-    let changed = base.2.iter().zip(&top_over.2).filter(|(a, b)| a != b).count();
+    let changed = base
+        .2
+        .iter()
+        .zip(&top_over.2)
+        .filter(|(a, b)| a != b)
+        .count();
     let total = base.2.len();
     // The cold tops change part of the picture, not all of it, and not none of it.
     assert!(changed > 0, "the layer changed nothing");
@@ -328,10 +399,22 @@ fn a_day_night_merge_follows_the_sun_elevation_from_the_navigation() {
     let products = index_all(&station, &scan());
     let recipe = example("fc-day-ir-night");
     let sources = sources_of(&recipe, &products);
-    let merged = rgb_of(&station.index.composite_preview(&sources, &recipe, 1_024).unwrap().png);
+    let merged = rgb_of(
+        &station
+            .index
+            .composite_preview(&sources, &recipe, 1_024)
+            .unwrap()
+            .png,
+    );
     let only = |opacity| {
         let r = recipe.with_mode(Mode::Blend { opacity });
-        rgb_of(&station.index.composite_preview(&sources_of(&r, &products), &r, 1_024).unwrap().png)
+        rgb_of(
+            &station
+                .index
+                .composite_preview(&sources_of(&r, &products), &r, 1_024)
+                .unwrap()
+                .png,
+        )
     };
     let (day, night) = (only(0), only(10_000));
     assert_ne!(day.2, night.2, "the two renditions are the same picture");
@@ -383,8 +466,13 @@ fn a_day_night_merge_of_an_image_without_navigation_is_refused() {
     }
     let products = index_all(&station, &specs);
     let recipe = example("fc-day-ir-night");
-    let result = station.index.composite_preview(&sources_of(&recipe, &products), &recipe, 1_024);
-    assert!(matches!(result, Err(MixError::NotGeoreferenced(_))), "{result:?}");
+    let result = station
+        .index
+        .composite_preview(&sources_of(&recipe, &products), &recipe, 1_024);
+    assert!(
+        matches!(result, Err(MixError::NotGeoreferenced(_))),
+        "{result:?}"
+    );
     // A blend of the same files needs none.
     let blend = example("fc-ir-cold-tops-blend");
     station
@@ -413,11 +501,17 @@ fn sources_that_do_not_belong_to_one_scan_are_refused_with_the_slot_and_the_reas
     };
     // The infrared of another scan, two minutes apart.
     let (preview, save) = case(&|s| s[2].seconds = 120);
-    assert_eq!(refused(preview), (MismatchReason::TimeApart, "top".to_owned()));
+    assert_eq!(
+        refused(preview),
+        (MismatchReason::TimeApart, "top".to_owned())
+    );
     assert_eq!(refused(save).0, MismatchReason::TimeApart);
     // Another satellite.
     let (preview, _) = case(&|s| s[2].satellite = "GOES-18");
-    assert_eq!(refused(preview), (MismatchReason::DifferentSatellite, "top".to_owned()));
+    assert_eq!(
+        refused(preview),
+        (MismatchReason::DifferentSatellite, "top".to_owned())
+    );
     // An incomplete original.
     let (preview, _) = case(&|s| s[0].status = "incomplete");
     assert_eq!(refused(preview).0, MismatchReason::Incomplete);
@@ -430,12 +524,34 @@ fn renditions_of_another_size_and_a_layer_with_nothing_transparent_are_refused()
     let mut specs = scan();
     specs[2].side = 40;
     let products = index_all(&station, &specs);
-    let result = station.index.composite_preview(&sources_of(&recipe, &products), &recipe, 1_024);
+    let result = station
+        .index
+        .composite_preview(&sources_of(&recipe, &products), &recipe, 1_024);
     assert_eq!(result.unwrap_err(), MixError::Shape);
     // A layer on alpha whose top is an opaque gradient.
-    let opaque = recipe.with_mode(Mode::Layer { key: swr_image_proc::composite::Key::Alpha });
-    let products = index_all(&station, &[Spec { seconds: 1, ..scan()[0] }, Spec { seconds: 1, ..scan()[1] }, Spec { seconds: 1, ..scan()[2] }]);
-    let result = station.index.composite_preview(&sources_of(&opaque, &products), &opaque, 1_024);
+    let opaque = recipe.with_mode(Mode::Layer {
+        key: swr_image_proc::composite::Key::Alpha,
+    });
+    let products = index_all(
+        &station,
+        &[
+            Spec {
+                seconds: 1,
+                ..scan()[0]
+            },
+            Spec {
+                seconds: 1,
+                ..scan()[1]
+            },
+            Spec {
+                seconds: 1,
+                ..scan()[2]
+            },
+        ],
+    );
+    let result = station
+        .index
+        .composite_preview(&sources_of(&opaque, &products), &opaque, 1_024);
     match result {
         Err(MixError::Step { field, .. }) => assert_eq!(field, "mode.key"),
         other => panic!("{other:?}"),
@@ -459,7 +575,13 @@ fn a_file_that_changed_since_it_was_matched_is_not_used_and_the_sources_must_fit
     }
     // Fewer sources than the recipe reads.
     let short = CompositeSources::new(sources.parts()[..1].to_vec());
-    assert_eq!(station.index.composite_preview(&short, &recipe, 1_024).unwrap_err(), MixError::Shape);
+    assert_eq!(
+        station
+            .index
+            .composite_preview(&short, &recipe, 1_024)
+            .unwrap_err(),
+        MixError::Shape
+    );
     station.stop();
 }
 
@@ -468,16 +590,28 @@ fn the_slots_of_a_recipe_are_found_in_the_scan_of_an_anchor() {
     let station = station();
     let products = index_all(&station, &scan());
     let recipe = example("fc-ir-cold-tops-blend");
-    let found = station.index.resolve_composite(&recipe, &products[0]).unwrap();
+    let found = station
+        .index
+        .resolve_composite(&recipe, &products[0])
+        .unwrap();
     assert_eq!(found.len(), recipe.slots().len());
-    assert!(found.iter().all(|r| matches!(r.resolution, Resolution::Found { .. }) && r.refusal.is_none()));
+    assert!(
+        found
+            .iter()
+            .all(|r| matches!(r.resolution, Resolution::Found { .. }) && r.refusal.is_none())
+    );
     // Without the infrared of channel 15 the top slot is missing and the others are found.
     let station2 = super::station();
     let two = index_all(&station2, &scan()[..2]);
     let found = station2.index.resolve_composite(&recipe, &two[0]).unwrap();
     let top = found.iter().find(|r| r.slot.part == Part::Top).unwrap();
     assert!(matches!(top.resolution, Resolution::Missing));
-    assert!(found.iter().filter(|r| r.slot.part == Part::Base).all(|r| matches!(r.resolution, Resolution::Found { .. })));
+    assert!(
+        found
+            .iter()
+            .filter(|r| r.slot.part == Part::Base)
+            .all(|r| matches!(r.resolution, Resolution::Found { .. }))
+    );
     // A refused pair is named: a top two minutes apart is not within the scan of the anchor, so it
     // is missing; one within the tolerance of the anchor but not of another source is refused.
     let station3 = super::station();
@@ -485,11 +619,18 @@ fn the_slots_of_a_recipe_are_found_in_the_scan_of_an_anchor() {
     specs[1].seconds = 50;
     specs[2].seconds = 100;
     let apart = index_all(&station3, &specs);
-    let found = station3.index.resolve_composite(&recipe, &apart[1]).unwrap();
+    let found = station3
+        .index
+        .resolve_composite(&recipe, &apart[1])
+        .unwrap();
     let refusals: Vec<_> = found.iter().filter_map(|r| r.refusal.as_ref()).collect();
     assert!(
-        refusals.iter().any(|m| m.reason == MismatchReason::TimeApart)
-            || found.iter().any(|r| matches!(r.resolution, Resolution::Missing)),
+        refusals
+            .iter()
+            .any(|m| m.reason == MismatchReason::TimeApart)
+            || found
+                .iter()
+                .any(|r| matches!(r.resolution, Resolution::Missing)),
         "{found:?}"
     );
     station.stop();
@@ -553,7 +694,10 @@ fn measure_the_composites_on_a_real_scan() {
                 .collect(),
         );
         let started = std::time::Instant::now();
-        let preview = station.index.composite_preview(&sources, &recipe, 1_024).unwrap();
+        let preview = station
+            .index
+            .composite_preview(&sources, &recipe, 1_024)
+            .unwrap();
         let first = started.elapsed();
         let started = std::time::Instant::now();
         let saved = station.index.composite_save(&sources, &recipe).unwrap();
@@ -566,8 +710,11 @@ fn measure_the_composites_on_a_real_scan() {
             saved.version.reference.size
         );
         if let Ok(out) = std::env::var("SWR_COMPOSITE_OUT") {
-            std::fs::write(std::path::Path::new(&out).join(format!("{id}.png")), &preview.png)
-                .unwrap();
+            std::fs::write(
+                std::path::Path::new(&out).join(format!("{id}.png")),
+                &preview.png,
+            )
+            .unwrap();
         }
     }
     station.stop();

@@ -162,11 +162,10 @@ pub fn write(
     let mut partial = destination.as_os_str().to_owned();
     partial.push(".part");
     let partial = PathBuf::from(partial);
-    let result = write_to(&partial, manifest, configuration, database)
-        .and_then(|length| {
-            fs::rename(&partial, destination)?;
-            Ok(length)
-        });
+    let result = write_to(&partial, manifest, configuration, database).and_then(|length| {
+        fs::rename(&partial, destination)?;
+        Ok(length)
+    });
     if result.is_err() {
         let _ = fs::remove_file(&partial);
     }
@@ -192,7 +191,11 @@ fn write_to(
     // The trailer digest covers every byte before it, the trailer's tag and count included.
     file.seek(SeekFrom::End(0))?;
     file.write_all(&[TAG_END])?;
-    file.write_all(&u16::try_from(ENTRIES.len()).unwrap_or(u16::MAX).to_le_bytes())?;
+    file.write_all(
+        &u16::try_from(ENTRIES.len())
+            .unwrap_or(u16::MAX)
+            .to_le_bytes(),
+    )?;
     file.flush()?;
     file.seek(SeekFrom::Start(0))?;
     let mut hasher = Sha256::new();
@@ -250,11 +253,8 @@ fn write_deflated(file: &mut File, name: &str, source: &Path) -> io::Result<()> 
     entry_header(file, name, METHOD_DEFLATE, 0, 0, &[0_u8; 32])?;
     let mut input = BufReader::new(File::open(source)?);
     let mut out = BufWriter::new(&mut *file);
-    let mut compressor = CompressorOxide::new(create_comp_flags_from_zip_params(
-        i32::from(LEVEL),
-        -15,
-        0,
-    ));
+    let mut compressor =
+        CompressorOxide::new(create_comp_flags_from_zip_params(i32::from(LEVEL), -15, 0));
     let mut hasher = Sha256::new();
     let mut inbuf = vec![0_u8; BLOCK];
     let mut outbuf = vec![0_u8; BLOCK];
@@ -270,15 +270,14 @@ fn write_deflated(file: &mut File, name: &str, source: &Path) -> io::Result<()> 
         };
         let mut pending = &inbuf[..read];
         loop {
-            let (status, consumed, produced) = compress(&mut compressor, pending, &mut outbuf, flush);
+            let (status, consumed, produced) =
+                compress(&mut compressor, pending, &mut outbuf, flush);
             out.write_all(&outbuf[..produced])?;
             stored += produced as u64;
             pending = &pending[consumed..];
             match status {
                 TDEFLStatus::Done => break,
-                TDEFLStatus::Okay
-                    if read > 0 && pending.is_empty() && produced < outbuf.len() =>
-                {
+                TDEFLStatus::Okay if read > 0 && pending.is_empty() && produced < outbuf.len() => {
                     break;
                 }
                 TDEFLStatus::Okay => {}

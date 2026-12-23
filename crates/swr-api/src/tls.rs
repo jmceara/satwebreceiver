@@ -334,12 +334,14 @@ fn generated(directory: &Path, requested: &[String]) -> Result<Tls, TlsError> {
             Some((cert, key))
         });
     let (authority_pem, authority_key, authority_not_after, renewed_authority) =
-        if let Some((pem, key)) = kept_authority { (
-            pem,
-            key,
-            state.as_ref().map_or(0, |s| s.authority_not_after),
-            false,
-        ) } else {
+        if let Some((pem, key)) = kept_authority {
+            (
+                pem,
+                key,
+                state.as_ref().map_or(0, |s| s.authority_not_after),
+                false,
+            )
+        } else {
             let key = KeyPair::generate().map_err(|e| generation_error(&e))?;
             let mut params = authority_params();
             params.not_before = now - time::Duration::days(1);
@@ -377,10 +379,11 @@ fn generated(directory: &Path, requested: &[String]) -> Result<Tls, TlsError> {
         let config = server_config(chain.clone(), key).ok()?;
         Some((chain, config, not_after))
     });
-    let (chain, config, leaf_not_after) = if let Some(found) = leaf { found } else {
+    let (chain, config, leaf_not_after) = if let Some(found) = leaf {
+        found
+    } else {
         let key = KeyPair::generate().map_err(|e| generation_error(&e))?;
-        let mut params =
-            CertificateParams::new(names.clone()).map_err(|e| generation_error(&e))?;
+        let mut params = CertificateParams::new(names.clone()).map_err(|e| generation_error(&e))?;
         params.distinguished_name = distinguished_name("SatWebReceiver station");
         params.is_ca = IsCa::NoCa;
         params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
@@ -402,9 +405,8 @@ fn generated(directory: &Path, requested: &[String]) -> Result<Tls, TlsError> {
         let key_pem = key.serialize_pem();
         write_file(&directory.join(SERVER_KEY_FILE), key_pem.as_bytes(), true)?;
         let chain = chain_from_pem(&cert_pem, &authority_pem)?;
-        let key_der = PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).map_err(|e| {
-            TlsError::new(format!("the generated key cannot be read back: {e}"))
-        })?;
+        let key_der = PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
+            .map_err(|e| TlsError::new(format!("the generated key cannot be read back: {e}")))?;
         (chain.clone(), server_config(chain, key_der)?, not_after)
     };
     let new_state = State {

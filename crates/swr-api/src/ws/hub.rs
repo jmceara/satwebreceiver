@@ -334,8 +334,7 @@ impl Hub {
             .session_check_interval
             .max(Duration::from_millis(10));
         Some(runtime.spawn(async move {
-            let mut check =
-                tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            let mut check = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
             check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tokio::select! {
@@ -464,7 +463,10 @@ impl Hub {
                     inner.counters.refused_user.fetch_add(1, Ordering::Relaxed);
                 }
                 Refusal::AddressLimit => {
-                    inner.counters.refused_address.fetch_add(1, Ordering::Relaxed);
+                    inner
+                        .counters
+                        .refused_address
+                        .fetch_add(1, Ordering::Relaxed);
                 }
                 Refusal::ConnectionLimit | Refusal::ShuttingDown => {}
             }
@@ -565,7 +567,10 @@ impl Client {
     /// Subscribes to a channel. A state-like channel sends its last value (the snapshot) first.
     /// The permission a subscription to `channel` needs; `None` for an unknown channel.
     pub(crate) fn channel_permission(&self, channel: &str) -> Option<swr_auth::Permission> {
-        self.hub.registry.get(channel).map(crate::ws::channels::ChannelSpec::permission)
+        self.hub
+            .registry
+            .get(channel)
+            .map(crate::ws::channels::ChannelSpec::permission)
     }
 
     pub(crate) fn subscribe(&self, channel: &str) -> Result<(), WsError> {
@@ -1017,7 +1022,10 @@ mod tests {
         let refused = viewer.check(&client, "animation.export").unwrap_err();
         assert_eq!(refused.code(), "auth.forbidden");
         assert_eq!(refused.class(), swr_core::ErrorClass::NotPermitted);
-        assert_eq!(viewer.check(&client, "test.log").unwrap_err().code(), "auth.forbidden");
+        assert_eq!(
+            viewer.check(&client, "test.log").unwrap_err().code(),
+            "auth.forbidden"
+        );
         // An unknown channel is left to the subscription, which answers `unknown_channel`.
         assert_eq!(viewer.check(&client, "no.channel"), Ok(()));
         let operator = WsSubject {
@@ -1032,8 +1040,11 @@ mod tests {
     fn every_standard_channel_declares_a_permission() {
         for channel in ChannelRegistry::standard().channels() {
             let permission = channel.permission();
-            assert!(swr_auth::Permission::ALL.contains(&permission), "{}", channel.name());
+            assert!(
+                swr_auth::Permission::ALL.contains(&permission),
+                "{}",
+                channel.name()
+            );
         }
     }
-
 }

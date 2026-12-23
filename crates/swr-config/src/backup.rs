@@ -30,7 +30,9 @@ pub enum BackupDocumentError {
     #[error("the configuration document of the backup is not valid")]
     Invalid,
     /// Written by a newer version of the application.
-    #[error("the configuration document has schema version {found}; this version reads up to {supported}")]
+    #[error(
+        "the configuration document has schema version {found}; this version reads up to {supported}"
+    )]
     Newer {
         /// Version of the document.
         found: u64,
@@ -150,7 +152,11 @@ mod tests {
         let (document, found) = restore_document(&serde_json::to_vec(&old).unwrap()).unwrap();
         assert_eq!(found, 1);
         assert_eq!(document["schemaVersion"], json!(SCHEMA_VERSION));
-        assert!(document["network"].get("allowUnauthenticatedRemote").is_none());
+        assert!(
+            document["network"]
+                .get("allowUnauthenticatedRemote")
+                .is_none()
+        );
 
         let newer = json!({ "schemaVersion": SCHEMA_VERSION + 1 });
         assert_eq!(

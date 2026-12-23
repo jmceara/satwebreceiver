@@ -139,13 +139,20 @@ pub(crate) async fn list(
         StatusCode::OK,
         &ExportsBody {
             original: OriginalBody {
-                file_name: image_export::file_name(entry, &image_export::label_of(&product), format.as_deref()),
+                file_name: image_export::file_name(
+                    entry,
+                    &image_export::label_of(&product),
+                    format.as_deref(),
+                ),
                 format,
                 size_bytes: product.size,
                 checksum: product.checksum.clone(),
                 checksum_algorithm: swr_storage::files::CHECKSUM_ALGORITHM,
                 status: entry.status.name(),
-                incomplete: !matches!(entry.status, ReceptionStatus::Complete | ReceptionStatus::Reduced),
+                incomplete: !matches!(
+                    entry.status,
+                    ReceptionStatus::Complete | ReceptionStatus::Reduced
+                ),
                 available: original_available,
             },
             derived: derived
@@ -193,7 +200,8 @@ pub(crate) async fn download_original(
     let opened = tokio::task::spawn_blocking(move || index.open_original(&for_index))
         .await
         .map_err(blocking_failed)?;
-    let export = opened.map_err(|error| export_failure(error, &id, &image_export::label_of(&product)))?;
+    let export =
+        opened.map_err(|error| export_failure(error, &id, &image_export::label_of(&product)))?;
     respond(&services, &product, &id, export, &method, &headers, permit)
 }
 

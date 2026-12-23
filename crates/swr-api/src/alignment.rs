@@ -35,11 +35,11 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use swr_core::{ErrorClass, Priority, Treatment};
 use swr_monitor::Value;
-use swr_storage::assistant::{self, Session, Update};
 use swr_storage::alignment::{
     self, DecoderReading, Entry, MAX_ENTRIES, MAX_NAME_BYTES, MAX_NOTES_BYTES, NewEntry,
     RecordError, SpectrumReading,
 };
+use swr_storage::assistant::{self, Session, Update};
 use swr_storage::db::Database;
 
 use crate::error::ApiError;
@@ -562,7 +562,9 @@ struct AssistantBody {
 }
 
 /// `GET /api/v1/antenna/alignment/assistant`: the session, or `{"session": null}`.
-pub(crate) async fn assistant_get(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+pub(crate) async fn assistant_get(
+    State(context): State<ApiContext>,
+) -> Result<Response, ApiFailure> {
     let services = services(&context)?;
     let session = assistant::get(&services.database)
         .await
@@ -633,7 +635,9 @@ pub(crate) async fn assistant_put(
 }
 
 /// `DELETE /api/v1/antenna/alignment/assistant`: forgets the session; `{"cleared": false}` when there was none.
-pub(crate) async fn assistant_clear(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+pub(crate) async fn assistant_clear(
+    State(context): State<ApiContext>,
+) -> Result<Response, ApiFailure> {
     let services = services(&context)?;
     let cleared = assistant::clear(&services.database)
         .await

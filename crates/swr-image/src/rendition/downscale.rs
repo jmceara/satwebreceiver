@@ -240,7 +240,12 @@ mod tests {
         assert_eq!(resize(&source, 9, 9), source);
     }
 
-    fn colour(width: u32, height: u32, channels: u8, pixel: impl Fn(usize, usize) -> [u8; 4]) -> Image {
+    fn colour(
+        width: u32,
+        height: u32,
+        channels: u8,
+        pixel: impl Fn(usize, usize) -> [u8; 4],
+    ) -> Image {
         let mut pixels = Vec::new();
         for y in 0..height as usize {
             for x in 0..width as usize {
@@ -261,7 +266,11 @@ mod tests {
         Image::gray(
             image.width,
             image.height,
-            image.pixels.chunks_exact(step).map(|pixel| pixel[k]).collect(),
+            image
+                .pixels
+                .chunks_exact(step)
+                .map(|pixel| pixel[k])
+                .collect(),
         )
     }
 
@@ -279,9 +288,16 @@ mod tests {
         for (w, h) in [(8, 6), (7, 5), (1, 1), (5, 1), (1, 6)] {
             let source = colour(w, h, 3, pixel);
             let half = halve(&source);
-            assert_eq!((half.channels, half.pixels.len()), (3, half.width as usize * half.height as usize * 3));
+            assert_eq!(
+                (half.channels, half.pixels.len()),
+                (3, half.width as usize * half.height as usize * 3)
+            );
             for k in 0..3 {
-                assert_eq!(channel(&half, k), halve(&channel(&source, k)), "{w}x{h} channel {k}");
+                assert_eq!(
+                    channel(&half, k),
+                    halve(&channel(&source, k)),
+                    "{w}x{h} channel {k}"
+                );
             }
         }
         // The levels of the pyramid keep the sizes of the grayscale ones.
@@ -311,20 +327,47 @@ mod tests {
                 );
             }
         }
-        assert_eq!(resize(&source, 16, 9), source, "the same size is the same image");
+        assert_eq!(
+            resize(&source, 16, 9),
+            source,
+            "the same size is the same image"
+        );
     }
 
     #[test]
     fn rgba_is_averaged_with_the_alpha_as_the_weight_and_is_not_darkened_by_transparency() {
         // Opaque (200, 100, 50) beside a transparent pixel stored black.
-        let source = colour(2, 1, 4, |x, _| if x == 0 { [200, 100, 50, 255] } else { [0, 0, 0, 0] });
+        let source = colour(2, 1, 4, |x, _| {
+            if x == 0 {
+                [200, 100, 50, 255]
+            } else {
+                [0, 0, 0, 0]
+            }
+        });
         let half = halve(&source);
         assert_eq!(half.pixels, [200, 100, 50, 128]);
         assert_eq!(resize(&source, 1, 1).pixels, [200, 100, 50, 128]);
         // A fully opaque RGBA image reduces to the colours of the RGB image with alpha 255.
-        let rgb = colour(7, 5, 3, |x, y| [u8::try_from(x * 30).unwrap(), u8::try_from(y * 50).unwrap(), 9, 255]);
-        let rgba = colour(7, 5, 4, |x, y| [u8::try_from(x * 30).unwrap(), u8::try_from(y * 50).unwrap(), 9, 255]);
-        for (a, b) in [(halve(&rgb), halve(&rgba)), (resize(&rgb, 3, 2), resize(&rgba, 3, 2))] {
+        let rgb = colour(7, 5, 3, |x, y| {
+            [
+                u8::try_from(x * 30).unwrap(),
+                u8::try_from(y * 50).unwrap(),
+                9,
+                255,
+            ]
+        });
+        let rgba = colour(7, 5, 4, |x, y| {
+            [
+                u8::try_from(x * 30).unwrap(),
+                u8::try_from(y * 50).unwrap(),
+                9,
+                255,
+            ]
+        });
+        for (a, b) in [
+            (halve(&rgb), halve(&rgba)),
+            (resize(&rgb, 3, 2), resize(&rgba, 3, 2)),
+        ] {
             assert_eq!((a.width, a.height), (b.width, b.height));
             for (rgb_pixel, rgba_pixel) in a.pixels.chunks(3).zip(b.pixels.chunks(4)) {
                 assert_eq!(rgb_pixel, &rgba_pixel[..3]);

@@ -48,16 +48,18 @@ impl From<io::Error> for ConfineError {
 /// Reserved Windows device names, refused on every platform so a stored layout moves between
 /// systems.
 const DEVICE_NAMES: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM0", "LPT0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "CONIN$",
-    "CONOUT$",
+    "CON", "PRN", "AUX", "NUL", "COM0", "LPT0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6",
+    "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CONIN$", "CONOUT$",
 ];
 
 /// Whether `component` is a Windows device name, with or without an extension (`NUL`, `nul.txt`).
 #[must_use]
 pub fn is_device_name(component: &str) -> bool {
     let stem = component.split('.').next().unwrap_or(component).trim_end();
-    DEVICE_NAMES.iter().any(|name| stem.eq_ignore_ascii_case(name))
+    DEVICE_NAMES
+        .iter()
+        .any(|name| stem.eq_ignore_ascii_case(name))
 }
 
 /// Whether the text carries a percent-encoded separator, dot or NUL (`%2e%2e`, `%2f`, `%5c`,
@@ -209,7 +211,8 @@ pub fn confined_in(path: &Path, allowed: &[PathBuf]) -> Option<PathBuf> {
 /// root or prefix when `absolute_ok`). Used before a configured path is joined to anything.
 #[must_use]
 pub fn has_no_parent_parts(path: &Path) -> bool {
-    path.components().all(|c| !matches!(c, Component::ParentDir))
+    path.components()
+        .all(|c| !matches!(c, Component::ParentDir))
 }
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -467,7 +470,12 @@ mod tests {
         let (mut file, path) = create_private_temp(dir.path(), "up").unwrap();
         file.write_all(b"new").unwrap();
         assert_eq!(fs::read(&victim).unwrap(), b"keep");
-        assert!(!fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+        assert!(
+            !fs::symlink_metadata(&path)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
     }
 
     #[test]

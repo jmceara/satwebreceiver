@@ -12,15 +12,15 @@
 //! encoder of `swr-plugin` ([`png`], re-exported), the choice of the kinds stored ([`selection`], task 255), and the plugin metadata, its pipeline definition and its stage factories ([`plugin`], task 168),
 //! which the composition root registers.
 
+pub mod bulletin;
 pub mod decompression;
 pub mod demod;
-pub mod bulletin;
 pub mod emwin;
-pub mod geo;
 pub mod error_correction;
 pub mod file_reconstruction;
 pub mod frame_decoding;
 pub mod frame_sync;
+pub mod geo;
 pub mod image;
 mod image_encoder;
 pub mod lrit;

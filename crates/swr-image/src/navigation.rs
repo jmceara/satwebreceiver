@@ -324,7 +324,11 @@ impl Navigation {
     /// equator, metres.
     #[must_use]
     pub const fn ellipsoid(&self) -> (f64, f64, f64) {
-        (self.semi_major, self.semi_minor, self.orbit - self.semi_major)
+        (
+            self.semi_major,
+            self.semi_minor,
+            self.orbit - self.semi_major,
+        )
     }
 
     /// The navigation of the same scan on an image of `columns` x `lines` pixels made from this one
@@ -458,9 +462,12 @@ pub fn sun_elevation(point: GeoPoint, time: SystemTime) -> f64 {
     // Days from J2000.0 (2000-01-01 12:00 UT); the Unix epoch is JD 2 440 587.5.
     let n = seconds / 86_400.0 + 2_440_587.5 - 2_451_545.0;
     let mean_longitude = 0.985_647_4_f64.mul_add(n, 280.460).rem_euclid(360.0);
-    let anomaly = 0.985_600_3_f64.mul_add(n, 357.528).rem_euclid(360.0).to_radians();
-    let ecliptic = (0.020 * (2.0 * anomaly).sin() + 1.915 * anomaly.sin() + mean_longitude)
+    let anomaly = 0.985_600_3_f64
+        .mul_add(n, 357.528)
+        .rem_euclid(360.0)
         .to_radians();
+    let ecliptic =
+        (0.020 * (2.0 * anomaly).sin() + 1.915 * anomaly.sin() + mean_longitude).to_radians();
     let obliquity = (-0.000_000_4_f64).mul_add(n, 23.439).to_radians();
     let right_ascension = (obliquity.cos() * ecliptic.sin()).atan2(ecliptic.cos());
     let declination = (obliquity.sin() * ecliptic.sin()).asin();
@@ -559,7 +566,10 @@ mod tests {
         // angles to 1e-9 rad, 2e-5 of a pixel).
         assert!(close(c, 2711.5, 1e-3) && close(l, 2711.5, 1e-3), "{c} {l}");
         let p = n.to_geographic(2711.5, 2711.5).unwrap();
-        assert!(close(p.latitude, 0.0, 1e-4) && close(p.longitude, -75.0, 1e-4), "{p:?}");
+        assert!(
+            close(p.latitude, 0.0, 1e-4) && close(p.longitude, -75.0, 1e-4),
+            "{p:?}"
+        );
     }
 
     #[test]
@@ -571,7 +581,10 @@ mod tests {
                 let (c, l) = (f64::from(column), f64::from(line));
                 if let Some(p) = n.to_geographic(c, l) {
                     let (c2, l2) = n.to_pixel(p).unwrap_or_else(|| panic!("{p:?}"));
-                    assert!(close(c, c2, 1e-6) && close(l, l2, 1e-6), "{c},{l} → {c2},{l2}");
+                    assert!(
+                        close(c, c2, 1e-6) && close(l, l2, 1e-6),
+                        "{c},{l} → {c2},{l2}"
+                    );
                     checked += 1;
                 }
             }
@@ -671,13 +684,17 @@ mod tests {
         for (c, l) in [(2711.0, 2711.0), (1000.0, 800.0), (4000.0, 4500.0)] {
             let p = n.to_geographic(c, l).unwrap();
             let (c2, l2) = fd.to_pixel(p).unwrap();
-            assert!(close(c2 - c, 0.5, 0.01) && close(l2 - l, 0.5, 0.01), "{c2} {l2}");
+            assert!(
+                close(c2 - c, 0.5, 0.01) && close(l2 - l, 0.5, 0.01),
+                "{c2} {l2}"
+            );
         }
     }
 
     #[test]
     fn a_fixed_grid_that_disagrees_with_the_record_is_not_used() {
-        let shifted = FD_ANCILLARY.replace("x_add_offset = -0.151843995", "x_add_offset = -0.140000000");
+        let shifted =
+            FD_ANCILLARY.replace("x_add_offset = -0.151843995", "x_add_offset = -0.140000000");
         let r = record(&[
             ("image.columns", "5424"),
             ("image.lines", "5424"),
@@ -688,7 +705,10 @@ mod tests {
             ("lrit.navigation.line_offset", "2711"),
             ("lrit.ancillary", &shifted),
         ]);
-        assert_eq!(georeferenced(&r).source(), NavigationSource::NavigationRecord);
+        assert_eq!(
+            georeferenced(&r).source(),
+            NavigationSource::NavigationRecord
+        );
     }
 
     #[test]
@@ -697,7 +717,10 @@ mod tests {
         let mut y = x.clone();
         y.sweep = Sweep::Y;
         // On the axes both agree; off them they differ.
-        let on = (x.to_geographic(2711.5, 1000.0), y.to_geographic(2711.5, 1000.0));
+        let on = (
+            x.to_geographic(2711.5, 1000.0),
+            y.to_geographic(2711.5, 1000.0),
+        );
         assert!(close(on.0.unwrap().latitude, on.1.unwrap().latitude, 1e-9));
         let a = x.to_geographic(1200.0, 1200.0).unwrap();
         let b = y.to_geographic(1200.0, 1200.0).unwrap();
@@ -709,8 +732,14 @@ mod tests {
     #[test]
     fn a_relayed_goes_18_image_is_navigated_at_137_west() {
         let ancillary = FD_ANCILLARY
-            .replace("x_scale_factor = 0.000056000", "x_scale_factor = 0.000112000")
-            .replace("y_scale_factor = -0.000056000", "y_scale_factor = -0.000112000");
+            .replace(
+                "x_scale_factor = 0.000056000",
+                "x_scale_factor = 0.000112000",
+            )
+            .replace(
+                "y_scale_factor = -0.000056000",
+                "y_scale_factor = -0.000112000",
+            );
         let n = georeferenced(&record(&[
             ("image.columns", "2712"),
             ("image.lines", "2712"),
@@ -732,7 +761,10 @@ mod tests {
                 longitude: -137.0,
             })
             .unwrap();
-        assert!(close(c, 1355.75, 1e-3) && close(l, 1355.75, 1e-3), "{c} {l}");
+        assert!(
+            close(c, 1355.75, 1e-3) && close(l, 1355.75, 1e-3),
+            "{c} {l}"
+        );
     }
 
     #[test]
@@ -756,12 +788,22 @@ mod tests {
                 .collect();
             Navigation::from_record(&record(&lines))
         };
-        let refused = |lookup: NavigationLookup| matches!(lookup, NavigationLookup::NotGeoreferenced(_));
+        let refused =
+            |lookup: NavigationLookup| matches!(lookup, NavigationLookup::NotGeoreferenced(_));
         assert!(!refused(with("none", None)));
         assert!(refused(with("lrit.navigation.projection", None)));
-        assert!(refused(with("lrit.navigation.projection", Some("polar(0)"))));
-        assert!(refused(with("lrit.navigation.projection", Some("geos(500)"))));
-        assert!(refused(with("lrit.navigation.projection", Some("geos(abc)"))));
+        assert!(refused(with(
+            "lrit.navigation.projection",
+            Some("polar(0)")
+        )));
+        assert!(refused(with(
+            "lrit.navigation.projection",
+            Some("geos(500)")
+        )));
+        assert!(refused(with(
+            "lrit.navigation.projection",
+            Some("geos(abc)")
+        )));
         assert!(refused(with("lrit.navigation.column_scaling", Some("0"))));
         assert!(refused(with("lrit.navigation.line_offset", None)));
         assert!(refused(with("image.columns", None)));
@@ -769,7 +811,10 @@ mod tests {
         assert!(refused(with("image.lines", Some("70000"))));
         // No ancillary text: the sweep is known only for a GOES-R satellite.
         assert!(refused(with("lrit.ancillary", None)));
-        assert!(refused(with("lrit.ancillary", Some("sweep_angle_axis = z"))));
+        assert!(refused(with(
+            "lrit.ancillary",
+            Some("sweep_angle_axis = z")
+        )));
         assert!(refused(with(
             "lrit.ancillary",
             Some("sweep_angle_axis = x;semi_major_axis = 1000 meter")
@@ -804,7 +849,13 @@ mod tests {
         // 2026-11-14 17:00 UTC: declination about -18.3°, equation of time +15.6 min, so the Sun
         // is overhead near 18.3° S, 78.9° W.
         let time = utc(1_794_675_600);
-        let (mut best, mut best_at) = (-90.0, GeoPoint { latitude: 0.0, longitude: 0.0 });
+        let (mut best, mut best_at) = (
+            -90.0,
+            GeoPoint {
+                latitude: 0.0,
+                longitude: 0.0,
+            },
+        );
         for lat in -30..=0 {
             for lon in -100..=-50 {
                 let p = GeoPoint {

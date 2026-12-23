@@ -36,7 +36,15 @@ fn infrared(x: usize, y: usize) -> u32 {
 fn disk(channel: &str, side: u32, navigated: bool) -> StoredProduct {
     let mut product = image(&format!("disk-{channel}.png"), 0, channel, "FD", "complete");
     product.bytes = if channel == "2" {
-        encode_test_png(side, side, 8, 0, 0, |x, y| u32::try_from(100 + (x + y) % 50).unwrap(), |_| 0)
+        encode_test_png(
+            side,
+            side,
+            8,
+            0,
+            0,
+            |x, y| u32::try_from(100 + (x + y) % 50).unwrap(),
+            |_| 0,
+        )
     } else {
         encode_test_png(side, side, 8, 0, 0, infrared, |_| 0)
     };
@@ -72,8 +80,14 @@ fn of(station: &Station, channel: &str) -> IndexedProduct {
 }
 
 fn version(station: &Station, id: &str) -> IndexedProduct {
-    wait("the version is indexed", || station.all().iter().any(|p| p.entry.id == id));
-    station.all().into_iter().find(|p| p.entry.id == id).unwrap()
+    wait("the version is indexed", || {
+        station.all().iter().any(|p| p.entry.id == id)
+    });
+    station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.id == id)
+        .unwrap()
 }
 
 fn navigation_of(station: &Station, product: &IndexedProduct) -> Navigation {
@@ -123,7 +137,10 @@ fn an_enhanced_channel_inherits_the_navigation_and_the_counts_of_its_source() {
     let source = of(&station, "13");
     let saved = station
         .index
-        .enhance_save(&source, &ImageIndex::enhancement_chain(&json!([{"id": "invert"}])).unwrap())
+        .enhance_save(
+            &source,
+            &ImageIndex::enhancement_chain(&json!([{"id": "invert"}])).unwrap(),
+        )
         .unwrap();
     let derived = version(&station, &saved.id);
     let inherited = ready(station.index.inherited(&derived));
@@ -133,21 +150,32 @@ fn an_enhanced_channel_inherits_the_navigation_and_the_counts_of_its_source() {
     assert_eq!(from.channel.as_deref(), Some("13"));
     let own = navigation_of(&station, &source);
     for (x, y) in [(30, 30), (12, 41), (45, 20)] {
-        let a = navigation.to_geographic(f64::from(x), f64::from(y)).unwrap();
+        let a = navigation
+            .to_geographic(f64::from(x), f64::from(y))
+            .unwrap();
         let b = own.to_geographic(f64::from(x), f64::from(y)).unwrap();
-        assert_eq!((a.latitude, a.longitude), (b.latitude, b.longitude), "({x}, {y})");
+        assert_eq!(
+            (a.latitude, a.longitude),
+            (b.latitude, b.longitude),
+            "({x}, {y})"
+        );
     }
     let (values, _, calibration) = inherited.values.as_ref().unwrap();
     assert_eq!(values.id, source.entry.id);
     assert_eq!(calibration.quantity(), Quantity::BrightnessTemperature);
     for (x, y) in [(0, 0), (12, 41), (59, 59)] {
-        assert_eq!(count_at(&station, &inherited, x, y), infrared(x as usize, y as usize));
+        assert_eq!(
+            count_at(&station, &inherited, x, y),
+            infrared(x as usize, y as usize)
+        );
     }
     // The map layers of the version are those of its source, named.
-    let OverlayLookup::Ready(geometry) = station.index.overlay(&derived, &[Layer::Borders], 10) else {
+    let OverlayLookup::Ready(geometry) = station.index.overlay(&derived, &[Layer::Borders], 10)
+    else {
         panic!("not ready");
     };
-    let OverlayLookup::Ready(original) = station.index.overlay(&source, &[Layer::Borders], 10) else {
+    let OverlayLookup::Ready(original) = station.index.overlay(&source, &[Layer::Borders], 10)
+    else {
         panic!("not ready");
     };
     assert_eq!(geometry.layers, original.layers);
@@ -183,7 +211,11 @@ fn a_false_colour_reads_the_infrared_where_the_pointed_pixel_is_after_the_alignm
         ((77, 40), (38, 20)),
         ((119, 119), (59, 59)),
     ] {
-        assert_eq!(count_at(&station, &inherited, x, y), infrared(sx, sy), "({x}, {y})");
+        assert_eq!(
+            count_at(&station, &inherited, x, y),
+            infrared(sx, sy),
+            "({x}, {y})"
+        );
     }
     // Outside the version: no source pixel.
     assert!(station.index.inherited_pixel(&inherited, 120, 0).is_none());
@@ -193,7 +225,17 @@ fn a_false_colour_reads_the_infrared_where_the_pointed_pixel_is_after_the_alignm
     };
     assert!(colour.colour.is_some());
     assert_eq!(count_at(&station, &inherited, 77, 40), infrared(38, 20));
-    assert_eq!(station.index.shared.renditions.originals.lock().unwrap().count(), 2);
+    assert_eq!(
+        station
+            .index
+            .shared
+            .renditions
+            .originals
+            .lock()
+            .unwrap()
+            .count(),
+        2
+    );
     station.stop();
 }
 
@@ -217,7 +259,8 @@ fn a_grid_without_navigation_takes_the_navigation_of_the_other_source_scaled() {
             .unwrap();
         assert!((a.latitude - b.latitude).abs() < 1e-9 && (a.longitude - b.longitude).abs() < 1e-9);
     }
-    let OverlayLookup::Ready(geometry) = station.index.overlay(&derived, &[Layer::Borders], 10) else {
+    let OverlayLookup::Ready(geometry) = station.index.overlay(&derived, &[Layer::Borders], 10)
+    else {
         panic!("not ready");
     };
     assert_eq!((geometry.width, geometry.height), (120, 120));
@@ -243,8 +286,10 @@ fn a_version_that_cannot_inherit_says_why() {
         .index
         .enhance_save(
             &infrared_source,
-            &ImageIndex::enhancement_chain(&json!([{"id": "crop", "parameters": {"left": 2500, "right": 2500}}]))
-                .unwrap(),
+            &ImageIndex::enhancement_chain(
+                &json!([{"id": "crop", "parameters": {"left": 2500, "right": 2500}}]),
+            )
+            .unwrap(),
         )
         .unwrap();
     let cropped = version(&station, &cropped.id);
@@ -256,7 +301,10 @@ fn a_version_that_cannot_inherit_says_why() {
     // A version with no record (made before the processing history), or not of its sources' size.
     let inverted = station
         .index
-        .enhance_save(&infrared_source, &ImageIndex::enhancement_chain(&json!([{"id": "invert"}])).unwrap())
+        .enhance_save(
+            &infrared_source,
+            &ImageIndex::enhancement_chain(&json!([{"id": "invert"}])).unwrap(),
+        )
         .unwrap();
     let inverted = version(&station, &inverted.id);
     let mut unrecorded = inverted.clone();

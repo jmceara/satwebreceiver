@@ -88,7 +88,9 @@ pub fn decode_samples_any(file: Vec<u8>) -> Result<Samples, RenditionError> {
 }
 
 fn decode_samples_with(file: Vec<u8>, colour: bool) -> Result<Samples, RenditionError> {
-    let decoded = decode_with(file, colour, |value, _| u16::try_from(value).unwrap_or(u16::MAX))?;
+    let decoded = decode_with(file, colour, |value, _| {
+        u16::try_from(value).unwrap_or(u16::MAX)
+    })?;
     Ok(Samples {
         width: decoded.width,
         height: decoded.height,
@@ -262,21 +264,41 @@ mod tests {
                 // The samples keep the 8 bits of the file; the chain does not take a colour file.
                 let samples = decode_samples_any(png.clone()).unwrap();
                 assert_eq!(
-                    (samples.bits, usize::from(samples.channels), samples.samples.len()),
+                    (
+                        samples.bits,
+                        usize::from(samples.channels),
+                        samples.samples.len()
+                    ),
                     (8, channels, 17 * 9 * channels)
                 );
                 assert_eq!(decode_samples(png), Err(RenditionError::Unsupported));
             }
         }
         // A grayscale file is read the same way by both.
-        let gray = encode_test_png(5, 4, 8, 0, 0, |x, y| u32::try_from(x * 9 + y).unwrap(), |_| 0);
+        let gray = encode_test_png(
+            5,
+            4,
+            8,
+            0,
+            0,
+            |x, y| u32::try_from(x * 9 + y).unwrap(),
+            |_| 0,
+        );
         assert_eq!(decode_samples_any(gray.clone()), decode_samples(gray));
     }
 
     #[test]
     fn the_samples_keep_the_depth_the_original_was_transmitted_with() {
         // 10 bits in a 16-bit PNG with an sBIT chunk: the counts are not reduced to 8 bits.
-        let mut png = encode_test_png(5, 3, 16, 0, 0, |x, y| u32::try_from(x * 200 + y).unwrap(), |_| 0);
+        let mut png = encode_test_png(
+            5,
+            3,
+            16,
+            0,
+            0,
+            |x, y| u32::try_from(x * 200 + y).unwrap(),
+            |_| 0,
+        );
         let table = crate::thumbnail::crc32_table();
         let mut sbit = Vec::new();
         sbit.extend_from_slice(&1_u32.to_be_bytes());
@@ -290,7 +312,15 @@ mod tests {
         assert_eq!(samples.samples[4], 800);
         assert_eq!(samples.samples[14], 802);
         // 8 bits are the counts themselves.
-        let eight = encode_test_png(3, 2, 8, 0, 0, |x, y| u32::try_from(x * 40 + y).unwrap(), |_| 1);
+        let eight = encode_test_png(
+            3,
+            2,
+            8,
+            0,
+            0,
+            |x, y| u32::try_from(x * 40 + y).unwrap(),
+            |_| 1,
+        );
         let eight = decode_samples(eight).unwrap();
         assert_eq!((eight.bits, eight.samples), (8, vec![0, 40, 80, 1, 41, 81]));
     }
@@ -305,7 +335,13 @@ mod tests {
             Err(RenditionError::Corrupt)
         );
         // Palette, 16-bit colour and interlaced PNGs are valid but not read.
-        for (depth, kind, interlace) in [(8_u8, 3_u8, 0_u8), (16, 2, 0), (16, 6, 0), (8, 2, 1), (8, 0, 1)] {
+        for (depth, kind, interlace) in [
+            (8_u8, 3_u8, 0_u8),
+            (16, 2, 0),
+            (16, 6, 0),
+            (8, 2, 1),
+            (8, 0, 1),
+        ] {
             let mut other = good.clone();
             other[24] = depth;
             other[25] = kind;
@@ -321,7 +357,13 @@ mod tests {
         colour[25] = 2;
         assert_eq!(decode(colour), Err(RenditionError::Corrupt));
         // A truncated or oversized colour file is refused too.
-        let rgba = encode_colour_test_png(8, 8, 4, |x, y| [1, 2, 3, u8::try_from(x + y).unwrap()], |_| 0);
+        let rgba = encode_colour_test_png(
+            8,
+            8,
+            4,
+            |x, y| [1, 2, 3, u8::try_from(x + y).unwrap()],
+            |_| 0,
+        );
         assert!(decode(rgba.clone()).is_ok());
         assert_eq!(
             decode(rgba[..rgba.len() - 30].to_vec()),

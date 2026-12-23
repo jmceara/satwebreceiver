@@ -157,9 +157,7 @@ impl Exit {
         let counter = match self {
             Self::Close(CLOSE_POLICY, _) => &counters.closed_policy,
             Self::Close(CLOSE_TOO_BIG, _) => &counters.closed_too_big,
-            Self::Close(CLOSE_SESSION_ENDED | CLOSE_SESSION_RENEWED, _) => {
-                &counters.closed_session
-            }
+            Self::Close(CLOSE_SESSION_ENDED | CLOSE_SESSION_RENEWED, _) => &counters.closed_session,
             Self::KeepAliveTimeout => &counters.closed_keep_alive,
             Self::WriteTimeout => &counters.closed_write_timeout,
             Self::Close(..) | Self::Gone => return,
@@ -172,7 +170,9 @@ impl Exit {
 fn forced_exit(reason: ForcedClose) -> Exit {
     match reason {
         ForcedClose::SessionEnded => Exit::Close(CLOSE_SESSION_ENDED, "the session ended"),
-        ForcedClose::SessionRenewed => Exit::Close(CLOSE_SESSION_RENEWED, "the session was renewed"),
+        ForcedClose::SessionRenewed => {
+            Exit::Close(CLOSE_SESSION_RENEWED, "the session was renewed")
+        }
         ForcedClose::AuthenticationRequired => {
             Exit::Close(CLOSE_SESSION_ENDED, "authentication is required")
         }
@@ -191,7 +191,9 @@ impl WsSubject {
                     permission.name(),
                     &format!("channel {channel}"),
                 );
-                Err(WsError::refused(&swr_core::Error::from(AuthError::Forbidden)))
+                Err(WsError::refused(&swr_core::Error::from(
+                    AuthError::Forbidden,
+                )))
             }
             _ => Ok(()),
         }
@@ -592,7 +594,11 @@ mod tests {
     fn the_rate_limiter_allows_the_burst_then_the_sustained_rate() {
         let base = Instant::now();
         let mut rate = RateLimiter::new(10, 20, base);
-        assert_eq!((0..30).filter(|_| rate.allow(base)).count(), 20, "the burst");
+        assert_eq!(
+            (0..30).filter(|_| rate.allow(base)).count(),
+            20,
+            "the burst"
+        );
         assert!(!rate.allow(at(base, 50)), "half a token after 50 ms");
         assert!(rate.allow(at(base, 100)), "one token after 100 ms");
         assert!(!rate.allow(at(base, 100)));

@@ -22,8 +22,8 @@ use swr_storage::index::{self, IndexEntry, Media, ReceptionStatus, Upsert};
 use swr_storage::metadata::{self, MetadataField};
 use swr_storage::{Area, ProductRemoved, ProductStored};
 
-use crate::history::{HistoryRefused, History, QUEUE_CAPACITY};
 use crate::extract::{HEAD_BYTES, MAX_RECORD_BYTES, Record, extract};
+use crate::history::{History, HistoryRefused, QUEUE_CAPACITY};
 use crate::reindex::{Reindex, ReindexReport};
 use crate::rendition::{Renditions, WorkerOptions};
 use crate::thumbnails::{Kind, Thumbnails};
@@ -237,10 +237,13 @@ impl ImageIndex {
                 format!("swr-image-thumbs-{}", worker + 1)
             };
             let handle = threads
-                .spawn(ThreadSpec::new(name, ThreadRole::LowPriority), move |stop| {
-                    crate::thumbnails::run(&shared, stop, worker == 0);
-                    Ok(())
-                })
+                .spawn(
+                    ThreadSpec::new(name, ThreadRole::LowPriority),
+                    move |stop| {
+                        crate::thumbnails::run(&shared, stop, worker == 0);
+                        Ok(())
+                    },
+                )
                 .map_err(|e| e.to_string())?;
             lock(&index.shared.thumbnail_workers).push(handle);
         }

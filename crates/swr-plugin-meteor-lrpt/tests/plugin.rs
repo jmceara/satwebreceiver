@@ -42,6 +42,7 @@ use swr_plugin_meteor_lrpt::demod::{DemodConfig, Demodulator};
 use swr_plugin_meteor_lrpt::image::{ChannelImages, ImageConfig};
 use swr_plugin_meteor_lrpt::link::{LinkConfig, LinkDecoder};
 use swr_plugin_meteor_lrpt::packets::{PacketConfig, PacketDecoder};
+use swr_plugin_meteor_lrpt::pass_image::IMAGE_PRODUCT;
 use swr_plugin_meteor_lrpt::plugin::{
     CAPABILITIES, MODE_STAGES, OUTPUT_FORMATS, PROTOCOL, hardware_requirements, pipeline,
 };
@@ -51,7 +52,6 @@ use swr_plugin_meteor_lrpt::protocol::{
 use swr_plugin_meteor_lrpt::stages::{
     DEMOD_KIND, IMAGES_KIND, LINK_KIND, MODE_PARAMETER, PACKETS_KIND, PACKETS_PRODUCT, RECORD_KIND,
 };
-use swr_plugin_meteor_lrpt::pass_image::IMAGE_PRODUCT;
 use swr_plugin_meteor_lrpt::{MeteorLrptPlugin, PIPELINE_ID, PLUGIN_ID, Reports, stage_factories};
 
 /// Sample rate of the synthetic signals (`common::iq`).
@@ -386,7 +386,11 @@ fn read_png(png: &[u8]) -> (usize, usize, Vec<u8>) {
         for x in 0..width {
             let residual = raw[y * (width + 1) + 1 + x];
             let a = if x > 0 { pixels[y * width + x - 1] } else { 0 };
-            let b = if y > 0 { pixels[(y - 1) * width + x] } else { 0 };
+            let b = if y > 0 {
+                pixels[(y - 1) * width + x]
+            } else {
+                0
+            };
             let c = if x > 0 && y > 0 {
                 pixels[(y - 1) * width + x - 1]
             } else {
@@ -601,7 +605,11 @@ fn gaps_inside_the_pass_make_an_image_incomplete_and_gaps_at_its_edges_do_not() 
     assert!(!r.contains_key("image.missing_lines"));
     assert_eq!(r["lrpt.segments_missing_inside"], "2");
     let (_, _, pixels) = read_png(png.content());
-    assert!((16..24).all(|y| pixels[y * 1568 + 336..y * 1568 + 560].iter().all(|&v| v == 0)));
+    assert!((16..24).all(|y| {
+        pixels[y * 1568 + 336..y * 1568 + 560]
+            .iter()
+            .all(|&v| v == 0)
+    }));
 
     let (png, record) = images["lrpt-channel-4.png"];
     assert!(png.complete);

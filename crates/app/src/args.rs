@@ -125,9 +125,7 @@ where
 }
 
 fn set_user(slot: &mut Option<String>, value: OsString) -> Result<(), UsageError> {
-    let text = value
-        .into_string()
-        .map_err(UsageError::Unknown)?;
+    let text = value.into_string().map_err(UsageError::Unknown)?;
     if text.is_empty() {
         return Err(UsageError::MissingValue("--user"));
     }

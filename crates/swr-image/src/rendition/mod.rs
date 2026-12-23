@@ -508,15 +508,15 @@ fn load(shared: &Shared, product: &IndexedProduct) -> Result<Image, &'static str
         return Err(RenditionError::TooLarge.reason());
     }
     // A GIF, a JPEG or a palette, interlaced or 16-bit colour PNG is read through an 8-bit PNG (task 308).
-    let bytes = crate::normalize::readable(bytes)
-        .map_err(|error| RenditionError::from(error).reason())?;
+    let bytes =
+        crate::normalize::readable(bytes).map_err(|error| RenditionError::from(error).reason())?;
     decode::decode(bytes).map_err(RenditionError::reason)
 }
 
 /// The coverage of `product` from the fields stored with its index row.
 pub(crate) fn coverage_of(shared: &Shared, product: &IndexedProduct) -> Coverage {
-    let fields =
-        swr_storage::metadata::list_blocking(&shared.database, &product.entry.id).unwrap_or_default();
+    let fields = swr_storage::metadata::list_blocking(&shared.database, &product.entry.id)
+        .unwrap_or_default();
     Coverage::of(&product.entry, &fields)
 }
 
@@ -660,7 +660,11 @@ pub(crate) fn make_tiles(shared: &Shared, id: &str, stop: &StopToken) {
             shared.renditions.pyramids.fetch_add(1, Ordering::Relaxed);
             // The pyramid exists from now: the sweep must know it even if nobody asks again.
             shared.renditions.access.touch(id, SystemTime::now());
-            shared.note(id, "rendition_created", &serde_json::json!({ "kind": "tiles" }));
+            shared.note(
+                id,
+                "rendition_created",
+                &serde_json::json!({ "kind": "tiles" }),
+            );
         }
         Err(BuildError::Rendition(error)) => fail(shared, id, Kind::Tiles, error.reason()),
         Err(BuildError::Write(_)) => {
@@ -692,7 +696,12 @@ pub(crate) fn make_display_partial(shared: &Shared, id: &str, max_side: u32) {
         Err(reason) => return fail(shared, id, kind, reason),
     };
     if coverage.height != Some(image.height) || !coverage.is_partial() {
-        return fail(shared, id, kind, "the coverage does not describe this image");
+        return fail(
+            shared,
+            id,
+            kind,
+            "the coverage does not describe this image",
+        );
     }
     let mask = RowMask::new(image.height, &coverage.missing_rows());
     let (width, height) = if max_side == 0 {
@@ -801,7 +810,15 @@ mod tests {
             source_checksum: "received".to_owned(),
         };
         // The compacted file has another checksum and the same pixels: the pyramid is kept.
-        assert!(is_current(&manifest, settings, &product("compacted", Some("received"))));
-        assert!(!is_current(&manifest, settings, &product("compacted", Some("other"))));
+        assert!(is_current(
+            &manifest,
+            settings,
+            &product("compacted", Some("received"))
+        ));
+        assert!(!is_current(
+            &manifest,
+            settings,
+            &product("compacted", Some("other"))
+        ));
     }
 }

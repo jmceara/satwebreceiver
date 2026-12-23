@@ -62,9 +62,7 @@ pub fn jpeg_channels(
         3 => ColorType::Rgb,
         _ => return Err(RenditionError::Encode),
     };
-    if w == 0
-        || h == 0
-        || pixels.len() != width as usize * height as usize * usize::from(channels)
+    if w == 0 || h == 0 || pixels.len() != width as usize * height as usize * usize::from(channels)
     {
         return Err(RenditionError::Encode);
     }
@@ -107,7 +105,13 @@ pub fn tile(
 ///
 /// As [`tile`].
 pub fn preview(image: &Image, quality: u8) -> Result<Vec<u8>, RenditionError> {
-    tile(&image.pixels, image.width, image.height, image.channels, quality)
+    tile(
+        &image.pixels,
+        image.width,
+        image.height,
+        image.channels,
+        quality,
+    )
 }
 
 /// The 8-bit grayscale PNG of `pixels` (`width` by `height`, row by row), for a display rendition
@@ -148,7 +152,12 @@ pub fn png_channels(
         scanlines.push(0);
         scanlines.extend_from_slice(row);
     }
-    Ok(crate::thumbnail::encode_png(width, height, &scanlines, colour_type))
+    Ok(crate::thumbnail::encode_png(
+        width,
+        height,
+        &scanlines,
+        colour_type,
+    ))
 }
 
 #[cfg(test)]
@@ -217,12 +226,26 @@ pub(crate) mod tests {
         assert_eq!(sampling_of(&encoded), [0x11, 0x11, 0x11]);
         assert_eq!(jpeg_channels(&pixels, 40, 24, 3, 85).unwrap(), encoded);
         // The grayscale function is the one-channel case, to the octet.
-        let gray: Vec<u8> = (0..40 * 24).map(|n| u8::try_from(n % 251).unwrap()).collect();
-        assert_eq!(jpeg(&gray, 40, 24, 85).unwrap(), jpeg_channels(&gray, 40, 24, 1, 85).unwrap());
+        let gray: Vec<u8> = (0..40 * 24)
+            .map(|n| u8::try_from(n % 251).unwrap())
+            .collect();
+        assert_eq!(
+            jpeg(&gray, 40, 24, 85).unwrap(),
+            jpeg_channels(&gray, 40, 24, 1, 85).unwrap()
+        );
         // A JPEG has no alpha and the pixels must match the size.
-        assert_eq!(jpeg_channels(&pixels, 40, 24, 4, 85), Err(RenditionError::Encode));
-        assert_eq!(jpeg_channels(&pixels, 40, 24, 1, 85), Err(RenditionError::Encode));
-        assert_eq!(jpeg_channels(&pixels[..10], 40, 24, 3, 85), Err(RenditionError::Encode));
+        assert_eq!(
+            jpeg_channels(&pixels, 40, 24, 4, 85),
+            Err(RenditionError::Encode)
+        );
+        assert_eq!(
+            jpeg_channels(&pixels, 40, 24, 1, 85),
+            Err(RenditionError::Encode)
+        );
+        assert_eq!(
+            jpeg_channels(&pixels[..10], 40, 24, 3, 85),
+            Err(RenditionError::Encode)
+        );
     }
 
     #[test]
@@ -234,9 +257,20 @@ pub(crate) mod tests {
         let alpha_png = tile(&rgba, 8, 8, 4, 85).unwrap();
         assert_eq!(&alpha_png[..8], &crate::thumbnail::SIGNATURE);
         assert_eq!(alpha_png[25], 6, "colour type RGBA");
-        assert_eq!(png_channels(&rgb, 8, 8, 3).unwrap()[25], 2, "colour type RGB");
-        assert_eq!(png_channels(&[1; 64], 8, 8, 1).unwrap()[25], 0, "colour type gray");
-        assert_eq!(png(&[1; 64], 8, 8).unwrap(), png_channels(&[1; 64], 8, 8, 1).unwrap());
+        assert_eq!(
+            png_channels(&rgb, 8, 8, 3).unwrap()[25],
+            2,
+            "colour type RGB"
+        );
+        assert_eq!(
+            png_channels(&[1; 64], 8, 8, 1).unwrap()[25],
+            0,
+            "colour type gray"
+        );
+        assert_eq!(
+            png(&[1; 64], 8, 8).unwrap(),
+            png_channels(&[1; 64], 8, 8, 1).unwrap()
+        );
         assert_eq!(png_channels(&rgb, 8, 8, 4), Err(RenditionError::Encode));
         assert_eq!(png_channels(&rgb, 8, 8, 2), Err(RenditionError::Encode));
         assert_eq!(png_channels(&[], 0, 0, 3), Err(RenditionError::Encode));
@@ -244,7 +278,9 @@ pub(crate) mod tests {
 
     #[test]
     fn a_png_made_here_is_read_back_by_the_decoder_of_the_project() {
-        let pixels: Vec<u8> = (0..11 * 7 * 4).map(|n| u8::try_from(n % 253).unwrap()).collect();
+        let pixels: Vec<u8> = (0..11 * 7 * 4)
+            .map(|n| u8::try_from(n % 253).unwrap())
+            .collect();
         for channels in [3_u8, 4] {
             let samples = &pixels[..11 * 7 * usize::from(channels)];
             let png = png_channels(samples, 11, 7, channels).unwrap();

@@ -168,10 +168,7 @@ fn handshake(link: &mut Link, timeout: Duration) -> Result<Handshake, SdrHalErro
         }
         if let (Some(info), Some((body, kept))) = (info, sync_body) {
             let sync = ClientSync::parse(&body[..kept], &info).ok_or(SdrHalError::ProtocolError)?;
-            return Ok(Handshake {
-                info,
-                sync,
-            });
+            return Ok(Handshake { info, sync });
         }
     }
     Err(SdrHalError::ProtocolError)

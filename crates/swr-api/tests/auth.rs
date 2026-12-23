@@ -16,13 +16,11 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SETUP_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_EVERYWHERE_PATH,
-    AUTH_SIGN_OUT_PATH, Access, SESSIONS_PATH,
-    AccessPolicy, ApiContext, Asset, AssetSource, SystemStatus, api_routes, router,
+    AUTH_PASSWORD_PATH, AUTH_SESSION_PATH, AUTH_SETUP_PATH, AUTH_SIGN_IN_PATH,
+    AUTH_SIGN_OUT_EVERYWHERE_PATH, AUTH_SIGN_OUT_PATH, Access, AccessPolicy, ApiContext, Asset,
+    AssetSource, SESSIONS_PATH, SystemStatus, api_routes, router,
 };
-use swr_auth::{
-    Authenticator, EndCause, HashParams, Password, Permission, PermissionSet, Role,
-};
+use swr_auth::{Authenticator, EndCause, HashParams, Password, Permission, PermissionSet, Role};
 use swr_core::{
     BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
     ProfileOverrides, StandardState, ThreadManager,
@@ -439,10 +437,19 @@ async fn the_password_change_needs_the_current_password() {
     // The session that changed it goes on under the new identifier; the old one is refused.
     let still = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(&renewed)).await;
     assert_eq!(still.json()["user"]["name"], "admin");
-    let old = send(&f.app, Method::GET, "/api/v1/system/platform", None, Some(&cookie)).await;
+    let old = send(
+        &f.app,
+        Method::GET,
+        "/api/v1/system/platform",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(old.status, StatusCode::UNAUTHORIZED);
     assert!(
-        old.cookie.as_deref().is_some_and(|c| c.contains("Max-Age=0")),
+        old.cookie
+            .as_deref()
+            .is_some_and(|c| c.contains("Max-Age=0")),
         "the stale cookie is cleared in the refusal"
     );
 }
@@ -457,7 +464,14 @@ async fn sign_out_everywhere_ends_every_session_of_the_user_only() {
     let here = cookie_of(&f.app, "admin").await;
     let elsewhere = cookie_of(&f.app, "admin").await;
     let other_user = cookie_of(&f.app, "operator1").await;
-    let anonymous = send(&f.app, Method::POST, AUTH_SIGN_OUT_EVERYWHERE_PATH, Some(json!({})), None).await;
+    let anonymous = send(
+        &f.app,
+        Method::POST,
+        AUTH_SIGN_OUT_EVERYWHERE_PATH,
+        Some(json!({})),
+        None,
+    )
+    .await;
     assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
     let out = send(
         &f.app,
@@ -473,7 +487,14 @@ async fn sign_out_everywhere_ends_every_session_of_the_user_only() {
         let reply = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(cookie)).await;
         assert_eq!(reply.json()["user"], Value::Null);
     }
-    let reply = send(&f.app, Method::GET, AUTH_SESSION_PATH, None, Some(&other_user)).await;
+    let reply = send(
+        &f.app,
+        Method::GET,
+        AUTH_SESSION_PATH,
+        None,
+        Some(&other_user),
+    )
+    .await;
     assert_eq!(reply.json()["user"]["name"], "operator1");
 }
 
@@ -490,7 +511,11 @@ async fn a_new_sign_in_ends_the_session_the_browser_still_held() {
     )
     .await;
     assert_eq!(again.status, StatusCode::OK);
-    assert_ne!(again.session_cookie(), first, "never the pre-sign-in identifier");
+    assert_ne!(
+        again.session_cookie(),
+        first,
+        "never the pre-sign-in identifier"
+    );
     let sessions = f.auth.list_sessions(None).await.unwrap();
     assert_eq!(
         sessions.iter().filter(|s| s.ended.is_none()).count(),
@@ -507,8 +532,16 @@ async fn no_response_body_carries_the_session_identifier() {
     let cookie = signed.session_cookie();
     let token = cookie.split_once('=').unwrap().1.to_owned();
     let mut bodies = vec![signed.text.clone()];
-    for path in [AUTH_SESSION_PATH, "/api/v1/system/platform", "/api/v1/config"] {
-        bodies.push(send(&f.app, Method::GET, path, None, Some(&cookie)).await.text);
+    for path in [
+        AUTH_SESSION_PATH,
+        "/api/v1/system/platform",
+        "/api/v1/config",
+    ] {
+        bodies.push(
+            send(&f.app, Method::GET, path, None, Some(&cookie))
+                .await
+                .text,
+        );
     }
     for body in bodies {
         assert!(!body.contains(&token), "{body}");
@@ -643,7 +676,10 @@ const PUBLIC: &[(&str, &str)] = &[
     ("GET", "/api/v1/public/gallery/products/{id}/preview"),
     ("GET", "/api/v1/public/gallery/products/{id}/image"),
     ("GET", "/api/v1/public/gallery/products/{id}/tiles"),
-    ("GET", "/api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}"),
+    (
+        "GET",
+        "/api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}",
+    ),
     ("GET", "/api/v1/public/gallery/products/{id}/overlay"),
     ("GET", "/api/v1/public/gallery/products/{id}/pixel"),
     ("GET", "/api/v1/public/gallery/products/{id}/values"),
@@ -676,14 +712,28 @@ fn the_documented_route_table_matches_the_router() {
     let routes = api_routes();
     let entries = routes.table().entries();
     for decl in entries {
-        let row = format!("| `{}` | `{}` | `{}` |", decl.method, decl.path, decl.access.name());
+        let row = format!(
+            "| `{}` | `{}` | `{}` |",
+            decl.method,
+            decl.path,
+            decl.access.name()
+        );
         assert!(doc.contains(&row), "missing from authorization.md: {row}");
     }
     let rows = doc
         .lines()
-        .filter(|l| l.starts_with("| `GET`") || l.starts_with("| `POST`") || l.starts_with("| `PUT`") || l.starts_with("| `DELETE`"))
+        .filter(|l| {
+            l.starts_with("| `GET`")
+                || l.starts_with("| `POST`")
+                || l.starts_with("| `PUT`")
+                || l.starts_with("| `DELETE`")
+        })
         .count();
-    assert_eq!(rows, entries.len(), "authorization.md lists routes the router does not have");
+    assert_eq!(
+        rows,
+        entries.len(),
+        "authorization.md lists routes the router does not have"
+    );
 }
 
 /// A request path for a registered path: every `{parameter}` becomes `x`.
@@ -705,8 +755,7 @@ fn concrete(path: &str) -> String {
 }
 
 fn is_auth_refusal(reply: &Reply) -> bool {
-    reply.status == StatusCode::UNAUTHORIZED
-        || reply.text.contains("\"auth.forbidden\"")
+    reply.status == StatusCode::UNAUTHORIZED || reply.text.contains("\"auth.forbidden\"")
 }
 
 async fn cookie_of(app: &Router, name: &str) -> String {
@@ -726,7 +775,11 @@ async fn every_route_enforces_its_declared_access() {
     }
     let subjects = [
         ("viewer2", Role::Viewer, cookie_of(&f.app, "viewer2").await),
-        ("operator1", Role::Operator, cookie_of(&f.app, "operator1").await),
+        (
+            "operator1",
+            Role::Operator,
+            cookie_of(&f.app, "operator1").await,
+        ),
         ("admin", Role::Admin, cookie_of(&f.app, "admin").await),
     ];
     let routes = api_routes();
@@ -743,8 +796,16 @@ async fn every_route_enforces_its_declared_access() {
         let path = concrete(decl.path);
         let body = (method != Method::GET && method != Method::DELETE).then(|| json!({}));
         let anonymous = send(&f.app, method.clone(), &path, body.clone(), None).await;
-        if let Access::Public(_) = decl.access { assert!(!is_auth_refusal(&anonymous) || decl.path == AUTH_SIGN_IN_PATH) } else {
-            assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED, "{} {}", decl.method, decl.path);
+        if let Access::Public(_) = decl.access {
+            assert!(!is_auth_refusal(&anonymous) || decl.path == AUTH_SIGN_IN_PATH)
+        } else {
+            assert_eq!(
+                anonymous.status,
+                StatusCode::UNAUTHORIZED,
+                "{} {}",
+                decl.method,
+                decl.path
+            );
             assert!(anonymous.text.contains("auth.not_authenticated"));
         }
         for (name, role, cookie) in &subjects {
@@ -755,14 +816,21 @@ async fn every_route_enforces_its_declared_access() {
             };
             if allowed {
                 assert!(
-                    reply.status != StatusCode::UNAUTHORIZED && !reply.text.contains("auth.forbidden"),
+                    reply.status != StatusCode::UNAUTHORIZED
+                        && !reply.text.contains("auth.forbidden"),
                     "{name} refused on {} {}: {}",
                     decl.method,
                     decl.path,
                     reply.text
                 );
             } else {
-                assert_eq!(reply.status, StatusCode::FORBIDDEN, "{name} {} {}", decl.method, decl.path);
+                assert_eq!(
+                    reply.status,
+                    StatusCode::FORBIDDEN,
+                    "{name} {} {}",
+                    decl.method,
+                    decl.path
+                );
                 assert!(reply.text.contains("auth.forbidden"));
             }
         }
@@ -775,7 +843,14 @@ async fn unknown_api_paths_need_a_session_before_saying_not_found() {
     let anonymous = send(&f.app, Method::GET, "/api/v1/nothing/here", None, None).await;
     assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
     let cookie = cookie_of(&f.app, "admin").await;
-    let signed = send(&f.app, Method::GET, "/api/v1/nothing/here", None, Some(&cookie)).await;
+    let signed = send(
+        &f.app,
+        Method::GET,
+        "/api/v1/nothing/here",
+        None,
+        Some(&cookie),
+    )
+    .await;
     assert_eq!(signed.status, StatusCode::NOT_FOUND);
     // A method the route does not have: the same rule.
     let anonymous = send(&f.app, Method::DELETE, "/api/v1/config", None, None).await;

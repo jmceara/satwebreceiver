@@ -72,7 +72,9 @@ impl PassCoverage {
         }
         let missing = c.segments - c.received;
         c.edge_missing = match (first, last) {
-            (Some(first), Some(last)) => (first + (coverage.len() * SEGMENTS_PER_LINE - 1 - last)) as u64,
+            (Some(first), Some(last)) => {
+                (first + (coverage.len() * SEGMENTS_PER_LINE - 1 - last)) as u64
+            }
             _ => missing,
         };
         c.inside_missing = missing - c.edge_missing;
@@ -100,7 +102,10 @@ impl PassCoverage {
                         segment += 1;
                     }
                     let (x0, x1) = (from * SEGMENT_WIDTH, segment * SEGMENT_WIDTH - 1);
-                    if let Some(&i) = above.iter().find(|&&i| c.areas[i].0 == x0 && c.areas[i].1 == x1) {
+                    if let Some(&i) = above
+                        .iter()
+                        .find(|&&i| c.areas[i].0 == x0 && c.areas[i].1 == x1)
+                    {
                         c.areas[i].3 = y1;
                         here.push(i);
                     } else {
@@ -131,7 +136,11 @@ impl PassCoverage {
             let _ = write!(text, "{from}-{to}");
         }
         if self.line_ranges.len() > MAX_LINE_RANGES {
-            let _ = write!(text, ",+{}-more-ranges", self.line_ranges.len() - MAX_LINE_RANGES);
+            let _ = write!(
+                text,
+                ",+{}-more-ranges",
+                self.line_ranges.len() - MAX_LINE_RANGES
+            );
         }
         text
     }
@@ -233,7 +242,10 @@ mod tests {
     #[test]
     fn a_full_pass_is_complete_with_no_gap_keys() {
         let c = PassCoverage::of(&[FULL; 5]);
-        assert_eq!((c.segments, c.received, c.edge_missing, c.inside_missing), (70, 70, 0, 0));
+        assert_eq!(
+            (c.segments, c.received, c.edge_missing, c.inside_missing),
+            (70, 70, 0, 0)
+        );
         assert!(c.complete() && c.line_ranges.is_empty() && c.areas.is_empty());
     }
 
@@ -275,14 +287,25 @@ mod tests {
     fn long_lists_are_summarized_within_a_stored_value() {
         // Alternate full and empty blocks, and a different hole in every other block.
         let blocks: Vec<u16> = (0..1024)
-            .map(|b| if b % 2 == 0 { FULL & !(1 << (b / 2 % 14)) } else { 0 })
+            .map(|b| {
+                if b % 2 == 0 {
+                    FULL & !(1 << (b / 2 % 14))
+                } else {
+                    0
+                }
+            })
             .collect();
         let c = PassCoverage::of(&blocks);
         let lines = c.lines_text();
         assert!(lines.ends_with(&format!(",+{}-more-ranges", 512 - MAX_LINE_RANGES)));
         let areas = c.areas_text();
         assert!(areas.ends_with(&format!(",+{}-more-areas", 512 - MAX_AREAS)));
-        assert!(lines.len() <= 1024 && areas.len() <= 1024, "{} {}", lines.len(), areas.len());
+        assert!(
+            lines.len() <= 1024 && areas.len() <= 1024,
+            "{} {}",
+            lines.len(),
+            areas.len()
+        );
     }
 
     #[test]

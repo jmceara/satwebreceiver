@@ -32,8 +32,8 @@ use crate::link::{LinkConfig, LinkDecoder, LinkError, LinkMetrics};
 use crate::packets::{PacketConfig, PacketDecoder, PacketMetrics};
 use crate::pass_image::{IMAGE_PRODUCT, ImageFacts, PassCoverage};
 use crate::protocol::{
-    self, BLOCK_SIDE, IMAGE_CHANNELS, IMAGE_WIDTH, LrptMode, MAX_PACKET_OCTETS, MODE_NAMES, MODE_OQPSK_72K,
-    TRANSFER_FRAME_OCTETS,
+    self, BLOCK_SIDE, IMAGE_CHANNELS, IMAGE_WIDTH, LrptMode, MAX_PACKET_OCTETS, MODE_NAMES,
+    MODE_OQPSK_72K, TRANSFER_FRAME_OCTETS,
 };
 use crate::report::{Pace, Report};
 

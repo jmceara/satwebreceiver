@@ -251,7 +251,9 @@ mod tests {
         let pointing = pointing_from_value(&value).unwrap();
         assert_eq!(pointing.magnetic_declination_deg, Some(Real(-21.5)));
         assert_eq!(serde_json::to_value(&pointing).unwrap(), value);
-        assert!(pointing_from_value(&serde_json::json!({ "magneticDeclinationDeg": "x" })).is_none());
+        assert!(
+            pointing_from_value(&serde_json::json!({ "magneticDeclinationDeg": "x" })).is_none()
+        );
     }
 
     #[test]

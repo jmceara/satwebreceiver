@@ -22,17 +22,17 @@ pub mod gif_source;
 pub mod history;
 pub mod inherited;
 mod manager;
-pub mod normalize;
 pub mod metadata;
 pub mod navigation;
+pub mod normalize;
 pub mod overlay;
 pub mod pixel;
 pub mod processing;
 pub mod recipe_library;
 pub mod reduction;
 pub mod reindex;
-pub mod rules;
 pub mod rendition;
+pub mod rules;
 pub mod series;
 pub mod table2d;
 pub mod table_import;
@@ -117,17 +117,17 @@ pub use auto_products::{
 };
 pub use calibration::{Calibration, CalibrationError, Direction, Quantity};
 pub use catalog::{Catalog, CatalogSet};
-pub use navigation::{GeoPoint, Navigation, NavigationLookup, NavigationSource, Sweep};
-pub use inherited::{Inherited, InheritedLookup, SourcePixel, SourceRef};
-pub use pixel::{Pixel, PixelLookup};
-pub use history::HistoryRefused;
 pub use content::{Content, ContentPlan, DISPLAY_SIDES, Variant};
+pub use coverage::{Coverage, Region, RegionKind, RowMask};
 pub use enhance::{
     EnhanceError, EnhanceStatus, EnhancedPreview, Enhancement, LegendView, Output, POST_OPERATIONS,
     PostError, RuleTag, SavedEnhancement, post_chain,
 };
-pub use coverage::{Coverage, Region, RegionKind, RowMask};
+pub use history::HistoryRefused;
+pub use inherited::{Inherited, InheritedLookup, SourcePixel, SourceRef};
 pub use manager::{Directories, ImageIndex, IndexEvent, IndexStatus, ReindexRefused};
+pub use navigation::{GeoPoint, Navigation, NavigationLookup, NavigationSource, Sweep};
+pub use pixel::{Pixel, PixelLookup};
 pub use rendition::{
     Lookup as RenditionLookup, Preview, RenditionSettings, RenditionSettingsSource,
     RenditionStatus, Tile, WorkerOptions, worker_count,

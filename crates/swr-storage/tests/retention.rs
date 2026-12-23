@@ -372,10 +372,7 @@ fn selectors_by_satellite_product_type_and_area_narrow_the_target() {
         policy(RetentionArea::Derived, RetentionCriterion::days(1)),
     );
     assert_eq!(preview_ids(&retention, "p"), std::slice::from_ref(&derived));
-    station.set(
-        "p",
-        policy(RetentionArea::All, RetentionCriterion::days(1)),
-    );
+    station.set("p", policy(RetentionArea::All, RetentionCriterion::days(1)));
     let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
     assert_eq!(all, BTreeSet::from([goes, other, text, derived]));
 }
@@ -481,14 +478,20 @@ fn a_status_policy_selects_incomplete_images_and_never_an_in_progress_product() 
     let mut only_incomplete = policy(RetentionArea::Products, RetentionCriterion::days(1));
     only_incomplete.statuses = vec![RetentionStatus::Incomplete];
     station.set("p", only_incomplete);
-    assert_eq!(preview_ids(&retention, "p"), std::slice::from_ref(&incomplete));
+    assert_eq!(
+        preview_ids(&retention, "p"),
+        std::slice::from_ref(&incomplete)
+    );
 
     // Both statuses: still not the product in progress, nor the file without a status.
     let mut both = policy(RetentionArea::Products, RetentionCriterion::days(1));
     both.statuses = vec![RetentionStatus::Complete, RetentionStatus::Incomplete];
     station.set("p", both);
     let found: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
-    assert_eq!(found, BTreeSet::from([complete.clone(), incomplete.clone()]));
+    assert_eq!(
+        found,
+        BTreeSet::from([complete.clone(), incomplete.clone()])
+    );
 
     // Without a status the policy sees every file that is not protected, the text included.
     station.set(
@@ -588,7 +591,11 @@ fn a_rule_selector_narrows_the_derived_versions_to_one_rule() {
     let fc = station.put(derived("fc.png"));
     let ir = station.put(derived("ir.png"));
     let manual = station.put(derived("manual.png"));
-    for (id, rule) in [(&fc, Some("fc")), (&ir, Some("ch13-enhanced")), (&manual, None)] {
+    for (id, rule) in [
+        (&fc, Some("fc")),
+        (&ir, Some("ch13-enhanced")),
+        (&manual, None),
+    ] {
         let entry = swr_storage::index::IndexEntry {
             id: id.clone(),
             satellite: Some("goes-19".to_owned()),
@@ -621,8 +628,14 @@ fn a_rule_selector_narrows_the_derived_versions_to_one_rule() {
     );
     let mut with_rule = policy(RetentionArea::Derived, RetentionCriterion::days(1));
     with_rule.rule = Some("fc".to_owned());
-    assert_ne!(swr_storage::retention::policy_digest("p", &with_rule), digest);
-    station.set("p", policy(RetentionArea::Derived, RetentionCriterion::days(1)));
+    assert_ne!(
+        swr_storage::retention::policy_digest("p", &with_rule),
+        digest
+    );
+    station.set(
+        "p",
+        policy(RetentionArea::Derived, RetentionCriterion::days(1)),
+    );
     let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
     assert_eq!(all, BTreeSet::from([fc, ir, manual]));
 }

@@ -51,7 +51,9 @@ impl Facts {
         Self {
             values: pairs
                 .into_iter()
-                .filter(|(name, value)| CAPTION_FIELDS.contains(&name.as_str()) && !value.is_empty())
+                .filter(|(name, value)| {
+                    CAPTION_FIELDS.contains(&name.as_str()) && !value.is_empty()
+                })
                 .collect(),
         }
     }
@@ -81,7 +83,10 @@ pub enum TemplateError {
 /// # Errors
 ///
 /// [`TemplateError`].
-pub fn expand_template(template: &str, facts: Option<&Facts>) -> Result<Vec<String>, TemplateError> {
+pub fn expand_template(
+    template: &str,
+    facts: Option<&Facts>,
+) -> Result<Vec<String>, TemplateError> {
     let mut lines = Vec::new();
     for raw in template.lines() {
         let mut line = String::new();
@@ -175,7 +180,10 @@ impl Legend {
         });
         let (label, values) = match (scale, valued) {
             (Some(known), Some(values)) => (known.unit().to_owned(), values),
-            _ => (String::new(), counts.iter().map(|&c| i64::from(c) * 1000).collect()),
+            _ => (
+                String::new(),
+                counts.iter().map(|&c| i64::from(c) * 1000).collect(),
+            ),
         };
         let stops: Vec<(i64, Rgba)> = values
             .iter()
@@ -220,7 +228,11 @@ impl Legend {
             u8::try_from((i32::from(c) * alpha + i32::from(b) * (255 - alpha) + 127) / 255)
                 .unwrap_or(u8::MAX)
         };
-        [mix(c[0], background[0]), mix(c[1], background[1]), mix(c[2], background[2])]
+        [
+            mix(c[0], background[0]),
+            mix(c[1], background[1]),
+            mix(c[2], background[2]),
+        ]
     }
 
     /// The values where the colour jumps: two stops a thousandth of the unit apart or less whose
@@ -305,7 +317,10 @@ impl Legend {
                     .unwrap_or(0),
                     text: format_milli(milli, if hard_step { 0 } else { decimals }),
                     celsius: kelvin.then(|| {
-                        format_milli(milli - CELSIUS_ZERO_MILLI, if hard_step { 0 } else { decimals })
+                        format_milli(
+                            milli - CELSIUS_ZERO_MILLI,
+                            if hard_step { 0 } else { decimals },
+                        )
                     }),
                     hard_step,
                 }
@@ -380,8 +395,16 @@ mod tests {
         assert_eq!((legend.low(), legend.high()), (178_000, 333_000));
         assert_eq!(legend.unit(), "K");
         let ticks = legend.ticks(7);
-        assert!(ticks.iter().any(|t| t.text == "200" && t.celsius.as_deref() == Some("-73")));
-        assert!(ticks.iter().any(|t| t.text == "300" && t.celsius.as_deref() == Some("27")));
+        assert!(
+            ticks
+                .iter()
+                .any(|t| t.text == "200" && t.celsius.as_deref() == Some("-73"))
+        );
+        assert!(
+            ticks
+                .iter()
+                .any(|t| t.text == "300" && t.celsius.as_deref() == Some("27"))
+        );
         assert!(ticks.windows(2).all(|w| w[0].milli < w[1].milli));
         assert!(ticks.len() <= 7);
     }
@@ -394,7 +417,11 @@ mod tests {
         let above = legend.color_over(238_000, [0, 0, 0]);
         assert_eq!(below, [0x00, 0xff, 0xff]);
         assert_eq!(above, [0xb9, 0xb9, 0xb9]);
-        let step: Vec<_> = legend.ticks(7).into_iter().filter(|t| t.hard_step).collect();
+        let step: Vec<_> = legend
+            .ticks(7)
+            .into_iter()
+            .filter(|t| t.hard_step)
+            .collect();
         assert_eq!(step.len(), 1);
         assert_eq!(step[0].text, "238");
         // No other tick sits on top of it.
@@ -410,18 +437,26 @@ mod tests {
     fn a_colour_map_over_counts_has_a_legend_in_counts() {
         let colors = ColorList::new(vec![[0, 0, 0], [255, 255, 255]]).unwrap();
         let legend = Legend::from_colors(&colors, 255, None).unwrap();
-        assert_eq!((legend.low(), legend.high(), legend.unit()), (0, 255_000, ""));
+        assert_eq!(
+            (legend.low(), legend.high(), legend.unit()),
+            (0, 255_000, "")
+        );
         assert_eq!(legend.color_over(0, [9, 9, 9]), [0, 0, 0]);
         assert!(legend.ticks(5).iter().all(|t| t.celsius.is_none()));
     }
 
     #[test]
     fn a_colour_map_over_a_scale_has_a_legend_in_its_unit() {
-        let milli = (0_i64..256).map(|n| Some(340_350 - (340_350 - 89_620) * n / 255)).collect();
+        let milli = (0_i64..256)
+            .map(|n| Some(340_350 - (340_350 - 89_620) * n / 255))
+            .collect();
         let scale = ValueScale::new("K", milli);
         let colors = ColorList::new(vec![[0, 0, 0], [255, 255, 255]]).unwrap();
         let legend = Legend::from_colors(&colors, 255, Some(&scale)).unwrap();
-        assert_eq!((legend.low(), legend.high(), legend.unit()), (89_620, 340_350, "K"));
+        assert_eq!(
+            (legend.low(), legend.high(), legend.unit()),
+            (89_620, 340_350, "K")
+        );
         // Count 0 is the warm end: the first colour is at the high end of the scale.
         assert_eq!(legend.color_over(340_350, [1, 1, 1]), [0, 0, 0]);
         assert_eq!(legend.color_over(89_620, [1, 1, 1]), [255, 255, 255]);

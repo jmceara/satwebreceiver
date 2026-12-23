@@ -26,7 +26,8 @@ pub const CLIP_MARGIN_PX: f32 = 16.0;
 pub const GRID_STEPS: std::ops::RangeInclusive<u32> = 1..=30;
 
 /// Where the map data comes from: the credit shown with the layers.
-pub const MAP_CREDIT: &str = "Natural Earth, public domain (naturalearthdata.com), 1:50 000 000, version 5.1.1";
+pub const MAP_CREDIT: &str =
+    "Natural Earth, public domain (naturalearthdata.com), 1:50 000 000, version 5.1.1";
 
 /// The layers of an image, in its pixels.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,7 +59,12 @@ impl crate::ImageIndex {
     /// The map `layers` of `product` projected into its pixels, with the graticule every `grid_step`
     /// degrees. Reads the record file: meant for a thread that may block.
     #[must_use]
-    pub fn overlay(&self, product: &IndexedProduct, layers: &[Layer], grid_step: u32) -> OverlayLookup {
+    pub fn overlay(
+        &self,
+        product: &IndexedProduct,
+        layers: &[Layer],
+        grid_step: u32,
+    ) -> OverlayLookup {
         if product.entry.media != Media::Image {
             return OverlayLookup::NotAnImage;
         }
@@ -68,7 +74,8 @@ impl crate::ImageIndex {
                 InheritedLookup::Ready(inherited) => match inherited.navigation {
                     Err(reason) => OverlayLookup::NotGeoreferenced(reason),
                     Ok((source, navigation)) => {
-                        let mut found = project_within(&navigation, layers, grid_step, inherited.size);
+                        let mut found =
+                            project_within(&navigation, layers, grid_step, inherited.size);
                         if let OverlayLookup::Ready(geometry) = &mut found {
                             geometry.navigation_from = Some(source);
                         }
@@ -101,9 +108,14 @@ fn project_within(
     size: (u32, u32),
 ) -> OverlayLookup {
     let (width, height) = navigation.size();
-    let georef: std::sync::Arc<dyn swr_image_proc::Georeference> = std::sync::Arc::new(navigation.clone());
+    let georef: std::sync::Arc<dyn swr_image_proc::Georeference> =
+        std::sync::Arc::new(navigation.clone());
     let step = grid_step.clamp(*GRID_STEPS.start(), *GRID_STEPS.end());
-    let margin = if size == (width, height) { CLIP_MARGIN_PX } else { 0.0 };
+    let margin = if size == (width, height) {
+        CLIP_MARGIN_PX
+    } else {
+        0.0
+    };
     #[allow(clippy::cast_precision_loss)]
     let (w, h) = (width as f32, height as f32);
     let layers = layers
@@ -125,6 +137,10 @@ fn project_within(
 
 /// The layers for a navigation that is already known (tests, the real full disk).
 #[must_use]
-pub fn project_navigation(navigation: &Navigation, layers: &[Layer], grid_step: u32) -> OverlayLookup {
+pub fn project_navigation(
+    navigation: &Navigation,
+    layers: &[Layer],
+    grid_step: u32,
+) -> OverlayLookup {
     project(navigation, layers, grid_step)
 }

@@ -14,8 +14,8 @@ use swr_core::ErrorClass;
 use swr_image::processing::{ProcessingEntry, ReapplyError};
 use swr_storage::processing::DeleteError;
 
-use crate::enhance::{blocking_failed, chain_failure, enhance_failure, failure, version_body};
 use crate::enhance::VersionBody;
+use crate::enhance::{blocking_failed, chain_failure, enhance_failure, failure, version_body};
 use crate::products::{database_failure, find, services};
 use crate::response::{ApiFailure, json_response};
 use crate::system::{ApiContext, format_time};
@@ -129,9 +129,12 @@ async fn record_of(
     let index = services(context)?.index.clone();
     let version = version.to_owned();
     tokio::task::spawn_blocking(move || {
-        index
-            .processing_of(&version)
-            .filter(|entry| entry.parents.iter().any(|(_, parent, _)| *parent == product.entry.id))
+        index.processing_of(&version).filter(|entry| {
+            entry
+                .parents
+                .iter()
+                .any(|(_, parent, _)| *parent == product.entry.id)
+        })
     })
     .await
     .map_err(blocking_failed)?
@@ -219,11 +222,7 @@ pub(crate) async fn delete_derived(
             .await
             .map_err(database_failure)?
             .is_some_and(|product| product.parent_id.is_none());
-        return Err(if original {
-            not_derived()
-        } else {
-            not_found()
-        });
+        return Err(if original { not_derived() } else { not_found() });
     }
     let index = services.index.clone();
     let owned = version.clone();
@@ -232,7 +231,12 @@ pub(crate) async fn delete_derived(
         .map_err(blocking_failed)?;
     match result {
         Ok(true) => {
-            swr_logging::image!(info, product = id, version = version, "a derived version was deleted");
+            swr_logging::image!(
+                info,
+                product = id,
+                version = version,
+                "a derived version was deleted"
+            );
             let mut response = Response::new(axum::body::Body::empty());
             *response.status_mut() = StatusCode::NO_CONTENT;
             Ok(response)

@@ -18,10 +18,9 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use swr_config::{
-    AlertCondition, AlertSeverity, AlertSource,
-    Applied, ConfigError, ConfigManager, ISSUE_CODES, IssueSeverity, MAX_FILE_BYTES, MAX_ISSUES,
-    Section, SectionValidator, Settings, ValidationContext, ValidationIssue, ValidationReport,
-    Validator, issue_code, rules,
+    AlertCondition, AlertSeverity, AlertSource, Applied, ConfigError, ConfigManager, ISSUE_CODES,
+    IssueSeverity, MAX_FILE_BYTES, MAX_ISSUES, Section, SectionValidator, Settings,
+    ValidationContext, ValidationIssue, ValidationReport, Validator, issue_code, rules,
 };
 use swr_core::EventBus;
 
@@ -1313,7 +1312,9 @@ fn retention_policies_default_to_none_and_are_validated_before_saving() {
                  "satellite": null, "productType": null, "maxTotalMib": 2048 }
     });
     let valid = validator()
-        .validate(&json!({ "storage": { "retentionPolicies": policies, "retentionIntervalMinutes": 5 } }))
+        .validate(
+            &json!({ "storage": { "retentionPolicies": policies, "retentionIntervalMinutes": 5 } }),
+        )
         .unwrap();
     let typed = &valid.settings.storage.retention_policies;
     assert_eq!(typed.len(), 2);
@@ -1325,7 +1326,10 @@ fn retention_policies_default_to_none_and_are_validated_before_saving() {
     let written = valid.settings.to_value().unwrap()["storage"]["retentionPolicies"].clone();
     assert_eq!(written["old"]["satellites"], json!(["goes-19"]));
     assert_eq!(written["old"]["productTypes"], json!(["image"]));
-    assert_eq!(written["old"]["maxAge"], json!({ "value": 30, "unit": "days" }));
+    assert_eq!(
+        written["old"]["maxAge"],
+        json!({ "value": 30, "unit": "days" })
+    );
     assert_eq!(written["cap"]["satellites"], json!([]));
     assert_eq!(written["cap"]["maxTotalMib"], json!(2048));
     let again = validator()
@@ -1334,13 +1338,34 @@ fn retention_policies_default_to_none_and_are_validated_before_saving() {
     assert_eq!(again.settings.storage.retention_policies, *typed);
 
     for (entry, path) in [
-        (json!({ "name": "A", "area": "all", "maxFiles": 0 }), "storage.retentionPolicies.a.maxFiles"),
-        (json!({ "name": "A", "area": "all", "maxAgeDays": -1 }), "storage.retentionPolicies.a.maxAgeDays"),
-        (json!({ "name": "A", "area": "tmp", "maxFiles": 1 }), "storage.retentionPolicies.a.area"),
-        (json!({ "name": "A", "area": "all" }), "storage.retentionPolicies.a.criterion"),
-        (json!({ "name": "A", "area": "all", "maxFiles": 1, "action": "shred" }), "storage.retentionPolicies.a.action"),
-        (json!({ "name": "A", "area": "all", "maxAgeDays": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.area"),
-        (json!({ "name": "A", "area": "products", "maxFiles": 1, "action": "compactLossless" }), "storage.retentionPolicies.a.maxFiles"),
+        (
+            json!({ "name": "A", "area": "all", "maxFiles": 0 }),
+            "storage.retentionPolicies.a.maxFiles",
+        ),
+        (
+            json!({ "name": "A", "area": "all", "maxAgeDays": -1 }),
+            "storage.retentionPolicies.a.maxAgeDays",
+        ),
+        (
+            json!({ "name": "A", "area": "tmp", "maxFiles": 1 }),
+            "storage.retentionPolicies.a.area",
+        ),
+        (
+            json!({ "name": "A", "area": "all" }),
+            "storage.retentionPolicies.a.criterion",
+        ),
+        (
+            json!({ "name": "A", "area": "all", "maxFiles": 1, "action": "shred" }),
+            "storage.retentionPolicies.a.action",
+        ),
+        (
+            json!({ "name": "A", "area": "all", "maxAgeDays": 1, "action": "compactLossless" }),
+            "storage.retentionPolicies.a.area",
+        ),
+        (
+            json!({ "name": "A", "area": "products", "maxFiles": 1, "action": "compactLossless" }),
+            "storage.retentionPolicies.a.maxFiles",
+        ),
     ] {
         let report = report_of(&json!({ "storage": { "retentionPolicies": { "a": entry } } }));
         assert!(report.at(path).is_some(), "{path}");
@@ -1365,7 +1390,10 @@ fn retention_policies_default_to_none_and_are_validated_before_saving() {
 
     for bad in [json!(4), json!(10_081), json!("60")] {
         let report = report_of(&json!({ "storage": { "retentionIntervalMinutes": bad } }));
-        assert!(report.at("storage.retentionIntervalMinutes").is_some(), "{bad}");
+        assert!(
+            report.at("storage.retentionIntervalMinutes").is_some(),
+            "{bad}"
+        );
     }
 }
 
@@ -1544,8 +1572,15 @@ fn a_server_backend_is_not_implemented_and_needs_its_connection_options() {
 fn the_rendition_options_have_defaults_ranges_and_types() {
     let defaults = validator().validate(&json!({})).unwrap();
     let mut images = defaults.settings.to_value().unwrap()["images"].clone();
-    let rules = images.as_object_mut().unwrap().remove("enhancementRules").unwrap();
-    assert_eq!(rules, serde_json::to_value(swr_config::default_rules()).unwrap());
+    let rules = images
+        .as_object_mut()
+        .unwrap()
+        .remove("enhancementRules")
+        .unwrap();
+    assert_eq!(
+        rules,
+        serde_json::to_value(swr_config::default_rules()).unwrap()
+    );
     assert_eq!(
         images,
         json!({
@@ -1570,11 +1605,19 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         .unwrap();
     let images = &valid.settings.images;
     assert_eq!(
-        (images.preview_max_side, images.tile_size, images.jpeg_quality, images.tiles_keep_days),
+        (
+            images.preview_max_side,
+            images.tile_size,
+            images.jpeg_quality,
+            images.tiles_keep_days
+        ),
         (512, 256, 95, 365)
     );
     assert_eq!(images.animation_max_frames, 300);
-    assert_eq!(images.thumbnail_size, 256, "the other options keep their defaults");
+    assert_eq!(
+        images.thumbnail_size, 256,
+        "the other options keep their defaults"
+    );
     for (key, good) in [
         ("previewMaxSide", vec![512, 2048, 4096]),
         ("tileSize", vec![256, 512]),
@@ -1585,23 +1628,66 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
     ] {
         for value in good {
             assert!(
-                validator().validate(&json!({ "images": { key: value } })).is_ok(),
+                validator()
+                    .validate(&json!({ "images": { key: value } }))
+                    .is_ok(),
                 "{key} = {value}"
             );
         }
     }
     for (key, bad) in [
-        ("previewMaxSide", vec![json!(511), json!(4097), json!(-1), json!(1024.5), json!("2048")]),
-        ("tileSize", vec![json!(255), json!(513), json!(0), json!("512"), json!(256.0001)]),
-        ("jpegQuality", vec![json!(49), json!(96), json!(100), json!(true)]),
-        ("tilesKeepDays", vec![json!(0), json!(366), json!(-7), json!(null)]),
-        ("animationMaxFrames", vec![json!(9), json!(301), json!(0), json!(96.5), json!("96")]),
-        ("animationMaxExportMib", vec![json!(0), json!(2049), json!(-1), json!("200"), json!(null)]),
-        ("animationFfmpegPath", vec![json!(5), json!(true), json!("a\u{0}b"), json!("x".repeat(4097))]),
+        (
+            "previewMaxSide",
+            vec![
+                json!(511),
+                json!(4097),
+                json!(-1),
+                json!(1024.5),
+                json!("2048"),
+            ],
+        ),
+        (
+            "tileSize",
+            vec![
+                json!(255),
+                json!(513),
+                json!(0),
+                json!("512"),
+                json!(256.0001),
+            ],
+        ),
+        (
+            "jpegQuality",
+            vec![json!(49), json!(96), json!(100), json!(true)],
+        ),
+        (
+            "tilesKeepDays",
+            vec![json!(0), json!(366), json!(-7), json!(null)],
+        ),
+        (
+            "animationMaxFrames",
+            vec![json!(9), json!(301), json!(0), json!(96.5), json!("96")],
+        ),
+        (
+            "animationMaxExportMib",
+            vec![json!(0), json!(2049), json!(-1), json!("200"), json!(null)],
+        ),
+        (
+            "animationFfmpegPath",
+            vec![
+                json!(5),
+                json!(true),
+                json!("a\u{0}b"),
+                json!("x".repeat(4097)),
+            ],
+        ),
     ] {
         for value in bad {
             let report = report_of(&json!({ "images": { key: value } }));
-            assert!(report.at(&format!("images.{key}")).is_some(), "{key} = {value}");
+            assert!(
+                report.at(&format!("images.{key}")).is_some(),
+                "{key} = {value}"
+            );
         }
     }
     // A tile size between the two accepted ones passes the range and is refused by its own rule.
@@ -1642,18 +1728,31 @@ fn the_colour_images_easy_mode_is_off_by_default_and_validated() {
     assert!(images.colour_false_colour && images.colour_infrared && images.colour_region_fd);
     assert!(!images.colour_region_m1 && !images.colour_region_m2);
     assert_eq!(images.colour_wait_minutes, 60);
-    assert!(validator().validate(&json!({ "images": { "colourWaitMinutes": 1 } })).is_ok());
+    assert!(
+        validator()
+            .validate(&json!({ "images": { "colourWaitMinutes": 1 } }))
+            .is_ok()
+    );
     for (key, bad) in [
-        ("colourFalseColour", vec![json!("true"), json!(1), json!(null)]),
+        (
+            "colourFalseColour",
+            vec![json!("true"), json!(1), json!(null)],
+        ),
         ("colourInfrared", vec![json!("yes"), json!(0)]),
         ("colourRegionFd", vec![json!("fd")]),
         ("colourRegionM1", vec![json!(2)]),
         ("colourRegionM2", vec![json!([true])]),
-        ("colourWaitMinutes", vec![json!(0), json!(61), json!(-1), json!(5.5), json!("5")]),
+        (
+            "colourWaitMinutes",
+            vec![json!(0), json!(61), json!(-1), json!(5.5), json!("5")],
+        ),
     ] {
         for value in bad {
             let report = report_of(&json!({ "images": { key: value } }));
-            assert!(report.at(&format!("images.{key}")).is_some(), "{key} = {value}");
+            assert!(
+                report.at(&format!("images.{key}")).is_some(),
+                "{key} = {value}"
+            );
         }
     }
 }
@@ -1742,19 +1841,71 @@ fn the_quality_history_options_have_defaults_limits_and_types() {
     let longest = "x".repeat(64);
     let too_long = "x".repeat(65);
     for (value, path, code) in [
-        (json!({ "keepDays": 0 }), "monitoring.qualityHistory.keepDays", "config.out_of_range"),
-        (json!({ "keepDays": 366 }), "monitoring.qualityHistory.keepDays", "config.out_of_range"),
-        (json!({ "keepDays": "30" }), "monitoring.qualityHistory.keepDays", "config.invalid_type"),
-        (json!({ "enabled": "yes" }), "monitoring.qualityHistory.enabled", "config.invalid_type"),
-        (json!({ "prefixes": [] }), "monitoring.qualityHistory.prefixes", "config.required"),
-        (json!({ "prefixes": "pipeline." }), "monitoring.qualityHistory.prefixes", "config.invalid_type"),
-        (json!({ "prefixes": seventeen }), "monitoring.qualityHistory.prefixes", "config.too_many_items"),
-        (json!({ "prefixes": [""] }), "monitoring.qualityHistory.prefixes[0]", "config.invalid_format"),
-        (json!({ "prefixes": [too_long] }), "monitoring.qualityHistory.prefixes[0]", "config.too_long"),
-        (json!({ "prefixes": ["caf\u{e9}"] }), "monitoring.qualityHistory.prefixes[0]", "config.invalid_format"),
-        (json!({ "prefixes": ["a", "a"] }), "monitoring.qualityHistory.prefixes[1]", "config.duplicate_entry"),
-        (json!({ "prefixes": [1] }), "monitoring.qualityHistory.prefixes[0]", "config.invalid_type"),
-        (json!({ "interval": 1 }), "monitoring.qualityHistory.interval", "config.unknown_key"),
+        (
+            json!({ "keepDays": 0 }),
+            "monitoring.qualityHistory.keepDays",
+            "config.out_of_range",
+        ),
+        (
+            json!({ "keepDays": 366 }),
+            "monitoring.qualityHistory.keepDays",
+            "config.out_of_range",
+        ),
+        (
+            json!({ "keepDays": "30" }),
+            "monitoring.qualityHistory.keepDays",
+            "config.invalid_type",
+        ),
+        (
+            json!({ "enabled": "yes" }),
+            "monitoring.qualityHistory.enabled",
+            "config.invalid_type",
+        ),
+        (
+            json!({ "prefixes": [] }),
+            "monitoring.qualityHistory.prefixes",
+            "config.required",
+        ),
+        (
+            json!({ "prefixes": "pipeline." }),
+            "monitoring.qualityHistory.prefixes",
+            "config.invalid_type",
+        ),
+        (
+            json!({ "prefixes": seventeen }),
+            "monitoring.qualityHistory.prefixes",
+            "config.too_many_items",
+        ),
+        (
+            json!({ "prefixes": [""] }),
+            "monitoring.qualityHistory.prefixes[0]",
+            "config.invalid_format",
+        ),
+        (
+            json!({ "prefixes": [too_long] }),
+            "monitoring.qualityHistory.prefixes[0]",
+            "config.too_long",
+        ),
+        (
+            json!({ "prefixes": ["caf\u{e9}"] }),
+            "monitoring.qualityHistory.prefixes[0]",
+            "config.invalid_format",
+        ),
+        (
+            json!({ "prefixes": ["a", "a"] }),
+            "monitoring.qualityHistory.prefixes[1]",
+            "config.duplicate_entry",
+        ),
+        (
+            json!({ "prefixes": [1] }),
+            "monitoring.qualityHistory.prefixes[0]",
+            "config.invalid_type",
+        ),
+        (
+            json!({ "interval": 1 }),
+            "monitoring.qualityHistory.interval",
+            "config.unknown_key",
+        ),
     ] {
         let report = report_of(&json!({ "monitoring": { "qualityHistory": value } }));
         assert_eq!(code_at(&report, path), code, "{path}");
@@ -1765,7 +1916,10 @@ fn the_quality_history_options_have_defaults_limits_and_types() {
             .is_ok()
     );
     let report = report_of(&json!({ "monitoring": { "qualityHistory": [] } }));
-    assert_eq!(code_at(&report, "monitoring.qualityHistory"), "config.invalid_type");
+    assert_eq!(
+        code_at(&report, "monitoring.qualityHistory"),
+        "config.invalid_type"
+    );
     let report = report_of(&json!({ "monitoring": { "history": {} } }));
     assert!(report.at("monitoring.history").is_some());
 }
@@ -1777,12 +1931,18 @@ fn the_quality_history_options_have_defaults_limits_and_types() {
 fn the_enhancement_rules_follow_the_easy_mode_and_are_validated() {
     let defaults = validator().validate(&json!({})).unwrap();
     assert!(!defaults.settings.images.enhanced_products);
-    assert_eq!(defaults.settings.images.enhancement_rules, swr_config::default_rules());
+    assert_eq!(
+        defaults.settings.images.enhancement_rules,
+        swr_config::default_rules()
+    );
     let legacy = validator()
         .validate(&json!({ "images": { "colourFalseColour": true, "colourRegionM1": false } }))
         .unwrap();
     let images = &legacy.settings.images;
-    assert!(images.enhanced_products, "the easy mode was on: the master switch follows it");
+    assert!(
+        images.enhanced_products,
+        "the easy mode was on: the master switch follows it"
+    );
     assert!(images.enhancement_rules["fc"].enabled);
     assert_eq!(images.enhancement_rules["fc"].regions, ["FD", "M2"]);
     assert!(!images.enhancement_rules["ch13-enhanced"].enabled);
@@ -1806,7 +1966,9 @@ fn the_enhancement_rules_follow_the_easy_mode_and_are_validated() {
 /// Task 222: the program of the MP4 export is empty (none) or an absolute path without `..`.
 #[test]
 fn the_ffmpeg_path_of_the_animation_export_is_empty_or_absolute() {
-    let none = validator().validate(&json!({ "images": { "animationFfmpegPath": "" } })).unwrap();
+    let none = validator()
+        .validate(&json!({ "images": { "animationFfmpegPath": "" } }))
+        .unwrap();
     assert_eq!(none.settings.images.animation_ffmpeg_path, "");
     let (absolute, relative) = if cfg!(windows) {
         (r"C:\Tools\ffmpeg\bin\ffmpeg.exe", r"ffmpeg\ffmpeg.exe")
@@ -1827,9 +1989,7 @@ fn the_ffmpeg_path_of_the_animation_export_is_empty_or_absolute() {
 /// clamped, so expiry can never be turned off.
 #[test]
 fn session_expiry_bounds_are_enforced() {
-    let defaults = validator()
-        .validate(&json!({ "security": {} }))
-        .unwrap();
+    let defaults = validator().validate(&json!({ "security": {} })).unwrap();
     assert_eq!(defaults.settings.security.session_idle_minutes, 480);
     assert_eq!(defaults.settings.security.session_lifetime_days, 7);
     let edges = validator()
@@ -1837,7 +1997,14 @@ fn session_expiry_bounds_are_enforced() {
         .unwrap();
     assert_eq!(edges.settings.security.session_idle_minutes, 15);
     assert_eq!(edges.settings.security.session_lifetime_days, 30);
-    for bad in [json!(0), json!(14), json!(1441), json!(-1), json!("480"), json!(null)] {
+    for bad in [
+        json!(0),
+        json!(14),
+        json!(1441),
+        json!(-1),
+        json!("480"),
+        json!(null),
+    ] {
         let report = report_of(&json!({ "security": { "sessionIdleMinutes": bad } }));
         assert!(report.at("security.sessionIdleMinutes").is_some(), "{bad}");
     }
@@ -1874,7 +2041,10 @@ fn websocket_connection_limit_bounds_are_enforced() {
     for key in ["wsMaxConnectionsPerUser", "wsMaxConnectionsPerAddress"] {
         for bad in [json!(0), json!(65)] {
             let report = report_of(&json!({ "security": { key: bad } }));
-            assert!(report.at(&format!("security.{key}")).is_some(), "{key} {bad}");
+            assert!(
+                report.at(&format!("security.{key}")).is_some(),
+                "{key} {bad}"
+            );
         }
     }
 }
@@ -1886,7 +2056,10 @@ fn rate_limit_bounds_are_enforced_and_disabling_needs_a_loopback_address() {
     let defaults = validator().validate(&json!({ "security": {} })).unwrap();
     let security = &defaults.settings.security;
     assert!(security.rate_limit_enabled);
-    assert_eq!(security.rate_limit_read_per_minute, 0, "the profile's value");
+    assert_eq!(
+        security.rate_limit_read_per_minute, 0,
+        "the profile's value"
+    );
     assert_eq!(security.rate_limit_write_per_minute, 0);
     assert_eq!(security.rate_limit_heavy_per_minute, 0);
     assert_eq!(security.rate_limit_burst_seconds, 20);
@@ -1916,7 +2089,10 @@ fn rate_limit_bounds_are_enforced_and_disabling_needs_a_loopback_address() {
         ("rateLimitEnabled", json!("no")),
     ] {
         let report = report_of(&json!({ "security": { key: bad } }));
-        assert!(report.at(&format!("security.{key}")).is_some(), "{key} {bad}");
+        assert!(
+            report.at(&format!("security.{key}")).is_some(),
+            "{key} {bad}"
+        );
     }
     // Off: refused on every interface (the default listening address), accepted on loopback.
     let report = report_of(&json!({ "security": { "rateLimitEnabled": false } }));
@@ -1941,23 +2117,38 @@ fn rate_limit_bounds_are_enforced_and_disabling_needs_a_loopback_address() {
 // ---- HTTPS and trusted proxies (task 124) -------------------------------------------------
 
 fn absolute_file(name: &str) -> String {
-    Path::new(&absolute_dir()).join(name).to_string_lossy().into_owned()
+    Path::new(&absolute_dir())
+        .join(name)
+        .to_string_lossy()
+        .into_owned()
 }
 
 #[test]
 fn https_files_mode_needs_both_files_as_absolute_paths() {
     let report = report_of(&json!({"network": {"https": "files"}}));
-    assert_eq!(code_at(&report, "network.certificateFile"), issue_code::REQUIRED);
-    assert_eq!(code_at(&report, "network.privateKeyFile"), issue_code::REQUIRED);
+    assert_eq!(
+        code_at(&report, "network.certificateFile"),
+        issue_code::REQUIRED
+    );
+    assert_eq!(
+        code_at(&report, "network.privateKeyFile"),
+        issue_code::REQUIRED
+    );
     let report = report_of(&json!({"network": {
         "https": "files", "certificateFile": "cert.pem", "privateKeyFile": absolute_file("key.pem")}}));
-    assert_eq!(code_at(&report, "network.certificateFile"), issue_code::PATH_NOT_ABSOLUTE);
+    assert_eq!(
+        code_at(&report, "network.certificateFile"),
+        issue_code::PATH_NOT_ABSOLUTE
+    );
     assert!(report.at("network.privateKeyFile").is_none());
     let report = report_of(&json!({"network": {
         "https": "files",
         "certificateFile": format!("{}/../x.pem", absolute_dir()),
         "privateKeyFile": absolute_file("key.pem")}}));
-    assert_eq!(code_at(&report, "network.certificateFile"), issue_code::PATH_TRAVERSAL);
+    assert_eq!(
+        code_at(&report, "network.certificateFile"),
+        issue_code::PATH_TRAVERSAL
+    );
     let report = report_of(&json!({"network": {
         "https": "files",
         "certificateFile": absolute_file("cert.pem"),
@@ -1968,7 +2159,10 @@ fn https_files_mode_needs_both_files_as_absolute_paths() {
         assert!(!report_of(&json!({"network": {"https": mode}})).has_errors());
     }
     let report = report_of(&json!({"network": {"https": "on"}}));
-    assert_eq!(code_at(&report, "network.https"), issue_code::NOT_ALLOWED_VALUE);
+    assert_eq!(
+        code_at(&report, "network.https"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
 }
 
 #[test]
@@ -1978,21 +2172,43 @@ fn the_redirect_listener_needs_https_and_a_port_of_its_own() {
         code_at(&report, "network.httpRedirectPort"),
         issue_code::NOT_ALLOWED_VALUE
     );
-    assert_eq!(report.at("network.httpRedirectPort").unwrap().params["reason"], "requires_https");
-    let report = report_of(&json!({"network": {"https": "generated", "port": 8443, "httpRedirectPort": 8443}}));
-    assert_eq!(report.at("network.httpRedirectPort").unwrap().params["reason"], "same_as_port");
-    assert!(!report_of(&json!({"network": {"https": "generated", "httpRedirectPort": 8080}})).has_errors());
     assert_eq!(
-        code_at(&report_of(&json!({"network": {"httpRedirectPort": 70000}})), "network.httpRedirectPort"),
+        report.at("network.httpRedirectPort").unwrap().params["reason"],
+        "requires_https"
+    );
+    let report = report_of(
+        &json!({"network": {"https": "generated", "port": 8443, "httpRedirectPort": 8443}}),
+    );
+    assert_eq!(
+        report.at("network.httpRedirectPort").unwrap().params["reason"],
+        "same_as_port"
+    );
+    assert!(
+        !report_of(&json!({"network": {"https": "generated", "httpRedirectPort": 8080}}))
+            .has_errors()
+    );
+    assert_eq!(
+        code_at(
+            &report_of(&json!({"network": {"httpRedirectPort": 70000}})),
+            "network.httpRedirectPort"
+        ),
         issue_code::OUT_OF_RANGE
     );
 }
 
 #[test]
 fn trusted_proxies_are_networks_and_never_every_address() {
-    assert!(!report_of(&json!({"network": {"trustedProxies": ["127.0.0.1", "10.0.0.0/8", "::1", "fd00::/8"]}})).has_errors());
+    assert!(
+        !report_of(
+            &json!({"network": {"trustedProxies": ["127.0.0.1", "10.0.0.0/8", "::1", "fd00::/8"]}})
+        )
+        .has_errors()
+    );
     let report = report_of(&json!({"network": {"trustedProxies": ["proxy.lan"]}}));
-    assert_eq!(code_at(&report, "network.trustedProxies[0]"), issue_code::INVALID_FORMAT);
+    assert_eq!(
+        code_at(&report, "network.trustedProxies[0]"),
+        issue_code::INVALID_FORMAT
+    );
     for every in ["0.0.0.0/0", "::/0"] {
         let report = report_of(&json!({"network": {"trustedProxies": ["10.0.0.1", every]}}));
         assert_eq!(
@@ -2005,7 +2221,6 @@ fn trusted_proxies_are_networks_and_never_every_address() {
         );
     }
 }
-
 
 // ---- remote SDR sources (task 280) ---------------------------------------------------------
 
@@ -2060,11 +2275,20 @@ fn remote_sources_take_their_defaults_and_round_trip() {
     // Written and read back unchanged; a remote entry is written without `reconnect`.
     let text = valid.settings.to_json().unwrap();
     let written: Value = serde_json::from_str(&text).unwrap();
-    assert!(written["sdr"]["devices"]["rtltcp:net:roof"].get("reconnect").is_none());
+    assert!(
+        written["sdr"]["devices"]["rtltcp:net:roof"]
+            .get("reconnect")
+            .is_none()
+    );
     let again = validator().validate(&written).unwrap();
     assert_eq!(again.settings, valid.settings);
-    let empty = validator().validate(&json!({ "schemaVersion": 2 })).unwrap();
-    assert_eq!(empty.settings.to_value().unwrap()["sdr"]["remoteSources"], json!([]));
+    let empty = validator()
+        .validate(&json!({ "schemaVersion": 2 }))
+        .unwrap();
+    assert_eq!(
+        empty.settings.to_value().unwrap()["sdr"]["remoteSources"],
+        json!([])
+    );
 }
 
 #[test]
@@ -2111,12 +2335,18 @@ fn invalid_remote_sources_are_refused_with_their_path() {
     assert_eq!(at("5.port"), issue_code::OUT_OF_RANGE);
     assert_eq!(at("6.connectTimeoutMs"), issue_code::OUT_OF_RANGE);
     assert_eq!(at("6.inactivityTimeoutMs"), issue_code::OUT_OF_RANGE);
-    assert_eq!(at("6.reconnect.initialIntervalMs"), issue_code::OUT_OF_RANGE);
+    assert_eq!(
+        at("6.reconnect.initialIntervalMs"),
+        issue_code::OUT_OF_RANGE
+    );
     assert_eq!(at("6.reconnect.maxIntervalMs"), issue_code::OUT_OF_RANGE);
     assert_eq!(at("7.reconnect.maxIntervalMs"), issue_code::OUT_OF_RANGE);
     assert_eq!(at("7.options.spyserver.format"), issue_code::UNKNOWN_KEY);
     assert_eq!(at("7.options.rtltcp.biasTeeFork"), issue_code::INVALID_TYPE);
-    assert_eq!(at("8.options.spyserver.format"), issue_code::NOT_ALLOWED_VALUE);
+    assert_eq!(
+        at("8.options.spyserver.format"),
+        issue_code::NOT_ALLOWED_VALUE
+    );
     assert_eq!(at("8.user"), issue_code::UNKNOWN_KEY);
     assert_eq!(at("9.id"), issue_code::DUPLICATE_ENTRY);
     assert_eq!(at("10.host"), issue_code::REQUIRED);
@@ -2165,10 +2395,22 @@ fn the_public_gallery_is_checked_and_read() {
         "enabled": "yes", "title": "x".repeat(81),
         "products": ["rule:a", "rule:a", "other:b", 3], "maxAgeDays": 0, "extra": 1
     } } }));
-    assert_eq!(code_at(&report, "images.publicGallery.enabled"), issue_code::INVALID_TYPE);
-    assert_eq!(code_at(&report, "images.publicGallery.title"), issue_code::TOO_LONG);
-    assert_eq!(code_at(&report, "images.publicGallery.maxAgeDays"), issue_code::OUT_OF_RANGE);
-    assert_eq!(code_at(&report, "images.publicGallery.extra"), issue_code::UNKNOWN_KEY);
+    assert_eq!(
+        code_at(&report, "images.publicGallery.enabled"),
+        issue_code::INVALID_TYPE
+    );
+    assert_eq!(
+        code_at(&report, "images.publicGallery.title"),
+        issue_code::TOO_LONG
+    );
+    assert_eq!(
+        code_at(&report, "images.publicGallery.maxAgeDays"),
+        issue_code::OUT_OF_RANGE
+    );
+    assert_eq!(
+        code_at(&report, "images.publicGallery.extra"),
+        issue_code::UNKNOWN_KEY
+    );
     assert_eq!(
         code_at(&report, "images.publicGallery.products[1]"),
         issue_code::DUPLICATE_ENTRY
@@ -2207,10 +2449,7 @@ fn the_backup_options_have_defaults_and_ranges() {
         ("backupKeep", json!("seven")),
     ] {
         let report = report_of(&json!({ "storage": { key: value } }));
-        assert!(
-            report.at(&format!("storage.{key}")).is_some(),
-            "{key}"
-        );
+        assert!(report.at(&format!("storage.{key}")).is_some(), "{key}");
     }
 }
 
@@ -2235,7 +2474,10 @@ fn the_bulletin_retention_options_have_defaults_ranges_and_lists() {
     let storage = &set.settings.storage;
     assert_eq!(storage.bulletin_budget_mib, 1);
     assert_eq!(storage.bulletin_alert_grace_days, 0);
-    assert_eq!(storage.bulletin_follow_entries(), ["station:KSEA", "product:KHNX:WSW*"]);
+    assert_eq!(
+        storage.bulletin_follow_entries(),
+        ["station:KSEA", "product:KHNX:WSW*"]
+    );
     assert!(storage.bulletin_drop_entries().is_empty());
     let long_entry = "x".repeat(81);
     let many = vec!["a"; 65].join(",");
@@ -2255,7 +2497,10 @@ fn the_bulletin_retention_options_have_defaults_ranges_and_lists() {
         ("bulletinDropClasses", json!(vec!["a"; 17].join(","))),
     ] {
         let report = report_of(&json!({ "storage": { key: value.clone() } }));
-        assert!(report.at(&format!("storage.{key}")).is_some(), "{key} {value}");
+        assert!(
+            report.at(&format!("storage.{key}")).is_some(),
+            "{key} {value}"
+        );
     }
 }
 
@@ -2308,15 +2553,31 @@ fn every_alert_source_accepts_its_conditions_and_thresholds_and_refuses_the_othe
         if spec.unit.is_some() {
             for value in [spec.minimum - 1.0, spec.maximum * 2.0] {
                 bad["threshold"] = json!(value);
-                assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::OUT_OF_RANGE, "{name}");
+                assert_eq!(
+                    code_at(&alert_report(&bad), threshold),
+                    issue_code::OUT_OF_RANGE,
+                    "{name}"
+                );
             }
             bad["threshold"] = json!("high");
-            assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::INVALID_TYPE, "{name}");
+            assert_eq!(
+                code_at(&alert_report(&bad), threshold),
+                issue_code::INVALID_TYPE,
+                "{name}"
+            );
             bad["threshold"] = Value::Null;
-            assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::REQUIRED, "{name}");
+            assert_eq!(
+                code_at(&alert_report(&bad), threshold),
+                issue_code::REQUIRED,
+                "{name}"
+            );
         } else {
             bad["threshold"] = json!(1);
-            assert_eq!(code_at(&alert_report(&bad), threshold), issue_code::NOT_ALLOWED_VALUE, "{name}");
+            assert_eq!(
+                code_at(&alert_report(&bad), threshold),
+                issue_code::NOT_ALLOWED_VALUE,
+                "{name}"
+            );
         }
         let mut lasting = good.clone();
         lasting["forSeconds"] = json!(1);
@@ -2324,7 +2585,11 @@ fn every_alert_source_accepts_its_conditions_and_thresholds_and_refuses_the_othe
         if spec.conditions[0].has_duration() {
             assert!(!report.has_errors(), "{name}");
         } else {
-            assert_eq!(code_at(&report, "alerts.rules.r.forSeconds"), issue_code::OUT_OF_RANGE, "{name}");
+            assert_eq!(
+                code_at(&report, "alerts.rules.r.forSeconds"),
+                issue_code::OUT_OF_RANGE,
+                "{name}"
+            );
         }
     }
 }
@@ -2334,9 +2599,17 @@ fn an_alert_rule_is_refused_with_the_place_and_the_reason() {
     let good = json!({ "source": "system.cpu", "condition": "above", "threshold": 90 });
     assert!(!alert_report(&good).has_errors());
     for (key, value, code) in [
-        ("source", json!("weather.rain"), issue_code::NOT_ALLOWED_VALUE),
+        (
+            "source",
+            json!("weather.rain"),
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
         ("source", json!(1), issue_code::INVALID_TYPE),
-        ("condition", json!("sometimes"), issue_code::NOT_ALLOWED_VALUE),
+        (
+            "condition",
+            json!("sometimes"),
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
         ("forSeconds", json!(86_401), issue_code::OUT_OF_RANGE),
         ("forSeconds", json!(-1), issue_code::OUT_OF_RANGE),
         ("forSeconds", json!(1.5), issue_code::INVALID_TYPE),
@@ -2346,13 +2619,26 @@ fn an_alert_rule_is_refused_with_the_place_and_the_reason() {
     ] {
         let mut bad = good.clone();
         bad[key] = value;
-        assert_eq!(code_at(&alert_report(&bad), &format!("alerts.rules.r.{key}")), code, "{key}");
+        assert_eq!(
+            code_at(&alert_report(&bad), &format!("alerts.rules.r.{key}")),
+            code,
+            "{key}"
+        );
     }
     let empty = alert_report(&json!({}));
-    assert_eq!(code_at(&empty, "alerts.rules.r.source"), issue_code::REQUIRED);
-    assert_eq!(code_at(&empty, "alerts.rules.r.condition"), issue_code::REQUIRED);
+    assert_eq!(
+        code_at(&empty, "alerts.rules.r.source"),
+        issue_code::REQUIRED
+    );
+    assert_eq!(
+        code_at(&empty, "alerts.rules.r.condition"),
+        issue_code::REQUIRED
+    );
     let named = report_of(&json!({ "alerts": { "rules": { "Not valid": good } } }));
-    assert_eq!(code_at(&named, "alerts.rules.Not valid"), issue_code::INVALID_FORMAT);
+    assert_eq!(
+        code_at(&named, "alerts.rules.Not valid"),
+        issue_code::INVALID_FORMAT
+    );
     let many: serde_json::Map<String, Value> =
         (0..65).map(|i| (format!("r{i}"), good.clone())).collect();
     let many = report_of(&json!({ "alerts": { "rules": many } }));
@@ -2368,7 +2654,11 @@ fn an_enabled_alert_rule_has_a_warning_only_while_nothing_reads_its_source() {
             .validate(&json!({ "alerts": { "rules": { "r": rule } } }))
             .unwrap();
         assert!(valid.settings.alerts.rules["r"].enabled);
-        let warnings: Vec<_> = valid.warnings.iter().map(|w| (w.path.as_str(), w.code)).collect();
+        let warnings: Vec<_> = valid
+            .warnings
+            .iter()
+            .map(|w| (w.path.as_str(), w.code))
+            .collect();
         let expected: &[(&str, &str)] = if source.is_connected() {
             &[]
         } else {
@@ -2391,7 +2681,10 @@ fn the_alert_noise_settings_have_limits_and_quiet_periods_are_checked() {
         } } }))
         .unwrap();
     let read = &set.settings.alerts.noise;
-    assert_eq!((read.repeat_interval_minutes, read.grouping_seconds), (0, 30));
+    assert_eq!(
+        (read.repeat_interval_minutes, read.grouping_seconds),
+        (0, 30)
+    );
     assert_eq!(read.quiet_periods[0].days.len(), 7);
     assert_eq!(read.quiet_periods[1].days, ["sat", "sun"]);
     assert_eq!(read.quiet_minimum_severity, AlertSeverity::Critical);
@@ -2399,17 +2692,61 @@ fn the_alert_noise_settings_have_limits_and_quiet_periods_are_checked() {
     let period = |value: Value| json!({ "quietPeriods": [value] });
     let at = "alerts.noise.quietPeriods[0]";
     for (value, path, code) in [
-        (json!({ "repeatIntervalMinutes": 10_081 }), "alerts.noise.repeatIntervalMinutes".to_owned(), issue_code::OUT_OF_RANGE),
-        (json!({ "groupingSeconds": 3_601 }), "alerts.noise.groupingSeconds".to_owned(), issue_code::OUT_OF_RANGE),
-        (json!({ "quietMinimumSeverity": "all" }), "alerts.noise.quietMinimumSeverity".to_owned(), issue_code::NOT_ALLOWED_VALUE),
-        (json!({ "mute": true }), "alerts.noise.mute".to_owned(), issue_code::UNKNOWN_KEY),
-        (json!({ "quietPeriods": vec![json!({}); 9] }), "alerts.noise.quietPeriods".to_owned(), issue_code::TOO_MANY_ITEMS),
-        (period(json!({ "to": "07:00" })), format!("{at}.from"), issue_code::REQUIRED),
-        (period(json!({ "from": "24:00", "to": "07:00" })), format!("{at}.from"), issue_code::INVALID_FORMAT),
-        (period(json!({ "from": "07:00", "to": "07:00" })), format!("{at}.to"), issue_code::NOT_ALLOWED_VALUE),
-        (period(json!({ "from": "07:00", "to": "08:00", "days": [] })), format!("{at}.days"), issue_code::REQUIRED),
-        (period(json!({ "from": "07:00", "to": "08:00", "days": ["mon", "mon"] })), format!("{at}.days[1]"), issue_code::DUPLICATE_ENTRY),
-        (period(json!({ "from": "07:00", "to": "08:00", "days": ["monday"] })), format!("{at}.days[0]"), issue_code::NOT_ALLOWED_VALUE),
+        (
+            json!({ "repeatIntervalMinutes": 10_081 }),
+            "alerts.noise.repeatIntervalMinutes".to_owned(),
+            issue_code::OUT_OF_RANGE,
+        ),
+        (
+            json!({ "groupingSeconds": 3_601 }),
+            "alerts.noise.groupingSeconds".to_owned(),
+            issue_code::OUT_OF_RANGE,
+        ),
+        (
+            json!({ "quietMinimumSeverity": "all" }),
+            "alerts.noise.quietMinimumSeverity".to_owned(),
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
+        (
+            json!({ "mute": true }),
+            "alerts.noise.mute".to_owned(),
+            issue_code::UNKNOWN_KEY,
+        ),
+        (
+            json!({ "quietPeriods": vec![json!({}); 9] }),
+            "alerts.noise.quietPeriods".to_owned(),
+            issue_code::TOO_MANY_ITEMS,
+        ),
+        (
+            period(json!({ "to": "07:00" })),
+            format!("{at}.from"),
+            issue_code::REQUIRED,
+        ),
+        (
+            period(json!({ "from": "24:00", "to": "07:00" })),
+            format!("{at}.from"),
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            period(json!({ "from": "07:00", "to": "07:00" })),
+            format!("{at}.to"),
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
+        (
+            period(json!({ "from": "07:00", "to": "08:00", "days": [] })),
+            format!("{at}.days"),
+            issue_code::REQUIRED,
+        ),
+        (
+            period(json!({ "from": "07:00", "to": "08:00", "days": ["mon", "mon"] })),
+            format!("{at}.days[1]"),
+            issue_code::DUPLICATE_ENTRY,
+        ),
+        (
+            period(json!({ "from": "07:00", "to": "08:00", "days": ["monday"] })),
+            format!("{at}.days[0]"),
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
     ] {
         assert_eq!(code_at(&noise(value), &path), code, "{path}");
     }
@@ -2433,14 +2770,42 @@ fn the_alert_channels_are_checked() {
 
     for (value, key, code) in [
         (json!({ "enabled": true }), "url", issue_code::REQUIRED),
-        (json!({ "enabled": "yes" }), "enabled", issue_code::INVALID_TYPE),
+        (
+            json!({ "enabled": "yes" }),
+            "enabled",
+            issue_code::INVALID_TYPE,
+        ),
         (json!({ "url": 5 }), "url", issue_code::INVALID_TYPE),
-        (json!({ "url": "https://user:word@host/" }), "url", issue_code::INVALID_FORMAT),
-        (json!({ "url": "file:///etc/passwd" }), "url", issue_code::INVALID_FORMAT),
-        (json!({ "url": format!("https://a/{}", "x".repeat(2_048)) }), "url", issue_code::TOO_LONG),
-        (json!({ "allowPrivate": 1 }), "allowPrivate", issue_code::INVALID_TYPE),
-        (json!({ "minimumSeverity": "all" }), "minimumSeverity", issue_code::NOT_ALLOWED_VALUE),
-        (json!({ "headerName": "Host" }), "headerName", issue_code::INVALID_FORMAT),
+        (
+            json!({ "url": "https://user:word@host/" }),
+            "url",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "url": "file:///etc/passwd" }),
+            "url",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "url": format!("https://a/{}", "x".repeat(2_048)) }),
+            "url",
+            issue_code::TOO_LONG,
+        ),
+        (
+            json!({ "allowPrivate": 1 }),
+            "allowPrivate",
+            issue_code::INVALID_TYPE,
+        ),
+        (
+            json!({ "minimumSeverity": "all" }),
+            "minimumSeverity",
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
+        (
+            json!({ "headerName": "Host" }),
+            "headerName",
+            issue_code::INVALID_FORMAT,
+        ),
         (json!({ "secret": "x" }), "secret", issue_code::UNKNOWN_KEY),
     ] {
         let path = format!("alerts.channels.webhook.{key}");
@@ -2462,16 +2827,40 @@ fn the_telegram_channel_is_checked() {
     assert!(telegram.enabled);
     assert_eq!(telegram.chat_id.as_deref(), Some("-1001234567890"));
     assert!(!set.settings.alerts.channels.webhook.enabled);
-    assert!(validator().validate(&channels(json!({ "chatId": "@weather_group" }))).is_ok());
+    assert!(
+        validator()
+            .validate(&channels(json!({ "chatId": "@weather_group" })))
+            .is_ok()
+    );
 
     for (value, key, code) in [
         (json!({ "enabled": true }), "chatId", issue_code::REQUIRED),
         (json!({ "chatId": 5 }), "chatId", issue_code::INVALID_TYPE),
-        (json!({ "chatId": "abc" }), "chatId", issue_code::INVALID_FORMAT),
-        (json!({ "chatId": "@a b" }), "chatId", issue_code::INVALID_FORMAT),
-        (json!({ "chatId": "1".repeat(65) }), "chatId", issue_code::TOO_LONG),
-        (json!({ "minimumSeverity": "all" }), "minimumSeverity", issue_code::NOT_ALLOWED_VALUE),
-        (json!({ "token": "123:abc" }), "token", issue_code::UNKNOWN_KEY),
+        (
+            json!({ "chatId": "abc" }),
+            "chatId",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "chatId": "@a b" }),
+            "chatId",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "chatId": "1".repeat(65) }),
+            "chatId",
+            issue_code::TOO_LONG,
+        ),
+        (
+            json!({ "minimumSeverity": "all" }),
+            "minimumSeverity",
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
+        (
+            json!({ "token": "123:abc" }),
+            "token",
+            issue_code::UNKNOWN_KEY,
+        ),
     ] {
         let path = format!("alerts.channels.telegram.{key}");
         assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
@@ -2496,15 +2885,47 @@ fn the_ntfy_channel_is_checked() {
     assert!(!set.settings.alerts.channels.telegram.enabled);
 
     for (value, key, code) in [
-        (json!({ "enabled": true, "topic": "t" }), "url", issue_code::REQUIRED),
-        (json!({ "enabled": true, "url": "https://n.example" }), "topic", issue_code::REQUIRED),
-        (json!({ "url": "ftp://n.example" }), "url", issue_code::INVALID_FORMAT),
-        (json!({ "url": "https://n.example/?auth=1" }), "url", issue_code::INVALID_FORMAT),
-        (json!({ "topic": "a b" }), "topic", issue_code::INVALID_FORMAT),
-        (json!({ "topic": "a/b" }), "topic", issue_code::INVALID_FORMAT),
-        (json!({ "topic": "t".repeat(65) }), "topic", issue_code::TOO_LONG),
+        (
+            json!({ "enabled": true, "topic": "t" }),
+            "url",
+            issue_code::REQUIRED,
+        ),
+        (
+            json!({ "enabled": true, "url": "https://n.example" }),
+            "topic",
+            issue_code::REQUIRED,
+        ),
+        (
+            json!({ "url": "ftp://n.example" }),
+            "url",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "url": "https://n.example/?auth=1" }),
+            "url",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "topic": "a b" }),
+            "topic",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "topic": "a/b" }),
+            "topic",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "topic": "t".repeat(65) }),
+            "topic",
+            issue_code::TOO_LONG,
+        ),
         (json!({ "topic": 5 }), "topic", issue_code::INVALID_TYPE),
-        (json!({ "minimumSeverity": "all" }), "minimumSeverity", issue_code::NOT_ALLOWED_VALUE),
+        (
+            json!({ "minimumSeverity": "all" }),
+            "minimumSeverity",
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
         (json!({ "token": "tk_x" }), "token", issue_code::UNKNOWN_KEY),
     ] {
         let path = format!("alerts.channels.ntfy.{key}");
@@ -2526,31 +2947,88 @@ fn the_email_channel_is_checked() {
         .unwrap();
     let email = &set.settings.alerts.channels.email;
     assert!(email.enabled && !email.allow_private);
-    assert_eq!((email.port, email.security), (587, swr_config::SmtpSecurity::StartTls));
+    assert_eq!(
+        (email.port, email.security),
+        (587, swr_config::SmtpSecurity::StartTls)
+    );
     assert_eq!(email.to.len(), 2);
     let value = set.settings.to_value().unwrap();
     assert_eq!(value["alerts"]["channels"]["email"]["security"], "starttls");
     assert!(
         validator()
-            .validate(&channels(json!({ "security": "none", "allowPrivate": true, "host": "10.0.0.5", "port": 25 })))
+            .validate(&channels(
+                json!({ "security": "none", "allowPrivate": true, "host": "10.0.0.5", "port": 25 })
+            ))
             .is_ok()
     );
 
     for (value, key, code) in [
-        (json!({ "enabled": true, "from": "a@b.example", "to": ["a@b.example"] }), "host", issue_code::REQUIRED),
-        (json!({ "enabled": true, "host": "h.example", "to": ["a@b.example"] }), "from", issue_code::REQUIRED),
-        (json!({ "enabled": true, "host": "h.example", "from": "a@b.example" }), "to", issue_code::REQUIRED),
-        (json!({ "host": "http://h.example" }), "host", issue_code::INVALID_FORMAT),
+        (
+            json!({ "enabled": true, "from": "a@b.example", "to": ["a@b.example"] }),
+            "host",
+            issue_code::REQUIRED,
+        ),
+        (
+            json!({ "enabled": true, "host": "h.example", "to": ["a@b.example"] }),
+            "from",
+            issue_code::REQUIRED,
+        ),
+        (
+            json!({ "enabled": true, "host": "h.example", "from": "a@b.example" }),
+            "to",
+            issue_code::REQUIRED,
+        ),
+        (
+            json!({ "host": "http://h.example" }),
+            "host",
+            issue_code::INVALID_FORMAT,
+        ),
         (json!({ "port": 0 }), "port", issue_code::OUT_OF_RANGE),
-        (json!({ "security": "ssl" }), "security", issue_code::NOT_ALLOWED_VALUE),
-        (json!({ "security": "none" }), "security", issue_code::NOT_ALLOWED_VALUE),
-        (json!({ "security": "none", "allowPrivate": true, "username": "u" }), "username", issue_code::INVALID_FORMAT),
-        (json!({ "username": "a\r\nb" }), "username", issue_code::INVALID_FORMAT),
-        (json!({ "from": "Station <a@b.example>" }), "from", issue_code::INVALID_FORMAT),
-        (json!({ "to": "a@b.example" }), "to", issue_code::INVALID_TYPE),
-        (json!({ "to": ["a@b.example", "a@b\r\nDATA"] }), "to[1]", issue_code::INVALID_FORMAT),
-        (json!({ "to": vec!["a@b.example"; 11] }), "to", issue_code::TOO_MANY_ITEMS),
-        (json!({ "password": "x" }), "password", issue_code::UNKNOWN_KEY),
+        (
+            json!({ "security": "ssl" }),
+            "security",
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
+        (
+            json!({ "security": "none" }),
+            "security",
+            issue_code::NOT_ALLOWED_VALUE,
+        ),
+        (
+            json!({ "security": "none", "allowPrivate": true, "username": "u" }),
+            "username",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "username": "a\r\nb" }),
+            "username",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "from": "Station <a@b.example>" }),
+            "from",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "to": "a@b.example" }),
+            "to",
+            issue_code::INVALID_TYPE,
+        ),
+        (
+            json!({ "to": ["a@b.example", "a@b\r\nDATA"] }),
+            "to[1]",
+            issue_code::INVALID_FORMAT,
+        ),
+        (
+            json!({ "to": vec!["a@b.example"; 11] }),
+            "to",
+            issue_code::TOO_MANY_ITEMS,
+        ),
+        (
+            json!({ "password": "x" }),
+            "password",
+            issue_code::UNKNOWN_KEY,
+        ),
     ] {
         let path = format!("alerts.channels.email.{key}");
         assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");

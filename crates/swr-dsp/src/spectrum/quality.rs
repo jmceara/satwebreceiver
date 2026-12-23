@@ -214,10 +214,13 @@ impl QualitySmoother {
         let noise_power_dbfs = to_db(noise);
         SignalQuality {
             channel_power_dbfs: to_db(channel),
-            noise_density_dbfs_hz: raw.noise_density_dbfs_hz + (noise_power_dbfs - raw.noise_power_dbfs),
+            noise_density_dbfs_hz: raw.noise_density_dbfs_hz
+                + (noise_power_dbfs - raw.noise_power_dbfs),
             noise_power_dbfs,
             snr_db,
-            occupied_bandwidth_hz: raw.occupied_bandwidth_hz.filter(|_| snr_db >= OCCUPIED_MIN_SNR_DB),
+            occupied_bandwidth_hz: raw
+                .occupied_bandwidth_hz
+                .filter(|_| snr_db >= OCCUPIED_MIN_SNR_DB),
             level: QualityLevel::from_snr_db(snr_db),
             ..raw
         }
@@ -402,7 +405,10 @@ mod tests {
         let noise = 10.0_f64.powf(-6.0);
         let channel = noise * (1.0 + 10.0_f64.powf(f64::from(snr_db) / 10.0));
         SignalQuality {
-            band: QualityBand { center_hz, bandwidth_hz: 1000.0 },
+            band: QualityBand {
+                center_hz,
+                bandwidth_hz: 1000.0,
+            },
             bins: 10,
             channel_power_dbfs: to_db(channel),
             noise_power_dbfs: to_db(noise),

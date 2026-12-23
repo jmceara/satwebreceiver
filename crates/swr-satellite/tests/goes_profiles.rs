@@ -143,8 +143,10 @@ fn scan(dir: &Path, root: &Path, allowed: &[&str], offenders: &mut Vec<String>) 
                 .lines()
                 .filter(|line| !line.trim_start().starts_with("//"))
                 .collect::<Vec<_>>()
-                .join("
-")
+                .join(
+                    "
+",
+                )
                 .to_lowercase();
             if [
                 "goes-16",

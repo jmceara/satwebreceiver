@@ -85,7 +85,10 @@ impl DeviceStore for ConfigDeviceStore {
     fn remote_identity(&self, id: &DeviceId) -> Option<RemoteIdentity> {
         let snapshot = self.config.snapshot();
         let entry = snapshot.settings().sdr.devices.get(id.as_str())?;
-        entry.remote_identity.as_ref().map(RemoteIdentity::from_config)
+        entry
+            .remote_identity
+            .as_ref()
+            .map(RemoteIdentity::from_config)
     }
 
     fn save_remote_identity(&self, id: &DeviceId, identity: &RemoteIdentity) {

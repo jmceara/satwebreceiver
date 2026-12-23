@@ -138,7 +138,11 @@ impl Manifest {
             let sha256 = item
                 .get("sha256")
                 .and_then(Value::as_str)
-                .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+                .filter(|h| {
+                    h.len() == 64
+                        && h.bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                })
                 .ok_or(Invalid("entries"))?;
             entries.push(Entry {
                 name,
@@ -197,13 +201,37 @@ mod tests {
         let cases: Vec<(&str, Value, ManifestError)> = vec![
             ("format", json!("zip"), ManifestError::Invalid("format")),
             ("formatVersion", json!(2), ManifestError::Newer(2)),
-            ("formatVersion", json!(0), ManifestError::Invalid("formatVersion")),
+            (
+                "formatVersion",
+                json!(0),
+                ManifestError::Invalid("formatVersion"),
+            ),
             ("kind", json!("other"), ManifestError::Invalid("kind")),
-            ("application", json!("x".repeat(65)), ManifestError::Invalid("application")),
-            ("createdAt", json!("a\nb"), ManifestError::Invalid("createdAt")),
-            ("databaseEngine", json!("oracle"), ManifestError::Invalid("databaseEngine")),
-            ("databaseSchemaVersion", json!(0), ManifestError::Invalid("databaseSchemaVersion")),
-            ("configurationSchemaVersion", json!("2"), ManifestError::Invalid("configurationSchemaVersion")),
+            (
+                "application",
+                json!("x".repeat(65)),
+                ManifestError::Invalid("application"),
+            ),
+            (
+                "createdAt",
+                json!("a\nb"),
+                ManifestError::Invalid("createdAt"),
+            ),
+            (
+                "databaseEngine",
+                json!("oracle"),
+                ManifestError::Invalid("databaseEngine"),
+            ),
+            (
+                "databaseSchemaVersion",
+                json!(0),
+                ManifestError::Invalid("databaseSchemaVersion"),
+            ),
+            (
+                "configurationSchemaVersion",
+                json!("2"),
+                ManifestError::Invalid("configurationSchemaVersion"),
+            ),
             ("entries", json!([]), ManifestError::Invalid("entries")),
             (
                 "entries",
@@ -225,6 +253,9 @@ mod tests {
                 "{key}"
             );
         }
-        assert_eq!(Manifest::parse(b"[]"), Err(ManifestError::Invalid("manifest")));
+        assert_eq!(
+            Manifest::parse(b"[]"),
+            Err(ManifestError::Invalid("manifest"))
+        );
     }
 }

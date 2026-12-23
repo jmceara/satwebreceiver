@@ -87,7 +87,11 @@ pub(crate) fn crc32_table() -> [u32; 256] {
     for (n, slot) in table.iter_mut().enumerate() {
         let mut c = u32::try_from(n).unwrap_or(0);
         for _ in 0..8 {
-            c = if c & 1 == 1 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 == 1 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
         *slot = c;
     }
@@ -180,7 +184,12 @@ fn paeth(a: u8, b: u8, c: u8) -> u8 {
 
 /// Undoes the filter of one row in place; `previous` is the unfiltered row above (zeros for the
 /// first). `bpp` is the number of octets per complete pixel, at least 1.
-pub(crate) fn unfilter(filter: u8, row: &mut [u8], previous: &[u8], bpp: usize) -> Result<(), ThumbnailError> {
+pub(crate) fn unfilter(
+    filter: u8,
+    row: &mut [u8],
+    previous: &[u8],
+    bpp: usize,
+) -> Result<(), ThumbnailError> {
     match filter {
         0 => {}
         1 => {
@@ -196,7 +205,8 @@ pub(crate) fn unfilter(filter: u8, row: &mut [u8], previous: &[u8], bpp: usize) 
         3 => {
             for i in 0..row.len() {
                 let left = if i >= bpp { u16::from(row[i - bpp]) } else { 0 };
-                let average = u8::try_from(left.midpoint(u16::from(previous[i]))).unwrap_or(u8::MAX);
+                let average =
+                    u8::try_from(left.midpoint(u16::from(previous[i]))).unwrap_or(u8::MAX);
                 row[i] = row[i].wrapping_add(average);
             }
         }
@@ -245,7 +255,8 @@ pub(crate) fn significant_bits(chunks: &[Chunk<'_>], depth: u8) -> u8 {
 pub fn thumbnail_size(width: u32, height: u32, size: u32) -> (u32, u32) {
     let size = size.max(1);
     let scaled = |short: u32, long: u32, out_long: u32| -> u32 {
-        let value = (u64::from(short) * u64::from(out_long) + u64::from(long) / 2) / u64::from(long);
+        let value =
+            (u64::from(short) * u64::from(out_long) + u64::from(long) / 2) / u64::from(long);
         u32::try_from(value).unwrap_or(1).max(1)
     };
     if width >= height {
@@ -317,7 +328,8 @@ pub fn make_masked(png: &[u8], size: u32, mask: &RowMask) -> Result<Thumbnail, T
     let mut accumulator = vec![0_u64; columns_out];
     let mut rows_in_output = 0_u64;
     let mut current = 0_usize;
-    let mut output = Vec::with_capacity(rows_out * (columns_out * (1 + usize::from(mask.any())) + 1));
+    let mut output =
+        Vec::with_capacity(rows_out * (columns_out * (1 + usize::from(mask.any())) + 1));
     let zeros = vec![0_u8; row_bytes];
     let masked = mask.any();
     let flush = |accumulator: &mut Vec<u64>, rows: u64, output: &mut Vec<u8>| {
@@ -492,8 +504,8 @@ pub(crate) mod tests {
                     8 => row[x * channels] = u8::try_from(v).unwrap(),
                     d => {
                         let per_byte = 8 / usize::from(d);
-                        row[x / per_byte] |= u8::try_from(v).unwrap()
-                            << (8 - usize::from(d) * (x % per_byte + 1));
+                        row[x / per_byte] |=
+                            u8::try_from(v).unwrap() << (8 - usize::from(d) * (x % per_byte + 1));
                     }
                 }
             }
@@ -555,7 +567,11 @@ pub(crate) mod tests {
             let mut out = vec![filter];
             for i in 0..row_bytes {
                 let left = if i >= channels { row[i - channels] } else { 0 };
-                let corner = if i >= channels { previous[i - channels] } else { 0 };
+                let corner = if i >= channels {
+                    previous[i - channels]
+                } else {
+                    0
+                };
                 let predicted = match filter {
                     0 => 0,
                     1 => left,
@@ -612,7 +628,10 @@ pub(crate) mod tests {
     fn rows_of(thumbnail: &Thumbnail) -> Vec<Vec<u8>> {
         let parts = chunks(&thumbnail.png).unwrap();
         let head = header(parts[0].1).unwrap();
-        assert_eq!((head.width, head.height, head.depth), (thumbnail.width, thumbnail.height, 8));
+        assert_eq!(
+            (head.width, head.height, head.depth),
+            (thumbnail.width, thumbnail.height, 8)
+        );
         let idat: Vec<u8> = parts
             .iter()
             .filter(|(k, _)| k == b"IDAT")
@@ -653,9 +672,14 @@ pub(crate) mod tests {
             assert_eq!((reference.width, reference.height), (8, 5));
             for filter in 1..=4_u8 {
                 let filtered = encode_test_png(24, 16, depth, 0, 0, value, |_| filter);
-                assert_eq!(make(&filtered, 8).unwrap(), reference, "depth {depth} filter {filter}");
+                assert_eq!(
+                    make(&filtered, 8).unwrap(),
+                    reference,
+                    "depth {depth} filter {filter}"
+                );
             }
-            let mixed = encode_test_png(24, 16, depth, 0, 0, value, |y| u8::try_from(y % 5).unwrap());
+            let mixed =
+                encode_test_png(24, 16, depth, 0, 0, value, |y| u8::try_from(y % 5).unwrap());
             assert_eq!(make(&mixed, 8).unwrap(), reference, "depth {depth} mixed");
         }
     }
@@ -702,10 +726,17 @@ pub(crate) mod tests {
         let good = encode_test_png(8, 8, 8, 0, 0, |x, y| u32::try_from(x * y).unwrap(), |_| 0);
         assert!(make(&good, 4).is_ok());
         assert_eq!(make(b"", 4), Err(ThumbnailError::Corrupt));
-        assert_eq!(make(b"GIF89a not a png at all", 4), Err(ThumbnailError::Corrupt));
+        assert_eq!(
+            make(b"GIF89a not a png at all", 4),
+            Err(ThumbnailError::Corrupt)
+        );
         // Truncated anywhere: never a panic, never a picture.
         for cut in [9, 20, 33, 45, good.len() - 13, good.len() - 1] {
-            assert_eq!(make(&good[..cut], 4), Err(ThumbnailError::Corrupt), "cut {cut}");
+            assert_eq!(
+                make(&good[..cut], 4),
+                Err(ThumbnailError::Corrupt),
+                "cut {cut}"
+            );
         }
         // Damaged compressed data.
         let mut damaged = good.clone();
@@ -714,9 +745,14 @@ pub(crate) mod tests {
         damaged[at + 1] ^= 0xFF;
         assert!(make(&damaged, 4).is_err());
         // Palette, 16-bit colour and interlaced PNGs are valid but not read.
-        for (depth, colour, interlace) in
-            [(8_u8, 3_u8, 0_u8), (16, 2, 0), (16, 6, 0), (8, 0, 1), (8, 2, 1), (8, 6, 1)]
-        {
+        for (depth, colour, interlace) in [
+            (8_u8, 3_u8, 0_u8),
+            (16, 2, 0),
+            (16, 6, 0),
+            (8, 0, 1),
+            (8, 2, 1),
+            (8, 6, 1),
+        ] {
             let mut png = encode_test_png(8, 8, 8, 0, 0, |_, _| 1, |_| 0);
             png[24] = depth;
             png[25] = colour;
@@ -732,7 +768,11 @@ pub(crate) mod tests {
             let mut png = encode_test_png(8, 8, 8, 0, 0, |_, _| 1, |_| 0);
             png[24] = depth;
             png[25] = colour;
-            assert_eq!(make(&png, 4), Err(ThumbnailError::Corrupt), "{depth} {colour}");
+            assert_eq!(
+                make(&png, 4),
+                Err(ThumbnailError::Corrupt),
+                "{depth} {colour}"
+            );
         }
         // The header of a gray image changed to RGB has too little data: damaged.
         let mut short = encode_test_png(8, 8, 8, 0, 0, |_, _| 1, |_| 0);
@@ -758,7 +798,13 @@ pub(crate) mod tests {
     #[test]
     fn an_rgb_thumbnail_is_the_mean_of_each_channel_of_its_boxes() {
         // 4 x 2: the left half is (10, 100, 200), the right half (30, 0, 255).
-        let pixel = |x: usize, _| if x < 2 { [10, 100, 200, 0] } else { [30, 0, 255, 0] };
+        let pixel = |x: usize, _| {
+            if x < 2 {
+                [10, 100, 200, 0]
+            } else {
+                [30, 0, 255, 0]
+            }
+        };
         for filter in 0..=4_u8 {
             let png = encode_colour_test_png(4, 2, 3, pixel, |_| filter);
             let thumbnail = make(&png, 2).unwrap();
@@ -770,21 +816,47 @@ pub(crate) mod tests {
             );
         }
         // A box of two different pixels is their mean, rounded to the nearest.
-        let png = encode_colour_test_png(2, 1, 3, |x, _| if x == 0 { [0, 1, 255, 0] } else { [1, 2, 254, 0] }, |_| 0);
+        let png = encode_colour_test_png(
+            2,
+            1,
+            3,
+            |x, _| {
+                if x == 0 {
+                    [0, 1, 255, 0]
+                } else {
+                    [1, 2, 254, 0]
+                }
+            },
+            |_| 0,
+        );
         assert_eq!(colour_rows_of(&make(&png, 1).unwrap(), 3), [[1, 2, 255]]);
         // Mixed filters per row.
         let mixed = encode_colour_test_png(
             9,
             7,
             3,
-            |x, y| [u8::try_from(x * 20).unwrap(), u8::try_from(y * 30).unwrap(), 77, 0],
+            |x, y| {
+                [
+                    u8::try_from(x * 20).unwrap(),
+                    u8::try_from(y * 30).unwrap(),
+                    77,
+                    0,
+                ]
+            },
             |y| u8::try_from(y % 5).unwrap(),
         );
         let plain = encode_colour_test_png(
             9,
             7,
             3,
-            |x, y| [u8::try_from(x * 20).unwrap(), u8::try_from(y * 30).unwrap(), 77, 0],
+            |x, y| {
+                [
+                    u8::try_from(x * 20).unwrap(),
+                    u8::try_from(y * 30).unwrap(),
+                    77,
+                    0,
+                ]
+            },
             |_| 0,
         );
         assert_eq!(make(&mixed, 4).unwrap(), make(&plain, 4).unwrap());
@@ -797,18 +869,40 @@ pub(crate) mod tests {
             2,
             1,
             4,
-            |x, _| if x == 0 { [200, 10, 20, 255] } else { [255, 255, 255, 0] },
+            |x, _| {
+                if x == 0 {
+                    [200, 10, 20, 255]
+                } else {
+                    [255, 255, 255, 0]
+                }
+            },
             |_| 0,
         );
         // The colour is the red, not a mix with the white of the transparent pixel; alpha is half.
-        assert_eq!(colour_rows_of(&make(&png, 1).unwrap(), 4), [[200, 10, 20, 128]]);
+        assert_eq!(
+            colour_rows_of(&make(&png, 1).unwrap(), 4),
+            [[200, 10, 20, 128]]
+        );
         // A box that is all transparent is transparent black.
         let clear = encode_colour_test_png(2, 2, 4, |_, _| [255, 255, 255, 0], |_| 0);
         assert_eq!(colour_rows_of(&make(&clear, 1).unwrap(), 4), [[0, 0, 0, 0]]);
         // A fully opaque RGBA image gives the same colours as the RGB one, with alpha 255.
-        let pixel = |x: usize, y: usize| [u8::try_from(x * 9).unwrap(), u8::try_from(y * 11).unwrap(), 5, 255];
-        let rgb = colour_rows_of(&make(&encode_colour_test_png(12, 10, 3, pixel, |_| 0), 5).unwrap(), 3);
-        let rgba = colour_rows_of(&make(&encode_colour_test_png(12, 10, 4, pixel, |_| 0), 5).unwrap(), 4);
+        let pixel = |x: usize, y: usize| {
+            [
+                u8::try_from(x * 9).unwrap(),
+                u8::try_from(y * 11).unwrap(),
+                5,
+                255,
+            ]
+        };
+        let rgb = colour_rows_of(
+            &make(&encode_colour_test_png(12, 10, 3, pixel, |_| 0), 5).unwrap(),
+            3,
+        );
+        let rgba = colour_rows_of(
+            &make(&encode_colour_test_png(12, 10, 4, pixel, |_| 0), 5).unwrap(),
+            4,
+        );
         for (a, b) in rgb.iter().zip(&rgba) {
             for (x, rgb_pixel) in a.chunks(3).enumerate() {
                 assert_eq!(&b[x * 4..x * 4 + 3], rgb_pixel);
@@ -824,7 +918,13 @@ pub(crate) mod tests {
             2,
             4,
             3,
-            |_, y| if y < 2 { [200, 0, 0, 0] } else { [0, 0, 200, 0] },
+            |_, y| {
+                if y < 2 {
+                    [200, 0, 0, 0]
+                } else {
+                    [0, 0, 200, 0]
+                }
+            },
             |_| 0,
         );
         let mask = RowMask::new(4, &[(2, 3)]);
@@ -843,7 +943,11 @@ pub(crate) mod tests {
         let png = encode_colour_test_png(2, 2, 4, |_, _| [1, 2, 3, 255], |_| 0);
         let thumbnail = make(&png, 1).unwrap();
         assert_eq!(thumbnail.png[25], 6, "colour type RGBA");
-        let rgb = make(&encode_colour_test_png(2, 2, 3, |_, _| [1, 2, 3, 0], |_| 0), 1).unwrap();
+        let rgb = make(
+            &encode_colour_test_png(2, 2, 3, |_, _| [1, 2, 3, 0], |_| 0),
+            1,
+        )
+        .unwrap();
         assert_eq!(rgb.png[25], 2, "colour type RGB");
     }
 }

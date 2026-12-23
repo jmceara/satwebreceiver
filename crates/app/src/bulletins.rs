@@ -52,7 +52,8 @@ fn days_in_month(year: i64, month: u8) -> u8 {
 }
 
 fn at(days: i64, hour: u8, minute: u8) -> Option<SystemTime> {
-    let secs = u64::try_from(days).ok()? * DAY_SECS + u64::from(hour) * 3600 + u64::from(minute) * 60;
+    let secs =
+        u64::try_from(days).ok()? * DAY_SECS + u64::from(hour) * 3600 + u64::from(minute) * 60;
     Some(UNIX_EPOCH + Duration::from_secs(secs))
 }
 
@@ -144,7 +145,9 @@ pub fn input_from(name: &str, bytes: &[u8], received_at: SystemTime) -> Bulletin
         .collect();
     let ugc_expiry = b
         .ugc()
-        .filter_map(|u| earliest_not_before(u.expiry.day, u.expiry.hour, u.expiry.minute, issue_time))
+        .filter_map(|u| {
+            earliest_not_before(u.expiry.day, u.expiry.hour, u.expiry.minute, issue_time)
+        })
         .max();
     let mut areas: Vec<String> = Vec::new();
     for group in b.ugc().flat_map(|u| &u.groups) {
@@ -165,7 +168,11 @@ pub fn input_from(name: &str, bytes: &[u8], received_at: SystemTime) -> Bulletin
         name: name.to_owned(),
         bytes: bytes.to_vec(),
         class: b.class.name().to_owned(),
-        office: b.heading.as_ref().map(|h| h.cccc.clone()).unwrap_or_default(),
+        office: b
+            .heading
+            .as_ref()
+            .map(|h| h.cccc.clone())
+            .unwrap_or_default(),
         product: b.awips.as_ref().map(|a| a.text.clone()).unwrap_or_default(),
         issue_time,
         received_at,

@@ -1105,7 +1105,8 @@ async fn an_invalid_recipe_is_refused_with_the_member_at_fault_by_every_resource
         ),
         (
             Box::new(|r| {
-                r["finish"] = json!([{"id": "invert"}, {"id": "gamma", "parameters": {"gamma": 5}}]);
+                r["finish"] =
+                    json!([{"id": "invert"}, {"id": "gamma", "parameters": {"gamma": 5}}]);
             }),
             "finish[1].parameters.gamma",
             "parameter",
@@ -1178,12 +1179,17 @@ async fn the_chain_after_the_combination_is_checked_by_the_preview_and_the_save(
     let station = station();
     let ids = index_all(&station, &scan()).await;
     for path in [PREVIEW, COMPOSITIONS] {
-        let body = json!({"recipe": standard(), "sources": sources(&ids), "post": [{"id": "invert"}]});
+        let body =
+            json!({"recipe": standard(), "sources": sources(&ids), "post": [{"id": "invert"}]});
         let (status, error) = json_of(&station.app, Method::POST, path, Some(&body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
         assert_eq!(
             fields_of(&error),
-            ("image.invalid_chain".into(), "post[0].id".into(), "image.invalid_chain".into()),
+            (
+                "image.invalid_chain".into(),
+                "post[0].id".into(),
+                "image.invalid_chain".into()
+            ),
             "{path}"
         );
         let body = json!({"recipe": standard(), "sources": sources(&ids),
@@ -1191,12 +1197,17 @@ async fn the_chain_after_the_combination_is_checked_by_the_preview_and_the_save(
         let (status, error) = json_of(&station.app, Method::POST, path, Some(&body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
         assert_eq!(fields_of(&error).1, "post[0].parameters.gridStep", "{path}");
-        let body = json!({"recipe": standard(), "sources": sources(&ids), "post": [{"id": "overlay"}]});
+        let body =
+            json!({"recipe": standard(), "sources": sources(&ids), "post": [{"id": "overlay"}]});
         let (status, error) = json_of(&station.app, Method::POST, path, Some(&body)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
         assert_eq!(
             fields_of(&error),
-            ("image.invalid_chain".into(), "post[0]".into(), "image.invalid_chain".into()),
+            (
+                "image.invalid_chain".into(),
+                "post[0]".into(),
+                "image.invalid_chain".into()
+            ),
             "{path}: the test images have no navigation"
         );
     }
@@ -1282,8 +1293,8 @@ async fn sources_that_do_not_belong_together_are_refused_by_the_preview_and_the_
             "channel_wrong",
         ),
     ];
-    let before = std::fs::read_dir(station.dir.path().join("derived"))
-        .map_or(0, std::iter::Iterator::count);
+    let before =
+        std::fs::read_dir(station.dir.path().join("derived")).map_or(0, std::iter::Iterator::count);
     for (ids, field, code) in &cases {
         let body = json!({"recipe": standard(), "sources": {"red": ids[0], "green": ids[1], "blue": ids[2]}});
         for path in [PREVIEW, COMPOSITIONS] {
@@ -1307,8 +1318,7 @@ async fn sources_that_do_not_belong_together_are_refused_by_the_preview_and_the_
         }
     }
     assert_eq!(
-        std::fs::read_dir(station.dir.path().join("derived"))
-            .map_or(0, std::iter::Iterator::count),
+        std::fs::read_dir(station.dir.path().join("derived")).map_or(0, std::iter::Iterator::count),
         before
     );
     station.stop();

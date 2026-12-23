@@ -33,11 +33,11 @@ use crate::password::{
     needs_rehash, verify_password,
 };
 use crate::pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
-use crate::setup::{SetupCode, SetupGate};
 use crate::session::{
     ClientInfo, Clock, EndCause, Live, SecurityEvent, SessionCheck, SessionEnded, SessionInfo,
     SessionPolicy, SystemClock,
 };
+use crate::setup::{SetupCode, SetupGate};
 use crate::token::SessionToken;
 use crate::user::{MAX_SIGN_IN_NAME_CHARS, Role, User, name_key, validate_user_name};
 

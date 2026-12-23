@@ -209,24 +209,27 @@ pub(crate) async fn download(
     let path = backups(&context)?.path_of(&id).map_err(failure)?;
     let file = std::fs::File::open(&path).map_err(|e| failure(e.into()))?;
     let length = file.metadata().map_err(|e| failure(e.into()))?.len();
-    let body = Body::from_stream(futures_util::stream::unfold(Some(file), |file| async move {
-        let mut file = file?;
-        let read = tokio::task::spawn_blocking(move || {
-            let mut chunk = vec![0_u8; CHUNK];
-            let result = file.read(&mut chunk).map(|n| {
-                chunk.truncate(n);
-                chunk
-            });
-            (file, result)
-        })
-        .await;
-        match read {
-            Ok((_, Ok(chunk))) if chunk.is_empty() => None,
-            Ok((file, Ok(chunk))) => Some((Ok(Bytes::from(chunk)), Some(file))),
-            Ok((_, Err(error))) => Some((Err(error), None)),
-            Err(_) => Some((Err(std::io::Error::other("the read stopped")), None)),
-        }
-    }));
+    let body = Body::from_stream(futures_util::stream::unfold(
+        Some(file),
+        |file| async move {
+            let mut file = file?;
+            let read = tokio::task::spawn_blocking(move || {
+                let mut chunk = vec![0_u8; CHUNK];
+                let result = file.read(&mut chunk).map(|n| {
+                    chunk.truncate(n);
+                    chunk
+                });
+                (file, result)
+            })
+            .await;
+            match read {
+                Ok((_, Ok(chunk))) if chunk.is_empty() => None,
+                Ok((file, Ok(chunk))) => Some((Ok(Bytes::from(chunk)), Some(file))),
+                Ok((_, Err(error))) => Some((Err(error), None)),
+                Err(_) => Some((Err(std::io::Error::other("the read stopped")), None)),
+            }
+        },
+    ));
     let mut response = Response::new(body);
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(MEDIA_TYPE));
@@ -281,8 +284,17 @@ async fn upload(
     let declared = headers
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .map(|v| v.split(';').next().unwrap_or("").trim().to_ascii_lowercase());
-    if !matches!(declared.as_deref(), Some(MEDIA_TYPE | "application/octet-stream")) {
+        .map(|v| {
+            v.split(';')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        });
+    if !matches!(
+        declared.as_deref(),
+        Some(MEDIA_TYPE | "application/octet-stream")
+    ) {
         return Err(ApiFailure::api(ApiError::UnsupportedMediaType));
     }
     if restore && !confirm {

@@ -46,9 +46,10 @@ pub const CREDENTIAL_FILE: &str = "auth.sqlite";
 #[must_use]
 pub fn credential_file(settings: &swr_config::Database, data_dir: &Path) -> PathBuf {
     let metadata = settings.resolved_sqlite_file(data_dir);
-    metadata
-        .parent()
-        .map_or_else(|| data_dir.join(CREDENTIAL_FILE), |dir| dir.join(CREDENTIAL_FILE))
+    metadata.parent().map_or_else(
+        || data_dir.join(CREDENTIAL_FILE),
+        |dir| dir.join(CREDENTIAL_FILE),
+    )
 }
 
 /// Companion file name suffixes of the database file, the empty one being the file itself.

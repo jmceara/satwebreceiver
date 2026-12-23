@@ -191,17 +191,13 @@ impl crate::ImageIndex {
         }
         // The grid: the size of the source with the most pixels, the first on a tie (the rule of
         // the alignment of a composition; a chain has one source).
-        let Some(grid) = sources
-            .iter()
-            .map(|(s, _)| s.size)
-            .reduce(|best, size| {
-                if u64::from(size.0) * u64::from(size.1) > u64::from(best.0) * u64::from(best.1) {
-                    size
-                } else {
-                    best
-                }
-            })
-        else {
+        let Some(grid) = sources.iter().map(|(s, _)| s.size).reduce(|best, size| {
+            if u64::from(size.0) * u64::from(size.1) > u64::from(best.0) * u64::from(best.1) {
+                size
+            } else {
+                best
+            }
+        }) else {
             return InheritedLookup::Unavailable(SOURCES_GONE);
         };
         let (Some(width), Some(height)) = (product.entry.width, product.entry.height) else {
@@ -210,7 +206,8 @@ impl crate::ImageIndex {
         let size = (width, height);
         let fits = size == grid
             || (band
-                && ((size.0 == grid.0 && size.1 > grid.1) || (size.1 == grid.1 && size.0 > grid.0)));
+                && ((size.0 == grid.0 && size.1 > grid.1)
+                    || (size.1 == grid.1 && size.0 > grid.0)));
         if !fits {
             return InheritedLookup::Unavailable(SIZE_MISMATCH);
         }
@@ -314,7 +311,10 @@ mod tests {
     #[test]
     fn the_steps_of_a_chain_and_of_a_recipe_are_found() {
         let mut ids = Vec::new();
-        step_ids(&json!([{"id": "invert", "version": 1, "parameters": {}}, {"id": "crop"}]), &mut ids);
+        step_ids(
+            &json!([{"id": "invert", "version": 1, "parameters": {}}, {"id": "crop"}]),
+            &mut ids,
+        );
         assert_eq!(ids, ["invert", "crop"]);
         let mut ids = Vec::new();
         step_ids(

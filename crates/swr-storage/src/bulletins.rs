@@ -386,7 +386,10 @@ pub fn queue(capacity: usize) -> (BulletinSender, BulletinReceiver) {
 impl BulletinSender {
     /// Hands a bulletin to the queue without waiting. Returns whether it was accepted; when the
     /// queue is full (or closed) the bulletin is dropped and counted.
-    #[allow(clippy::must_use_candidate, reason = "the count of drops is the record; the result is informative")]
+    #[allow(
+        clippy::must_use_candidate,
+        reason = "the count of drops is the record; the result is informative"
+    )]
     pub fn try_submit(&self, input: BulletinInput) -> bool {
         if self.tx.try_send(input).is_ok() {
             true
@@ -506,7 +509,11 @@ impl BulletinStore {
         let root = data_dir.join(BULLETINS_DIR);
         fs::create_dir_all(&root).map_err(|e| io(&e))?;
         let total_bytes = database.read_blocking(|session| {
-            let rows = query(session, "SELECT COALESCE(SUM(size_stored), 0) FROM bulletins", &[])?;
+            let rows = query(
+                session,
+                "SELECT COALESCE(SUM(size_stored), 0) FROM bulletins",
+                &[],
+            )?;
             Ok(rows
                 .rows
                 .first()
@@ -611,11 +618,12 @@ impl BulletinStore {
             return (Tier::A, Some(self.event_expiry(input)));
         }
         if self.policy.follows(&input.retention_keys) {
-            return (Tier::B, Some(plus(input.received_at, self.policy.follow_days)));
+            return (
+                Tier::B,
+                Some(plus(input.received_at, self.policy.follow_days)),
+            );
         }
-        if self.policy.drop_classes.contains(&input.class)
-            || input.retention_keys.is_empty()
-        {
+        if self.policy.drop_classes.contains(&input.class) || input.retention_keys.is_empty() {
             return (Tier::D, None);
         }
         (Tier::C, None)
@@ -730,7 +738,10 @@ impl BulletinStore {
         }
     }
 
-    #[allow(clippy::too_many_lines, reason = "one transaction: check, claim keys, insert, replace")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one transaction: check, claim keys, insert, replace"
+    )]
     /// The transaction: duplicate check, tier C key ownership, insert, replacements.
     fn index(
         &self,
@@ -819,7 +830,13 @@ impl BulletinStore {
                         .iter()
                         .map(|k| vec![DbValue::text(k.clone()), DbValue::text(id.clone())])
                         .collect();
-                    upsert(session, "bulletin_keys", &["key", "bulletin_id"], &["key"], &rows)?;
+                    upsert(
+                        session,
+                        "bulletin_keys",
+                        &["key", "bulletin_id"],
+                        &["key"],
+                        &rows,
+                    )?;
                     for old in previous {
                         let left = query(
                             session,
@@ -1063,7 +1080,9 @@ impl BulletinStore {
                 let name = file.file_name().to_string_lossy().into_owned();
                 let orphan = match name.strip_suffix(".z") {
                     Some(id) => !known.contains(id),
-                    None => std::path::Path::new(&name).extension().is_some_and(|e| e == "tmp"),
+                    None => std::path::Path::new(&name)
+                        .extension()
+                        .is_some_and(|e| e == "tmp"),
                 };
                 if orphan {
                     let _ = fs::remove_file(file.path());
@@ -1103,7 +1122,11 @@ fn delete_row(
         .and_then(DbValue::as_i64)
         .and_then(|v| u64::try_from(v).ok())
         .unwrap_or(0);
-    execute(session, "DELETE FROM bulletins WHERE id = ?", &[DbValue::text(id)])?;
+    execute(
+        session,
+        "DELETE FROM bulletins WHERE id = ?",
+        &[DbValue::text(id)],
+    )?;
     Ok(Some(Removal {
         id: id.to_owned(),
         tier,

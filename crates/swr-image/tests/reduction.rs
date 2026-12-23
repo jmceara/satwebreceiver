@@ -5,7 +5,12 @@
 //! the new size and survives a re-indexing, the renditions of the product are made again from the
 //! reduced file, and the original is served as what it is now.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::cast_possible_truncation, clippy::too_many_lines)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::cast_possible_truncation,
+    clippy::too_many_lines
+)]
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};
@@ -306,7 +311,6 @@ impl Drop for Station {
     }
 }
 
-
 fn policy(params: ReduceParams) -> RetentionPolicy {
     RetentionPolicy {
         name: "reduce".to_owned(),
@@ -359,7 +363,10 @@ fn a_real_image_is_reduced_to_a_jpeg_and_every_reader_follows() {
         });
         found.unwrap()
     };
-    assert_eq!((manifest(&product).width, manifest(&product).height), (200, 120));
+    assert_eq!(
+        (manifest(&product).width, manifest(&product).height),
+        (200, 120)
+    );
 
     let params = ReduceParams {
         scale_divisor: 2,
@@ -371,12 +378,19 @@ fn a_real_image_is_reduced_to_a_jpeg_and_every_reader_follows() {
     let stored = std::fs::read(&path).unwrap();
     assert!(stored.starts_with(&[0xFF, 0xD8, 0xFF]));
     assert!(stored.len() < original.len());
-    assert_eq!(record.bytes_released, (original.len() - stored.len()) as u64);
+    assert_eq!(
+        record.bytes_released,
+        (original.len() - stored.len()) as u64
+    );
     let reduced = station.product();
     assert_eq!(reduced.entry.status, ReceptionStatus::Reduced);
     assert_eq!(reduced.entry.format.as_deref(), Some("jpeg"));
     assert_eq!(
-        (reduced.entry.width, reduced.entry.height, reduced.entry.bit_depth),
+        (
+            reduced.entry.width,
+            reduced.entry.height,
+            reduced.entry.bit_depth
+        ),
         (Some(100), Some(60), Some(8))
     );
     assert_eq!(reduced.checksum, files::checksum_of(&stored));
@@ -385,7 +399,12 @@ fn a_real_image_is_reduced_to_a_jpeg_and_every_reader_follows() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        (info.scale_divisor, info.encoding.as_str(), info.quality, info.tone_mapped),
+        (
+            info.scale_divisor,
+            info.encoding.as_str(),
+            info.quality,
+            info.tone_mapped
+        ),
         (2, "jpeg", Some(85), false)
     );
     assert_eq!((info.previous.width, info.previous.height), (200, 120));
@@ -393,10 +412,17 @@ fn a_real_image_is_reduced_to_a_jpeg_and_every_reader_follows() {
     assert_eq!(info.previous.checksum, files::checksum_of(&original));
 
     // The renditions were dropped and are made again from the reduced file: a pyramid of 100 x 60.
-    assert_eq!((manifest(&reduced).width, manifest(&reduced).height), (100, 60));
+    assert_eq!(
+        (manifest(&reduced).width, manifest(&reduced).height),
+        (100, 60)
+    );
     let preview = station.preview(&reduced);
     assert!(preview.starts_with(&[0xFF, 0xD8, 0xFF]));
-    assert!(station.thumbnail(&reduced).starts_with(&[0x89, b'P', b'N', b'G']));
+    assert!(
+        station
+            .thumbnail(&reduced)
+            .starts_with(&[0x89, b'P', b'N', b'G'])
+    );
     let _ = station.tile(&reduced, 0, 0, 0);
 
     // The original of the product is the reduced file, served as what it is.
@@ -411,10 +437,17 @@ fn a_real_image_is_reduced_to_a_jpeg_and_every_reader_follows() {
     // Re-indexing keeps the marker and the dimensions of what is stored, although the record that
     // was received says 200 x 120.
     let report = station.reindex();
-    assert_eq!((report.unparsable_count, report.errors, report.indexed), (0, 0, 0), "{report:?}");
+    assert_eq!(
+        (report.unparsable_count, report.errors, report.indexed),
+        (0, 0, 0),
+        "{report:?}"
+    );
     let again = station.product();
     assert_eq!(again.entry.status, ReceptionStatus::Reduced);
-    assert_eq!((again.entry.width, again.entry.height), (Some(100), Some(60)));
+    assert_eq!(
+        (again.entry.width, again.entry.height),
+        (Some(100), Some(60))
+    );
     assert_eq!(again.entry.format.as_deref(), Some("jpeg"));
 
     // Not reduced twice.
@@ -422,7 +455,10 @@ fn a_real_image_is_reduced_to_a_jpeg_and_every_reader_follows() {
         .retention(policy(params))
         .run_now_blocking("reduce", Trigger::Manual, &StopToken::new())
         .unwrap();
-    assert_eq!((second.files_removed, second.files_skipped, second.errors), (0, 0, 0));
+    assert_eq!(
+        (second.files_removed, second.files_skipped, second.errors),
+        (0, 0, 0)
+    );
     assert_eq!(std::fs::read(&path).unwrap(), stored);
 }
 
@@ -448,6 +484,13 @@ fn a_lossless_reduction_is_a_webp_of_the_block_means() {
     let reduced = station.product();
     assert_eq!(reduced.entry.status, ReceptionStatus::Reduced);
     assert_eq!(reduced.entry.format.as_deref(), Some("webp"));
-    assert_eq!((reduced.entry.width, reduced.entry.height), (Some(50), Some(30)));
-    assert!(station.thumbnail(&reduced).starts_with(&[0x89, b'P', b'N', b'G']));
+    assert_eq!(
+        (reduced.entry.width, reduced.entry.height),
+        (Some(50), Some(30))
+    );
+    assert!(
+        station
+            .thumbnail(&reduced)
+            .starts_with(&[0x89, b'P', b'N', b'G'])
+    );
 }

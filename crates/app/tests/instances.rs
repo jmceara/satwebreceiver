@@ -524,7 +524,9 @@ fn a_saved_instance_is_applied_without_a_restart_and_a_running_one_is_never_inte
     });
     wait("the saved list is applied", || manager.names() == ["auto"]);
     // The instance the configuration no longer has is reported to the hook (task 342).
-    wait("the removal is reported", || *removed.lock().unwrap() == ["manual"]);
+    wait("the removal is reported", || {
+        *removed.lock().unwrap() == ["manual"]
+    });
     wait("the autostart instance runs", || {
         registry
             .controller(sim)

@@ -40,7 +40,12 @@ pub fn jpeg_to_png(bytes: Vec<u8>) -> Result<Vec<u8>, ThumbnailError> {
         scanlines.push(0);
         scanlines.extend_from_slice(line);
     }
-    Ok(encode_png(image.width, image.height, &scanlines, colour_type))
+    Ok(encode_png(
+        image.width,
+        image.height,
+        &scanlines,
+        colour_type,
+    ))
 }
 
 /// The original `bytes` as a PNG the renditions read: a GIF, a JPEG or a PNG the thumbnailer refuses
@@ -138,8 +143,14 @@ pub fn png_to_octets(png: &[u8]) -> Result<Vec<u8>, ThumbnailError> {
         (6, 8 | 16) => 4,
         _ => return Err(ThumbnailError::Corrupt),
     };
-    let palette = parts.iter().find(|(kind, _)| kind == b"PLTE").map(|(_, data)| *data);
-    let transparency = parts.iter().find(|(kind, _)| kind == b"tRNS").map(|(_, data)| *data);
+    let palette = parts
+        .iter()
+        .find(|(kind, _)| kind == b"PLTE")
+        .map(|(_, data)| *data);
+    let transparency = parts
+        .iter()
+        .find(|(kind, _)| kind == b"tRNS")
+        .map(|(_, data)| *data);
     if colour == 3 && palette.is_none() {
         return Err(ThumbnailError::Corrupt);
     }
@@ -153,10 +164,7 @@ pub fn png_to_octets(png: &[u8]) -> Result<Vec<u8>, ThumbnailError> {
     };
     let (w, h) = (width as usize, height as usize);
     let out_row = w * out_channels + 1;
-    if out_row
-        .checked_mul(h)
-        .is_none_or(|len| len > MAX_RAW_BYTES)
-    {
+    if out_row.checked_mul(h).is_none_or(|len| len > MAX_RAW_BYTES) {
         return Err(ThumbnailError::TooLarge);
     }
     let bits = channels * usize::from(depth);
@@ -165,7 +173,10 @@ pub fn png_to_octets(png: &[u8]) -> Result<Vec<u8>, ThumbnailError> {
     // The inflated size: every pass is `rows` lines of a filter octet and `row_bytes` octets.
     let mut raw_len = 0_usize;
     for &(xs, ys, dx, dy) in passes {
-        let (pw, ph) = (w.saturating_sub(xs).div_ceil(dx), h.saturating_sub(ys).div_ceil(dy));
+        let (pw, ph) = (
+            w.saturating_sub(xs).div_ceil(dx),
+            h.saturating_sub(ys).div_ceil(dy),
+        );
         if pw > 0 && ph > 0 {
             raw_len += ph * ((pw * bits).div_ceil(8) + 1);
         }
@@ -189,7 +200,10 @@ pub fn png_to_octets(png: &[u8]) -> Result<Vec<u8>, ThumbnailError> {
     let mut out = vec![0_u8; out_row * h];
     let mut at = 0_usize;
     for &(xs, ys, dx, dy) in passes {
-        let (pw, ph) = (w.saturating_sub(xs).div_ceil(dx), h.saturating_sub(ys).div_ceil(dy));
+        let (pw, ph) = (
+            w.saturating_sub(xs).div_ceil(dx),
+            h.saturating_sub(ys).div_ceil(dy),
+        );
         if pw == 0 || ph == 0 {
             continue;
         }
@@ -272,17 +286,30 @@ mod tests {
             .filter(|(kind, _)| kind == b"IDAT")
             .flat_map(|(_, data)| data.iter().copied())
             .collect();
-        (miniz_oxide::inflate::decompress_to_vec_zlib(&data).unwrap(), colour)
+        (
+            miniz_oxide::inflate::decompress_to_vec_zlib(&data).unwrap(),
+            colour,
+        )
     }
 
     #[test]
     fn a_palette_png_is_expanded_to_rgb_and_rgba_with_transparency() {
         // 2 x 1, 2 bits: indices 1 and 2 -> 0b0110_0000.
         let palette = vec![0, 0, 0, 255, 0, 0, 0, 255, 0];
-        let plain = png((2, 1), (2, 3, 0), &[(b"PLTE", palette.clone())], &[0, 0b0110_0000]);
+        let plain = png(
+            (2, 1),
+            (2, 3, 0),
+            &[(b"PLTE", palette.clone())],
+            &[0, 0b0110_0000],
+        );
         let (lines, colour) = scanlines_of(&png_to_octets(&plain).unwrap());
         assert_eq!((colour, lines), (2, vec![0, 255, 0, 0, 0, 255, 0]));
-        let alpha = png((2, 1), (2, 3, 0), &[(b"PLTE", palette), (b"tRNS", vec![255, 10])], &[0, 0b0110_0000]);
+        let alpha = png(
+            (2, 1),
+            (2, 3, 0),
+            &[(b"PLTE", palette), (b"tRNS", vec![255, 10])],
+            &[0, 0b0110_0000],
+        );
         let (lines, colour) = scanlines_of(&png_to_octets(&alpha).unwrap());
         assert_eq!((colour, lines), (6, vec![0, 255, 0, 0, 10, 0, 255, 0, 255]));
     }
@@ -324,7 +351,10 @@ mod tests {
 
     #[test]
     fn a_real_jpeg_gets_a_thumbnail_in_colour_and_in_gray() {
-        for (colour, channels) in [(jpeg_encoder::ColorType::Rgb, 3_usize), (jpeg_encoder::ColorType::Luma, 1)] {
+        for (colour, channels) in [
+            (jpeg_encoder::ColorType::Rgb, 3_usize),
+            (jpeg_encoder::ColorType::Luma, 1),
+        ] {
             let mut jpeg = Vec::new();
             let pixels = vec![120_u8; 16 * 8 * channels];
             jpeg_encoder::Encoder::new(&mut jpeg, 90)
@@ -340,6 +370,9 @@ mod tests {
     fn a_jpeg_is_a_png_and_a_damaged_one_is_refused() {
         assert!(is_jpeg(&[0xFF, 0xD8, 0xFF, 0xE0]));
         assert!(!is_jpeg(b"GIF89a"));
-        assert_eq!(jpeg_to_png(vec![0xFF, 0xD8, 0xFF, 0x00]), Err(ThumbnailError::Corrupt));
+        assert_eq!(
+            jpeg_to_png(vec![0xFF, 0xD8, 0xFF, 0x00]),
+            Err(ThumbnailError::Corrupt)
+        );
     }
 }

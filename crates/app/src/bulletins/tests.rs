@@ -33,16 +33,31 @@ fn civil_dates_round_trip() {
 fn day_of_month_times_resolve_against_the_reception() {
     let received = utc(2026, 11, 14, 16, 55);
     let limit = received + Duration::from_secs(DAY_SECS);
-    assert_eq!(latest_not_after(14, 16, 50, limit), Some(utc(2026, 11, 14, 16, 50)));
+    assert_eq!(
+        latest_not_after(14, 16, 50, limit),
+        Some(utc(2026, 11, 14, 16, 50))
+    );
     // A day after the reception date belongs to the previous month.
-    assert_eq!(latest_not_after(30, 23, 0, limit), Some(utc(2026, 10, 30, 23, 0)));
+    assert_eq!(
+        latest_not_after(30, 23, 0, limit),
+        Some(utc(2026, 10, 30, 23, 0))
+    );
     // A day that month does not have is skipped (31 in a 30-day month).
-    assert_eq!(latest_not_after(31, 1, 0, limit), Some(utc(2026, 10, 31, 1, 0)));
+    assert_eq!(
+        latest_not_after(31, 1, 0, limit),
+        Some(utc(2026, 10, 31, 1, 0))
+    );
     assert_eq!(latest_not_after(0, 1, 0, limit), None);
     assert_eq!(latest_not_after(5, 24, 0, limit), None);
     let issued = utc(2026, 11, 14, 16, 50);
-    assert_eq!(earliest_not_before(15, 1, 0, issued), Some(utc(2026, 11, 15, 1, 0)));
-    assert_eq!(earliest_not_before(2, 1, 0, issued), Some(utc(2026, 12, 2, 1, 0)));
+    assert_eq!(
+        earliest_not_before(15, 1, 0, issued),
+        Some(utc(2026, 11, 15, 1, 0))
+    );
+    assert_eq!(
+        earliest_not_before(2, 1, 0, issued),
+        Some(utc(2026, 12, 2, 1, 0))
+    );
 }
 
 #[test]
@@ -50,7 +65,11 @@ fn a_warning_becomes_an_alert_record() {
     let text = b"WWUS46 KHNX 141650\nWSWHNX\n\nURGENT\n\nCAZ323-325>326-150100-\n\
         /O.NEW.KHNX.WW.Y.0007.261114T1650Z-261117T1200Z/\n...WINTER WEATHER ADVISORY...\n\n$$\n";
     let received = utc(2026, 11, 14, 16, 55);
-    let r = input_from("A_WWUS46KHNX141650_C_KWIN_20261114165500_1.TXT", text, received);
+    let r = input_from(
+        "A_WWUS46KHNX141650_C_KWIN_20261114165500_1.TXT",
+        text,
+        received,
+    );
     assert_eq!(r.class, "alert");
     assert_eq!(r.office, "KHNX");
     assert_eq!(r.product, "WSWHNX");
@@ -74,10 +93,14 @@ fn tar_members(bytes: &[u8]) -> Vec<(String, &[u8])> {
     let mut out = Vec::new();
     let mut pos = 0;
     while pos + 512 <= bytes.len() && bytes[pos] != 0 {
-        let name_end = bytes[pos..pos + 100].iter().position(|&b| b == 0).unwrap_or(100);
+        let name_end = bytes[pos..pos + 100]
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(100);
         let name = String::from_utf8_lossy(&bytes[pos..pos + name_end]).into_owned();
         let size_text = String::from_utf8_lossy(&bytes[pos + 124..pos + 135]).into_owned();
-        let size = usize::from_str_radix(size_text.trim_matches(|c| c == ' ' || c == '\0'), 8).unwrap();
+        let size =
+            usize::from_str_radix(size_text.trim_matches(|c| c == ' ' || c == '\0'), 8).unwrap();
         out.push((name, &bytes[pos + 512..pos + 512 + size]));
         pos += 512 + size.div_ceil(512) * 512;
     }
@@ -114,7 +137,15 @@ fn real_bulletins() -> Vec<BulletinInput> {
         for p in x.products.iter().filter(|p| p.kind == EmwinKind::Text) {
             let received = parse_name(&p.product.name).map_or_else(
                 || utc(2026, 11, 14, 18, 0),
-                |n| utc(i64::from(n.created.year), n.created.month, n.created.day, n.created.hour, n.created.minute),
+                |n| {
+                    utc(
+                        i64::from(n.created.year),
+                        n.created.month,
+                        n.created.day,
+                        n.created.hour,
+                        n.created.minute,
+                    )
+                },
             );
             out.push(input_from(&p.product.name, &p.product.bytes, received));
         }
@@ -122,7 +153,11 @@ fn real_bulletins() -> Vec<BulletinInput> {
     out
 }
 
-fn open_store(dir: &std::path::Path, threads: &ThreadManager, policy: BulletinPolicy) -> BulletinStore {
+fn open_store(
+    dir: &std::path::Path,
+    threads: &ThreadManager,
+    policy: BulletinPolicy,
+) -> BulletinStore {
     let database = Database::open_config(
         &swr_config::Database::default(),
         dir,
@@ -163,7 +198,10 @@ fn ext_replaying_the_847_real_bulletins() {
     }
     let s = store.stats().clone();
     let inv = store.inventory().unwrap();
-    println!("raw {raw} B, stored {} B; inventory {inv:?}", store.stored_bytes());
+    println!(
+        "raw {raw} B, stored {} B; inventory {inv:?}",
+        store.stored_bytes()
+    );
     println!("tiers {:?}", s.tiers);
     println!("classes {:#?}", s.classes);
     println!(
@@ -175,13 +213,22 @@ fn ext_replaying_the_847_real_bulletins() {
     let counted: u64 = s.tiers.iter().map(|t| t.received).sum::<u64>() + s.duplicates + s.too_large;
     assert_eq!(counted, 847);
     assert_eq!(s.duplicates as usize, 847 - distinct_hashes.len());
-    assert_eq!(s.tiers[Tier::D as usize].dropped as usize, dropped_by_rule - dropped_duplicates(&all, &s));
+    assert_eq!(
+        s.tiers[Tier::D as usize].dropped as usize,
+        dropped_by_rule - dropped_duplicates(&all, &s)
+    );
     // Alerts: every bulletin with a VTEC event that arrived inside its life is kept.
-    assert_eq!(s.tiers[Tier::A as usize].stored as usize + s.expired_on_arrival as usize, with_events - alert_duplicates(&all));
+    assert_eq!(
+        s.tiers[Tier::A as usize].stored as usize + s.expired_on_arrival as usize,
+        with_events - alert_duplicates(&all)
+    );
     assert_eq!(inv[0].items, s.tiers[Tier::A as usize].stored);
     assert!(store.stored_bytes() < budget, "{} B", store.stored_bytes());
     // The stored size is bounded and far below the raw size.
-    assert!((store.stored_bytes() as usize) < raw, "compressed and thinned");
+    assert!(
+        (store.stored_bytes() as usize) < raw,
+        "compressed and thinned"
+    );
 
     // The recorded result of the documented rules on this capture (docs/protocols/weather-bulletins.md):
     // 4 alert bulletins (15 VTEC strings), 113 counted only (class `other`), 730 bulletins reach
@@ -192,7 +239,12 @@ fn ext_replaying_the_847_real_bulletins() {
         (4, 0, 113)
     );
     assert_eq!(
-        (s.tiers[2].received, s.tiers[2].stored, s.tiers[2].replaced, s.older),
+        (
+            s.tiers[2].received,
+            s.tiers[2].stored,
+            s.tiers[2].replaced,
+            s.older
+        ),
         (730, 720, 217, 10)
     );
     assert_eq!((inv[2].items, s.duplicates), (503, 0));
@@ -201,7 +253,11 @@ fn ext_replaying_the_847_real_bulletins() {
     let before = (store.stats().clone(), inv, store.stored_bytes());
     for b in &all {
         let o = store.process(b, last).unwrap();
-        assert!(matches!(o, Outcome::Duplicate | Outcome::Counted), "{}: {o:?}", b.name);
+        assert!(
+            matches!(o, Outcome::Duplicate | Outcome::Counted),
+            "{}: {o:?}",
+            b.name
+        );
     }
     let after = (store.inventory().unwrap(), store.stored_bytes());
     assert_eq!((before.1, before.2), after);
@@ -242,7 +298,11 @@ fn ext_a_tight_budget_holds_on_the_replay_and_keeps_every_alert() {
         &threads,
         BulletinPolicy {
             budget_bytes: 0, // clamped to the lower limit of the setting, 1 MiB
-            follow: vec!["station:*".to_owned(), "airport:*".to_owned(), "product:*".to_owned()],
+            follow: vec![
+                "station:*".to_owned(),
+                "airport:*".to_owned(),
+                "product:*".to_owned(),
+            ],
             ..BulletinPolicy::default()
         },
     );
@@ -260,7 +320,13 @@ fn ext_a_tight_budget_holds_on_the_replay_and_keeps_every_alert() {
     let inv = store.inventory().unwrap();
     let s = store.stats().clone();
     assert_eq!(inv[0].items, s.tiers[0].stored, "no alert was evicted");
-    assert!(s.budget_removals > 0, "the replay exceeded the budget with every station followed");
+    assert!(
+        s.budget_removals > 0,
+        "the replay exceeded the budget with every station followed"
+    );
     assert!(store.take_removals().iter().all(|r| r.tier != Tier::A));
-    println!("max {max_seen} B of {limit}, removals {}", s.budget_removals);
+    println!(
+        "max {max_seen} B of {limit}, removals {}",
+        s.budget_removals
+    );
 }

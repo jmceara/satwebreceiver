@@ -22,19 +22,20 @@ mod status;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::{Extension, State};
-use swr_auth::{PermissionSet, Principal, Subject};
 use axum::response::{IntoResponse, Response};
+use swr_auth::{PermissionSet, Principal, Subject};
 
 use crate::error::ApiError;
 use crate::response::{ApiFailure, RequestId};
 use crate::system::ApiContext;
 
 pub use channels::{
-    ALERTS_CHANNEL, ANIMATION_EXPORT_CHANNEL, CONSTELLATION_CHANNEL, ChannelRegistry, ChannelSpec, DropPolicy, LOGS_CHANNEL,
-    MONITOR_CHANNEL,
-    PIPELINES_CHANNEL, PRODUCTS_CHANNEL, RECEPTIONS_CHANNEL, SDR_DEVICES_CHANNEL,
-    SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL, SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
+    ALERTS_CHANNEL, ANIMATION_EXPORT_CHANNEL, CONSTELLATION_CHANNEL, ChannelRegistry, ChannelSpec,
+    DropPolicy, LOGS_CHANNEL, MONITOR_CHANNEL, PIPELINES_CHANNEL, PRODUCTS_CHANNEL,
+    RECEPTIONS_CHANNEL, SDR_DEVICES_CHANNEL, SDR_STATUS_CHANNEL, SPECTRUM_CHANNEL,
+    SYSTEM_STATUS_CHANNEL, is_valid_channel_name,
 };
+pub use connection::{CLOSE_SESSION_ENDED, CLOSE_SESSION_RENEWED};
 pub(crate) use constellation::publish_constellation;
 pub use constellation::{
     CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL, CONSTELLATION_MAX_MESSAGE_BYTES,
@@ -53,7 +54,6 @@ pub use spectrum::{
     SPECTRUM_HEADER_LEN_2, SpectrumParams, SpectrumStats, decode_message, encode_payload,
     parse_params, stride_for,
 };
-pub use connection::{CLOSE_SESSION_ENDED, CLOSE_SESSION_RENEWED};
 pub use stats::WsStats;
 pub(crate) use status::publish_system_status;
 
@@ -79,13 +79,20 @@ static SECURITY_LOG: Mutex<Option<DenialBudget>> = Mutex::new(None);
 /// Logs one WebSocket security event in the `Security` category, within the rate bound: a refused
 /// handshake, a connection closed for its messages or for the end of its authorization. Never a
 /// message, a token or a session identifier.
-pub(crate) fn security_log(event: &'static str, request_id: &str, user: Option<&str>, reason: &str) {
+pub(crate) fn security_log(
+    event: &'static str,
+    request_id: &str,
+    user: Option<&str>,
+    reason: &str,
+) {
     let now = Instant::now();
     let budget = {
         let mut guard = SECURITY_LOG
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard.get_or_insert_with(|| DenialBudget::new(now)).take(now)
+        guard
+            .get_or_insert_with(|| DenialBudget::new(now))
+            .take(now)
     };
     let Budget::Log { suppressed } = budget else {
         return;
@@ -177,8 +184,10 @@ pub(crate) async fn upgrade(
         .max_frame_size(limits.max_message_bytes)
         .max_write_buffer_size(MAX_WRITE_BUFFER_BYTES)
         .on_upgrade(move |socket| {
-            Connection::new(socket, client, subject, limits, request_id, shutdown, counters).run()
+            Connection::new(
+                socket, client, subject, limits, request_id, shutdown, counters,
+            )
+            .run()
         })
         .into_response())
 }
-

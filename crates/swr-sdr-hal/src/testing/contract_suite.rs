@@ -14,8 +14,8 @@ use super::negative_cases::{CaseCommand, Expected, negative_cases};
 use crate::contract::{
     AgcSetting, Capabilities, ConnectionState, Device, DeviceDescriptor, DeviceSetting,
     DeviceSettings, DriverEntryPoint, GainLevel, GainMode, GainScale, Hertz, LossOrigin,
-    RemoteEndpoint, SampleBuffer, SamplesPerSecond, StageGain, StreamError, StreamReader, StreamState, ValueSet,
-    check_capabilities,
+    RemoteEndpoint, SampleBuffer, SamplesPerSecond, StageGain, StreamError, StreamReader,
+    StreamState, ValueSet, check_capabilities,
 };
 use crate::error::SdrHalError;
 
@@ -381,7 +381,11 @@ impl Suite<'_> {
             self.expect("discovery", found.is_empty(), || {
                 format!("a remote driver discovered {found:?}")
             });
-            let by_descriptor = self.target.entry_point.connect(&self.target.unit).map(|_| ());
+            let by_descriptor = self
+                .target
+                .entry_point
+                .connect(&self.target.unit)
+                .map(|_| ());
             self.expect(
                 "discovery",
                 matches!(by_descriptor, Err(SdrHalError::DeviceNotFound)),

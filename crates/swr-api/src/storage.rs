@@ -88,7 +88,8 @@ struct StatusBody {
 /// inside `base` (the configuration refuses that, so it only guards).
 fn relative_to(base: &std::path::Path, path: &std::path::Path) -> String {
     let inside = path.strip_prefix(base).ok();
-    let shown = inside.unwrap_or_else(|| std::path::Path::new(path.file_name().unwrap_or_default()));
+    let shown =
+        inside.unwrap_or_else(|| std::path::Path::new(path.file_name().unwrap_or_default()));
     shown
         .components()
         .map(|part| part.as_os_str().to_string_lossy().into_owned())

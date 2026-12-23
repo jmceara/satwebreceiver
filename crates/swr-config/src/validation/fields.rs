@@ -12,12 +12,12 @@ use swr_core::{Cidr, LimitError, Parameter, ParameterKind, ProfileOverrides};
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use crate::descriptor::{FieldDescriptor, FieldKind};
 use crate::loader::valid_host;
-use crate::schema::{Database, DatabaseBackend, HttpsMode, Security, TlsMode};
 use crate::schema::{
-    Alerts, Antenna, General, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ, MIN_FREQUENCY_HZ, Network,
-    Images, Monitoring, Pipelines, Plugins, Processing, Satellites, Sdr, Settings, Storage, is_identifier,
-    split_override_key,
+    Alerts, Antenna, General, Images, Interface, InterfaceLanguage, LogLevel, MAX_FREQUENCY_HZ,
+    MIN_FREQUENCY_HZ, Monitoring, Network, Pipelines, Plugins, Processing, Satellites, Sdr,
+    Settings, Storage, is_identifier, split_override_key,
 };
+use crate::schema::{Database, DatabaseBackend, HttpsMode, Security, TlsMode};
 
 /// Checks every option present in the document. A missing option is valid (its default applies).
 pub(crate) fn check(
@@ -38,15 +38,23 @@ pub(crate) fn check(
 /// already refused (not a string, too long) is not checked again.
 fn check_bulletin_lists(document: &Map<String, Value>, report: &mut ValidationReport) {
     for (key, max_entries) in [
-        ("storage.bulletinFollow", crate::schema::MAX_BULLETIN_FOLLOW_ENTRIES),
-        ("storage.bulletinDropClasses", crate::schema::MAX_BULLETIN_DROP_ENTRIES),
+        (
+            "storage.bulletinFollow",
+            crate::schema::MAX_BULLETIN_FOLLOW_ENTRIES,
+        ),
+        (
+            "storage.bulletinDropClasses",
+            crate::schema::MAX_BULLETIN_DROP_ENTRIES,
+        ),
     ] {
         let Some(text) = lookup(document, key).and_then(Value::as_str) else {
             continue;
         };
         let entries = crate::schema::bulletin_entries(text);
         if entries.len() > max_entries {
-            report.push(ValidationIssue::error(key, code::TOO_MANY_ITEMS).with("maxItems", max_entries));
+            report.push(
+                ValidationIssue::error(key, code::TOO_MANY_ITEMS).with("maxItems", max_entries),
+            );
         } else if entries.iter().any(|entry| {
             entry.chars().count() > crate::schema::MAX_BULLETIN_ENTRY_CHARS
                 || entry.chars().any(char::is_whitespace)
@@ -412,10 +420,22 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
         storage.backup_keep = value.as_u64()?;
     }
     for (key, target) in [
-        ("storage.bulletinBudgetMib", &mut storage.bulletin_budget_mib),
-        ("storage.bulletinAlertGraceDays", &mut storage.bulletin_alert_grace_days),
-        ("storage.bulletinFollowDays", &mut storage.bulletin_follow_days),
-        ("storage.bulletinMaxEventDays", &mut storage.bulletin_max_event_days),
+        (
+            "storage.bulletinBudgetMib",
+            &mut storage.bulletin_budget_mib,
+        ),
+        (
+            "storage.bulletinAlertGraceDays",
+            &mut storage.bulletin_alert_grace_days,
+        ),
+        (
+            "storage.bulletinFollowDays",
+            &mut storage.bulletin_follow_days,
+        ),
+        (
+            "storage.bulletinMaxEventDays",
+            &mut storage.bulletin_max_event_days,
+        ),
     ] {
         if let Some(value) = lookup(document, key) {
             *target = value.as_u64()?;
@@ -425,7 +445,9 @@ fn storage_from_document(document: &Map<String, Value>) -> Option<Storage> {
         value.as_str()?.clone_into(&mut storage.bulletin_follow);
     }
     if let Some(value) = lookup(document, "storage.bulletinDropClasses") {
-        value.as_str()?.clone_into(&mut storage.bulletin_drop_classes);
+        value
+            .as_str()?
+            .clone_into(&mut storage.bulletin_drop_classes);
     }
     if let Some(value) = lookup(document, "storage.keepDcsFiles") {
         storage.keep_dcs_files = value.as_bool()?;
@@ -465,7 +487,9 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
         images.animation_max_frames = u32::try_from(value.as_u64()?).ok()?;
     }
     if let Some(value) = lookup(document, "images.animationFfmpegPath") {
-        value.as_str()?.clone_into(&mut images.animation_ffmpeg_path);
+        value
+            .as_str()?
+            .clone_into(&mut images.animation_ffmpeg_path);
     }
     if let Some(value) = lookup(document, "images.animationMaxExportMib") {
         images.animation_max_export_mib = u32::try_from(value.as_u64()?).ok()?;

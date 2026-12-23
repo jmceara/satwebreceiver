@@ -1341,7 +1341,9 @@ struct Timetable {
 
 impl Timetable {
     fn interval(set: &PolicySet, policy: &RetentionPolicy) -> Duration {
-        policy.schedule.map_or(set.interval, swr_config::Period::duration)
+        policy
+            .schedule
+            .map_or(set.interval, swr_config::Period::duration)
     }
 
     /// The enabled policies whose interval elapsed at `now`, in identifier order.
@@ -2151,7 +2153,10 @@ mod tests {
         assert_eq!(policy_digest("p", &rescheduled), digest);
     }
 
-    fn timed_set(entries: &[(&str, bool, Option<swr_config::Period>)], interval: Duration) -> PolicySet {
+    fn timed_set(
+        entries: &[(&str, bool, Option<swr_config::Period>)],
+        interval: Duration,
+    ) -> PolicySet {
         let policy = |enabled, schedule| RetentionPolicy {
             name: "p".to_owned(),
             enabled,
@@ -2204,7 +2209,10 @@ mod tests {
         table.ran("often", minute(60));
         // `often` was due at minute 65 and was not recorded as run: still due.
         assert_eq!(table.due(&set, minute(119)), ["often"]);
-        assert_eq!(table.due(&set, minute(60 * 24)), ["daily", "default", "often"]);
+        assert_eq!(
+            table.due(&set, minute(60 * 24)),
+            ["daily", "default", "often"]
+        );
         // A disabled policy never runs and is forgotten.
         assert!(!table.due(&set, minute(60 * 48)).contains(&"off".to_owned()));
     }
@@ -2212,8 +2220,14 @@ mod tests {
     #[test]
     fn a_policy_enabled_again_starts_a_new_count() {
         use swr_config::{Period, PeriodUnit};
-        let on = timed_set(&[("p", true, Some(Period::new(10, PeriodUnit::Minutes)))], Duration::ZERO);
-        let off = timed_set(&[("p", false, Some(Period::new(10, PeriodUnit::Minutes)))], Duration::ZERO);
+        let on = timed_set(
+            &[("p", true, Some(Period::new(10, PeriodUnit::Minutes)))],
+            Duration::ZERO,
+        );
+        let off = timed_set(
+            &[("p", false, Some(Period::new(10, PeriodUnit::Minutes)))],
+            Duration::ZERO,
+        );
         let start = UNIX_EPOCH + Duration::from_secs(1_000_000);
         let mut table = Timetable::default();
         assert!(table.due(&on, start).is_empty());

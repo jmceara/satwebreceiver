@@ -95,7 +95,11 @@ pub fn partial_display_path(cache: &Path, id: &str, max_side: u32, token: &str) 
         return None;
     }
     rendition_directory(cache, id).map(|directory| {
-        let side = if max_side == 0 { "full".to_owned() } else { max_side.to_string() };
+        let side = if max_side == 0 {
+            "full".to_owned()
+        } else {
+            max_side.to_string()
+        };
         directory.join(format!("display-partial-{side}-{token}.png"))
     })
 }
@@ -276,9 +280,18 @@ mod tests {
         let id = "ab".repeat(16);
         assert_eq!(
             thumbnail_path(cache, &id, 256).unwrap(),
-            cache.join("thumbnails").join("ab").join(format!("{id}-256.png"))
+            cache
+                .join("thumbnails")
+                .join("ab")
+                .join(format!("{id}-256.png"))
         );
-        for bad in ["", "../../x", &"AB".repeat(16), &"a".repeat(31), &"a".repeat(33)] {
+        for bad in [
+            "",
+            "../../x",
+            &"AB".repeat(16),
+            &"a".repeat(31),
+            &"a".repeat(33),
+        ] {
             assert_eq!(thumbnail_path(cache, bad, 256), None, "{bad}");
         }
     }
@@ -300,8 +313,14 @@ mod tests {
         let plain = display_path(cache, &id, 2048).unwrap();
         write(&plain, b"y").unwrap();
         remove_stale_partial_displays(cache, &id, "0000000b").unwrap();
-        assert!(!old.exists() && new.exists() && full.exists(), "only the named coverage stays");
-        assert!(plain.exists(), "the plain display rendition is not a partial one");
+        assert!(
+            !old.exists() && new.exists() && full.exists(),
+            "only the named coverage stays"
+        );
+        assert!(
+            plain.exists(),
+            "the plain display rendition is not a partial one"
+        );
         // A token that is not hexadecimal, and an identifier that is not one, name nothing.
         assert_eq!(partial_display_path(cache, &id, 0, "../x"), None);
         assert_eq!(partial_display_path(cache, &id, 0, ""), None);
@@ -319,8 +338,14 @@ mod tests {
             preview_path(cache, &id, 2048, 85).unwrap(),
             base.join("preview-2048-q85.jpg")
         );
-        assert_eq!(display_path(cache, &id, 0).unwrap(), base.join("display-full.png"));
-        assert_eq!(display_path(cache, &id, 2048).unwrap(), base.join("display-2048.png"));
+        assert_eq!(
+            display_path(cache, &id, 0).unwrap(),
+            base.join("display-full.png")
+        );
+        assert_eq!(
+            display_path(cache, &id, 2048).unwrap(),
+            base.join("display-2048.png")
+        );
         assert_eq!(display_path(cache, "../x", 0), None);
         assert_eq!(
             tiles_manifest_path(cache, &id).unwrap(),
@@ -347,7 +372,10 @@ mod tests {
         assert_eq!(read(&preview).as_deref(), Some(&b"preview"[..]));
         assert!(remove_renditions(cache, &id).unwrap());
         assert!(!base.exists());
-        assert!(cache.join("renditions").join("c4").exists(), "only the product's own directory");
+        assert!(
+            cache.join("renditions").join("c4").exists(),
+            "only the product's own directory"
+        );
     }
 
     #[test]

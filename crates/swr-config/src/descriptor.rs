@@ -12,9 +12,9 @@ use crate::schema::{
     MIN_CONNECT_TIMEOUT_SECONDS, TlsMode,
 };
 use crate::schema::{
-    HttpsMode, InterfaceLanguage, LogLevel, MAX_TLS_PATH_BYTES, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES, MAX_FREQUENCY_HZ,
-    MAX_IDENTIFIER_BYTES, MAX_PLAYBACK_NAME_BYTES, MAX_SATELLITE_ENTRIES, MIN_FREQUENCY_HZ,
-    Settings,
+    HttpsMode, InterfaceLanguage, LogLevel, MAX_DEVICE_ENTRIES, MAX_DEVICE_ID_BYTES,
+    MAX_FREQUENCY_HZ, MAX_IDENTIFIER_BYTES, MAX_PLAYBACK_NAME_BYTES, MAX_SATELLITE_ENTRIES,
+    MAX_TLS_PATH_BYTES, MIN_FREQUENCY_HZ, Settings,
 };
 
 /// Version of the field metadata served by `GET /api/v1/config/schema`. Version 1 (task 034) had
@@ -1233,7 +1233,11 @@ const SPECS: &[Spec] = &[
         max_items: Some(7),
         max_length: Some(crate::schema::MAX_STATION_NOTES_CHARS),
         items: Some(map(text(16), ENTRY)),
-        ..Spec::new("antenna.station", FieldKind::Station, "config.antenna.station")
+        ..Spec::new(
+            "antenna.station",
+            FieldKind::Station,
+            "config.antenna.station",
+        )
     },
     Spec {
         // Equipment data for the alignment page: a change applies at once. The object is edited
@@ -1242,7 +1246,11 @@ const SPECS: &[Spec] = &[
         max_items: Some(9),
         max_length: Some(crate::schema::MAX_ANTENNA_NOTES_CHARS),
         items: Some(map(text(16), ENTRY)),
-        ..Spec::new("antenna.antenna", FieldKind::AntennaUnit, "config.antenna.antenna")
+        ..Spec::new(
+            "antenna.antenna",
+            FieldKind::AntennaUnit,
+            "config.antenna.antenna",
+        )
     },
     Spec {
         // The satellite to point at and the operator's own satellites: a change applies at once.
@@ -1251,7 +1259,11 @@ const SPECS: &[Spec] = &[
         max_items: Some(6),
         max_length: Some(crate::schema::MAX_POINTING_NOTES_CHARS),
         items: Some(map(text(16), ENTRY)),
-        ..Spec::new("antenna.pointing", FieldKind::Pointing, "config.antenna.pointing")
+        ..Spec::new(
+            "antenna.pointing",
+            FieldKind::Pointing,
+            "config.antenna.pointing",
+        )
     },
     Spec {
         // Sources and refresh of the orbital elements: a change applies at once. The object is
@@ -1583,9 +1595,18 @@ mod tests {
             field("network.trustedProxies").unwrap().default,
             serde_json::json!([])
         );
-        assert_eq!(field("network.trustedProxies").unwrap().kind, FieldKind::NetworkList);
-        assert_eq!(field("network.httpRedirectPort").unwrap().default, Value::from(0));
-        assert_eq!(field("network.certificateFile").unwrap().default, Value::from(""));
+        assert_eq!(
+            field("network.trustedProxies").unwrap().kind,
+            FieldKind::NetworkList
+        );
+        assert_eq!(
+            field("network.httpRedirectPort").unwrap().default,
+            Value::from(0)
+        );
+        assert_eq!(
+            field("network.certificateFile").unwrap().default,
+            Value::from("")
+        );
         let port = field("network.port").unwrap();
         assert_eq!(port.default, Value::from(crate::DEFAULT_PORT));
         assert_eq!((port.minimum, port.maximum), (Some(1), Some(65535)));

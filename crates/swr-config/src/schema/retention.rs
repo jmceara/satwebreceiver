@@ -677,10 +677,16 @@ mod tests {
         let policies = policies_from_value(&old).unwrap();
         assert_eq!(policies["old-images"].satellites, ["goes-19"]);
         assert_eq!(policies["old-images"].product_types, ["image"]);
-        assert_eq!(policies["old-images"].criterion, RetentionCriterion::days(30));
+        assert_eq!(
+            policies["old-images"].criterion,
+            RetentionCriterion::days(30)
+        );
         assert_eq!(policies["cap"].satellites.len(), 0);
         let written = serde_json::to_value(&policies).unwrap();
-        assert_eq!(written["old-images"]["satellites"], serde_json::json!(["goes-19"]));
+        assert_eq!(
+            written["old-images"]["satellites"],
+            serde_json::json!(["goes-19"])
+        );
         assert_eq!(
             written["old-images"]["maxAge"],
             serde_json::json!({ "value": 30, "unit": "days" })
@@ -840,8 +846,14 @@ mod tests {
         });
         let normalized = normalize_policy_entry(old.as_object().unwrap());
         assert_eq!(normalized["satellites"], serde_json::json!(["goes-19"]));
-        assert_eq!(normalized["maxAge"], serde_json::json!({ "value": 3, "unit": "days" }));
-        assert!(!normalized.contains_key("enabled"), "the flag stays the caller's");
+        assert_eq!(
+            normalized["maxAge"],
+            serde_json::json!({ "value": 3, "unit": "days" })
+        );
+        assert!(
+            !normalized.contains_key("enabled"),
+            "the flag stays the caller's"
+        );
         let broken = serde_json::json!({ "name": "A", "area": "all", "maxAgeDays": -3 });
         assert_eq!(
             normalize_policy_entry(broken.as_object().unwrap()),

@@ -44,13 +44,14 @@ impl StoredFile {
     pub fn open(directory: &Path, relative: &str) -> Result<Self, ReadError> {
         // The single confinement helper: plain path, no symbolic link, and the opened file is
         // the one the path names (task 122).
-        let file = swr_core::confine::open_regular(directory, relative).map_err(|error| match error {
-            ConfineError::Missing => ReadError::Missing,
-            ConfineError::NotPlain | ConfineError::Outside | ConfineError::NotAFile => {
-                ReadError::Invalid
-            }
-            ConfineError::Io(_) => ReadError::Unreadable,
-        })?;
+        let file =
+            swr_core::confine::open_regular(directory, relative).map_err(|error| match error {
+                ConfineError::Missing => ReadError::Missing,
+                ConfineError::NotPlain | ConfineError::Outside | ConfineError::NotAFile => {
+                    ReadError::Invalid
+                }
+                ConfineError::Io(_) => ReadError::Unreadable,
+            })?;
         let metadata = file.metadata().map_err(|_| ReadError::Unreadable)?;
         if !metadata.is_file() {
             return Err(ReadError::Invalid);
@@ -172,7 +173,14 @@ mod tests {
 
     #[test]
     fn windows_device_names_encoded_traversal_and_links_are_refused() {
-        for path in ["con", "dir/NUL.txt", "a%2e%2e/b", "%2e%2e/x", "a%2Fb", "name."] {
+        for path in [
+            "con",
+            "dir/NUL.txt",
+            "a%2e%2e/b",
+            "%2e%2e/x",
+            "a%2Fb",
+            "name.",
+        ] {
             assert!(!is_plain_relative(path), "{path:?}");
         }
         let dir = tempfile::tempdir().unwrap();

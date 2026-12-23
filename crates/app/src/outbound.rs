@@ -208,9 +208,7 @@ fn exchange_with(
             ..CheckedResolver::default()
         },
     );
-    let mut request = agent
-        .post(message.url)
-        .header("Content-Type", content_type);
+    let mut request = agent.post(message.url).header("Content-Type", content_type);
     for (name, value) in headers {
         request = request.header(*name, *value);
     }
@@ -305,9 +303,15 @@ mod tests {
     #[test]
     fn a_message_is_one_json_post_with_the_secret_header() {
         let (port, seen) = serve(1, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n");
-        assert_eq!(post(&format!("http://127.0.0.1:{port}/hook?x=1"), true), Ok(()));
+        assert_eq!(
+            post(&format!("http://127.0.0.1:{port}/hook?x=1"), true),
+            Ok(())
+        );
         let request = seen.recv().unwrap();
-        assert!(request.starts_with("POST /hook?x=1 HTTP/1.1\r\n"), "{request}");
+        assert!(
+            request.starts_with("POST /hook?x=1 HTTP/1.1\r\n"),
+            "{request}"
+        );
         let lower = request.to_ascii_lowercase();
         assert!(lower.contains("content-type: application/json\r\n"));
         assert!(lower.contains("user-agent: satwebreceiver\r\n"));
@@ -321,14 +325,27 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
-        for host in ["127.0.0.1", "localhost", "[::1]", "[::ffff:127.0.0.1]", "10.0.0.1", "192.168.0.1"] {
+        for host in [
+            "127.0.0.1",
+            "localhost",
+            "[::1]",
+            "[::ffff:127.0.0.1]",
+            "10.0.0.1",
+            "192.168.0.1",
+        ] {
             assert_eq!(
                 post(&format!("http://{host}:{port}/"), false),
                 Err(DeliveryError::DestinationRefused),
                 "{host}"
             );
         }
-        for host in ["169.254.169.254", "0.0.0.0", "[fe80::1]", "[::ffff:169.254.169.254]", "255.255.255.255"] {
+        for host in [
+            "169.254.169.254",
+            "0.0.0.0",
+            "[fe80::1]",
+            "[::ffff:169.254.169.254]",
+            "255.255.255.255",
+        ] {
             assert_eq!(
                 post(&format!("http://{host}:{port}/"), true),
                 Err(DeliveryError::DestinationRefused),
@@ -353,8 +370,14 @@ mod tests {
         );
         assert!(reached.try_recv().is_err());
         for (reply, error) in [
-            ("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", DeliveryError::Rejected(403)),
-            ("HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", DeliveryError::ServerFailed(503)),
+            (
+                "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                DeliveryError::Rejected(403),
+            ),
+            (
+                "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                DeliveryError::ServerFailed(503),
+            ),
         ] {
             let (port, _seen) = serve(1, reply);
             assert_eq!(post(&format!("http://127.0.0.1:{port}/"), true), Err(error));

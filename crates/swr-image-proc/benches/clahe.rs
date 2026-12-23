@@ -61,9 +61,16 @@ fn measure(side: u32, bits: u8, grid: i64) {
 /// Without arguments: the timing table. With `<side> <bits> <grid>`: one run, for measuring the peak
 /// memory of the whole process from outside (`baseline` as a fourth argument only makes the image).
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).filter(|a| a != "--bench").collect();
+    let args: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| a != "--bench")
+        .collect();
     if let [side, bits, grid, rest @ ..] = args.as_slice() {
-        let (side, bits, grid) = (side.parse().unwrap(), bits.parse().unwrap(), grid.parse().unwrap());
+        let (side, bits, grid) = (
+            side.parse().unwrap(),
+            bits.parse().unwrap(),
+            grid.parse().unwrap(),
+        );
         if rest.first().is_some_and(|m| m == "baseline") {
             std::hint::black_box(image(side, bits));
         } else {

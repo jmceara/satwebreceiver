@@ -30,7 +30,15 @@ fn chain(value: &serde_json::Value) -> swr_image_proc::Chain {
 /// A 60-pixel full disk with its navigation, or the same without it.
 pub(super) fn disk(name: &str, navigated: bool) -> StoredProduct {
     let mut product = image(name, 0, "13", "FD", "complete");
-    product.bytes = encode_test_png(SIDE, SIDE, 8, 0, 0, |x, y| u32::try_from(60 + (x + y) % 40).unwrap(), |_| 0);
+    product.bytes = encode_test_png(
+        SIDE,
+        SIDE,
+        8,
+        0,
+        0,
+        |x, y| u32::try_from(60 + (x + y) % 40).unwrap(),
+        |_| 0,
+    );
     product.record = product
         .record
         .replace("image.columns=8", &format!("image.columns={SIDE}"))
@@ -44,7 +52,9 @@ pub(super) fn disk(name: &str, navigated: bool) -> StoredProduct {
 fn index_one(station: &Station, product: StoredProduct) -> IndexedProduct {
     let before = station.all().len();
     station.offer(product);
-    wait("the product is indexed", || station.all().len() == before + 1);
+    wait("the product is indexed", || {
+        station.all().len() == before + 1
+    });
     station.all().remove(0)
 }
 
@@ -127,12 +137,17 @@ fn the_borders_stay_on_the_disk_and_end_on_its_limb() {
 #[test]
 fn the_viewer_gets_simplified_lines_inside_the_image_and_the_graticule_of_the_step() {
     let navigation = full_disk_navigation();
-    let OverlayLookup::Ready(geometry) =
-        project_navigation(&navigation, &[Layer::Borders, Layer::States, Layer::Grid], 15)
-    else {
+    let OverlayLookup::Ready(geometry) = project_navigation(
+        &navigation,
+        &[Layer::Borders, Layer::States, Layer::Grid],
+        15,
+    ) else {
         panic!("not ready");
     };
-    assert_eq!((geometry.width, geometry.height, geometry.grid_step), (5424, 5424, 15));
+    assert_eq!(
+        (geometry.width, geometry.height, geometry.grid_step),
+        (5424, 5424, 15)
+    );
     assert_eq!(geometry.layers.len(), 3);
     let counts: Vec<usize> = geometry
         .layers
@@ -146,7 +161,10 @@ fn the_viewer_gets_simplified_lines_inside_the_image_and_the_graticule_of_the_st
     for (_, lines) in &geometry.layers {
         for line in lines {
             assert!(line.len() >= 2);
-            assert!(line.iter().all(|&(x, y)| (-17.0..5441.0).contains(&x) && (-17.0..5441.0).contains(&y)));
+            assert!(
+                line.iter()
+                    .all(|&(x, y)| (-17.0..5441.0).contains(&x) && (-17.0..5441.0).contains(&y))
+            );
         }
     }
     // A finer graticule has more lines.
@@ -162,7 +180,8 @@ fn the_viewer_gets_simplified_lines_inside_the_image_and_the_graticule_of_the_st
 fn the_layers_of_an_original_a_derived_version_and_an_image_without_navigation() {
     let station = station();
     let product = index_one(&station, disk("a.png", true));
-    let OverlayLookup::Ready(geometry) = station.index.overlay(&product, &[Layer::Borders], 10) else {
+    let OverlayLookup::Ready(geometry) = station.index.overlay(&product, &[Layer::Borders], 10)
+    else {
         panic!("not ready");
     };
     assert_eq!((geometry.width, geometry.height), (SIDE, SIDE));
@@ -174,8 +193,13 @@ fn the_layers_of_an_original_a_derived_version_and_an_image_without_navigation()
         .enhance_save(&product, &chain(&serde_json::json!([{"id": "invert"}])))
         .unwrap();
     wait("the version is indexed", || station.all().len() == 2);
-    let version = station.all().into_iter().find(|p| p.entry.id == saved.id).unwrap();
-    let OverlayLookup::Ready(inherited) = station.index.overlay(&version, &[Layer::Borders], 10) else {
+    let version = station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.id == saved.id)
+        .unwrap();
+    let OverlayLookup::Ready(inherited) = station.index.overlay(&version, &[Layer::Borders], 10)
+    else {
         panic!("not ready");
     };
     assert_eq!(inherited.layers, geometry.layers);
@@ -184,7 +208,11 @@ fn the_layers_of_an_original_a_derived_version_and_an_image_without_navigation()
         .enhance_save(&product, &chain(&serde_json::json!([{"id": "flip"}])))
         .unwrap();
     wait("the version is indexed", || station.all().len() == 3);
-    let flipped = station.all().into_iter().find(|p| p.entry.id == flipped.id).unwrap();
+    let flipped = station
+        .all()
+        .into_iter()
+        .find(|p| p.entry.id == flipped.id)
+        .unwrap();
     assert_eq!(
         station.index.overlay(&flipped, &[Layer::Borders], 10),
         OverlayLookup::NotGeoreferenced(crate::inherited::MOVED)
@@ -200,9 +228,16 @@ fn the_layers_of_an_original_a_derived_version_and_an_image_without_navigation()
     let text = {
         station.offer(super::text("t.txt", 3));
         wait("the text is indexed", || station.all().len() == 2);
-        station.all().into_iter().find(|p| p.entry.media != swr_storage::index::Media::Image).unwrap()
+        station
+            .all()
+            .into_iter()
+            .find(|p| p.entry.media != swr_storage::index::Media::Image)
+            .unwrap()
     };
-    assert_eq!(station.index.overlay(&text, &[Layer::Borders], 10), OverlayLookup::NotAnImage);
+    assert_eq!(
+        station.index.overlay(&text, &[Layer::Borders], 10),
+        OverlayLookup::NotAnImage
+    );
     station.stop();
 }
 
@@ -213,27 +248,66 @@ fn the_overlay_is_previewed_and_stored_as_a_version_and_the_original_is_untouche
     let station = station();
     let product = index_one(&station, disk("a.png", true));
     let before = original_bytes(&station, &product);
-    let steps = chain(&serde_json::json!([{"id": "overlay", "parameters": {"states": true, "grid": true, "gridStep": 15}}]));
+    let steps = chain(
+        &serde_json::json!([{"id": "overlay", "parameters": {"states": true, "grid": true, "gridStep": 15}}]),
+    );
 
     let preview = station.index.enhance_preview(&product, &steps, 64).unwrap();
-    assert_eq!((preview.width, preview.height, preview.channels), (SIDE, SIDE, 1));
+    assert_eq!(
+        (preview.width, preview.height, preview.channels),
+        (SIDE, SIDE, 1)
+    );
     // The same picture without the overlay differs from it.
-    let plain = station.index.enhance_preview(&product, &chain(&serde_json::json!([{"id": "gamma"}])), 64).unwrap();
+    let plain = station
+        .index
+        .enhance_preview(&product, &chain(&serde_json::json!([{"id": "gamma"}])), 64)
+        .unwrap();
     assert_ne!(preview.png, plain.png);
 
     let saved = station.index.enhance_save(&product, &steps).unwrap();
     assert!(saved.created);
-    assert_eq!((saved.width, saved.height, saved.bits, saved.channels), (SIDE, SIDE, 8, 1));
+    assert_eq!(
+        (saved.width, saved.height, saved.bits, saved.channels),
+        (SIDE, SIDE, 8, 1)
+    );
     // The stored version is the overlay on the pixels of the original: lines of white over the original.
-    let bytes = std::fs::read(station.dir.path().join("derived").join(&saved.reference.path)).unwrap();
+    let bytes = std::fs::read(
+        station
+            .dir
+            .path()
+            .join("derived")
+            .join(&saved.reference.path),
+    )
+    .unwrap();
     let version = crate::rendition::decode::decode_samples(bytes).unwrap();
     let original = crate::rendition::decode::decode_samples(before.clone()).unwrap();
-    assert_eq!((version.width, version.height), (original.width, original.height));
-    let changed = version.samples.iter().zip(&original.samples).filter(|(a, b)| a != b).count();
+    assert_eq!(
+        (version.width, version.height),
+        (original.width, original.height)
+    );
+    let changed = version
+        .samples
+        .iter()
+        .zip(&original.samples)
+        .filter(|(a, b)| a != b)
+        .count();
     assert!(changed > 100, "{changed} pixels changed");
-    assert!(version.samples.iter().zip(&original.samples).all(|(a, b)| a >= b), "white lines never darken");
+    assert!(
+        version
+            .samples
+            .iter()
+            .zip(&original.samples)
+            .all(|(a, b)| a >= b),
+        "white lines never darken"
+    );
     // The same chain again is the same version; the original is byte for byte what it was.
-    assert!(!station.index.enhance_save(&product, &steps).unwrap().created);
+    assert!(
+        !station
+            .index
+            .enhance_save(&product, &steps)
+            .unwrap()
+            .created
+    );
     assert_eq!(original_bytes(&station, &product), before);
     station.stop();
 }
@@ -310,7 +384,10 @@ fn measure_the_overlay_on_the_real_full_disk() {
     let before = original_bytes(&station, &product);
     let steps = chain(&serde_json::json!([{"id": "overlay", "parameters": {"states": true}}]));
     let started = std::time::Instant::now();
-    let preview = station.index.enhance_preview(&product, &steps, 2_048).unwrap();
+    let preview = station
+        .index
+        .enhance_preview(&product, &steps, 2_048)
+        .unwrap();
     println!("overlay preview 2048: {:.2?}", started.elapsed());
     let started = std::time::Instant::now();
     let saved = station.index.enhance_save(&product, &steps).unwrap();
@@ -324,20 +401,46 @@ fn measure_the_overlay_on_the_real_full_disk() {
     );
     let geometry = {
         let started = std::time::Instant::now();
-        let found = station.index.overlay(&product, &[Layer::Borders, Layer::States, Layer::Grid], 10);
+        let found =
+            station
+                .index
+                .overlay(&product, &[Layer::Borders, Layer::States, Layer::Grid], 10);
         println!("viewer layers: {:.2?}", started.elapsed());
         found
     };
     if let OverlayLookup::Ready(g) = &geometry {
-        let points: usize = g.layers.iter().map(|(_, l)| l.iter().map(Vec::len).sum::<usize>()).sum();
+        let points: usize = g
+            .layers
+            .iter()
+            .map(|(_, l)| l.iter().map(Vec::len).sum::<usize>())
+            .sum();
         println!("viewer layers hold {points} points");
     }
     if let Ok(out) = std::env::var("SWR_OVERLAY_OUT") {
-        std::fs::write(std::path::Path::new(&out).join("overlay-preview.png"), &preview.png).unwrap();
-        let bytes = std::fs::read(station.dir.path().join("derived").join(&saved.reference.path)).unwrap();
-        std::fs::write(std::path::Path::new(&out).join("overlay-version.png"), bytes).unwrap();
+        std::fs::write(
+            std::path::Path::new(&out).join("overlay-preview.png"),
+            &preview.png,
+        )
+        .unwrap();
+        let bytes = std::fs::read(
+            station
+                .dir
+                .path()
+                .join("derived")
+                .join(&saved.reference.path),
+        )
+        .unwrap();
+        std::fs::write(
+            std::path::Path::new(&out).join("overlay-version.png"),
+            bytes,
+        )
+        .unwrap();
     }
-    assert_eq!(original_bytes(&station, &product), before, "the original is unchanged");
+    assert_eq!(
+        original_bytes(&station, &product),
+        before,
+        "the original is unchanged"
+    );
     let _: Option<Navigation> = None;
     station.stop();
 }

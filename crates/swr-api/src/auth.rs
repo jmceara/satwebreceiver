@@ -135,7 +135,11 @@ pub(crate) fn has_session_cookie(headers: &HeaderMap) -> bool {
 }
 
 /// The session cookie for the transport in use, living as long as the session may.
-pub(crate) fn set_cookie(token: &SessionToken, secure: bool, lifetime: Duration) -> Option<HeaderValue> {
+pub(crate) fn set_cookie(
+    token: &SessionToken,
+    secure: bool,
+    lifetime: Duration,
+) -> Option<HeaderValue> {
     let (name, secure) = if secure {
         (SECURE_SESSION_COOKIE, "; Secure")
     } else {
@@ -299,9 +303,10 @@ pub(crate) async fn session(
     );
     // A cookie that names no session is cleared, so the browser stops sending it.
     if user.is_none() && has_session_cookie(&headers) {
-        response
-            .headers_mut()
-            .insert(header::SET_COOKIE, clear_cookie(is_secure(transport.as_ref())));
+        response.headers_mut().insert(
+            header::SET_COOKIE,
+            clear_cookie(is_secure(transport.as_ref())),
+        );
     }
     Ok(response)
 }
@@ -504,9 +509,10 @@ pub(crate) async fn sign_out(
         );
     }
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .insert(header::SET_COOKIE, clear_cookie(is_secure(transport.as_ref())));
+    response.headers_mut().insert(
+        header::SET_COOKIE,
+        clear_cookie(is_secure(transport.as_ref())),
+    );
     Ok(response)
 }
 
@@ -530,9 +536,10 @@ pub(crate) async fn sign_out_everywhere(
         "signed out everywhere"
     );
     let mut response = StatusCode::NO_CONTENT.into_response();
-    response
-        .headers_mut()
-        .insert(header::SET_COOKIE, clear_cookie(is_secure(transport.as_ref())));
+    response.headers_mut().insert(
+        header::SET_COOKIE,
+        clear_cookie(is_secure(transport.as_ref())),
+    );
     Ok(response)
 }
 
@@ -561,7 +568,11 @@ pub(crate) async fn change_password(
     let at = now(&context);
     // The signed-in user, put there by the authorization layer; without authentication (no
     // principal) the key is the empty name.
-    let user = limiter.user_key(principal.as_ref().map_or("", |Extension(p)| p.name.as_str()));
+    let user = limiter.user_key(
+        principal
+            .as_ref()
+            .map_or("", |Extension(p)| p.name.as_str()),
+    );
     let outcome = limiter
         .throttle()
         .attempt(
@@ -635,12 +646,18 @@ mod tests {
         assert!(token_of(&headers(&["swr_session=short"])).is_none());
         assert!(has_session_cookie(&headers(&["swr_session=short"])));
         assert!(token_of(&headers(&[&format!("other_session={token}")])).is_none());
-        assert!(!has_session_cookie(&headers(&[&format!("other_session={token}")])));
+        assert!(!has_session_cookie(&headers(&[&format!(
+            "other_session={token}"
+        )])));
         assert!(token_of(&headers(&[])).is_none());
         let both = token_of(&headers(&[&format!(
             "swr_session={token}; __Host-swr_session={other}"
         )]));
-        assert_eq!(both.map(|t| t.expose().to_owned()), Some(other), "the secure one wins");
+        assert_eq!(
+            both.map(|t| t.expose().to_owned()),
+            Some(other),
+            "the secure one wins"
+        );
     }
 
     #[test]
@@ -658,7 +675,13 @@ mod tests {
         let secure = set_cookie(&token, true, week).unwrap();
         let secure = secure.to_str().unwrap();
         assert!(secure.starts_with("__Host-swr_session="));
-        for attribute in ["Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=604800", "; Secure"] {
+        for attribute in [
+            "Path=/",
+            "HttpOnly",
+            "SameSite=Strict",
+            "Max-Age=604800",
+            "; Secure",
+        ] {
             assert!(secure.contains(attribute), "{attribute}");
         }
         assert!(!secure.contains("Domain"), "host-only");

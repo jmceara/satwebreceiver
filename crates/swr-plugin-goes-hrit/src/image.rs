@@ -33,15 +33,15 @@ use swr_decoder::lrit::LritHeaders;
 use swr_plugin::Output;
 
 use crate::file_reconstruction::HandlerBuilder;
+use crate::image_encoder::{Done, Encoder, Job, Meta};
 use crate::lrit::{
     FILL_OCTET, ProductHandler, ProductKind, ReconstructedFile, SegmentIdentification, noaa_header,
     segment_identification,
 };
-use crate::image_encoder::{Done, Encoder, Job, Meta};
 use crate::png::{png_depth, sample_octets};
 use crate::product::{Product, ProductRecord, ProductStatus, push_product, stem};
-use crate::selection::{Selection, StoredKind};
 use crate::report::Published;
+use crate::selection::{Selection, StoredKind};
 use crate::text::{PRODUCT_NWS, time_stamp_rfc3339};
 
 /// [LRIT-IMG-01] number of the first segment of a segmented image: 0. Observed on the 190 ABI

@@ -40,7 +40,12 @@ pub fn start(
         busy: Arc::new(move || busy_store.as_ref().is_some_and(|s| s.status().queued > 0)),
         events: events.clone(),
     };
-    match Backups::start(database.clone(), Arc::clone(configuration), options, threads) {
+    match Backups::start(
+        database.clone(),
+        Arc::clone(configuration),
+        options,
+        threads,
+    ) {
         Ok(backups) => Some(BackupService {
             backups,
             events: Some(subscription),
@@ -198,7 +203,9 @@ mod tests {
             kind: BackupKind::Manual,
             size: 1234,
         });
-        assert!(!warning && text.contains("backup-20261125T143000Z-manual") && text.contains("1234"));
+        assert!(
+            !warning && text.contains("backup-20261125T143000Z-manual") && text.contains("1234")
+        );
         let (warning, text) = describe(&BackupEvent::RestoreFailed {
             source: "upload".into(),
             code: "storage.backup_invalid",

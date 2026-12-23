@@ -190,7 +190,11 @@ mod tests {
                     continue;
                 }
                 let done = reduce(png(64, 48, 8), params(divisor, encoding)).unwrap();
-                assert_eq!((done.width, done.height), expected, "{divisor} {encoding:?}");
+                assert_eq!(
+                    (done.width, done.height),
+                    expected,
+                    "{divisor} {encoding:?}"
+                );
                 assert_eq!((done.previous_width, done.previous_height), (64, 48));
                 let jpeg = !matches!(encoding, ReduceEncoding::WebpLossless);
                 assert_eq!(done.format, if jpeg { "jpeg" } else { "webp" });
@@ -244,7 +248,10 @@ mod tests {
         assert_eq!((done.width, done.height), (1, 1));
         assert_eq!(reduced_side(0, 4), 1);
         assert_eq!(
-            reduce(b"not an image".to_vec(), params(2, ReduceEncoding::Jpeg(70))),
+            reduce(
+                b"not an image".to_vec(),
+                params(2, ReduceEncoding::Jpeg(70))
+            ),
             Err(ReductionError::Unsupported("corrupt_original"))
         );
     }

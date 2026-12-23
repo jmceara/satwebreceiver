@@ -170,7 +170,8 @@ fn security_events_carry_the_client_and_never_a_secret() {
     s.sign_in("admin", "wrong password here").unwrap_err();
     s.sign_in("nobody", "another wrong password").unwrap_err();
     s.auth.report_lockout("192.0.2.1");
-    let seen: Vec<SecurityEvent> = std::iter::from_fn(|| events.try_recv().map(|d| d.event)).collect();
+    let seen: Vec<SecurityEvent> =
+        std::iter::from_fn(|| events.try_recv().map(|d| d.event)).collect();
     let address = client().address;
     assert_eq!(
         seen,
@@ -189,7 +190,12 @@ fn security_events_carry_the_client_and_never_a_secret() {
         ]
     );
     let text = format!("{seen:?}");
-    for secret in ["wrong password here", "another wrong password", "nobody", PASSWORD] {
+    for secret in [
+        "wrong password here",
+        "another wrong password",
+        "nobody",
+        PASSWORD,
+    ] {
         assert!(!text.contains(secret), "{secret}");
     }
 }
@@ -806,10 +812,20 @@ fn the_memory_sweep_ends_due_sessions_only_and_records_no_activity() {
     assert!(s.auth.is_live(idle.principal.session_id));
     clock.advance(IDLE.checked_sub(Duration::from_secs(1)).unwrap());
     assert!(is_valid(&s.check(&used.token)));
-    assert_eq!(s.rt.block_on(s.auth.expire_due()).unwrap(), 0, "nothing is due yet");
-    assert!(s.auth.is_live(idle.principal.session_id), "asking records no activity");
+    assert_eq!(
+        s.rt.block_on(s.auth.expire_due()).unwrap(),
+        0,
+        "nothing is due yet"
+    );
+    assert!(
+        s.auth.is_live(idle.principal.session_id),
+        "asking records no activity"
+    );
     clock.advance(Duration::from_secs(1));
-    assert!(!s.auth.is_live(idle.principal.session_id), "past its idle time");
+    assert!(
+        !s.auth.is_live(idle.principal.session_id),
+        "past its idle time"
+    );
     assert_eq!(s.rt.block_on(s.auth.expire_due()).unwrap(), 1);
     assert_eq!(
         drain(&events),
@@ -819,7 +835,10 @@ fn the_memory_sweep_ends_due_sessions_only_and_records_no_activity() {
     assert_eq!(s.rt.block_on(s.auth.expire_due()).unwrap(), 0);
     assert!(s.auth.is_live(used.principal.session_id));
     s.rt.block_on(s.auth.sign_out(&used.token)).unwrap();
-    assert!(!s.auth.is_live(used.principal.session_id), "an ended session is not live");
+    assert!(
+        !s.auth.is_live(used.principal.session_id),
+        "an ended session is not live"
+    );
 }
 
 #[test]
@@ -881,7 +900,8 @@ fn setup_request(name: &str, code: Option<&str>, local: bool) -> SetupRequest {
 
 impl Station {
     fn setup(&self, request: SetupRequest) -> Result<SignedIn, AuthError> {
-        self.rt.block_on(self.auth.complete_setup(request, &client()))
+        self.rt
+            .block_on(self.auth.complete_setup(request, &client()))
     }
 }
 
@@ -916,8 +936,12 @@ fn setup_from_elsewhere_needs_the_code_and_uses_it_up() {
         AuthError::SetupCodeInvalid
     );
     assert_eq!(
-        s.setup(setup_request("owner", Some("AAAAA-AAAAA-AAAAA-AAAAA-AAAAA"), false))
-            .unwrap_err(),
+        s.setup(setup_request(
+            "owner",
+            Some("AAAAA-AAAAA-AAAAA-AAAAA-AAAAA"),
+            false
+        ))
+        .unwrap_err(),
         AuthError::SetupCodeInvalid
     );
     assert!(!s.auth.is_active());
@@ -929,7 +953,11 @@ fn setup_from_elsewhere_needs_the_code_and_uses_it_up() {
         AuthError::PasswordPolicy { .. }
     ));
     let signed = s
-        .setup(setup_request("owner", Some(&code.expose().to_lowercase()), false))
+        .setup(setup_request(
+            "owner",
+            Some(&code.expose().to_lowercase()),
+            false,
+        ))
         .unwrap();
     assert_eq!(signed.principal.role, Role::Admin);
     assert!(s.auth.is_active());
@@ -948,7 +976,11 @@ fn setup_from_elsewhere_needs_the_code_and_uses_it_up() {
 fn the_setup_code_expires_and_is_replaced() {
     let (s, clock) = timed_station();
     let code = s.auth.issue_setup_code().unwrap().unwrap();
-    clock.advance(crate::setup::SETUP_CODE_VALIDITY.checked_sub(Duration::from_secs(1)).unwrap());
+    clock.advance(
+        crate::setup::SETUP_CODE_VALIDITY
+            .checked_sub(Duration::from_secs(1))
+            .unwrap(),
+    );
     assert!(s.auth.issue_setup_code().unwrap().is_none());
     clock.advance(Duration::from_secs(1));
     assert_eq!(
@@ -1003,17 +1035,20 @@ fn a_reset_forces_a_new_password_and_ends_the_sessions() {
     let user = s.user("worker1", Role::Operator);
     let first = s.sign_in("worker1", PASSWORD).unwrap();
     let new = "another long password";
-    s.rt.block_on(s.auth.reset_password(user.id, pw(new))).unwrap();
+    s.rt.block_on(s.auth.reset_password(user.id, pw(new)))
+        .unwrap();
     assert_eq!(
         s.rt.block_on(s.auth.validate(&first.token)).unwrap(),
         SessionCheck::Revoked(EndCause::PasswordChanged)
     );
-    assert!(s.sign_in("worker1", PASSWORD).is_err(), "the old password is gone");
+    assert!(
+        s.sign_in("worker1", PASSWORD).is_err(),
+        "the old password is gone"
+    );
     let again = s.sign_in("worker1", new).unwrap();
     assert!(again.principal.must_change_password);
-    let changed = s
-        .rt
-        .block_on(s.auth.change_password(
+    let changed =
+        s.rt.block_on(s.auth.change_password(
             &again.token,
             pw(new),
             pw("a third long password"),
@@ -1046,15 +1081,30 @@ fn a_reset_forces_a_new_password_and_ends_the_sessions() {
 fn a_user_created_with_the_flag_must_change_the_password() {
     let s = station(FAST);
     s.admin("admin");
-    let user = s
-        .rt
-        .block_on(s.auth.create_user_with("fresh1", Role::Viewer, pw(PASSWORD), true))
+    let user =
+        s.rt.block_on(
+            s.auth
+                .create_user_with("fresh1", Role::Viewer, pw(PASSWORD), true),
+        )
         .unwrap();
     assert!(user.must_change_password);
-    assert!(s.sign_in("fresh1", PASSWORD).unwrap().principal.must_change_password);
+    assert!(
+        s.sign_in("fresh1", PASSWORD)
+            .unwrap()
+            .principal
+            .must_change_password
+    );
     let listed = s.rt.block_on(s.auth.list_users()).unwrap();
-    assert!(listed.iter().any(|u| u.name == "fresh1" && u.must_change_password));
-    assert!(listed.iter().any(|u| u.name == "admin" && !u.must_change_password));
+    assert!(
+        listed
+            .iter()
+            .any(|u| u.name == "fresh1" && u.must_change_password)
+    );
+    assert!(
+        listed
+            .iter()
+            .any(|u| u.name == "admin" && !u.must_change_password)
+    );
 }
 
 #[test]
@@ -1065,16 +1115,25 @@ fn revoking_every_session_keeps_only_the_given_one() {
     let mine = s.sign_in("admin", PASSWORD).unwrap();
     let other_admin = s.sign_in("admin", PASSWORD).unwrap();
     let worker = s.sign_in("worker1", PASSWORD).unwrap();
-    let ended = s
-        .rt
-        .block_on(s.auth.revoke_all_sessions_except(Some(mine.principal.session_id)))
+    let ended =
+        s.rt.block_on(
+            s.auth
+                .revoke_all_sessions_except(Some(mine.principal.session_id)),
+        )
         .unwrap();
     assert_eq!(ended, 2);
     assert!(is_valid(&s.check(&mine.token)));
-    assert_eq!(s.check(&other_admin.token), SessionCheck::Revoked(EndCause::Revoked));
-    assert_eq!(s.check(&worker.token), SessionCheck::Revoked(EndCause::Revoked));
     assert_eq!(
-        s.rt.block_on(s.auth.revoke_all_sessions_except(None)).unwrap(),
+        s.check(&other_admin.token),
+        SessionCheck::Revoked(EndCause::Revoked)
+    );
+    assert_eq!(
+        s.check(&worker.token),
+        SessionCheck::Revoked(EndCause::Revoked)
+    );
+    assert_eq!(
+        s.rt.block_on(s.auth.revoke_all_sessions_except(None))
+            .unwrap(),
         1
     );
 }

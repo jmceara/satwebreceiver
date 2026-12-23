@@ -119,7 +119,10 @@ impl PermissionSet {
 
     /// The permissions of the set, in catalog order.
     pub fn iter(self) -> impl Iterator<Item = Permission> {
-        Permission::ALL.iter().copied().filter(move |p| self.contains(*p))
+        Permission::ALL
+            .iter()
+            .copied()
+            .filter(move |p| self.contains(*p))
     }
 
     /// The names of the permissions, in catalog order.

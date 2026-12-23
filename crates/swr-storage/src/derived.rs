@@ -617,7 +617,10 @@ mod tests {
         set_metadata_blocking(
             &station.database,
             &named.id,
-            &[field("enhance.parent.green", &green), field("enhance.step.1", "{}")],
+            &[
+                field("enhance.parent.green", &green),
+                field("enhance.step.1", "{}"),
+            ],
         )
         .unwrap();
         set_metadata_blocking(
@@ -636,10 +639,16 @@ mod tests {
             ],
         )
         .unwrap();
-        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
         let find = |names: &[&str], value: &str| -> Vec<String> {
             runtime
-                .block_on(files::derived_named_in_metadata(&station.database, names, value))
+                .block_on(files::derived_named_in_metadata(
+                    &station.database,
+                    names,
+                    value,
+                ))
                 .unwrap()
                 .into_iter()
                 .map(|(id, reference)| {
@@ -653,8 +662,14 @@ mod tests {
             ids
         };
         let roles = ["enhance.parent.green", "enhance.parent.blue"];
-        assert_eq!(find(&roles, &green), sorted(vec![named.id.clone(), both.id.clone()]));
-        assert_eq!(find(&roles[..1], &green), sorted(vec![named.id.clone(), both.id.clone()]));
+        assert_eq!(
+            find(&roles, &green),
+            sorted(vec![named.id.clone(), both.id.clone()])
+        );
+        assert_eq!(
+            find(&roles[..1], &green),
+            sorted(vec![named.id.clone(), both.id.clone()])
+        );
         assert_eq!(find(&roles[1..], &green), vec![both.id.clone()]);
         assert_eq!(find(&roles, &"b".repeat(32)), [other.id]);
         // Another value, another name, no name: nothing. The original is not a derived file.
@@ -680,7 +695,11 @@ mod tests {
         assert!(!station.store("v3.png", b"content 3").unwrap().created);
     }
 
-    fn store_file(station: &Station, name: &str, bytes: &[u8]) -> (StoredDerived, std::path::PathBuf) {
+    fn store_file(
+        station: &Station,
+        name: &str,
+        bytes: &[u8],
+    ) -> (StoredDerived, std::path::PathBuf) {
         let source = station.dir.path().join(format!("{name}.partial-source"));
         fs::write(&source, bytes).unwrap();
         let stored = store_file_blocking(
@@ -711,9 +730,17 @@ mod tests {
         assert_eq!(reference.path, "goes-19/2023/11/14/animation/day.gif");
         assert_eq!(reference.size, 12);
         assert_eq!(reference.checksum, checksum_of(b"GIF89a-bytes"));
-        assert_eq!(reference.parent_id.as_deref(), Some(station.parent.id().as_str()));
-        assert_eq!(fs::read(station.directory().join(&reference.path)).unwrap(), b"GIF89a-bytes");
-        assert!(is_derived_of_blocking(&station.database, &stored.id, &station.parent.id()).unwrap());
+        assert_eq!(
+            reference.parent_id.as_deref(),
+            Some(station.parent.id().as_str())
+        );
+        assert_eq!(
+            fs::read(station.directory().join(&reference.path)).unwrap(),
+            b"GIF89a-bytes"
+        );
+        assert!(
+            is_derived_of_blocking(&station.database, &stored.id, &station.parent.id()).unwrap()
+        );
     }
 
     #[test]
@@ -727,7 +754,10 @@ mod tests {
         let (other, _) = store_file(&station, "day.gif", b"two");
         assert!(other.created);
         assert_ne!(other.id, first.id);
-        assert_eq!(other.reference.path, "goes-19/2023/11/14/animation/day~1.gif");
+        assert_eq!(
+            other.reference.path,
+            "goes-19/2023/11/14/animation/day~1.gif"
+        );
     }
 
     #[test]
@@ -747,6 +777,9 @@ mod tests {
             },
         );
         assert!(matches!(result, Err(DerivedError::Io(_))));
-        assert_eq!(count_blocking(&station.database, &station.parent.id()).unwrap(), 0);
+        assert_eq!(
+            count_blocking(&station.database, &station.parent.id()).unwrap(),
+            0
+        );
     }
 }

@@ -91,7 +91,10 @@ impl Reply {
     }
 
     fn code(&self) -> String {
-        self.json()["error"]["code"].as_str().unwrap_or_default().to_owned()
+        self.json()["error"]["code"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
     }
 
     fn retry_after(&self) -> Option<u64> {
@@ -150,7 +153,10 @@ async fn get(app: &Router, from: &str, path: &str) -> Reply {
 async fn a_flood_is_refused_with_the_standard_error_and_the_retry_interval() {
     let app = router(context().with_rate_limits(tight(3)));
     for _ in 0..3 {
-        assert_eq!(get(&app, "192.0.2.1", SYSTEM_INFO_PATH).await.status, StatusCode::OK);
+        assert_eq!(
+            get(&app, "192.0.2.1", SYSTEM_INFO_PATH).await.status,
+            StatusCode::OK
+        );
     }
     let refused = get(&app, "192.0.2.1", SYSTEM_INFO_PATH).await;
     assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
@@ -168,7 +174,10 @@ async fn a_flood_is_refused_with_the_standard_error_and_the_retry_interval() {
     assert!(refused.headers.contains_key("x-request-id"));
     assert!(refused.headers.contains_key("content-security-policy"));
     // Another address is not affected.
-    assert_eq!(get(&app, "192.0.2.2", SYSTEM_INFO_PATH).await.status, StatusCode::OK);
+    assert_eq!(
+        get(&app, "192.0.2.2", SYSTEM_INFO_PATH).await.status,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test]
@@ -176,15 +185,24 @@ async fn every_class_has_its_own_limit_and_an_undeclared_path_counts_as_a_change
     let app = router(context().with_rate_limits(tight(1)));
     let from = "198.51.100.7";
     // Read.
-    assert_eq!(get(&app, from, SYSTEM_INFO_PATH).await.status, StatusCode::OK);
-    assert_eq!(get(&app, from, SYSTEM_INFO_PATH).await.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        get(&app, from, SYSTEM_INFO_PATH).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        get(&app, from, SYSTEM_INFO_PATH).await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
     // Files of the interface: their own class.
     assert_eq!(get(&app, from, "/").await.status, StatusCode::OK);
     let file = get(&app, from, "/").await;
     assert_eq!(file.status, StatusCode::TOO_MANY_REQUESTS);
     assert!(file.retry_after().is_some());
     // Heavy (log export): its own class, whatever the answer.
-    assert_ne!(get(&app, from, "/api/v1/logs/export").await.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_ne!(
+        get(&app, from, "/api/v1/logs/export").await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
     assert_eq!(
         get(&app, from, "/api/v1/logs/export").await.status,
         StatusCode::TOO_MANY_REQUESTS
@@ -209,14 +227,29 @@ async fn every_class_has_its_own_limit_and_an_undeclared_path_counts_as_a_change
     // An undeclared API path counts as a state-changing request: once a change was made, it is
     // refused too, before the authorization layer.
     assert_ne!(
-        send(&app, from, Method::POST, "/api/v1/sdr/devices/rescan", None, None).await.status,
+        send(
+            &app,
+            from,
+            Method::POST,
+            "/api/v1/sdr/devices/rescan",
+            None,
+            None
+        )
+        .await
+        .status,
         StatusCode::TOO_MANY_REQUESTS
     );
     let unknown = get(&app, from, "/api/v1/no-such-resource").await;
     assert_eq!(unknown.status, StatusCode::TOO_MANY_REQUESTS);
     // The WebSocket upgrade: its own class.
-    assert_ne!(get(&app, from, "/api/v1/ws").await.status, StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(get(&app, from, "/api/v1/ws").await.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_ne!(
+        get(&app, from, "/api/v1/ws").await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        get(&app, from, "/api/v1/ws").await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
 }
 
 #[test]
@@ -256,8 +289,17 @@ fn every_heavy_and_authentication_route_is_declared_as_such() {
     assert_eq!(class("GET", SYSTEM_INFO_PATH), RateClass::Read);
     // Every other route has the class of its method.
     for decl in routes.table().entries() {
-        if !matches!(decl.class, RateClass::Heavy | RateClass::Auth | RateClass::WebSocket) {
-            assert_eq!(decl.class, RateClass::for_method(decl.method), "{} {}", decl.method, decl.path);
+        if !matches!(
+            decl.class,
+            RateClass::Heavy | RateClass::Auth | RateClass::WebSocket
+        ) {
+            assert_eq!(
+                decl.class,
+                RateClass::for_method(decl.method),
+                "{} {}",
+                decl.method,
+                decl.path
+            );
         }
     }
 }
@@ -269,7 +311,10 @@ async fn a_disabled_limiter_admits_a_flood() {
         ..tight(1)
     }));
     for _ in 0..50 {
-        assert_eq!(get(&app, "192.0.2.1", SYSTEM_INFO_PATH).await.status, StatusCode::OK);
+        assert_eq!(
+            get(&app, "192.0.2.1", SYSTEM_INFO_PATH).await.status,
+            StatusCode::OK
+        );
     }
 }
 
@@ -352,7 +397,10 @@ async fn known_and_unknown_names_are_throttled_alike_before_the_password_check()
         assert_eq!(refused.retry_after(), Some(1));
         refusals.push(without_id(&refused));
     }
-    assert_eq!(refusals[0], refusals[1], "the same answer whether the account exists or not");
+    assert_eq!(
+        refusals[0], refusals[1],
+        "the same answer whether the account exists or not"
+    );
     // Even the right password is refused while the wait lasts: it is not checked.
     let right = sign_in(app, "203.0.113.10", "admin", PASSWORD).await;
     assert_eq!(right.status, StatusCode::TOO_MANY_REQUESTS);
@@ -396,14 +444,19 @@ async fn failures_from_one_address_slow_every_name_from_it() {
     for n in 0..5 {
         let name = format!("guess{n}");
         assert_eq!(
-            sign_in(app, "192.0.2.50", &name, "wrong password").await.status,
+            sign_in(app, "192.0.2.50", &name, "wrong password")
+                .await
+                .status,
             StatusCode::UNAUTHORIZED
         );
     }
     let refused = sign_in(app, "192.0.2.50", "admin", PASSWORD).await;
     assert_eq!(refused.code(), "api.sign_in_throttled");
     // The account itself is not slowed from another address.
-    assert_eq!(sign_in(app, "192.0.2.51", "admin", PASSWORD).await.status, StatusCode::OK);
+    assert_eq!(
+        sign_in(app, "192.0.2.51", "admin", PASSWORD).await.status,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -429,7 +482,17 @@ async fn a_signed_in_user_is_limited_across_addresses() {
         .to_owned();
     let read = |from: &'static str| {
         let cookie = cookie.clone();
-        async move { send(app, from, Method::GET, SYSTEM_PLATFORM_PATH, None, Some(&cookie)).await }
+        async move {
+            send(
+                app,
+                from,
+                Method::GET,
+                SYSTEM_PLATFORM_PATH,
+                None,
+                Some(&cookie),
+            )
+            .await
+        }
     };
     assert_eq!(read("192.0.2.1").await.status, StatusCode::OK);
     assert_eq!(read("192.0.2.2").await.status, StatusCode::OK);

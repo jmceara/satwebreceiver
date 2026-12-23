@@ -31,12 +31,11 @@ pub use permission::{Permission, PermissionSet, Subject, authorize};
 pub use pool::{DEFAULT_QUEUE, DEFAULT_WORKERS, HashPool};
 pub use secrets::SecretStore;
 pub use service::{
-    AuthOptions, Authenticator, Principal, PurgeReport, SetupRequest, SignedIn,
-    check_sign_in_input,
+    AuthOptions, Authenticator, Principal, PurgeReport, SetupRequest, SignedIn, check_sign_in_input,
 };
 pub use session::{
-    ClientInfo, Clock, EndCause, SecurityEvent, SessionCheck, SessionEnded, SessionInfo, SessionPolicy,
-    SystemClock,
+    ClientInfo, Clock, EndCause, SecurityEvent, SessionCheck, SessionEnded, SessionInfo,
+    SessionPolicy, SystemClock,
 };
 pub use setup::{SETUP_CODE_VALIDITY, SetupCode};
 pub use token::SessionToken;

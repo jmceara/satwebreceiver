@@ -232,10 +232,12 @@ mod tests {
                 .contains(&DEFAULT_MINIMUM_COMPLETE_PERCENT)
         );
         assert!(
-            (MIN_COLOUR_WAIT_MINUTES..=MAX_COLOUR_WAIT_MINUTES).contains(&DEFAULT_COLOUR_WAIT_MINUTES)
+            (MIN_COLOUR_WAIT_MINUTES..=MAX_COLOUR_WAIT_MINUTES)
+                .contains(&DEFAULT_COLOUR_WAIT_MINUTES)
         );
         assert!(
-            (MIN_ANIMATION_MAX_FRAMES..=MAX_ANIMATION_MAX_FRAMES).contains(&DEFAULT_ANIMATION_MAX_FRAMES)
+            (MIN_ANIMATION_MAX_FRAMES..=MAX_ANIMATION_MAX_FRAMES)
+                .contains(&DEFAULT_ANIMATION_MAX_FRAMES)
         );
         assert!(
             (MIN_ANIMATION_MAX_EXPORT_MIB..=MAX_ANIMATION_MAX_EXPORT_MIB)

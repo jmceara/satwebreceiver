@@ -10,7 +10,11 @@
 // The measurement prints its figures: it is run by hand, alone.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
 // Pixel values of synthetic test images and percentages of file sizes.
-#![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::too_many_lines)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::too_many_lines
+)]
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime};

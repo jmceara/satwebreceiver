@@ -159,7 +159,9 @@ fn configuration(
         BackupDocumentError::Migration(_) => BackupError::ConfigurationInvalid("migration".into()),
     })?;
     if found != manifest.configuration_schema_version {
-        return Err(BackupError::Invalid("manifest configurationSchemaVersion".into()));
+        return Err(BackupError::Invalid(
+            "manifest configurationSchemaVersion".into(),
+        ));
     }
     let config = &backups.shared.config;
     let current = config
@@ -203,16 +205,30 @@ fn database(
         if older.last().map(|m| m.number) != Some(version) {
             return Err(BackupError::DatabaseInvalid("schema version".into()));
         }
-        migrations::apply(session.as_mut(), &older, 0, &backups.shared.options.app_version)
-            .map_err(database_error)?;
+        migrations::apply(
+            session.as_mut(),
+            &older,
+            0,
+            &backups.shared.options.app_version,
+        )
+        .map_err(database_error)?;
         let mut reader = BufReader::new(File::open(input)?);
         let summary =
             export::import(session.as_mut(), &older, &mut reader).map_err(database_error)?;
-        migrations::apply(session.as_mut(), known, version, &backups.shared.options.app_version)
+        migrations::apply(
+            session.as_mut(),
+            known,
+            version,
+            &backups.shared.options.app_version,
+        )
+        .map_err(database_error)?;
+        let findings = backend
+            .integrity(session.as_mut())
             .map_err(database_error)?;
-        let findings = backend.integrity(session.as_mut()).map_err(database_error)?;
         if let Some(first) = findings.first() {
-            return Err(BackupError::DatabaseInvalid(first.chars().take(120).collect()));
+            return Err(BackupError::DatabaseInvalid(
+                first.chars().take(120).collect(),
+            ));
         }
         let mut out = BufWriter::new(owner_only_file(output)?);
         export::export(

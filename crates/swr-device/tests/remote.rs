@@ -646,7 +646,10 @@ fn a_probe_of_a_remote_source_never_reconnects_and_reads_the_server_identity() {
     server.restart().unwrap();
     let probed = rig.manager.probe_capabilities(&id).unwrap();
     let identity = probed.identity.unwrap();
-    assert_eq!((identity.manufacturer.as_str(), identity.model.as_str()), ("Stub", "M1"));
+    assert_eq!(
+        (identity.manufacturer.as_str(), identity.model.as_str()),
+        ("Stub", "M1")
+    );
     assert_eq!(rig.manager.connected(), Vec::<DeviceId>::new());
     rig.manager.shutdown(WAIT);
     simulated::uninstall(installed.descriptor());
@@ -660,14 +663,23 @@ fn the_time_to_the_next_attempt_follows_the_backoff() {
     let rig = rig(1, vec![source("nx", server.port())], MemoryStore::default());
     assert_eq!(rig.manager.next_attempt_in(&id), None);
     assert!(rig.manager.connect(&id).is_err());
-    assert_eq!(rig.manager.next_attempt_in(&id), Some(Duration::from_secs(1)));
+    assert_eq!(
+        rig.manager.next_attempt_in(&id),
+        Some(Duration::from_secs(1))
+    );
     rig.clock.advance(Duration::from_millis(400));
-    assert_eq!(rig.manager.next_attempt_in(&id), Some(Duration::from_millis(600)));
+    assert_eq!(
+        rig.manager.next_attempt_in(&id),
+        Some(Duration::from_millis(600))
+    );
     let (attempt, failure, next) = rig.attempt(&id, Duration::from_millis(600));
     assert_eq!(attempt, 1);
     assert!(unreachable(&failure.unwrap()));
     assert_eq!(next, Some(Duration::from_secs(2)));
-    assert_eq!(rig.manager.next_attempt_in(&id), Some(Duration::from_secs(2)));
+    assert_eq!(
+        rig.manager.next_attempt_in(&id),
+        Some(Duration::from_secs(2))
+    );
     rig.manager.disconnect(&id).unwrap();
     assert_eq!(rig.manager.next_attempt_in(&id), None);
     rig.manager.shutdown(WAIT);

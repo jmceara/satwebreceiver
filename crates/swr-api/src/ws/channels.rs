@@ -156,18 +156,50 @@ impl ChannelRegistry {
     pub fn standard() -> Self {
         Self {
             channels: vec![
-                ChannelSpec::new(SYSTEM_STATUS_CHANNEL, DropPolicy::Latest, Permission::DashboardView),
+                ChannelSpec::new(
+                    SYSTEM_STATUS_CHANNEL,
+                    DropPolicy::Latest,
+                    Permission::DashboardView,
+                ),
                 ChannelSpec::new(MONITOR_CHANNEL, DropPolicy::Latest, Permission::MonitorView),
-                ChannelSpec::new(PIPELINES_CHANNEL, DropPolicy::Latest, Permission::PipelinesView),
+                ChannelSpec::new(
+                    PIPELINES_CHANNEL,
+                    DropPolicy::Latest,
+                    Permission::PipelinesView,
+                ),
                 ChannelSpec::new(SDR_DEVICES_CHANNEL, DropPolicy::Latest, Permission::SdrView),
                 ChannelSpec::new(SDR_STATUS_CHANNEL, DropPolicy::Latest, Permission::SdrView),
-                ChannelSpec::binary(SPECTRUM_CHANNEL, DropPolicy::Latest, Permission::SpectrumView),
-                ChannelSpec::new(CONSTELLATION_CHANNEL, DropPolicy::Latest, Permission::PipelinesView),
-                ChannelSpec::new(PRODUCTS_CHANNEL, DropPolicy::DropOldest, Permission::ImagesView),
-                ChannelSpec::new(RECEPTIONS_CHANNEL, DropPolicy::DropOldest, Permission::ReceptionsView),
-                ChannelSpec::new(ANIMATION_EXPORT_CHANNEL, DropPolicy::DropOldest, Permission::ImagesExport),
+                ChannelSpec::binary(
+                    SPECTRUM_CHANNEL,
+                    DropPolicy::Latest,
+                    Permission::SpectrumView,
+                ),
+                ChannelSpec::new(
+                    CONSTELLATION_CHANNEL,
+                    DropPolicy::Latest,
+                    Permission::PipelinesView,
+                ),
+                ChannelSpec::new(
+                    PRODUCTS_CHANNEL,
+                    DropPolicy::DropOldest,
+                    Permission::ImagesView,
+                ),
+                ChannelSpec::new(
+                    RECEPTIONS_CHANNEL,
+                    DropPolicy::DropOldest,
+                    Permission::ReceptionsView,
+                ),
+                ChannelSpec::new(
+                    ANIMATION_EXPORT_CHANNEL,
+                    DropPolicy::DropOldest,
+                    Permission::ImagesExport,
+                ),
                 ChannelSpec::new(LOGS_CHANNEL, DropPolicy::DropOldest, Permission::LogsView),
-                ChannelSpec::new(ALERTS_CHANNEL, DropPolicy::DropOldest, Permission::AlertsView),
+                ChannelSpec::new(
+                    ALERTS_CHANNEL,
+                    DropPolicy::DropOldest,
+                    Permission::AlertsView,
+                ),
             ],
         }
     }
@@ -177,7 +209,8 @@ impl ChannelRegistry {
     #[must_use]
     pub fn with_channel(mut self, name: &str, policy: DropPolicy, permission: Permission) -> Self {
         if is_valid_channel_name(name) && self.get(name).is_none() {
-            self.channels.push(ChannelSpec::new(name, policy, permission));
+            self.channels
+                .push(ChannelSpec::new(name, policy, permission));
         }
         self
     }

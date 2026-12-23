@@ -21,8 +21,8 @@ use swr_plugin::Output;
 use crate::file_reconstruction::HandlerBuilder;
 use crate::lrit::{ProductHandler, ProductKind, ReconstructedFile, noaa_header};
 use crate::product::{Product, ProductRecord, ProductStatus, push_product, source_record, stem};
-use crate::selection::{Selection, StoredKind};
 use crate::report::Published;
+use crate::selection::{Selection, StoredKind};
 
 /// [EMWIN-ID-06] `noaa_specific_compression` of an uncompressed EMWIN file. Implementation only.
 pub const COMPRESSION_NONE: u8 = 0;
@@ -896,7 +896,10 @@ impl BulletinTap {
 
     /// Sets the consumer; it replaces the previous one.
     pub fn set(&self, sink: BulletinSink) {
-        *self.sink.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
+        *self
+            .sink
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(sink);
     }
 
     /// Offers one product to the consumer, if any. The consumer does not block.

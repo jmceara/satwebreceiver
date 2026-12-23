@@ -23,9 +23,7 @@ use tower::ServiceExt;
 
 use crate::assets::testing::MemoryAssets;
 use crate::authorization::{Access, Routes};
-use crate::{
-    ApiContext, ApiFailure, ApiLimits, ApiServer, JsonBody, SystemStatus, plan, router,
-};
+use crate::{ApiContext, ApiFailure, ApiLimits, ApiServer, JsonBody, SystemStatus, plan, router};
 
 const HOST: &str = "localhost:8787";
 
@@ -108,7 +106,11 @@ async fn slow() -> &'static str {
 fn routes() -> Routes {
     Routes::new()
         .post("/api/v1/test/echo", Access::Authenticated, echo)
-        .get("/api/v1/test/fail/{class}", Access::Authenticated, fail_with_class)
+        .get(
+            "/api/v1/test/fail/{class}",
+            Access::Authenticated,
+            fail_with_class,
+        )
         .get("/api/v1/test/invalid", Access::Authenticated, invalid)
         .get("/api/v1/test/slow", Access::Authenticated, slow)
 }

@@ -188,7 +188,12 @@ mod tests {
         );
     }
 
-    fn colour_image(width: u32, height: u32, channels: u8, pixel: impl Fn(usize, usize) -> [u8; 4]) -> Image {
+    fn colour_image(
+        width: u32,
+        height: u32,
+        channels: u8,
+        pixel: impl Fn(usize, usize) -> [u8; 4],
+    ) -> Image {
         let mut pixels = Vec::new();
         for y in 0..height as usize {
             for x in 0..width as usize {

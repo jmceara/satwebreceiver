@@ -510,7 +510,8 @@ impl From<&Change> for SettingChangeBody {
     fn from(row: &Change) -> Self {
         // The values were written as JSON by the recorder; text that is not is served as text.
         let json = |text: &str| {
-            serde_json::from_str(text).unwrap_or_else(|_| serde_json::Value::String(text.to_owned()))
+            serde_json::from_str(text)
+                .unwrap_or_else(|_| serde_json::Value::String(text.to_owned()))
         };
         let c = &row.change;
         Self {
@@ -825,7 +826,9 @@ mod tests {
         assert_eq!(q.from, now - Duration::from_secs(3_600));
         assert_eq!(q.limit, 500);
         let q = parse_changes_query(
-            Some("from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z&reception=r-1&limit=10&offset=5"),
+            Some(
+                "from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z&reception=r-1&limit=10&offset=5",
+            ),
             now,
         )
         .unwrap();

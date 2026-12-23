@@ -303,8 +303,8 @@ pub fn delete_derived_blocking(
         return Err(DeleteError::NotDerived);
     }
     // The single confinement helper: no link in the way, inside the area directory.
-    let target = swr_core::confine::resolve_in(directory, &path)
-        .map_err(|_| DeleteError::NotDerived)?;
+    let target =
+        swr_core::confine::resolve_in(directory, &path).map_err(|_| DeleteError::NotDerived)?;
     let aside = target.with_file_name(format!(
         ".{}-{}-deleted{PARTIAL_SUFFIX}",
         std::process::id(),
@@ -438,11 +438,7 @@ mod tests {
         }
     }
 
-    fn new<'a>(
-        id: &'a str,
-        parents: &'a [(&'a str, &'a str)],
-        kind: &'a str,
-    ) -> NewProcessing<'a> {
+    fn new<'a>(id: &'a str, parents: &'a [(&'a str, &'a str)], kind: &'a str) -> NewProcessing<'a> {
         NewProcessing {
             derived_id: id,
             kind,
@@ -469,7 +465,13 @@ mod tests {
             record.created_at,
             SystemTime::UNIX_EPOCH + Duration::from_mins(28_333_335)
         );
-        assert_eq!(record.parents, [Parent { role: String::new(), id: parent.clone() }]);
+        assert_eq!(
+            record.parents,
+            [Parent {
+                role: String::new(),
+                id: parent.clone()
+            }]
+        );
         // Writing again keeps the first record.
         let mut again = new(&id, &parents, "chain");
         again.software_version = "9.9.9";
@@ -483,7 +485,11 @@ mod tests {
         let station = Station::new();
         let id = station.derive(0, "c_comp-1.png");
         let (a, b) = (station.parents[0].id(), station.parents[1].id());
-        let parents = [("red", a.as_str()), ("green", b.as_str()), ("blue", b.as_str())];
+        let parents = [
+            ("red", a.as_str()),
+            ("green", b.as_str()),
+            ("blue", b.as_str()),
+        ];
         let mut composition = new(&id, &parents, "composition");
         composition.recipe = Some("{\"roles\":{}}");
         record_blocking(&station.database, &composition).unwrap();
@@ -494,7 +500,11 @@ mod tests {
             assert_eq!(found[0].parents[1].role, "green");
             assert_eq!(found[0].recipe.as_deref(), Some("{\"roles\":{}}"));
         }
-        assert!(for_original_blocking(&station.database, "none").unwrap().is_empty());
+        assert!(
+            for_original_blocking(&station.database, "none")
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]

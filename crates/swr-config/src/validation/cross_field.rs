@@ -85,7 +85,9 @@ fn check_network(network: &Network, report: &mut ValidationReport) {
         ] {
             let text = value.trim();
             if text.is_empty() {
-                report.push(ValidationIssue::error(key, code::REQUIRED).with("requires", "https=files"));
+                report.push(
+                    ValidationIssue::error(key, code::REQUIRED).with("requires", "https=files"),
+                );
             } else if !Path::new(text).is_absolute() {
                 report.push(ValidationIssue::error(key, code::PATH_NOT_ABSOLUTE));
             } else if text.split(['/', '\\']).any(|part| part == "..") {
@@ -109,7 +111,10 @@ fn check_network(network: &Network, report: &mut ValidationReport) {
         }
     }
     for (index, entry) in network.trusted_proxies.iter().enumerate() {
-        if entry.parse::<swr_core::Cidr>().is_ok_and(|cidr| cidr.prefix() == 0) {
+        if entry
+            .parse::<swr_core::Cidr>()
+            .is_ok_and(|cidr| cidr.prefix() == 0)
+        {
             report.push(
                 ValidationIssue::error(
                     format!("network.trustedProxies[{index}]"),
@@ -133,8 +138,14 @@ fn check_ffmpeg_path(path: &str, report: &mut ValidationReport) {
     let traversal = text.split(['/', '\\']).any(|part| part == "..");
     if !absolute || traversal {
         report.push(
-            ValidationIssue::error("images.animationFfmpegPath", code::PATH_FORBIDDEN)
-                .with("reason", if traversal { "traversal" } else { "not_absolute" }),
+            ValidationIssue::error("images.animationFfmpegPath", code::PATH_FORBIDDEN).with(
+                "reason",
+                if traversal {
+                    "traversal"
+                } else {
+                    "not_absolute"
+                },
+            ),
         );
     }
 }

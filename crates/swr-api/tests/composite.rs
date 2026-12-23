@@ -298,7 +298,6 @@ async fn index_all(station: &Station, specs: &[Spec]) -> Vec<String> {
         .collect()
 }
 
-
 fn scan() -> [Spec; 3] {
     [Spec::new("2", 1), Spec::new("13", 0), Spec::new("15", 2)]
 }
@@ -319,7 +318,10 @@ fn sources_from(resolved: &Value) -> Value {
     let mut map = serde_json::Map::new();
     for slot in resolved["slots"].as_array().unwrap() {
         assert_eq!(slot["status"], "found", "{slot}");
-        map.insert(slot["slot"].as_str().unwrap().to_owned(), slot["product"]["id"].clone());
+        map.insert(
+            slot["slot"].as_str().unwrap().to_owned(),
+            slot["product"]["id"].clone(),
+        );
     }
     Value::Object(map)
 }
@@ -334,10 +336,22 @@ async fn the_catalog_lists_the_modes_the_labelled_examples_and_the_limits() {
     assert_eq!(body["modes"], json!(["blend", "layer", "dayNight"]));
     let examples = body["examples"].as_array().unwrap();
     let ids: Vec<&str> = examples.iter().map(|e| e["id"].as_str().unwrap()).collect();
-    assert_eq!(ids, ["fc-ir-cold-tops-blend", "fc-ir-cold-tops-layer", "fc-day-ir-night"]);
+    assert_eq!(
+        ids,
+        [
+            "fc-ir-cold-tops-blend",
+            "fc-ir-cold-tops-layer",
+            "fc-day-ir-night"
+        ]
+    );
     for example in examples {
         assert_eq!(example["example"], true);
-        assert!(example["note"].as_str().unwrap().starts_with("Visual enhancement, not a calibrated product."));
+        assert!(
+            example["note"]
+                .as_str()
+                .unwrap()
+                .starts_with("Visual enhancement, not a calibrated product.")
+        );
         assert!(!example["credit"].as_str().unwrap().is_empty());
         assert!(example["requires"].as_array().unwrap().len() >= 2);
     }
@@ -374,8 +388,16 @@ async fn a_composite_is_resolved_previewed_and_stored_with_every_parent() {
     assert_eq!(resolved["complete"], true);
     assert_eq!(resolved["anchor"], ids[0]);
     let slots = resolved["slots"].as_array().unwrap();
-    assert!(slots.iter().any(|s| s["slot"] == "top" && s["part"] == "top" && s["channel"] == "15"));
-    assert!(slots.iter().any(|s| s["part"] == "base" && s["role"].is_string()));
+    assert!(
+        slots
+            .iter()
+            .any(|s| s["slot"] == "top" && s["part"] == "top" && s["channel"] == "15")
+    );
+    assert!(
+        slots
+            .iter()
+            .any(|s| s["part"] == "base" && s["role"].is_string())
+    );
     let sources = sources_from(&resolved);
     let recipe = resolved["recipe"].clone();
     assert_eq!(recipe["mode"], json!({"type": "blend", "opacity": 5500}));
@@ -409,12 +431,26 @@ async fn a_composite_is_resolved_previewed_and_stored_with_every_parent() {
     let version = &saved["version"];
     assert_eq!(version["derivation"], "composite");
     assert_eq!(version["kind"], "enhanced");
-    assert_eq!((version["bitDepth"].as_u64(), version["channels"].as_u64()), (Some(8), Some(3)));
+    assert_eq!(
+        (version["bitDepth"].as_u64(), version["channels"].as_u64()),
+        (Some(8), Some(3))
+    );
     let parents = version["parents"].as_array().unwrap();
     assert_eq!(parents.len(), slots.len());
-    assert!(parents.iter().all(|p| p["slot"].is_string() && p["role"].is_null() && p["available"] == true));
-    assert!(parents.iter().any(|p| p["slot"] == "top" && p["id"] == ids[2]));
-    assert_eq!(version["recipe"], resolved["recipe"], "the recipe is read back from the metadata");
+    assert!(
+        parents
+            .iter()
+            .all(|p| p["slot"].is_string() && p["role"].is_null() && p["available"] == true)
+    );
+    assert!(
+        parents
+            .iter()
+            .any(|p| p["slot"] == "top" && p["id"] == ids[2])
+    );
+    assert_eq!(
+        version["recipe"], resolved["recipe"],
+        "the recipe is read back from the metadata"
+    );
     assert!(version["recipeDigest"].is_string());
     let version_id = version["id"].as_str().unwrap().to_owned();
 
@@ -433,17 +469,38 @@ async fn a_composite_is_resolved_previewed_and_stored_with_every_parent() {
     for id in &ids {
         let path = format!("/api/v1/products/{id}/enhancements");
         let (_, list) = json_of(&station.app, Method::GET, &path, None).await;
-        let found = list["items"].as_array().unwrap().iter().find(|i| i["id"] == version_id);
+        let found = list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == version_id);
         let found = found.unwrap_or_else(|| panic!("{id} does not list the composite"));
         assert_eq!(found["derivation"], "composite");
-        assert!(found["parents"].as_array().unwrap().iter().all(|p| p["slot"].is_string()));
+        assert!(
+            found["parents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|p| p["slot"].is_string())
+        );
     }
 
     // The detail of the version in the viewer lists every parent by slot.
-    let (_, detail) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version_id}"), None).await;
-    let all = detail["derivedFromAll"].as_array().unwrap_or_else(|| panic!("no derivedFromAll: {detail}"));
+    let (_, detail) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version_id}"),
+        None,
+    )
+    .await;
+    let all = detail["derivedFromAll"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no derivedFromAll: {detail}"));
     assert_eq!(all.len(), slots.len());
-    assert!(all.iter().all(|p| p["slot"].is_string() && p["role"].is_null()));
+    assert!(
+        all.iter()
+            .all(|p| p["slot"].is_string() && p["role"].is_null())
+    );
     assert!(all.iter().any(|p| p["slot"] == "top" && p["id"] == ids[2]));
 
     // The originals are untouched.
@@ -472,7 +529,11 @@ async fn a_missing_source_is_named_and_the_others_are_still_found() {
     let top = all.iter().find(|s| s["slot"] == "top").unwrap();
     assert_eq!(top["status"], "missing");
     assert_eq!(top["reason"]["code"], "source_missing");
-    assert!(all.iter().filter(|s| s["part"] == "base").all(|s| s["status"] == "found"));
+    assert!(
+        all.iter()
+            .filter(|s| s["part"] == "base")
+            .all(|s| s["status"] == "found")
+    );
     station.stop();
 }
 
@@ -548,23 +609,51 @@ async fn what_is_wrong_in_a_request_is_named_with_a_stable_code() {
     bad["mode"] = json!({"type": "blend", "opacity": 20_000});
     let (status, body) = post(PREVIEW, json!({"recipe": bad, "sources": sources})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(first(&body), (json!("image.invalid_recipe"), json!("mode.opacity"), json!("parameter")));
+    assert_eq!(
+        first(&body),
+        (
+            json!("image.invalid_recipe"),
+            json!("mode.opacity"),
+            json!("parameter")
+        )
+    );
     let mut bad = recipe.clone();
     bad["top"]["chain"] = json!([{"id": "invert"}]);
     let (_, body) = post(COMPOSITES, json!({"recipe": bad, "sources": sources})).await;
-    assert_eq!(first(&body), (json!("image.invalid_recipe"), json!("top.chain"), json!("not_colour")));
+    assert_eq!(
+        first(&body),
+        (
+            json!("image.invalid_recipe"),
+            json!("top.chain"),
+            json!("not_colour")
+        )
+    );
 
     // A slot that the recipe does not have, and one that is missing.
     let mut extra = sources.clone();
     extra["nope"] = json!(ids[0]);
     let (status, body) = post(PREVIEW, json!({"recipe": recipe, "sources": extra})).await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(first(&body), (json!("image.composition_mismatch"), json!("sources.nope"), json!("source_unknown")));
+    assert_eq!(
+        first(&body),
+        (
+            json!("image.composition_mismatch"),
+            json!("sources.nope"),
+            json!("source_unknown")
+        )
+    );
     let mut short = sources.clone();
     short.as_object_mut().unwrap().remove("top");
     let (status, body) = post(PREVIEW, json!({"recipe": recipe, "sources": short})).await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert_eq!(first(&body), (json!("image.composition_mismatch"), json!("sources.top"), json!("source_missing")));
+    assert_eq!(
+        first(&body),
+        (
+            json!("image.composition_mismatch"),
+            json!("sources.top"),
+            json!("source_missing")
+        )
+    );
 
     // A product that does not exist, and an identifier that is not one.
     let mut gone = sources.clone();
@@ -578,16 +667,28 @@ async fn what_is_wrong_in_a_request_is_named_with_a_stable_code() {
     assert_eq!(status, StatusCode::BAD_REQUEST);
 
     // A size outside the range, unknown members, a recipe both given and named.
-    let (status, body) = post(PREVIEW, json!({"recipe": recipe, "sources": sources, "maxSide": 10})).await;
+    let (status, body) = post(
+        PREVIEW,
+        json!({"recipe": recipe, "sources": sources, "maxSide": 10}),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["fields"][0]["field"], "maxSide");
-    let (status, _) = post(PREVIEW, json!({"recipe": recipe, "sources": sources, "extra": 1})).await;
+    let (status, _) = post(
+        PREVIEW,
+        json!({"recipe": recipe, "sources": sources, "extra": 1}),
+    )
+    .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let both = json!({"recipe": recipe, "recipeId": "fc-day-ir-night", "anchor": ids[0]});
     let (status, body) = post(RESOLVE, both).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(first(&body).1, json!("$"));
-    let (status, body) = post(RESOLVE, json!({"recipeId": "no-such-recipe", "anchor": ids[0]})).await;
+    let (status, body) = post(
+        RESOLVE,
+        json!({"recipeId": "no-such-recipe", "anchor": ids[0]}),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "image.recipe_not_found");
 
@@ -596,12 +697,27 @@ async fn what_is_wrong_in_a_request_is_named_with_a_stable_code() {
     opaque["mode"] = json!({"type": "layer", "key": {"type": "alpha"}});
     let (status, body) = post(PREVIEW, json!({"recipe": opaque, "sources": sources})).await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(first(&body), (json!("image.invalid_recipe"), json!("mode.key"), json!("step")));
+    assert_eq!(
+        first(&body),
+        (
+            json!("image.invalid_recipe"),
+            json!("mode.key"),
+            json!("step")
+        )
+    );
 
     // A day/night merge of images without navigation is refused as unavailable, not as a server fault.
-    let (_, night) = post(RESOLVE, json!({"recipeId": "fc-day-ir-night", "anchor": ids[0]})).await;
+    let (_, night) = post(
+        RESOLVE,
+        json!({"recipeId": "fc-day-ir-night", "anchor": ids[0]}),
+    )
+    .await;
     let night_sources = sources_from(&night);
-    let (status, body) = post(PREVIEW, json!({"recipe": night["recipe"], "sources": night_sources})).await;
+    let (status, body) = post(
+        PREVIEW,
+        json!({"recipe": night["recipe"], "sources": night_sources}),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["error"]["code"], "image.enhancement_unavailable");
     station.stop();

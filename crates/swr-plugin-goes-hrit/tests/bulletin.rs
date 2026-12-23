@@ -43,7 +43,11 @@ fn crlf(text: &str) -> Vec<u8> {
 
 fn numbers(b: &Bulletin) -> Vec<u16> {
     b.ugc()
-        .flat_map(|u| u.groups.iter().flat_map(swr_plugin_goes_hrit::bulletin::UgcGroup::numbers))
+        .flat_map(|u| {
+            u.groups
+                .iter()
+                .flat_map(swr_plugin_goes_hrit::bulletin::UgcGroup::numbers)
+        })
         .collect()
 }
 

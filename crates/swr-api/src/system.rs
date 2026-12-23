@@ -427,7 +427,11 @@ impl ApiContext {
     /// files the history reads (`None` when file output is off: only the buffer is searched).
     /// Without it they answer `api.not_implemented`.
     #[must_use]
-    pub fn with_logs(self, buffer: Arc<swr_logging::RecentBuffer>, directory: Option<std::path::PathBuf>) -> Self {
+    pub fn with_logs(
+        self,
+        buffer: Arc<swr_logging::RecentBuffer>,
+        directory: Option<std::path::PathBuf>,
+    ) -> Self {
         self.rebuild(|inner| {
             inner.logs = Some(crate::logs::LogServices::new(buffer, directory));
             attach_logs(inner);
@@ -499,7 +503,9 @@ impl ApiContext {
             inner.images = Some(crate::products::ImageServices {
                 index,
                 database,
-                downloads: std::sync::Arc::new(tokio::sync::Semaphore::new(crate::export::MAX_DOWNLOADS)),
+                downloads: std::sync::Arc::new(tokio::sync::Semaphore::new(
+                    crate::export::MAX_DOWNLOADS,
+                )),
             });
         })
     }
@@ -561,7 +567,9 @@ impl ApiContext {
     /// they answer `api.not_implemented`; the alignment signal resource needs no store.
     #[must_use]
     pub fn with_alignment(self, database: swr_storage::db::Database) -> Self {
-        self.rebuild(|inner| inner.alignment = Some(crate::alignment::AlignmentServices { database }))
+        self.rebuild(|inner| {
+            inner.alignment = Some(crate::alignment::AlignmentServices { database })
+        })
     }
 
     pub(crate) fn alignment(&self) -> Option<&crate::alignment::AlignmentServices> {

@@ -37,8 +37,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 }
 
 fn seconds(time: SystemTime) -> u64 {
-    time.duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    time.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// The time without its fraction of a second.
@@ -100,7 +99,12 @@ pub fn parse_id(id: &str) -> Option<(SystemTime, BackupKind)> {
     let hour = u64::from(number(&stamp[9..11])?);
     let minute = u64::from(number(&stamp[11..13])?);
     let second = u64::from(number(&stamp[13..15])?);
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 59 {
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 59
+    {
         return None;
     }
     let (kind, sequence) = match tail.split_once('-') {
@@ -144,7 +148,10 @@ mod tests {
         assert_eq!(second, "backup-20261125T143000Z-safety-2");
         assert_eq!(parse_id(&second), Some((time, BackupKind::Safety)));
         let leap = UNIX_EPOCH + Duration::from_secs(951_782_400); // 2000-02-29
-        assert_eq!(parse_id(&backup_id(leap, BackupKind::Automatic, 1)).map(|p| p.0), Some(leap));
+        assert_eq!(
+            parse_id(&backup_id(leap, BackupKind::Automatic, 1)).map(|p| p.0),
+            Some(leap)
+        );
     }
 
     #[test]

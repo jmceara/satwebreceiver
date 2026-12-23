@@ -11,7 +11,8 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use swr_core::{EventBus, StandardState, ThreadManager};
 use swr_storage::alignment::{
-    self, DecoderReading, MAX_ENTRIES, MAX_GAIN_BYTES, MAX_NOTES_BYTES, NewEntry, RecordError, SpectrumReading,
+    self, DecoderReading, MAX_ENTRIES, MAX_GAIN_BYTES, MAX_NOTES_BYTES, NewEntry, RecordError,
+    SpectrumReading,
 };
 use swr_storage::db::{Database, DatabaseOptions};
 

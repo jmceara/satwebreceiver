@@ -71,7 +71,10 @@ pub fn send(mail: &Mail<'_>) -> Result<(), DeliveryError> {
             let offered = session.hello()?;
             // Never go on without protection, and never keep what came before it: both are ways to
             // tamper with the exchange.
-            if !offered.iter().any(|line| line.eq_ignore_ascii_case("STARTTLS")) {
+            if !offered
+                .iter()
+                .any(|line| line.eq_ignore_ascii_case("STARTTLS"))
+            {
                 return Err(DeliveryError::TlsFailed);
             }
             session.command("STARTTLS")?.expect(&[220])?;
@@ -139,14 +142,16 @@ impl Timed {
 
 impl Read for Timed {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        self.stream.set_read_timeout(Some(remaining(self.deadline)?))?;
+        self.stream
+            .set_read_timeout(Some(remaining(self.deadline)?))?;
         self.stream.read(buffer).map_err(timed_out)
     }
 }
 
 impl Write for Timed {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.stream.set_write_timeout(Some(remaining(self.deadline)?))?;
+        self.stream
+            .set_write_timeout(Some(remaining(self.deadline)?))?;
         self.stream.write(bytes).map_err(timed_out)
     }
 
@@ -198,8 +203,8 @@ fn secure(mail: &Mail<'_>, tcp: Timed) -> Result<Box<dyn Duplex>, DeliveryError>
         Err(_) => ServerName::try_from(bare.trim_end_matches('.').to_owned())
             .map_err(|_| DeliveryError::TlsFailed)?,
     };
-    let client = ClientConnection::new(Arc::new(config), name)
-        .map_err(|_| DeliveryError::TlsFailed)?;
+    let client =
+        ClientConnection::new(Arc::new(config), name).map_err(|_| DeliveryError::TlsFailed)?;
     Ok(Box::new(StreamOwned::new(client, tcp)))
 }
 
@@ -237,7 +242,9 @@ impl Session {
         loop {
             if let Some(end) = self.received.iter().position(|byte| *byte == b'\n') {
                 let line: Vec<u8> = self.received.drain(..=end).collect();
-                *budget = budget.checked_sub(line.len()).ok_or(DeliveryError::Failed)?;
+                *budget = budget
+                    .checked_sub(line.len())
+                    .ok_or(DeliveryError::Failed)?;
                 return Ok(String::from_utf8_lossy(&line).trim_end().to_owned());
             }
             if self.received.len() > *budget {
@@ -287,7 +294,9 @@ impl Session {
 
     /// `EHLO`; the extensions the server offers.
     fn hello(&mut self) -> Result<Vec<String>, DeliveryError> {
-        let reply = self.command(&format!("EHLO {CLIENT_NAME}"))?.expect(&[250])?;
+        let reply = self
+            .command(&format!("EHLO {CLIENT_NAME}"))?
+            .expect(&[250])?;
         Ok(reply.lines.into_iter().skip(1).collect())
     }
 
@@ -300,7 +309,9 @@ impl Session {
         let offers = |mechanism: &str| {
             offered.iter().any(|line| {
                 let mut words = line.split_ascii_whitespace();
-                words.next().is_some_and(|word| word.eq_ignore_ascii_case("AUTH"))
+                words
+                    .next()
+                    .is_some_and(|word| word.eq_ignore_ascii_case("AUTH"))
                     && words.any(|word| word.eq_ignore_ascii_case(mechanism))
             })
         };
@@ -340,9 +351,11 @@ impl Session {
             }
             self.sign_in(user, password, offered)?;
         }
-        self.command(&format!("MAIL FROM:<{}>", mail.from))?.expect(&[250])?;
+        self.command(&format!("MAIL FROM:<{}>", mail.from))?
+            .expect(&[250])?;
         for recipient in mail.to {
-            self.command(&format!("RCPT TO:<{recipient}>"))?.expect(&[250, 251])?;
+            self.command(&format!("RCPT TO:<{recipient}>"))?
+                .expect(&[250, 251])?;
         }
         self.command("DATA")?.expect(&[354])?;
         self.write(compose(mail).as_bytes())?;
@@ -354,8 +367,16 @@ impl Session {
 /// The message with its final dot. The body is base64, so no line of it is long, starts with a dot
 /// or needs an extension of the server.
 fn compose(mail: &Mail<'_>) -> String {
-    let EmailMessage { subject, date, id, text } = mail.message;
-    let domain = mail.from.rsplit_once('@').map_or("localhost", |(_, domain)| domain);
+    let EmailMessage {
+        subject,
+        date,
+        id,
+        text,
+    } = mail.message;
+    let domain = mail
+        .from
+        .rsplit_once('@')
+        .map_or("localhost", |(_, domain)| domain);
     let mut data = format!(
         "From: SatWebReceiver <{}>\r\nTo: {}\r\nSubject: {subject}\r\nDate: {date}\r\n\
          Message-ID: <{id}@{domain}>\r\nAuto-Submitted: auto-generated\r\nMIME-Version: 1.0\r\n\

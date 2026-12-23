@@ -359,9 +359,12 @@ pub fn open_blocking(database: &Database, new: &NewReception) -> Result<(), DbEr
                 optional_text(new.source_serial.as_ref()),
                 optional_count(new.frequency_hz),
                 optional_count(new.sample_rate_hz),
-                new.pass.map_or(DbValue::Null, |p| DbValue::from_time(p.aos)),
-                new.pass.map_or(DbValue::Null, |p| DbValue::from_time(p.los)),
-                new.pass.map_or(DbValue::Null, |p| finite(p.max_elevation_deg)),
+                new.pass
+                    .map_or(DbValue::Null, |p| DbValue::from_time(p.aos)),
+                new.pass
+                    .map_or(DbValue::Null, |p| DbValue::from_time(p.los)),
+                new.pass
+                    .map_or(DbValue::Null, |p| finite(p.max_elevation_deg)),
             ],
         )
         .map(|_| ())

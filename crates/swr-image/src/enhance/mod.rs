@@ -223,7 +223,8 @@ impl Output {
     pub(crate) fn digest(&self, digest: String) -> String {
         match &self.post {
             Some(post) if !post.is_empty() => {
-                checksum_of(format!("{digest}|{}", post.canonical()).as_bytes())[..digest.len().min(64)]
+                checksum_of(format!("{digest}|{}", post.canonical()).as_bytes())
+                    [..digest.len().min(64)]
                     .to_owned()
             }
             _ => digest,
@@ -298,7 +299,9 @@ impl Output {
         } else {
             None
         };
-        let facts = sources.first().map(|product| Arc::new(caption_facts(product)));
+        let facts = sources
+            .first()
+            .map(|product| Arc::new(caption_facts(product)));
         let image = result.with_georeference(georeference).with_facts(facts);
         post.apply_until(image, &|| shared.enhancer.stopped.load(Ordering::Acquire))
             .map_err(|error| match error {
@@ -561,7 +564,12 @@ fn image_of(bytes: Vec<u8>, colour: bool) -> Result<Image, EnhanceError> {
         other => unavailable(other),
     })?;
     let made = if samples.channels > 1 {
-        Image::new_color(samples.width, samples.height, samples.channels, samples.samples)
+        Image::new_color(
+            samples.width,
+            samples.height,
+            samples.channels,
+            samples.samples,
+        )
     } else {
         Image::new(samples.width, samples.height, samples.bits, samples.samples)
     };
@@ -598,7 +606,10 @@ fn load_original(shared: &Shared, product: &IndexedProduct) -> Result<Image, Enh
     if product.entry.media != Media::Image {
         return Err(EnhanceError::NotAnImage);
     }
-    let image = load_file(&(shared.directories)(product.area).join(&product.path), false)?;
+    let image = load_file(
+        &(shared.directories)(product.area).join(&product.path),
+        false,
+    )?;
     let scale = scale_of(shared, product, image.bits());
     let fill = fill_of(shared, product);
     let georeference = georeference_of(shared, product, (image.width(), image.height()));
@@ -620,10 +631,19 @@ fn caption_facts(product: &IndexedProduct) -> swr_image_proc::Facts {
         .map(|minute| format!("{} UTC", minute.replace('T', " ")))
         .unwrap_or_default();
     swr_image_proc::Facts::new([
-        ("satellite".to_owned(), entry.satellite.clone().unwrap_or_default()),
+        (
+            "satellite".to_owned(),
+            entry.satellite.clone().unwrap_or_default(),
+        ),
         ("product".to_owned(), entry.product_type.clone()),
-        ("channel".to_owned(), entry.channel.clone().unwrap_or_default()),
-        ("region".to_owned(), entry.region.clone().unwrap_or_default()),
+        (
+            "channel".to_owned(),
+            entry.channel.clone().unwrap_or_default(),
+        ),
+        (
+            "region".to_owned(),
+            entry.region.clone().unwrap_or_default(),
+        ),
         ("time".to_owned(), time),
     ])
 }
@@ -639,7 +659,9 @@ fn georeference_of(
     let file = (shared.directories)(product.area).join(&product.path);
     let (record, _) = load_record(&file);
     match crate::navigation::Navigation::from_record(record.as_ref()?) {
-        crate::navigation::NavigationLookup::Georeferenced(navigation) if navigation.size() == size => {
+        crate::navigation::NavigationLookup::Georeferenced(navigation)
+            if navigation.size() == size =>
+        {
             Some(Arc::new(navigation))
         }
         _ => None,
@@ -1037,7 +1059,9 @@ fn save(
             "digest": digest,
             "operations": operations,
         });
-        let _ = shared.history.append(&stored.id, now, "derived_created", &own);
+        let _ = shared
+            .history
+            .append(&stored.id, now, "derived_created", &own);
     }
     Ok(SavedEnhancement {
         id: stored.id,
@@ -1093,11 +1117,15 @@ fn index_version(
             shared.note(id, "indexed", &json!({ "status": entry.status.name() }));
             shared.thumbnails.enqueue(id, Kind::Thumbnail);
             shared.thumbnails.enqueue(id, Kind::Preview);
-            shared.events.publish(IndexEvent::Indexed { id: id.to_owned() });
+            shared
+                .events
+                .publish(IndexEvent::Indexed { id: id.to_owned() });
         }
         Upsert::Updated => {
             shared.invalidate_derived(id);
-            shared.events.publish(IndexEvent::Updated { id: id.to_owned() });
+            shared
+                .events
+                .publish(IndexEvent::Updated { id: id.to_owned() });
         }
         Upsert::Unchanged => {}
     }

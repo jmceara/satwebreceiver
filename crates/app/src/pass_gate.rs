@@ -248,7 +248,13 @@ impl Track {
 }
 
 /// The state of one gated instance, for the tests and the log.
-#[cfg_attr(not(test), allow(dead_code, reason = "read by the tests; the scheduler of task 209 will show it"))]
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "read by the tests; the scheduler of task 209 will show it"
+    )
+)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GateStatus {
     /// Why no pass is started now; `None` when the passes are planned.
@@ -288,7 +294,13 @@ impl<P: Planner, I: Instances> PassGate<P, I> {
         }
     }
 
-    #[cfg_attr(not(test), allow(dead_code, reason = "read by the tests; the scheduler of task 209 will show it"))]
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "read by the tests; the scheduler of task 209 will show it"
+        )
+    )]
     /// The state of `instance`, when it is gated.
     #[must_use]
     pub fn status(&self, instance: &str) -> Option<GateStatus> {
@@ -401,9 +413,10 @@ impl<P: Planner, I: Instances> PassGate<P, I> {
                 return;
             }
         };
-        let current = track.plan.as_ref().is_some_and(|plan| {
-            plan.stamp == stamp && plan.until > after(now, REPLAN_BEFORE_END)
-        });
+        let current = track
+            .plan
+            .as_ref()
+            .is_some_and(|plan| plan.stamp == stamp && plan.until > after(now, REPLAN_BEFORE_END));
         if current {
             return;
         }
@@ -514,7 +527,11 @@ impl<P: Planner, I: Instances> PassGate<P, I> {
             self.instances.stop(name);
         }
         self.board.clear(name);
-        swr_logging::pipeline!(info, instance = name, "pass gate stopped the reception: {why}");
+        swr_logging::pipeline!(
+            info,
+            instance = name,
+            "pass gate stopped the reception: {why}"
+        );
     }
 
     /// Stops every reception the gate started (the application is stopping).
@@ -703,15 +720,17 @@ impl PassRecorder for swr_dsp::recording::Recordings {
     }
 
     fn stop(&self, id: &str) -> Option<String> {
-        swr_dsp::recording::Recordings::stop(self, id).ok().map(|summary| {
-            format!(
-                "{} bytes, {} samples, {} loss annotations, {}",
-                summary.bytes,
-                summary.samples,
-                summary.losses,
-                summary.stop_reason.as_deref().unwrap_or("stopped")
-            )
-        })
+        swr_dsp::recording::Recordings::stop(self, id)
+            .ok()
+            .map(|summary| {
+                format!(
+                    "{} bytes, {} samples, {} loss annotations, {}",
+                    summary.bytes,
+                    summary.samples,
+                    summary.losses,
+                    summary.stop_reason.as_deref().unwrap_or("stopped")
+                )
+            })
     }
 }
 
@@ -735,7 +754,9 @@ impl ManagedInstances {
     }
 
     fn recordings(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
-        self.recordings.lock().unwrap_or_else(PoisonError::into_inner)
+        self.recordings
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

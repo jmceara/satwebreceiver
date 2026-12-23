@@ -18,7 +18,6 @@ use miniz_oxide::deflate::core::{
     CompressorOxide, TDEFLFlush, TDEFLStatus, compress, create_comp_flags_from_zip_params,
 };
 
-
 /// The PNG signature.
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 /// DEFLATE level (`miniz_oxide`, 0–10): 6 is zlib's default balance of size and time.
@@ -314,7 +313,10 @@ mod tests {
         assert_eq!(png[20..24], 2u32.to_be_bytes());
         assert_eq!(png[24], 8);
         assert_eq!(&png[png.len() - 8..png.len() - 4], b"IEND");
-        assert_eq!(encode_gray(&[0; 3], 2, 2, 8, 1 << 16), Err(PngError::Dimensions));
+        assert_eq!(
+            encode_gray(&[0; 3], 2, 2, 8, 1 << 16),
+            Err(PngError::Dimensions)
+        );
         assert_eq!(encode_gray(&[0; 4], 2, 2, 8, 20), Err(PngError::TooLarge));
     }
 }

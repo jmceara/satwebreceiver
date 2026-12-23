@@ -16,8 +16,8 @@ use tokio::task::JoinHandle;
 use crate::access::ListenPlan;
 use crate::redirect;
 use crate::router;
-use crate::tls::TlsListener;
 use crate::system::ApiContext;
+use crate::tls::TlsListener;
 
 /// The Web API as a service.
 ///
@@ -70,7 +70,9 @@ impl ApiServer {
     /// The address of the plain HTTP listener that redirects to HTTPS, when there is one.
     #[must_use]
     pub fn redirect_addr(&self) -> Option<SocketAddr> {
-        self.running.as_ref().and_then(|running| running.redirect_addr)
+        self.running
+            .as_ref()
+            .and_then(|running| running.redirect_addr)
     }
 
     fn router(&self) -> Router {
@@ -130,9 +132,13 @@ impl Service for ApiServer {
         let task = if let Some(tls) = &tls {
             let listener = TlsListener::start(tcp, tls, shutdown.clone(), &runtime)
                 .map_err(|e| ServiceError::new(format!("cannot listen on {address}: {e}")))?;
-            runtime.spawn(crate::connections::serve(listener, router, limits, waiter, "https"))
+            runtime.spawn(crate::connections::serve(
+                listener, router, limits, waiter, "https",
+            ))
         } else {
-            runtime.spawn(crate::connections::serve(tcp, router, limits, waiter, "http"))
+            runtime.spawn(crate::connections::serve(
+                tcp, router, limits, waiter, "http",
+            ))
         };
         // The hub forwards the bus to the clients; the publisher feeds `system.status`. Both end
         // when the shutdown signal triggers, and so do the clients.
@@ -218,7 +224,10 @@ impl Service for ApiServer {
             swr_logging::network!(
                 info,
                 certificate = info.fingerprint_sha256.as_str(),
-                authority = info.authority_fingerprint_sha256.as_deref().unwrap_or("none"),
+                authority = info
+                    .authority_fingerprint_sha256
+                    .as_deref()
+                    .unwrap_or("none"),
                 names = info.names.join(", ").as_str(),
                 "HTTPS certificate (SHA-256 fingerprints)"
             );

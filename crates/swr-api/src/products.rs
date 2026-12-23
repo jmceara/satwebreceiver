@@ -23,13 +23,13 @@ use swr_image::{
     ThumbnailLookup,
 };
 use swr_storage::StorageError;
-use swr_storage::retention::DeleteProductError;
 use swr_storage::db::{Database, DbError};
 use swr_storage::index::{
-    self, GroupKey, IndexEntry, IndexQuery, IndexedProduct, MAX_FILTER_BYTES, MAX_FILTER_VALUES, MAX_PAGE, Media,
-    ReceptionStatus, SortKey,
+    self, GroupKey, IndexEntry, IndexQuery, IndexedProduct, MAX_FILTER_BYTES, MAX_FILTER_VALUES,
+    MAX_PAGE, Media, ReceptionStatus, SortKey,
 };
 use swr_storage::layout::parse_utc_timestamp;
+use swr_storage::retention::DeleteProductError;
 
 use crate::error::ApiError;
 use crate::response::{ApiFailure, json_response};
@@ -83,7 +83,15 @@ const ID_LENGTH: usize = 32;
 const MAX_PARAMETERS: usize = 160;
 /// The parameters that may be repeated, once per value (a multi-select filter, task 092).
 const MULTI_VALUED: [&str; 10] = [
-    "satellite", "channel", "region", "type", "format", "status", "pipeline", "end", "rule",
+    "satellite",
+    "channel",
+    "region",
+    "type",
+    "format",
+    "status",
+    "pipeline",
+    "end",
+    "rule",
     // The public gallery (task 274).
     "product",
 ];
@@ -164,7 +172,8 @@ pub(crate) fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, Api
                 "The query string is not valid.",
             )]));
         };
-        let repeats = found.iter().any(|(n, _)| *n == name) && !MULTI_VALUED.contains(&name.as_str());
+        let repeats =
+            found.iter().any(|(n, _)| *n == name) && !MULTI_VALUED.contains(&name.as_str());
         if found.len() >= MAX_PARAMETERS || repeats {
             return Err(invalid(vec![(
                 "query",
@@ -278,7 +287,11 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
                 Some(minute) if name == "timeFrom" => query.time_of_day_from = Some(minute),
                 Some(minute) => query.time_of_day_to = Some(minute),
                 None => problems.push((
-                    if name == "timeFrom" { "timeFrom" } else { "timeTo" },
+                    if name == "timeFrom" {
+                        "timeFrom"
+                    } else {
+                        "timeTo"
+                    },
                     "image.invalid_time",
                     "Use a time of day in UTC as HH:MM, from 00:00 to 23:59.",
                 )),
@@ -332,7 +345,11 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
         }
     }
     if offset.is_some() && cursor.is_some() {
-        problems.push(("cursor", "image.invalid_page", "Use offset or cursor, not both."));
+        problems.push((
+            "cursor",
+            "image.invalid_page",
+            "Use offset or cursor, not both.",
+        ));
     }
     if let (Some(from), Some(to)) = (query.from, query.to)
         && from >= to
@@ -342,7 +359,11 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
     if let (Some(from), Some(to)) = (query.time_of_day_from, query.time_of_day_to)
         && from > to
     {
-        problems.push(("timeTo", "image.invalid_time", "timeTo must not be before timeFrom."));
+        problems.push((
+            "timeTo",
+            "image.invalid_time",
+            "timeTo must not be before timeFrom.",
+        ));
     }
     for (field, count) in [
         ("satellite", query.satellite.len()),
@@ -354,7 +375,11 @@ pub(crate) fn parse_query(raw: Option<&str>) -> Result<IndexQuery, ApiFailure> {
         ("rule", query.rule.len()),
     ] {
         if count > MAX_FILTER_VALUES {
-            problems.push((field, "image.invalid_filter", "A filter takes at most 20 values."));
+            problems.push((
+                field,
+                "image.invalid_filter",
+                "A filter takes at most 20 values.",
+            ));
         }
     }
     if !problems.is_empty() {
@@ -481,7 +506,10 @@ impl From<&Coverage> for CompletenessBody {
 
 /// The completeness of `product` when it is not complete: read from the fields stored with it. A
 /// database failure leaves it out (the listing does not fail for a badge).
-async fn completeness_of(services: &ImageServices, product: &IndexedProduct) -> Option<CompletenessBody> {
+async fn completeness_of(
+    services: &ImageServices,
+    product: &IndexedProduct,
+) -> Option<CompletenessBody> {
     if !matches!(
         product.entry.status,
         ReceptionStatus::Incomplete | ReceptionStatus::InProgress
@@ -491,7 +519,10 @@ async fn completeness_of(services: &ImageServices, product: &IndexedProduct) -> 
     let fields = swr_storage::metadata::list(&services.database, &product.entry.id)
         .await
         .ok()?;
-    Some(CompletenessBody::from(&Coverage::of(&product.entry, &fields)))
+    Some(CompletenessBody::from(&Coverage::of(
+        &product.entry,
+        &fields,
+    )))
 }
 
 /// The reception satellite when the image is of a different one: both must be known, so an image
@@ -523,7 +554,10 @@ impl From<&IndexedProduct> for ProductBody {
             height_px: e.height,
             bit_depth: e.bit_depth,
             reception: e.reception.clone(),
-            relayed_via: relayed_via(e.satellite.as_deref(), product.reception_satellite.as_deref()),
+            relayed_via: relayed_via(
+                e.satellite.as_deref(),
+                product.reception_satellite.as_deref(),
+            ),
             derived_from: product.parent_id.clone(),
             derived_from_all: None,
             rule: e.rule.clone(),
@@ -581,7 +615,8 @@ struct ReductionPreviousBody {
 
 impl From<swr_storage::compaction::ReductionInfo> for ReductionBody {
     fn from(info: swr_storage::compaction::ReductionInfo) -> Self {
-        let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(info.at_seconds).unwrap_or(0));
+        let at = std::time::UNIX_EPOCH
+            + std::time::Duration::from_secs(u64::try_from(info.at_seconds).unwrap_or(0));
         Self {
             scale_divisor: info.scale_divisor,
             encoding: info.encoding,
@@ -873,7 +908,11 @@ pub(crate) async fn latest(
         }
     }
     if wanted.is_none() && problems.is_empty() {
-        problems.push(("satellite", "image.invalid_filter", "The satellite is required."));
+        problems.push((
+            "satellite",
+            "image.invalid_filter",
+            "The satellite is required.",
+        ));
     }
     if !problems.is_empty() {
         return Err(invalid(problems));
@@ -883,7 +922,9 @@ pub(crate) async fn latest(
         .catalog()
         .get(&wanted)
         .ok_or_else(|| {
-            ApiFailure::from(swr_core::Error::from(swr_satellite::SatelliteError::UnknownProfile))
+            ApiFailure::from(swr_core::Error::from(
+                swr_satellite::SatelliteError::UnknownProfile,
+            ))
         })?
         .id
         .clone();
@@ -1118,10 +1159,7 @@ pub(crate) fn is_valid_id(id: &str) -> bool {
 }
 
 /// The product with this identifier, for a handler.
-pub(crate) async fn find(
-    context: &ApiContext,
-    id: &str,
-) -> Result<IndexedProduct, ApiFailure> {
+pub(crate) async fn find(context: &ApiContext, id: &str) -> Result<IndexedProduct, ApiFailure> {
     let services = services(context)?;
     if !is_valid_id(id) {
         return Err(ApiFailure::from(swr_core::Error::new(
@@ -1172,7 +1210,12 @@ pub(crate) async fn delete_product(
         .map_err(|_| ApiFailure::api(ApiError::Internal))?;
     match result {
         Ok(deleted) => {
-            swr_logging::image!(info, product = id, files = deleted.files, "an image was deleted by the operator");
+            swr_logging::image!(
+                info,
+                product = id,
+                files = deleted.files,
+                "an image was deleted by the operator"
+            );
             let mut response = Response::new(axum::body::Body::empty());
             *response.status_mut() = StatusCode::NO_CONTENT;
             Ok(response)
@@ -1638,7 +1681,9 @@ fn data_root_path(area: swr_storage::Area, path: &str) -> Option<String> {
         && !path.starts_with('/')
         && !path.contains('\\')
         && !path.contains(':')
-        && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..");
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..");
     plain.then(|| format!("{}/{path}", area.name()))
 }
 
@@ -1828,7 +1873,11 @@ fn read_pixel(
     product: &IndexedProduct,
     x: u32,
     y: u32,
-) -> (swr_image::PixelLookup, PixelNavigation, Option<swr_image::SourcePixel>) {
+) -> (
+    swr_image::PixelLookup,
+    PixelNavigation,
+    Option<swr_image::SourcePixel>,
+) {
     let found = index.pixel(product, x, y);
     if product.parent_id.is_none() {
         return (found, PixelNavigation::Own(index.navigation(product)), None);
@@ -1912,8 +1961,8 @@ pub(crate) async fn pixel(
     let for_index = product.clone();
     let (found, navigation, source) =
         tokio::task::spawn_blocking(move || read_pixel(&index, &for_index, x, y))
-    .await
-    .map_err(|_| ApiFailure::api(ApiError::Internal))?;
+            .await
+            .map_err(|_| ApiFailure::api(ApiError::Internal))?;
     let time = (!product.entry.time_from_reception).then_some(product.entry.product_time);
     let error = match found {
         swr_image::PixelLookup::Ready(p) => {
@@ -2194,9 +2243,10 @@ fn validated(
             .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
         response
     };
-    if let (Ok(etag), Ok(cache_control)) =
-        (HeaderValue::from_str(etag), HeaderValue::from_str(&cache_control))
-    {
+    if let (Ok(etag), Ok(cache_control)) = (
+        HeaderValue::from_str(etag),
+        HeaderValue::from_str(&cache_control),
+    ) {
         response.headers_mut().insert(header::ETAG, etag);
         response
             .headers_mut()
@@ -2225,7 +2275,13 @@ pub(crate) async fn thumbnail(
     match services.index.thumbnail(&product) {
         ThumbnailLookup::Ready { png, size } => {
             let etag = format!("\"{}-{size}\"", checksum_tag(&product));
-            Ok(validated(&headers, &etag, THUMBNAIL_MAX_AGE, "image/png", png))
+            Ok(validated(
+                &headers,
+                &etag,
+                THUMBNAIL_MAX_AGE,
+                "image/png",
+                png,
+            ))
         }
         ThumbnailLookup::Pending => Err(ApiFailure::from(
             swr_core::Error::new(
@@ -2315,7 +2371,13 @@ pub(crate) async fn preview(
         preview.quality
     );
     let content_type = preview.content_type();
-    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, content_type, preview.jpeg))
+    Ok(validated(
+        &headers,
+        &etag,
+        RENDITION_MAX_AGE,
+        content_type,
+        preview.jpeg,
+    ))
 }
 
 /// The `maxSide` of an image content request: absent, or one of [`DISPLAY_SIDES`]. Nothing else is a
@@ -2330,7 +2392,11 @@ fn max_side_of(raw: Option<&str>) -> Result<Option<u32>, ApiFailure> {
                 "A parameter of the query is not known.",
             )]));
         }
-        match value.parse::<u32>().ok().filter(|v| DISPLAY_SIDES.contains(v)) {
+        match value
+            .parse::<u32>()
+            .ok()
+            .filter(|v| DISPLAY_SIDES.contains(v))
+        {
             Some(value) => side = Some(value),
             None => {
                 return Err(invalid(vec![(
@@ -2375,7 +2441,13 @@ pub(crate) async fn content(
     };
     let planned = format!("\"{}-{}\"", checksum_tag(&product), plan.tag());
     if etag_matches(&headers, &planned) {
-        return Ok(validated(&headers, &planned, RENDITION_MAX_AGE, "image/png", Vec::new()));
+        return Ok(validated(
+            &headers,
+            &planned,
+            RENDITION_MAX_AGE,
+            "image/png",
+            Vec::new(),
+        ));
     }
     let index = services.index.clone();
     let for_index = product.clone();
@@ -2384,11 +2456,21 @@ pub(crate) async fn content(
         .map_err(|_| ApiFailure::api(ApiError::Internal))?;
     let found = no_rendition(lookup)?;
     let variant = found.variant;
-    let etag = format!("\"{}-{}\"", checksum_tag(&product), match variant {
-        swr_image::Variant::Original => "original".to_owned(),
-        swr_image::Variant::Display | swr_image::Variant::Partial => plan.tag(),
-    });
-    let mut response = validated(&headers, &etag, RENDITION_MAX_AGE, found.content_type, found.bytes);
+    let etag = format!(
+        "\"{}-{}\"",
+        checksum_tag(&product),
+        match variant {
+            swr_image::Variant::Original => "original".to_owned(),
+            swr_image::Variant::Display | swr_image::Variant::Partial => plan.tag(),
+        }
+    );
+    let mut response = validated(
+        &headers,
+        &etag,
+        RENDITION_MAX_AGE,
+        found.content_type,
+        found.bytes,
+    );
     response.headers_mut().insert(
         axum::http::HeaderName::from_static("x-image-variant"),
         HeaderValue::from_static(variant.name()),
@@ -2443,7 +2525,13 @@ pub(crate) async fn tile(
         tile.manifest.quality
     );
     let content_type = tile.content_type();
-    Ok(validated(&headers, &etag, RENDITION_MAX_AGE, content_type, tile.jpeg))
+    Ok(validated(
+        &headers,
+        &etag,
+        RENDITION_MAX_AGE,
+        content_type,
+        tile.jpeg,
+    ))
 }
 
 // ---- the state of the index and the re-indexing ------------------------------------------------
@@ -2588,7 +2676,10 @@ pub(crate) async fn reindex_progress(
     State(context): State<ApiContext>,
 ) -> Result<Response, ApiFailure> {
     let services = services(&context)?;
-    Ok(json_response(StatusCode::OK, &reindex_body(&services.index)))
+    Ok(json_response(
+        StatusCode::OK,
+        &reindex_body(&services.index),
+    ))
 }
 
 /// `POST /api/v1/products/reindex`: starts a re-indexing from the files; `202` while it runs.
@@ -2622,7 +2713,10 @@ pub(crate) async fn reindex_cancel(
 ) -> Result<Response, ApiFailure> {
     let services = services(&context)?;
     if services.index.cancel_reindex() {
-        Ok(json_response(StatusCode::OK, &reindex_body(&services.index)))
+        Ok(json_response(
+            StatusCode::OK,
+            &reindex_body(&services.index),
+        ))
     } else {
         Err(ApiFailure::from(swr_core::Error::new(
             "image",
@@ -2703,10 +2797,19 @@ mod tests {
     #[test]
     fn a_query_without_parameters_is_the_newest_first_page_of_fifty() {
         let query = parse_query(None).unwrap_or_else(|_| panic!("valid"));
-        assert_eq!(query, IndexQuery { limit: 50, ..IndexQuery::default() });
+        assert_eq!(
+            query,
+            IndexQuery {
+                limit: 50,
+                ..IndexQuery::default()
+            }
+        );
         assert!(query.descending && query.sort == SortKey::Time);
         let by_channel = parse_query(Some("sort=channel")).unwrap_or_else(|_| panic!("valid"));
-        assert!(!by_channel.descending, "the other criteria start from the smallest");
+        assert!(
+            !by_channel.descending,
+            "the other criteria start from the smallest"
+        );
     }
 
     #[test]
@@ -2765,7 +2868,10 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         let id = "ab".repeat(16);
         events.publish(IndexEvent::Indexed { id: id.clone() });
-        events.publish(IndexEvent::Failed { id: None, code: "storage.database_busy" });
+        events.publish(IndexEvent::Failed {
+            id: None,
+            code: "storage.database_busy",
+        });
         events.publish(IndexEvent::Removed { id: id.clone() });
         events.publish(IndexEvent::ReindexFinished { cancelled: false });
         let mut seen = Vec::new();

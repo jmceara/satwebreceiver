@@ -39,7 +39,10 @@ fn every_save_records_the_chain_with_its_versions_the_parent_and_the_software_ve
     let station = station();
     let product = index_one(&station, "a.png", 0);
     let steps = json!([{"id": "invert"}, {"id": "gamma", "parameters": {"gamma": 150}}]);
-    let saved = station.index.enhance_save(&product, &chain(&steps)).unwrap();
+    let saved = station
+        .index
+        .enhance_save(&product, &chain(&steps))
+        .unwrap();
     let entry = station.index.processing_of(&saved.id).unwrap();
     assert_eq!(entry.kind, "chain");
     assert_eq!(entry.software_version, SOFTWARE_VERSION);
@@ -53,7 +56,10 @@ fn every_save_records_the_chain_with_its_versions_the_parent_and_the_software_ve
         [(String::new(), product.entry.id.clone(), true)]
     );
     // The same chain is the same version: still one record.
-    station.index.enhance_save(&product, &chain(&steps)).unwrap();
+    station
+        .index
+        .enhance_save(&product, &chain(&steps))
+        .unwrap();
     let tree = station.index.processing_history(&product.entry.id);
     assert_eq!(tree.len(), 1);
     // Another chain is another entry, oldest first.
@@ -72,7 +78,10 @@ fn a_chain_is_applied_again_to_another_original() {
     let second = index_one(&station, "b.png", 1);
     let steps = json!([{"id": "levels", "parameters": {"blackPoint": 1000, "whitePoint": 8000}}]);
     let saved = station.index.enhance_save(&first, &chain(&steps)).unwrap();
-    let again = station.index.processing_reapply(&saved.id, &second).unwrap();
+    let again = station
+        .index
+        .processing_reapply(&saved.id, &second)
+        .unwrap();
     assert_ne!(again.id, saved.id);
     let entry = station.index.processing_of(&again.id).unwrap();
     assert_eq!(entry.parents[0].1, second.entry.id);
@@ -81,7 +90,9 @@ fn a_chain_is_applied_again_to_another_original() {
         station.index.processing_of(&saved.id).unwrap().chain
     );
     assert_eq!(
-        station.index.processing_reapply("0".repeat(32).as_str(), &second),
+        station
+            .index
+            .processing_reapply("0".repeat(32).as_str(), &second),
         Err(ReapplyError::NoRecord)
     );
     station.stop();
@@ -129,7 +140,9 @@ fn a_chain_whose_operation_version_is_gone_is_refused_with_the_step() {
     let refused = station.index.processing_reapply(&old.id, &product);
     assert!(matches!(
         refused,
-        Err(ReapplyError::Unavailable(swr_image_proc::ChainError::UnknownVersion { step: 1 }))
+        Err(ReapplyError::Unavailable(
+            swr_image_proc::ChainError::UnknownVersion { step: 1 }
+        ))
     ));
     // The refusal changed nothing.
     assert_eq!(derived_count(&station, &product), 2);
@@ -150,20 +163,35 @@ fn deleting_a_derived_version_removes_its_file_and_rows_and_leaves_the_original(
         .index
         .enhance_save(&product, &chain(&json!([{"id": "invert"}])))
         .unwrap();
-    let file = station.dir.path().join("derived").join(&saved.reference.path);
+    let file = station
+        .dir
+        .path()
+        .join("derived")
+        .join(&saved.reference.path);
     assert!(file.is_file());
     assert!(station.index.processing_delete(&saved.id).unwrap());
     assert!(!file.exists());
     assert!(station.index.processing_of(&saved.id).is_none());
-    assert!(station.index.processing_history(&product.entry.id).is_empty());
+    assert!(
+        station
+            .index
+            .processing_history(&product.entry.id)
+            .is_empty()
+    );
     assert_eq!(derived_count(&station, &product), 0);
-    assert_eq!(std::fs::read(station.root.join(&product.path)).unwrap(), before);
+    assert_eq!(
+        std::fs::read(station.root.join(&product.path)).unwrap(),
+        before
+    );
     assert!(!station.index.processing_delete(&saved.id).unwrap());
     // An original is refused and stays.
     assert!(matches!(
         station.index.processing_delete(&product.entry.id),
         Err(DeleteError::NotDerived)
     ));
-    assert_eq!(std::fs::read(station.root.join(&product.path)).unwrap(), before);
+    assert_eq!(
+        std::fs::read(station.root.join(&product.path)).unwrap(),
+        before
+    );
     station.stop();
 }

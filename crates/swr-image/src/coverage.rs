@@ -575,7 +575,14 @@ mod tests {
 
     #[test]
     fn areas_that_cannot_be_placed_make_the_coverage_unknown() {
-        for text in ["0-100:0-7", "0-9:150-170", "9-0:0-7", "0-9", "a-b:0-7", "+2-more-ranges"] {
+        for text in [
+            "0-100:0-7",
+            "0-9:150-170",
+            "9-0:0-7",
+            "0-9",
+            "a-b:0-7",
+            "+2-more-ranges",
+        ] {
             let coverage = Coverage::of(
                 &entry(ReceptionStatus::Incomplete),
                 &fields(&[("image.missing_areas", text)]),

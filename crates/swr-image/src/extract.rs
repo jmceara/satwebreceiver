@@ -132,8 +132,11 @@ pub fn png_header(head: &[u8]) -> Option<(u32, u32, u32)> {
     }
     let width = u32::from_be_bytes([head[16], head[17], head[18], head[19]]);
     let height = u32::from_be_bytes([head[20], head[21], head[22], head[23]]);
-    ((1..=MAX_DIMENSION).contains(&width) && (1..=MAX_DIMENSION).contains(&height))
-        .then_some((width, height, u32::from(head[24])))
+    ((1..=MAX_DIMENSION).contains(&width) && (1..=MAX_DIMENSION).contains(&height)).then_some((
+        width,
+        height,
+        u32::from(head[24]),
+    ))
 }
 
 fn dimension(record: Option<&Record>, key: &str) -> Option<u32> {
@@ -176,7 +179,11 @@ fn graphic_name(path: &str) -> Option<String> {
 /// (`image.product`, the ABI level 2 products `ACHA`, `LST`, …) or, for a weather graphic, the
 /// name in its file name. `None` when the product has a channel (the channel names it) or nothing
 /// to name it by: the interface then shows the label of its product type.
-fn title_of(reference: &FileReference, record: Option<&Record>, channel: Option<&str>) -> Option<String> {
+fn title_of(
+    reference: &FileReference,
+    record: Option<&Record>,
+    channel: Option<&str>,
+) -> Option<String> {
     if channel.is_some() {
         return None;
     }
@@ -259,8 +266,7 @@ pub fn extract(
     let channel = get("image.channel").filter(|c| !is_not_applicable(c));
     IndexEntry {
         id: reference.id(),
-        satellite: image_satellite(record)
-            .or_else(|| attribute(reference.satellite.as_deref())),
+        satellite: image_satellite(record).or_else(|| attribute(reference.satellite.as_deref())),
         title: title_of(reference, record, channel.as_deref()),
         channel,
         region: get("image.region"),
@@ -388,9 +394,18 @@ mod tests {
         );
         assert_eq!(entry.satellite.as_deref(), Some("goes-18"));
         // With no satellite in the record, the satellite of the reception is the only one known.
-        let bare = Record::parse(&RECORD.replace("image.satellite=GOES-19
-", "")).unwrap();
-        let entry = extract(&received_by, Some(&bare), &png_head(1, 1, 8), SystemTime::UNIX_EPOCH);
+        let bare = Record::parse(&RECORD.replace(
+            "image.satellite=GOES-19
+",
+            "",
+        ))
+        .unwrap();
+        let entry = extract(
+            &received_by,
+            Some(&bare),
+            &png_head(1, 1, 8),
+            SystemTime::UNIX_EPOCH,
+        );
         assert_eq!(entry.satellite.as_deref(), Some("goes-19"));
     }
 
@@ -407,7 +422,10 @@ mod tests {
         assert_eq!(entry.format.as_deref(), Some("txt"));
         assert_eq!(entry.status, ReceptionStatus::Unknown);
         assert_eq!(entry.media, Media::Other);
-        assert_eq!((entry.width, entry.height, entry.bit_depth), (None, None, None));
+        assert_eq!(
+            (entry.width, entry.height, entry.bit_depth),
+            (None, None, None)
+        );
         assert_eq!(entry.reception, None);
     }
 
@@ -420,7 +438,10 @@ mod tests {
             &png_head(10, 20, 8),
             SystemTime::UNIX_EPOCH,
         );
-        assert_eq!((entry.width, entry.height, entry.bit_depth), (Some(10), Some(20), Some(8)));
+        assert_eq!(
+            (entry.width, entry.height, entry.bit_depth),
+            (Some(10), Some(20), Some(8))
+        );
         assert_eq!(png_header(&png_head(0, 20, 8)), None);
         assert_eq!(png_header(b"not a png at all, not at all, not at"), None);
         assert_eq!(png_header(&png_head(1, 1, 8)[..20]), None);
@@ -449,14 +470,20 @@ mod tests {
         );
         // A control character is dropped, an invalid octet becomes the replacement character.
         assert_eq!(entry.region.as_deref(), Some("\u{FFFD}ok"));
-        let long = format!("format=swr-product-record/1\nimage.channel={}\n", "x".repeat(500));
+        let long = format!(
+            "format=swr-product-record/1\nimage.channel={}\n",
+            "x".repeat(500)
+        );
         let entry = extract(
             &reference("a/b/c/d/e.bin"),
             Record::parse(&long).as_ref(),
             &[],
             SystemTime::UNIX_EPOCH,
         );
-        assert_eq!(entry.channel.map(|c| c.chars().count()), Some(MAX_ATTRIBUTE_CHARS));
+        assert_eq!(
+            entry.channel.map(|c| c.chars().count()),
+            Some(MAX_ATTRIBUTE_CHARS)
+        );
     }
 
     #[test]
@@ -478,24 +505,38 @@ mod tests {
         let mut reference = reference(path);
         product_type.clone_into(&mut reference.product_type);
         let record = record.and_then(Record::parse);
-        extract(&reference, record.as_ref(), &png_head(10, 10, 8), SystemTime::UNIX_EPOCH).title
+        extract(
+            &reference,
+            record.as_ref(),
+            &png_head(10, 10, 8),
+            SystemTime::UNIX_EPOCH,
+        )
+        .title
     }
 
     /// Task 270: an ABI level 2 product has no channel, and the product of its record names it.
     #[test]
     fn an_abi_level_two_product_is_titled_by_the_product_of_its_record() {
-        let text = RECORD.replace("image.channel=C13", "image.channel=N/A") + "image.product=ACHA
+        let text = RECORD.replace("image.channel=C13", "image.channel=N/A")
+            + "image.product=ACHA
 ";
         assert_eq!(
-            titled("image-abi", "goes-19/2023/11/14/image-abi/a.png", Some(&text)).as_deref(),
+            titled(
+                "image-abi",
+                "goes-19/2023/11/14/image-abi/a.png",
+                Some(&text)
+            )
+            .as_deref(),
             Some("ACHA")
         );
     }
 
     #[test]
     fn a_product_with_a_channel_keeps_its_channel_and_has_no_title() {
-        let text = format!("{RECORD}image.product=CMIP
-");
+        let text = format!(
+            "{RECORD}image.product=CMIP
+"
+        );
         let record = Record::parse(&text).unwrap();
         let entry = extract(
             &reference("goes-19/2023/11/14/image-abi/a.png"),
@@ -510,19 +551,45 @@ mod tests {
     #[test]
     fn a_weather_graphic_is_titled_by_the_name_in_its_file_name() {
         for (kind, path, expected) in [
-            ("image-nws", "goes-19/2026/11/14/image-nws/20261114170000-pac24_latestBW.gif", "pac24_latestBW"),
-            ("emwin-graphic", "goes-19/2026/11/14/emwin-graphic/RADSTHPL.gif", "RADSTHPL"),
-            ("image-nws", "goes-19/2026/11/14/image-nws/CAR_latest.png", "CAR_latest"),
+            (
+                "image-nws",
+                "goes-19/2026/11/14/image-nws/20261114170000-pac24_latestBW.gif",
+                "pac24_latestBW",
+            ),
+            (
+                "emwin-graphic",
+                "goes-19/2026/11/14/emwin-graphic/RADSTHPL.gif",
+                "RADSTHPL",
+            ),
+            (
+                "image-nws",
+                "goes-19/2026/11/14/image-nws/CAR_latest.png",
+                "CAR_latest",
+            ),
         ] {
-            assert_eq!(titled(kind, path, None).as_deref(), Some(expected), "{path}");
+            assert_eq!(
+                titled(kind, path, None).as_deref(),
+                Some(expected),
+                "{path}"
+            );
         }
     }
 
     #[test]
     fn a_product_nothing_names_has_no_title() {
-        assert_eq!(titled("image-other", "goes-19/2023/11/14/image-other/a.png", None), None);
+        assert_eq!(
+            titled("image-other", "goes-19/2023/11/14/image-other/a.png", None),
+            None
+        );
         let text = RECORD.replace("image.channel=C13", "image.channel=N/A");
-        assert_eq!(titled("image-abi", "goes-19/2023/11/14/image-abi/a.png", Some(&text)), None);
+        assert_eq!(
+            titled(
+                "image-abi",
+                "goes-19/2023/11/14/image-abi/a.png",
+                Some(&text)
+            ),
+            None
+        );
     }
 
     #[test]
@@ -538,9 +605,18 @@ mod tests {
 
     #[test]
     fn an_animation_is_titled_by_the_line_it_shows() {
-        assert_eq!(series_title(Some("fc"), Some("C13"), None, Some("FD")).as_deref(), Some("fc · FD"));
-        assert_eq!(series_title(None, Some("C13"), Some("ACHA"), None).as_deref(), Some("C13"));
-        assert_eq!(series_title(None, None, Some("ACHA"), Some("FD")).as_deref(), Some("ACHA · FD"));
+        assert_eq!(
+            series_title(Some("fc"), Some("C13"), None, Some("FD")).as_deref(),
+            Some("fc · FD")
+        );
+        assert_eq!(
+            series_title(None, Some("C13"), Some("ACHA"), None).as_deref(),
+            Some("C13")
+        );
+        assert_eq!(
+            series_title(None, None, Some("ACHA"), Some("FD")).as_deref(),
+            Some("ACHA · FD")
+        );
         assert_eq!(series_title(None, None, None, Some("FD")), None);
     }
 }

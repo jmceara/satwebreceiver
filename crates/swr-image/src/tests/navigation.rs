@@ -24,9 +24,10 @@ y_scale_factor = -0.000056000 radian;y_add_offset = 0.151843995 radian\n";
 fn the_navigation_of_a_product_comes_from_its_record() {
     let station = station();
     let mut product = image("a.png", 0, "C13", "Full Disk", "complete");
-    product.record = product
-        .record
-        .replace("image.columns=8\nimage.lines=8\n", "image.columns=5424\nimage.lines=5424\n");
+    product.record = product.record.replace(
+        "image.columns=8\nimage.lines=8\n",
+        "image.columns=5424\nimage.lines=5424\n",
+    );
     let _ = write!(product.record, "{FULL_DISK}");
     station.offer(product);
     station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
@@ -113,7 +114,6 @@ fn ext_the_limb_of_the_real_full_disk_is_where_the_navigation_puts_it() {
     assert!(worst <= 2, "{lines} lines, worst difference {worst} pixels");
 }
 
-
 /// Coastline points and a lake read by eye on the real full disk of 2026-11-14 17:00:20 UTC (the
 /// land and sea contrast of channel 13), at the pixel where each is seen on the image. The
 /// navigation must put each within 3 pixels of that (6 km at nadir): the precision of reading a coast
@@ -121,11 +121,29 @@ fn ext_the_limb_of_the_real_full_disk_is_where_the_navigation_puts_it() {
 /// Yucatán, Cuba, Cape Horn and the Valdés peninsula were under cloud and are not used.
 pub(super) const LANDMARKS: &[(&str, f64, f64, f64, f64)] = &[
     // (name, latitude, longitude, column on the image, line on the image)
-    ("Cabo San Lucas, tip of Baja California", 22.88, -109.91, 1108.5, 1534.0),
-    ("Punta Pariñas, westernmost point of South America", -4.68, -81.33, 2364.0, 2969.0),
+    (
+        "Cabo San Lucas, tip of Baja California",
+        22.88,
+        -109.91,
+        1108.5,
+        1534.0,
+    ),
+    (
+        "Punta Pariñas, westernmost point of South America",
+        -4.68,
+        -81.33,
+        2364.0,
+        2969.0,
+    ),
     ("Cap-Vert, Dakar", 14.72, -17.50, 5088.0, 1971.5),
     ("Lake Titicaca, centre", -15.90, -69.40, 3006.8, 3570.3),
-    ("Brazilian east coast at 5.48° S (Cabo de São Roque)", -5.48, -35.26, 4648.5, 3001.0),
+    (
+        "Brazilian east coast at 5.48° S (Cabo de São Roque)",
+        -5.48,
+        -35.26,
+        4648.5,
+        3001.0,
+    ),
 ];
 
 #[test]

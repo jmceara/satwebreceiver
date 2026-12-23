@@ -87,9 +87,7 @@ pub fn delay_after(count: u32) -> Duration {
         return Duration::ZERO;
     }
     let doublings = (count - FREE_FAILURES).min(20);
-    BASE_DELAY
-        .saturating_mul(1 << doublings)
-        .min(MAX_DELAY)
+    BASE_DELAY.saturating_mul(1 << doublings).min(MAX_DELAY)
 }
 
 #[derive(Debug)]
@@ -225,7 +223,10 @@ mod tests {
     }
 
     fn wait(throttle: &SignInThrottle, address: Key, user: Key, now: u64) -> Option<u32> {
-        throttle.check(address, user, now).err().map(|t| t.retry_after)
+        throttle
+            .check(address, user, now)
+            .err()
+            .map(|t| t.retry_after)
     }
 
     #[test]
@@ -244,7 +245,11 @@ mod tests {
         assert_eq!(runs.get(), FREE_FAILURES);
         let refused = futures_lite(throttle.attempt(address(1), user(1), now, run));
         assert_eq!(refused.unwrap_err().retry_after, 1);
-        assert_eq!(runs.get(), FREE_FAILURES, "no password check while throttled");
+        assert_eq!(
+            runs.get(),
+            FREE_FAILURES,
+            "no password check while throttled"
+        );
         // A malformed request or a busy pool counts nothing.
         let busy = || async { Err::<(), _>(AuthError::Busy) };
         let later = now + 2 * SECOND;
@@ -298,7 +303,11 @@ mod tests {
         let throttle = SignInThrottle::new(64);
         let now = 100 * SECOND;
         for name in 0..FREE_FAILURES {
-            assert!(throttle.check(address(1), user(u64::from(name)), now).is_ok());
+            assert!(
+                throttle
+                    .check(address(1), user(u64::from(name)), now)
+                    .is_ok()
+            );
             throttle.failed(address(1), user(u64::from(name)), now);
         }
         // Five different names, one address: the sixth attempt waits 1 s, whatever the name.
@@ -332,7 +341,11 @@ mod tests {
         let waited = wait(&throttle, address(1), user(1), now).expect("throttled");
         assert!(u64::from(waited) <= MAX_DELAY.as_secs(), "{waited}");
         let last = now - SECOND;
-        assert!(throttle.check(address(1), user(1), last + nanos(MAX_DELAY)).is_ok());
+        assert!(
+            throttle
+                .check(address(1), user(1), last + nanos(MAX_DELAY))
+                .is_ok()
+        );
         // An hour after the last failure the count starts again.
         let later = last + nanos(FORGET_AFTER);
         throttle.failed(address(1), user(1), later);

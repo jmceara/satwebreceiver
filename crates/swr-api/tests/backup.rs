@@ -234,7 +234,10 @@ async fn a_backup_is_made_listed_downloaded_verified_restored_and_removed() {
     );
     let archive = read(response).await;
     assert!(archive.starts_with(MAGIC));
-    assert_eq!(archive.len() as u64, body["backups"][0]["size"].as_u64().unwrap());
+    assert_eq!(
+        archive.len() as u64,
+        body["backups"][0]["size"].as_u64().unwrap()
+    );
 
     let (status, _) = station
         .send(Method::POST, &format!("/api/v1/backups/{id}/verify"), None)
@@ -250,11 +253,18 @@ async fn a_backup_is_made_listed_downloaded_verified_restored_and_removed() {
     // A restore needs its confirmation.
     for request in [None, Some(json!({ "confirm": false }))] {
         let (status, body) = station
-            .send(Method::POST, &format!("/api/v1/backups/{id}/restore"), request)
+            .send(
+                Method::POST,
+                &format!("/api/v1/backups/{id}/restore"),
+                request,
+            )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         if !body.is_null() && body["error"]["code"] != "api.malformed_body" {
-            assert_eq!(body["error"]["code"], "storage.backup_confirmation_required");
+            assert_eq!(
+                body["error"]["code"],
+                "storage.backup_confirmation_required"
+            );
         }
     }
     let (status, _) = station
@@ -269,7 +279,12 @@ async fn a_backup_is_made_listed_downloaded_verified_restored_and_removed() {
     let last = &body["status"]["last"];
     assert_eq!(last["kind"], "restore");
     assert_eq!(last["ok"], true, "{body}");
-    assert!(last["restored"]["safetyBackup"].as_str().unwrap().ends_with("-safety"));
+    assert!(
+        last["restored"]["safetyBackup"]
+            .as_str()
+            .unwrap()
+            .ends_with("-safety")
+    );
     assert_eq!(body["backups"].as_array().unwrap().len(), 2);
 
     let (status, _) = station
@@ -293,7 +308,11 @@ async fn a_backup_is_made_listed_downloaded_verified_restored_and_removed() {
         "C%3A%2Fsecret",
     ] {
         let (status, _) = station
-            .send(Method::GET, &format!("/api/v1/backups/{bad}/download"), None)
+            .send(
+                Method::GET,
+                &format!("/api/v1/backups/{bad}/download"),
+                None,
+            )
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{bad}");
     }
@@ -308,7 +327,11 @@ async fn an_upload_is_checked_for_type_and_size_and_then_verified_or_restored() 
     let archive = std::fs::read(station.backups.path_of(&id).unwrap()).unwrap();
 
     let (status, body) = station
-        .upload("/api/v1/backups/upload/verify", "text/plain", archive.clone())
+        .upload(
+            "/api/v1/backups/upload/verify",
+            "text/plain",
+            archive.clone(),
+        )
         .await;
     assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{body}");
 
@@ -320,7 +343,10 @@ async fn an_upload_is_checked_for_type_and_size_and_then_verified_or_restored() 
         .header(header::CONTENT_LENGTH, (LIMIT + 1).to_string())
         .body(Body::from(archive.clone()))
         .unwrap();
-    assert_eq!(station.raw(request).await.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        station.raw(request).await.status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
     // Too large without a declared length: refused while receiving, and the slot is freed.
     let (status, _) = station
         .upload(
@@ -333,7 +359,11 @@ async fn an_upload_is_checked_for_type_and_size_and_then_verified_or_restored() 
 
     // Not a backup: accepted for verification, refused by it.
     let (status, _) = station
-        .upload("/api/v1/backups/upload/verify", MEDIA_TYPE, b"PK\x03\x04".to_vec())
+        .upload(
+            "/api/v1/backups/upload/verify",
+            MEDIA_TYPE,
+            b"PK\x03\x04".to_vec(),
+        )
         .await;
     assert_eq!(status, StatusCode::ACCEPTED);
     let body = station.settled().await;
@@ -350,10 +380,17 @@ async fn an_upload_is_checked_for_type_and_size_and_then_verified_or_restored() 
     assert_eq!(station.settled().await["status"]["last"]["ok"], true);
 
     let (status, body) = station
-        .upload("/api/v1/backups/upload/restore", MEDIA_TYPE, archive.clone())
+        .upload(
+            "/api/v1/backups/upload/restore",
+            MEDIA_TYPE,
+            archive.clone(),
+        )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["error"]["code"], "storage.backup_confirmation_required");
+    assert_eq!(
+        body["error"]["code"],
+        "storage.backup_confirmation_required"
+    );
 
     // The station changes after the backup; the restore of the upload puts it back.
     let snapshot = station.manager.snapshot();

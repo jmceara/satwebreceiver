@@ -660,7 +660,10 @@ fn ext_the_default_rules_make_their_products_from_the_capture() {
         } else if status.waiting == 0 && last.1.elapsed() > Duration::from_secs(20) {
             break;
         }
-        assert!(Instant::now() < deadline, "the runner did not settle: {status:?}");
+        assert!(
+            Instant::now() < deadline,
+            "the runner did not settle: {status:?}"
+        );
         std::thread::sleep(Duration::from_millis(500));
     }
     let elapsed = started.elapsed();
@@ -735,20 +738,30 @@ fn ext_the_default_rules_make_their_products_from_the_capture() {
         );
     }
     println!("expected outputs: {expected:?}");
-    assert!(!expected.is_empty(), "the capture carries products the default rules select");
+    assert!(
+        !expected.is_empty(),
+        "the capture carries products the default rules select"
+    );
     for (id, count) in &expected {
         let made = per_rule.get(id).map_or(0, |r| r.done);
-        assert!(made >= *count, "rule {id}: {made} made, {count} expected ({per_rule:?})");
+        assert!(
+            made >= *count,
+            "rule {id}: {made} made, {count} expected ({per_rule:?})"
+        );
     }
     assert_eq!(status.failed, 0, "{per_rule:?}");
     // Every output is listed with its rule and its borders were drawn.
-    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
     let query = swr_storage::index::IndexQuery {
         product_type: vec!["enhanced".to_owned()],
         limit: 200,
         ..swr_storage::index::IndexQuery::default()
     };
-    let listed = rt.block_on(swr_storage::index::list(&database, &query)).unwrap();
+    let listed = rt
+        .block_on(swr_storage::index::list(&database, &query))
+        .unwrap();
     assert_eq!(listed.total, status.done);
     for item in &listed.items {
         assert!(item.entry.rule.is_some());
@@ -781,25 +794,40 @@ fn ext_the_default_rules_make_their_products_from_the_capture() {
         })
     };
     for rule in &rules {
-        let Ok(prepared) = rule.prepare() else { continue };
+        let Ok(prepared) = rule.prepare() else {
+            continue;
+        };
         let started = Instant::now();
         let outcome = match &prepared.work {
             swr_image::rules::Work::Chain(chain) => {
-                let Some(channel) = rule.channels.first() else { continue };
-                let Some(product) = full_disk(channel) else { continue };
-                index.enhance_save_as(product, chain, None).map(|_| ()).map_err(|e| format!("{e:?}"))
+                let Some(channel) = rule.channels.first() else {
+                    continue;
+                };
+                let Some(product) = full_disk(channel) else {
+                    continue;
+                };
+                index
+                    .enhance_save_as(product, chain, None)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:?}"))
             }
             swr_image::rules::Work::Composition(recipe) => {
-                let Some(anchor) = full_disk("13") else { continue };
+                let Some(anchor) = full_disk("13") else {
+                    continue;
+                };
                 let resolved = index.resolve_recipe(recipe, anchor).unwrap();
                 let found: Vec<_> = resolved
                     .into_iter()
                     .filter_map(|r| match r.resolution {
-                        swr_image::enhance::compose::Resolution::Found { product, .. } => Some(product),
+                        swr_image::enhance::compose::Resolution::Found { product, .. } => {
+                            Some(product)
+                        }
                         _ => None,
                     })
                     .collect();
-                let Ok([red, green, blue]) = <[_; 3]>::try_from(found) else { continue };
+                let Ok([red, green, blue]) = <[_; 3]>::try_from(found) else {
+                    continue;
+                };
                 let sources = swr_image::enhance::compose::Sources { red, green, blue };
                 index
                     .compose_save_with(&sources, recipe, &prepared.output)
@@ -827,7 +855,10 @@ fn ext_the_default_rules_make_their_products_from_the_capture() {
         {
             let text = String::from_utf8_lossy(&out.stdout);
             if let Ok(bytes) = text.trim().parse::<u64>() {
-                println!("MEASURE peak working set of the test process: {} MiB", bytes >> 20);
+                println!(
+                    "MEASURE peak working set of the test process: {} MiB",
+                    bytes >> 20
+                );
             }
         }
     }

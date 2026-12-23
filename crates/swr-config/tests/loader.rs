@@ -9,8 +9,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use swr_config::{
-    CommandLine, ConfigError, DEFAULT_PORT, Environment, HttpsMode, LoadInput, Loaded, LogLevel, Origin,
-    Severity, env_names, load, locate, read_file,
+    CommandLine, ConfigError, DEFAULT_PORT, Environment, HttpsMode, LoadInput, Loaded, LogLevel,
+    Origin, Severity, env_names, load, locate, read_file,
 };
 
 const FILE: &str = "/cfg/satwebreceiver.json";
@@ -869,7 +869,12 @@ fn the_rendition_options_come_from_the_file_or_their_defaults() {
     let defaults = from_file(r#"{ "images": {} }"#).unwrap();
     let images = &defaults.settings.images;
     assert_eq!(
-        (images.preview_max_side, images.tile_size, images.jpeg_quality, images.tiles_keep_days),
+        (
+            images.preview_max_side,
+            images.tile_size,
+            images.jpeg_quality,
+            images.tiles_keep_days
+        ),
         (2048, 512, 85, 7)
     );
     assert_eq!(images.animation_max_frames, 96);
@@ -888,7 +893,12 @@ fn the_rendition_options_come_from_the_file_or_their_defaults() {
     .unwrap();
     let images = &loaded.settings.images;
     assert_eq!(
-        (images.preview_max_side, images.tile_size, images.jpeg_quality, images.tiles_keep_days),
+        (
+            images.preview_max_side,
+            images.tile_size,
+            images.jpeg_quality,
+            images.tiles_keep_days
+        ),
         (1024, 256, 70, 30)
     );
     assert_eq!(images.animation_max_frames, 150);
@@ -921,7 +931,10 @@ fn the_quality_history_options_come_from_the_file_or_their_defaults() {
     assert!(history.enabled);
     assert_eq!(history.prefixes, ["pipeline.", "reception."]);
     assert_eq!(history.keep_days, 30);
-    assert_eq!(defaults.origin("monitoring.qualityHistory"), Some(Origin::Default));
+    assert_eq!(
+        defaults.origin("monitoring.qualityHistory"),
+        Some(Origin::Default)
+    );
     let loaded = from_file(
         r#"{ "monitoring": { "qualityHistory": { "enabled": false, "prefixes": ["cpu."], "keepDays": 90 } } }"#,
     )
@@ -930,7 +943,10 @@ fn the_quality_history_options_come_from_the_file_or_their_defaults() {
     assert!(!history.enabled);
     assert_eq!(history.prefixes, ["cpu."]);
     assert_eq!(history.keep_days, 90);
-    assert_eq!(loaded.origin("monitoring.qualityHistory"), Some(Origin::File));
+    assert_eq!(
+        loaded.origin("monitoring.qualityHistory"),
+        Some(Origin::File)
+    );
     // An invalid value in the file is refused at load, naming the key.
     for bad in [
         r#"{ "monitoring": { "qualityHistory": { "keepDays": 0 } } }"#,
@@ -955,7 +971,10 @@ fn the_animation_export_options_come_from_the_file_or_their_defaults() {
         r#"{ "images": { "animationFfmpegPath": "/usr/bin/ffmpeg", "animationMaxExportMib": 64 } }"#,
     )
     .unwrap();
-    assert_eq!(loaded.settings.images.animation_ffmpeg_path, "/usr/bin/ffmpeg");
+    assert_eq!(
+        loaded.settings.images.animation_ffmpeg_path,
+        "/usr/bin/ffmpeg"
+    );
     assert_eq!(loaded.settings.images.animation_max_export_mib, 64);
     for key in ["images.animationFfmpegPath", "images.animationMaxExportMib"] {
         assert!(loaded.origins.contains(&(key, Origin::File)), "{key}");
@@ -969,7 +988,11 @@ fn the_animation_export_options_come_from_the_file_or_their_defaults() {
 fn the_public_gallery_comes_from_the_file_and_is_off_by_default() {
     let defaults = run(None, &CommandLine::default(), &Environment::default()).unwrap();
     assert!(!defaults.settings.images.public_gallery.enabled);
-    assert!(defaults.origins.contains(&("images.publicGallery", Origin::Default)));
+    assert!(
+        defaults
+            .origins
+            .contains(&("images.publicGallery", Origin::Default))
+    );
     let older = from_file(r#"{ "images": { "thumbnailSize": 128 } }"#).unwrap();
     assert!(!older.settings.images.public_gallery.enabled);
     let on = from_file(
@@ -1019,9 +1042,17 @@ fn the_recovery_options_are_read_from_the_file_with_defaults() {
 /// a file with the section is read as written, and an invalid rule is refused at load.
 #[test]
 fn the_alerts_section_comes_from_the_file_or_the_disabled_defaults() {
-    for text in ["{}", r#"{ "schemaVersion": 1 }"#, r#"{ "schemaVersion": 2, "alerts": {} }"#] {
+    for text in [
+        "{}",
+        r#"{ "schemaVersion": 1 }"#,
+        r#"{ "schemaVersion": 2, "alerts": {} }"#,
+    ] {
         let loaded = from_file(text).unwrap();
-        assert_eq!(loaded.settings.alerts, swr_config::Alerts::default(), "{text}");
+        assert_eq!(
+            loaded.settings.alerts,
+            swr_config::Alerts::default(),
+            "{text}"
+        );
         assert!(loaded.settings.alerts.rules.values().all(|r| !r.enabled));
         assert_eq!(loaded.origin("alerts.rules"), Some(Origin::Default));
         assert_eq!(loaded.origin("alerts.noise"), Some(Origin::Default));
@@ -1042,7 +1073,10 @@ fn the_alerts_section_comes_from_the_file_or_the_disabled_defaults() {
     assert_eq!(loaded.origin("alerts.channels"), Some(Origin::File));
     let alerts = &loaded.settings.alerts;
     assert_eq!(alerts.rules.len(), 1);
-    assert_eq!(alerts.rules["hot"].threshold.unwrap().0.to_bits(), 75.5_f64.to_bits());
+    assert_eq!(
+        alerts.rules["hot"].threshold.unwrap().0.to_bits(),
+        75.5_f64.to_bits()
+    );
     assert_eq!(alerts.noise.grouping_seconds, 0);
     assert_eq!(alerts.noise.repeat_interval_minutes, 60);
     assert_eq!(loaded.origin("alerts.rules"), Some(Origin::File));
@@ -1053,5 +1087,11 @@ fn the_alerts_section_comes_from_the_file_or_the_disabled_defaults() {
         r#"{ "alerts": { "rules": { "hot": { "source": "system.heat", "condition": "above" } } } }"#,
     )
     .unwrap_err();
-    assert!(refused.report().unwrap().at("alerts.rules.hot.source").is_some());
+    assert!(
+        refused
+            .report()
+            .unwrap()
+            .at("alerts.rules.hot.source")
+            .is_some()
+    );
 }

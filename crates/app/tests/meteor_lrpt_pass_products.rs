@@ -35,14 +35,14 @@ mod constellation;
 mod goes_hrit;
 #[path = "../src/instances.rs"]
 mod instances;
+#[path = "../src/meteor_link.rs"]
+mod meteor_link;
 #[path = "../src/meteor_lrpt.rs"]
 mod meteor_lrpt;
 #[path = "../src/plugins.rs"]
 mod plugins;
 #[path = "../src/products.rs"]
 mod products;
-#[path = "../src/meteor_link.rs"]
-mod meteor_link;
 #[path = "../src/reception_history.rs"]
 mod reception_history;
 #[path = "../src/tuning.rs"]
@@ -325,7 +325,10 @@ fn a_synthetic_pass_ends_as_indexed_channel_images_in_the_gallery_and_the_recept
         assert_eq!(image.entry.product_type, IMAGE_PRODUCT);
         assert_eq!(image.entry.format.as_deref(), Some("png"));
         assert_eq!(image.entry.satellite.as_deref(), Some(SATELLITE));
-        assert_eq!((image.entry.width, image.entry.height), (Some(1568), Some(32)));
+        assert_eq!(
+            (image.entry.width, image.entry.height),
+            (Some(1568), Some(32))
+        );
         assert_eq!(image.entry.bit_depth, Some(8));
         // No observation time is claimed: the onboard time scale is not verified.
         assert!(image.entry.time_from_reception);
@@ -646,7 +649,10 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
             coverage.regions
         );
         assert_eq!(image.entry.product_type, IMAGE_PRODUCT);
-        assert_eq!((image.entry.width, image.entry.height), (Some(1568), Some(680)));
+        assert_eq!(
+            (image.entry.width, image.entry.height),
+            (Some(1568), Some(680))
+        );
         assert!(coverage.known);
         // The segments missing measured by task 290 (docs/modules/swr-plugin-meteor-lrpt.md).
         let missing = coverage.segments_expected.unwrap() - coverage.segments_received.unwrap();
@@ -697,9 +703,10 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
         .resolve_recipe_for_operator(&recipe, &channel("1"))
         .unwrap();
     assert!(
-        resolved
-            .iter()
-            .all(|r| matches!(r.resolution, swr_image::enhance::compose::Resolution::Found { .. })),
+        resolved.iter().all(|r| matches!(
+            r.resolution,
+            swr_image::enhance::compose::Resolution::Found { .. }
+        )),
         "{resolved:?}"
     );
     let sources = swr_image::enhance::compose::Sources {
@@ -733,7 +740,14 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
             .join(&saved.version.reference.path);
         std::fs::copy(&file, PathBuf::from(out).join("meteor-lrpt-2-2-1.png")).unwrap();
     }
-    assert_eq!((saved.version.width, saved.version.height, saved.version.channels), (1568, 680, 3));
+    assert_eq!(
+        (
+            saved.version.width,
+            saved.version.height,
+            saved.version.channels
+        ),
+        (1568, 680, 3)
+    );
     assert_eq!(version.entry.status, ReceptionStatus::Incomplete);
     assert!(coverage.known && coverage.has_gaps());
     let _ = pipelines.shutdown_all(Duration::from_secs(10));

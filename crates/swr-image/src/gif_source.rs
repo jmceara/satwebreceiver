@@ -22,7 +22,9 @@ pub fn is_gif(bytes: &[u8]) -> bool {
 pub fn first_frame_png(bytes: &[u8]) -> Result<Vec<u8>, ThumbnailError> {
     let mut options = gif::DecodeOptions::new();
     options.set_color_output(gif::ColorOutput::RGBA);
-    let mut decoder = options.read_info(bytes).map_err(|_| ThumbnailError::Corrupt)?;
+    let mut decoder = options
+        .read_info(bytes)
+        .map_err(|_| ThumbnailError::Corrupt)?;
     let (width, height) = (usize::from(decoder.width()), usize::from(decoder.height()));
     if width == 0 || height == 0 {
         return Err(ThumbnailError::Corrupt);
@@ -53,9 +55,13 @@ pub fn first_frame_png(bytes: &[u8]) -> Result<Vec<u8>, ThumbnailError> {
     }
     let (out_w, out_h) = (u32::from(decoder.width()), u32::from(decoder.height()));
     // A picture with no transparent pixel is RGB: renditions of it are JPEG, not PNG.
-    let opaque = scanlines
-        .chunks_exact(row_bytes + 1)
-        .all(|line| line[1..].as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255));
+    let opaque = scanlines.chunks_exact(row_bytes + 1).all(|line| {
+        line[1..]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| pixel[3] == 255)
+    });
     if opaque {
         let mut rgb = Vec::with_capacity((width * 3 + 1) * height);
         for line in scanlines.chunks_exact(row_bytes + 1) {
@@ -78,8 +84,7 @@ mod tests {
     fn sample() -> Vec<u8> {
         let mut out = Vec::new();
         {
-            let mut encoder =
-                gif::Encoder::new(&mut out, 4, 2, &[255, 0, 0, 0, 0, 255]).unwrap();
+            let mut encoder = gif::Encoder::new(&mut out, 4, 2, &[255, 0, 0, 0, 0, 255]).unwrap();
             let frame = gif::Frame {
                 width: 4,
                 height: 2,

@@ -12,10 +12,10 @@ use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use super::sdr::{child, object};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_DECLINATION_DEG, MAX_DECLINATION_SOURCE_CHARS, MAX_ELEVATION_MASK_DEG, MAX_POINTING_NAME_CHARS,
+    MAX_DECLINATION_DEG, MAX_DECLINATION_SOURCE_CHARS, MAX_ELEVATION_MASK_DEG,
     MAX_HORIZON_MASK_ELEVATION_DEG, MAX_HORIZON_MASK_POINTS, MAX_PASS_WINDOW_HOURS,
-    MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS, MAX_POINTING_SATELLITES, MIN_PASS_WINDOW_HOURS,
-    POINTING_ORBITS, is_identifier,
+    MAX_POINTING_NAME_CHARS, MAX_POINTING_NORAD_ID, MAX_POINTING_NOTES_CHARS,
+    MAX_POINTING_SATELLITES, MIN_PASS_WINDOW_HOURS, POINTING_ORBITS, is_identifier,
 };
 
 const KEYS: [&str; 9] = [
@@ -71,7 +71,11 @@ pub(crate) fn check_pointing(
     if let Some(refraction) = entry.get("refraction")
         && !refraction.is_boolean()
     {
-        report.push(wrong_type(&child(path, "refraction"), "boolean", refraction));
+        report.push(wrong_type(
+            &child(path, "refraction"),
+            "boolean",
+            refraction,
+        ));
     }
     if let Some(hours) = entry.get("passWindowHours") {
         check_window(&child(path, "passWindowHours"), hours, report);
@@ -309,9 +313,7 @@ fn check_horizon_mask(path: &str, value: &Value, report: &mut ValidationReport) 
             None => report.push(ValidationIssue::error(elevation_at, code::REQUIRED)),
             Some(v) => match v.as_f64().filter(|_| v.is_number()) {
                 None => report.push(wrong_type(&elevation_at, "number", v)),
-                Some(elevation)
-                    if !(0.0..=MAX_HORIZON_MASK_ELEVATION_DEG).contains(&elevation) =>
-                {
+                Some(elevation) if !(0.0..=MAX_HORIZON_MASK_ELEVATION_DEG).contains(&elevation) => {
                     report.push(
                         ValidationIssue::error(elevation_at, code::OUT_OF_RANGE)
                             .with("minimum", 0)
@@ -411,20 +413,35 @@ mod tests {
     #[test]
     fn the_elevation_mask_is_bounded_and_the_refraction_is_a_boolean() {
         let none: Vec<(String, &str)> = Vec::new();
-        assert_eq!(issues(&json!({ "elevationMaskDeg": 0, "refraction": false })), none);
-        assert_eq!(issues(&json!({ "elevationMaskDeg": 60.0, "refraction": true })), none);
+        assert_eq!(
+            issues(&json!({ "elevationMaskDeg": 0, "refraction": false })),
+            none
+        );
+        assert_eq!(
+            issues(&json!({ "elevationMaskDeg": 60.0, "refraction": true })),
+            none
+        );
         assert_eq!(
             issues(&json!({ "elevationMaskDeg": -1 })),
-            vec![("antenna.pointing.elevationMaskDeg".to_owned(), code::OUT_OF_RANGE)]
+            vec![(
+                "antenna.pointing.elevationMaskDeg".to_owned(),
+                code::OUT_OF_RANGE
+            )]
         );
         assert_eq!(
             issues(&json!({ "elevationMaskDeg": 61 })),
-            vec![("antenna.pointing.elevationMaskDeg".to_owned(), code::OUT_OF_RANGE)]
+            vec![(
+                "antenna.pointing.elevationMaskDeg".to_owned(),
+                code::OUT_OF_RANGE
+            )]
         );
         assert_eq!(
             issues(&json!({ "elevationMaskDeg": "5", "refraction": 1 })),
             vec![
-                ("antenna.pointing.elevationMaskDeg".to_owned(), code::INVALID_TYPE),
+                (
+                    "antenna.pointing.elevationMaskDeg".to_owned(),
+                    code::INVALID_TYPE
+                ),
                 ("antenna.pointing.refraction".to_owned(), code::INVALID_TYPE),
             ]
         );
@@ -447,8 +464,14 @@ mod tests {
         assert_eq!(
             issues(&json!({ "passWindowHours": 0, "passMinElevationDeg": 61 })),
             vec![
-                ("antenna.pointing.passWindowHours".to_owned(), code::OUT_OF_RANGE),
-                ("antenna.pointing.passMinElevationDeg".to_owned(), code::OUT_OF_RANGE),
+                (
+                    "antenna.pointing.passWindowHours".to_owned(),
+                    code::OUT_OF_RANGE
+                ),
+                (
+                    "antenna.pointing.passMinElevationDeg".to_owned(),
+                    code::OUT_OF_RANGE
+                ),
             ]
         );
         assert_eq!(
@@ -468,11 +491,26 @@ mod tests {
                 { "azimuthDeg": 20, "elevationDeg": 5, "height": 2 }
             ] })),
             vec![
-                ("antenna.pointing.horizonMask.0.azimuthDeg".to_owned(), code::OUT_OF_RANGE),
-                ("antenna.pointing.horizonMask.1.elevationDeg".to_owned(), code::OUT_OF_RANGE),
-                ("antenna.pointing.horizonMask.2.azimuthDeg".to_owned(), code::DUPLICATE_ENTRY),
-                ("antenna.pointing.horizonMask.3.azimuthDeg".to_owned(), code::REQUIRED),
-                ("antenna.pointing.horizonMask.4.height".to_owned(), code::UNKNOWN_KEY),
+                (
+                    "antenna.pointing.horizonMask.0.azimuthDeg".to_owned(),
+                    code::OUT_OF_RANGE
+                ),
+                (
+                    "antenna.pointing.horizonMask.1.elevationDeg".to_owned(),
+                    code::OUT_OF_RANGE
+                ),
+                (
+                    "antenna.pointing.horizonMask.2.azimuthDeg".to_owned(),
+                    code::DUPLICATE_ENTRY
+                ),
+                (
+                    "antenna.pointing.horizonMask.3.azimuthDeg".to_owned(),
+                    code::REQUIRED
+                ),
+                (
+                    "antenna.pointing.horizonMask.4.height".to_owned(),
+                    code::UNKNOWN_KEY
+                ),
             ]
         );
         let many: Vec<Value> = (0..=MAX_HORIZON_MASK_POINTS)

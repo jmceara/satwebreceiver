@@ -56,7 +56,14 @@ pub(crate) fn apply(
         .apply_document(before.revision(), &prepared.document)
         .map_err(|error| BackupError::ConfigurationInvalid(error.code().to_owned()))?;
     if let Err(error) = fault(backups, super::FaultPoint::Configuration) {
-        return Err(rollback(backups, &previous, None, staging, Step::Configuration, &error));
+        return Err(rollback(
+            backups,
+            &previous,
+            None,
+            staging,
+            Step::Configuration,
+            &error,
+        ));
     }
     // 3. The database.
     let summary = match shared.database.replace_blocking(prepared.export.clone()) {

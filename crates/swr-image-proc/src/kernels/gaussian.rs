@@ -43,10 +43,18 @@ pub(crate) fn blur_strips(
     strip_rows: usize,
     mut sink: impl FnMut(usize, usize, &[f32]),
 ) {
-    blur_strips_while(samples, width, height, channels, sigma, strip_rows, |a, b, c| {
-        sink(a, b, c);
-        true
-    });
+    blur_strips_while(
+        samples,
+        width,
+        height,
+        channels,
+        sigma,
+        strip_rows,
+        |a, b, c| {
+            sink(a, b, c);
+            true
+        },
+    );
 }
 
 /// Like [`blur_strips`], but `sink` returns whether to go on: a `false` stops the blur after that

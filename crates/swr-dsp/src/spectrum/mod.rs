@@ -39,8 +39,9 @@ pub use frame::{
     FLOOR_DB, STEP_DB, SpectrumFrame, dequantize_db, quantize_db, quantize_into, reduce_max,
 };
 pub use quality::{
-    GOOD_SNR_DB, MIN_BAND_BINS, NOISE_CUT_DB, OCCUPIED_FRACTION, OCCUPIED_MIN_SNR_DB, QualityBand,
-    QualityLevel, QualityMeter, QualitySmoother, QUALITY_SMOOTHING_S, SNR_MAX_DB, SNR_MIN_DB, SignalQuality, USABLE_SNR_DB, WEAK_SNR_DB,
+    GOOD_SNR_DB, MIN_BAND_BINS, NOISE_CUT_DB, OCCUPIED_FRACTION, OCCUPIED_MIN_SNR_DB,
+    QUALITY_SMOOTHING_S, QualityBand, QualityLevel, QualityMeter, QualitySmoother, SNR_MAX_DB,
+    SNR_MIN_DB, SignalQuality, USABLE_SNR_DB, WEAK_SNR_DB,
 };
 pub use tap::QualityReading;
 use tap::{OVERLAP, TapShared};

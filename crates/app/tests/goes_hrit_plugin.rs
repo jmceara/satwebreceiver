@@ -25,6 +25,8 @@ mod constellation;
 mod goes_hrit;
 #[path = "../src/instances.rs"]
 mod instances;
+#[path = "../src/meteor_link.rs"]
+mod meteor_link;
 #[allow(dead_code)]
 #[path = "../src/meteor_lrpt.rs"]
 mod meteor_lrpt;
@@ -34,8 +36,6 @@ mod pass_gate;
 mod plugins;
 #[path = "../src/products.rs"]
 mod products;
-#[path = "../src/meteor_link.rs"]
-mod meteor_link;
 #[path = "../src/reception_history.rs"]
 mod reception_history;
 #[path = "../src/tuning.rs"]
@@ -1183,7 +1183,10 @@ fn a_playback_run_is_one_flagged_reception_record_whose_statistics_are_the_pipel
         closed.statistics.packets_received,
         known(WellKnown::PacketsReceived)
     );
-    assert_eq!(closed.statistics.packets_lost, known(WellKnown::PacketsLost));
+    assert_eq!(
+        closed.statistics.packets_lost,
+        known(WellKnown::PacketsLost)
+    );
     assert_eq!(
         closed.statistics.decoding_errors,
         known(WellKnown::DecodingErrors)

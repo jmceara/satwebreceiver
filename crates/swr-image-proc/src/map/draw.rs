@@ -44,7 +44,18 @@ pub fn draw(
     fill: Option<u16>,
 ) {
     let targets = [stroke.target; 4];
-    draw_channels(samples, size, Paint { channels: 1, targets, fill }, lines, scale, stroke);
+    draw_channels(
+        samples,
+        size,
+        Paint {
+            channels: 1,
+            targets,
+            fill,
+        },
+        lines,
+        scale,
+        stroke,
+    );
 }
 
 /// Draws `lines` into an 8-bit colour image of `channels` (3 or 4) interleaved channels: `target` is
@@ -63,7 +74,18 @@ pub fn draw_color(
         return;
     }
     let targets = [target[0], target[1], target[2], 255];
-    draw_channels(samples, size, Paint { channels, targets, fill: None }, lines, scale, stroke);
+    draw_channels(
+        samples,
+        size,
+        Paint {
+            channels,
+            targets,
+            fill: None,
+        },
+        lines,
+        scale,
+        stroke,
+    );
 }
 
 /// The channels of the image, the value each channel is drawn towards and the fill count (grayscale).
@@ -82,7 +104,11 @@ fn draw_channels(
     scale: f32,
     stroke: Stroke,
 ) {
-    if width == 0 || height == 0 || stroke.opacity == 0 || samples.len() < width * height * paint.channels {
+    if width == 0
+        || height == 0
+        || stroke.opacity == 0
+        || samples.len() < width * height * paint.channels
+    {
         return;
     }
     let half = (stroke.width / 2.0).max(0.1);
@@ -160,7 +186,15 @@ fn stretch(
                 let lo = ((centre - spread).floor().max(sy0 as f32)) as usize;
                 let hi = ((centre + spread).ceil().min(sy1 as f32)) as usize;
                 for y in lo..=hi.max(lo) {
-                    ink(buffer, w, (x - x0, y - y0), (x as f32, y as f32), a, b, half);
+                    ink(
+                        buffer,
+                        w,
+                        (x - x0, y - y0),
+                        (x as f32, y as f32),
+                        a,
+                        b,
+                        half,
+                    );
                 }
             }
         } else {
@@ -170,7 +204,15 @@ fn stretch(
                 let lo = ((centre - spread).floor().max(sx0 as f32)) as usize;
                 let hi = ((centre + spread).ceil().min(sx1 as f32)) as usize;
                 for x in lo..=hi.max(lo) {
-                    ink(buffer, w, (x - x0, y - y0), (x as f32, y as f32), a, b, half);
+                    ink(
+                        buffer,
+                        w,
+                        (x - x0, y - y0),
+                        (x as f32, y as f32),
+                        a,
+                        b,
+                        half,
+                    );
                 }
             }
         }

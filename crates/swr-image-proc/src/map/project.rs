@@ -170,7 +170,11 @@ fn cache() -> &'static Mutex<Cache> {
 /// (the key is [`Georeference::key`], so the same satellite, region and navigation share the work). The
 /// graticule step is part of the key of the graticule only.
 #[must_use]
-pub fn projected(georef: &Arc<dyn Georeference>, layer: Layer, grid_step: u32) -> Arc<Vec<Polyline>> {
+pub fn projected(
+    georef: &Arc<dyn Georeference>,
+    layer: Layer,
+    grid_step: u32,
+) -> Arc<Vec<Polyline>> {
     let step = if layer == Layer::Grid { grid_step } else { 0 };
     let key: Key = (georef.key(), layer, step);
     {

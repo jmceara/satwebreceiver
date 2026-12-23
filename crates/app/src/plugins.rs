@@ -39,9 +39,9 @@ pub fn register_all(builder: &mut RegistryBuilder) {
     let _ = builder.register(&swr_plugin_goes_hrit::GoesHritPlugin::new(satellites_of(
         swr_plugin_goes_hrit::plugin::PROTOCOL,
     )));
-    let _ = builder.register(&swr_plugin_meteor_lrpt::MeteorLrptPlugin::new(satellites_of(
-        swr_plugin_meteor_lrpt::plugin::PROTOCOL,
-    )));
+    let _ = builder.register(&swr_plugin_meteor_lrpt::MeteorLrptPlugin::new(
+        satellites_of(swr_plugin_meteor_lrpt::plugin::PROTOCOL),
+    ));
 }
 
 /// The product catalogs of the registered plugins (task 218), keyed by plugin id. Adding a plugin
@@ -244,9 +244,7 @@ mod tests {
     #[test]
     fn the_meteor_lrpt_catalog_describes_every_product_type_the_plugin_delivers() {
         let set = catalogs().expect("the shipped catalogs are valid");
-        let catalog = set
-            .get(swr_plugin_meteor_lrpt::PLUGIN_ID)
-            .expect("listed");
+        let catalog = set.get(swr_plugin_meteor_lrpt::PLUGIN_ID).expect("listed");
         let delivered: Vec<&str> = swr_plugin_meteor_lrpt::plugin::OUTPUT_FORMATS
             .iter()
             .copied()

@@ -95,7 +95,10 @@ pub fn composition_max_side(total_memory_bytes: Option<u64>) -> u32 {
 /// logs what it found: nothing is logged above debug level when none is configured.
 fn probe_animation_encoder(index: &ImageIndex) {
     if index.animation_settings().ffmpeg_path.trim().is_empty() {
-        swr_logging::image!(debug, "no ffmpeg program is configured: MP4 export is unsupported");
+        swr_logging::image!(
+            debug,
+            "no ffmpeg program is configured: MP4 export is unsupported"
+        );
         return;
     }
     let index = index.clone();
@@ -134,7 +137,11 @@ pub fn start(
     let colour_configuration = Arc::clone(configuration);
     let options = swr_image::WorkerOptions {
         thumbnail_size: Arc::new(move || {
-            thumbnail_configuration.snapshot().settings().images.thumbnail_size
+            thumbnail_configuration
+                .snapshot()
+                .settings()
+                .images
+                .thumbnail_size
         }),
         renditions: Arc::new(move || {
             let snapshot = rendition_configuration.snapshot();
@@ -292,10 +299,9 @@ pub fn describe_colour(event: &ProductEvent) -> Option<(bool, String)> {
             false,
             format!("the rule {rule} changed: {count} earlier output(s) replaced"),
         )),
-        ProductEvent::GivenUp { rule, reason, .. } => Some((
-            true,
-            format!("the rule {rule} gave a scan up: {reason}"),
-        )),
+        ProductEvent::GivenUp { rule, reason, .. } => {
+            Some((true, format!("the rule {rule} gave a scan up: {reason}")))
+        }
         ProductEvent::Dropped { reason } => {
             Some((true, format!("enhanced product work was dropped: {reason}")))
         }
@@ -315,7 +321,11 @@ pub fn describe_colour(event: &ProductEvent) -> Option<(bool, String)> {
             format!(
                 "the back-fill of the rule {} {}: {} of {} originals worked on, {} made, {} skipped, {} failed",
                 status.rule,
-                if status.cancelled { "was cancelled" } else { "ended" },
+                if status.cancelled {
+                    "was cancelled"
+                } else {
+                    "ended"
+                },
                 status.processed,
                 status.total,
                 status.made,

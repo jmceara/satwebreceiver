@@ -1288,13 +1288,27 @@ fn a_false_colour_recipe_looks_up_two_channels_and_never_decodes_the_blue_source
     };
 
     let saved = station.index.compose_save(&sources, &recipe).unwrap();
-    assert_eq!((saved.version.width, saved.version.height, saved.version.channels), (40, 30, 3));
+    assert_eq!(
+        (
+            saved.version.width,
+            saved.version.height,
+            saved.version.channels
+        ),
+        (40, 30, 3)
+    );
 
-    let file = station.dir.path().join("derived").join(&saved.version.reference.path);
+    let file = station
+        .dir
+        .path()
+        .join("derived")
+        .join(&saved.version.reference.path);
     let stored = decode_samples_any(std::fs::read(file).unwrap()).unwrap();
     let rows = decode_samples(original_bytes(&station, &products[0])).unwrap();
     let columns = decode_samples(original_bytes(&station, &products[1])).unwrap();
-    let table = swr_image_proc::false_colour::entry("wxstar").unwrap().table().unwrap();
+    let table = swr_image_proc::false_colour::entry("wxstar")
+        .unwrap()
+        .table()
+        .unwrap();
     let (curve, _) = swr_image_proc::false_colour::curve("wxstar").unwrap();
     let expected = swr_image_proc::false_colour::lookup(
         &Image::new(rows.width, rows.height, rows.bits, rows.samples).unwrap(),
@@ -1307,9 +1321,15 @@ fn a_false_colour_recipe_looks_up_two_channels_and_never_decodes_the_blue_source
     assert_eq!(stored.samples, expected.samples());
     // A pixel by hand: the row is the curve of channel 02, the column channel 13.
     let (col, row) = (5, 3);
-    let [r, g, b] = table.at(curve.get(u8::try_from(plane(0, col, row)).unwrap()), u8::try_from(plane(1, col, row)).unwrap());
+    let [r, g, b] = table.at(
+        curve.get(u8::try_from(plane(0, col, row)).unwrap()),
+        u8::try_from(plane(1, col, row)).unwrap(),
+    );
     let at = (row * 40 + col) * 3;
-    let got: Vec<u32> = stored.samples[at..at + 3].iter().map(|&v| u32::from(v)).collect();
+    let got: Vec<u32> = stored.samples[at..at + 3]
+        .iter()
+        .map(|&v| u32::from(v))
+        .collect();
     assert_eq!(got, [u32::from(r), u32::from(g), u32::from(b)]);
 }
 
@@ -1329,7 +1349,10 @@ fn a_recipe_finds_an_imported_table_and_one_that_is_missing_names_the_member() {
 
     // Not imported yet: refused with the member at fault, nothing stored.
     let missing = station.index.compose_save(&sources, &recipe).unwrap_err();
-    assert!(matches!(&missing, CompositionError::Step { field, .. } if field == "merge.table"), "{missing:?}");
+    assert!(
+        matches!(&missing, CompositionError::Step { field, .. } if field == "merge.table"),
+        "{missing:?}"
+    );
 
     // A table whose colour is its row, its column and 9.
     let mut rgb = Vec::new();
@@ -1340,11 +1363,21 @@ fn a_recipe_finds_an_imported_table_and_one_that_is_missing_names_the_member() {
     }
     let folder = station.dir.path().join("tables2d");
     crate::table2d::Library::new(folder.clone())
-        .save("mine", "Mine", &Table2d::from_rgb(&rgb).unwrap(), None, false)
+        .save(
+            "mine",
+            "Mine",
+            &Table2d::from_rgb(&rgb).unwrap(),
+            None,
+            false,
+        )
         .unwrap();
     station.index.set_table_directory(folder);
     let saved = station.index.compose_save(&sources, &recipe).unwrap();
-    let file = station.dir.path().join("derived").join(&saved.version.reference.path);
+    let file = station
+        .dir
+        .path()
+        .join("derived")
+        .join(&saved.version.reference.path);
     let stored = decode_samples_any(std::fs::read(file).unwrap()).unwrap();
     let (x, y) = (7, 2);
     let at = (y * 40 + x) * 3;
@@ -1386,7 +1419,10 @@ fn a_composition_is_in_the_processing_history_of_each_of_its_three_originals() {
             .map(|(role, p)| (role, p.entry.id.as_str()))
             .collect();
         assert_eq!(parents, expected);
-        assert_eq!(tree[0].recipe.as_ref().unwrap()["roles"]["green"]["channel"], "2");
+        assert_eq!(
+            tree[0].recipe.as_ref().unwrap()["roles"]["green"]["channel"],
+            "2"
+        );
     }
     // A recipe version is not a chain: it cannot be applied again as one.
     assert_eq!(
@@ -1402,7 +1438,13 @@ fn a_composition_is_in_the_processing_history_of_each_of_its_three_originals() {
 
 /// A channel image of a pass as the Meteor LRPT plugin stores it: no satellite or region, one
 /// reception, the missing parts listed in `areas` (`x0-x1:y0-y1`), or nothing said about them.
-fn pass_image(channel: &str, k: usize, status: &str, areas: Option<&str>, reception: &str) -> StoredProduct {
+fn pass_image(
+    channel: &str,
+    k: usize,
+    status: &str,
+    areas: Option<&str>,
+    reception: &str,
+) -> StoredProduct {
     let name = format!("lrpt-{reception}-{channel}-{status}.png");
     let mut record = format!(
         "format=swr-product-record/1\nproduct={name}\ntype=lrpt-image\nstatus={status}\n\
@@ -1432,7 +1474,9 @@ fn index_products(station: &Station, products: Vec<StoredProduct>) -> Vec<Indexe
     for product in products {
         station.offer(product);
     }
-    wait("the products are indexed", || station.all().len() == before + count);
+    wait("the products are indexed", || {
+        station.all().len() == before + count
+    });
     let all = station.all();
     names
         .iter()
@@ -1483,9 +1527,20 @@ fn the_channel_images_of_one_pass_compose_and_the_composition_carries_their_miss
     assert_eq!(version.entry.status, ReceptionStatus::Incomplete);
     assert_eq!(version.entry.channel, None);
     let fields = metadata::list_blocking(&station.database, &saved.version.id).unwrap();
-    let value = |name: &str| fields.iter().find(|f| f.name == name).map(|f| f.value.clone());
-    assert_eq!(value("image.missing_areas").as_deref(), Some("0-39:0-1,0-19:10-12"));
-    assert_eq!(value("reason").as_deref(), Some("composed from an incomplete source"));
+    let value = |name: &str| {
+        fields
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| f.value.clone())
+    };
+    assert_eq!(
+        value("image.missing_areas").as_deref(),
+        Some("0-39:0-1,0-19:10-12")
+    );
+    assert_eq!(
+        value("reason").as_deref(),
+        Some("composed from an incomplete source")
+    );
     let coverage = crate::coverage::Coverage::of(&version.entry, &fields);
     assert!(coverage.known && coverage.regions_complete);
     assert_eq!(coverage.regions.len(), 2);
@@ -1495,7 +1550,13 @@ fn the_channel_images_of_one_pass_compose_and_the_composition_carries_their_miss
     let siblings = station.index.scan_siblings(one).unwrap();
     let summary: Vec<(String, bool, bool)> = siblings
         .iter()
-        .map(|s| (s.product.entry.channel.clone().unwrap(), s.usable, s.coverage_known))
+        .map(|s| {
+            (
+                s.product.entry.channel.clone().unwrap(),
+                s.usable,
+                s.coverage_known,
+            )
+        })
         .collect();
     assert_eq!(
         summary,
@@ -1503,8 +1564,15 @@ fn the_channel_images_of_one_pass_compose_and_the_composition_carries_their_miss
     );
     // The operator's resolution finds the three roles; the strict one (automatic products) refuses
     // the incomplete channel.
-    let operator = station.index.resolve_recipe_for_operator(&recipe, one).unwrap();
-    assert!(operator.iter().all(|r| matches!(r.resolution, Resolution::Found { .. })));
+    let operator = station
+        .index
+        .resolve_recipe_for_operator(&recipe, one)
+        .unwrap();
+    assert!(
+        operator
+            .iter()
+            .all(|r| matches!(r.resolution, Resolution::Found { .. }))
+    );
     let strict = station.index.resolve_recipe(&recipe, one).unwrap();
     assert!(matches!(
         &strict[2].resolution,

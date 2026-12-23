@@ -351,7 +351,12 @@ fn equalize_plane(
         ));
     }
     let last = grid.tiles_y - 1;
-    segments.push((row_centres[last].div_ceil(2).min(height), height, last, last));
+    segments.push((
+        row_centres[last].div_ceil(2).min(height),
+        height,
+        last,
+        last,
+    ));
 
     for (first, end, lower, upper) in segments {
         if first >= end {
@@ -476,7 +481,8 @@ fn build_row(
                 let bin = v >> shift;
                 let low = i64::from(by_bin[bin]);
                 let high = i64::from(by_bin[(bin + 1).min(bins - 1)]);
-                let mixed = low + (high - low) * i64::try_from(v & mask).unwrap_or(0) / (1_i64 << shift);
+                let mixed =
+                    low + (high - low) * i64::try_from(v & mask).unwrap_or(0) / (1_i64 << shift);
                 *cell = u16::try_from(mixed.clamp(i64::from(range.0), i64::from(range.1)))
                     .unwrap_or(range.1);
             }
@@ -576,8 +582,16 @@ mod tests {
             let side = if bits <= 10 { 256 } else { 512 };
             let image = dull(side, side, bits, max / 3, max / 3 + max / 10);
             let before = spread(&image);
-            let out = run(image, &json!({"tilesX": 4, "tilesY": 4, "clipLimit": 1_000}));
-            assert!(spread(&out) > 2 * before, "bits {bits}: {} -> {}", before, spread(&out));
+            let out = run(
+                image,
+                &json!({"tilesX": 4, "tilesY": 4, "clipLimit": 1_000}),
+            );
+            assert!(
+                spread(&out) > 2 * before,
+                "bits {bits}: {} -> {}",
+                before,
+                spread(&out)
+            );
             assert!(out.samples().iter().all(|&s| s <= max), "bits {bits}");
             assert_eq!(out.bits(), bits);
         }
@@ -589,7 +603,10 @@ mod tests {
         // result is the cumulative distribution mapping of the whole image.
         let samples: Vec<u16> = (0..64).map(|i| 100 + i / 8 * 10).collect();
         let image = Image::new(8, 8, 8, samples.clone()).unwrap();
-        let out = run(image, &json!({"tilesX": 1, "tilesY": 1, "clipLimit": 4_000}));
+        let out = run(
+            image,
+            &json!({"tilesX": 1, "tilesY": 1, "clipLimit": 4_000}),
+        );
         // 8 samples of each of 8 levels: cdf(100) = 8, ... cdf(170) = 64; lut = round(cdf * 255 / 64).
         for (i, &s) in out.samples().iter().enumerate() {
             let level = u32::try_from(i / 8 + 1).unwrap();
@@ -611,7 +628,12 @@ mod tests {
                 .map(|(&x, &y)| u64::from(x.abs_diff(y)))
                 .sum()
         };
-        assert!(delta(&soft) < delta(&strong), "{} vs {}", delta(&soft), delta(&strong));
+        assert!(
+            delta(&soft) < delta(&strong),
+            "{} vs {}",
+            delta(&soft),
+            delta(&strong)
+        );
         assert!(spread(&soft) < spread(&strong));
     }
 
@@ -660,10 +682,15 @@ mod tests {
             32,
             8,
             8,
-            (0..32 * 8).map(|i| u16::try_from(92 + i % 32).unwrap()).collect(),
+            (0..32 * 8)
+                .map(|i| u16::try_from(92 + i % 32).unwrap())
+                .collect(),
         )
         .unwrap();
-        let right = run(right, &json!({"tilesX": 1, "tilesY": 1, "clipLimit": 4_000}));
+        let right = run(
+            right,
+            &json!({"tilesX": 1, "tilesY": 1, "clipLimit": 4_000}),
+        );
         assert!(left.samples()[31].abs_diff(right.samples()[0]) > 150);
         // The same down a column of two tiles.
         let tall = half(1, 2, 8, 64, true);
@@ -706,7 +733,10 @@ mod tests {
         let image = dull(7, 5, 8, 50, 90);
         let out = run(image.clone(), &json!({"tilesX": 3, "tilesY": 2}));
         assert_eq!((out.width(), out.height()), (7, 5));
-        let tiny = run(dull(5, 4, 10, 100, 300), &json!({"tilesX": 64, "tilesY": 64}));
+        let tiny = run(
+            dull(5, 4, 10, 100, 300),
+            &json!({"tilesX": 64, "tilesY": 64}),
+        );
         assert_eq!(tiny.samples().len(), 20);
         let one = run(Image::new(1, 1, 8, vec![77]).unwrap(), &json!({}));
         assert_eq!(one.samples().len(), 1);
@@ -751,7 +781,10 @@ mod tests {
         }
         // The statistics ignore the fill: counted as data, the zeros take a quarter of every tile's
         // distribution and the other values are spread over the remaining three quarters.
-        let counted = run(Image::new(64, 64, 8, image.samples().to_vec()).unwrap(), &grid);
+        let counted = run(
+            Image::new(64, 64, 8, image.samples().to_vec()).unwrap(),
+            &grid,
+        );
         let mean = |i: &Image| {
             let valid: Vec<u64> = i
                 .samples()
@@ -762,7 +795,12 @@ mod tests {
                 .collect();
             valid.iter().sum::<u64>() / valid.len() as u64
         };
-        assert!(mean(&out) > mean(&counted) + 20, "{} vs {}", mean(&out), mean(&counted));
+        assert!(
+            mean(&out) > mean(&counted) + 20,
+            "{} vs {}",
+            mean(&out),
+            mean(&counted)
+        );
     }
 
     #[test]
@@ -774,7 +812,12 @@ mod tests {
             }
         }
         let out = run(image.with_fill(Some(0)), &json!({"tilesX": 2, "tilesY": 1}));
-        assert!(out.samples().iter().enumerate().all(|(i, &s)| (i % 16 < 8) == (s == 0)));
+        assert!(
+            out.samples()
+                .iter()
+                .enumerate()
+                .all(|(i, &s)| (i % 16 < 8) == (s == 0))
+        );
     }
 
     #[test]
@@ -831,10 +874,15 @@ mod tests {
             cancelled: &|| false,
             progress: &|_| {},
         };
-        let out = Clahe.apply_luminance(image.clone(), &params, &control).unwrap();
+        let out = Clahe
+            .apply_luminance(image.clone(), &params, &control)
+            .unwrap();
         assert_eq!((out.channels(), out.bits()), (3, 8));
         let luma_of = |i: &Image| -> Vec<u16> {
-            i.samples().chunks(3).map(|p| luma(p[0], p[1], p[2])).collect()
+            i.samples()
+                .chunks(3)
+                .map(|p| luma(p[0], p[1], p[2]))
+                .collect()
         };
         let (before, after) = (luma_of(&image), luma_of(&out));
         let range = |v: &[u16]| v.iter().max().unwrap() - v.iter().min().unwrap();
@@ -843,7 +891,10 @@ mod tests {
         let mut checked = 0;
         for (a, b) in out.samples().chunks(3).zip(image.samples().chunks(3)) {
             if a[0] < 250 && b[1] > 40 {
-                let (ra, rb) = (f64::from(a[0]) / f64::from(a[1]), f64::from(b[0]) / f64::from(b[1]));
+                let (ra, rb) = (
+                    f64::from(a[0]) / f64::from(a[1]),
+                    f64::from(b[0]) / f64::from(b[1]),
+                );
                 assert!((ra - rb).abs() < 0.08, "{ra} vs {rb}");
                 checked += 1;
             }
@@ -863,14 +914,22 @@ mod tests {
             progress: &|_| {},
         };
         let out = Clahe
-            .apply_luminance(image.clone(), &params(&json!({"tilesX": 1, "tilesY": 1})), &control)
+            .apply_luminance(
+                image.clone(),
+                &params(&json!({"tilesX": 1, "tilesY": 1})),
+                &control,
+            )
             .unwrap();
         for (a, b) in out.samples().chunks(4).zip(image.samples().chunks(4)) {
             assert_eq!(a[3], b[3]);
             assert_eq!(a[0], a[1]);
         }
         let gray = Image::new(1, 1, 8, vec![1]).unwrap();
-        assert!(Clahe.apply_luminance(gray, &params(&json!({})), &control).is_err());
+        assert!(
+            Clahe
+                .apply_luminance(gray, &params(&json!({})), &control)
+                .is_err()
+        );
     }
 
     #[test]

@@ -18,8 +18,8 @@ use crate::descriptor::FieldDescriptor;
 use crate::schema::{
     CRITERION_KEYS, LEGACY_AGE_KEY, MAX_POLICY_NAME_BYTES, MAX_POLICY_SELECTORS,
     MAX_RETENTION_AGE_DAYS, MAX_RETENTION_AGE_MINUTES, MAX_RETENTION_SCHEDULE_MINUTES,
-    MIN_RETENTION_AGE_MINUTES, MIN_RETENTION_SCHEDULE_MINUTES, Period, PeriodUnit,
-    MIN_REDUCE_AGE_DAYS, REDUCE_DIVISORS, REDUCE_QUALITY_RANGE, RetentionAction, RetentionArea,
+    MIN_REDUCE_AGE_DAYS, MIN_RETENTION_AGE_MINUTES, MIN_RETENTION_SCHEDULE_MINUTES, Period,
+    PeriodUnit, REDUCE_DIVISORS, REDUCE_QUALITY_RANGE, RetentionAction, RetentionArea,
     RetentionCriterion, RetentionPolicy, RetentionStatus, Storage, is_identifier, is_product_type,
 };
 
@@ -150,7 +150,14 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
     );
     check_statuses(path, entry.get("statuses"), report);
     // Task 249: the derived versions of one rule of automatic enhanced products.
-    selector(path, entry.get("rule"), "rule", is_identifier, "identifier", report);
+    selector(
+        path,
+        entry.get("rule"),
+        "rule",
+        is_identifier,
+        "identifier",
+        report,
+    );
     let present: Vec<&str> = CRITERION_KEYS
         .iter()
         .copied()
@@ -263,7 +270,10 @@ fn check_reduce_parameters(
     }
     let divisor = match entry.get("scaleDivisor") {
         None => {
-            report.push(ValidationIssue::error(child(path, "scaleDivisor"), code::REQUIRED));
+            report.push(ValidationIssue::error(
+                child(path, "scaleDivisor"),
+                code::REQUIRED,
+            ));
             None
         }
         Some(value) => match value.as_u64().and_then(|n| u8::try_from(n).ok()) {
@@ -279,7 +289,10 @@ fn check_reduce_parameters(
     };
     let encoding = match entry.get("encoding").map(Value::as_str) {
         None => {
-            report.push(ValidationIssue::error(child(path, "encoding"), code::REQUIRED));
+            report.push(ValidationIssue::error(
+                child(path, "encoding"),
+                code::REQUIRED,
+            ));
             None
         }
         Some(Some(text @ ("jpeg" | "webpLossless"))) => Some(text),
@@ -293,7 +306,10 @@ fn check_reduce_parameters(
     };
     match (encoding, entry.get("quality")) {
         (Some("jpeg"), None) => {
-            report.push(ValidationIssue::error(child(path, "quality"), code::REQUIRED));
+            report.push(ValidationIssue::error(
+                child(path, "quality"),
+                code::REQUIRED,
+            ));
         }
         (Some("jpeg"), Some(value)) => {
             let _ = integer(
@@ -580,7 +596,10 @@ mod tests {
                 code::OUT_OF_RANGE,
             ),
             ("storage.retentionPolicies.b.maxAgeDays", code::OUT_OF_RANGE),
-            ("storage.retentionPolicies.b.action", code::NOT_ALLOWED_VALUE),
+            (
+                "storage.retentionPolicies.b.action",
+                code::NOT_ALLOWED_VALUE,
+            ),
             ("storage.retentionPolicies.c.criterion", code::REQUIRED),
             ("storage.retentionPolicies.d.criterion", code::REQUIRED),
             (
@@ -690,14 +709,29 @@ mod tests {
         for (path, issue) in [
             ("storage.retentionPolicies.a.maxAge", code::OUT_OF_RANGE),
             ("storage.retentionPolicies.b.maxAge", code::OUT_OF_RANGE),
-            ("storage.retentionPolicies.c.maxAge.unit", code::NOT_ALLOWED_VALUE),
-            ("storage.retentionPolicies.d.maxAge.value", code::INVALID_TYPE),
+            (
+                "storage.retentionPolicies.c.maxAge.unit",
+                code::NOT_ALLOWED_VALUE,
+            ),
+            (
+                "storage.retentionPolicies.d.maxAge.value",
+                code::INVALID_TYPE,
+            ),
             ("storage.retentionPolicies.e.schedule", code::OUT_OF_RANGE),
             ("storage.retentionPolicies.f.schedule", code::OUT_OF_RANGE),
-            ("storage.retentionPolicies.g.statuses", code::NOT_ALLOWED_VALUE),
+            (
+                "storage.retentionPolicies.g.statuses",
+                code::NOT_ALLOWED_VALUE,
+            ),
             ("storage.retentionPolicies.g.satellites", code::INVALID_TYPE),
-            ("storage.retentionPolicies.g.productTypes", code::INVALID_FORMAT),
-            ("storage.retentionPolicies.h.satellites", code::DUPLICATE_ENTRY),
+            (
+                "storage.retentionPolicies.g.productTypes",
+                code::INVALID_FORMAT,
+            ),
+            (
+                "storage.retentionPolicies.h.satellites",
+                code::DUPLICATE_ENTRY,
+            ),
             ("storage.retentionPolicies.i.criterion", code::REQUIRED),
         ] {
             assert!(
@@ -710,7 +744,9 @@ mod tests {
 
     #[test]
     fn the_selector_sets_are_bounded() {
-        let many: Vec<String> = (0..=MAX_POLICY_SELECTORS).map(|i| format!("s{i}")).collect();
+        let many: Vec<String> = (0..=MAX_POLICY_SELECTORS)
+            .map(|i| format!("s{i}"))
+            .collect();
         let value = serde_json::json!({
             "a": { "name": "A", "area": "all", "maxFiles": 1, "satellites": many }
         });
@@ -839,11 +875,15 @@ mod tests {
     fn a_reduction_with_valid_parameters_is_accepted_and_typed() {
         assert_eq!(issues(&reduce(&serde_json::json!({}))), Vec::new());
         assert_eq!(
-            issues(&reduce(&serde_json::json!({ "encoding": "webpLossless", "quality": null }))),
+            issues(&reduce(
+                &serde_json::json!({ "encoding": "webpLossless", "quality": null })
+            )),
             Vec::new()
         );
         assert_eq!(
-            issues(&reduce(&serde_json::json!({ "scaleDivisor": 1, "quality": 60 }))),
+            issues(&reduce(
+                &serde_json::json!({ "scaleDivisor": 1, "quality": 60 })
+            )),
             Vec::new()
         );
         let policies = crate::schema::policies_from_value(&reduce(&serde_json::json!({}))).unwrap();
@@ -863,57 +903,95 @@ mod tests {
         // Younger than 7 days.
         assert_eq!(
             at(serde_json::json!({ "maxAge": { "value": 6, "unit": "days" } })),
-            [("storage.retentionPolicies.r.maxAge".to_owned(), code::OUT_OF_RANGE)]
+            [(
+                "storage.retentionPolicies.r.maxAge".to_owned(),
+                code::OUT_OF_RANGE
+            )]
         );
         assert_eq!(
             at(serde_json::json!({ "maxAge": { "value": 167, "unit": "hours" } })),
-            [("storage.retentionPolicies.r.maxAge".to_owned(), code::OUT_OF_RANGE)]
+            [(
+                "storage.retentionPolicies.r.maxAge".to_owned(),
+                code::OUT_OF_RANGE
+            )]
         );
-        assert_eq!(at(serde_json::json!({ "maxAge": { "value": 1, "unit": "weeks" } })), Vec::new());
+        assert_eq!(
+            at(serde_json::json!({ "maxAge": { "value": 1, "unit": "weeks" } })),
+            Vec::new()
+        );
         // Divisor 1 with the lossless encoding is the compaction.
         assert_eq!(
-            at(serde_json::json!({ "scaleDivisor": 1, "encoding": "webpLossless", "quality": null })),
-            [("storage.retentionPolicies.r.encoding".to_owned(), code::NOT_ALLOWED_VALUE)]
+            at(
+                serde_json::json!({ "scaleDivisor": 1, "encoding": "webpLossless", "quality": null })
+            ),
+            [(
+                "storage.retentionPolicies.r.encoding".to_owned(),
+                code::NOT_ALLOWED_VALUE
+            )]
         );
         // Quality out of 60 to 95, a divisor that is not 1, 2 or 4, an unknown encoding.
         for quality in [59, 96, 0] {
             assert_eq!(
                 at(serde_json::json!({ "quality": quality })),
-                [("storage.retentionPolicies.r.quality".to_owned(), code::OUT_OF_RANGE)],
+                [(
+                    "storage.retentionPolicies.r.quality".to_owned(),
+                    code::OUT_OF_RANGE
+                )],
                 "{quality}"
             );
         }
         assert_eq!(
             at(serde_json::json!({ "scaleDivisor": 3 })),
-            [("storage.retentionPolicies.r.scaleDivisor".to_owned(), code::NOT_ALLOWED_VALUE)]
+            [(
+                "storage.retentionPolicies.r.scaleDivisor".to_owned(),
+                code::NOT_ALLOWED_VALUE
+            )]
         );
         assert_eq!(
             at(serde_json::json!({ "encoding": "png" })),
-            [("storage.retentionPolicies.r.encoding".to_owned(), code::NOT_ALLOWED_VALUE)]
+            [(
+                "storage.retentionPolicies.r.encoding".to_owned(),
+                code::NOT_ALLOWED_VALUE
+            )]
         );
         // Required parameters; a quality with the lossless encoding; other areas and criteria.
         assert_eq!(
             at(serde_json::json!({ "scaleDivisor": null })),
-            [("storage.retentionPolicies.r.scaleDivisor".to_owned(), code::REQUIRED)]
+            [(
+                "storage.retentionPolicies.r.scaleDivisor".to_owned(),
+                code::REQUIRED
+            )]
         );
         assert_eq!(
             at(serde_json::json!({ "quality": null })),
-            [("storage.retentionPolicies.r.quality".to_owned(), code::REQUIRED)]
+            [(
+                "storage.retentionPolicies.r.quality".to_owned(),
+                code::REQUIRED
+            )]
         );
         assert_eq!(
             at(serde_json::json!({ "encoding": "webpLossless" })),
-            [("storage.retentionPolicies.r.quality".to_owned(), code::NOT_ALLOWED_VALUE)]
+            [(
+                "storage.retentionPolicies.r.quality".to_owned(),
+                code::NOT_ALLOWED_VALUE
+            )]
         );
         assert_eq!(
             at(serde_json::json!({ "area": "derived" })),
-            [("storage.retentionPolicies.r.area".to_owned(), code::NOT_ALLOWED_VALUE)]
+            [(
+                "storage.retentionPolicies.r.area".to_owned(),
+                code::NOT_ALLOWED_VALUE
+            )]
         );
         // The parameters belong to the reduction only.
         let other = serde_json::json!({ "d": { "name": "D", "area": "all", "maxFiles": 3,
                                               "scaleDivisor": 2 } });
         assert_eq!(
             issues(&other),
-            [("storage.retentionPolicies.d.scaleDivisor".to_owned(), code::NOT_ALLOWED_VALUE)]
+            [(
+                "storage.retentionPolicies.d.scaleDivisor".to_owned(),
+                code::NOT_ALLOWED_VALUE
+            )]
         );
     }
 }

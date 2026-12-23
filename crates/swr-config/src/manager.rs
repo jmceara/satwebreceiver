@@ -208,7 +208,10 @@ impl ConfigManager {
     /// has an error (a check before a save, task 280, then leaves the refusal to the validation).
     #[must_use]
     pub fn candidate_settings(&self, document: &Value) -> Option<Settings> {
-        self.validator.validate(document).ok().map(|valid| valid.settings)
+        self.validator
+            .validate(document)
+            .ok()
+            .map(|valid| valid.settings)
     }
 
     /// Validates a candidate document completely and, only when it has no error, applies it

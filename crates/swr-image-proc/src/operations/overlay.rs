@@ -155,7 +155,15 @@ impl Operation for Overlay {
                     map::draw(samples, (width, height), &lines, scale, stroke, no_data);
                 } else {
                     let target = [colour; 3];
-                    map::draw_color(samples, (width, height), channels, target, &lines, scale, stroke);
+                    map::draw_color(
+                        samples,
+                        (width, height),
+                        channels,
+                        target,
+                        &lines,
+                        scale,
+                        stroke,
+                    );
                 }
             }
         }

@@ -1112,7 +1112,10 @@ mod tests {
         }
     }
 
-    fn changes_of(f: &Fixture, reception: &str) -> Vec<(Setting, Option<String>, String, SystemTime)> {
+    fn changes_of(
+        f: &Fixture,
+        reception: &str,
+    ) -> Vec<(Setting, Option<String>, String, SystemTime)> {
         tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap()
@@ -1142,8 +1145,10 @@ mod tests {
         let mut recorder = recorder(&f);
         let origin = Instant::now();
         *f.world.counters.lock().unwrap() = counters(1);
-        *f.world.applied.lock().unwrap() =
-            Some(("rtlsdr:sn:1".to_owned(), device_settings(20.0, false, false)));
+        *f.world.applied.lock().unwrap() = Some((
+            "rtlsdr:sn:1".to_owned(),
+            device_settings(20.0, false, false),
+        ));
         f.world.set("main", Condition::Running, 10);
         recorder.reconcile(origin);
         let id = f.links.current("main");
@@ -1151,7 +1156,12 @@ mod tests {
         assert_eq!(
             changes_of(&f, &id),
             [
-                (Setting::Gain, None, r#"{"overallDb":20.0}"#.to_owned(), at(10)),
+                (
+                    Setting::Gain,
+                    None,
+                    r#"{"overallDb":20.0}"#.to_owned(),
+                    at(10)
+                ),
                 (Setting::Agc, None, r#"{"mode":null}"#.to_owned(), at(10)),
                 (Setting::BiasTee, None, "false".to_owned(), at(10)),
             ]
@@ -1186,15 +1196,27 @@ mod tests {
         );
         assert_eq!(
             rows[5],
-            (Setting::BiasTee, Some("false".to_owned()), "true".to_owned(), at(30))
+            (
+                Setting::BiasTee,
+                Some("false".to_owned()),
+                "true".to_owned(),
+                at(30)
+            )
         );
 
         // Once the reception closed, a change of the device is no longer recorded with it.
-        f.world.set("main", Condition::Ended(EndReason::Stopped, None), 40);
+        f.world
+            .set("main", Condition::Ended(EndReason::Stopped, None), 40);
         recorder.reconcile(origin);
         recorder.settings_applied("rtlsdr:sn:1", &device_settings(10.0, false, false), at(50));
         assert_eq!(changes_of(&f, &id).len(), 6);
-        assert_eq!(recorder.status().refused_setting_changes.load(Ordering::Relaxed), 0);
+        assert_eq!(
+            recorder
+                .status()
+                .refused_setting_changes
+                .load(Ordering::Relaxed),
+            0
+        );
     }
 
     #[test]

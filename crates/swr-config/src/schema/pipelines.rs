@@ -109,7 +109,10 @@ pub struct PassGate {
     pub record_iq: bool,
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref, reason = "the signature serde's skip_serializing_if requires")]
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "the signature serde's skip_serializing_if requires"
+)]
 fn is_false(value: &bool) -> bool {
     !*value
 }

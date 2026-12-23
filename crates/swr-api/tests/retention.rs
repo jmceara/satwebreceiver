@@ -630,7 +630,10 @@ async fn a_policy_has_sets_a_unit_age_and_a_schedule_and_the_old_shape_is_still_
     let (status, body) = station.send(Method::PUT, POLICY, Some(with_status)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["enabled"], false);
-    assert!(body.get("schedule").is_none(), "a policy without a schedule has none");
+    assert!(
+        body.get("schedule").is_none(),
+        "a policy without a schedule has none"
+    );
 
     // The shape before task 257 is accepted and written back in the new one.
     let old_shape = json!({
@@ -698,17 +701,30 @@ async fn the_product_types_are_those_of_the_store_and_the_plugin() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let items = body["items"].as_array().unwrap();
-    let find = |name: &str| items.iter().find(|item| item["productType"] == name).cloned();
+    let find = |name: &str| {
+        items
+            .iter()
+            .find(|item| item["productType"] == name)
+            .cloned()
+    };
     // In the store, the index knows it as an image, and the plugin does not deliver it.
     let stored = find("image").unwrap();
     assert_eq!(
-        (stored["count"].clone(), stored["group"].clone(), stored["deliverable"].clone()),
+        (
+            stored["count"].clone(),
+            stored["group"].clone(),
+            stored["deliverable"].clone()
+        ),
         (json!(2), json!("images"), json!(false))
     );
     // Deliverable and not stored: offered with a count of zero, in its group.
     let text = find("emwin-text").unwrap();
     assert_eq!(
-        (text["count"].clone(), text["group"].clone(), text["deliverable"].clone()),
+        (
+            text["count"].clone(),
+            text["group"].clone(),
+            text["deliverable"].clone()
+        ),
         (json!(0), json!("other"), json!(true))
     );
     assert_eq!(find("image-abi").unwrap()["group"], "images");

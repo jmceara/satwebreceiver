@@ -252,9 +252,27 @@ async fn the_operations_are_listed_with_the_descriptors_the_forms_are_built_from
     assert_eq!(
         ids,
         [
-            "invert", "crop", "rotate", "flip", "levels", "brightness", "contrast", "gamma", "sharpen",
-            "median", "gaussian", "bilateral",
-            "equalize", "percentile_stretch", "clahe", "overlay", "stretch", "lut", "colormap", "gradient", "annotate"
+            "invert",
+            "crop",
+            "rotate",
+            "flip",
+            "levels",
+            "brightness",
+            "contrast",
+            "gamma",
+            "sharpen",
+            "median",
+            "gaussian",
+            "bilateral",
+            "equalize",
+            "percentile_stretch",
+            "clahe",
+            "overlay",
+            "stretch",
+            "lut",
+            "colormap",
+            "gradient",
+            "annotate"
         ]
     );
     assert_eq!(
@@ -344,10 +362,17 @@ async fn clahe_previews_stores_and_leaves_the_original_untouched() {
     wait("indexed", || station.index.status().indexed == 1);
     let id = only_id(&station).await;
     let original = bytes_of(
-        raw(&station.app, Method::GET, &format!("/api/v1/products/{id}/download"), None).await,
+        raw(
+            &station.app,
+            Method::GET,
+            &format!("/api/v1/products/{id}/download"),
+            None,
+        )
+        .await,
     )
     .await;
-    let chain = json!([{"id": "clahe", "parameters": {"tilesX": 4, "tilesY": 3, "clipLimit": 400}}]);
+    let chain =
+        json!([{"id": "clahe", "parameters": {"tilesX": 4, "tilesY": 3, "clipLimit": 400}}]);
     let preview = raw(
         &station.app,
         Method::POST,
@@ -369,13 +394,22 @@ async fn clahe_previews_stores_and_leaves_the_original_untouched() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{saved}");
     let shown = &saved["version"]["chain"][0];
-    assert_eq!((&shown["id"], &shown["version"]), (&json!("clahe"), &json!(1)));
+    assert_eq!(
+        (&shown["id"], &shown["version"]),
+        (&json!("clahe"), &json!(1))
+    );
     assert_eq!(
         shown["parameters"],
         json!({"tilesX": 4, "tilesY": 3, "clipLimit": 400})
     );
     let after = bytes_of(
-        raw(&station.app, Method::GET, &format!("/api/v1/products/{id}/download"), None).await,
+        raw(
+            &station.app,
+            Method::GET,
+            &format!("/api/v1/products/{id}/download"),
+            None,
+        )
+        .await,
     )
     .await;
     assert_eq!(original, after, "the original is never changed");
@@ -388,11 +422,21 @@ async fn the_histogram_of_a_chain_is_served_and_the_lines_never_received_are_lef
     // Ten lines were never received (fill 0); the others hold counts 100 to 109.
     let (width, height) = (20_u32, 20_u32);
     let pixels: Vec<u8> = (0..height)
-        .flat_map(|y| (0..width).map(move |x| if y < 10 { 0 } else { u8::try_from(100 + x % 10).unwrap() }))
+        .flat_map(|y| {
+            (0..width).map(move |x| {
+                if y < 10 {
+                    0
+                } else {
+                    u8::try_from(100 + x % 10).unwrap()
+                }
+            })
+        })
         .collect();
     let mut product = real_image("h.png", width, height);
     product.bytes = swr_image::rendition::encode::png(&pixels, width, height).unwrap();
-    product.record = product.record.replace("status=complete", "status=incomplete")
+    product.record = product
+        .record
+        .replace("status=complete", "status=incomplete")
         + "image.fill_value=0
 image.segments=2
 image.segments_received=1
@@ -412,7 +456,10 @@ image.missing_line_count=10
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["bitDepth"], 8);
-    assert_eq!((body["total"].as_u64(), body["excluded"].as_u64()), (Some(200), Some(200)));
+    assert_eq!(
+        (body["total"].as_u64(), body["excluded"].as_u64()),
+        (Some(200), Some(200))
+    );
     assert_eq!(body["bins"].as_array().unwrap().len(), 256);
     assert_eq!(body["bins"][0], 0);
     assert_eq!(body["bins"][105], 20);
@@ -799,27 +846,84 @@ async fn a_stored_version_is_listed_in_the_gallery_and_downloaded_as_a_derived_f
     // The version is a product of the gallery with the attributes of its original.
     let (_, all) = json_of(&station.app, Method::GET, "/api/v1/products", None).await;
     assert_eq!(all["total"], 2);
-    let (_, only) = json_of(&station.app, Method::GET, "/api/v1/products?type=enhanced", None).await;
+    let (_, only) = json_of(
+        &station.app,
+        Method::GET,
+        "/api/v1/products?type=enhanced",
+        None,
+    )
+    .await;
     assert_eq!(only["total"], 1);
     let item = &only["items"][0];
     assert_eq!(item["id"], version.as_str());
     assert_eq!(item["derivedFrom"], id.as_str());
-    assert_eq!((item["channel"].clone(), item["satellite"].clone()), (json!("C13"), json!("goes-19")));
-    assert_eq!((item["widthPx"].as_u64(), item["heightPx"].as_u64(), item["bitDepth"].as_u64()), (Some(40), Some(30), Some(8)));
-    let (_, original) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{id}"), None).await;
+    assert_eq!(
+        (item["channel"].clone(), item["satellite"].clone()),
+        (json!("C13"), json!("goes-19"))
+    );
+    assert_eq!(
+        (
+            item["widthPx"].as_u64(),
+            item["heightPx"].as_u64(),
+            item["bitDepth"].as_u64()
+        ),
+        (Some(40), Some(30), Some(8))
+    );
+    let (_, original) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{id}"),
+        None,
+    )
+    .await;
     assert!(original.get("derivedFrom").is_none());
     // The viewer reads it like any image, and its download is named as a derived file.
-    let response = raw(&station.app, Method::GET, &format!("/api/v1/products/{version}/image"), None).await;
+    let response = raw(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}/image"),
+        None,
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
-    let response = raw(&station.app, Method::GET, &format!("/api/v1/products/{version}/download"), None).await;
+    let response = raw(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}/download"),
+        None,
+    )
+    .await;
     assert_eq!(response.status(), StatusCode::OK);
-    let disposition = response.headers()[header::CONTENT_DISPOSITION].to_str().unwrap().to_owned();
-    assert!(disposition.contains("derived-enhanced") && !disposition.contains("original"), "{disposition}");
+    let disposition = response.headers()[header::CONTENT_DISPOSITION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        disposition.contains("derived-enhanced") && !disposition.contains("original"),
+        "{disposition}"
+    );
     assert_eq!(response.headers()["x-export-version"], "derived-enhanced");
-    let (_, exports) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/exports"), None).await;
-    assert!(exports["original"]["fileName"].as_str().unwrap().contains("derived-enhanced"));
+    let (_, exports) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}/exports"),
+        None,
+    )
+    .await;
+    assert!(
+        exports["original"]["fileName"]
+            .as_str()
+            .unwrap()
+            .contains("derived-enhanced")
+    );
     // The enhancement metadata is its source headers.
-    let (_, metadata) = json_of(&station.app, Method::GET, &format!("/api/v1/products/{version}/metadata"), None).await;
+    let (_, metadata) = json_of(
+        &station.app,
+        Method::GET,
+        &format!("/api/v1/products/{version}/metadata"),
+        None,
+    )
+    .await;
     assert!(metadata.to_string().contains("enhance.parent"));
     station.stop();
 }
@@ -1001,13 +1105,22 @@ async fn the_processing_history_is_read_applied_again_and_deleted_without_touchi
     assert_eq!(applied["version"]["chain"], saved["version"]["chain"]);
     let (status, _) = json_of(&station.app, Method::POST, &again, None).await;
     assert_eq!(status, StatusCode::OK);
-    let unknown = format!("/api/v1/products/{second}/processing/{}/reapply", "0".repeat(32));
+    let unknown = format!(
+        "/api/v1/products/{second}/processing/{}/reapply",
+        "0".repeat(32)
+    );
     let (status, refused) = json_of(&station.app, Method::POST, &unknown, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
 
     // Deleting: an original is refused, a derived version goes with its file and rows.
     let before = bytes_of(
-        raw(&station.app, Method::GET, &format!("/api/v1/products/{first}/download"), None).await,
+        raw(
+            &station.app,
+            Method::GET,
+            &format!("/api/v1/products/{first}/download"),
+            None,
+        )
+        .await,
     )
     .await;
     let (status, refused) = json_of(
@@ -1050,7 +1163,13 @@ async fn the_processing_history_is_read_applied_again_and_deleted_without_touchi
     .await;
     assert_eq!(other["items"].as_array().unwrap().len(), 1);
     let after = bytes_of(
-        raw(&station.app, Method::GET, &format!("/api/v1/products/{first}/download"), None).await,
+        raw(
+            &station.app,
+            Method::GET,
+            &format!("/api/v1/products/{first}/download"),
+            None,
+        )
+        .await,
     )
     .await;
     assert_eq!(before, after);

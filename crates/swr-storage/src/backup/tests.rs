@@ -163,7 +163,11 @@ fn code(report: &JobReport) -> Option<&'static str> {
 }
 
 fn detail(report: &JobReport) -> String {
-    report.error.as_ref().map(|(_, d)| d.clone()).unwrap_or_default()
+    report
+        .error
+        .as_ref()
+        .map(|(_, d)| d.clone())
+        .unwrap_or_default()
 }
 
 // --- Crafted archives -------------------------------------------------------------------------
@@ -218,7 +222,12 @@ fn craft(version: u16, parts: &[Part]) -> Vec<u8> {
     out
 }
 
-fn manifest_for(configuration: &[u8], database: &[u8], config_version: u64, db_version: u32) -> Vec<u8> {
+fn manifest_for(
+    configuration: &[u8],
+    database: &[u8],
+    config_version: u64,
+    db_version: u32,
+) -> Vec<u8> {
     Manifest {
         kind: BackupKind::Manual,
         application: "test-0".into(),
@@ -243,7 +252,12 @@ fn manifest_for(configuration: &[u8], database: &[u8], config_version: u64, db_v
 }
 
 /// A valid archive of the three contents.
-fn archive_of(configuration: &[u8], database: &[u8], config_version: u64, db_version: u32) -> Vec<u8> {
+fn archive_of(
+    configuration: &[u8],
+    database: &[u8],
+    config_version: u64,
+    db_version: u32,
+) -> Vec<u8> {
     let manifest = manifest_for(configuration, database, config_version, db_version);
     craft(
         ARCHIVE_VERSION,
@@ -310,7 +324,12 @@ fn a_backup_restored_into_an_empty_data_directory_reproduces_the_configuration_a
         target.document()["general"]["dataDir"],
         json!(target.data.to_string_lossy())
     );
-    assert!(restored.restart_required.iter().any(|k| k == "network.port"));
+    assert!(
+        restored
+            .restart_required
+            .iter()
+            .any(|k| k == "network.port")
+    );
     assert!(parse_id(&restored.safety_backup).is_some_and(|(_, k)| k == BackupKind::Safety));
     assert!(target.staging_is_empty());
     assert!(target.database.integrity_blocking().unwrap().ok);
@@ -327,7 +346,10 @@ fn a_symbolic_link_in_the_backup_directory_is_not_a_backup() {
     let id = "backup-20200101T000000Z-manual";
     std::os::unix::fs::symlink(
         &secret,
-        station.backups.directory().join(format!("{id}.{}", super::EXTENSION)),
+        station
+            .backups
+            .directory()
+            .join(format!("{id}.{}", super::EXTENSION)),
     )
     .unwrap();
     assert!(station.backups.path_of(&info.id).is_ok());
@@ -352,7 +374,11 @@ fn a_stored_backup_verifies_and_restores_on_the_same_station() {
     let report = verified.verified.unwrap();
     assert_eq!(report.kind, BackupKind::Manual);
     assert!(!report.database_migrated && !report.configuration_migrated);
-    assert_eq!(runs(&station.database), vec!["after", "kept"], "nothing applied");
+    assert_eq!(
+        runs(&station.database),
+        vec!["after", "kept"],
+        "nothing applied"
+    );
 
     assert_eq!(
         station.backups.request_restore(&info.id, false),
@@ -363,9 +389,18 @@ fn a_stored_backup_verifies_and_restores_on_the_same_station() {
     assert_eq!(station.backups.status().last.unwrap().error, None);
     assert_eq!(runs(&station.database), vec!["kept"]);
     assert_eq!(station.document()["storage"]["minFreeMib"], json!(512));
-    let events: Vec<BackupEvent> = std::iter::from_fn(|| station.events.try_recv().map(|d| d.event)).collect();
-    assert!(events.iter().any(|e| matches!(e, BackupEvent::RestoreStarting { .. })));
-    assert!(events.iter().any(|e| matches!(e, BackupEvent::Restored { .. })));
+    let events: Vec<BackupEvent> =
+        std::iter::from_fn(|| station.events.try_recv().map(|d| d.event)).collect();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, BackupEvent::RestoreStarting { .. }))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, BackupEvent::Restored { .. }))
+    );
 }
 
 // --- Verification ----------------------------------------------------------------------------
@@ -384,7 +419,10 @@ fn verification_detects_a_flipped_byte_a_missing_entry_and_a_wrong_checksum() {
         flipped[at] ^= 0x01;
         let report = station.upload(&flipped, false);
         assert!(
-            matches!(code(&report), Some("storage.backup_invalid" | "storage.backup_newer")),
+            matches!(
+                code(&report),
+                Some("storage.backup_invalid" | "storage.backup_newer")
+            ),
             "byte {at}: {report:?}"
         );
     }
@@ -393,7 +431,10 @@ fn verification_detects_a_flipped_byte_a_missing_entry_and_a_wrong_checksum() {
     let manifest = manifest_for(&configuration, &database, 2, 23);
     let missing = craft(
         ARCHIVE_VERSION,
-        &[part(MANIFEST_ENTRY, 0, &manifest), part(CONFIGURATION_ENTRY, 1, &configuration)],
+        &[
+            part(MANIFEST_ENTRY, 0, &manifest),
+            part(CONFIGURATION_ENTRY, 1, &configuration),
+        ],
     );
     let report = station.upload(&missing, false);
     assert_eq!(code(&report), Some("storage.backup_invalid"));
@@ -460,10 +501,20 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
 
     let mut cases: Vec<(&str, Vec<u8>, &str)> = Vec::new();
     // Entry names outside the allow-list.
-    for name in ["../manifest.json", "manifest.json/../../x", "/etc/passwd", "C:\\x", "database.jsonl"] {
+    for name in [
+        "../manifest.json",
+        "manifest.json/../../x",
+        "/etc/passwd",
+        "C:\\x",
+        "database.jsonl",
+    ] {
         let mut parts = entries(Vec::new());
         parts[0].name = name.to_owned();
-        cases.push(("traversal", craft(ARCHIVE_VERSION, &parts), "entry_not_allowed"));
+        cases.push((
+            "traversal",
+            craft(ARCHIVE_VERSION, &parts),
+            "entry_not_allowed",
+        ));
     }
     cases.push((
         "extra entry",
@@ -488,7 +539,11 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
         "bomb past the declared length",
         craft(
             ARCHIVE_VERSION,
-            &[part(MANIFEST_ENTRY, 0, &manifest), part(CONFIGURATION_ENTRY, 1, &configuration), bomb],
+            &[
+                part(MANIFEST_ENTRY, 0, &manifest),
+                part(CONFIGURATION_ENTRY, 1, &configuration),
+                bomb,
+            ],
         ),
         "too_large",
     ));
@@ -506,9 +561,17 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
     ));
     cases.push(("truncated", good[..good.len() - 40].to_vec(), "truncated"));
     cases.push(("truncated header", good[..9].to_vec(), "truncated"));
-    cases.push(("wrong type", b"PK\x03\x04 a zip file".to_vec(), "wrong_type"));
+    cases.push((
+        "wrong type",
+        b"PK\x03\x04 a zip file".to_vec(),
+        "wrong_type",
+    ));
     cases.push(("empty", Vec::new(), "wrong_type"));
-    cases.push(("newer archive", craft(ARCHIVE_VERSION + 1, &entries(Vec::new())), "archive format 2"));
+    cases.push((
+        "newer archive",
+        craft(ARCHIVE_VERSION + 1, &entries(Vec::new())),
+        "archive format 2",
+    ));
     let newer_manifest = {
         let mut value: Value = serde_json::from_slice(&manifest).unwrap();
         value["formatVersion"] = json!(2);
@@ -516,13 +579,21 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
     };
     let mut parts = entries(Vec::new());
     parts[0] = part(MANIFEST_ENTRY, 0, &newer_manifest);
-    cases.push(("newer manifest", craft(ARCHIVE_VERSION, &parts), "manifest format 2"));
+    cases.push((
+        "newer manifest",
+        craft(ARCHIVE_VERSION, &parts),
+        "manifest format 2",
+    ));
     cases.push((
         "newer configuration",
         archive_of(&configuration, &database, 99, 20),
         "configuration schema 99",
     ));
-    cases.push(("newer database", archive_of(&configuration, &database, 2, 999), "database schema 999"));
+    cases.push((
+        "newer database",
+        archive_of(&configuration, &database, 2, 999),
+        "database schema 999",
+    ));
     let invalid_configuration = {
         let mut value: Value = serde_json::from_slice(&configuration).unwrap();
         value["storage"]["minFreeMib"] = json!("lots");
@@ -576,9 +647,21 @@ fn malicious_archives_are_rejected_and_nothing_is_applied() {
             let text = format!("{} {}", code(&report).unwrap(), detail(&report));
             assert!(text.contains(expected), "{name}: {text}");
             assert!(report.restored.is_none(), "{name}");
-            assert_eq!(station.document(), document, "{name}: configuration changed");
-            assert_eq!(runs(&station.database), vec!["current"], "{name}: database changed");
-            assert_eq!(station.backups.list().unwrap(), backups, "{name}: backups changed");
+            assert_eq!(
+                station.document(),
+                document,
+                "{name}: configuration changed"
+            );
+            assert_eq!(
+                runs(&station.database),
+                vec!["current"],
+                "{name}: database changed"
+            );
+            assert_eq!(
+                station.backups.list().unwrap(),
+                backups,
+                "{name}: backups changed"
+            );
             assert!(station.staging_is_empty(), "{name}: staging left");
         }
     }
@@ -624,14 +707,26 @@ fn a_failure_in_the_middle_of_the_apply_rolls_back_to_the_previous_state() {
         station.backups.request_restore(&info.id, true).unwrap();
         assert!(station.backups.run_queued_blocking());
         let report = station.backups.status().last.unwrap();
-        assert_eq!(code(&report), Some("storage.backup_restore_failed"), "{point:?}");
+        assert_eq!(
+            code(&report),
+            Some("storage.backup_restore_failed"),
+            "{point:?}"
+        );
         assert_eq!(station.document(), document, "{point:?}");
-        assert_eq!(runs(&station.database), vec!["backed-up", "current"], "{point:?}");
+        assert_eq!(
+            runs(&station.database),
+            vec!["backed-up", "current"],
+            "{point:?}"
+        );
         assert!(station.database.integrity_blocking().unwrap().ok);
-        let events: Vec<BackupEvent> = std::iter::from_fn(|| station.events.try_recv().map(|d| d.event)).collect();
+        let events: Vec<BackupEvent> =
+            std::iter::from_fn(|| station.events.try_recv().map(|d| d.event)).collect();
         assert!(events.iter().any(|e| matches!(
             e,
-            BackupEvent::RestoreFailed { rolled_back: true, .. }
+            BackupEvent::RestoreFailed {
+                rolled_back: true,
+                ..
+            }
         )));
     }
 }
@@ -641,7 +736,11 @@ fn a_failure_in_the_middle_of_the_apply_rolls_back_to_the_previous_state() {
 #[test]
 fn an_archive_holds_the_settings_and_the_database_and_nothing_else() {
     let station = fixture();
-    for (dir, name) in [("products", "image.png"), ("recordings", "pass.iq"), ("derived", "x.png")] {
+    for (dir, name) in [
+        ("products", "image.png"),
+        ("recordings", "pass.iq"),
+        ("derived", "x.png"),
+    ] {
         fs::create_dir_all(station.data.join(dir)).unwrap();
         fs::write(station.data.join(dir).join(name), b"RECEIVED-FILE-MARKER").unwrap();
     }
@@ -666,7 +765,11 @@ fn an_archive_holds_the_settings_and_the_database_and_nothing_else() {
         .filter_map(|l| serde_json::from_str::<Value>(l).ok())
         .filter_map(|v| v["table"].as_str().map(str::to_owned))
         .collect();
-    assert!(!tables.iter().any(|t| t.contains("user") || t.contains("session")));
+    assert!(
+        !tables
+            .iter()
+            .any(|t| t.contains("user") || t.contains("session"))
+    );
     // Every secret field is absent (none exists yet; the mechanism is tested in swr-config).
     let document: Value = serde_json::from_str(&configuration).unwrap();
     for field in swr_config::fields().iter().filter(|f| f.secret) {
@@ -675,7 +778,10 @@ fn an_archive_holds_the_settings_and_the_database_and_nothing_else() {
     }
     let manifest = Manifest::parse(&extracted.manifest).unwrap();
     assert_eq!(manifest.database_engine, "sqlite");
-    assert_eq!(manifest.configuration_schema_version, swr_config::SCHEMA_VERSION);
+    assert_eq!(
+        manifest.configuration_schema_version,
+        swr_config::SCHEMA_VERSION
+    );
     assert_eq!(manifest.database_schema_version, 23);
 }
 
@@ -687,7 +793,12 @@ fn automatic_backups_follow_the_interval_and_the_kept_count() {
     station.set("storage", "backupKeep", json!(2));
     let manual = station.create();
     let made: Vec<BackupInfo> = (0..3)
-        .map(|_| station.backups.create_blocking(BackupKind::Automatic).unwrap())
+        .map(|_| {
+            station
+                .backups
+                .create_blocking(BackupKind::Automatic)
+                .unwrap()
+        })
         .collect();
     let list = station.backups.list().unwrap();
     let automatic: Vec<&str> = list
@@ -696,8 +807,14 @@ fn automatic_backups_follow_the_interval_and_the_kept_count() {
         .map(|b| b.id.as_str())
         .collect();
     assert_eq!(automatic.len(), 2);
-    assert!(!automatic.contains(&made[0].id.as_str()), "the oldest is removed");
-    assert!(list.iter().any(|b| b.id == manual.id), "manual backups are kept");
+    assert!(
+        !automatic.contains(&made[0].id.as_str()),
+        "the oldest is removed"
+    );
+    assert!(
+        list.iter().any(|b| b.id == manual.id),
+        "manual backups are kept"
+    );
 
     let now = SystemTime::now();
     lock(&station.backups.shared.state).last_automatic = Some(now - Duration::from_hours(25));
@@ -705,7 +822,11 @@ fn automatic_backups_follow_the_interval_and_the_kept_count() {
     lock(&station.backups.shared.state).last_automatic = Some(now - Duration::from_hours(1));
     assert!(!station.backups.automatic_due(now));
     station.set("storage", "backupIntervalHours", json!(0));
-    assert!(!station.backups.automatic_due(now + Duration::from_secs(1 << 30)));
+    assert!(
+        !station
+            .backups
+            .automatic_due(now + Duration::from_secs(1 << 30))
+    );
     assert_eq!(station.backups.status().next_automatic, None);
 }
 
@@ -734,7 +855,10 @@ fn the_scheduler_postpones_the_automatic_backup_while_the_station_is_busy() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(backups.status().postponed);
-    assert_eq!(events.try_recv().map(|d| d.event), Some(BackupEvent::Postponed));
+    assert_eq!(
+        events.try_recv().map(|d| d.event),
+        Some(BackupEvent::Postponed)
+    );
     assert!(backups.list().unwrap().is_empty());
     assert!(backups.shutdown(Duration::from_secs(5)));
 }
@@ -744,7 +868,10 @@ fn one_operation_at_a_time_and_unknown_identifiers_are_refused() {
     let station = fixture();
     station.backups.request_create().unwrap();
     assert_eq!(station.backups.request_create(), Err(BackupError::Busy));
-    assert!(matches!(station.backups.begin_upload(), Err(BackupError::Busy)));
+    assert!(matches!(
+        station.backups.begin_upload(),
+        Err(BackupError::Busy)
+    ));
     assert!(station.backups.run_queued_blocking());
     let id = station.backups.list().unwrap()[0].id.clone();
 
@@ -755,12 +882,18 @@ fn one_operation_at_a_time_and_unknown_identifiers_are_refused() {
     drop(slot);
     assert_eq!(station.backups.status().queued, None);
     let slot = station.backups.begin_upload().unwrap();
-    assert_eq!(slot.submit(true, false), Err(BackupError::ConfirmationRequired));
+    assert_eq!(
+        slot.submit(true, false),
+        Err(BackupError::ConfirmationRequired)
+    );
     assert_eq!(station.backups.status().queued, None);
 
     for bad in ["../x", "backup-20261125T135000Z-manual/../../etc", ""] {
         assert_eq!(station.backups.path_of(bad), Err(BackupError::NotFound));
-        assert_eq!(station.backups.request_verify(bad), Err(BackupError::NotFound));
+        assert_eq!(
+            station.backups.request_verify(bad),
+            Err(BackupError::NotFound)
+        );
     }
     station.backups.delete(&id).unwrap();
     assert!(station.backups.list().unwrap().is_empty());
@@ -839,7 +972,11 @@ fn sample_cases(station: &Fixture) -> Vec<(&'static str, Vec<u8>, Option<&'stati
     let valid = archive_of(&configuration, &database, 2, 23);
     vec![
         ("valid.swrbak", valid.clone(), None),
-        ("traversal.swrbak", craft(ARCHIVE_VERSION, &traversal), Some("entry_not_allowed")),
+        (
+            "traversal.swrbak",
+            craft(ARCHIVE_VERSION, &traversal),
+            Some("entry_not_allowed"),
+        ),
         (
             "extra-entry.swrbak",
             craft(
@@ -857,18 +994,27 @@ fn sample_cases(station: &Fixture) -> Vec<(&'static str, Vec<u8>, Option<&'stati
             "compression-bomb.swrbak",
             craft(
                 ARCHIVE_VERSION,
-                &[part(MANIFEST_ENTRY, 0, &manifest), part(CONFIGURATION_ENTRY, 1, &configuration), bomb],
+                &[
+                    part(MANIFEST_ENTRY, 0, &manifest),
+                    part(CONFIGURATION_ENTRY, 1, &configuration),
+                    bomb,
+                ],
             ),
             Some("too_large"),
         ),
-        ("truncated.swrbak", valid[..valid.len() / 2].to_vec(), Some("truncated")),
-        ("wrong-type.swrbak", b"PK\x03\x04\x14\x00 not a backup".to_vec(), Some("wrong_type")),
+        (
+            "truncated.swrbak",
+            valid[..valid.len() / 2].to_vec(),
+            Some("truncated"),
+        ),
+        (
+            "wrong-type.swrbak",
+            b"PK\x03\x04\x14\x00 not a backup".to_vec(),
+            Some("wrong_type"),
+        ),
         (
             "newer-archive.swrbak",
-            craft(
-                ARCHIVE_VERSION + 1,
-                &[part(MANIFEST_ENTRY, 0, &manifest)],
-            ),
+            craft(ARCHIVE_VERSION + 1, &[part(MANIFEST_ENTRY, 0, &manifest)]),
             Some("archive format 2"),
         ),
         (
@@ -891,13 +1037,18 @@ fn the_sample_archives_give_their_documented_result() {
         }
     }
     for (name, _, expected) in cases {
-        let bytes = fs::read(directory.join(name))
-            .unwrap_or_else(|e| panic!("sample {name} is missing ({e}); run with SWR_UPDATE_SAMPLES=1"));
+        let bytes = fs::read(directory.join(name)).unwrap_or_else(|e| {
+            panic!("sample {name} is missing ({e}); run with SWR_UPDATE_SAMPLES=1")
+        });
         let report = station.upload(&bytes, false);
         match expected {
             None => assert_eq!(report.error, None, "{name}"),
             Some(detail) => {
-                let text = format!("{} {}", code(&report).unwrap_or("accepted"), self::detail(&report));
+                let text = format!(
+                    "{} {}",
+                    code(&report).unwrap_or("accepted"),
+                    self::detail(&report)
+                );
                 assert!(text.contains(detail), "{name}: {text}");
             }
         }

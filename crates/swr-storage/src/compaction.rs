@@ -1733,10 +1733,20 @@ mod tests {
         let info = reduction_blocking(&station.database, &station.id)
             .unwrap()
             .unwrap();
-        assert_eq!((info.scale_divisor, info.encoding.as_str(), info.quality), (2, "jpeg", Some(85)));
-        assert_eq!((info.width, info.height, info.format.as_str()), (5, 5, "jpeg"));
         assert_eq!(
-            (info.previous.bytes, info.previous.width, info.previous.height),
+            (info.scale_divisor, info.encoding.as_str(), info.quality),
+            (2, "jpeg", Some(85))
+        );
+        assert_eq!(
+            (info.width, info.height, info.format.as_str()),
+            (5, 5, "jpeg")
+        );
+        assert_eq!(
+            (
+                info.previous.bytes,
+                info.previous.width,
+                info.previous.height
+            ),
             (3000, 10, 10)
         );
         assert_eq!(info.previous.checksum, checksum_of(&station.original));
@@ -1762,9 +1772,16 @@ mod tests {
                 ))
             })
             .unwrap();
-        assert_eq!((status.as_str(), format.as_str(), width, depth), ("reduced", "jpeg", 5, 8));
+        assert_eq!(
+            (status.as_str(), format.as_str(), width, depth),
+            ("reduced", "jpeg", 5, 8)
+        );
         let history = crate::history::list_blocking(&station.database, &station.id, 10).unwrap();
-        assert!(history.iter().any(|entry| entry.kind == crate::history::KIND_REDUCED));
+        assert!(
+            history
+                .iter()
+                .any(|entry| entry.kind == crate::history::KIND_REDUCED)
+        );
         // A reduced file is never reduced again, and is not a compaction candidate.
         assert_eq!(
             reduce_one(&station.job(&Third), &station.id, REDUCE).unwrap(),
@@ -1786,8 +1803,12 @@ mod tests {
         station
             .database
             .write_blocking(|session| {
-                execute(session, "UPDATE retention_compactions SET outcome = 'pending'", &[])
-                    .map(|_| ())
+                execute(
+                    session,
+                    "UPDATE retention_compactions SET outcome = 'pending'",
+                    &[],
+                )
+                .map(|_| ())
             })
             .unwrap();
         assert_eq!(station.settle(), ["completed"]);
@@ -1826,7 +1847,11 @@ mod tests {
             fn pixel_checksum(&self, _: Vec<u8>, _: u8) -> Result<String, CompactRefusal> {
                 Err(CompactRefusal::Unsupported("not_used"))
             }
-            fn reduce(&self, original: Vec<u8>, _: ReduceParams) -> Result<Reduced, CompactRefusal> {
+            fn reduce(
+                &self,
+                original: Vec<u8>,
+                _: ReduceParams,
+            ) -> Result<Reduced, CompactRefusal> {
                 Ok(Reduced {
                     bytes: original,
                     format: "jpeg",

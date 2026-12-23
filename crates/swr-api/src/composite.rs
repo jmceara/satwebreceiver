@@ -109,7 +109,9 @@ fn mismatch_text(mismatch: &SlotMismatch) -> String {
     let slot = &mismatch.slot;
     match (mismatch.reason, mismatch.against.as_deref()) {
         (MismatchReason::MissingSource, _) => format!("the {slot} slot has no source"),
-        (MismatchReason::DuplicateSource, _) => format!("the {slot} slot was given more than one source"),
+        (MismatchReason::DuplicateSource, _) => {
+            format!("the {slot} slot was given more than one source")
+        }
         (MismatchReason::Derived, _) => {
             format!("the {slot} source is a derived image; only originals combine")
         }
@@ -120,7 +122,9 @@ fn mismatch_text(mismatch: &SlotMismatch) -> String {
         (MismatchReason::UnknownSatellite, _) => {
             format!("the satellite of the {slot} source is not known")
         }
-        (MismatchReason::UnknownRegion, _) => format!("the region of the {slot} source is not known"),
+        (MismatchReason::UnknownRegion, _) => {
+            format!("the region of the {slot} source is not known")
+        }
         (MismatchReason::WrongChannel, _) => {
             format!("the {slot} source is not the channel the recipe asks for")
         }
@@ -151,7 +155,9 @@ fn mix_failure(error: MixError, id: &str) -> ApiFailure {
         MixError::Changed(slot) => mismatch_failure(
             &slot,
             "source_changed",
-            format!("The file of the {slot} source changed since it was chosen: choose the sources again."),
+            format!(
+                "The file of the {slot} source changed since it was chosen: choose the sources again."
+            ),
         ),
         MixError::Step { field, message } => field_failure(
             "image.invalid_recipe",
@@ -164,10 +170,14 @@ fn mix_failure(error: MixError, id: &str) -> ApiFailure {
         MixError::NotGeoreferenced(reason) => ApiFailure::from(failure(
             "image.enhancement_unavailable",
             ErrorClass::Unsupported,
-            format!("A day/night merge needs the navigation of the image, and this one has none: {reason}."),
+            format!(
+                "A day/night merge needs the navigation of the image, and this one has none: {reason}."
+            ),
         )),
         // A chain error of the whole picture comes from the chain applied after the combination.
-        MixError::Enhance(swr_image::EnhanceError::Chain(error)) => chain_failure_at(&error, "post"),
+        MixError::Enhance(swr_image::EnhanceError::Chain(error)) => {
+            chain_failure_at(&error, "post")
+        }
         MixError::Enhance(error) => enhance_failure(error, id),
     }
 }
@@ -490,9 +500,9 @@ pub(crate) async fn resolve(
         .await
         .map_err(blocking_failed)?
         .map_err(database_failure)?;
-    let complete = resolved.iter().all(|r| {
-        matches!(r.resolution, Resolution::Found { .. }) && r.refusal.is_none()
-    });
+    let complete = resolved
+        .iter()
+        .all(|r| matches!(r.resolution, Resolution::Found { .. }) && r.refusal.is_none());
     Ok(json_response(
         StatusCode::OK,
         &ResolveBody {
@@ -544,7 +554,11 @@ pub(crate) async fn preview(
     let output = post_output(body.post.as_ref())?;
     let sources = sources_of(&context, &recipe, &body.sources).await?;
     let index = services(&context)?.index.clone();
-    let id = sources.parts().first().map(|(_, p)| p.entry.id.clone()).unwrap_or_default();
+    let id = sources
+        .parts()
+        .first()
+        .map(|(_, p)| p.entry.id.clone())
+        .unwrap_or_default();
     let picture = tokio::task::spawn_blocking(move || {
         crate::compose::tables_of(&context, &index);
         index.composite_preview_with(&sources, &recipe, side, &output)
@@ -601,7 +615,12 @@ pub(crate) async fn save(
     let (saved, version): (SavedComposite, VersionBody) = tokio::task::spawn_blocking(move || {
         crate::compose::tables_of(&context, &index);
         let saved = index.composite_save_with(&sources, &recipe, &output)?;
-        let version = version_body(&index, &primary, &saved.version.id, &saved.version.reference);
+        let version = version_body(
+            &index,
+            &primary,
+            &saved.version.id,
+            &saved.version.reference,
+        );
         Ok::<_, MixError>((saved, version))
     })
     .await

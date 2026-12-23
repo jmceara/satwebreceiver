@@ -131,7 +131,11 @@ fn create_admin(options: &Options, user: &str) -> ExitStatus {
             ExitStatus::Success
         }
         Err(error) => {
-            swr_logging::security!(warn, origin = "command line", "administrator account not created: {error}");
+            swr_logging::security!(
+                warn,
+                origin = "command line",
+                "administrator account not created: {error}"
+            );
             let _ = writeln!(std::io::stderr(), "error: {error}");
             ExitStatus::Usage
         }
@@ -813,17 +817,19 @@ fn services(
         database.clone(),
         &instances,
         &connections,
-        Arc::new(crate::reception_history::AppObserver::new(
-            instances.clone(),
-            pipelines.clone(),
-            connections.clone(),
-            Arc::clone(&plugins),
-            Arc::clone(&satellites),
-            Arc::clone(configuration),
-            Arc::clone(&constellation),
-        )
-        .with_passes(Arc::new(move |instance: &str| pass_board.get(instance)))
-        .with_meteor_reports(meteor_reports)),
+        Arc::new(
+            crate::reception_history::AppObserver::new(
+                instances.clone(),
+                pipelines.clone(),
+                connections.clone(),
+                Arc::clone(&plugins),
+                Arc::clone(&satellites),
+                Arc::clone(configuration),
+                Arc::clone(&constellation),
+            )
+            .with_passes(Arc::new(move |instance: &str| pass_board.get(instance)))
+            .with_meteor_reports(meteor_reports),
+        ),
         Arc::clone(&links),
         reception_events.clone(),
         crate::reception_history::checkpoint_interval(platform.profile()),
@@ -917,7 +923,9 @@ fn services(
         .as_ref()
         .and_then(crate::images::ImageService::products);
     // The counters of the automatic enhanced products (task 249; task 252 named them).
-    if let Some(source) = images.as_ref().and_then(crate::images::ImageService::colour_source)
+    if let Some(source) = images
+        .as_ref()
+        .and_then(crate::images::ImageService::colour_source)
         && let Err(error) = monitor.register(Box::new(source))
     {
         swr_logging::system!(warn, "the colour images are not monitored: {error}");
@@ -1019,35 +1027,35 @@ fn services(
     let alert_delivery = alerts.delivery();
     services.push(Box::new(alerts));
     services.extend(api_server(
-            plan,
-            platform,
-            status,
-            now,
-            monitor,
-            configuration,
-            orbital_threads,
-            ApiResources {
-                logs: (logs, paths.data_dir.join(LOG_DIR)),
-                recordings,
-                spectrum,
-                plugins,
-                instances,
-                satellites,
-                devices: connections,
-                constellation,
-                storage,
-                images: image_resources,
-                product_rules,
-                retention: retention_resource,
-                backups: backup_resource,
-                recovery: recovery_reports,
-                catalogs,
-                quality: database.clone(),
-                alerts: (database.clone(), alert_events, alert_delivery),
-                receptions: (database, reception_events),
-                auth,
-            },
-        ));
+        plan,
+        platform,
+        status,
+        now,
+        monitor,
+        configuration,
+        orbital_threads,
+        ApiResources {
+            logs: (logs, paths.data_dir.join(LOG_DIR)),
+            recordings,
+            spectrum,
+            plugins,
+            instances,
+            satellites,
+            devices: connections,
+            constellation,
+            storage,
+            images: image_resources,
+            product_rules,
+            retention: retention_resource,
+            backups: backup_resource,
+            recovery: recovery_reports,
+            catalogs,
+            quality: database.clone(),
+            alerts: (database.clone(), alert_events, alert_delivery),
+            receptions: (database, reception_events),
+            auth,
+        },
+    ));
     services
 }
 
@@ -1379,23 +1387,23 @@ fn api_server(
         swr_logging::system!(error, %error, "cannot register the rate limit counters");
     }
     let context = context
-    .with_monitor(monitor)
-    .with_logs(resources.logs.0, Some(resources.logs.1))
-    .with_recordings(resources.recordings)
-    .with_spectrum(resources.spectrum)
-    // No service manager is integrated yet (packaging, milestone 10), so no restart control:
-    // the restart resource answers `unsupported` and the interface says so.
-    .with_config(
-        ConfigServices::new(Arc::clone(configuration), None).with_save_check(Arc::new(
-            crate::remote_sources::RemoteSourcesCheck::new(resources.devices.clone()),
-        )),
-    )
-    .with_satellites(resources.satellites)
-    .with_catalogs(resources.catalogs)
-    .with_plugins(resources.plugins)
-    .with_pipelines(resources.instances)
-    .with_sdr(swr_api::SdrServices::new(resources.devices))
-    .with_constellation(resources.constellation);
+        .with_monitor(monitor)
+        .with_logs(resources.logs.0, Some(resources.logs.1))
+        .with_recordings(resources.recordings)
+        .with_spectrum(resources.spectrum)
+        // No service manager is integrated yet (packaging, milestone 10), so no restart control:
+        // the restart resource answers `unsupported` and the interface says so.
+        .with_config(
+            ConfigServices::new(Arc::clone(configuration), None).with_save_check(Arc::new(
+                crate::remote_sources::RemoteSourcesCheck::new(resources.devices.clone()),
+            )),
+        )
+        .with_satellites(resources.satellites)
+        .with_catalogs(resources.catalogs)
+        .with_plugins(resources.plugins)
+        .with_pipelines(resources.instances)
+        .with_sdr(swr_api::SdrServices::new(resources.devices))
+        .with_constellation(resources.constellation);
     let context = match resources.storage {
         Some((store, data_dir)) => context.with_storage(store, data_dir),
         None => context,
@@ -1540,9 +1548,7 @@ async fn supervise(services: Vec<Box<dyn Service>>) -> ExitStatus {
 
 /// Drops the operating state recorded for an instance a saved configuration removes (task 342).
 /// Called by the autostart thread, never by a runtime worker.
-fn forget_removed_instances(
-    database: &swr_storage::db::Database,
-) -> crate::instances::RemovedHook {
+fn forget_removed_instances(database: &swr_storage::db::Database) -> crate::instances::RemovedHook {
     let database = database.clone();
     Arc::new(move |name: &str| {
         if let Err(error) = swr_storage::recovery::delete_state_blocking(

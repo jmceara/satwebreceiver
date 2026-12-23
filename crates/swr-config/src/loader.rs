@@ -303,7 +303,10 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         .and_then(Value::as_u64);
     settings.general.crash_loop_window_minutes =
         window.unwrap_or(defaults.general.crash_loop_window_minutes);
-    origins.push(("general.crashLoopWindowMinutes", file_origin(window.is_some())));
+    origins.push((
+        "general.crashLoopWindowMinutes",
+        file_origin(window.is_some()),
+    ));
 
     settings.network = load_network(input, network, &defaults.network, &mut origins)?;
 
@@ -400,7 +403,8 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let value = storage
         .and_then(|s| s.get("keepOriginalImageFiles"))
         .and_then(Value::as_bool);
-    settings.storage.keep_original_image_files = value.unwrap_or(defaults.storage.keep_original_image_files);
+    settings.storage.keep_original_image_files =
+        value.unwrap_or(defaults.storage.keep_original_image_files);
     origins.push((
         "storage.keepOriginalImageFiles",
         if value.is_some() {
@@ -469,10 +473,13 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             Origin::Default
         },
     ));
-    settings.storage.follow_store_lrit_files(
-        settings.plugins.goes_hrit_store_lrit_files,
-        |name| storage.and_then(|s| s.get(name)).is_some_and(Value::is_boolean),
-    );
+    settings
+        .storage
+        .follow_store_lrit_files(settings.plugins.goes_hrit_store_lrit_files, |name| {
+            storage
+                .and_then(|s| s.get(name))
+                .is_some_and(Value::is_boolean)
+        });
 
     // The retention policies and their interval (task 171): only from the file; their shape was
     // checked with the whole document. Without the key nothing is ever deleted.
@@ -509,7 +516,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
             "backupIntervalHours",
             &mut settings.storage.backup_interval_hours,
         ),
-        ("storage.backupKeep", "backupKeep", &mut settings.storage.backup_keep),
+        (
+            "storage.backupKeep",
+            "backupKeep",
+            &mut settings.storage.backup_keep,
+        ),
     ] {
         let value = storage.and_then(|s| s.get(name)).and_then(Value::as_u64);
         if let Some(value) = value {
@@ -706,8 +717,7 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     let idle = security
         .and_then(|s| s.get("sessionIdleMinutes"))
         .and_then(Value::as_u64);
-    settings.security.session_idle_minutes =
-        idle.unwrap_or(defaults.security.session_idle_minutes);
+    settings.security.session_idle_minutes = idle.unwrap_or(defaults.security.session_idle_minutes);
     origins.push(("security.sessionIdleMinutes", origin(idle.is_some())));
     let lifetime = security
         .and_then(|s| s.get("sessionLifetimeDays"))
@@ -1076,7 +1086,13 @@ fn load_network(
     network.http_redirect_port = redirect.unwrap_or(defaults.http_redirect_port);
     let proxies = get("trustedProxies")
         .and_then(Value::as_array)
-        .map(|items| items.iter().filter_map(Value::as_str).map(str::to_owned).collect());
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        });
     mark("network.trustedProxies", proxies.is_some());
     network.trusted_proxies = proxies.unwrap_or_else(|| defaults.trusted_proxies.clone());
     Ok(network)

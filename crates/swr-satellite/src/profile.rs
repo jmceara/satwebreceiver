@@ -532,7 +532,10 @@ mod tests {
             v["schemaVersion"] = Value::from(3);
             v["transmissions"][0]["modeReference"] = Value::from("Mode A");
         });
-        assert!(found.contains("`transmissions[0].modeReference`"), "{found}");
+        assert!(
+            found.contains("`transmissions[0].modeReference`"),
+            "{found}"
+        );
         // A version 2 profile without a mode is read as version 3.
         let profile = with(|v| v["schemaVersion"] = Value::from(2)).unwrap();
         assert_eq!(profile.schema_version, PROFILE_SCHEMA_VERSION);

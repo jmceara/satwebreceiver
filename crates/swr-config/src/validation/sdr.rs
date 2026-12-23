@@ -42,8 +42,7 @@ pub(crate) fn is_device_id(text: &str) -> bool {
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
         && (matches!(kind, "sn" | "path")
-            || (kind == crate::schema::REMOTE_ID_KIND
-                && crate::schema::is_remote_source_id(value)))
+            || (kind == crate::schema::REMOTE_ID_KIND && crate::schema::is_remote_source_id(value)))
         && !value.is_empty()
         && value
             .bytes()

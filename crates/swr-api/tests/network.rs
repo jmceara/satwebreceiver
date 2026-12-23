@@ -22,9 +22,9 @@ use axum::extract::ConnectInfo;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, AccessPolicy, ApiContext, ApiServer,
-    ApiLimits, Asset, AssetSource, CERTIFICATE_AUTHORITY_PATH, CERTIFICATE_PATH, SystemStatus, default_names,
-    plan, router,
+    AUTH_SESSION_PATH, AUTH_SIGN_IN_PATH, AUTH_SIGN_OUT_PATH, AccessPolicy, ApiContext, ApiLimits,
+    ApiServer, Asset, AssetSource, CERTIFICATE_AUTHORITY_PATH, CERTIFICATE_PATH, SystemStatus,
+    default_names, plan, router,
 };
 use swr_auth::{Authenticator, HashParams, Password, Role};
 use swr_config::{HttpsMode, Network, Settings};
@@ -1105,7 +1105,10 @@ fn short_header_limits() -> ApiLimits {
 }
 
 /// Reads until the server closes; the time it took, or `None` when it did not close in time.
-async fn closed_within<S: AsyncReadExt + Unpin>(stream: &mut S, limit: Duration) -> Option<Duration> {
+async fn closed_within<S: AsyncReadExt + Unpin>(
+    stream: &mut S,
+    limit: Duration,
+) -> Option<Duration> {
     let started = std::time::Instant::now();
     let mut buffer = [0_u8; 1024];
     loop {
@@ -1123,7 +1126,10 @@ async fn a_half_sent_request_is_closed_after_the_header_timeout_on_plain_http() 
     let mut stream = TcpStream::connect(running.addr).await.unwrap();
     stream.write_all(PARTIAL_REQUEST).await.unwrap();
     let closed = closed_within(&mut stream, Duration::from_secs(5)).await;
-    assert!(closed.is_some_and(|took| took >= HEADER_TIMEOUT / 2), "{closed:?}");
+    assert!(
+        closed.is_some_and(|took| took >= HEADER_TIMEOUT / 2),
+        "{closed:?}"
+    );
     // A client that is quick is served on the same listener.
     let reply = http(
         running.addr,
@@ -1169,9 +1175,16 @@ async fn a_connection_idle_between_two_requests_is_closed_after_the_timeout() {
     let keep_alive = "GET /api/v1/system/info HTTP/1.1\r\nHost: localhost\r\n\r\n";
     stream.write_all(keep_alive.as_bytes()).await.unwrap();
     let mut buffer = [0_u8; 8192];
-    let read = tokio::time::timeout(WAIT, stream.read(&mut buffer)).await.unwrap().unwrap();
+    let read = tokio::time::timeout(WAIT, stream.read(&mut buffer))
+        .await
+        .unwrap()
+        .unwrap();
     assert!(String::from_utf8_lossy(&buffer[..read]).starts_with("HTTP/1.1 200"));
-    assert!(closed_within(&mut stream, Duration::from_secs(5)).await.is_some());
+    assert!(
+        closed_within(&mut stream, Duration::from_secs(5))
+            .await
+            .is_some()
+    );
     running.stop().await;
 }
 
@@ -1197,7 +1210,11 @@ async fn connections_beyond_the_limit_are_closed_at_once_and_the_places_are_free
     assert!(took.is_some_and(|took| took < HEADER_TIMEOUT), "{took:?}");
     // The held connections time out, which frees the places.
     for stream in &mut held {
-        assert!(closed_within(stream, Duration::from_secs(5)).await.is_some());
+        assert!(
+            closed_within(stream, Duration::from_secs(5))
+                .await
+                .is_some()
+        );
     }
     let reply = http(
         running.addr,

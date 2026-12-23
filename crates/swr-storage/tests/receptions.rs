@@ -182,10 +182,14 @@ fn a_gated_reception_keeps_its_predicted_pass_and_another_has_none() {
     };
     receptions::open_blocking(&database, &gated).unwrap();
     receptions::open_blocking(&database, &new("plain", 50, "goes-19", "goes-hrit-lrit")).unwrap();
-    let read = receptions::get_blocking(&database, "gated").unwrap().unwrap();
+    let read = receptions::get_blocking(&database, "gated")
+        .unwrap()
+        .unwrap();
     assert_eq!(read.open.pass, Some(pass));
     assert_eq!(read.open, gated);
-    let plain = receptions::get_blocking(&database, "plain").unwrap().unwrap();
+    let plain = receptions::get_blocking(&database, "plain")
+        .unwrap()
+        .unwrap();
     assert_eq!(plain.open.pass, None);
 }
 
@@ -382,8 +386,11 @@ fn the_link_summary_is_kept_with_the_statistics_and_absent_means_unavailable() {
     let dir = tempfile::tempdir().unwrap();
     let threads = ThreadManager::new();
     let database = open_at(dir.path(), &threads);
-    receptions::open_blocking(&database, &new("m", 10, "meteor-m2-4", "meteor-lrpt-reception"))
-        .unwrap();
+    receptions::open_blocking(
+        &database,
+        &new("m", 10, "meteor-m2-4", "meteor-lrpt-reception"),
+    )
+    .unwrap();
     receptions::open_blocking(&database, &new("g", 11, "goes-19", "goes-hrit-lrit")).unwrap();
     let summary = r#"{"version":1,"framesValid":922,"carrierOffsetHz":{"min":-410.5,"max":-12.0}}"#;
     let with_link = Statistics {
@@ -394,11 +401,17 @@ fn the_link_summary_is_kept_with_the_statistics_and_absent_means_unavailable() {
     let read = receptions::get_blocking(&database, "m").unwrap().unwrap();
     assert_eq!(read.statistics.link_summary.as_deref(), Some(summary));
     // The final write replaces the checkpoint's summary; a pipeline without a link has none.
-    assert!(receptions::close_blocking(&database, "m", at(30), EndReason::Stopped, None, &with_link)
-        .unwrap());
-    receptions::close_blocking(&database, "g", at(31), EndReason::Stopped, None, &stats(1)).unwrap();
+    assert!(
+        receptions::close_blocking(&database, "m", at(30), EndReason::Stopped, None, &with_link)
+            .unwrap()
+    );
+    receptions::close_blocking(&database, "g", at(31), EndReason::Stopped, None, &stats(1))
+        .unwrap();
     let closed = receptions::get_blocking(&database, "m").unwrap().unwrap();
     assert_eq!(closed.statistics.link_summary.as_deref(), Some(summary));
     let other = receptions::get_blocking(&database, "g").unwrap().unwrap();
-    assert_eq!(other.statistics.link_summary, None, "unavailable, never an empty summary");
+    assert_eq!(
+        other.statistics.link_summary, None,
+        "unavailable, never an empty summary"
+    );
 }

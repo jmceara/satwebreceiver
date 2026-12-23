@@ -10,8 +10,8 @@ use std::time::Instant;
 
 use swr_plugin_goes_hrit::bulletin::Polygon;
 use swr_plugin_goes_hrit::geo::{
-    point_in_bulletin_polygon, point_in_ring, Codes, Coord, GeoError, LazyReference, PointPosition,
-    ReferenceData, Resolution, FORMAT_VERSION,
+    Codes, Coord, FORMAT_VERSION, GeoError, LazyReference, PointPosition, ReferenceData,
+    Resolution, point_in_bulletin_polygon, point_in_ring,
 };
 
 const FIXTURE: &[u8] = include_bytes!("data/geo/synthetic-reference.bin");

@@ -15,10 +15,7 @@ mod passes;
 mod skew;
 mod topocentric;
 
-pub use elevation::{
-    LOW_ELEVATION_WARNING_DEG, Visibility, is_low, refraction_deg,
-    visibility,
-};
+pub use elevation::{LOW_ELEVATION_WARNING_DEG, Visibility, is_low, refraction_deg, visibility};
 pub use geodesy::{GEO_RADIUS_KM, WGS84_A_KM, WGS84_F, geodetic_to_ecef_km, geostationary_ecef_km};
 pub use passes::{
     Direction, HorizonMask, MAX_HORIZON_POINTS, Pass, PassOptions, PassPoint, SCAN_STEP_S,

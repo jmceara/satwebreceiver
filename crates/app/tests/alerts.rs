@@ -172,10 +172,7 @@ impl Bench {
 
     /// The service over the buses of the bench, not started. The states of the pipelines come
     /// from `states`, or from the list of the bench.
-    fn service(
-        &self,
-        states: Option<PipelineStates>,
-    ) -> AlertService {
+    fn service(&self, states: Option<PipelineStates>) -> AlertService {
         let list = Arc::clone(&self.pipelines);
         let station = Arc::clone(&self.station);
         let measured = Arc::clone(&self.measured);
@@ -610,7 +607,10 @@ fn the_sampled_security_and_backup_sources_fire_and_resolve_in_the_history() {
     }
     let row = bench.wait(AlertSource::SecuritySignInFailed, AlertState::Active);
     assert_eq!(row.subjects, ["192.0.2.7"]);
-    assert!(!format!("{row:?}").contains("admin"), "the name is not part of the alert");
+    assert!(
+        !format!("{row:?}").contains("admin"),
+        "the name is not part of the alert"
+    );
     bench.security.publish(SecurityEvent::Lockout {
         client: "192.0.2.7".to_owned(),
     });
@@ -658,7 +658,10 @@ impl Receiver {
                     }
                 }
                 seen.lock().unwrap().push(text);
-                let _ = write!(stream, "HTTP/1.1 {reply}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {reply}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
             }
         });
         Self { url, requests }
@@ -732,18 +735,37 @@ fn a_webhook_gets_a_test_and_a_real_alert_and_its_secret_is_nowhere_else() {
     delivery
         .set_secret(Channel::Webhook, Some(Sensitive::new(SECRET.to_owned())))
         .unwrap();
-    bench.storage.publish(StorageThresholdCrossed::new("data", StorageLevel::Normal, StorageLevel::Warning, 85.0, 1_000));
+    bench.storage.publish(StorageThresholdCrossed::new(
+        "data",
+        StorageLevel::Normal,
+        StorageLevel::Warning,
+        85.0,
+        1_000,
+    ));
     bench.wait(AlertSource::StorageLowSpace, AlertState::Active);
     std::thread::sleep(Duration::from_secs(1));
-    assert_eq!(receiver.count(), 0, "nothing is sent while the channel is off");
+    assert_eq!(
+        receiver.count(),
+        0,
+        "nothing is sent while the channel is off"
+    );
 
     let outcome = delivery.test(Channel::Webhook).unwrap();
-    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    assert_eq!(
+        (outcome.error, outcome.test, outcome.attempts),
+        (None, true, 1)
+    );
     let body = receiver.body(0);
-    assert_eq!((&body["event"], &body["test"]), (&"test".into(), &true.into()));
+    assert_eq!(
+        (&body["event"], &body["test"]),
+        (&"test".into(), &true.into())
+    );
     assert!(body["alert"].is_null());
     let request = receiver.requests.lock().unwrap()[0].to_ascii_lowercase();
-    assert!(request.contains(&format!("authorization: {}\r\n", SECRET.to_ascii_lowercase())));
+    assert!(request.contains(&format!(
+        "authorization: {}\r\n",
+        SECRET.to_ascii_lowercase()
+    )));
 
     bench.set_alerts(webhook(&sources, &receiver.url, true));
     bench.security.publish(SecurityEvent::Lockout {
@@ -751,13 +773,21 @@ fn a_webhook_gets_a_test_and_a_real_alert_and_its_secret_is_nowhere_else() {
     });
     until("the alert", || receiver.count() >= 2);
     let body = receiver.body(1);
-    assert_eq!((&body["event"], &body["test"]), (&"raised".into(), &false.into()));
+    assert_eq!(
+        (&body["event"], &body["test"]),
+        (&"raised".into(), &false.into())
+    );
     assert_eq!(body["alert"]["source"], "security.lockout");
     assert_eq!(body["alert"]["subjects"][0], "203.0.113.9");
     assert_eq!(body["alert"]["severity"], "warning");
-    until("the counters", || delivery.status(Channel::Webhook).delivered >= 1);
+    until("the counters", || {
+        delivery.status(Channel::Webhook).delivered >= 1
+    });
     let status = delivery.status(Channel::Webhook);
-    assert_eq!((status.enabled, status.secret_set, status.failed), (true, Some(true), 0));
+    assert_eq!(
+        (status.enabled, status.secret_set, status.failed),
+        (true, Some(true), 0)
+    );
     assert!(metric(&service, "alerts.delivered") >= 1);
 
     // The secret is in the credential store and nowhere else.
@@ -778,7 +808,10 @@ fn a_webhook_gets_a_test_and_a_real_alert_and_its_secret_is_nowhere_else() {
 fn a_dead_endpoint_ends_in_a_bounded_failure_that_is_an_alert_of_its_own_without_a_loop() {
     logs();
     let receiver = Receiver::start("503 Service Unavailable");
-    let sources = [AlertSource::SecurityLockout, AlertSource::AlertDeliveryFailed];
+    let sources = [
+        AlertSource::SecurityLockout,
+        AlertSource::AlertDeliveryFailed,
+    ];
     let bench = Bench::new(webhook(&sources[..], &receiver.url, true));
     let mut service = bench.service(None);
     let delivery = service.delivery();
@@ -787,10 +820,15 @@ fn a_dead_endpoint_ends_in_a_bounded_failure_that_is_an_alert_of_its_own_without
         client: "203.0.113.9".into(),
     });
     // Raised and resolved: two messages of three attempts each.
-    until("the failures", || delivery.status(Channel::Webhook).failed == 2);
+    until("the failures", || {
+        delivery.status(Channel::Webhook).failed == 2
+    });
     assert_eq!(receiver.count(), 6);
     let last = delivery.status(Channel::Webhook).last.unwrap();
-    assert_eq!((last.error, last.attempts, last.test), (Some(DeliveryError::ServerFailed(503)), 3, false));
+    assert_eq!(
+        (last.error, last.attempts, last.test),
+        (Some(DeliveryError::ServerFailed(503)), 3, false)
+    );
     let row = bench.wait(AlertSource::AlertDeliveryFailed, AlertState::Resolved);
     assert_eq!(row.subjects, ["webhook"]);
     // That alert never goes through the channel that failed.
@@ -814,7 +852,10 @@ fn a_destination_inside_needs_permission_and_a_test_needs_a_destination() {
     alerts.channels.webhook.enabled = false;
     alerts.channels.webhook.url = None;
     bench.set_alerts(alerts);
-    assert_eq!(delivery.test(Channel::Webhook), Err(TestRefused::NotConfigured));
+    assert_eq!(
+        delivery.test(Channel::Webhook),
+        Err(TestRefused::NotConfigured)
+    );
     assert_eq!(receiver.count(), 0);
 }
 
@@ -836,7 +877,11 @@ fn a_full_queue_of_a_channel_loses_the_oldest_records_and_counts_them() {
                 source: AlertSource::SystemCpu,
                 trigger: Trigger::Above(90.0),
                 // The least severe ones are not for this channel.
-                severity: if n % 2 == 0 { AlertSeverity::Warning } else { AlertSeverity::Information },
+                severity: if n % 2 == 0 {
+                    AlertSeverity::Warning
+                } else {
+                    AlertSeverity::Information
+                },
                 subjects: vec![Arc::from("station")],
                 subject_count: 1,
                 value: Some(95.0),
@@ -849,7 +894,9 @@ fn a_full_queue_of_a_channel_loses_the_oldest_records_and_counts_them() {
         });
     }
     bench.start(&mut service);
-    until("the deliveries", || delivery.status(Channel::Webhook).delivered == 32);
+    until("the deliveries", || {
+        delivery.status(Channel::Webhook).delivered == 32
+    });
     assert_eq!(receiver.body(0)["alert"]["id"], "run-36");
     assert_eq!(delivery.status(Channel::Webhook).dropped, 100 - 64);
     // Every channel has its own queue that lost the same records.
@@ -889,8 +936,15 @@ impl BotApi {
                         _ => break,
                     }
                 }
-                let path = text.split_whitespace().nth(1).unwrap_or_default().to_owned();
-                let body = text.split_once("\r\n\r\n").map_or("", |(_, b)| b).to_owned();
+                let path = text
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or_default()
+                    .to_owned();
+                let body = text
+                    .split_once("\r\n\r\n")
+                    .map_or("", |(_, b)| b)
+                    .to_owned();
                 seen.lock().unwrap().push((path, body, Instant::now()));
                 let (status, answer) = replies[served.min(replies.len() - 1)];
                 served += 1;
@@ -936,7 +990,10 @@ fn a_telegram_message_reaches_the_stand_in_and_the_token_is_nowhere_else() {
         .unwrap();
 
     let outcome = delivery.test(Channel::Telegram).unwrap();
-    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    assert_eq!(
+        (outcome.error, outcome.test, outcome.attempts),
+        (None, true, 1)
+    );
     {
         let requests = api.requests.lock().unwrap();
         assert_eq!(requests[0].0, format!("/bot{TOKEN}/sendMessage"));
@@ -953,13 +1010,25 @@ fn a_telegram_message_reaches_the_stand_in_and_the_token_is_nowhere_else() {
     let text = body["text"].as_str().unwrap();
     assert!(text.starts_with("Alert raised (warning)\nRule: "), "{text}");
     assert!(text.contains("security.lockout") && text.contains("203.0.113.9"));
-    until("the counters", || delivery.status(Channel::Telegram).delivered >= 1);
+    until("the counters", || {
+        delivery.status(Channel::Telegram).delivered >= 1
+    });
     let status = delivery.status(Channel::Telegram);
-    assert_eq!((status.enabled, status.configured, status.secret_set), (true, true, Some(true)));
+    assert_eq!(
+        (status.enabled, status.configured, status.secret_set),
+        (true, true, Some(true))
+    );
     assert_eq!(delivery.status(Channel::Webhook).delivered, 0);
 
     let snapshot = bench.configuration.snapshot();
-    assert!(!snapshot.settings().to_value().unwrap().to_string().contains("CANARY"));
+    assert!(
+        !snapshot
+            .settings()
+            .to_value()
+            .unwrap()
+            .to_string()
+            .contains("CANARY")
+    );
     assert!(!format!("{status:?}").contains("CANARY"));
     until("the log", || log_text().contains("alert delivered"));
     assert!(!log_text().contains("CANARY"));
@@ -991,7 +1060,9 @@ fn a_telegram_flood_control_answer_is_waited_for_and_an_invalid_token_is_reporte
         client: "203.0.113.9".into(),
     });
     // The alert is raised and then resolved: the first message is tried again after the wait.
-    until("the delivery", || delivery.status(Channel::Telegram).delivered >= 1);
+    until("the delivery", || {
+        delivery.status(Channel::Telegram).delivered >= 1
+    });
     {
         let requests = api.requests.lock().unwrap();
         assert!(requests.len() >= 2);
@@ -1069,12 +1140,19 @@ impl NtfyServer {
                     if let Some((head, _)) = text.split_once("\r\n\r\n") {
                         let length = head
                             .lines()
-                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap_or(0)))
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse().unwrap_or(0))
+                            })
                             .unwrap_or(0);
                         break (head.to_owned(), length);
                     }
                 };
-                let start = data.windows(4).position(|w| w == b"\r\n\r\n").map_or(data.len(), |p| p + 4);
+                let start = data
+                    .windows(4)
+                    .position(|w| w == b"\r\n\r\n")
+                    .map_or(data.len(), |p| p + 4);
                 while data.len() < start + length {
                     match stream.read(&mut buffer) {
                         Ok(read) if read > 0 => data.extend_from_slice(&buffer[..read]),
@@ -1113,7 +1191,8 @@ fn ntfy(sources: &[AlertSource], base: &str) -> Alerts {
 }
 
 #[test]
-fn an_ntfy_notification_reaches_the_stand_in_with_priority_title_and_token_and_the_token_is_nowhere_else() {
+fn an_ntfy_notification_reaches_the_stand_in_with_priority_title_and_token_and_the_token_is_nowhere_else()
+ {
     logs();
     let server = NtfyServer::start("200 OK");
     let bench = Bench::new(ntfy(&[AlertSource::SecurityLockout], &server.base));
@@ -1123,7 +1202,10 @@ fn an_ntfy_notification_reaches_the_stand_in_with_priority_title_and_token_and_t
 
     // No token is needed for a public topic: the request carries no credential.
     let outcome = delivery.test(Channel::Ntfy).unwrap();
-    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    assert_eq!(
+        (outcome.error, outcome.test, outcome.attempts),
+        (None, true, 1)
+    );
     {
         let requests = server.requests.lock().unwrap();
         let (line, headers, body) = &requests[0];
@@ -1146,17 +1228,32 @@ fn an_ntfy_notification_reaches_the_stand_in_with_priority_title_and_token_and_t
         let (_, headers, body) = &requests[1];
         assert_eq!(headers["authorization"], format!("Bearer {NTFY_TOKEN}"));
         assert_eq!(headers["x-title"], "SatWebReceiver: alert raised");
-        assert_eq!((headers["x-priority"].as_str(), headers["x-tags"].as_str()), ("4", "warning"));
+        assert_eq!(
+            (headers["x-priority"].as_str(), headers["x-tags"].as_str()),
+            ("4", "warning")
+        );
         assert!(body.starts_with("Alert raised (warning)\nRule: "), "{body}");
         assert!(body.contains("203.0.113.9"));
     }
-    until("the counters", || delivery.status(Channel::Ntfy).delivered >= 1);
+    until("the counters", || {
+        delivery.status(Channel::Ntfy).delivered >= 1
+    });
     let status = delivery.status(Channel::Ntfy);
-    assert_eq!((status.enabled, status.configured, status.secret_set), (true, true, Some(true)));
+    assert_eq!(
+        (status.enabled, status.configured, status.secret_set),
+        (true, true, Some(true))
+    );
     assert_eq!(delivery.status(Channel::Telegram).delivered, 0);
 
     let snapshot = bench.configuration.snapshot();
-    assert!(!snapshot.settings().to_value().unwrap().to_string().contains("CANARY"));
+    assert!(
+        !snapshot
+            .settings()
+            .to_value()
+            .unwrap()
+            .to_string()
+            .contains("CANARY")
+    );
     assert!(!format!("{status:?}").contains("CANARY"));
     until("the log", || log_text().contains("alert delivered"));
     assert!(!log_text().contains("CANARY") && !log_text().contains(TOPIC));
@@ -1301,7 +1398,11 @@ impl SmtpServer {
         };
         let raw = stream.try_clone().ok()?;
         let mut tls = behaviour.implicit;
-        let mut wire: Box<dyn Wire> = if tls { secure(stream) } else { Box::new(stream) };
+        let mut wire: Box<dyn Wire> = if tls {
+            secure(stream)
+        } else {
+            Box::new(stream)
+        };
         let say = |wire: &mut Box<dyn Wire>, text: &str| {
             wire.write_all(format!("{text}\r\n").as_bytes()).ok()?;
             wire.flush().ok()
@@ -1310,7 +1411,9 @@ impl SmtpServer {
         loop {
             let line = read_line(&mut *wire)?;
             let mark = if tls { "tls" } else { "clear" };
-            seen.lock().unwrap()[index].commands.push(format!("{mark} {line}"));
+            seen.lock().unwrap()[index]
+                .commands
+                .push(format!("{mark} {line}"));
             let verb = line.split(' ').next().unwrap_or_default().to_owned();
             match verb.as_str() {
                 "EHLO" => {
@@ -1334,7 +1437,9 @@ impl SmtpServer {
                     for prompt in ["334 VXNlcm5hbWU6", "334 UGFzc3dvcmQ6"] {
                         say(&mut wire, prompt)?;
                         let answer = read_line(&mut *wire)?;
-                        seen.lock().unwrap()[index].commands.push(format!("{mark} {answer}"));
+                        seen.lock().unwrap()[index]
+                            .commands
+                            .push(format!("{mark} {answer}"));
                     }
                     say(&mut wire, behaviour.auth)?;
                 }
@@ -1408,7 +1513,10 @@ fn mail_test(behaviour: Smtp, security: SmtpSecurity) -> (Option<DeliveryError>,
     let delivery = service.delivery();
     delivery.trust_smtp_certificate(server.certificate.clone());
     delivery
-        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .set_secret(
+            Channel::Email,
+            Some(Sensitive::new(MAIL_PASSWORD.to_owned())),
+        )
         .unwrap();
     let outcome = delivery.test(Channel::Email).unwrap();
     assert!(!format!("{:?}", delivery.status(Channel::Email)).contains("CANARY"));
@@ -1419,7 +1527,11 @@ fn mail_test(behaviour: Smtp, security: SmtpSecurity) -> (Option<DeliveryError>,
 fn an_email_test_and_a_real_alert_arrive_over_implicit_tls_and_the_password_is_nowhere_else() {
     logs();
     let server = SmtpServer::start(SUBMISSION);
-    let bench = Bench::new(email(&[AlertSource::SecurityLockout], server.port, SmtpSecurity::Tls));
+    let bench = Bench::new(email(
+        &[AlertSource::SecurityLockout],
+        server.port,
+        SmtpSecurity::Tls,
+    ));
     let mut service = bench.service(None);
     let delivery = service.delivery();
     delivery.trust_smtp_certificate(server.certificate.clone());
@@ -1430,10 +1542,16 @@ fn an_email_test_and_a_real_alert_arrive_over_implicit_tls_and_the_password_is_n
     assert_eq!(outcome.error, Some(DeliveryError::NotConfigured));
     assert_eq!(server.count(), 0);
     delivery
-        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .set_secret(
+            Channel::Email,
+            Some(Sensitive::new(MAIL_PASSWORD.to_owned())),
+        )
         .unwrap();
     let outcome = delivery.test(Channel::Email).unwrap();
-    assert_eq!((outcome.error, outcome.test, outcome.attempts), (None, true, 1));
+    assert_eq!(
+        (outcome.error, outcome.test, outcome.attempts),
+        (None, true, 1)
+    );
     let first = server.conversation(0);
     let credentials = base64_of(&format!("\0{MAIL_USER}\0{MAIL_PASSWORD}"));
     assert_eq!(
@@ -1454,40 +1572,92 @@ fn an_email_test_and_a_real_alert_arrive_over_implicit_tls_and_the_password_is_n
     bench.security.publish(SecurityEvent::Lockout {
         client: "203.0.113.9".into(),
     });
-    until("the alert", || server.count() >= 2 && !server.conversation(1).data.is_empty());
+    until("the alert", || {
+        server.count() >= 2 && !server.conversation(1).data.is_empty()
+    });
     let (head, text) = mail_parts(&server.conversation(1).data);
-    assert!(head.contains("Subject: SatWebReceiver: alert raised (security-lockout)\n"), "{head}");
-    assert!(head.contains("@mail.example>\nAuto-Submitted: auto-generated\n"), "{head}");
-    assert!(text.starts_with("Alert raised (warning)\r\nRule: security-lockout"), "{text}");
+    assert!(
+        head.contains("Subject: SatWebReceiver: alert raised (security-lockout)\n"),
+        "{head}"
+    );
+    assert!(
+        head.contains("@mail.example>\nAuto-Submitted: auto-generated\n"),
+        "{head}"
+    );
+    assert!(
+        text.starts_with("Alert raised (warning)\r\nRule: security-lockout"),
+        "{text}"
+    );
     assert!(text.contains("203.0.113.9"));
-    until("the counters", || delivery.status(Channel::Email).delivered >= 1);
+    until("the counters", || {
+        delivery.status(Channel::Email).delivered >= 1
+    });
 
     let status = delivery.status(Channel::Email);
-    assert_eq!((status.enabled, status.configured, status.secret_set), (true, true, Some(true)));
+    assert_eq!(
+        (status.enabled, status.configured, status.secret_set),
+        (true, true, Some(true))
+    );
     let snapshot = bench.configuration.snapshot();
-    assert!(!snapshot.settings().to_value().unwrap().to_string().contains("CANARY"));
+    assert!(
+        !snapshot
+            .settings()
+            .to_value()
+            .unwrap()
+            .to_string()
+            .contains("CANARY")
+    );
     until("the log", || log_text().contains("alert delivered"));
     let log = log_text();
-    assert!(!log.contains("CANARY") && !log.contains(&credentials) && !log.contains("mail.example"));
+    assert!(
+        !log.contains("CANARY") && !log.contains(&credentials) && !log.contains("mail.example")
+    );
     bench.stop(service);
 }
 
 #[test]
 fn starttls_protects_the_password_and_nothing_goes_on_without_it() {
-    let submission = Smtp { implicit: false, starttls: true, mechanisms: "LOGIN", ..SUBMISSION };
+    let submission = Smtp {
+        implicit: false,
+        starttls: true,
+        mechanisms: "LOGIN",
+        ..SUBMISSION
+    };
     let (error, server) = mail_test(submission, SmtpSecurity::StartTls);
     assert_eq!(error, None);
     let said = server.conversation(0);
-    assert_eq!(said.commands[..3], ["clear EHLO [127.0.0.1]", "clear STARTTLS", "tls EHLO [127.0.0.1]"]);
+    assert_eq!(
+        said.commands[..3],
+        [
+            "clear EHLO [127.0.0.1]",
+            "clear STARTTLS",
+            "tls EHLO [127.0.0.1]"
+        ]
+    );
     assert_eq!(said.commands[3], "tls AUTH LOGIN");
     assert_eq!(said.commands[4], format!("tls {}", base64_of(MAIL_USER)));
-    assert_eq!(said.commands[5], format!("tls {}", base64_of(MAIL_PASSWORD)));
+    assert_eq!(
+        said.commands[5],
+        format!("tls {}", base64_of(MAIL_PASSWORD))
+    );
     assert!(!said.data.is_empty());
 
     // A server (or someone on the way) that hides STARTTLS, or speaks before the TLS.
     for (behaviour, commands) in [
-        (Smtp { starttls: false, ..submission }, 1),
-        (Smtp { injects: true, ..submission }, 2),
+        (
+            Smtp {
+                starttls: false,
+                ..submission
+            },
+            1,
+        ),
+        (
+            Smtp {
+                injects: true,
+                ..submission
+            },
+            2,
+        ),
     ] {
         let (error, server) = mail_test(behaviour, SmtpSecurity::StartTls);
         assert_eq!(error, Some(DeliveryError::TlsFailed));
@@ -1498,13 +1668,34 @@ fn starttls_protects_the_password_and_nothing_goes_on_without_it() {
 
 #[test]
 fn a_refused_sign_in_recipient_or_certificate_is_reported_and_nothing_is_sent() {
-    let refused = Smtp { auth: "535 5.7.8 CANARY bad credentials", ..SUBMISSION };
+    let refused = Smtp {
+        auth: "535 5.7.8 CANARY bad credentials",
+        ..SUBMISSION
+    };
     let (error, server) = mail_test(refused, SmtpSecurity::Tls);
     assert_eq!(error, Some(DeliveryError::AuthenticationFailed(Some(535))));
-    assert!(!server.conversation(0).commands.iter().any(|c| c.contains("MAIL")));
-    let (error, _) = mail_test(Smtp { mechanisms: "", ..SUBMISSION }, SmtpSecurity::Tls);
+    assert!(
+        !server
+            .conversation(0)
+            .commands
+            .iter()
+            .any(|c| c.contains("MAIL"))
+    );
+    let (error, _) = mail_test(
+        Smtp {
+            mechanisms: "",
+            ..SUBMISSION
+        },
+        SmtpSecurity::Tls,
+    );
     assert_eq!(error, Some(DeliveryError::AuthenticationFailed(None)));
-    let (error, server) = mail_test(Smtp { recipient: "550 no such user", ..SUBMISSION }, SmtpSecurity::Tls);
+    let (error, server) = mail_test(
+        Smtp {
+            recipient: "550 no such user",
+            ..SUBMISSION
+        },
+        SmtpSecurity::Tls,
+    );
     assert_eq!(error, Some(DeliveryError::Rejected(550)));
     assert!(server.conversation(0).data.is_empty());
     assert!(!log_text().contains("CANARY"));
@@ -1515,7 +1706,10 @@ fn a_refused_sign_in_recipient_or_certificate_is_reported_and_nothing_is_sent() 
     let service = bench.service(None);
     let delivery = service.delivery();
     delivery
-        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .set_secret(
+            Channel::Email,
+            Some(Sensitive::new(MAIL_PASSWORD.to_owned())),
+        )
         .unwrap();
     let outcome = delivery.test(Channel::Email).unwrap();
     assert_eq!(outcome.error, Some(DeliveryError::TlsFailed));
@@ -1524,12 +1718,26 @@ fn a_refused_sign_in_recipient_or_certificate_is_reported_and_nothing_is_sent() 
 
 #[test]
 fn an_email_without_protection_goes_only_inside_and_only_when_allowed() {
-    let relay = Smtp { implicit: false, mechanisms: "", ..SUBMISSION };
+    let relay = Smtp {
+        implicit: false,
+        mechanisms: "",
+        ..SUBMISSION
+    };
     let (error, server) = mail_test(relay, SmtpSecurity::None);
     assert_eq!(error, None);
-    assert!(!server.conversation(0).commands.iter().any(|c| c.contains("AUTH")));
+    assert!(
+        !server
+            .conversation(0)
+            .commands
+            .iter()
+            .any(|c| c.contains("AUTH"))
+    );
 
-    for (host, allow_private) in [("127.0.0.1", false), ("8.8.8.8", true), ("169.254.169.254", true)] {
+    for (host, allow_private) in [
+        ("127.0.0.1", false),
+        ("8.8.8.8", true),
+        ("169.254.169.254", true),
+    ] {
         let mut alerts = email(&[], server.port, SmtpSecurity::None);
         alerts.channels.email.host = Some(host.to_owned());
         alerts.channels.email.allow_private = allow_private;
@@ -1558,22 +1766,37 @@ fn an_email_without_protection_goes_only_inside_and_only_when_allowed() {
 #[test]
 fn an_email_that_the_server_defers_is_tried_a_limited_number_of_times() {
     logs();
-    let server = SmtpServer::start(Smtp { recipient: "451 try later", ..SUBMISSION });
-    let bench = Bench::new(email(&[AlertSource::SecurityLockout], server.port, SmtpSecurity::Tls));
+    let server = SmtpServer::start(Smtp {
+        recipient: "451 try later",
+        ..SUBMISSION
+    });
+    let bench = Bench::new(email(
+        &[AlertSource::SecurityLockout],
+        server.port,
+        SmtpSecurity::Tls,
+    ));
     let mut service = bench.service(None);
     let delivery = service.delivery();
     delivery.trust_smtp_certificate(server.certificate.clone());
     delivery
-        .set_secret(Channel::Email, Some(Sensitive::new(MAIL_PASSWORD.to_owned())))
+        .set_secret(
+            Channel::Email,
+            Some(Sensitive::new(MAIL_PASSWORD.to_owned())),
+        )
         .unwrap();
     bench.start(&mut service);
     bench.security.publish(SecurityEvent::Lockout {
         client: "203.0.113.9".into(),
     });
     // Raised and resolved: two messages of three attempts each.
-    until("the final failures", || delivery.status(Channel::Email).failed == 2);
+    until("the final failures", || {
+        delivery.status(Channel::Email).failed == 2
+    });
     let last = delivery.status(Channel::Email).last.unwrap();
-    assert_eq!((last.error, last.attempts), (Some(DeliveryError::ServerFailed(451)), 3));
+    assert_eq!(
+        (last.error, last.attempts),
+        (Some(DeliveryError::ServerFailed(451)), 3)
+    );
     assert_eq!(server.count(), 6);
     bench.stop(service);
 }

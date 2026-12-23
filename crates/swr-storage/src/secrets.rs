@@ -58,10 +58,7 @@ pub fn set_blocking(
 /// # Errors
 ///
 /// The database error.
-pub fn get_blocking(
-    database: &Database,
-    name: &str,
-) -> Result<Option<Sensitive<String>>, DbError> {
+pub fn get_blocking(database: &Database, name: &str) -> Result<Option<Sensitive<String>>, DbError> {
     let name = name.to_owned();
     database.read_blocking(move |session| {
         let rows = query(

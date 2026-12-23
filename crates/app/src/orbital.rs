@@ -123,13 +123,17 @@ fn run(context: &ApiContext, runtime: &tokio::runtime::Handle, stop: &StopToken)
         if !runtime.block_on(context.orbital_refresh_due()) {
             continue;
         }
-        if let Ok(report) = runtime.block_on(context.refresh_orbital_data("scheduled")) { swr_logging::network!(
-            info,
-            requests = report["requests"].as_u64().unwrap_or(0),
-            stored = report["stored"].as_array().map_or(0, Vec::len),
-            errors = report["errors"].as_array().map_or(0, Vec::len),
-            "orbital data refreshed"
-        ); } else { swr_logging::network!(warn, "the scheduled orbital data refresh did not run") }
+        if let Ok(report) = runtime.block_on(context.refresh_orbital_data("scheduled")) {
+            swr_logging::network!(
+                info,
+                requests = report["requests"].as_u64().unwrap_or(0),
+                stored = report["stored"].as_array().map_or(0, Vec::len),
+                errors = report["errors"].as_array().map_or(0, Vec::len),
+                "orbital data refreshed"
+            );
+        } else {
+            swr_logging::network!(warn, "the scheduled orbital data refresh did not run")
+        }
     }
 }
 

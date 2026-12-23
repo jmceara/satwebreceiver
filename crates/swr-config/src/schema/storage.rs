@@ -55,9 +55,11 @@ pub const MAX_BULLETIN_ENTRY_CHARS: usize = 80;
 /// Default list of dropped bulletin classes.
 pub const DEFAULT_BULLETIN_DROP_CLASSES: &str = "other";
 /// Longest text of the follow list, in bytes (entries and their separators).
-pub const MAX_BULLETIN_FOLLOW_TEXT_BYTES: usize = MAX_BULLETIN_FOLLOW_ENTRIES * (MAX_BULLETIN_ENTRY_CHARS + 2);
+pub const MAX_BULLETIN_FOLLOW_TEXT_BYTES: usize =
+    MAX_BULLETIN_FOLLOW_ENTRIES * (MAX_BULLETIN_ENTRY_CHARS + 2);
 /// Longest text of the list of dropped classes, in bytes.
-pub const MAX_BULLETIN_DROP_TEXT_BYTES: usize = MAX_BULLETIN_DROP_ENTRIES * (MAX_BULLETIN_ENTRY_CHARS + 2);
+pub const MAX_BULLETIN_DROP_TEXT_BYTES: usize =
+    MAX_BULLETIN_DROP_ENTRIES * (MAX_BULLETIN_ENTRY_CHARS + 2);
 
 /// The entries of a comma-separated bulletin list: trimmed, empty ones skipped.
 #[must_use]

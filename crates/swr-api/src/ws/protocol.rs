@@ -271,7 +271,10 @@ pub fn parse_client_message(bytes: &[u8], max_bytes: usize) -> Result<ClientMess
         "unsubscribe" => false,
         _ => return Err(refuse(id, WsError::UnknownType)),
     };
-    if object.keys().any(|key| !KNOWN_FIELDS.contains(&key.as_str())) {
+    if object
+        .keys()
+        .any(|key| !KNOWN_FIELDS.contains(&key.as_str()))
+    {
         return Err(refuse(id, WsError::UnknownField));
     }
 
@@ -602,7 +605,9 @@ mod tests {
     #[test]
     fn a_message_over_the_limit_is_refused_before_it_is_parsed() {
         let padding = "x".repeat(64);
-        let text = format!(r#"{{"type":"subscribe","id":"a","channel":"a.b","params":{{"pad":"{padding}"}}}}"#);
+        let text = format!(
+            r#"{{"type":"subscribe","id":"a","channel":"a.b","params":{{"pad":"{padding}"}}}}"#
+        );
         assert!(parse_client_message(text.as_bytes(), text.len()).is_ok());
         assert_eq!(
             parse_client_message(text.as_bytes(), text.len() - 1)

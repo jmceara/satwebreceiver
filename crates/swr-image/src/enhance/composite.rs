@@ -33,8 +33,8 @@ use std::time::SystemTime;
 use serde_json::{Value, json};
 use swr_image_proc::compose::SourceFacts;
 use swr_image_proc::composite::{
-    CompositeError, CompositeRecipe, ElevationGrid, Mode, Part, Rendition, Slot, SlotMismatch,
-    MismatchReason, SCAN_TOLERANCE_SECONDS, combine, match_slots,
+    CompositeError, CompositeRecipe, ElevationGrid, MismatchReason, Mode, Part, Rendition,
+    SCAN_TOLERANCE_SECONDS, Slot, SlotMismatch, combine, match_slots,
 };
 use swr_image_proc::{ChainError, Image, OperationError, Registry};
 
@@ -191,7 +191,11 @@ fn check(sources: &CompositeSources, recipe: &CompositeRecipe) -> Result<(), Mix
     if !same {
         return Err(MixError::Shape);
     }
-    if sources.parts.iter().any(|(_, p)| p.entry.media != Media::Image) {
+    if sources
+        .parts
+        .iter()
+        .any(|(_, p)| p.entry.media != Media::Image)
+    {
         return Err(EnhanceError::NotAnImage.into());
     }
     match_slots(&sources.facts()).map_err(MixError::Mismatch)
@@ -247,17 +251,19 @@ fn render(
                 channel: channel.clone(),
             };
             let image = load(&slot)?;
-            chain.apply_until(image, cancelled).map_err(|error| match error {
-                ChainError::Cancelled => EnhanceError::Stopped.into(),
-                ChainError::Operation { step, error } => MixError::Step {
-                    field: format!("{part}.chain[{step}]"),
-                    message: step_message(error),
-                },
-                _ => MixError::Step {
-                    field: format!("{part}.chain"),
-                    message: "The chain cannot be applied.".to_owned(),
-                },
-            })
+            chain
+                .apply_until(image, cancelled)
+                .map_err(|error| match error {
+                    ChainError::Cancelled => EnhanceError::Stopped.into(),
+                    ChainError::Operation { step, error } => MixError::Step {
+                        field: format!("{part}.chain[{step}]"),
+                        message: step_message(error),
+                    },
+                    _ => MixError::Step {
+                        field: format!("{part}.chain"),
+                        message: "The chain cannot be applied.".to_owned(),
+                    },
+                })
         }
     }
 }
@@ -552,7 +558,9 @@ fn record_history(
             "version": id, "kind": COMPOSITE, "digest": digest,
             "slots": slots, "recipe": recipe_digest,
         });
-        let _ = shared.history.append(parent, now, "derived_created", &detail);
+        let _ = shared
+            .history
+            .append(parent, now, "derived_created", &detail);
     }
     let parents: Vec<Value> = sources
         .parts
@@ -616,7 +624,10 @@ fn fields_of(
     if let Some(primary) = sources.primary() {
         add("parent".to_owned(), primary.entry.id.clone());
         add("parent_checksum".to_owned(), primary.checksum.clone());
-        add("parent_status".to_owned(), primary.entry.status.name().to_owned());
+        add(
+            "parent_status".to_owned(),
+            primary.entry.status.name().to_owned(),
+        );
     }
     for (slot, product) in &sources.parts {
         let label = slot.label();
@@ -626,7 +637,10 @@ fn fields_of(
     }
     add("chain_digest".to_owned(), digest.to_owned());
     add("recipe_digest".to_owned(), recipe_digest.to_owned());
-    add("tolerance_seconds".to_owned(), SCAN_TOLERANCE_SECONDS.to_string());
+    add(
+        "tolerance_seconds".to_owned(),
+        SCAN_TOLERANCE_SECONDS.to_string(),
+    );
     add("created".to_owned(), layout::utc_timestamp(now));
     add("width".to_owned(), result.width().to_string());
     add("height".to_owned(), result.height().to_string());
@@ -636,7 +650,10 @@ fn fields_of(
     if let Some(description) = recipe.description() {
         add("recipe.description".to_owned(), description.to_owned());
     }
-    add("recipe.mode".to_owned(), recipe.mode().to_json().to_string());
+    add(
+        "recipe.mode".to_owned(),
+        recipe.mode().to_json().to_string(),
+    );
     let document = recipe.to_json();
     push_long(&mut fields, "recipe.base", &document["base"].to_string());
     push_long(&mut fields, "recipe.top", &document["top"].to_string());
@@ -676,14 +693,26 @@ fn long_field(fields: &[MetadataField], name: &str) -> Option<String> {
 
 fn recipe_of(fields: &[MetadataField]) -> Option<Value> {
     let mut document = serde_json::Map::new();
-    document.insert("schema".to_owned(), json!(swr_image_proc::composite::SCHEMA));
+    document.insert(
+        "schema".to_owned(),
+        json!(swr_image_proc::composite::SCHEMA),
+    );
     document.insert("name".to_owned(), json!(field(fields, "recipe.name")?));
     if let Some(description) = field(fields, "recipe.description") {
         document.insert("description".to_owned(), json!(description));
     }
-    document.insert("base".to_owned(), serde_json::from_str(&long_field(fields, "recipe.base")?).ok()?);
-    document.insert("top".to_owned(), serde_json::from_str(&long_field(fields, "recipe.top")?).ok()?);
-    document.insert("mode".to_owned(), serde_json::from_str(field(fields, "recipe.mode")?).ok()?);
+    document.insert(
+        "base".to_owned(),
+        serde_json::from_str(&long_field(fields, "recipe.base")?).ok()?,
+    );
+    document.insert(
+        "top".to_owned(),
+        serde_json::from_str(&long_field(fields, "recipe.top")?).ok()?,
+    );
+    document.insert(
+        "mode".to_owned(),
+        serde_json::from_str(field(fields, "recipe.mode")?).ok()?,
+    );
     CompositeRecipe::from_json(&Value::Object(document), &Registry::standard())
         .ok()
         .map(|recipe| recipe.to_json())
@@ -778,7 +807,9 @@ fn resolve(recipe: &CompositeRecipe, siblings: &[Sibling]) -> Vec<Resolved> {
         .collect();
     if found.len() == resolved.len()
         && let Err(mismatch) = match_slots(&found)
-        && let Some(item) = resolved.iter_mut().find(|r| r.slot.label() == mismatch.slot)
+        && let Some(item) = resolved
+            .iter_mut()
+            .find(|r| r.slot.label() == mismatch.slot)
     {
         item.refusal = Some(mismatch);
     }
@@ -928,33 +959,55 @@ mod tests {
     #[test]
     fn the_file_of_a_composite_is_named_after_the_primary_source_and_the_digest() {
         assert_eq!(
-            composite_name("goes-19/2026/11/14/image-abi/GOES19_FD_CH02_20261114T170020Z.png", "ab12cd34"),
+            composite_name(
+                "goes-19/2026/11/14/image-abi/GOES19_FD_CH02_20261114T170020Z.png",
+                "ab12cd34"
+            ),
             "GOES19_FD_CH02_20261114T170020Z_mix-ab12cd34.png"
         );
-        assert_eq!(composite_name("noext", "00000000"), "noext_mix-00000000.png");
+        assert_eq!(
+            composite_name("noext", "00000000"),
+            "noext_mix-00000000.png"
+        );
     }
 
     #[test]
     fn a_long_value_is_split_in_chunks_and_read_back() {
-        let value: String = (0..2_500).map(|i| char::from(b'a' + u8::try_from(i % 26).unwrap())).collect();
+        let value: String = (0..2_500)
+            .map(|i| char::from(b'a' + u8::try_from(i % 26).unwrap()))
+            .collect();
         let mut fields = Vec::new();
         push_long(&mut fields, "recipe.base", &value);
         assert!(fields.iter().all(|f| f.value.chars().count() <= 1_024));
-        assert_eq!(long_field(&fields, "recipe.base").as_deref(), Some(value.as_str()));
+        assert_eq!(
+            long_field(&fields, "recipe.base").as_deref(),
+            Some(value.as_str())
+        );
         let mut short_fields = Vec::new();
         push_long(&mut short_fields, "recipe.top", "{}");
         assert_eq!(short_fields.len(), 1);
-        assert_eq!(long_field(&short_fields, "recipe.top").as_deref(), Some("{}"));
+        assert_eq!(
+            long_field(&short_fields, "recipe.top").as_deref(),
+            Some("{}")
+        );
     }
 
     #[test]
     fn the_parent_fields_are_the_slot_labels() {
         use swr_image_proc::compose::Role;
         for part in [Part::Base, Part::Top] {
-            let whole = Slot { part, role: None, channel: "13".into() };
+            let whole = Slot {
+                part,
+                role: None,
+                channel: "13".into(),
+            };
             assert!(PARENT_FIELDS.contains(&format!("enhance.parent.{}", whole.label()).as_str()));
             for role in swr_image_proc::compose::ROLES {
-                let slot = Slot { part, role: Some(role), channel: "2".into() };
+                let slot = Slot {
+                    part,
+                    role: Some(role),
+                    channel: "2".into(),
+                };
                 let name = format!("enhance.parent.{}", slot.label());
                 assert!(PARENT_FIELDS.contains(&name.as_str()), "{name}");
                 let _: Role = role;

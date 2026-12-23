@@ -293,7 +293,11 @@ pub fn pixel_checksum_of(bytes: Vec<u8>, depth: u8) -> Result<String, Compaction
     }
 }
 
-pub(crate) fn encode_gray(shown: &[u8], width: u32, height: u32) -> Result<Vec<u8>, CompactionError> {
+pub(crate) fn encode_gray(
+    shown: &[u8],
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, CompactionError> {
     let mut out = Vec::new();
     WebPEncoder::new(&mut out)
         .encode(shown, width, height, ColorType::L8)

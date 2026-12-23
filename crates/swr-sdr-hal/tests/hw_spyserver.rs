@@ -28,8 +28,8 @@
 use std::time::{Duration, Instant};
 
 use swr_sdr_hal::contract::{
-    AgcSetting, Cs16, Cu8, DeviceSettings, GainMode, Hertz, RemoteEndpoint, SampleBuffer, SampleFormat,
-    ValueSet,
+    AgcSetting, Cs16, Cu8, DeviceSettings, GainMode, Hertz, RemoteEndpoint, SampleBuffer,
+    SampleFormat, ValueSet,
 };
 use swr_sdr_hal::testing::{ContractTarget, run_contract_suite};
 use swr_sdr_hal::{DriverId, find};
@@ -78,7 +78,11 @@ fn hw_spyserver_throughput_per_decimation() {
     };
     // A server with `force_8bit = 1` offers `cu8` only: read in the format it offers.
     let eight_bit = !caps.formats.iter().any(|f| f.format == SampleFormat::Cs16);
-    let format = if eight_bit { SampleFormat::Cu8 } else { SampleFormat::Cs16 };
+    let format = if eight_bit {
+        SampleFormat::Cu8
+    } else {
+        SampleFormat::Cs16
+    };
     let mut out = vec![Cs16::default(); 65_536];
     let mut out8 = vec![Cu8::default(); 65_536];
     for rate in rates.iter().rev().take(4) {

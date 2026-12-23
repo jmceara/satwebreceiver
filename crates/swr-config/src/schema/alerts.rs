@@ -519,7 +519,9 @@ pub const MAX_ALERT_TOPIC_BYTES: usize = 64;
 pub fn is_ntfy_topic(text: &str) -> bool {
     !text.is_empty()
         && text.len() <= MAX_ALERT_TOPIC_BYTES
-        && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
 }
 
 /// `alerts.channels.ntfy` (task 321): the alerts published as push notifications to one topic of an
@@ -813,7 +815,10 @@ pub fn channel_url_problem(url: &str) -> Option<&'static str> {
     if url.len() > MAX_ALERT_URL_BYTES {
         return Some("too_long");
     }
-    if !url.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'\\' | b'"' | b'<' | b'>')) {
+    if !url
+        .bytes()
+        .all(|b| b.is_ascii_graphic() && !matches!(b, b'\\' | b'"' | b'<' | b'>'))
+    {
         return Some("characters");
     }
     let Some(rest) = url
@@ -1109,14 +1114,33 @@ mod tests {
 
     #[test]
     fn an_email_address_is_plain_and_cannot_carry_a_command() {
-        for good in ["a@b.example", "first.last+tag@mail.example.org", "root@localhost"] {
+        for good in [
+            "a@b.example",
+            "first.last+tag@mail.example.org",
+            "root@localhost",
+        ] {
             assert!(is_email_address(good), "{good}");
         }
         let long = format!("{}@b.example", "a".repeat(65));
         for bad in [
-            "", "a", "@b", "a@", "a@@b", "a@b@c", "a b@c.example", "a@b.example\r\nRCPT TO:<x@y>",
-            "<a@b.example>", "a..b@c.example", ".a@c.example", "a@-b.example", "a@b..example",
-            "a@[127.0.0.1]", "é@b.example", "\"a\"@b.example", "a@b.example,c@d.example", &long,
+            "",
+            "a",
+            "@b",
+            "a@",
+            "a@@b",
+            "a@b@c",
+            "a b@c.example",
+            "a@b.example\r\nRCPT TO:<x@y>",
+            "<a@b.example>",
+            "a..b@c.example",
+            ".a@c.example",
+            "a@-b.example",
+            "a@b..example",
+            "a@[127.0.0.1]",
+            "é@b.example",
+            "\"a\"@b.example",
+            "a@b.example,c@d.example",
+            &long,
         ] {
             assert!(!is_email_address(bad), "{bad:?}");
         }
@@ -1155,7 +1179,15 @@ mod tests {
         for good in ["Authorization", "X-Secret", "x_api-key"] {
             assert!(is_secret_header_name(good), "{good}");
         }
-        for bad in ["", "Host", "content-length", "Transfer-Encoding", "a b", "a:b", "a\r\nb"] {
+        for bad in [
+            "",
+            "Host",
+            "content-length",
+            "Transfer-Encoding",
+            "a b",
+            "a:b",
+            "a\r\nb",
+        ] {
             assert!(!is_secret_header_name(bad), "{bad}");
         }
     }

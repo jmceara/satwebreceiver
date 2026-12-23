@@ -52,9 +52,7 @@ use swr_device::{
 };
 use swr_dsp::recording::Recordings;
 use swr_monitor::{MeasurementSource, Reading, Value};
-use swr_sdr_hal::contract::{
-    AgcSetting, DeviceSettings, GainMode, Hertz, SamplesPerSecond,
-};
+use swr_sdr_hal::contract::{AgcSetting, DeviceSettings, GainMode, Hertz, SamplesPerSecond};
 use swr_sdr_hal::simulated::{self, Pacing, Profile, SimulatedUnit};
 use swr_storage::db::{Database, DatabaseOptions};
 
@@ -234,7 +232,11 @@ struct Outcome {
 
 /// One reception of `WINDOW` with an induced loss and a consumer that keeps up; `during` runs
 /// beside it (the flood of alerts, or nothing).
-fn reception(name: &str, connections_out: &mut Option<ConnectionManager>, during: &dyn Fn()) -> Outcome {
+fn reception(
+    name: &str,
+    connections_out: &mut Option<ConnectionManager>,
+    during: &dyn Fn(),
+) -> Outcome {
     let installed = simulated::install(SimulatedUnit {
         pacing: Pacing::RealTime,
         ..SimulatedUnit::new(name, Profile::Minimal)
@@ -278,7 +280,10 @@ fn reception(name: &str, connections_out: &mut Option<ConnectionManager>, during
         )
         .unwrap();
     let mut receiver = connections
-        .subscribe(&id, &SubscriberSpec::new("pipeline", ConsumerClass::Processing, 64))
+        .subscribe(
+            &id,
+            &SubscriberSpec::new("pipeline", ConsumerClass::Processing, 64),
+        )
         .unwrap();
     let stop = Arc::new(AtomicBool::new(false));
     let drain = {
@@ -333,7 +338,11 @@ fn reception_is_unchanged_under_a_flood_of_alerts_and_a_failing_channel() {
         EventBus::new(),
     );
     let idle = ConnectionManager::new(devices, ConnectionSettings::default(), None);
-    let mut bench = Bench::new(every_source(&endpoint.url), &idle, DegradationState::default());
+    let mut bench = Bench::new(
+        every_source(&endpoint.url),
+        &idle,
+        DegradationState::default(),
+    );
     bench.start();
     let security = bench.security.clone();
     let with = reception("loadon", &mut keep, &move || {
@@ -353,8 +362,16 @@ fn reception_is_unchanged_under_a_flood_of_alerts_and_a_failing_channel() {
     });
 
     // The reception metrics stay within the same bounds.
-    assert_eq!(with.loss, without.loss, "loss {} vs {}", with.loss, without.loss);
-    assert_eq!(with.overruns, without.overruns, "{} vs {}", with.overruns, without.overruns);
+    assert_eq!(
+        with.loss, without.loss,
+        "loss {} vs {}",
+        with.loss, without.loss
+    );
+    assert_eq!(
+        with.overruns, without.overruns,
+        "{} vs {}",
+        with.overruns, without.overruns
+    );
     assert_eq!(with.overruns, 0.0);
     assert!(
         (with.rate - without.rate).abs() <= 0.15 * without.rate,

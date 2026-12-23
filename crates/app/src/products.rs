@@ -216,11 +216,10 @@ impl StoreSink {
             product_time: product_time(&text),
             record: text,
             received,
-            reception: Some(
-                self.links
-                    .as_ref()
-                    .map_or_else(|| self.reception.clone(), |links| links.current(&self.reception)),
-            ),
+            reception: Some(self.links.as_ref().map_or_else(
+                || self.reception.clone(),
+                |links| links.current(&self.reception),
+            )),
         };
         match self.store.offer(product) {
             Ok(()) => {

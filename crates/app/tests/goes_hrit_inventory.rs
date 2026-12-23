@@ -574,8 +574,8 @@ fn index_stored_images(vcdus: &[u8]) -> IndexedImages {
         };
         let parsed = swr_image::extract::Record::parse(&text);
         let mut head = vec![0_u8; swr_image::extract::HEAD_BYTES];
-        let read = std::io::Read::read(&mut std::fs::File::open(&product).unwrap(), &mut head)
-            .unwrap();
+        let read =
+            std::io::Read::read(&mut std::fs::File::open(&product).unwrap(), &mut head).unwrap();
         head.truncate(read);
         let entry = swr_image::extract::extract(
             &reference,
@@ -679,10 +679,20 @@ fn ext_relayed_images_of_the_long_capture_are_listed_under_their_own_satellite()
     assert!(!relayed.is_empty(), "no GOES-18 image in the capture");
     for image in &relayed {
         assert_eq!(image.record["image.satellite"], "GOES-18");
-        assert_eq!(image.record["source.channel"], "17", "GOES-18 images arrive on virtual channel 17");
-        assert_eq!(image.record["status"], "complete", "the capture holds the 16 segments");
+        assert_eq!(
+            image.record["source.channel"], "17",
+            "GOES-18 images arrive on virtual channel 17"
+        );
+        assert_eq!(
+            image.record["status"], "complete",
+            "the capture holds the 16 segments"
+        );
         assert_eq!(image.indexed.as_deref(), Some("goes-18"));
-        assert_eq!(image.reception.as_deref(), Some(SATELLITE), "the reception is the GOES-19 one");
+        assert_eq!(
+            image.reception.as_deref(),
+            Some(SATELLITE),
+            "the reception is the GOES-19 one"
+        );
     }
     assert_eq!(images.by_filter["goes-18"], relayed.len());
     assert!(images.by_filter["goes-19"] > 0);

@@ -139,7 +139,11 @@ fn parse_query(raw: Option<&str>) -> Result<AlertQuery, ApiFailure> {
             },
             "state" => match AlertState::from_name(value) {
                 Some(state) => query.state = Some(state),
-                None => problems.push(("state", "alert.invalid_filter", "Use active, resolved or withdrawn.")),
+                None => problems.push((
+                    "state",
+                    "alert.invalid_filter",
+                    "Use active, resolved or withdrawn.",
+                )),
             },
             "severity" => match AlertSeverity::from_name(value) {
                 Some(severity) => query.severity = Some(severity.name().to_owned()),
@@ -151,11 +155,20 @@ fn parse_query(raw: Option<&str>) -> Result<AlertQuery, ApiFailure> {
             },
             "source" => match AlertSource::from_name(value) {
                 Some(source) => query.source = Some(source.name().to_owned()),
-                None => problems.push(("source", "alert.invalid_filter", "The source is not known.")),
+                None => {
+                    problems.push(("source", "alert.invalid_filter", "The source is not known."))
+                }
             },
             "rule" => {
-                if value.is_empty() || value.len() > MAX_TEXT_BYTES || value.chars().any(char::is_control) {
-                    problems.push(("rule", "alert.invalid_filter", "A rule is plain text of 1 to 256 bytes."));
+                if value.is_empty()
+                    || value.len() > MAX_TEXT_BYTES
+                    || value.chars().any(char::is_control)
+                {
+                    problems.push((
+                        "rule",
+                        "alert.invalid_filter",
+                        "A rule is plain text of 1 to 256 bytes.",
+                    ));
                 } else {
                     query.rule = Some(value.to_owned());
                 }

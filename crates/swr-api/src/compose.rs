@@ -173,7 +173,9 @@ fn composition_failure(error: CompositionError, id: &str) -> ApiFailure {
             message,
         ),
         // A chain error of the whole picture comes from the chain applied after the combination.
-        CompositionError::Enhance(swr_image::EnhanceError::Chain(error)) => chain_failure_at(&error, "post"),
+        CompositionError::Enhance(swr_image::EnhanceError::Chain(error)) => {
+            chain_failure_at(&error, "post")
+        }
         CompositionError::Enhance(error) => enhance_failure(error, id),
     }
 }
@@ -629,9 +631,9 @@ pub(crate) async fn resolve(
     // The operator's composition (ADR-037): a file whose missing parts are known is found too.
     let resolved =
         tokio::task::spawn_blocking(move || index.resolve_recipe_for_operator(&recipe, &anchor))
-        .await
-        .map_err(blocking_failed)?
-        .map_err(database_failure)?;
+            .await
+            .map_err(blocking_failed)?
+            .map_err(database_failure)?;
     let complete = resolved
         .iter()
         .all(|r| matches!(r.resolution, Resolution::Found { .. }));
@@ -691,9 +693,9 @@ pub(crate) async fn preview(
     let picture = tokio::task::spawn_blocking(move || {
         index.compose_preview_with(&sources, &recipe, side, &output)
     })
-            .await
-            .map_err(blocking_failed)?
-            .map_err(|error| composition_failure(error, &id))?;
+    .await
+    .map_err(blocking_failed)?
+    .map_err(|error| composition_failure(error, &id))?;
     Ok(picture_response(picture, "composition-preview"))
 }
 

@@ -396,10 +396,7 @@ mod tests {
             SessionPolicy::DEFAULT
         );
         assert_eq!(SessionPolicy::DEFAULT.idle, Duration::from_hours(8));
-        assert_eq!(
-            SessionPolicy::DEFAULT.lifetime,
-            Duration::from_hours(168)
-        );
+        assert_eq!(SessionPolicy::DEFAULT.lifetime, Duration::from_hours(168));
     }
 
     #[test]

@@ -47,7 +47,11 @@ fn a_burst_is_admitted_then_the_steady_rate() {
     // Refill: one request per second from then on, never a second burst.
     for second in 1..=30 {
         let now = start + second * SECOND;
-        assert_eq!(admitted(&limiter, key, RateClass::Read, now, 5), 1, "second {second}");
+        assert_eq!(
+            admitted(&limiter, key, RateClass::Read, now, 5),
+            1,
+            "second {second}"
+        );
     }
     // After a pause the bucket fills up to the burst again, not beyond.
     let later = start + 1_000 * SECOND;
@@ -84,7 +88,11 @@ fn keys_and_classes_are_independent() {
     assert_eq!(admitted(&limiter, one, RateClass::Write, now, 10), 3);
     assert_eq!(admitted(&limiter, one, RateClass::Static, now, 10), 3);
     let user = limiter.user_key("Admin");
-    assert_eq!(user, limiter.user_key("admin"), "names compare in lower case");
+    assert_eq!(
+        user,
+        limiter.user_key("admin"),
+        "names compare in lower case"
+    );
     assert_eq!(admitted(&limiter, user, RateClass::Read, now, 10), 3);
 }
 
@@ -95,19 +103,52 @@ fn an_ipv6_host_is_one_key_for_its_whole_network() {
     assert_eq!(address("2001:db8:1:2::1"), address("2001:db8:1:2:ffff::9"));
     assert_ne!(address("2001:db8:1:2::1"), address("2001:db8:1:3::1"));
     assert_eq!(address("::ffff:192.0.2.1"), address("192.0.2.1"));
-    assert_eq!(admitted(&limiter, address("2001:db8:1:2::1"), RateClass::Read, now, 2), 2);
-    assert_eq!(admitted(&limiter, address("2001:db8:1:2::7"), RateClass::Read, now, 2), 0);
+    assert_eq!(
+        admitted(
+            &limiter,
+            address("2001:db8:1:2::1"),
+            RateClass::Read,
+            now,
+            2
+        ),
+        2
+    );
+    assert_eq!(
+        admitted(
+            &limiter,
+            address("2001:db8:1:2::7"),
+            RateClass::Read,
+            now,
+            2
+        ),
+        0
+    );
 }
 
 #[test]
 fn each_class_has_its_own_limit_from_the_profile_and_the_configuration() {
     let defaults = RateLimits::default();
-    assert_eq!(defaults.limit(RateClass::Read).per_minute, DEFAULT_READ_PER_MINUTE);
-    assert_eq!(defaults.limit(RateClass::Static).per_minute, DEFAULT_READ_PER_MINUTE);
-    assert_eq!(defaults.limit(RateClass::Write).per_minute, DEFAULT_WRITE_PER_MINUTE);
-    assert_eq!(defaults.limit(RateClass::Heavy).per_minute, DEFAULT_HEAVY_PER_MINUTE);
+    assert_eq!(
+        defaults.limit(RateClass::Read).per_minute,
+        DEFAULT_READ_PER_MINUTE
+    );
+    assert_eq!(
+        defaults.limit(RateClass::Static).per_minute,
+        DEFAULT_READ_PER_MINUTE
+    );
+    assert_eq!(
+        defaults.limit(RateClass::Write).per_minute,
+        DEFAULT_WRITE_PER_MINUTE
+    );
+    assert_eq!(
+        defaults.limit(RateClass::Heavy).per_minute,
+        DEFAULT_HEAVY_PER_MINUTE
+    );
     assert_eq!(defaults.limit(RateClass::Auth).per_minute, AUTH_PER_MINUTE);
-    assert_eq!(defaults.limit(RateClass::WebSocket).per_minute, WEBSOCKET_PER_MINUTE);
+    assert_eq!(
+        defaults.limit(RateClass::WebSocket).per_minute,
+        WEBSOCKET_PER_MINUTE
+    );
     assert_eq!(
         defaults.limit(RateClass::Read).burst,
         DEFAULT_READ_PER_MINUTE * DEFAULT_BURST_SECONDS / 60
@@ -122,17 +163,40 @@ fn each_class_has_its_own_limit_from_the_profile_and_the_configuration() {
     assert_eq!(pi3.max_keys, PI3_MAX_KEYS);
 
     let mut security = swr_config::Security::default();
-    assert_eq!(pi3.with_security(&security).limit(RateClass::Read).per_minute, PI3_READ_PER_MINUTE);
+    assert_eq!(
+        pi3.with_security(&security)
+            .limit(RateClass::Read)
+            .per_minute,
+        PI3_READ_PER_MINUTE
+    );
     security.rate_limit_read_per_minute = 6_000;
     security.rate_limit_heavy_per_minute = 6;
     security.rate_limit_burst_seconds = 60;
     security.rate_limit_enabled = false;
     let configured = pi3.with_security(&security);
-    assert_eq!(configured.limit(RateClass::Read), ClassLimit { per_minute: 6_000, burst: 6_000 });
+    assert_eq!(
+        configured.limit(RateClass::Read),
+        ClassLimit {
+            per_minute: 6_000,
+            burst: 6_000
+        }
+    );
     assert_eq!(configured.limit(RateClass::Static).per_minute, 6_000);
-    assert_eq!(configured.limit(RateClass::Heavy), ClassLimit { per_minute: 6, burst: 6 });
-    assert_eq!(configured.limit(RateClass::Write).per_minute, PI3_WRITE_PER_MINUTE);
-    assert_eq!(configured.limit(RateClass::Auth).per_minute, AUTH_PER_MINUTE);
+    assert_eq!(
+        configured.limit(RateClass::Heavy),
+        ClassLimit {
+            per_minute: 6,
+            burst: 6
+        }
+    );
+    assert_eq!(
+        configured.limit(RateClass::Write).per_minute,
+        PI3_WRITE_PER_MINUTE
+    );
+    assert_eq!(
+        configured.limit(RateClass::Auth).per_minute,
+        AUTH_PER_MINUTE
+    );
     assert!(!configured.enabled);
     assert_eq!(configured.max_keys, PI3_MAX_KEYS);
 }
@@ -142,7 +206,10 @@ fn a_disabled_limiter_admits_everything() {
     let mut limits = limits(1, 1);
     limits.enabled = false;
     let limiter = limiter(limits);
-    assert_eq!(admitted(&limiter, Key::Unknown, RateClass::Heavy, SECOND, 1_000), 1_000);
+    assert_eq!(
+        admitted(&limiter, Key::Unknown, RateClass::Heavy, SECOND, 1_000),
+        1_000
+    );
 }
 
 #[test]
@@ -182,7 +249,11 @@ fn an_evicted_key_regains_at_most_one_burst() {
     assert_eq!(admitted(&limiter, abuser, RateClass::Read, now, 100), 0);
     // Other keys push it out of its table; it returns with one burst only.
     for n in 0..=255_u8 {
-        limiter.check(address_key(Some(IpAddr::from([198, 51, 100, n]))), RateClass::Read, now);
+        limiter.check(
+            address_key(Some(IpAddr::from([198, 51, 100, n]))),
+            RateClass::Read,
+            now,
+        );
     }
     let regained = admitted(&limiter, abuser, RateClass::Read, now, 100);
     assert!(regained <= 5, "{regained}");
@@ -221,7 +292,9 @@ fn the_log_budget_bounds_the_entries_of_a_flood_of_keys() {
     for n in 0..=255_u8 {
         let key = address_key(Some(IpAddr::from([192, 0, 2, n])));
         limiter.check(key, RateClass::Read, now);
-        if let Decision::Refuse { log: Some(refused), .. } = limiter.check(key, RateClass::Read, now)
+        if let Decision::Refuse {
+            log: Some(refused), ..
+        } = limiter.check(key, RateClass::Read, now)
             && limiter.log_refusal(now, "x", RateClass::Read, refused)
         {
             written += 1;
@@ -229,7 +302,12 @@ fn the_log_budget_bounds_the_entries_of_a_flood_of_keys() {
     }
     assert_eq!(written, LOG_LIMIT);
     let mut budget = lock(&limiter.log);
-    assert_eq!(budget.take(now + 60 * SECOND), Budget::Write { suppressed: 256 - LOG_LIMIT });
+    assert_eq!(
+        budget.take(now + 60 * SECOND),
+        Budget::Write {
+            suppressed: 256 - LOG_LIMIT
+        }
+    );
 }
 
 #[test]
@@ -259,13 +337,22 @@ fn the_source_reports_every_counter() {
 #[test]
 fn the_decision_never_overflows_at_the_ends_of_the_clock() {
     let limiter = limiter(limits(1, 1));
-    assert_eq!(limiter.check(Key::Unknown, RateClass::Read, 0), Decision::Admit);
+    assert_eq!(
+        limiter.check(Key::Unknown, RateClass::Read, 0),
+        Decision::Admit
+    );
     assert!(matches!(
         limiter.check(Key::Unknown, RateClass::Read, 0),
-        Decision::Refuse { retry_after: 60, .. }
+        Decision::Refuse {
+            retry_after: 60,
+            ..
+        }
     ));
     // At the end of the clock the arithmetic saturates instead of wrapping.
-    assert_eq!(limiter.check(Key::Unknown, RateClass::Write, u64::MAX), Decision::Admit);
+    assert_eq!(
+        limiter.check(Key::Unknown, RateClass::Write, u64::MAX),
+        Decision::Admit
+    );
     let _ = limiter.check(Key::Unknown, RateClass::Write, u64::MAX);
 }
 

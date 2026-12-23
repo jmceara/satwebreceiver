@@ -301,7 +301,10 @@ mod tests {
     fn the_histogram_counts_every_level_and_leaves_the_fill_out() {
         let image = Image::new(6, 1, 8, vec![0, 0, 5, 5, 5, 255]).unwrap();
         let h = Histogram::of(&image);
-        assert_eq!((h.bits(), h.max_value(), h.total(), h.excluded()), (8, 255, 6, 0));
+        assert_eq!(
+            (h.bits(), h.max_value(), h.total(), h.excluded()),
+            (8, 255, 6, 0)
+        );
         assert_eq!((h.counts()[0], h.counts()[5], h.counts()[255]), (2, 3, 1));
         let with_fill = image.with_fill(Some(0));
         let h = Histogram::of(&with_fill);
@@ -394,7 +397,11 @@ mod tests {
         // 0..=99 once each: the 10th percentile is 9, the 90th is 89.
         let samples: Vec<u16> = (0..100).collect();
         let image = Image::new(100, 1, 8, samples).unwrap();
-        let out = run(&PercentileStretch, image, json!({"low": 1000, "high": 9000}));
+        let out = run(
+            &PercentileStretch,
+            image,
+            json!({"low": 1000, "high": 9000}),
+        );
         let s = out.samples();
         assert_eq!((s[0], s[9], s[89], s[99]), (0, 0, 255, 255));
         // 49: (49 - 9) * 255 / 80 = 127.5 -> 128.
@@ -423,11 +430,7 @@ mod tests {
         assert!(PercentileStretch.check(&params(900, 100)).is_err());
         assert!(PercentileStretch.check(&params(0, 10_000)).is_ok());
         let image = Image::new(2, 1, 8, vec![1, 2]).unwrap();
-        assert!(
-            PercentileStretch
-                .apply(image, &params(500, 500))
-                .is_err()
-        );
+        assert!(PercentileStretch.apply(image, &params(500, 500)).is_err());
     }
 
     #[test]

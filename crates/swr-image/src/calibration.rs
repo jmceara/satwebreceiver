@@ -308,7 +308,11 @@ impl Calibration {
 }
 
 /// A text field: no control characters, at most `limit` characters, not given twice.
-fn text_field(value: &str, limit: usize, earlier: Option<&str>) -> Result<String, CalibrationError> {
+fn text_field(
+    value: &str,
+    limit: usize,
+    earlier: Option<&str>,
+) -> Result<String, CalibrationError> {
     if earlier.is_some() || value.chars().count() > limit || value.chars().any(char::is_control) {
         return Err(CalibrationError::Malformed);
     }
@@ -372,7 +376,10 @@ mod tests {
     fn channel_13_matches_the_values_goestools_gives() {
         let c = Calibration::parse(CH13).unwrap();
         assert_eq!(c.quantity(), Quantity::BrightnessTemperature);
-        assert_eq!((c.name(), c.unit(), c.bits()), ("toa_brightness_temperature", "K", 8));
+        assert_eq!(
+            (c.name(), c.unit(), c.bits()),
+            ("toa_brightness_temperature", "K", 8)
+        );
         assert_eq!(c.direction(), Direction::Decreasing);
         // Task 242: 255 is 89.62 K and 0 is 340.35 K (340.3495 as transmitted).
         assert!(close(c.value_of(255).unwrap(), 89.62));
@@ -387,13 +394,55 @@ mod tests {
     fn every_real_channel_is_a_scale_with_the_documented_ends() {
         // (text, quantity, direction, value at 0, value at 255)
         let cases = [
-            (CH02, Quantity::ReflectanceFactor, Direction::Increasing, 0.0, 1.2952),
-            (CH07, Quantity::BrightnessTemperature, Direction::Decreasing, 411.0397, 197.31),
-            (CH08, Quantity::BrightnessTemperature, Direction::Decreasing, 310.4294, 138.05),
-            (CH09, Quantity::BrightnessTemperature, Direction::Decreasing, 310.4436, 137.7),
-            (CH13, Quantity::BrightnessTemperature, Direction::Decreasing, 340.3495, 89.62),
-            (CH14, Quantity::BrightnessTemperature, Direction::Decreasing, 340.3811, 96.19),
-            (CH15, Quantity::BrightnessTemperature, Direction::Decreasing, 340.3881, 97.38),
+            (
+                CH02,
+                Quantity::ReflectanceFactor,
+                Direction::Increasing,
+                0.0,
+                1.2952,
+            ),
+            (
+                CH07,
+                Quantity::BrightnessTemperature,
+                Direction::Decreasing,
+                411.0397,
+                197.31,
+            ),
+            (
+                CH08,
+                Quantity::BrightnessTemperature,
+                Direction::Decreasing,
+                310.4294,
+                138.05,
+            ),
+            (
+                CH09,
+                Quantity::BrightnessTemperature,
+                Direction::Decreasing,
+                310.4436,
+                137.7,
+            ),
+            (
+                CH13,
+                Quantity::BrightnessTemperature,
+                Direction::Decreasing,
+                340.3495,
+                89.62,
+            ),
+            (
+                CH14,
+                Quantity::BrightnessTemperature,
+                Direction::Decreasing,
+                340.3811,
+                96.19,
+            ),
+            (
+                CH15,
+                Quantity::BrightnessTemperature,
+                Direction::Decreasing,
+                340.3881,
+                97.38,
+            ),
         ];
         for (text, quantity, direction, at_0, at_255) in cases {
             let c = Calibration::parse(text).unwrap();
@@ -481,10 +530,22 @@ mod tests {
             ("$HALFTONE:=8\n", CalibrationError::NoScale),
             ("$HALFTONE:=8\n0:=1\n", CalibrationError::NoScale),
             ("$HALFTONE:=8\n0:=5\n1:=5\n", CalibrationError::NoScale),
-            ("$HALFTONE:=8\n0:=1\n1:=3\n2:=2\n", CalibrationError::NotMonotonic),
-            ("$HALFTONE:=8\n$DISCRETE:=3\n0:=1\n1:=2\n", CalibrationError::Unsupported),
-            ("$HALFTONE:=8\n$OVERLAY:=1\n0:=1\n1:=2\n", CalibrationError::Unsupported),
-            ("$HALFTONE:=8\n$HALFTONE:=8\n0:=1\n1:=2\n", CalibrationError::Malformed),
+            (
+                "$HALFTONE:=8\n0:=1\n1:=3\n2:=2\n",
+                CalibrationError::NotMonotonic,
+            ),
+            (
+                "$HALFTONE:=8\n$DISCRETE:=3\n0:=1\n1:=2\n",
+                CalibrationError::Unsupported,
+            ),
+            (
+                "$HALFTONE:=8\n$OVERLAY:=1\n0:=1\n1:=2\n",
+                CalibrationError::Unsupported,
+            ),
+            (
+                "$HALFTONE:=8\n$HALFTONE:=8\n0:=1\n1:=2\n",
+                CalibrationError::Malformed,
+            ),
             ("$HALFTONE:=8\n0:=1\n0:=2\n", CalibrationError::Malformed),
             ("$HALFTONE:=8\n0:=1\n256:=2\n", CalibrationError::Malformed),
             ("$HALFTONE:=8\n0:=abc\n1:=2\n", CalibrationError::Malformed),
@@ -495,9 +556,16 @@ mod tests {
             assert_eq!(Calibration::parse(text).unwrap_err(), error, "{text:?}");
         }
         for text in ["$HALFTONE:=0\n0:=1\n1:=2\n", "$HALFTONE:=11\n0:=1\n1:=2\n"] {
-            assert_eq!(Calibration::parse(text).unwrap_err(), CalibrationError::TooLarge);
+            assert_eq!(
+                Calibration::parse(text).unwrap_err(),
+                CalibrationError::TooLarge
+            );
         }
-        for text in ["$HALFTONE:=x\n0:=1\n", "$HALFTONE:=-1\n0:=1\n", "$HALFTONE:=300\n0:=1\n"] {
+        for text in [
+            "$HALFTONE:=x\n0:=1\n",
+            "$HALFTONE:=-1\n0:=1\n",
+            "$HALFTONE:=300\n0:=1\n",
+        ] {
             assert!(Calibration::parse(text).is_err());
         }
         assert_eq!(
@@ -513,13 +581,31 @@ mod tests {
     #[test]
     fn oversized_input_is_refused_before_it_is_read() {
         let many_bytes = format!("$HALFTONE:=8\n_NAME:={}\n", "a".repeat(MAX_TEXT_BYTES));
-        assert_eq!(Calibration::parse(&many_bytes).unwrap_err(), CalibrationError::TooLarge);
+        assert_eq!(
+            Calibration::parse(&many_bytes).unwrap_err(),
+            CalibrationError::TooLarge
+        );
         let many_lines = format!("$HALFTONE:=8\n{}", "_X:=1\n".repeat(MAX_LINES + 1));
-        assert_eq!(Calibration::parse(&many_lines).unwrap_err(), CalibrationError::TooLarge);
-        let long_name = format!("$HALFTONE:=8\n_NAME:={}\n0:=1\n1:=2\n", "n".repeat(MAX_NAME_CHARS + 1));
-        assert_eq!(Calibration::parse(&long_name).unwrap_err(), CalibrationError::Malformed);
-        let long_unit = format!("$HALFTONE:=8\n_UNIT:={}\n0:=1\n1:=2\n", "u".repeat(MAX_UNIT_CHARS + 1));
-        assert_eq!(Calibration::parse(&long_unit).unwrap_err(), CalibrationError::Malformed);
+        assert_eq!(
+            Calibration::parse(&many_lines).unwrap_err(),
+            CalibrationError::TooLarge
+        );
+        let long_name = format!(
+            "$HALFTONE:=8\n_NAME:={}\n0:=1\n1:=2\n",
+            "n".repeat(MAX_NAME_CHARS + 1)
+        );
+        assert_eq!(
+            Calibration::parse(&long_name).unwrap_err(),
+            CalibrationError::Malformed
+        );
+        let long_unit = format!(
+            "$HALFTONE:=8\n_UNIT:={}\n0:=1\n1:=2\n",
+            "u".repeat(MAX_UNIT_CHARS + 1)
+        );
+        assert_eq!(
+            Calibration::parse(&long_unit).unwrap_err(),
+            CalibrationError::Malformed
+        );
         // Ten bits is the largest table.
         let mut table = String::new();
         for c in 0..1024 {
@@ -532,15 +618,20 @@ mod tests {
     #[test]
     fn a_record_with_the_function_gives_its_calibration_and_one_without_gives_none() {
         let escaped = CH13.replace('\\', "\\\\").replace('\n', "\\x0A");
-        let record =
-            Record::parse(&format!("format=swr-product-record/1\nlrit.data_function={escaped}\n"))
-                .unwrap();
+        let record = Record::parse(&format!(
+            "format=swr-product-record/1\nlrit.data_function={escaped}\n"
+        ))
+        .unwrap();
         let c = Calibration::from_record(&record).unwrap().unwrap();
         assert!(close(c.value_of(255).unwrap(), 89.62));
         let bare = Record::parse("format=swr-product-record/1\nimage.channel=13\n").unwrap();
         assert_eq!(Calibration::from_record(&bare), Ok(None));
-        let bad = Record::parse("format=swr-product-record/1\nlrit.data_function=nonsense\n").unwrap();
-        assert_eq!(Calibration::from_record(&bad), Err(CalibrationError::Malformed));
+        let bad =
+            Record::parse("format=swr-product-record/1\nlrit.data_function=nonsense\n").unwrap();
+        assert_eq!(
+            Calibration::from_record(&bad),
+            Err(CalibrationError::Malformed)
+        );
     }
 
     #[test]

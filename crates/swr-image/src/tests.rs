@@ -27,17 +27,17 @@ mod animation;
 mod annotate;
 mod auto_products;
 mod colour;
-mod compose_work;
 mod compose;
+mod compose_work;
 mod composite;
 mod edit_recipe;
 mod enhance;
 mod inherited;
-mod processing;
 mod metadata_history;
 mod navigation;
 mod overlay;
 mod pixel;
+mod processing;
 
 /// 2023-11-14T22:13:20Z.
 const BASE_TIME: u64 = 1_700_000_000;
@@ -96,12 +96,10 @@ fn station() -> Station {
     let index_size = Arc::clone(&size);
     let index = ImageIndex::start(
         database.clone(),
-        Arc::new(move |area| {
-            match area {
-                Area::Cache => cache.clone(),
-                Area::Derived => derived.clone(),
-                Area::Products => directory.clone(),
-            }
+        Arc::new(move |area| match area {
+            Area::Cache => cache.clone(),
+            Area::Derived => derived.clone(),
+            Area::Products => directory.clone(),
         }),
         &store.stored_events(),
         &removed,
@@ -166,9 +164,9 @@ impl Station {
     fn reindex_and_wait(&self) -> crate::reindex::ReindexReport {
         self.index.reindex().unwrap();
         wait("the re-indexing ends", || {
-            self.index
-                .reindex_report()
-                .is_some_and(|r| !matches!(r.state, ReindexState::Running | ReindexState::Cancelling))
+            self.index.reindex_report().is_some_and(|r| {
+                !matches!(r.state, ReindexState::Running | ReindexState::Cancelling)
+            })
         });
         self.index.reindex_report().unwrap()
     }
@@ -280,9 +278,15 @@ fn a_stored_product_is_indexed_once_with_its_attributes_and_an_event() {
     assert_eq!(row.entry.format.as_deref(), Some("png"));
     assert_eq!(row.entry.status, ReceptionStatus::Complete);
     assert_eq!(row.entry.media, Media::Image);
-    assert_eq!(row.entry.product_time, UNIX_EPOCH + Duration::from_secs(BASE_TIME));
+    assert_eq!(
+        row.entry.product_time,
+        UNIX_EPOCH + Duration::from_secs(BASE_TIME)
+    );
     assert!(!row.entry.time_from_reception);
-    assert_eq!((row.entry.width, row.entry.height, row.entry.bit_depth), (Some(8), Some(8), Some(8)));
+    assert_eq!(
+        (row.entry.width, row.entry.height, row.entry.bit_depth),
+        (Some(8), Some(8), Some(8))
+    );
     assert_eq!(row.entry.reception.as_deref(), Some("goes19-hrit"));
     // The same product again is a duplicate of the store: no second event, no second row.
     station.offer(image("a.png", 0, "C13", "Full Disk", "complete"));
@@ -291,7 +295,9 @@ fn a_stored_product_is_indexed_once_with_its_attributes_and_an_event() {
     assert_eq!(station.index.status().indexed, 1);
     // A product with nothing but its type: the rest is unknown, never guessed.
     station.offer(text("w.txt", 1));
-    station.expect("the text is indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
+    station.expect("the text is indexed", |e| {
+        matches!(e, IndexEvent::Indexed { .. })
+    });
     let text_row = station
         .all()
         .into_iter()
@@ -336,7 +342,9 @@ fn a_relayed_image_is_listed_under_its_own_satellite_and_says_who_relayed_it() {
             limit: 50,
             ..IndexQuery::default()
         };
-        rt.block_on(index::list(&station.database, &query)).unwrap().items
+        rt.block_on(index::list(&station.database, &query))
+            .unwrap()
+            .items
     };
     let eighteen = by("goes-18");
     assert_eq!(eighteen.len(), 1, "the relayed image is under GOES-18");
@@ -353,7 +361,11 @@ fn a_relayed_image_is_listed_under_its_own_satellite_and_says_who_relayed_it() {
         relayed.path
     );
     let nineteen = by("goes-19");
-    assert_eq!(nineteen.len(), 1, "the GOES-19 filter no longer holds the relayed image");
+    assert_eq!(
+        nineteen.len(),
+        1,
+        "the GOES-19 filter no longer holds the relayed image"
+    );
     assert_eq!(nineteen[0].entry.satellite.as_deref(), Some("goes-19"));
     assert_eq!(nineteen[0].reception_satellite.as_deref(), Some("goes-19"));
     // The gallery facet offers both satellites.
@@ -367,7 +379,10 @@ fn a_relayed_image_is_listed_under_its_own_satellite_and_says_who_relayed_it() {
         .map(|v| (v.value.as_str(), v.count))
         .collect();
     assert_eq!(values.len(), 2, "{values:?}");
-    assert!(values.contains(&("goes-18", 1)) && values.contains(&("goes-19", 1)), "{values:?}");
+    assert!(
+        values.contains(&("goes-18", 1)) && values.contains(&("goes-19", 1)),
+        "{values:?}"
+    );
     // The latest-per-product view of a satellite reads the same attribute.
     let latest = rt
         .block_on(index::latest_per_product(&station.database, "goes-18"))
@@ -392,11 +407,56 @@ fn a_relayed_image_is_listed_under_its_own_satellite_and_says_who_relayed_it() {
 /// Rows with known attributes, written straight into the index.
 fn populate(station: &Station) {
     let rows = [
-        ("a", "goes-18", "C02", "Full Disk", "png", "image-abi", ReceptionStatus::Complete, 0),
-        ("b", "goes-19", "C02", "Mesoscale 1", "png", "image-abi", ReceptionStatus::Incomplete, 10),
-        ("c", "goes-19", "C13", "Full Disk", "png", "image-abi", ReceptionStatus::Complete, 20),
-        ("d", "goes-19", "C13", "Full Disk", "jpg", "image-other", ReceptionStatus::Complete, 30),
-        ("e", "goes-19", "C13", "Mesoscale 2", "png", "image-abi", ReceptionStatus::InProgress, 40),
+        (
+            "a",
+            "goes-18",
+            "C02",
+            "Full Disk",
+            "png",
+            "image-abi",
+            ReceptionStatus::Complete,
+            0,
+        ),
+        (
+            "b",
+            "goes-19",
+            "C02",
+            "Mesoscale 1",
+            "png",
+            "image-abi",
+            ReceptionStatus::Incomplete,
+            10,
+        ),
+        (
+            "c",
+            "goes-19",
+            "C13",
+            "Full Disk",
+            "png",
+            "image-abi",
+            ReceptionStatus::Complete,
+            20,
+        ),
+        (
+            "d",
+            "goes-19",
+            "C13",
+            "Full Disk",
+            "jpg",
+            "image-other",
+            ReceptionStatus::Complete,
+            30,
+        ),
+        (
+            "e",
+            "goes-19",
+            "C13",
+            "Mesoscale 2",
+            "png",
+            "image-abi",
+            ReceptionStatus::InProgress,
+            40,
+        ),
     ];
     for (name, satellite, channel, region, format, kind, status, minute) in rows {
         let time = UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
@@ -435,14 +495,26 @@ fn populate(station: &Station) {
             rule: None,
             title: None,
         };
-        assert_eq!(index::upsert_blocking(&station.database, &entry).unwrap(), Upsert::Inserted);
+        assert_eq!(
+            index::upsert_blocking(&station.database, &entry).unwrap(),
+            Upsert::Inserted
+        );
     }
 }
 
 fn names(page: &swr_storage::index::IndexPage) -> String {
     page.items
         .iter()
-        .map(|p| p.path.rsplit('/').next().unwrap().split('.').next().unwrap().to_owned())
+        .map(|p| {
+            p.path
+                .rsplit('/')
+                .next()
+                .unwrap()
+                .split('.')
+                .next()
+                .unwrap()
+                .to_owned()
+        })
         .collect::<String>()
 }
 
@@ -458,15 +530,79 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
     assert_eq!(run(base.clone()).total, 5);
     let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
     let cases: Vec<(&str, IndexQuery, &str)> = vec![
-        ("satellite", IndexQuery { satellite: vec!["goes-18".into()], ..base.clone() }, "a"),
-        ("channel", IndexQuery { channel: vec!["C13".into()], ..base.clone() }, "edc"),
-        ("region", IndexQuery { region: vec!["Full Disk".into()], ..base.clone() }, "dca"),
-        ("type", IndexQuery { product_type: vec!["image-other".into()], ..base.clone() }, "d"),
-        ("format", IndexQuery { format: vec!["jpg".into()], ..base.clone() }, "d"),
-        ("status", IndexQuery { status: vec![ReceptionStatus::Incomplete], ..base.clone() }, "b"),
-        ("from", IndexQuery { from: Some(at(20)), ..base.clone() }, "edc"),
-        ("to (exclusive)", IndexQuery { to: Some(at(20)), ..base.clone() }, "ba"),
-        ("range", IndexQuery { from: Some(at(10)), to: Some(at(40)), ..base.clone() }, "dcb"),
+        (
+            "satellite",
+            IndexQuery {
+                satellite: vec!["goes-18".into()],
+                ..base.clone()
+            },
+            "a",
+        ),
+        (
+            "channel",
+            IndexQuery {
+                channel: vec!["C13".into()],
+                ..base.clone()
+            },
+            "edc",
+        ),
+        (
+            "region",
+            IndexQuery {
+                region: vec!["Full Disk".into()],
+                ..base.clone()
+            },
+            "dca",
+        ),
+        (
+            "type",
+            IndexQuery {
+                product_type: vec!["image-other".into()],
+                ..base.clone()
+            },
+            "d",
+        ),
+        (
+            "format",
+            IndexQuery {
+                format: vec!["jpg".into()],
+                ..base.clone()
+            },
+            "d",
+        ),
+        (
+            "status",
+            IndexQuery {
+                status: vec![ReceptionStatus::Incomplete],
+                ..base.clone()
+            },
+            "b",
+        ),
+        (
+            "from",
+            IndexQuery {
+                from: Some(at(20)),
+                ..base.clone()
+            },
+            "edc",
+        ),
+        (
+            "to (exclusive)",
+            IndexQuery {
+                to: Some(at(20)),
+                ..base.clone()
+            },
+            "ba",
+        ),
+        (
+            "range",
+            IndexQuery {
+                from: Some(at(10)),
+                to: Some(at(40)),
+                ..base.clone()
+            },
+            "dcb",
+        ),
         (
             "combined",
             IndexQuery {
@@ -477,14 +613,31 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
             },
             "dc",
         ),
-        ("nothing", IndexQuery { channel: vec!["C99".into()], ..base.clone() }, ""),
-        ("media", IndexQuery { media: Some(Media::Other), ..base.clone() }, ""),
+        (
+            "nothing",
+            IndexQuery {
+                channel: vec!["C99".into()],
+                ..base.clone()
+            },
+            "",
+        ),
+        (
+            "media",
+            IndexQuery {
+                media: Some(Media::Other),
+                ..base.clone()
+            },
+            "",
+        ),
         // Task 274: a selection holds the products matching any selector.
         (
             "selection",
             IndexQuery {
                 selection: vec![
-                    Selector { channel: Some("C02".into()), ..Selector::default() },
+                    Selector {
+                        channel: Some("C02".into()),
+                        ..Selector::default()
+                    },
                     Selector {
                         channel: Some("C13".into()),
                         not_type: Some("image-other".into()),
@@ -498,7 +651,10 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
         (
             "selection and a filter",
             IndexQuery {
-                selection: vec![Selector { channel: Some("C13".into()), ..Selector::default() }],
+                selection: vec![Selector {
+                    channel: Some("C13".into()),
+                    ..Selector::default()
+                }],
                 region: vec!["Full Disk".into()],
                 ..base.clone()
             },
@@ -507,7 +663,10 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
         (
             "selection of a rule none of them has",
             IndexQuery {
-                selection: vec![Selector { rule: Some("false-colour-fc".into()), ..Selector::default() }],
+                selection: vec![Selector {
+                    rule: Some("false-colour-fc".into()),
+                    ..Selector::default()
+                }],
                 ..base.clone()
             },
             "",
@@ -518,7 +677,10 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
     }
     // Sorting: ascending time, and the other criteria (nulls last, then newest first).
     assert_eq!(
-        names(&run(IndexQuery { descending: false, ..base.clone() })),
+        names(&run(IndexQuery {
+            descending: false,
+            ..base.clone()
+        })),
         "abcde"
     );
     for (key, descending, expected) in [
@@ -528,21 +690,63 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
         (SortKey::Format, true, "ecbad"),
     ] {
         assert_eq!(
-            names(&run(IndexQuery { sort: key, descending, ..base.clone() })),
+            names(&run(IndexQuery {
+                sort: key,
+                descending,
+                ..base.clone()
+            })),
             expected,
             "{}",
             key.name()
         );
     }
     // Paging: bounded size, an offset past the end, the total over every page.
-    let first = run(IndexQuery { limit: 2, ..base.clone() });
-    let second = run(IndexQuery { limit: 2, offset: 2, ..base.clone() });
-    let third = run(IndexQuery { limit: 2, offset: 4, ..base.clone() });
-    assert_eq!((names(&first), names(&second), names(&third)), ("ed".into(), "cb".into(), "a".into()));
-    assert!([first.total, second.total, third.total].iter().all(|t| *t == 5));
-    assert_eq!(run(IndexQuery { offset: 99, ..base.clone() }).items.len(), 0);
-    assert_eq!(run(IndexQuery { limit: 100_000, ..base.clone() }).items.len(), 5);
-    assert_eq!(run(IndexQuery { limit: 0, ..base }).items.len(), 1, "a page has at least one row");
+    let first = run(IndexQuery {
+        limit: 2,
+        ..base.clone()
+    });
+    let second = run(IndexQuery {
+        limit: 2,
+        offset: 2,
+        ..base.clone()
+    });
+    let third = run(IndexQuery {
+        limit: 2,
+        offset: 4,
+        ..base.clone()
+    });
+    assert_eq!(
+        (names(&first), names(&second), names(&third)),
+        ("ed".into(), "cb".into(), "a".into())
+    );
+    assert!(
+        [first.total, second.total, third.total]
+            .iter()
+            .all(|t| *t == 5)
+    );
+    assert_eq!(
+        run(IndexQuery {
+            offset: 99,
+            ..base.clone()
+        })
+        .items
+        .len(),
+        0
+    );
+    assert_eq!(
+        run(IndexQuery {
+            limit: 100_000,
+            ..base.clone()
+        })
+        .items
+        .len(),
+        5
+    );
+    assert_eq!(
+        run(IndexQuery { limit: 0, ..base }).items.len(),
+        1,
+        "a page has at least one row"
+    );
     station.stop();
 }
 
@@ -556,9 +760,18 @@ fn a_status_change_updates_the_row_and_never_the_file() {
     assert_eq!(station.all()[0].entry.status, ReceptionStatus::InProgress);
     assert!(index::set_status_blocking(&station.database, &id, ReceptionStatus::Complete).unwrap());
     assert_eq!(station.all()[0].entry.status, ReceptionStatus::Complete);
-    assert!(index::set_status_blocking(&station.database, &id, ReceptionStatus::Incomplete).unwrap());
+    assert!(
+        index::set_status_blocking(&station.database, &id, ReceptionStatus::Incomplete).unwrap()
+    );
     assert_eq!(station.all()[0].entry.status, ReceptionStatus::Incomplete);
-    assert!(!index::set_status_blocking(&station.database, "0".repeat(32).as_str(), ReceptionStatus::Complete).unwrap());
+    assert!(
+        !index::set_status_blocking(
+            &station.database,
+            "0".repeat(32).as_str(),
+            ReceptionStatus::Complete
+        )
+        .unwrap()
+    );
     assert_eq!(files_of(&station.root), before);
     station.stop();
 }
@@ -571,24 +784,38 @@ fn a_removed_product_loses_its_row_and_nothing_else() {
     let before = files_of(&station.root);
     let id = station.all()[0].entry.id.clone();
     station.removed.publish(ProductRemoved { id: id.clone() });
-    station.expect("removed", |e| matches!(e, IndexEvent::Removed { id: r } if *r == id));
+    station.expect(
+        "removed",
+        |e| matches!(e, IndexEvent::Removed { id: r } if *r == id),
+    );
     assert_eq!(station.all().len(), 0);
     assert_eq!(files_of(&station.root), before, "no file is touched");
     // Task 171: the retention deletes the row with the reference; the notice still goes out.
     station.removed.publish(ProductRemoved { id: id.clone() });
-    station.expect("removed again", |e| matches!(e, IndexEvent::Removed { id: r } if *r == id));
+    station.expect(
+        "removed again",
+        |e| matches!(e, IndexEvent::Removed { id: r } if *r == id),
+    );
     station.stop();
 }
 
 /// A store of images, texts and a lone file, and the checksums of what is on disk.
 fn fixture(station: &Station) -> BTreeMap<String, String> {
     for n in 0..4 {
-        station.offer(image(&format!("i{n}.png"), n, "C13", "Full Disk", "complete"));
+        station.offer(image(
+            &format!("i{n}.png"),
+            n,
+            "C13",
+            "Full Disk",
+            "complete",
+        ));
     }
     station.offer(image("late.png", 9, "C02", "Mesoscale 1", "incomplete"));
     station.offer(text("w1.txt", 2));
     station.offer(text("w2.txt", 3));
-    wait("everything is indexed", || station.index.status().indexed == 7);
+    wait("everything is indexed", || {
+        station.index.status().indexed == 7
+    });
     // A file the layout holds that the store never referenced (an older layout): no record.
     let lone = station.root.join("goes-19/2023/11/14/lrit-other");
     std::fs::create_dir_all(&lone).unwrap();
@@ -599,7 +826,11 @@ fn fixture(station: &Station) -> BTreeMap<String, String> {
 /// Forgets every index row and file reference, as a database that was lost.
 fn lose_the_database_rows(station: &Station) {
     for row in station.all() {
-        assert!(files::find_blocking(&station.database, row.area, &row.path).unwrap().is_some());
+        assert!(
+            files::find_blocking(&station.database, row.area, &row.path)
+                .unwrap()
+                .is_some()
+        );
         assert!(index::forget_blocking(&station.database, &row.entry.id).unwrap());
     }
     assert_eq!(station.all().len(), 0);
@@ -628,12 +859,35 @@ fn re_indexing_restores_the_rows_from_the_files_and_a_second_run_changes_nothing
         // attribute the index organizes by is. A product that carries no time gets the time of
         // its file, flagged, so only a time the product carries is compared.
         assert_eq!(
-            (&back.satellite, &back.channel, &back.region, &back.product_type, &back.format, back.status, back.media, (!back.time_from_reception).then_some(back.product_time), (back.width, back.height, back.bit_depth)),
-            (&entry.satellite, &entry.channel, &entry.region, &entry.product_type, &entry.format, entry.status, entry.media, (!back.time_from_reception).then_some(entry.product_time), (entry.width, entry.height, entry.bit_depth)),
+            (
+                &back.satellite,
+                &back.channel,
+                &back.region,
+                &back.product_type,
+                &back.format,
+                back.status,
+                back.media,
+                (!back.time_from_reception).then_some(back.product_time),
+                (back.width, back.height, back.bit_depth)
+            ),
+            (
+                &entry.satellite,
+                &entry.channel,
+                &entry.region,
+                &entry.product_type,
+                &entry.format,
+                entry.status,
+                entry.media,
+                (!back.time_from_reception).then_some(entry.product_time),
+                (entry.width, entry.height, entry.bit_depth)
+            ),
             "{path}"
         );
     }
-    let lone = restored.iter().find(|(_, p)| p.ends_with("lone.bin")).unwrap();
+    let lone = restored
+        .iter()
+        .find(|(_, p)| p.ends_with("lone.bin"))
+        .unwrap();
     assert_eq!(lone.0.product_type, "lrit-other");
     assert!(lone.0.time_from_reception);
     assert_eq!(lone.0.status, ReceptionStatus::Unknown);
@@ -644,7 +898,13 @@ fn re_indexing_restores_the_rows_from_the_files_and_a_second_run_changes_nothing
     // A second run changes nothing.
     let again = station.reindex_and_wait();
     assert_eq!(
-        (again.indexed, again.updated, again.references_added, again.missing_count, again.errors),
+        (
+            again.indexed,
+            again.updated,
+            again.references_added,
+            again.missing_count,
+            again.errors
+        ),
         (0, 0, 0, 0, 0)
     );
     assert_eq!(again.unchanged, 8);
@@ -682,12 +942,28 @@ fn files_that_cannot_be_read_are_listed_and_kept_and_missing_files_leave_the_ind
     assert_eq!(report.missing, [gone]);
     assert_eq!(report.missing_count, 1);
     let rows = station.all();
-    assert_eq!(rows.len(), 6 + 1, "the lone file is indexed, the missing product is gone");
+    assert_eq!(
+        rows.len(),
+        6 + 1,
+        "the lone file is indexed, the missing product is gone"
+    );
     assert!(rows.iter().all(|r| r.path != gone));
     let unreadable = rows.iter().find(|r| r.path.ends_with("i1.png")).unwrap();
-    assert_eq!(unreadable.entry.status, ReceptionStatus::Unknown, "what the record said is not guessed");
-    assert_eq!(unreadable.entry.width, Some(8), "the PNG header still gives the size");
-    assert_eq!(files_of(&station.root), on_disk, "nothing was deleted or changed");
+    assert_eq!(
+        unreadable.entry.status,
+        ReceptionStatus::Unknown,
+        "what the record said is not guessed"
+    );
+    assert_eq!(
+        unreadable.entry.width,
+        Some(8),
+        "the PNG header still gives the size"
+    );
+    assert_eq!(
+        files_of(&station.root),
+        on_disk,
+        "nothing was deleted or changed"
+    );
     station.stop();
 }
 
@@ -710,7 +986,9 @@ fn a_directory_that_cannot_be_read_never_empties_the_index() {
     .unwrap();
     index.reindex().unwrap();
     wait("the run ends", || {
-        index.reindex_report().is_some_and(|r| r.state == ReindexState::Failed)
+        index
+            .reindex_report()
+            .is_some_and(|r| r.state == ReindexState::Failed)
     });
     assert_eq!(
         index.reindex_report().unwrap().failure,
@@ -732,7 +1010,10 @@ fn a_cancelled_re_indexing_leaves_a_consistent_index_and_the_next_run_completes_
     }
     let on_disk = files_of(&station.root);
     station.index.reindex().unwrap();
-    assert_eq!(station.index.reindex().unwrap_err(), crate::ReindexRefused::Running);
+    assert_eq!(
+        station.index.reindex().unwrap_err(),
+        crate::ReindexRefused::Running
+    );
     assert!(station.index.cancel_reindex());
     wait("the run ends", || {
         station
@@ -741,7 +1022,13 @@ fn a_cancelled_re_indexing_leaves_a_consistent_index_and_the_next_run_completes_
             .is_some_and(|r| !matches!(r.state, ReindexState::Running | ReindexState::Cancelling))
     });
     let report = station.index.reindex_report().unwrap();
-    assert!(matches!(report.state, ReindexState::Cancelled | ReindexState::Finished), "{report:?}");
+    assert!(
+        matches!(
+            report.state,
+            ReindexState::Cancelled | ReindexState::Finished
+        ),
+        "{report:?}"
+    );
     // Whatever was done is whole: every row has its reference and its file.
     for row in station.all() {
         assert!(station.root.join(&row.path).is_file());
@@ -749,7 +1036,10 @@ fn a_cancelled_re_indexing_leaves_a_consistent_index_and_the_next_run_completes_
     }
     let next = station.reindex_and_wait();
     assert_eq!(next.state, ReindexState::Finished);
-    assert_eq!(runtime().block_on(index::count(&station.database)).unwrap(), 400);
+    assert_eq!(
+        runtime().block_on(index::count(&station.database)).unwrap(),
+        400
+    );
     assert_eq!(files_of(&station.root), on_disk);
     station.stop();
 }
@@ -768,7 +1058,11 @@ fn indexing_never_fails_the_store_and_a_stopped_index_reports_it() {
     // The store goes on writing and its event has no subscriber that blocks it.
     station.offer(image("b.png", 1, "C13", "Full Disk", "complete"));
     wait("the store wrote it", || station.store.status().written == 2);
-    assert_eq!(station.all().len(), 1, "nothing indexes it until a re-indexing");
+    assert_eq!(
+        station.all().len(),
+        1,
+        "nothing indexes it until a re-indexing"
+    );
     station.stop();
 }
 
@@ -837,7 +1131,10 @@ fn a_gif_graphic_gets_its_thumbnail() {
     assert_eq!(thumbnail_size_of(&png), (16, 12));
     // The preview of a GIF (Latest Images) is made too: a JPEG, the GIF has no transparency.
     wait("the preview is made", || {
-        matches!(station.index.preview(&product), crate::rendition::Lookup::Ready(_))
+        matches!(
+            station.index.preview(&product),
+            crate::rendition::Lookup::Ready(_)
+        )
     });
     station.stop();
 }
@@ -858,7 +1155,9 @@ fn an_image_gets_its_thumbnail_in_the_cache_and_the_original_is_not_touched() {
     assert_eq!(files_of(&station.root), originals);
     assert!(station.index.thumbnail_status().made >= 1);
     // The preview follows the thumbnail (task 219): the worker is idle once it is written.
-    wait("the preview is made", || station.index.rendition_status().previews >= 1);
+    wait("the preview is made", || {
+        station.index.rendition_status().previews >= 1
+    });
     // The cache is regenerable: deleting it loses nothing, the next request makes it again.
     std::fs::remove_dir_all(station.dir.path().join("cache")).unwrap();
     assert_eq!(station.index.thumbnail(&product), ThumbnailLookup::Pending);
@@ -983,7 +1282,10 @@ fn a_displayable_original_is_served_as_stored_and_a_deeper_one_gets_a_display_re
     assert_eq!(content.bytes[24], 8, "the rendition is 8 bits");
     let decoded = crate::rendition::decode::decode(content.bytes.clone()).unwrap();
     let source = crate::rendition::decode::decode(stored_bytes(&station, &product)).unwrap();
-    assert_eq!(decoded, source, "the display rendition keeps every pixel of the display mapping");
+    assert_eq!(
+        decoded, source,
+        "the display rendition keeps every pixel of the display mapping"
+    );
     assert!(station.index.rendition_status().displays >= 1);
     // The cache is regenerable and the originals were never touched.
     assert_eq!(files_of(&station.root), originals);
@@ -1038,7 +1340,9 @@ fn a_reduced_size_is_made_once_from_a_larger_original_and_a_text_product_has_no_
         .unwrap();
     assert_eq!(crate::ContentPlan::of(&text_row.entry, None), None);
     assert!(matches!(
-        station.index.content(&text_row, crate::ContentPlan::Original),
+        station
+            .index
+            .content(&text_row, crate::ContentPlan::Original),
         crate::RenditionLookup::NotAnImage
     ));
     station.stop();
@@ -1054,12 +1358,24 @@ fn a_criterion_with_several_values_matches_any_of_them() {
     let run = |q: IndexQuery| names(&rt.block_on(index::list(&station.database, &q)).unwrap());
     let base = IndexQuery::default();
     assert_eq!(
-        run(IndexQuery { satellite: vec!["goes-18".into(), "goes-19".into()], ..base.clone() }),
+        run(IndexQuery {
+            satellite: vec!["goes-18".into(), "goes-19".into()],
+            ..base.clone()
+        }),
         "edcba"
     );
-    assert_eq!(run(IndexQuery { channel: vec!["C02".into(), "C13".into()], ..base.clone() }), "edcba");
     assert_eq!(
-        run(IndexQuery { status: vec![ReceptionStatus::Incomplete, ReceptionStatus::InProgress], ..base.clone() }),
+        run(IndexQuery {
+            channel: vec!["C02".into(), "C13".into()],
+            ..base.clone()
+        }),
+        "edcba"
+    );
+    assert_eq!(
+        run(IndexQuery {
+            status: vec![ReceptionStatus::Incomplete, ReceptionStatus::InProgress],
+            ..base.clone()
+        }),
         "eb"
     );
     // Different criteria all apply; the values of one criterion are alternatives.
@@ -1072,7 +1388,11 @@ fn a_criterion_with_several_values_matches_any_of_them() {
         "b"
     );
     assert_eq!(
-        run(IndexQuery { region: vec!["Mesoscale 1".into(), "Mesoscale 2".into()], format: vec!["png".into()], ..base }),
+        run(IndexQuery {
+            region: vec!["Mesoscale 1".into(), "Mesoscale 2".into()],
+            format: vec!["png".into()],
+            ..base
+        }),
         "eb"
     );
     station.stop();
@@ -1084,7 +1404,11 @@ fn the_time_of_day_range_is_in_utc_and_inclusive_of_its_last_minute() {
     populate(&station);
     let rt = runtime();
     let run = |from: Option<u32>, to: Option<u32>| {
-        let q = IndexQuery { time_of_day_from: from, time_of_day_to: to, ..IndexQuery::default() };
+        let q = IndexQuery {
+            time_of_day_from: from,
+            time_of_day_to: to,
+            ..IndexQuery::default()
+        };
         names(&rt.block_on(index::list(&station.database, &q)).unwrap())
     };
     // The products are at 22:13, 22:23, 22:33, 22:43 and 22:53 (a to e).
@@ -1103,7 +1427,9 @@ fn the_time_of_day_range_is_in_utc_and_inclusive_of_its_last_minute() {
 fn the_counts_group_by_satellite_product_type_and_channel_with_the_latest_time() {
     let station = station();
     populate(&station);
-    let found = runtime().block_on(index::counts(&station.database)).unwrap();
+    let found = runtime()
+        .block_on(index::counts(&station.database))
+        .unwrap();
     let at = |minute: u64| Some(UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60));
     let rows = found
         .iter()
@@ -1117,7 +1443,9 @@ fn the_counts_group_by_satellite_product_type_and_channel_with_the_latest_time()
             )
         })
         .collect::<Vec<_>>();
-    let row = |s: &str, t: &str, c: &str, n: u64, m: u64| (s.to_owned(), t.to_owned(), c.to_owned(), n, at(m));
+    let row = |s: &str, t: &str, c: &str, n: u64, m: u64| {
+        (s.to_owned(), t.to_owned(), c.to_owned(), n, at(m))
+    };
     assert_eq!(
         rows,
         vec![
@@ -1184,16 +1512,78 @@ fn insert_product(
 #[test]
 fn the_latest_per_product_keeps_the_newest_image_of_each_kind_channel_and_region() {
     let station = station();
-    let add = |name: &str, sat: &str, ch: Option<&str>, region: Option<&str>, kind: &str, media: Media, minute: u64| {
+    let add = |name: &str,
+               sat: &str,
+               ch: Option<&str>,
+               region: Option<&str>,
+               kind: &str,
+               media: Media,
+               minute: u64| {
         insert_product(&station, name, sat, ch, region, kind, media, minute);
     };
-    add("old", "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 0);
-    add("new", "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 20);
-    add("meso", "goes-19", Some("C13"), Some("Mesoscale 1"), "image-abi", Media::Image, 5);
-    add("vis", "goes-19", Some("C02"), Some("Full Disk"), "image-abi", Media::Image, 3);
-    add("bare", "GOES-19", None, None, "image-other", Media::Image, 7);
-    add("text", "goes-19", Some("C13"), Some("Full Disk"), "text", Media::Other, 50);
-    add("foreign", "goes-18", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 60);
+    add(
+        "old",
+        "goes-19",
+        Some("C13"),
+        Some("Full Disk"),
+        "image-abi",
+        Media::Image,
+        0,
+    );
+    add(
+        "new",
+        "goes-19",
+        Some("C13"),
+        Some("Full Disk"),
+        "image-abi",
+        Media::Image,
+        20,
+    );
+    add(
+        "meso",
+        "goes-19",
+        Some("C13"),
+        Some("Mesoscale 1"),
+        "image-abi",
+        Media::Image,
+        5,
+    );
+    add(
+        "vis",
+        "goes-19",
+        Some("C02"),
+        Some("Full Disk"),
+        "image-abi",
+        Media::Image,
+        3,
+    );
+    add(
+        "bare",
+        "GOES-19",
+        None,
+        None,
+        "image-other",
+        Media::Image,
+        7,
+    );
+    add(
+        "text",
+        "goes-19",
+        Some("C13"),
+        Some("Full Disk"),
+        "text",
+        Media::Other,
+        50,
+    );
+    add(
+        "foreign",
+        "goes-18",
+        Some("C13"),
+        Some("Full Disk"),
+        "image-abi",
+        Media::Image,
+        60,
+    );
     let rows = runtime()
         .block_on(index::latest_per_product(&station.database, "Goes-19"))
         .unwrap();
@@ -1213,9 +1603,24 @@ fn the_latest_per_product_keeps_the_newest_image_of_each_kind_channel_and_region
     assert_eq!(
         found,
         vec![
-            ("image-abi".to_owned(), some("C02"), some("Full Disk"), at(3)),
-            ("image-abi".to_owned(), some("C13"), some("Full Disk"), at(20)),
-            ("image-abi".to_owned(), some("C13"), some("Mesoscale 1"), at(5)),
+            (
+                "image-abi".to_owned(),
+                some("C02"),
+                some("Full Disk"),
+                at(3)
+            ),
+            (
+                "image-abi".to_owned(),
+                some("C13"),
+                some("Full Disk"),
+                at(20)
+            ),
+            (
+                "image-abi".to_owned(),
+                some("C13"),
+                some("Mesoscale 1"),
+                at(5)
+            ),
             ("image-other".to_owned(), None, None, at(7)),
         ],
         "newest per kind, channel and region; other media and other satellites left out"
@@ -1229,7 +1634,16 @@ fn the_latest_per_product_keeps_the_newest_image_of_each_kind_channel_and_region
 fn the_latest_per_product_keeps_a_card_for_each_title_of_the_products_without_a_channel() {
     let station = station();
     let titled = |name: &str, title: Option<&str>, minute: u64| {
-        insert_product(&station, name, "goes-19", None, Some("Full Disk"), "image-abi", Media::Image, minute);
+        insert_product(
+            &station,
+            name,
+            "goes-19",
+            None,
+            Some("Full Disk"),
+            "image-abi",
+            Media::Image,
+            minute,
+        );
         let product = station
             .all()
             .into_iter()
@@ -1246,7 +1660,10 @@ fn the_latest_per_product_keeps_a_card_for_each_title_of_the_products_without_a_
     let rows = runtime()
         .block_on(index::latest_per_product(&station.database, "goes-19"))
         .unwrap();
-    let mut found: Vec<(Option<String>, std::time::SystemTime)> = rows.iter().map(|e| (e.title.clone(), e.product_time)).collect();
+    let mut found: Vec<(Option<String>, std::time::SystemTime)> = rows
+        .iter()
+        .map(|e| (e.title.clone(), e.product_time))
+        .collect();
     found.sort();
     let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
     assert_eq!(
@@ -1265,7 +1682,16 @@ fn the_latest_per_product_is_bounded_to_the_limit() {
     let station = station();
     for n in 0..(u64::from(index::MAX_LATEST_ROWS) + 15) {
         let region = format!("R{n:03}");
-        insert_product(&station, &format!("p{n}"), "goes-19", Some("C13"), Some(&region), "image-abi", Media::Image, n);
+        insert_product(
+            &station,
+            &format!("p{n}"),
+            "goes-19",
+            Some("C13"),
+            Some(&region),
+            "image-abi",
+            Media::Image,
+            n,
+        );
     }
     let rows = runtime()
         .block_on(index::latest_per_product(&station.database, "goes-19"))
@@ -1277,18 +1703,80 @@ fn the_latest_per_product_is_bounded_to_the_limit() {
 #[test]
 fn a_series_is_one_product_in_a_range_oldest_first_and_bounded_to_the_newest_rows() {
     let station = station();
-    let add = |name: &str, sat: &str, ch: Option<&str>, region: Option<&str>, kind: &str, media: Media, minute: u64| {
+    let add = |name: &str,
+               sat: &str,
+               ch: Option<&str>,
+               region: Option<&str>,
+               kind: &str,
+               media: Media,
+               minute: u64| {
         insert_product(&station, name, sat, ch, region, kind, media, minute);
     };
     for minute in [30, 0, 10, 20, 40] {
-        add(&format!("c13-{minute}"), "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, minute);
+        add(
+            &format!("c13-{minute}"),
+            "goes-19",
+            Some("C13"),
+            Some("Full Disk"),
+            "image-abi",
+            Media::Image,
+            minute,
+        );
     }
-    add("other-channel", "goes-19", Some("C02"), Some("Full Disk"), "image-abi", Media::Image, 15);
-    add("other-region", "goes-19", Some("C13"), Some("Mesoscale 1"), "image-abi", Media::Image, 16);
-    add("other-satellite", "goes-18", Some("C13"), Some("Full Disk"), "image-abi", Media::Image, 17);
-    add("other-media", "goes-19", Some("C13"), Some("Full Disk"), "image-abi", Media::Other, 18);
-    add("bare-1", "goes-19", None, None, "image-other", Media::Image, 5);
-    add("bare-2", "GOES-19", None, None, "image-other", Media::Image, 25);
+    add(
+        "other-channel",
+        "goes-19",
+        Some("C02"),
+        Some("Full Disk"),
+        "image-abi",
+        Media::Image,
+        15,
+    );
+    add(
+        "other-region",
+        "goes-19",
+        Some("C13"),
+        Some("Mesoscale 1"),
+        "image-abi",
+        Media::Image,
+        16,
+    );
+    add(
+        "other-satellite",
+        "goes-18",
+        Some("C13"),
+        Some("Full Disk"),
+        "image-abi",
+        Media::Image,
+        17,
+    );
+    add(
+        "other-media",
+        "goes-19",
+        Some("C13"),
+        Some("Full Disk"),
+        "image-abi",
+        Media::Other,
+        18,
+    );
+    add(
+        "bare-1",
+        "goes-19",
+        None,
+        None,
+        "image-other",
+        Media::Image,
+        5,
+    );
+    add(
+        "bare-2",
+        "GOES-19",
+        None,
+        None,
+        "image-other",
+        Media::Image,
+        25,
+    );
     let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
     let key = |channel: Option<&str>, region: Option<&str>, kind: &str| index::SeriesKey {
         satellite: "Goes-19".to_owned(),
@@ -1301,20 +1789,32 @@ fn a_series_is_one_product_in_a_range_oldest_first_and_bounded_to_the_newest_row
     let times = |rows: &[IndexEntry]| rows.iter().map(|e| e.product_time).collect::<Vec<_>>();
     let c13 = key(Some("C13"), Some("Full Disk"), "image-abi");
     // The range is closed at its start and open at its end; the order is oldest first.
-    let rows = rt.block_on(index::series(&station.database, &c13, at(0), at(40), 96)).unwrap();
+    let rows = rt
+        .block_on(index::series(&station.database, &c13, at(0), at(40), 96))
+        .unwrap();
     assert_eq!(times(&rows), vec![at(0), at(10), at(20), at(30)]);
-    let rows = rt.block_on(index::series(&station.database, &c13, at(10), at(41), 96)).unwrap();
+    let rows = rt
+        .block_on(index::series(&station.database, &c13, at(10), at(41), 96))
+        .unwrap();
     assert_eq!(times(&rows), vec![at(10), at(20), at(30), at(40)]);
     // One row beyond the limit is returned, the newest ones, so the caller can tell it was cut.
-    let rows = rt.block_on(index::series(&station.database, &c13, at(0), at(100), 3)).unwrap();
+    let rows = rt
+        .block_on(index::series(&station.database, &c13, at(0), at(100), 3))
+        .unwrap();
     assert_eq!(times(&rows), vec![at(10), at(20), at(30), at(40)]);
     // A product with no channel and no region is a series of its own.
     let bare = key(None, None, "image-other");
-    let rows = rt.block_on(index::series(&station.database, &bare, at(0), at(100), 96)).unwrap();
+    let rows = rt
+        .block_on(index::series(&station.database, &bare, at(0), at(100), 96))
+        .unwrap();
     assert_eq!(times(&rows), vec![at(5), at(25)]);
     // Nothing matches.
     let none = key(Some("C99"), Some("Full Disk"), "image-abi");
-    assert!(rt.block_on(index::series(&station.database, &none, at(0), at(100), 96)).unwrap().is_empty());
+    assert!(
+        rt.block_on(index::series(&station.database, &none, at(0), at(100), 96))
+            .unwrap()
+            .is_empty()
+    );
     station.stop();
 }
 
@@ -1325,34 +1825,78 @@ fn the_facets_count_each_value_under_the_other_filters() {
     let rt = runtime();
     let facets = |q: IndexQuery| rt.block_on(index::facets(&station.database, &q)).unwrap();
     let pairs = |facet: &index::Facet| {
-        facet.values.iter().map(|v| (v.value.clone(), v.count)).collect::<Vec<_>>()
+        facet
+            .values
+            .iter()
+            .map(|v| (v.value.clone(), v.count))
+            .collect::<Vec<_>>()
     };
-    let owned = |items: &[(&str, u64)]| items.iter().map(|(v, c)| ((*v).to_owned(), *c)).collect::<Vec<_>>();
+    let owned = |items: &[(&str, u64)]| {
+        items
+            .iter()
+            .map(|(v, c)| ((*v).to_owned(), *c))
+            .collect::<Vec<_>>()
+    };
     let all = facets(IndexQuery::default());
-    assert_eq!(pairs(&all.satellite), owned(&[("goes-19", 4), ("goes-18", 1)]));
+    assert_eq!(
+        pairs(&all.satellite),
+        owned(&[("goes-19", 4), ("goes-18", 1)])
+    );
     assert_eq!(pairs(&all.channel), owned(&[("C13", 3), ("C02", 2)]));
-    assert_eq!(pairs(&all.region), owned(&[("Full Disk", 3), ("Mesoscale 1", 1), ("Mesoscale 2", 1)]));
-    assert_eq!(pairs(&all.product_type), owned(&[("image-abi", 4), ("image-other", 1)]));
+    assert_eq!(
+        pairs(&all.region),
+        owned(&[("Full Disk", 3), ("Mesoscale 1", 1), ("Mesoscale 2", 1)])
+    );
+    assert_eq!(
+        pairs(&all.product_type),
+        owned(&[("image-abi", 4), ("image-other", 1)])
+    );
     assert_eq!(pairs(&all.format), owned(&[("png", 4), ("jpg", 1)]));
-    assert_eq!(pairs(&all.status), owned(&[("complete", 3), ("in_progress", 1), ("incomplete", 1)]));
+    assert_eq!(
+        pairs(&all.status),
+        owned(&[("complete", 3), ("in_progress", 1), ("incomplete", 1)])
+    );
     assert!(!all.satellite.truncated);
     let at = |minute: u64| UNIX_EPOCH + Duration::from_secs(BASE_TIME + minute * 60);
     assert_eq!((all.earliest, all.latest), (Some(at(0)), Some(at(40))));
 
     // A criterion is counted under the others, never under its own filter.
-    let channel = facets(IndexQuery { channel: vec!["C13".into()], ..IndexQuery::default() });
-    assert_eq!(pairs(&channel.channel), owned(&[("C13", 3), ("C02", 2)]), "its own filter is left out");
+    let channel = facets(IndexQuery {
+        channel: vec!["C13".into()],
+        ..IndexQuery::default()
+    });
+    assert_eq!(
+        pairs(&channel.channel),
+        owned(&[("C13", 3), ("C02", 2)]),
+        "its own filter is left out"
+    );
     assert_eq!(pairs(&channel.satellite), owned(&[("goes-19", 3)]));
-    assert_eq!(pairs(&channel.status), owned(&[("complete", 2), ("in_progress", 1)]));
+    assert_eq!(
+        pairs(&channel.status),
+        owned(&[("complete", 2), ("in_progress", 1)])
+    );
     // The date range and the time of day do not narrow the bounds, but they narrow the counts.
-    let ranged = facets(IndexQuery { from: Some(at(25)), time_of_day_from: Some(22 * 60 + 40), ..IndexQuery::default() });
+    let ranged = facets(IndexQuery {
+        from: Some(at(25)),
+        time_of_day_from: Some(22 * 60 + 40),
+        ..IndexQuery::default()
+    });
     assert_eq!(pairs(&ranged.channel), owned(&[("C13", 2)]));
-    assert_eq!((ranged.earliest, ranged.latest), (Some(at(0)), Some(at(40))));
+    assert_eq!(
+        (ranged.earliest, ranged.latest),
+        (Some(at(0)), Some(at(40)))
+    );
     // Nothing matches: no value and no bounds.
-    let none = facets(IndexQuery { channel: vec!["C99".into()], ..IndexQuery::default() });
+    let none = facets(IndexQuery {
+        channel: vec!["C99".into()],
+        ..IndexQuery::default()
+    });
     assert!(none.satellite.values.is_empty() && none.earliest.is_none() && none.latest.is_none());
     // Only the media asked for is counted.
-    let others = facets(IndexQuery { media: Some(Media::Other), ..IndexQuery::default() });
+    let others = facets(IndexQuery {
+        media: Some(Media::Other),
+        ..IndexQuery::default()
+    });
     assert_eq!(others.channel.values, Vec::new());
     station.stop();
 }
@@ -1360,7 +1904,9 @@ fn the_facets_count_each_value_under_the_other_filters() {
 #[test]
 fn the_facets_of_an_empty_index_are_empty() {
     let station = station();
-    let facets = runtime().block_on(index::facets(&station.database, &IndexQuery::default())).unwrap();
+    let facets = runtime()
+        .block_on(index::facets(&station.database, &IndexQuery::default()))
+        .unwrap();
     assert_eq!(facets, index::Facets::default());
     station.stop();
 }
@@ -1373,28 +1919,62 @@ fn a_grouped_listing_keeps_the_groups_together_and_pages_through_them() {
     let list = |q: IndexQuery| names(&rt.block_on(index::list(&station.database, &q)).unwrap());
     let base = IndexQuery::default();
     // Channel groups ascending, the newest first inside each.
-    assert_eq!(list(IndexQuery { group: Some(index::GroupKey::Channel), ..base.clone() }), "baedc");
+    assert_eq!(
+        list(IndexQuery {
+            group: Some(index::GroupKey::Channel),
+            ..base.clone()
+        }),
+        "baedc"
+    );
     // Sorting inside the groups: oldest first.
     assert_eq!(
-        list(IndexQuery { group: Some(index::GroupKey::Channel), descending: false, ..base.clone() }),
+        list(IndexQuery {
+            group: Some(index::GroupKey::Channel),
+            descending: false,
+            ..base.clone()
+        }),
         "abcde"
     );
     // By status, then by the chosen sort.
-    assert_eq!(list(IndexQuery { group: Some(index::GroupKey::Status), ..base.clone() }), "dcaeb");
+    assert_eq!(
+        list(IndexQuery {
+            group: Some(index::GroupKey::Status),
+            ..base.clone()
+        }),
+        "dcaeb"
+    );
     // Paging across a group boundary neither repeats nor skips a row.
     let paged: String = [0, 2, 4]
         .into_iter()
-        .map(|offset| list(IndexQuery { group: Some(index::GroupKey::Channel), limit: 2, offset, ..base.clone() }))
+        .map(|offset| {
+            list(IndexQuery {
+                group: Some(index::GroupKey::Channel),
+                limit: 2,
+                offset,
+                ..base.clone()
+            })
+        })
         .collect();
     assert_eq!(paged, "baedc");
     // The counts of the groups come from the index and cover every page.
     let groups = |key, q: IndexQuery| {
-        rt.block_on(index::groups(&station.database, &IndexQuery { group: Some(key), ..q })).unwrap().unwrap()
+        rt.block_on(index::groups(
+            &station.database,
+            &IndexQuery {
+                group: Some(key),
+                ..q
+            },
+        ))
+        .unwrap()
+        .unwrap()
     };
     let (by_channel, truncated) = groups(index::GroupKey::Channel, base.clone());
     assert!(!truncated);
     assert_eq!(
-        by_channel.iter().map(|g| (g.value.clone().unwrap(), g.count)).collect::<Vec<_>>(),
+        by_channel
+            .iter()
+            .map(|g| (g.value.clone().unwrap(), g.count))
+            .collect::<Vec<_>>(),
         vec![("C02".to_owned(), 2), ("C13".to_owned(), 3)]
     );
     let (by_day, _) = groups(index::GroupKey::Date, base.clone());
@@ -1402,11 +1982,27 @@ fn a_grouped_listing_keeps_the_groups_together_and_pages_through_them() {
     assert_eq!(by_day[0].count, 5);
     let day_start = (BASE_TIME / 86_400 * 86_400 * 1_000_000).to_string();
     assert_eq!(by_day[0].value.as_deref(), Some(day_start.as_str()));
-    let (filtered, _) = groups(index::GroupKey::Region, IndexQuery { satellite: vec!["goes-19".into()], ..base.clone() });
-    assert_eq!(filtered.iter().map(|g| g.count).collect::<Vec<_>>(), vec![2, 1, 1]);
-    assert!(rt.block_on(index::groups(&station.database, &base)).unwrap().is_none());
+    let (filtered, _) = groups(
+        index::GroupKey::Region,
+        IndexQuery {
+            satellite: vec!["goes-19".into()],
+            ..base.clone()
+        },
+    );
+    assert_eq!(
+        filtered.iter().map(|g| g.count).collect::<Vec<_>>(),
+        vec![2, 1, 1]
+    );
+    assert!(
+        rt.block_on(index::groups(&station.database, &base))
+            .unwrap()
+            .is_none()
+    );
     // The neighbors follow the grouped order.
-    let query = IndexQuery { group: Some(index::GroupKey::Channel), ..base };
+    let query = IndexQuery {
+        group: Some(index::GroupKey::Channel),
+        ..base
+    };
     let ids: Vec<String> = rt
         .block_on(index::list(&station.database, &query))
         .unwrap()
@@ -1414,8 +2010,18 @@ fn a_grouped_listing_keeps_the_groups_together_and_pages_through_them() {
         .iter()
         .map(|p| p.entry.id.clone())
         .collect();
-    let middle = rt.block_on(index::neighbors(&station.database, &query, &ids[2])).unwrap().unwrap();
-    assert_eq!((middle.previous.as_ref(), middle.next.as_ref(), middle.position), (Some(&ids[1]), Some(&ids[3]), 3));
+    let middle = rt
+        .block_on(index::neighbors(&station.database, &query, &ids[2]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            middle.previous.as_ref(),
+            middle.next.as_ref(),
+            middle.position
+        ),
+        (Some(&ids[1]), Some(&ids[3]), 3)
+    );
     station.stop();
 }
 
@@ -1445,7 +2051,11 @@ fn put(station: &Station, name: &str, channel: &str, seconds: u64) {
         region: Some(format!("R{}", seconds % 7)),
         product_type: "image-abi".to_owned(),
         format: Some("png".to_owned()),
-        status: if seconds.is_multiple_of(5) { ReceptionStatus::Incomplete } else { ReceptionStatus::Complete },
+        status: if seconds.is_multiple_of(5) {
+            ReceptionStatus::Incomplete
+        } else {
+            ReceptionStatus::Complete
+        },
         media: Media::Image,
         product_time: time,
         time_from_reception: false,
@@ -1466,14 +2076,19 @@ fn a_facet_holds_at_most_two_hundred_values_and_says_when_there_are_more() {
     for n in 0..205 {
         put(&station, &format!("p{n}"), &format!("CH{n:03}"), n);
     }
-    let facets = runtime().block_on(index::facets(&station.database, &IndexQuery::default())).unwrap();
+    let facets = runtime()
+        .block_on(index::facets(&station.database, &IndexQuery::default()))
+        .unwrap();
     assert_eq!(facets.channel.values.len(), index::MAX_FACET_VALUES);
     assert!(facets.channel.truncated);
     assert!(!facets.satellite.truncated);
     let groups = runtime()
         .block_on(index::groups(
             &station.database,
-            &IndexQuery { group: Some(index::GroupKey::Channel), ..IndexQuery::default() },
+            &IndexQuery {
+                group: Some(index::GroupKey::Channel),
+                ..IndexQuery::default()
+            },
         ))
         .unwrap()
         .unwrap();
@@ -1489,10 +2104,18 @@ fn a_facet_holds_at_most_two_hundred_values_and_says_when_there_are_more() {
 #[ignore = "a measurement, not a check"]
 fn measure_the_filter_queries_on_a_large_index() {
     let station = station();
-    let rows: u64 = std::env::var("SWR_MEASURE_ROWS").ok().and_then(|v| v.parse().ok()).unwrap_or(30_000);
+    let rows: u64 = std::env::var("SWR_MEASURE_ROWS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30_000);
     let started = Instant::now();
     for n in 0..rows {
-        put(&station, &format!("m{n}"), &format!("C{:02}", n % 16 + 1), n * 600);
+        put(
+            &station,
+            &format!("m{n}"),
+            &format!("C{:02}", n % 16 + 1),
+            n * 600,
+        );
     }
     println!("filled {rows} rows in {:?}", started.elapsed());
     let rt = runtime();
@@ -1503,7 +2126,11 @@ fn measure_the_filter_queries_on_a_large_index() {
         }
         println!("{what}: {:?} per query", started.elapsed() / 5);
     };
-    let base = IndexQuery { media: Some(Media::Image), limit: 48, ..IndexQuery::default() };
+    let base = IndexQuery {
+        media: Some(Media::Image),
+        limit: 48,
+        ..IndexQuery::default()
+    };
     let filtered = IndexQuery {
         channel: vec!["C03".into(), "C07".into()],
         status: vec![ReceptionStatus::Complete],
@@ -1511,14 +2138,53 @@ fn measure_the_filter_queries_on_a_large_index() {
         time_of_day_to: Some(18 * 60),
         ..base.clone()
     };
-    time("facets, no filter", &|| drop(rt.block_on(index::facets(&station.database, &base)).unwrap()));
-    time("facets, filtered", &|| drop(rt.block_on(index::facets(&station.database, &filtered)).unwrap()));
-    time("list, newest first", &|| drop(rt.block_on(index::list(&station.database, &base)).unwrap()));
-    time("list, filtered", &|| drop(rt.block_on(index::list(&station.database, &filtered)).unwrap()));
-    let by_channel = IndexQuery { group: Some(index::GroupKey::Channel), offset: 24_000, ..base.clone() };
-    time("list, grouped by channel, deep page", &|| drop(rt.block_on(index::list(&station.database, &by_channel)).unwrap()));
-    time("groups by channel", &|| drop(rt.block_on(index::groups(&station.database, &by_channel)).unwrap()));
-    let by_day = IndexQuery { group: Some(index::GroupKey::Date), ..base };
-    time("groups by date", &|| drop(rt.block_on(index::groups(&station.database, &by_day)).unwrap()));
+    time("facets, no filter", &|| {
+        drop(
+            rt.block_on(index::facets(&station.database, &base))
+                .unwrap(),
+        )
+    });
+    time("facets, filtered", &|| {
+        drop(
+            rt.block_on(index::facets(&station.database, &filtered))
+                .unwrap(),
+        )
+    });
+    time("list, newest first", &|| {
+        drop(rt.block_on(index::list(&station.database, &base)).unwrap())
+    });
+    time("list, filtered", &|| {
+        drop(
+            rt.block_on(index::list(&station.database, &filtered))
+                .unwrap(),
+        )
+    });
+    let by_channel = IndexQuery {
+        group: Some(index::GroupKey::Channel),
+        offset: 24_000,
+        ..base.clone()
+    };
+    time("list, grouped by channel, deep page", &|| {
+        drop(
+            rt.block_on(index::list(&station.database, &by_channel))
+                .unwrap(),
+        )
+    });
+    time("groups by channel", &|| {
+        drop(
+            rt.block_on(index::groups(&station.database, &by_channel))
+                .unwrap(),
+        )
+    });
+    let by_day = IndexQuery {
+        group: Some(index::GroupKey::Date),
+        ..base
+    };
+    time("groups by date", &|| {
+        drop(
+            rt.block_on(index::groups(&station.database, &by_day))
+                .unwrap(),
+        )
+    });
     station.stop();
 }

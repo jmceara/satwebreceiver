@@ -616,7 +616,10 @@ fn a_relayed_goes_18_image_is_delivered_as_goes_18() {
     assert_eq!(r["noaa.product_id"], "18");
     assert_eq!(r["image.region"], "FD");
     assert_eq!(r["image.channel"], "13");
-    assert_eq!(by_satellite("GOES-19").0.name(), "GOES19_FD_CH13_20261114T165021Z.png");
+    assert_eq!(
+        by_satellite("GOES-19").0.name(),
+        "GOES19_FD_CH13_20261114T165021Z.png"
+    );
 }
 
 /// Task 243: the Himawari-9 relay (virtual channel 60 of the broadcast) is **not in any recording**
@@ -634,8 +637,14 @@ fn an_image_of_an_unnamed_product_is_stored_as_image_other_without_a_satellite()
     let (unit, r) = &found[0];
     assert_eq!(unit.kind(), "image-other");
     assert_eq!(r["noaa.product_id"], "60");
-    assert!(!r.contains_key("image.satellite"), "no satellite is guessed: {r:?}");
-    assert!(r["lrit.ancillary"].contains("Channel = 13"), "the headers stay verbatim");
+    assert!(
+        !r.contains_key("image.satellite"),
+        "no satellite is guessed: {r:?}"
+    );
+    assert!(
+        r["lrit.ancillary"].contains("Channel = 13"),
+        "the headers stay verbatim"
+    );
 }
 
 #[test]

@@ -584,7 +584,8 @@ fn for_support(document: &mut Value) {
         // e-mail name where the alerts go.
         for key in ["url", "chatId", "topic", "host", "username", "from", "to"] {
             if let Some(value) = channel.get_mut(key) {
-                let set = value.is_string() || value.as_array().is_some_and(|list| !list.is_empty());
+                let set =
+                    value.is_string() || value.as_array().is_some_and(|list| !list.is_empty());
                 *value = json!({ "set": set });
             }
         }
@@ -919,7 +920,23 @@ mod tests {
         });
         for_support(&mut document);
         let text = document.to_string();
-        for leaked in ["hunter2", "k-123", "abc", "23.55", "46.63", "Home", "h.example", "T0/B1", "1009988", "secrettopic77", "n.example", "private77", "mailuser77", "from77", "to77"] {
+        for leaked in [
+            "hunter2",
+            "k-123",
+            "abc",
+            "23.55",
+            "46.63",
+            "Home",
+            "h.example",
+            "T0/B1",
+            "1009988",
+            "secrettopic77",
+            "n.example",
+            "private77",
+            "mailuser77",
+            "from77",
+            "to77",
+        ] {
             assert!(!text.contains(leaked), "{leaked} in {text}");
         }
         assert_eq!(

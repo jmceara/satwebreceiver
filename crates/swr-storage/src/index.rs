@@ -552,7 +552,10 @@ pub fn upsert_detailed_blocking(
                     ),
                     &[DbValue::text(entry.id.clone())],
                 )?;
-                let previous = existing.rows.first().and_then(|row| IndexEntry::from_row(row));
+                let previous = existing
+                    .rows
+                    .first()
+                    .and_then(|row| IndexEntry::from_row(row));
                 if previous.as_ref().is_some_and(|p| entry.same_attributes(p)) {
                     return Ok((Upsert::Unchanged, previous));
                 }
@@ -703,7 +706,10 @@ pub async fn get(database: &Database, id: &str) -> Result<Option<IndexedProduct>
                 &format!("{SELECT} WHERE i.id = ?"),
                 &[DbValue::text(id)],
             )?;
-            Ok(rows.rows.first().and_then(|row| IndexedProduct::from_row(row)))
+            Ok(rows
+                .rows
+                .first()
+                .and_then(|row| IndexedProduct::from_row(row)))
         })
         .await
 }
@@ -721,7 +727,10 @@ pub fn get_blocking(database: &Database, id: &str) -> Result<Option<IndexedProdu
             &format!("{SELECT} WHERE i.id = ?"),
             &[DbValue::text(id)],
         )?;
-        Ok(rows.rows.first().and_then(|row| IndexedProduct::from_row(row)))
+        Ok(rows
+            .rows
+            .first()
+            .and_then(|row| IndexedProduct::from_row(row)))
     })
 }
 
@@ -819,7 +828,10 @@ pub fn rule_versions_blocking(
     rule: &str,
     parent_id: &str,
 ) -> Result<Vec<String>, DbError> {
-    let params = vec![DbValue::text(rule.to_owned()), DbValue::text(parent_id.to_owned())];
+    let params = vec![
+        DbValue::text(rule.to_owned()),
+        DbValue::text(parent_id.to_owned()),
+    ];
     database.read_blocking(move |session| {
         let rows = query(
             session,
@@ -934,11 +946,19 @@ impl Criterion {
 }
 
 /// `column IN (?, ?, ...)` with one placeholder per value (fixed fragments only).
-fn any_of(column: &str, values: Vec<DbValue>, clauses: &mut Vec<String>, params: &mut Vec<DbValue>) {
+fn any_of(
+    column: &str,
+    values: Vec<DbValue>,
+    clauses: &mut Vec<String>,
+    params: &mut Vec<DbValue>,
+) {
     if values.is_empty() {
         return;
     }
-    clauses.push(format!("{column} IN ({})", vec!["?"; values.len()].join(", ")));
+    clauses.push(format!(
+        "{column} IN ({})",
+        vec!["?"; values.len()].join(", ")
+    ));
     params.extend(values);
 }
 
@@ -976,10 +996,21 @@ fn selection_clause(selection: &[Selector], clauses: &mut Vec<String>, params: &
 fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<DbValue>) {
     let mut clauses: Vec<String> = Vec::new();
     let mut params = Vec::new();
-    let texts = |values: &[String]| values.iter().cloned().map(DbValue::Text).collect::<Vec<_>>();
+    let texts = |values: &[String]| {
+        values
+            .iter()
+            .cloned()
+            .map(DbValue::Text)
+            .collect::<Vec<_>>()
+    };
     let wanted = |criterion| skip != Some(criterion);
     if wanted(Criterion::Satellite) {
-        any_of("i.satellite", texts(&q.satellite), &mut clauses, &mut params);
+        any_of(
+            "i.satellite",
+            texts(&q.satellite),
+            &mut clauses,
+            &mut params,
+        );
     }
     if wanted(Criterion::Channel) {
         any_of("i.channel", texts(&q.channel), &mut clauses, &mut params);
@@ -988,7 +1019,12 @@ fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<D
         any_of("i.region", texts(&q.region), &mut clauses, &mut params);
     }
     if wanted(Criterion::ProductType) {
-        any_of("i.product_type", texts(&q.product_type), &mut clauses, &mut params);
+        any_of(
+            "i.product_type",
+            texts(&q.product_type),
+            &mut clauses,
+            &mut params,
+        );
     }
     if wanted(Criterion::Format) {
         any_of("i.format", texts(&q.format), &mut clauses, &mut params);
@@ -1183,7 +1219,9 @@ pub async fn facets(database: &Database, q: &IndexQuery) -> Result<Facets, DbErr
             let (clause, params) = conditions(&bounds);
             let rows = query(
                 session,
-                &format!("SELECT min(i.product_time), max(i.product_time) FROM product_index i{clause}"),
+                &format!(
+                    "SELECT min(i.product_time), max(i.product_time) FROM product_index i{clause}"
+                ),
                 &params,
             )?;
             if let Some(row) = rows.rows.first() {
@@ -1522,11 +1560,7 @@ pub async fn list(database: &Database, q: &IndexQuery) -> Result<IndexPage, DbEr
             .ok_or(DbError::Failed)?;
             let mut all = params.clone();
             all.extend(page_params(limit, offset));
-            let rows = query(
-                session,
-                &format!("{SELECT}{clause}{order}{PAGE}"),
-                &all,
-            )?;
+            let rows = query(session, &format!("{SELECT}{clause}{order}{PAGE}"), &all)?;
             Ok(IndexPage {
                 total,
                 items: rows

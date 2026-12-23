@@ -15,13 +15,17 @@ use std::time::{Duration, SystemTime};
 
 use rustls::pki_types::CertificateDer;
 use swr_alert::delivery::{
-    Channel, ChannelStatus, DeliveryError, EmailMessage, Outcome, Retry, NtfyMessage, email_message, email_test_message, ntfy_message, ntfy_test_message, ntfy_topic_url, telegram_body, telegram_retry_after,
-    telegram_test_text, telegram_text, webhook_body, webhook_test_body,
+    Channel, ChannelStatus, DeliveryError, EmailMessage, NtfyMessage, Outcome, Retry,
+    email_message, email_test_message, ntfy_message, ntfy_test_message, ntfy_topic_url,
+    telegram_body, telegram_retry_after, telegram_test_text, telegram_text, webhook_body,
+    webhook_test_body,
 };
 use swr_alert::{AlertEvent, AlertSource};
 use swr_api::{AlertDelivery, TestRefused};
 use swr_auth::{AuthError, SecretStore};
-use swr_config::{ConfigManager, EmailChannel, InterfaceLanguage, NtfyChannel, TelegramChannel, WebhookChannel};
+use swr_config::{
+    ConfigManager, EmailChannel, InterfaceLanguage, NtfyChannel, TelegramChannel, WebhookChannel,
+};
 use swr_core::{
     DegradationState, EventBus, Priority, Sensitive, StopToken, Subscription, Treatment,
 };
@@ -148,7 +152,10 @@ impl Delivery {
     /// API. Not reachable from the settings or the API.
     #[allow(dead_code)] // Used by the tests of the application only.
     pub fn use_telegram_api(&self, base: &str) {
-        let _ = self.0.telegram_api.set(base.trim_end_matches('/').to_owned());
+        let _ = self
+            .0
+            .telegram_api
+            .set(base.trim_end_matches('/').to_owned());
     }
 
     /// Accepts the certificate of a stand-in SMTP server on this computer. Not reachable from the
@@ -236,9 +243,11 @@ impl Delivery {
             Channel::Email => self.send_email(email.as_ref().ok_or(DeliveryError::Failed)?),
             Channel::Ntfy => {
                 let settings = self.ntfy();
-                let (Some(server), Some(topic), Some(message)) =
-                    (settings.url.as_deref(), settings.topic.as_deref(), ntfy.as_ref())
-                else {
+                let (Some(server), Some(topic), Some(message)) = (
+                    settings.url.as_deref(),
+                    settings.topic.as_deref(),
+                    ntfy.as_ref(),
+                ) else {
                     return Err(DeliveryError::NotConfigured);
                 };
                 // The token is optional (a public topic); it travels as a bearer credential.
@@ -264,7 +273,10 @@ impl Delivery {
             }
             Channel::Webhook => {
                 let settings = self.webhook();
-                let url = settings.url.as_deref().ok_or(DeliveryError::NotConfigured)?;
+                let url = settings
+                    .url
+                    .as_deref()
+                    .ok_or(DeliveryError::NotConfigured)?;
                 let secret = self
                     .0
                     .secrets
@@ -280,14 +292,21 @@ impl Delivery {
             }
             Channel::Telegram => {
                 let settings = self.telegram();
-                let chat = settings.chat_id.as_deref().ok_or(DeliveryError::NotConfigured)?;
+                let chat = settings
+                    .chat_id
+                    .as_deref()
+                    .ok_or(DeliveryError::NotConfigured)?;
                 let token = self
                     .0
                     .secrets
                     .get(channel.secret_name())
                     .map_err(|_| DeliveryError::SecretUnavailable)?
                     .ok_or(DeliveryError::NotConfigured)?;
-                let base = self.0.telegram_api.get().map_or(TELEGRAM_API, String::as_str);
+                let base = self
+                    .0
+                    .telegram_api
+                    .get()
+                    .map_or(TELEGRAM_API, String::as_str);
                 // The token is part of the path: the address is never logged or returned.
                 let url = Sensitive::new(format!("{base}/bot{}/sendMessage", token.expose()));
                 let json = telegram_body(chat, body);
@@ -306,9 +325,10 @@ impl Delivery {
                             .telegram
                             .retry_after
                             .lock()
-                            .unwrap_or_else(PoisonError::into_inner) = (error.status() == Some(429))
-                            .then(|| telegram_retry_after(&answer))
-                            .flatten();
+                            .unwrap_or_else(PoisonError::into_inner) = (error.status()
+                            == Some(429))
+                        .then(|| telegram_retry_after(&answer))
+                        .flatten();
                         Err(error)
                     }
                 }
@@ -350,7 +370,13 @@ impl Delivery {
         })
     }
 
-    fn ended(&self, channel: Channel, attempts: u32, test: bool, error: Option<DeliveryError>) -> Outcome {
+    fn ended(
+        &self,
+        channel: Channel,
+        attempts: u32,
+        test: bool,
+        error: Option<DeliveryError>,
+    ) -> Outcome {
         let outcome = Outcome {
             at: SystemTime::now(),
             attempts,
@@ -362,7 +388,13 @@ impl Delivery {
         let code = error.map_or("delivered", DeliveryError::code);
         let status = error.and_then(DeliveryError::status);
         if error.is_none() {
-            swr_logging::network!(info, channel = channel.name(), attempts, test, "alert delivered");
+            swr_logging::network!(
+                info,
+                channel = channel.name(),
+                attempts,
+                test,
+                "alert delivered"
+            );
         } else {
             swr_logging::network!(
                 warn,
@@ -430,7 +462,12 @@ impl Delivery {
 
     /// The body of the thread of a channel. Returns after a stop request; what is still queued is
     /// not sent.
-    pub(super) fn run(&self, channel: Channel, records: &Subscription<AlertEvent>, stop: &StopToken) {
+    pub(super) fn run(
+        &self,
+        channel: Channel,
+        records: &Subscription<AlertEvent>,
+        stop: &StopToken,
+    ) {
         let progress = self.progress(channel);
         let count = |records: &Subscription<AlertEvent>| {
             let queued = u64::try_from(records.len()).unwrap_or(u64::MAX);
@@ -476,7 +513,10 @@ impl AlertDelivery for Delivery {
             }
             Channel::Ntfy => {
                 let settings = self.ntfy();
-                (settings.enabled, settings.url.is_some() && settings.topic.is_some())
+                (
+                    settings.enabled,
+                    settings.url.is_some() && settings.topic.is_some(),
+                )
             }
             Channel::Email => {
                 let settings = self.email();

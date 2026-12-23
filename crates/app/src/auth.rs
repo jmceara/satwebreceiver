@@ -17,7 +17,9 @@ use std::io::BufRead;
 use std::path::Path;
 use std::time::Duration;
 
-use swr_auth::{AuthOptions, Authenticator, HashParams, Password, Role, SessionEnded, SessionPolicy};
+use swr_auth::{
+    AuthOptions, Authenticator, HashParams, Password, Role, SessionEnded, SessionPolicy,
+};
 use swr_config::ConfigManager;
 use swr_core::{
     EventBus, Service, ServiceError, ShutdownSignal, StandardState, Subscription, ThreadManager,
@@ -426,7 +428,13 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
-        let auth = start(&database, &threads, runtime.handle(), SessionPolicy::DEFAULT).unwrap();
+        let auth = start(
+            &database,
+            &threads,
+            runtime.handle(),
+            SessionPolicy::DEFAULT,
+        )
+        .unwrap();
         assert!(auth.is_active());
         let signed = runtime
             .block_on(auth.sign_in(

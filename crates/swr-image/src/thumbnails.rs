@@ -258,7 +258,9 @@ pub(crate) fn run(shared: &Shared, stop: &StopToken, housekeeper: bool) {
 }
 
 fn fail(shared: &Shared, id: &str, reason: &'static str) {
-    shared.thumbnails.remember_failure(id, Kind::Thumbnail, reason);
+    shared
+        .thumbnails
+        .remember_failure(id, Kind::Thumbnail, reason);
     shared.events.publish(IndexEvent::ThumbnailFailed {
         id: id.to_owned(),
         reason,
@@ -306,7 +308,11 @@ fn make_one(shared: &Shared, id: &str) {
         match crate::compaction::display_png(&bytes) {
             Ok(png) => bytes = png,
             Err(error) => {
-                fail(shared, id, crate::rendition::RenditionError::from(error).reason());
+                fail(
+                    shared,
+                    id,
+                    crate::rendition::RenditionError::from(error).reason(),
+                );
                 return;
             }
         }
@@ -355,7 +361,11 @@ fn make_one(shared: &Shared, id: &str) {
         return;
     }
     shared.thumbnails.made.fetch_add(1, Ordering::Relaxed);
-    shared.note(id, "rendition_created", &serde_json::json!({ "kind": "thumbnail" }));
+    shared.note(
+        id,
+        "rendition_created",
+        &serde_json::json!({ "kind": "thumbnail" }),
+    );
 }
 
 #[cfg(test)]
@@ -382,7 +392,13 @@ mod tests {
     fn a_product_is_queued_once_per_kind_and_not_again_while_a_worker_does_it() {
         let thumbnails = Thumbnails::new(Arc::new(|| 256));
         let id = format!("{:032x}", 7);
-        for kind in [Kind::Thumbnail, Kind::Preview, Kind::Tiles, Kind::Preview, Kind::Tiles] {
+        for kind in [
+            Kind::Thumbnail,
+            Kind::Preview,
+            Kind::Tiles,
+            Kind::Preview,
+            Kind::Tiles,
+        ] {
             thumbnails.enqueue(&id, kind);
         }
         assert_eq!(thumbnails.status().queued, 3);
@@ -401,7 +417,11 @@ mod tests {
         thumbnails.remember_failure(&id, Kind::Tiles, "no tiles");
         assert_eq!(thumbnails.failure_of(&id, Kind::Tiles), Some("no tiles"));
         assert_eq!(thumbnails.failure_of(&id, Kind::Preview), None);
-        assert_eq!(thumbnails.status().failed, 0, "the thumbnail counter counts thumbnails");
+        assert_eq!(
+            thumbnails.status().failed,
+            0,
+            "the thumbnail counter counts thumbnails"
+        );
     }
 
     #[test]

@@ -165,7 +165,11 @@ fn an_instance_the_operator_started_runs_again_after_a_killed_run() {
     let mut devices = serde_json::Map::new();
     let mut files = serde_json::Map::new();
     for name in ["synthetic-a", "synthetic-b"] {
-        fs::write(playback.join(format!("{name}.cu8")), vec![127_u8; 2_000_000]).unwrap();
+        fs::write(
+            playback.join(format!("{name}.cu8")),
+            vec![127_u8; 2_000_000],
+        )
+        .unwrap();
         devices.insert(
             format!("file:sn:{name}"),
             serde_json::json!({

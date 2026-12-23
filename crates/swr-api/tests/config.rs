@@ -573,7 +573,10 @@ async fn a_save_check_refuses_a_change_before_anything_is_applied() {
     .await;
     assert_eq!(reply.status, StatusCode::CONFLICT, "{}", reply.body);
     assert_eq!(reply.body["error"]["code"], "device.remote_source_in_use");
-    assert_eq!(get(&app, "/api/v1/config").await.body["settings"]["sdr"]["scanIntervalSeconds"], 3);
+    assert_eq!(
+        get(&app, "/api/v1/config").await.body["settings"]["sdr"]["scanIntervalSeconds"],
+        3
+    );
     assert!(!check.saved.load(Ordering::SeqCst));
     // A change the check allows is saved, and the check hears of it.
     sdr["scanIntervalSeconds"] = json!(3);

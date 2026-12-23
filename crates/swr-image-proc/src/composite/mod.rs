@@ -226,7 +226,13 @@ fn integer(map: &Map<String, Value>, name: &str, field: &str) -> Result<i64, Rec
     map.get(name)
         .ok_or_else(|| error(format!("{field}.{name}"), "missing", "the member is needed"))?
         .as_i64()
-        .ok_or_else(|| error(format!("{field}.{name}"), "parameter", "an integer is expected"))
+        .ok_or_else(|| {
+            error(
+                format!("{field}.{name}"),
+                "parameter",
+                "an integer is expected",
+            )
+        })
 }
 
 /// Moves the field of an error of a nested recipe under `prefix`.
@@ -310,15 +316,22 @@ fn rendition_from_json(
                 "parameter",
                 format!("a parameter is wrong: {}", error.parameter()),
             ),
-            crate::chain::ChainError::UnknownOperation { step } => {
-                (Some(*step), "unknown_operation", "no operation has this id".to_owned())
-            }
-            crate::chain::ChainError::UnknownVersion { step } => {
-                (Some(*step), "unknown_version", "no such version of the operation".to_owned())
-            }
+            crate::chain::ChainError::UnknownOperation { step } => (
+                Some(*step),
+                "unknown_operation",
+                "no operation has this id".to_owned(),
+            ),
+            crate::chain::ChainError::UnknownVersion { step } => (
+                Some(*step),
+                "unknown_version",
+                "no such version of the operation".to_owned(),
+            ),
             _ => (None, "shape", "the chain is not valid".to_owned()),
         };
-        let at = step.map_or_else(|| format!("{field}.chain"), |s| format!("{field}.chain[{s}]"));
+        let at = step.map_or_else(
+            || format!("{field}.chain"),
+            |s| format!("{field}.chain[{s}]"),
+        );
         error(at, code, message)
     })?;
     if chain.is_empty() || !chain.makes_color() {
@@ -390,15 +403,19 @@ fn mode_from_json(value: &Value, field: &str) -> Result<Mode, RecipeError> {
         }
         "layer" => {
             only(&["key"])?;
-            let key = map.get("key").ok_or_else(|| {
-                error(format!("{field}.key"), "missing", "the layer needs a key")
-            })?;
+            let key = map
+                .get("key")
+                .ok_or_else(|| error(format!("{field}.key"), "missing", "the layer needs a key"))?;
             let key_field = format!("{field}.key");
             let key_map = object(key, &key_field, &["type", "colour", "tolerance"])?;
             match key_map.get("type").and_then(Value::as_str) {
                 Some("alpha") => {
                     if key_map.len() != 1 {
-                        return Err(error(&key_field, "shape", "the alpha key has no other member"));
+                        return Err(error(
+                            &key_field,
+                            "shape",
+                            "the alpha key has no other member",
+                        ));
                     }
                     Ok(Mode::Layer { key: Key::Alpha })
                 }
@@ -497,7 +514,10 @@ impl Mode {
             Self::Layer { key: Key::Alpha } => "layer{key=alpha}".to_owned(),
             Self::Layer {
                 key: Key::Colour { colour, tolerance },
-            } => format!("layer{{key={},tolerance={tolerance}}}", colour_text(*colour)),
+            } => format!(
+                "layer{{key={},tolerance={tolerance}}}",
+                colour_text(*colour)
+            ),
             Self::DayNight {
                 twilight_low,
                 twilight_high,
@@ -521,7 +541,11 @@ impl CompositeRecipe {
             &["schema", "name", "description", "base", "top", "mode"],
         )?;
         if map.get("schema").and_then(Value::as_u64) != Some(SCHEMA) {
-            return Err(error("schema", "schema", "the schema version of the recipe is 1"));
+            return Err(error(
+                "schema",
+                "schema",
+                "the schema version of the recipe is 1",
+            ));
         }
         let name = map
             .get("name")
@@ -532,9 +556,7 @@ impl CompositeRecipe {
             .to_owned();
         let description = match map.get("description") {
             None | Some(Value::Null) => None,
-            Some(Value::String(d)) if d.chars().count() <= MAX_DESCRIPTION_CHARS => {
-                Some(d.clone())
-            }
+            Some(Value::String(d)) if d.chars().count() <= MAX_DESCRIPTION_CHARS => Some(d.clone()),
             Some(_) => {
                 return Err(error(
                     "description",
@@ -609,7 +631,11 @@ impl CompositeRecipe {
                 self.rendition(part)
                     .slots()
                     .into_iter()
-                    .map(move |(role, channel)| Slot { part, role, channel })
+                    .map(move |(role, channel)| Slot {
+                        part,
+                        role,
+                        channel,
+                    })
             })
             .collect()
     }
@@ -700,17 +726,27 @@ pub fn match_slots(slots: &[(Slot, SourceFacts)]) -> Result<(), SlotMismatch> {
     }
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
     for (slot, fact) in &slots[1..] {
-        if let (Some(a), Some(b)) = (known(first.satellite.as_ref()), known(fact.satellite.as_ref()))
-            && !same(a, b)
+        if let (Some(a), Some(b)) = (
+            known(first.satellite.as_ref()),
+            known(fact.satellite.as_ref()),
+        ) && !same(a, b)
         {
-            return Err(fail(MismatchReason::DifferentSatellite, slot, Some(first_slot)));
+            return Err(fail(
+                MismatchReason::DifferentSatellite,
+                slot,
+                Some(first_slot),
+            ));
         }
     }
     for (slot, fact) in &slots[1..] {
         if let (Some(a), Some(b)) = (known(first.region.as_ref()), known(fact.region.as_ref()))
             && !same(a, b)
         {
-            return Err(fail(MismatchReason::DifferentRegion, slot, Some(first_slot)));
+            return Err(fail(
+                MismatchReason::DifferentRegion,
+                slot,
+                Some(first_slot),
+            ));
         }
     }
     let mut earliest = &slots[0];
@@ -725,7 +761,11 @@ pub fn match_slots(slots: &[(Slot, SourceFacts)]) -> Result<(), SlotMismatch> {
     }
     let spread = i128::from(latest.1.time_unix_ms) - i128::from(earliest.1.time_unix_ms);
     if spread > i128::from(SCAN_TOLERANCE_SECONDS) * 1000 {
-        return Err(fail(MismatchReason::TimeApart, &latest.0, Some(&earliest.0)));
+        return Err(fail(
+            MismatchReason::TimeApart,
+            &latest.0,
+            Some(&earliest.0),
+        ));
     }
     for (slot, fact) in slots {
         if !known(fact.channel.as_ref()).is_some_and(|c| same_channel(c, &slot.channel)) {
@@ -910,12 +950,14 @@ fn over(
     let denominator = ALPHA_DENOMINATOR;
     let pixels = base.width() as usize * base.height() as usize;
     let mut out = Vec::with_capacity(pixels * bc);
-    for (b, t) in base.samples().chunks_exact(bc).zip(top.samples().chunks_exact(tc)) {
+    for (b, t) in base
+        .samples()
+        .chunks_exact(bc)
+        .zip(top.samples().chunks_exact(tc))
+    {
         let mut alpha = if tc == 4 { u64::from(t[3]) } else { 255 };
         if let Some(Key::Colour { colour, tolerance }) = key {
-            let near = (0..3).all(|k| {
-                u16::from(colour[k]).abs_diff(t[k]) <= u16::from(tolerance)
-            });
+            let near = (0..3).all(|k| u16::from(colour[k]).abs_diff(t[k]) <= u16::from(tolerance));
             if near {
                 alpha = 0;
             }
@@ -926,9 +968,9 @@ fn over(
             out.extend_from_slice(b);
         } else if base_alpha == 255 {
             for k in 0..3 {
-                let value = (u64::from(b[k]) * (denominator - a) + u64::from(t[k]) * a
-                    + denominator / 2)
-                    / denominator;
+                let value =
+                    (u64::from(b[k]) * (denominator - a) + u64::from(t[k]) * a + denominator / 2)
+                        / denominator;
                 out.push(u16::try_from(value.min(255)).unwrap_or(255));
             }
             if bc == 4 {
@@ -983,7 +1025,11 @@ fn day_night(
     let mut out = Vec::with_capacity(width * day.height() as usize * channels);
     let mut x = 0_u32;
     let mut y = 0_u32;
-    for (d, n) in day.samples().chunks_exact(dc).zip(night.samples().chunks_exact(nc)) {
+    for (d, n) in day
+        .samples()
+        .chunks_exact(dc)
+        .zip(night.samples().chunks_exact(nc))
+    {
         let w = day_weight(grid.at(x, y), low, high);
         for k in 0..channels {
             let (dv, nv) = if k == 3 {
@@ -1003,8 +1049,13 @@ fn day_night(
             y += 1;
         }
     }
-    Image::new_color(day.width(), day.height(), u8::try_from(channels).unwrap_or(3), out)
-        .map_err(|_| CompositeError::Image)
+    Image::new_color(
+        day.width(),
+        day.height(),
+        u8::try_from(channels).unwrap_or(3),
+        out,
+    )
+    .map_err(|_| CompositeError::Image)
 }
 
 #[cfg(test)]

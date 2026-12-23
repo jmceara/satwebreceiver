@@ -96,8 +96,22 @@ impl Fixture {
         alerts::record_blocking(
             &database,
             &[
-                update("r1-1", "lost", "device.disconnected", "critical", 300, Step::Raised),
-                update("r1-2", "pipe", "pipeline.error", "warning", 200, Step::Raised),
+                update(
+                    "r1-1",
+                    "lost",
+                    "device.disconnected",
+                    "critical",
+                    300,
+                    Step::Raised,
+                ),
+                update(
+                    "r1-2",
+                    "pipe",
+                    "pipeline.error",
+                    "warning",
+                    200,
+                    Step::Raised,
+                ),
                 update(
                     "r1-2",
                     "pipe",
@@ -106,7 +120,14 @@ impl Fixture {
                     200,
                     Step::Ended(AlertState::Resolved, now - Duration::from_secs(100)),
                 ),
-                update("r1-3", "config", "configuration.changed", "information", 100, Step::Raised),
+                update(
+                    "r1-3",
+                    "config",
+                    "configuration.changed",
+                    "information",
+                    100,
+                    Step::Raised,
+                ),
                 update(
                     "r1-3",
                     "config",
@@ -144,7 +165,14 @@ impl Fixture {
     }
 
     async fn post(&self, cookie: Option<&str>, path: &str) -> (StatusCode, Value) {
-        let reply = call(&self.station.app, Method::POST, path, Some("{}".to_owned()), cookie).await;
+        let reply = call(
+            &self.station.app,
+            Method::POST,
+            path,
+            Some("{}".to_owned()),
+            cookie,
+        )
+        .await;
         (reply.status, parse(&reply))
     }
 
@@ -168,7 +196,11 @@ async fn every_endpoint_obeys_its_permission_for_every_role() {
     let s = &f.station;
     for path in READS {
         // Reading needs `alerts.view`: every role has it; nobody without a session does.
-        assert_eq!(f.get(None, path).await.0, StatusCode::UNAUTHORIZED, "{path}");
+        assert_eq!(
+            f.get(None, path).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{path}"
+        );
         for cookie in [&s.viewer, &s.operator, &s.admin] {
             assert_eq!(f.get(Some(cookie), path).await.0, StatusCode::OK, "{path}");
         }
@@ -217,8 +249,23 @@ async fn the_history_filters_and_pages() {
     }
     let (_, page) = f.get(Some(&v), "/api/v1/alerts?limit=1&offset=1").await;
     assert_eq!(ids(&page), ["r1-2"]);
-    assert_eq!((page["total"].as_u64(), page["limit"].as_u64(), page["offset"].as_u64()), (Some(3), Some(1), Some(1)));
-    for bad in ["limit=0", "limit=501", "state=gone", "severity=loud", "source=x", "from=now", "unknown=1"] {
+    assert_eq!(
+        (
+            page["total"].as_u64(),
+            page["limit"].as_u64(),
+            page["offset"].as_u64()
+        ),
+        (Some(3), Some(1), Some(1))
+    );
+    for bad in [
+        "limit=0",
+        "limit=501",
+        "state=gone",
+        "severity=loud",
+        "source=x",
+        "from=now",
+        "unknown=1",
+    ] {
         let (status, body) = f.get(Some(&v), &format!("/api/v1/alerts?{bad}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
         assert_eq!(body["error"]["code"], "alert.invalid_query", "{bad}");
@@ -246,13 +293,24 @@ async fn acknowledgment_records_who_and_when_and_is_idempotent() {
     assert_eq!(second["alert"]["acknowledged"]["by"], "operator");
     assert_eq!(second["alert"]["acknowledged"]["at"], at);
     // An ended alert can be acknowledged too; the history shows it.
-    assert_eq!(f.post(Some(&operator), "/api/v1/alerts/r1-2/acknowledge").await.0, StatusCode::OK);
-    let (_, body) = f.get(Some(&operator), "/api/v1/alerts?acknowledged=true").await;
+    assert_eq!(
+        f.post(Some(&operator), "/api/v1/alerts/r1-2/acknowledge")
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, body) = f
+        .get(Some(&operator), "/api/v1/alerts?acknowledged=true")
+        .await;
     assert_eq!(body["total"], 2);
-    let (status, body) = f.post(Some(&operator), "/api/v1/alerts/nothing/acknowledge").await;
+    let (status, body) = f
+        .post(Some(&operator), "/api/v1/alerts/nothing/acknowledge")
+        .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "alert.not_found");
-    let (status, body) = f.post(Some(&operator), "/api/v1/alerts/a.b/acknowledge").await;
+    let (status, body) = f
+        .post(Some(&operator), "/api/v1/alerts/a.b/acknowledge")
+        .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "alert.invalid_identifier");
     f.stop();
@@ -261,7 +319,9 @@ async fn acknowledgment_records_who_and_when_and_is_idempotent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn rules_show_the_configuration_and_that_every_source_is_read() {
     let f = Fixture::start().await;
-    let (status, body) = f.get(Some(&f.station.viewer.clone()), "/api/v1/alerts/rules").await;
+    let (status, body) = f
+        .get(Some(&f.station.viewer.clone()), "/api/v1/alerts/rules")
+        .await;
     assert_eq!(status, StatusCode::OK);
     let items = body["items"].as_array().unwrap();
     assert!(!items.is_empty());
@@ -271,9 +331,15 @@ async fn rules_show_the_configuration_and_that_every_source_is_read() {
             .find(|r| r["source"] == source)
             .map(|r| r["status"].as_str().unwrap().to_owned())
     };
-    assert_eq!(status_of("device.disconnected").as_deref(), Some("available"));
+    assert_eq!(
+        status_of("device.disconnected").as_deref(),
+        Some("available")
+    );
     // Every source is read since task 314.
-    assert_eq!(status_of("system.temperature").as_deref(), Some("available"));
+    assert_eq!(
+        status_of("system.temperature").as_deref(),
+        Some("available")
+    );
     assert!(body["noise"]["repeatIntervalMinutes"].is_number());
     assert!(body["revision"].is_number());
     f.stop();
@@ -287,7 +353,16 @@ async fn no_answer_carries_a_secret() {
     for path in READS {
         texts.push(call(&f.station.app, Method::GET, path, None, Some(&o)).await);
     }
-    texts.push(call(&f.station.app, Method::POST, "/api/v1/alerts/r1-1/acknowledge", Some("{}".into()), Some(&o)).await);
+    texts.push(
+        call(
+            &f.station.app,
+            Method::POST,
+            "/api/v1/alerts/r1-1/acknowledge",
+            Some("{}".into()),
+            Some(&o),
+        )
+        .await,
+    );
     for reply in texts {
         let text = String::from_utf8_lossy(&reply.body).to_lowercase();
         assert!(!text.contains(&PASSWORD.to_lowercase()));
@@ -329,12 +404,18 @@ async fn the_channels_are_for_the_administrator_and_the_secret_is_write_only() {
     let admin = Some(s.admin.as_str());
     let reply = call(&s.app, Method::PUT, &secret_path, Some(body), admin).await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(parse(&reply), serde_json::json!({ "channel": "webhook", "secretSet": true }));
+    assert_eq!(
+        parse(&reply),
+        serde_json::json!({ "channel": "webhook", "secretSet": true })
+    );
     assert_eq!(f.channels.secret.lock().unwrap().as_deref(), Some(SECRET));
     let list = call(&s.app, Method::GET, CHANNELS, None, admin).await;
     assert_eq!(list.status, StatusCode::OK);
     let item = parse(&list)["items"][0].clone();
-    assert_eq!((&item["secretSet"], &item["failed"]), (&true.into(), &2.into()));
+    assert_eq!(
+        (&item["secretSet"], &item["failed"]),
+        (&true.into(), &2.into())
+    );
     assert!(!list.text().contains("canary-channel"));
 
     // A refused secret is not repeated, and the one before stays.
@@ -365,13 +446,21 @@ async fn a_test_answers_how_it_ended_and_an_unknown_channel_is_not_found() {
     let path = format!("{CHANNELS}/webhook/test");
     let (status, body) = f.post(Some(&admin), &path).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!((&body["delivered"], &body["test"]), (&false.into(), &true.into()));
-    assert_eq!((&body["error"], &body["status"]), (&"server_failed".into(), &503.into()));
+    assert_eq!(
+        (&body["delivered"], &body["test"]),
+        (&false.into(), &true.into())
+    );
+    assert_eq!(
+        (&body["error"], &body["status"]),
+        (&"server_failed".into(), &503.into())
+    );
     *f.channels.unconfigured.lock().unwrap() = true;
     let (status, body) = f.post(Some(&admin), &path).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["error"]["code"], "alert.channel_not_configured");
-    let (status, body) = f.post(Some(&admin), &format!("{CHANNELS}/pigeon/test")).await;
+    let (status, body) = f
+        .post(Some(&admin), &format!("{CHANNELS}/pigeon/test"))
+        .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "alert.channel_not_found");
     f.stop();

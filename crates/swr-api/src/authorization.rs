@@ -97,7 +97,12 @@ impl RouteTable {
         let previous = self
             .index
             .insert((decl.method, decl.path), (decl.access, decl.class));
-        assert!(previous.is_none(), "{} {} declared twice", decl.method, decl.path);
+        assert!(
+            previous.is_none(),
+            "{} {} declared twice",
+            decl.method,
+            decl.path
+        );
         self.paths.insert(decl.path);
         self.entries.push(decl);
     }
@@ -121,7 +126,11 @@ impl RouteTable {
     }
 
     fn declaration(&self, method: &Method, path: &str) -> Option<(Access, RateClass)> {
-        let method = if method == Method::HEAD { "GET" } else { method.as_str() };
+        let method = if method == Method::HEAD {
+            "GET"
+        } else {
+            method.as_str()
+        };
         self.paths
             .get(path)
             .and_then(|path| self.index.get(&(method, *path)).copied())
@@ -280,7 +289,8 @@ pub(crate) async fn enforce(
     };
     // A cookie that names no valid session (expired, revoked, malformed) is cleared in the
     // refusal, so the browser stops sending it (task 118).
-    let stale = principal.is_none() && active(&enforcer.context) && has_session_cookie(request.headers());
+    let stale =
+        principal.is_none() && active(&enforcer.context) && has_session_cookie(request.headers());
     let secure = request.extensions().get::<SecureTransport>().is_some();
     let subject = match (&principal, active(&enforcer.context)) {
         (_, false) => Subject::Unrestricted,
@@ -331,7 +341,9 @@ pub(crate) async fn enforce(
 
 /// Whether authentication is active; never while the authentication service is absent.
 pub(crate) fn active(context: &ApiContext) -> bool {
-    context.auth().is_some_and(swr_auth::Authenticator::is_active)
+    context
+        .auth()
+        .is_some_and(swr_auth::Authenticator::is_active)
 }
 
 /// The principal of the request's session, if authentication is active and the session is valid.
@@ -405,8 +417,12 @@ static DENIALS: Mutex<Option<DenialBudget>> = Mutex::new(None);
 pub(crate) fn log_denial(user: Option<&str>, permission: &str, target: &str) {
     let now = Instant::now();
     let budget = {
-        let mut guard = DENIALS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        guard.get_or_insert_with(|| DenialBudget::new(now)).take(now)
+        let mut guard = DENIALS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard
+            .get_or_insert_with(|| DenialBudget::new(now))
+            .take(now)
     };
     let Budget::Log { suppressed } = budget else {
         return;
@@ -468,10 +484,22 @@ mod tests {
             .get("/api/v1/y", Permission::LogsView, ok)
             .class(RateClass::Heavy);
         let table = routes.table();
-        assert_eq!(table.class_of(&Method::GET, "/api/v1/x"), Some(RateClass::Read));
-        assert_eq!(table.class_of(&Method::HEAD, "/api/v1/x"), Some(RateClass::Read));
-        assert_eq!(table.class_of(&Method::POST, "/api/v1/x"), Some(RateClass::Write));
-        assert_eq!(table.class_of(&Method::GET, "/api/v1/y"), Some(RateClass::Heavy));
+        assert_eq!(
+            table.class_of(&Method::GET, "/api/v1/x"),
+            Some(RateClass::Read)
+        );
+        assert_eq!(
+            table.class_of(&Method::HEAD, "/api/v1/x"),
+            Some(RateClass::Read)
+        );
+        assert_eq!(
+            table.class_of(&Method::POST, "/api/v1/x"),
+            Some(RateClass::Write)
+        );
+        assert_eq!(
+            table.class_of(&Method::GET, "/api/v1/y"),
+            Some(RateClass::Heavy)
+        );
         assert_eq!(table.class_of(&Method::DELETE, "/api/v1/x"), None);
         assert_eq!(table.entries()[2].class, RateClass::Heavy);
     }

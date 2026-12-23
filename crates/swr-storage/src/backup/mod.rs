@@ -547,14 +547,11 @@ impl Backups {
         };
         clear_dir(&backups.staging_root());
         clear_dir(&backups.upload_dir());
-        let last = backups
-            .list()
-            .ok()
-            .and_then(|list| {
-                list.into_iter()
-                    .find(|b| b.kind == BackupKind::Automatic)
-                    .map(|b| b.created_at)
-            });
+        let last = backups.list().ok().and_then(|list| {
+            list.into_iter()
+                .find(|b| b.kind == BackupKind::Automatic)
+                .map(|b| b.created_at)
+        });
         lock(&backups.shared.state).last_automatic = last;
         backups
     }
@@ -829,7 +826,10 @@ impl Backups {
                 }
             }
         }
-        if matches!(job, Job::Verify(Source::Upload) | Job::Restore(Source::Upload)) {
+        if matches!(
+            job,
+            Job::Verify(Source::Upload) | Job::Restore(Source::Upload)
+        ) {
             clear_dir(&self.upload_dir());
         }
         report.finished_at = SystemTime::now();
@@ -871,7 +871,13 @@ impl Backups {
 
     /// Whether the automatic backup is due at `now`; records when it will be.
     fn automatic_due(&self, now: SystemTime) -> bool {
-        let interval_hours = self.shared.config.snapshot().settings().storage.backup_interval_hours;
+        let interval_hours = self
+            .shared
+            .config
+            .snapshot()
+            .settings()
+            .storage
+            .backup_interval_hours;
         let mut state = lock(&self.shared.state);
         if interval_hours == 0 {
             state.next_automatic = None;
@@ -932,16 +938,19 @@ impl Backups {
         let database = staging.join(DATABASE_ENTRY);
         let summary = shared.database.export_blocking(database.clone())?;
         let created = SystemTime::now();
-        let entries = [(CONFIGURATION_ENTRY, &configuration), (DATABASE_ENTRY, &database)]
-            .into_iter()
-            .map(|(name, path)| {
-                Ok(Entry {
-                    name,
-                    size: fs::metadata(path)?.len(),
-                    sha256: checksum_of_file(path)?,
-                })
+        let entries = [
+            (CONFIGURATION_ENTRY, &configuration),
+            (DATABASE_ENTRY, &database),
+        ]
+        .into_iter()
+        .map(|(name, path)| {
+            Ok(Entry {
+                name,
+                size: fs::metadata(path)?.len(),
+                sha256: checksum_of_file(path)?,
             })
-            .collect::<Result<Vec<_>, io::Error>>()?;
+        })
+        .collect::<Result<Vec<_>, io::Error>>()?;
         let manifest = Manifest {
             kind,
             application: shared.options.app_version.clone(),
@@ -976,7 +985,13 @@ impl Backups {
             BackupKind::Manual => return,
             BackupKind::Safety => SAFETY_KEPT,
             BackupKind::Automatic => usize::try_from(
-                self.shared.config.snapshot().settings().storage.backup_keep.max(1),
+                self.shared
+                    .config
+                    .snapshot()
+                    .settings()
+                    .storage
+                    .backup_keep
+                    .max(1),
             )
             .unwrap_or(usize::MAX),
         };

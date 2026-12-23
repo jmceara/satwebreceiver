@@ -12,8 +12,8 @@ use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use super::sdr::{boolean, child, integer, is_device_id, is_playback_name, object, required};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_INSTANCE_STAGES, MAX_PASS_MARGIN_SECONDS, MAX_PARAMETER_NAME_BYTES, MAX_PARAMETER_TEXT_BYTES, MAX_STAGE_PARAMETERS,
-    is_identifier,
+    MAX_INSTANCE_STAGES, MAX_PARAMETER_NAME_BYTES, MAX_PARAMETER_TEXT_BYTES,
+    MAX_PASS_MARGIN_SECONDS, MAX_STAGE_PARAMETERS, is_identifier,
 };
 
 fn identifier_issue(path: &str, value: &Value) -> Option<ValidationIssue> {
@@ -127,7 +127,13 @@ fn check_pass_gate(
     };
     for key in ["startMarginSeconds", "stopMarginSeconds"] {
         if let Some(v) = gate.get(key) {
-            integer(&child(&gate_path, key), v, 0, MAX_PASS_MARGIN_SECONDS, report);
+            integer(
+                &child(&gate_path, key),
+                v,
+                0,
+                MAX_PASS_MARGIN_SECONDS,
+                report,
+            );
         }
     }
     if let Some(v) = gate.get("recordIq") {
@@ -325,10 +331,20 @@ mod tests {
                    "satellite": "s", "passGate": { "recordIq": "yes" } }
         });
         let found = issues(&bad);
-        assert!(found.iter().any(|(p, c)| p == "pipelines.instances.a.passGate.recordIq"
-            && *c == code::NOT_ALLOWED_VALUE), "{found:?}");
-        assert!(found.iter().any(|(p, c)| p == "pipelines.instances.b.passGate.recordIq"
-            && *c == code::INVALID_TYPE), "{found:?}");
+        assert!(
+            found
+                .iter()
+                .any(|(p, c)| p == "pipelines.instances.a.passGate.recordIq"
+                    && *c == code::NOT_ALLOWED_VALUE),
+            "{found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|(p, c)| p == "pipelines.instances.b.passGate.recordIq"
+                    && *c == code::INVALID_TYPE),
+            "{found:?}"
+        );
         assert_eq!(found.len(), 2, "{found:?}");
     }
 
@@ -352,8 +368,14 @@ mod tests {
         let found = issues(&bad);
         let expected = [
             ("pipelines.instances.a.passGate.x", code::UNKNOWN_KEY),
-            ("pipelines.instances.a.passGate.startMarginSeconds", code::OUT_OF_RANGE),
-            ("pipelines.instances.a.passGate.stopMarginSeconds", code::OUT_OF_RANGE),
+            (
+                "pipelines.instances.a.passGate.startMarginSeconds",
+                code::OUT_OF_RANGE,
+            ),
+            (
+                "pipelines.instances.a.passGate.stopMarginSeconds",
+                code::OUT_OF_RANGE,
+            ),
             ("pipelines.instances.a.satellite", code::REQUIRED),
             ("pipelines.instances.a.autostart", code::NOT_ALLOWED_VALUE),
             ("pipelines.instances.b.passGate", code::INVALID_TYPE),

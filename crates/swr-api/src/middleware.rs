@@ -64,7 +64,10 @@ pub(crate) async fn envelope(
 
     // An upload of a backup (task 030) is bounded by its size limit, not by the request time.
     let limit = if crate::backup::UPLOAD_PATHS.contains(&path.as_str()) {
-        context.limits().request_timeout.max(crate::limits::UPLOAD_REQUEST_TIMEOUT)
+        context
+            .limits()
+            .request_timeout
+            .max(crate::limits::UPLOAD_REQUEST_TIMEOUT)
     } else {
         context.limits().request_timeout
     };
@@ -107,11 +110,15 @@ fn complete(mut response: Response, path: &str, id: &RequestId) -> (Response, Op
     }
     // A refusal that clears a stale session cookie (task 118) keeps its `Set-Cookie`.
     if let Some(cookie) = response.headers().get(header::SET_COOKIE) {
-        rendered.headers_mut().insert(header::SET_COOKIE, cookie.clone());
+        rendered
+            .headers_mut()
+            .insert(header::SET_COOKIE, cookie.clone());
     }
     // A `416` states the size of the file in `Content-Range` (task 095); keep it.
     if let Some(range) = response.headers().get(header::CONTENT_RANGE) {
-        rendered.headers_mut().insert(header::CONTENT_RANGE, range.clone());
+        rendered
+            .headers_mut()
+            .insert(header::CONTENT_RANGE, range.clone());
     }
     (rendered, Some(failure))
 }
@@ -452,7 +459,10 @@ mod tests {
         // `geolocation=()` would refuse them without ever showing the permission prompt.
         let policy = map["permissions-policy"].to_str().unwrap();
         for feature in ["geolocation", "accelerometer", "gyroscope", "magnetometer"] {
-            assert!(policy.contains(&format!("{feature}=(self)")), "{feature}: {policy}");
+            assert!(
+                policy.contains(&format!("{feature}=(self)")),
+                "{feature}: {policy}"
+            );
         }
         assert_eq!(map["cache-control"], "no-store");
         assert!(

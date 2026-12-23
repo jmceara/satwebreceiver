@@ -287,9 +287,8 @@ fn place_of_v6(address: Ipv6Addr) -> Place {
     if address.is_unspecified() || address == METADATA_V6 {
         return Place::Refused;
     }
-    let carried = |high: u16, low: u16| {
-        place_of_v4(Ipv4Addr::from(u32::from(high) << 16 | u32::from(low)))
-    };
+    let carried =
+        |high: u16, low: u16| place_of_v4(Ipv4Addr::from(u32::from(high) << 16 | u32::from(low)));
     match address.segments() {
         // IPv4-mapped, IPv4-compatible, IPv4-translated and NAT64.
         [0, 0, 0, 0, 0, 0xffff | 0, high, low]
@@ -551,9 +550,18 @@ pub fn email_message(event: &AlertEvent, language: InterfaceLanguage) -> EmailMe
             .collect()
     };
     EmailMessage {
-        subject: format!("{} ({})", ntfy_message(event, language).title, plain(&record.rule)),
+        subject: format!(
+            "{} ({})",
+            ntfy_message(event, language).title,
+            plain(&record.rule)
+        ),
         date: mail_date(record.at),
-        id: format!("{}.{}.{}", plain(&event.id), record.kind.name(), nanoseconds(record.at)),
+        id: format!(
+            "{}.{}.{}",
+            plain(&event.id),
+            record.kind.name(),
+            nanoseconds(record.at)
+        ),
         text: telegram_text(event, language),
     }
 }
@@ -636,7 +644,11 @@ mod tests {
 
     #[test]
     fn the_body_of_the_webhook_is_the_documented_one() {
-        let hot = event(AlertSource::SystemTemperature, AlertSeverity::Warning, "station");
+        let hot = event(
+            AlertSource::SystemTemperature,
+            AlertSeverity::Warning,
+            "station",
+        );
         let body: Value = serde_json::from_str(&webhook_body(&hot)).unwrap();
         assert_eq!(
             body,
@@ -653,7 +665,10 @@ mod tests {
             })
         );
         let test: Value = serde_json::from_str(&webhook_test_body(hot.record.at)).unwrap();
-        assert_eq!((&test["event"], &test["test"]), (&json!("test"), &json!(true)));
+        assert_eq!(
+            (&test["event"], &test["test"]),
+            (&json!("test"), &json!(true))
+        );
         assert!(test["alert"].is_null());
     }
 
@@ -664,16 +679,26 @@ mod tests {
         assert!(takes(&warning, AlertSeverity::Information));
         assert!(takes(&warning, AlertSeverity::Warning));
         assert!(!takes(&warning, AlertSeverity::Critical));
-        let own = event(AlertSource::AlertDeliveryFailed, AlertSeverity::Critical, "webhook");
+        let own = event(
+            AlertSource::AlertDeliveryFailed,
+            AlertSeverity::Critical,
+            "webhook",
+        );
         assert!(!takes(&own, AlertSeverity::Information));
-        let other = event(AlertSource::AlertDeliveryFailed, AlertSeverity::Critical, "other");
+        let other = event(
+            AlertSource::AlertDeliveryFailed,
+            AlertSeverity::Critical,
+            "other",
+        );
         assert!(takes(&other, AlertSeverity::Information));
     }
 
     #[test]
     fn retries_are_bounded_and_only_for_what_may_pass() {
         let retry = Retry::default();
-        let waits: Vec<_> = (1..=5).map(|n| retry.wait(n, DeliveryError::Timeout)).collect();
+        let waits: Vec<_> = (1..=5)
+            .map(|n| retry.wait(n, DeliveryError::Timeout))
+            .collect();
         assert_eq!(waits.iter().flatten().count(), 3);
         assert_eq!(waits[3], None);
         for error in [
@@ -731,16 +756,34 @@ mod tests {
 
     #[test]
     fn the_telegram_text_is_plain_bounded_and_in_the_language() {
-        let hot = event(AlertSource::SystemTemperature, AlertSeverity::Warning, "station");
+        let hot = event(
+            AlertSource::SystemTemperature,
+            AlertSeverity::Warning,
+            "station",
+        );
         let en = telegram_text(&hot, InterfaceLanguage::English);
-        assert!(en.starts_with("Alert resolved (warning)\nRule: hot\nSource: system.temperature\nValue: 82.5"));
+        assert!(en.starts_with(
+            "Alert resolved (warning)\nRule: hot\nSource: system.temperature\nValue: 82.5"
+        ));
         assert!(en.contains("Subjects: station"));
         let pt = telegram_text(&hot, InterfaceLanguage::PortugueseBrazil);
         assert!(pt.starts_with("Alerta resolvido (aviso)\nRegra: hot"));
-        let long = event(AlertSource::SystemCpu, AlertSeverity::Warning, &"é".repeat(9_000));
-        assert!(telegram_text(&long, InterfaceLanguage::English).chars().count() <= TELEGRAM_MAX_CHARS);
+        let long = event(
+            AlertSource::SystemCpu,
+            AlertSeverity::Warning,
+            &"é".repeat(9_000),
+        );
+        assert!(
+            telegram_text(&long, InterfaceLanguage::English)
+                .chars()
+                .count()
+                <= TELEGRAM_MAX_CHARS
+        );
         let body: Value = serde_json::from_str(&telegram_body("-100", "x")).unwrap();
-        assert_eq!((&body["chat_id"], &body["text"]), (&json!("-100"), &json!("x")));
+        assert_eq!(
+            (&body["chat_id"], &body["text"]),
+            (&json!("-100"), &json!("x"))
+        );
         assert!(body.get("parse_mode").is_none());
         assert_eq!(
             telegram_retry_after(r#"{"ok":false,"error_code":429,"parameters":{"retry_after":7}}"#),
@@ -751,22 +794,37 @@ mod tests {
 
     #[test]
     fn the_ntfy_message_has_priority_tags_and_a_bounded_text() {
-        let hot = event(AlertSource::SystemTemperature, AlertSeverity::Critical, "station");
+        let hot = event(
+            AlertSource::SystemTemperature,
+            AlertSeverity::Critical,
+            "station",
+        );
         let message = ntfy_message(&hot, InterfaceLanguage::English);
         assert_eq!((message.priority, message.tags), ("5", "white_check_mark"));
         assert!(message.title.is_ascii() && message.text.contains("Rule: hot"));
         let pt = ntfy_message(&hot, InterfaceLanguage::PortugueseBrazil);
         assert!(pt.title.is_ascii() && pt.text.starts_with("Alerta resolvido (crítico)"));
-        let long = event(AlertSource::SystemCpu, AlertSeverity::Warning, &"é".repeat(9_000));
+        let long = event(
+            AlertSource::SystemCpu,
+            AlertSeverity::Warning,
+            &"é".repeat(9_000),
+        );
         let clipped = ntfy_message(&long, InterfaceLanguage::English);
         assert!(clipped.text.len() <= NTFY_MAX_BYTES);
         assert_eq!(clipped.priority, "4");
-        assert_eq!(ntfy_topic_url("https://n.example/base/", "t_1"), "https://n.example/base/t_1");
+        assert_eq!(
+            ntfy_topic_url("https://n.example/base/", "t_1"),
+            "https://n.example/base/t_1"
+        );
     }
 
     #[test]
     fn the_email_has_a_one_line_subject_a_date_and_the_text_in_the_language() {
-        let mut hot = event(AlertSource::SystemTemperature, AlertSeverity::Warning, "station");
+        let mut hot = event(
+            AlertSource::SystemTemperature,
+            AlertSeverity::Warning,
+            "station",
+        );
         let en = email_message(&hot, InterfaceLanguage::English);
         assert_eq!(en.subject, "SatWebReceiver: alert resolved (hot)");
         assert_eq!(en.date, "Tue, 14 Nov 2023 22:14:50 +0000");
@@ -784,13 +842,19 @@ mod tests {
 
     #[test]
     fn an_smtp_reply_is_temporary_or_final() {
-        assert_eq!(DeliveryError::of_smtp(451), DeliveryError::ServerFailed(451));
+        assert_eq!(
+            DeliveryError::of_smtp(451),
+            DeliveryError::ServerFailed(451)
+        );
         assert!(DeliveryError::of_smtp(451).is_temporary());
         assert_eq!(DeliveryError::of_smtp(550), DeliveryError::Rejected(550));
         assert_eq!(DeliveryError::of_smtp(200), DeliveryError::Failed);
         let refused = DeliveryError::AuthenticationFailed(Some(535));
         assert!(!refused.is_temporary());
-        assert_eq!((refused.code(), refused.status()), ("authentication_failed", Some(535)));
+        assert_eq!(
+            (refused.code(), refused.status()),
+            ("authentication_failed", Some(535))
+        );
     }
 
     #[test]

@@ -518,10 +518,9 @@ pub async fn create_session(
                         &[at.clone(), DbValue::text("limit"), DbValue::Integer(*id)],
                     )?;
                 }
-                let count = single_integer(
-                    &query(session, "SELECT COUNT(*) FROM sessions", &[])?.rows,
-                )
-                .unwrap_or(0);
+                let count =
+                    single_integer(&query(session, "SELECT COUNT(*) FROM sessions", &[])?.rows)
+                        .unwrap_or(0);
                 let mut removed = Vec::new();
                 if count >= i64::from(MAX_SESSIONS) {
                     let excess = count - i64::from(MAX_SESSIONS) + 1;

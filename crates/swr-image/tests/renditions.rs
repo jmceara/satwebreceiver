@@ -346,11 +346,14 @@ fn every_image_gets_a_preview_after_it_is_indexed_and_the_original_is_only_read(
     assert_eq!(station.preview(&large), on_disk);
     // The history of the product records the thumbnail and the preview (task 093), once each, after
     // what came before (the two workers run in either order).
-    let history = || {
-        swr_storage::history::list_blocking(&station.database, &large.entry.id, 100).unwrap()
-    };
+    let history =
+        || swr_storage::history::list_blocking(&station.database, &large.entry.id, 100).unwrap();
     wait("the renditions are in the history", || {
-        history().iter().filter(|e| e.kind == "rendition_created").count() == 2
+        history()
+            .iter()
+            .filter(|e| e.kind == "rendition_created")
+            .count()
+            == 2
     });
     let entries = history();
     let kinds: Vec<&str> = entries.iter().map(|e| e.kind.as_str()).collect();
@@ -358,7 +361,16 @@ fn every_image_gets_a_preview_after_it_is_indexed_and_the_original_is_only_read(
     assert_eq!(kinds[..2], ["received", "stored"]);
     let mut sorted = kinds.clone();
     sorted.sort_unstable();
-    assert_eq!(sorted, ["indexed", "received", "rendition_created", "rendition_created", "stored"]);
+    assert_eq!(
+        sorted,
+        [
+            "indexed",
+            "received",
+            "rendition_created",
+            "rendition_created",
+            "stored"
+        ]
+    );
     let mut made: Vec<String> = entries
         .iter()
         .filter(|e| e.kind == "rendition_created")

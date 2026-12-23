@@ -163,9 +163,7 @@ impl ApiError {
             | Self::QueryTooLong
             | Self::RescanRateLimited
             | Self::RateLimited
-            | Self::SignInThrottled => {
-                ErrorClass::ResourceLimitExceeded
-            }
+            | Self::SignInThrottled => ErrorClass::ResourceLimitExceeded,
             Self::RescanInProgress | Self::DeviceOwnedByPipeline => ErrorClass::Conflict,
             Self::FieldRequired
             | Self::MethodNotAllowed
@@ -192,9 +190,9 @@ impl ApiError {
             Self::HostNotAllowed => StatusCode::MISDIRECTED_REQUEST,
             Self::HeadersTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
             Self::QueryTooLong => StatusCode::URI_TOO_LONG,
-            Self::MalformedBody
-            | Self::FieldRequired
-            | Self::WebSocketHandshakeInvalid => StatusCode::BAD_REQUEST,
+            Self::MalformedBody | Self::FieldRequired | Self::WebSocketHandshakeInvalid => {
+                StatusCode::BAD_REQUEST
+            }
             Self::WebSocketConnectionLimit => StatusCode::SERVICE_UNAVAILABLE,
             Self::NotImplemented
             | Self::NotFound
@@ -241,9 +239,7 @@ impl ApiError {
             }
             Self::FieldRequired => "The request lacks a field this operation needs.",
             Self::RateLimited => "Too many requests; wait a moment before trying again.",
-            Self::SignInThrottled => {
-                "Too many failed sign-in attempts; wait before trying again."
-            }
+            Self::SignInThrottled => "Too many failed sign-in attempts; wait before trying again.",
             Self::Internal => crate::response::INTERNAL_MESSAGE,
         }
     }

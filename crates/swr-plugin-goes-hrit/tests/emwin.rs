@@ -731,12 +731,15 @@ fn the_handler_offers_complete_text_products_to_the_tap_without_waiting() {
     // Nothing is offered without a sink.
     let tap = Arc::new(BulletinTap::new());
     let report = Arc::new(EmwinReport::default());
-    let mut handler = EmwinHandler::new(EmwinLimits::default(), Arc::clone(&report))
-        .with_tap(Arc::clone(&tap));
+    let mut handler =
+        EmwinHandler::new(EmwinLimits::default(), Arc::clone(&report)).with_tap(Arc::clone(&tap));
     let mut output = Output::with_capacity(handler.max_outputs());
     let text = |n: u8| {
         zipped_file(&zip(
-            &[(format!("A{n}.TXT").as_bytes(), b"text", 0), (b"B.GIF", b"GIF89a", 0)],
+            &[
+                (format!("A{n}.TXT").as_bytes(), b"text", 0),
+                (b"B.GIF", b"GIF89a", 0),
+            ],
             false,
         ))
     };

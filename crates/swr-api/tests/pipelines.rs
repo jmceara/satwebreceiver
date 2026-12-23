@@ -540,7 +540,8 @@ async fn parameter_changes_are_checked_saved_and_limited_while_running() {
 }
 
 #[tokio::test]
-async fn the_start_and_the_stop_of_the_operator_record_the_intended_state_and_a_refusal_records_nothing() {
+async fn the_start_and_the_stop_of_the_operator_record_the_intended_state_and_a_refusal_records_nothing()
+ {
     use swr_core::recovery::IntendedState;
     use swr_storage::db::{Database, DatabaseOptions};
 

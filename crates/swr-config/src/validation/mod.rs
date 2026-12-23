@@ -10,18 +10,18 @@
 //! Order: structure (shape, unknown keys, size, version), field rules driven by the descriptors,
 //! cross-field rules on the typed document, then the validators registered by higher layers.
 
+mod alerts;
+mod antenna;
+mod antenna_unit;
 mod cross_field;
 mod enhancement;
 mod errors;
 mod fields;
-mod antenna;
-mod antenna_unit;
-mod orbital;
-mod pointing;
-mod alerts;
 mod monitoring;
-mod public_gallery;
+mod orbital;
 mod pipelines;
+mod pointing;
+mod public_gallery;
 mod registry;
 mod remote_sources;
 mod retention;

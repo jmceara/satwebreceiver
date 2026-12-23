@@ -107,7 +107,10 @@ impl Sources {
             .into_iter()
             .map(|role| {
                 let product = self.get(role);
-                (role, composable_facts(product, &coverage_of(database, product)))
+                (
+                    role,
+                    composable_facts(product, &coverage_of(database, product)),
+                )
             })
             .collect()
     }

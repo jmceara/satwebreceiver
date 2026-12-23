@@ -190,11 +190,20 @@ fn invalid_texts_are_refused_before_the_store() {
         Err(DbError::InvalidRequest(_))
     ));
     assert!(matches!(
-        rt.block_on(create_session(&store.database, new_session(1, 1, SystemTime::now()), 0)),
+        rt.block_on(create_session(
+            &store.database,
+            new_session(1, 1, SystemTime::now()),
+            0
+        )),
         Err(DbError::InvalidRequest(_))
     ));
     assert!(matches!(
-        rt.block_on(revoke_sessions(&store.database, vec![1], SystemTime::now(), "Bad Cause")),
+        rt.block_on(revoke_sessions(
+            &store.database,
+            vec![1],
+            SystemTime::now(),
+            "Bad Cause"
+        )),
         Err(DbError::InvalidRequest(_))
     ));
     assert!(
@@ -265,8 +274,14 @@ fn sessions_resolve_to_their_user_are_revoked_and_purged() {
     assert_eq!(session.revoke_cause.as_deref(), Some("sign_out"));
 
     assert_eq!(
-        rt.block_on(revoke_sessions_of(db, id, Some(ids[2]), later, "password_changed"))
-            .unwrap(),
+        rt.block_on(revoke_sessions_of(
+            db,
+            id,
+            Some(ids[2]),
+            later,
+            "password_changed"
+        ))
+        .unwrap(),
         vec![ids[1]]
     );
     let listed = rt.block_on(list_sessions(db, Some(id))).unwrap();
@@ -319,7 +334,11 @@ fn the_sessions_of_a_user_are_bounded_by_revoking_the_oldest() {
         );
     }
     let created = rt
-        .block_on(create_session(db, new_session(4, id, start + Duration::from_secs(9)), 3))
+        .block_on(create_session(
+            db,
+            new_session(4, id, start + Duration::from_secs(9)),
+            3,
+        ))
         .unwrap();
     assert_eq!(created.revoked, vec![ids[0]], "the oldest live session");
     let (session, _) = rt
@@ -409,13 +428,25 @@ fn a_reset_sets_the_change_flag_and_a_re_hash_keeps_it() {
     };
     assert!(!flag(&store));
     let hash = || Sensitive::new("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$bmV3".to_owned());
-    assert!(rt.block_on(set_password(&store.database, id, hash(), true)).unwrap());
+    assert!(
+        rt.block_on(set_password(&store.database, id, hash(), true))
+            .unwrap()
+    );
     assert!(flag(&store));
-    assert!(rt.block_on(set_password_hash(&store.database, id, hash())).unwrap());
+    assert!(
+        rt.block_on(set_password_hash(&store.database, id, hash()))
+            .unwrap()
+    );
     assert!(flag(&store), "a re-hash keeps the flag");
-    assert!(rt.block_on(set_password(&store.database, id, hash(), false)).unwrap());
+    assert!(
+        rt.block_on(set_password(&store.database, id, hash(), false))
+            .unwrap()
+    );
     assert!(!flag(&store));
-    assert!(!rt.block_on(set_password(&store.database, id + 99, hash(), false)).unwrap());
+    assert!(
+        !rt.block_on(set_password(&store.database, id + 99, hash(), false))
+            .unwrap()
+    );
 }
 
 /// Task 318: a secret is replaced, read back, removed, and never in a debug text.
@@ -425,15 +456,20 @@ fn a_secret_is_stored_replaced_and_removed() {
     let store = open();
     let db = &store.database;
     let value = |text: &str| Sensitive::new(text.to_owned());
-    let set = |name: &str, text: &str| {
-        secrets::set_blocking(db, name, value(text), SystemTime::now())
-    };
-    assert!(secrets::get_blocking(db, "alerts.webhook").unwrap().is_none());
+    let set =
+        |name: &str, text: &str| secrets::set_blocking(db, name, value(text), SystemTime::now());
+    assert!(
+        secrets::get_blocking(db, "alerts.webhook")
+            .unwrap()
+            .is_none()
+    );
     assert!(!secrets::is_set_blocking(db, "alerts.webhook").unwrap());
     set("alerts.webhook", "first").unwrap();
     set("alerts.webhook", "second").unwrap();
     set("alerts.other", "third").unwrap();
-    let read = secrets::get_blocking(db, "alerts.webhook").unwrap().unwrap();
+    let read = secrets::get_blocking(db, "alerts.webhook")
+        .unwrap()
+        .unwrap();
     assert_eq!(read.expose(), "second");
     assert!(!format!("{read:?}").contains("second"));
     assert!(secrets::is_set_blocking(db, "alerts.webhook").unwrap());

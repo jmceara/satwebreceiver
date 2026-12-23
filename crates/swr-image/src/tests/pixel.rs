@@ -27,9 +27,15 @@ fn pixel_value(x: usize, y: usize) -> u32 {
 fn calibrated(name: &str, minute: u64, extra: &str) -> StoredProduct {
     let mut product = image(name, minute, "C13", "Full Disk", "complete");
     product.bytes = encode_test_png(19, 11, 8, 0, 0, pixel_value, |_| 0);
-    product.record = product.record.replace("image.columns=8", "image.columns=19");
+    product.record = product
+        .record
+        .replace("image.columns=8", "image.columns=19");
     product.record = product.record.replace("image.lines=8", "image.lines=11");
-    let _ = write!(product.record, "lrit.data_function={}\n{extra}", escaped(CH13));
+    let _ = write!(
+        product.record,
+        "lrit.data_function={}\n{extra}",
+        escaped(CH13)
+    );
     product
 }
 
@@ -60,7 +66,9 @@ fn a_product_without_a_function_or_with_a_broken_one_has_no_physical_value() {
     assert_eq!(station.index.calibration(&plain).unwrap(), None);
     // A function that is not a scale: refused.
     let mut broken = image("b.png", 1, "C13", "Full Disk", "complete");
-    broken.record.push_str("lrit.data_function=$HALFTONE:=8\\x0A0:=1\\x0A1:=3\\x0A2:=2\\x0A\n");
+    broken
+        .record
+        .push_str("lrit.data_function=$HALFTONE:=8\\x0A0:=1\\x0A1:=3\\x0A2:=2\\x0A\n");
     station.offer(broken);
     wait("two products", || station.all().len() == 2);
     let rows = station.all();
@@ -77,7 +85,10 @@ fn the_count_of_a_pixel_is_the_transmitted_one() {
         match station.index.pixel(&product, x, y) {
             PixelLookup::Ready(pixel) => {
                 assert_eq!((pixel.x, pixel.y), (x, y));
-                assert_eq!(u32::from(pixel.count.unwrap()), pixel_value(x as usize, y as usize));
+                assert_eq!(
+                    u32::from(pixel.count.unwrap()),
+                    pixel_value(x as usize, y as usize)
+                );
                 assert!(pixel.received);
             }
             other => panic!("{other:?}"),
@@ -85,11 +96,17 @@ fn the_count_of_a_pixel_is_the_transmitted_one() {
     }
     assert_eq!(
         station.index.pixel(&product, 19, 0),
-        PixelLookup::OutOfRange { width: 19, height: 11 }
+        PixelLookup::OutOfRange {
+            width: 19,
+            height: 11
+        }
     );
     assert_eq!(
         station.index.pixel(&product, 0, 11),
-        PixelLookup::OutOfRange { width: 19, height: 11 }
+        PixelLookup::OutOfRange {
+            width: 19,
+            height: 11
+        }
     );
     station.stop();
 }
@@ -99,7 +116,11 @@ fn a_line_that_was_not_received_is_not_a_measurement() {
     let station = station();
     let product = index_one(
         &station,
-        calibrated("a.png", 0, "image.segments=2\nimage.segments_received=1\nimage.missing_lines=4-6\n"),
+        calibrated(
+            "a.png",
+            0,
+            "image.segments=2\nimage.segments_received=1\nimage.missing_lines=4-6\n",
+        ),
     );
     let received = |y| match station.index.pixel(&product, 2, y) {
         PixelLookup::Ready(pixel) => pixel.received,
@@ -114,7 +135,15 @@ fn a_line_that_was_not_received_is_not_a_measurement() {
 fn only_an_original_of_eight_bits_has_a_pixel_readout() {
     let station = station();
     let mut sixteen = calibrated("a.png", 0, "");
-    sixteen.bytes = encode_test_png(19, 11, 16, 0, 0, |x, y| u32::try_from(x * 100 + y).unwrap(), |_| 0);
+    sixteen.bytes = encode_test_png(
+        19,
+        11,
+        16,
+        0,
+        0,
+        |x, y| u32::try_from(x * 100 + y).unwrap(),
+        |_| 0,
+    );
     let product = index_one(&station, sixteen);
     assert!(matches!(
         station.index.pixel(&product, 0, 0),
@@ -144,8 +173,14 @@ fn a_file_that_is_not_an_image_or_cannot_be_decoded_gives_a_reason_not_a_value()
 
 fn index_one_more(station: &Station, product: StoredProduct, name: &str) -> IndexedProduct {
     station.offer(product);
-    wait("indexed", || station.all().iter().any(|p| p.path.ends_with(name)));
-    station.all().into_iter().find(|p| p.path.ends_with(name)).unwrap()
+    wait("indexed", || {
+        station.all().iter().any(|p| p.path.ends_with(name))
+    });
+    station
+        .all()
+        .into_iter()
+        .find(|p| p.path.ends_with(name))
+        .unwrap()
 }
 
 #[test]
@@ -172,7 +207,10 @@ fn two_originals_are_kept_for_the_next_pixel_and_released_when_idle_or_replaced(
     let file = (station.index.shared.directories)(first.area).join(&first.path);
     let backup = std::fs::read(&file).unwrap();
     std::fs::remove_file(&file).unwrap();
-    assert!(matches!(station.index.pixel(&first, 2, 2), PixelLookup::Ready(_)));
+    assert!(matches!(
+        station.index.pixel(&first, 2, 2),
+        PixelLookup::Ready(_)
+    ));
     std::fs::write(&file, backup).unwrap();
     // Idle: released after KEEP, not before.
     let now = Instant::now();
@@ -196,7 +234,16 @@ fn two_originals_are_kept_for_the_next_pixel_and_released_when_idle_or_replaced(
     assert!(!kept());
     // Two originals are kept (a derived version and the source of its values, task 292); a third
     // replaces the least recent.
-    let count = || station.index.shared.renditions.originals.lock().unwrap().count();
+    let count = || {
+        station
+            .index
+            .shared
+            .renditions
+            .originals
+            .lock()
+            .unwrap()
+            .count()
+    };
     let second = index_one_more(&station, calibrated("b.png", 1, ""), "b.png");
     let third = index_one_more(&station, calibrated("c.png", 2, ""), "c.png");
     let PixelLookup::Ready(_) = station.index.pixel(&first, 0, 0) else {
@@ -214,7 +261,10 @@ fn two_originals_are_kept_for_the_next_pixel_and_released_when_idle_or_replaced(
     // The first was the least recent: it was released, so without its file it has no pixel.
     let backup = std::fs::read(&file).unwrap();
     std::fs::remove_file(&file).unwrap();
-    assert!(matches!(station.index.pixel(&first, 0, 0), PixelLookup::Unavailable(_)));
+    assert!(matches!(
+        station.index.pixel(&first, 0, 0),
+        PixelLookup::Unavailable(_)
+    ));
     std::fs::write(&file, backup).unwrap();
     station.stop();
 }

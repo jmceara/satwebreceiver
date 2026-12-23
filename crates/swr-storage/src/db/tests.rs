@@ -175,7 +175,10 @@ fn the_conformance_suite_passes_on_sqlite() {
 }
 
 #[test]
-#[allow(clippy::too_many_lines, reason = "one assertion for each applied migration")]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one assertion for each applied migration"
+)]
 fn a_fresh_store_applies_every_migration_and_records_the_version() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("metadata.sqlite");
@@ -417,7 +420,11 @@ fn every_earlier_version_upgrades_to_the_current_one() {
             open(&path, &WITH_ITEMS[..from]).close();
         }
         let store = open(&path, WITH_ITEMS);
-        assert_eq!(store.database.info().schema_version, Some(24), "from {from}");
+        assert_eq!(
+            store.database.info().schema_version,
+            Some(24),
+            "from {from}"
+        );
         store.close();
     }
 }

@@ -1041,7 +1041,11 @@ async fn a_device_a_running_pipeline_reads_keeps_its_tuning_and_the_refusal_name
 
 /// A rig whose pipeline instance `main` receives from `id` itself, started and receiving: the
 /// device streams, the pipeline holds it and a first block has arrived.
-async fn receiving_rig(name: &str, profile: Profile, start: Value) -> (Rig, InstalledUnit, DeviceId, InstanceManager) {
+async fn receiving_rig(
+    name: &str,
+    profile: Profile,
+    start: Value,
+) -> (Rig, InstalledUnit, DeviceId, InstanceManager) {
     let connections = connections();
     let (unit, id) = unit(name, profile);
     let pipelines = pipelines_receiving(&connections, id.as_str());
@@ -1085,9 +1089,8 @@ async fn receiving_rig(name: &str, profile: Profile, start: Value) -> (Rig, Inst
 /// dropped input of a slow debug build is not a restart).
 fn still_receiving(pipelines: &InstanceManager, since: std::time::SystemTime) {
     let view = pipelines.view("main").unwrap();
-    let receiving = |state: &PipelineState| {
-        matches!(state, PipelineState::Running | PipelineState::Warning(_))
-    };
+    let receiving =
+        |state: &PipelineState| matches!(state, PipelineState::Running | PipelineState::Warning(_));
     assert!(receiving(&view.state), "{:?}", view.state);
     for transition in view
         .history
@@ -1124,8 +1127,16 @@ async fn under_a_receiving_pipeline_the_gain_the_agc_and_the_bias_tee_change_liv
     let (status, body) = put(&rig, &id, json!({"gain": {"overallDb": 10.0}})).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"]["code"], "api.device_owned_by_pipeline");
-    assert_eq!(fields(&body), [("gain".to_owned(), "api.device_owned_by_pipeline".to_owned())]);
-    assert!(body["error"]["fields"][0]["message"].as_str().unwrap().contains("AGC"));
+    assert_eq!(
+        fields(&body),
+        [("gain".to_owned(), "api.device_owned_by_pipeline".to_owned())]
+    );
+    assert!(
+        body["error"]["fields"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("AGC")
+    );
     // The AGC off and a gain in one request.
     let (status, body) = put(
         &rig,
@@ -1198,7 +1209,10 @@ async fn under_a_receiving_pipeline_a_unit_that_cannot_change_while_streaming_is
         assert_eq!(body["error"]["code"], "api.device_owned_by_pipeline");
         assert_eq!(body["error"]["fields"][0]["field"], field);
         let message = body["error"]["fields"][0]["message"].as_str().unwrap();
-        assert!(message.contains(reason) && message.contains("`main`"), "{message}");
+        assert!(
+            message.contains(reason) && message.contains("`main`"),
+            "{message}"
+        );
     }
     let (_, status) = get(&rig, &id, "/status").await;
     assert_eq!(status["settings"]["gain"]["stages"][0]["db"], 20.0);
@@ -1392,7 +1406,12 @@ async fn an_alignment_entry_keeps_the_gain_the_device_reports_as_applied() {
     let (_unit, id) = unit("ctl-align-gain", Profile::Full);
     let record = |device: Option<&str>| {
         let body = device.map_or_else(|| json!({}), |d| json!({ "device": d }));
-        send(&rig.app, Method::POST, "/api/v1/antenna/alignment/log", Some(body))
+        send(
+            &rig.app,
+            Method::POST,
+            "/api/v1/antenna/alignment/log",
+            Some(body),
+        )
     };
 
     // Detected but not open: no gain is known, none is filled in.

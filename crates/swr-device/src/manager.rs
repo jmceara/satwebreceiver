@@ -44,8 +44,7 @@ use crate::identity::{DeviceEntry, DeviceId};
 use crate::lifecycle::{DeviceState, Lifecycle};
 use crate::reconnect::{self, Backoff, Candidate, MAX_INTERVAL, ReconnectPolicy};
 use crate::remote::{
-    MAX_REMOTE_INTERVAL, REMOTE_OPEN_MARGIN, RemoteIdentity, RemoteSource, Retry,
-    retry_of_reason,
+    MAX_REMOTE_INTERVAL, REMOTE_OPEN_MARGIN, RemoteIdentity, RemoteSource, Retry, retry_of_reason,
 };
 use crate::stream::{LeaseShared, StreamLease, StreamStats};
 
@@ -666,10 +665,18 @@ impl ConnectionManager {
             .flatten();
         let bias_choice = stored.as_ref().is_some_and(|s| s.bias_tee);
         // A remote source: its policy and its open wait come from its entry (ADR-034).
-        let remote = entry.is_remote().then(|| inner.devices.remote_source(id)).flatten();
-        let open_timeout = remote.as_ref().map_or(inner.settings.open_timeout, |source| {
-            source.endpoint.connect_timeout.saturating_add(REMOTE_OPEN_MARGIN)
-        });
+        let remote = entry
+            .is_remote()
+            .then(|| inner.devices.remote_source(id))
+            .flatten();
+        let open_timeout = remote
+            .as_ref()
+            .map_or(inner.settings.open_timeout, |source| {
+                source
+                    .endpoint
+                    .connect_timeout
+                    .saturating_add(REMOTE_OPEN_MARGIN)
+            });
         let policy = match (&remote, &stored) {
             (Some(source), _) => source.policy,
             (None, Some(stored)) => stored.reconnect.bounded(),
@@ -784,7 +791,11 @@ impl ConnectionManager {
     ///
     /// `RemoteSourceInUse` (`device.remote_source_in_use`, class conflict) naming the first
     /// owned source the change reaches.
-    pub fn check_remote_sources(&self, current: &Sdr, candidate: &Sdr) -> Result<(), ConnectionError> {
+    pub fn check_remote_sources(
+        &self,
+        current: &Sdr,
+        candidate: &Sdr,
+    ) -> Result<(), ConnectionError> {
         let after = RemoteSource::all_from_config(candidate);
         let table = lock(&self.inner.table);
         for source in RemoteSource::all_from_config(current) {
@@ -2089,7 +2100,9 @@ impl Worker {
             self.open_initial(true)
         };
         let failure = result.err().map(|error| failure_reason(&error));
-        self.inner.devices.set_reachability(&self.id, failure.clone());
+        self.inner
+            .devices
+            .set_reachability(&self.id, failure.clone());
         let Some(reason) = failure else {
             self.backoff = None;
             self.sync_due();

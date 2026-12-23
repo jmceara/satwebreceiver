@@ -14,11 +14,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
-use swr_auth::Permission;
 use swr_api::{
     AccessPolicy, ApiContext, ApiLimits, ApiServer, Asset, AssetSource, ChannelRegistry, Clock,
     DropPolicy, WsLimits, plan,
 };
+use swr_auth::Permission;
 use swr_core::{
     BuildInfo, BuildKind, ChannelEvent, EventBus, PlatformInfo, Service, ShutdownSignal,
     StandardState, StateReason,
@@ -59,13 +59,17 @@ impl Harness {
 
     fn start_with(ws: WsLimits, customize: impl FnOnce(ApiContext) -> ApiContext) -> Self {
         let mut network = swr_config::Settings::default().network;
-    network.listen_address = std::net::Ipv4Addr::LOCALHOST.into();
+        network.listen_address = std::net::Ipv4Addr::LOCALHOST.into();
         network.port = 0;
         let plan = plan(&network);
         let registry = ChannelRegistry::standard()
             .with_channel("test.one", DropPolicy::DropOldest, Permission::MonitorView)
             .with_channel("test.two", DropPolicy::DropOldest, Permission::MonitorView)
-            .with_channel("test.three", DropPolicy::DropOldest, Permission::MonitorView)
+            .with_channel(
+                "test.three",
+                DropPolicy::DropOldest,
+                Permission::MonitorView,
+            )
             .with_channel("test.state", DropPolicy::Latest, Permission::MonitorView);
         let context = ApiContext::new(
             BuildInfo::new("0.1.0", 1, "abc1234", BuildKind::Local, None),

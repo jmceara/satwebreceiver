@@ -86,7 +86,9 @@ pub trait Fetcher: Send + Sync {
     /// [`FetchError`] when the exchange does not end in a bounded body with a success status.
     fn get_bytes(&self, url: &str, limits: FetchLimits) -> Result<Vec<u8>, FetchError> {
         let _ = (url, limits);
-        Err(FetchError::Network("this client reads text only".to_owned()))
+        Err(FetchError::Network(
+            "this client reads text only".to_owned(),
+        ))
     }
 }
 
