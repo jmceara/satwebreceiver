@@ -34,6 +34,7 @@ Available:
 | [product-catalog.md](product-catalog.md) | The Product Catalog: what each channel and product kind is, the counts and times from your images, searching, and where the descriptions come from |
 | [logs.md](logs.md) | Logs: following the log live, reading the history of the files, filtering by category and level, searching, exporting and the diagnostic bundle for a support request |
 | [reception-history.md](reception-history.md) | Reception History: the receptions the station recorded, how each one ended, its statistics and products, and what an interrupted reception means |
+| [export.md](export.md) | Exporting your data: the reception history as CSV or JSON with the filters in use, the row limit and the headers that state it, the rules of the files and the meaning and unit of every column |
 | [reception-quality.md](reception-quality.md) | Reception Quality: the charts of the reception over time, what each one means for the dish pointing and the gain, and which figures the station does not publish |
 | [system-monitor.md](system-monitor.md) | System Monitor: the CPU, memory, temperature and storage of the station with their recent history, the degradation level, and what a dash or the estimated mark means |
 | [enhanced-products.md](enhanced-products.md) | Enhanced products: the colour images the station makes by itself like Goestools (the master switch, the rules, editing, back-fill, where they appear) |

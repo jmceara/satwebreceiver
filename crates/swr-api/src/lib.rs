@@ -50,6 +50,7 @@ mod products;
 mod public_gallery;
 mod quality;
 mod rate_limit;
+mod reception_export;
 mod receptions;
 mod recordings;
 mod recovery;
@@ -165,7 +166,7 @@ pub use rate_limit::{
 };
 pub use receptions::{
     RECEPTION_PATH, RECEPTION_PRODUCTS_PATH, RECEPTION_SETTING_CHANGES_PATH,
-    RECEPTIONS_FACETS_PATH, RECEPTIONS_PATH,
+    RECEPTIONS_EXPORT_PATH, RECEPTIONS_FACETS_PATH, RECEPTIONS_PATH,
 };
 pub use recordings::{RECORDING_STOP_PATH, RECORDINGS_PATH};
 pub use recovery::{

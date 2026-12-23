@@ -44,6 +44,7 @@ use crate::products;
 use crate::public_gallery;
 use crate::quality;
 use crate::rate_limit::{Gate, RateClass, limit_client, limit_user};
+use crate::reception_export;
 use crate::receptions;
 use crate::recordings;
 use crate::recovery;
@@ -427,6 +428,12 @@ pub fn api_routes() -> Routes {
             P::ReceptionsView,
             receptions::list,
         )
+        .get(
+            receptions::RECEPTIONS_EXPORT_PATH,
+            P::ReceptionsView,
+            reception_export::export,
+        )
+        .class(RateClass::Heavy)
         .get(
             receptions::RECEPTIONS_FACETS_PATH,
             P::ReceptionsView,

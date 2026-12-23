@@ -559,7 +559,7 @@ impl ApiContext {
         events: swr_core::EventBus<swr_storage::receptions::ReceptionEvent>,
     ) -> Self {
         self.rebuild(|inner| {
-            inner.receptions = Some(crate::receptions::ReceptionServices { database, events });
+            inner.receptions = Some(crate::receptions::ReceptionServices::new(database, events));
         })
     }
 

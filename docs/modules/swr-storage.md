@@ -250,6 +250,27 @@ recorder publishes. The history **cannot be rebuilt from the files** ([ADR-006](
 of every backup: the logical export covers every table, and a test exports it. Who writes it: the recorder of the composition root
 ([Reception history recorder](../architecture/threading.md#reception-history-recorder) and [the user guide](../user-guide/reception-history.md)).
 
+## Table export
+
+Task 351 ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 2). `src/table.rs` is the **generic** table writer of the data
+exports; the product list (task 352) and the text search export (task 378) use it with their own columns. A `TableSpec` is the format name, its version
+and the column names; a row is a list of `Cell`s (`Empty`, `Text`, `Time`, `Integer`, `Unsigned`, `Real`, `Bool`). `TableWriter` appends the header (or the
+start of the JSON object, with `generatedAtUtc`, `total` and `truncated` from a `Preamble`), each row and the end to a buffer the caller owns; it does no
+I/O and holds no row, so the caller streams. It refuses a row of the wrong width, a row before `begin` or after `finish`, and a row past
+`MAX_EXPORT_ROWS` (100 000); `rows_to_send(total)` says how many rows to send and whether the table is cut.
+
+- **CSV:** UTF-8 without a byte order mark, RFC 4180 (comma, CRLF, header row, quotes only where a field has a comma, a quote or a line break), `.` as decimal
+  separator, unknown is an empty field. A `Text` that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe;
+  numbers, booleans and times are never changed, so a negative number stays a number.
+- **JSON:** `{format, version, generatedAtUtc, total, truncated, items}`, items flat by column name, `null` for unknown, a text as it is.
+  A value that is not finite is unknown in both.
+- A new column goes at the end and keeps the version; removing, renaming or changing the meaning of one raises it.
+
+`src/receptions_export.rs` defines `RECEPTIONS_TABLE` (`swr.receptions`, version 1, 35 columns) and `reception_row(reception, mask_serial)`. The source
+identifier and the times and elevation of a predicted pass are not columns (they give the serial or the position of the station); the serial is passed
+through the caller's masking function (HW-2). Times are RFC 3339 in UTC to the millisecond, as the API writes them. The route is in
+[swr-api.md](swr-api.md#reception-history).
+
 ## Reception setting changes
 
 Migration 14, `0014_reception_setting_changes.sql` (task 262, [ADR-029](../architecture/decisions/ADR-029-live-gain-of-a-pipeline-owned-device.md); PostgreSQL and MariaDB scripts come with tasks 235 and 236).

@@ -21,6 +21,8 @@ import { fakeSocketClient, TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { ReceptionHistoryPage } from './ReceptionHistoryPage';
 import {
+  EXPORT_ROW_LIMIT,
+  exportUrl,
   activeFilterCount,
   apiQuery,
   clockOffsetMs,
@@ -290,6 +292,44 @@ describe('the guards', () => {
     expect(isReceptionFacets({ satellites: [1], pipelines: [] })).toBe(false);
     expect(isReceptionsChanged({ event: 'opened', id: 'r1' })).toBe(true);
     expect(isReceptionsChanged({ event: 'removed', id: 'r1' })).toBe(false);
+  });
+});
+
+describe('the export', () => {
+  it('addresses the server with the filters and the sort of the view and never with its page', () => {
+    const view = { ...DEFAULT_VIEW, page: 3, size: 50, satellite: 'goes 19', end: 'error' as const, from: '2026-11-01', to: '2026-11-30', order: 'asc' as const };
+    expect(exportUrl(view, 'csv')).toBe(
+      '/api/v1/receptions/export?format=csv&order=asc&satellite=goes+19&end=error&from=2026-11-01T00%3A00%3A00Z&to=2026-12-01T00%3A00%3A00Z',
+    );
+    expect(exportUrl(DEFAULT_VIEW, 'json')).toBe('/api/v1/receptions/export?format=json&order=desc');
+  });
+
+  it('offers CSV and JSON for every match, not only the page, and says how many rows the file holds', async () => {
+    const h = harness([reception(1), reception(2)], { total: 130 });
+    await open(h, '/reception-history?page=2&size=25&satellite=goes-19');
+    const group = screen.getByRole('group', { name: 'Export the receptions' });
+    expect(within(group).getByText('Export 130 receptions as')).toBeInTheDocument();
+    const csv = within(group).getByRole('link', { name: 'CSV' });
+    const json = within(group).getByRole('link', { name: 'JSON' });
+    expect(csv).toHaveAttribute('href', '/api/v1/receptions/export?format=csv&order=desc&satellite=goes-19');
+    expect(csv).toHaveAttribute('download');
+    expect(json).toHaveAttribute('href', '/api/v1/receptions/export?format=json&order=desc&satellite=goes-19');
+    expect(within(group).queryByText(/stops there/)).not.toBeInTheDocument();
+  });
+
+  it('says that a history longer than the limit is cut, and counts the rows the file will hold', async () => {
+    const h = harness([reception(1)], { total: EXPORT_ROW_LIMIT + 5 });
+    await open(h);
+    const group = screen.getByRole('group', { name: 'Export the receptions' });
+    expect(within(group).getByText('Export 100,000 receptions as')).toBeInTheDocument();
+    expect(within(group).getByText(/stops there/)).toBeInTheDocument();
+  });
+
+  it('is in Portuguese when the interface is', async () => {
+    const h = harness([reception(1)], { total: 1 });
+    await open(h, '/reception-history', 'pt-BR');
+    expect(screen.getByRole('group', { name: 'Exportar as recepções' })).toBeInTheDocument();
+    expect(screen.getByText('Exportar 1 recepção como')).toBeInTheDocument();
   });
 });
 

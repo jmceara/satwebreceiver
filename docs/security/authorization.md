@@ -302,6 +302,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `PUT` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` |
 | `DELETE` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` |
 | `GET` | `/api/v1/receptions` | `receptions.view` |
+| `GET` | `/api/v1/receptions/export` | `receptions.view` |
 | `GET` | `/api/v1/receptions/facets` | `receptions.view` |
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` |
 | `GET` | `/api/v1/receptions/{id}` | `receptions.view` |

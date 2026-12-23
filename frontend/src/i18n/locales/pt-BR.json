@@ -3097,6 +3097,15 @@
     "lastCheckpoint": "último ponto de controle",
     "noEnd": "desconhecido",
     "noEndHelp": "O aplicativo parou de forma inesperada antes do primeiro ponto de controle: o horário do fim não é conhecido.",
+    "export": {
+      "title": "Exportar as recepções",
+      "count_one": "Exportar {count} recepção como",
+      "count_other": "Exportar {count} recepções como",
+      "csv": "CSV",
+      "json": "JSON",
+      "hint": "O arquivo traz as recepções que os filtros encontram, não só esta página, na ordem escolhida. Os horários são UTC e um valor desconhecido fica vazio, nunca zero. Uma recepção em andamento é marcada como tal.",
+      "truncated": "Uma exportação tem no máximo {limit} recepções: o arquivo termina aí e informa isso nos cabeçalhos."
+    },
     "filters": {
       "label": "Filtrar as recepções",
       "satellite": "Satélite",

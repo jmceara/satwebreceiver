@@ -36,6 +36,8 @@ use crate::ws::RECEPTIONS_CHANNEL;
 pub const RECEPTIONS_PATH: &str = "/api/v1/receptions";
 /// Path of the values the filters of the list offer.
 pub const RECEPTIONS_FACETS_PATH: &str = "/api/v1/receptions/facets";
+/// Path of the download of the history as CSV or JSON (task 351).
+pub const RECEPTIONS_EXPORT_PATH: &str = "/api/v1/receptions/export";
 /// Path of one reception.
 pub const RECEPTION_PATH: &str = "/api/v1/receptions/{id}";
 /// Path of the products of one reception.
@@ -62,6 +64,20 @@ const MAX_ID_BYTES: usize = 64;
 pub(crate) struct ReceptionServices {
     pub(crate) database: Database,
     pub(crate) events: EventBus<ReceptionEvent>,
+    /// The exports that may run at once (task 351).
+    pub(crate) exports: std::sync::Arc<tokio::sync::Semaphore>,
+}
+
+impl ReceptionServices {
+    pub(crate) fn new(database: Database, events: EventBus<ReceptionEvent>) -> Self {
+        Self {
+            database,
+            events,
+            exports: std::sync::Arc::new(tokio::sync::Semaphore::new(
+                crate::reception_export::MAX_EXPORTS,
+            )),
+        }
+    }
 }
 
 pub(crate) fn services(context: &ApiContext) -> Result<&ReceptionServices, ApiFailure> {
@@ -70,7 +86,7 @@ pub(crate) fn services(context: &ApiContext) -> Result<&ReceptionServices, ApiFa
         .ok_or_else(|| ApiFailure::api(ApiError::NotImplemented))
 }
 
-fn invalid(problems: Vec<(&str, &'static str, &str)>) -> ApiFailure {
+pub(crate) fn invalid(problems: Vec<(&str, &'static str, &str)>) -> ApiFailure {
     let mut error = swr_core::Error::new(
         "reception",
         "reception.invalid_query",
@@ -88,7 +104,7 @@ fn invalid(problems: Vec<(&str, &'static str, &str)>) -> ApiFailure {
 }
 
 /// The parameters of a query string, each name once (a name that takes several values may repeat).
-fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, ApiFailure> {
+pub(crate) fn parameters(raw: Option<&str>) -> Result<Vec<(String, String)>, ApiFailure> {
     crate::products::parameters(raw).map_err(|_| {
         invalid(vec![(
             "query",
@@ -112,14 +128,23 @@ fn is_valid_id(id: &str) -> bool {
 }
 
 /// The query a request describes.
-#[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
 fn parse_query(raw: Option<&str>) -> Result<ReceptionQuery, ApiFailure> {
+    parse_filters(parameters(raw)?, true)
+}
+
+/// The query of the parameters: the filters and the sort, and, when `paged`, `limit` and `offset`
+/// (the export takes every matching row, so for it they are unknown parameters).
+#[allow(clippy::too_many_lines)] // One linear sequence; splitting it would scatter the steps.
+pub(crate) fn parse_filters(
+    parameters: Vec<(String, String)>,
+    paged: bool,
+) -> Result<ReceptionQuery, ApiFailure> {
     let mut query = ReceptionQuery {
         limit: DEFAULT_LIMIT,
         ..ReceptionQuery::default()
     };
     let mut problems: Vec<(&str, &'static str, &str)> = Vec::new();
-    for (name, value) in parameters(raw)? {
+    for (name, value) in parameters {
         let value = value.as_str();
         match name.as_str() {
             "satellite" | "pipeline" => {
@@ -175,7 +200,7 @@ fn parse_query(raw: Option<&str>) -> Result<ReceptionQuery, ApiFailure> {
                 "desc" => query.descending = true,
                 _ => problems.push(("order", "reception.invalid_sort", "Use asc or desc.")),
             },
-            "limit" => match value.parse::<u32>() {
+            "limit" if paged => match value.parse::<u32>() {
                 Ok(limit) if (1..=MAX_PAGE).contains(&limit) => query.limit = limit,
                 _ => problems.push((
                     "limit",
@@ -183,7 +208,7 @@ fn parse_query(raw: Option<&str>) -> Result<ReceptionQuery, ApiFailure> {
                     "Use a number from 1 to 200.",
                 )),
             },
-            "offset" => match value.parse::<u64>() {
+            "offset" if paged => match value.parse::<u64>() {
                 Ok(n) if n <= MAX_OFFSET => query.offset = n,
                 _ => problems.push(("offset", "reception.invalid_page", "Use a whole number.")),
             },

@@ -109,6 +109,29 @@ export function apiQuery(view: ReceptionView): ReceptionQuery {
   };
 }
 
+/** Most receptions one export holds (ADR-040); a longer history is cut and the file says so. */
+export const EXPORT_ROW_LIMIT = 100_000;
+
+/** The formats of the export of the history. */
+export type ExportFormat = 'csv' | 'json';
+
+/**
+ * The address of the download of the history under the filters and the sort of `view` (not its page):
+ * `GET /api/v1/receptions/export`. It is a plain link, so the browser streams the file to disk.
+ */
+export function exportUrl(view: ReceptionView, format: ExportFormat): string {
+  const filters = apiQuery(view);
+  const params = new URLSearchParams({ format, order: view.order });
+  for (const key of ['satellite', 'pipeline', 'end'] as const) {
+    for (const value of filters[key] ?? []) params.append(key, value);
+  }
+  for (const key of ['from', 'to'] as const) {
+    const value = filters[key];
+    if (value !== undefined) params.set(key, value);
+  }
+  return `/api/v1/receptions/export?${params.toString()}`;
+}
+
 /** The tone of the end badge: the text always says the reason, the tone only helps. */
 export function endTone(reception: Pick<Reception, 'inProgress' | 'endReason'>): Tone | undefined {
   if (reception.inProgress) return 'info';

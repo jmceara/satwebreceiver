@@ -59,6 +59,7 @@ fn context() -> ApiContext {
         AccessPolicy::loopback(),
         EventBus::new(),
     )
+    .with_rate_limits(swr_api::RateLimits::disabled())
 }
 
 async fn get(app: &Router, path: &str) -> (StatusCode, Value) {
@@ -686,5 +687,305 @@ async fn the_validation_report_is_one_download_without_personal_data_and_says_wh
         detail["reception"]["statistics"]["linkSummary"]["version"],
         1
     );
+    station.stop();
+}
+
+// ---- the export of the history (task 351) --------------------------------------------------------
+
+async fn raw(app: &Router, path: &str) -> (StatusCode, axum::http::HeaderMap, String) {
+    let request = Request::builder()
+        .method(Method::GET)
+        .uri(path)
+        .header(header::HOST, "localhost:8787")
+        .header(header::ORIGIN, "http://localhost:8787")
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let (parts, body) = response.into_parts();
+    let bytes = axum::body::to_bytes(body, 64 << 20).await.unwrap();
+    (
+        parts.status,
+        parts.headers,
+        String::from_utf8(bytes.to_vec()).unwrap(),
+    )
+}
+
+/// A reader of RFC 4180 written for this test, independent of the writer.
+fn parse_csv(text: &str) -> Vec<Vec<String>> {
+    let mut rows = Vec::new();
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quoted {
+            match c {
+                '"' if chars.peek() == Some(&'"') => {
+                    field.push('"');
+                    chars.next();
+                }
+                '"' => quoted = false,
+                c => field.push(c),
+            }
+        } else {
+            match c {
+                '"' => quoted = true,
+                ',' => row.push(std::mem::take(&mut field)),
+                '\r' => {
+                    assert_eq!(chars.next(), Some('\n'), "a bare carriage return");
+                    row.push(std::mem::take(&mut field));
+                    rows.push(std::mem::take(&mut row));
+                }
+                c => field.push(c),
+            }
+        }
+    }
+    assert!(
+        !quoted && field.is_empty() && row.is_empty(),
+        "the CSV ends in a row"
+    );
+    rows
+}
+
+/// The CSV as records keyed by the header.
+fn csv_records(text: &str) -> Vec<std::collections::BTreeMap<String, String>> {
+    let rows = parse_csv(text);
+    let header = rows[0].clone();
+    rows[1..]
+        .iter()
+        .map(|row| {
+            assert_eq!(row.len(), header.len());
+            header.iter().cloned().zip(row.iter().cloned()).collect()
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_export_holds_the_rows_the_list_shows_under_the_same_filters_in_both_formats() {
+    let station = station();
+    station.fill();
+    let app = &station.app;
+    for filters in [
+        "",
+        "satellite=goes-19",
+        "satellite=goes-19&satellite=goes-18",
+        "pipeline=emwin",
+        "end=error&end=in_progress",
+        "order=asc",
+        "from=2023-11-14T22:13:20Z&to=2023-11-14T22:33:20Z",
+    ] {
+        let (_, list) = get(app, &format!("/api/v1/receptions?limit=200&{filters}")).await;
+        let (status, headers, csv) = raw(
+            app,
+            &format!("/api/v1/receptions/export?format=csv&{filters}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{filters}");
+        assert_eq!(headers["content-type"], "text/csv; charset=utf-8");
+        assert!(
+            headers["content-disposition"]
+                .to_str()
+                .unwrap()
+                .starts_with("attachment; filename=\"swr-receptions-")
+        );
+        assert_eq!(
+            headers["x-export-total"],
+            list["total"].to_string().as_str()
+        );
+        assert_eq!(headers["x-export-rows"], list["total"].to_string().as_str());
+        assert_eq!(headers["x-export-truncated"], "false");
+        assert_eq!(headers["x-export-format"], "swr.receptions; version=1");
+        let records = csv_records(&csv);
+        let csv_ids: Vec<&str> = records.iter().map(|r| r["id"].as_str()).collect();
+        assert_eq!(
+            csv_ids,
+            ids(&list).iter().map(String::as_str).collect::<Vec<_>>(),
+            "{filters}"
+        );
+
+        let (status, headers, json) = raw(
+            app,
+            &format!("/api/v1/receptions/export?format=json&{filters}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers["content-type"], "application/json");
+        let json: Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(json["format"], "swr.receptions");
+        assert_eq!(json["version"], 1);
+        assert_eq!(json["total"], list["total"]);
+        assert_eq!(json["truncated"], false);
+        assert_eq!(ids(&json), ids(&list), "{filters}");
+        // The independent reader gives the values of the JSON, and the list's own values.
+        for (record, item) in records.iter().zip(json["items"].as_array().unwrap()) {
+            for (name, value) in record {
+                match &item[name.as_str()] {
+                    Value::Null => assert_eq!(value, "", "{name}"),
+                    Value::String(text) => assert_eq!(value, text, "{name}"),
+                    other => assert_eq!(value, &other.to_string(), "{name}"),
+                }
+            }
+        }
+        for (item, entry) in json["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(list["items"].as_array().unwrap())
+        {
+            assert_eq!(item["startedAtUtc"], entry["startedAt"]);
+            assert_eq!(item["inProgress"], entry["inProgress"]);
+            assert_eq!(
+                item["packetsReceived"],
+                entry["statistics"]["packetsReceived"]
+            );
+            assert_eq!(item["productCount"], entry["productCount"]);
+        }
+    }
+    station.stop();
+}
+
+#[tokio::test]
+async fn an_unknown_value_is_empty_never_zero_and_a_reception_in_progress_is_marked() {
+    let station = station();
+    station.fill();
+    let (_, _, csv) = raw(&station.app, "/api/v1/receptions/export?format=csv").await;
+    if let Some(dir) = std::env::var_os("SWR_EXPORT_DUMP") {
+        // For the check with an independent reader (Python `csv`): a manual step, not a test.
+        let (_, _, json) = raw(&station.app, "/api/v1/receptions/export?format=json").await;
+        std::fs::write(std::path::Path::new(&dir).join("receptions.csv"), &csv).unwrap();
+        std::fs::write(std::path::Path::new(&dir).join("receptions.json"), &json).unwrap();
+    }
+    let records = csv_records(&csv);
+    let by = |id: &str| records.iter().find(|r| r["id"] == id).unwrap().clone();
+    let a = by("a");
+    assert_eq!(a["packetsLost"], "0");
+    assert_eq!(a["decodingErrors"], "");
+    assert_eq!(a["qualityIndicator"], "mer_db");
+    assert_eq!(a["qualityMin"], "5.5");
+    assert_eq!(a["durationSeconds"], "600");
+    assert_eq!(a["productCount"], "2");
+    assert_eq!(a["inProgress"], "false");
+    let b = by("b");
+    assert_eq!(b["endReason"], "error");
+    assert_eq!(b["endDetail"], "pipeline.source_lost");
+    assert_eq!(b["packetsReceived"], "");
+    assert_eq!(b["qualityIndicator"], "");
+    assert_eq!(b["qualitySamples"], "");
+    let c = by("c");
+    assert_eq!(c["inProgress"], "true");
+    assert_eq!(c["endedAtUtc"], "");
+    assert_eq!(c["durationSeconds"], "");
+    assert_eq!(c["endReason"], "");
+    assert_eq!(c["sourceKind"], "playback");
+    assert_eq!(c["passGated"], "true");
+    // The serial is masked and nothing of the predicted pass or the identifier of the source is in it.
+    assert_eq!(c["sourceSerialMasked"], "*");
+    assert!(!csv.contains("rtlsdr:sn:1"));
+    assert!(!csv.contains("42.5"));
+    assert!(!csv.contains("2023-11-14T22:46:50"), "the predicted rise");
+    station.stop();
+}
+
+#[tokio::test]
+async fn the_export_refuses_what_it_does_not_know_and_an_empty_history_is_a_header_only() {
+    let station = station();
+    let app = &station.app;
+    for query in [
+        "",
+        "format=xml",
+        "format=csv&format=json",
+        "format=csv&limit=10",
+        "format=csv&offset=1",
+        "format=csv&sort=other",
+        "format=csv&satellite=",
+        "format=csv&end=nothing",
+        "format=csv&from=yesterday",
+        "format=csv&unknown=1",
+    ] {
+        let (status, body) = get(app, &format!("/api/v1/receptions/export?{query}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(body["error"]["code"], "reception.invalid_query", "{query}");
+    }
+    let (status, headers, csv) = raw(app, "/api/v1/receptions/export?format=csv").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["x-export-total"], "0");
+    assert_eq!(headers["x-export-rows"], "0");
+    assert!(csv.starts_with("id,instance,startedAtUtc,"));
+    assert_eq!(csv.matches("\r\n").count(), 1);
+    let (_, _, json) = raw(app, "/api/v1/receptions/export?format=json").await;
+    let json: Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(json["total"], 0);
+    assert_eq!(json["items"].as_array().unwrap().len(), 0);
+    station.stop();
+}
+
+#[tokio::test]
+async fn without_the_history_the_export_is_not_implemented() {
+    let (status, body) = get(&router(context()), "/api/v1/receptions/export?format=csv").await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(body["error"]["code"], "api.not_implemented");
+}
+
+#[tokio::test]
+async fn a_large_history_is_streamed_in_pages_and_a_third_export_at_once_is_refused() {
+    use futures_util::StreamExt;
+
+    let station = station();
+    let total: u64 = 450;
+    for n in 0..total {
+        let id = format!("r{n:04}");
+        receptions::open_blocking(
+            &station.database,
+            &new(&id, n, "goes-19", "hrit", SourceKind::Device),
+        )
+        .unwrap();
+        receptions::close_blocking(
+            &station.database,
+            &id,
+            at(n + 1),
+            EndReason::Stopped,
+            None,
+            &Statistics::default(),
+        )
+        .unwrap();
+    }
+    let app = &station.app;
+    let request = |format: &str| {
+        Request::builder()
+            .method(Method::GET)
+            .uri(format!("/api/v1/receptions/export?format={format}"))
+            .header(header::HOST, "localhost:8787")
+            .header(header::ORIGIN, "http://localhost:8787")
+            .body(Body::empty())
+            .unwrap()
+    };
+    let first = app.clone().oneshot(request("csv")).await.unwrap();
+    let second = app.clone().oneshot(request("json")).await.unwrap();
+    // Two exports hold the two places until their bodies are read or dropped.
+    let third = app.clone().oneshot(request("csv")).await.unwrap();
+    assert_eq!(third.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(third.headers().contains_key(header::RETRY_AFTER));
+    drop(second);
+
+    let mut chunks = Vec::new();
+    let mut stream = first.into_body().into_data_stream();
+    while let Some(chunk) = stream.next().await {
+        chunks.push(chunk.unwrap());
+    }
+    // The header, three pages of 200 rows at most, and the rows are never one buffer.
+    assert!(chunks.len() >= 4, "{} chunks", chunks.len());
+    assert!(chunks.iter().all(|chunk| chunk.len() < 256 * 1024));
+    let text = String::from_utf8(chunks.concat()).unwrap();
+    let records = csv_records(&text);
+    assert_eq!(records.len() as u64, total);
+    assert_eq!(records[0]["id"], "r0449");
+    assert_eq!(records[449]["id"], "r0000");
+    let mut seen: Vec<&str> = records.iter().map(|r| r["id"].as_str()).collect();
+    seen.sort_unstable();
+    seen.dedup();
+    assert_eq!(seen.len() as u64, total, "no row twice");
+    // The places are free again.
+    let (status, _, _) = raw(app, "/api/v1/receptions/export?format=csv").await;
+    assert_eq!(status, StatusCode::OK);
     station.stop();
 }

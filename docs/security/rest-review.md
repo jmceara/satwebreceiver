@@ -151,6 +151,9 @@ the credential store in a redacted type and no answer, log or error carries it.
 
 `src/receptions.rs` (tasks 170, 262). Paged list with filters and sort: every parameter typed and bounded, unknown or
 repeated ones refused, page size at most 200, opaque cursor. `{id}` is a reception identifier looked up in the store.
+`src/reception_export.rs` (task 351): the export takes the same filters, refuses `limit` and `offset`, needs `format` once, holds at most two
+runs at once (`429` beyond), is in the heavy rate class, streams in pages and stops at 100 000 rows, says so in headers; the serial is masked and
+the source identifier and predicted pass times are not columns.
 
 ### Retention
 
@@ -333,6 +336,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `PUT` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` | `channel` | [Alerts](#alerts) |
 | `DELETE` | `/api/v1/alerts/channels/{channel}/secret` | `alerts.manage` | `channel` | [Alerts](#alerts) |
 | `GET` | `/api/v1/receptions` | `receptions.view` | — | [Receptions](#receptions) |
+| `GET` | `/api/v1/receptions/export` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/facets` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/setting-changes` | `receptions.view` | — | [Receptions](#receptions) |
 | `GET` | `/api/v1/receptions/{id}` | `receptions.view` | `id` | [Receptions](#receptions) |

@@ -15,6 +15,7 @@ import { Pager } from '../../components/Pager';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { ReceptionDetailPage } from './ReceptionDetail';
+import { ReceptionExport } from './ReceptionExport';
 import { ReceptionFilters } from './ReceptionFilters';
 import { ReceptionTable } from './ReceptionTable';
 import { activeFilterCount, parseView, type ReceptionView, viewParams } from './receptionHistory';
@@ -113,6 +114,7 @@ function ReceptionListPage({ services }: { readonly services: ReceptionServices 
                     {t('receptionHistory.total', { count: list.total })}
                     {state.refreshing && <span className="visually-hidden"> {t('receptionHistory.refreshing')}</span>}
                   </p>
+                  <ReceptionExport view={view} total={list.total} />
                   <ReceptionTable
                     items={list.items}
                     now={now + state.clockOffset}

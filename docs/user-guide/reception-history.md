@@ -23,6 +23,9 @@ Above the table you can filter by satellite, pipeline, how it ended and a range 
 receptions each page shows. The filters, the order and the page are applied by the station, so a long history stays
 fast, and they are kept in the address: reload the page or send the address and the same view opens.
 
+**Export.** Above the table, *Export N receptions as CSV / JSON* downloads every reception the filters match (up to 100 000), not only
+the page on screen. The files and their columns are described in [Exporting your data](export.md).
+
 A reception in progress updates by itself while the page is open; the list does not ask the station again on a timer,
 it follows notices of what changed.
 

@@ -9,7 +9,7 @@
 //! runtime worker, and never on an acquisition thread: the answers come from the snapshot the
 //! device manager keeps and from its worker queues.
 
-mod body;
+pub(crate) mod body;
 mod control;
 mod live;
 mod publish;

@@ -3097,6 +3097,15 @@
     "lastCheckpoint": "last checkpoint",
     "noEnd": "unknown",
     "noEndHelp": "The application stopped unexpectedly before the first checkpoint: the end time is not known.",
+    "export": {
+      "title": "Export the receptions",
+      "count_one": "Export {count} reception as",
+      "count_other": "Export {count} receptions as",
+      "csv": "CSV",
+      "json": "JSON",
+      "hint": "The file has the receptions the filters match, not only this page, in this sort order. Times are UTC and an unknown value is empty, never zero. A reception in progress is marked as such.",
+      "truncated": "An export holds at most {limit} receptions: the file stops there and says so in its headers."
+    },
     "filters": {
       "label": "Filter the receptions",
       "satellite": "Satellite",
