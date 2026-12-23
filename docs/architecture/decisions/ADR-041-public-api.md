@@ -69,7 +69,7 @@ Paths are relative to `/api/external/v1`. A time is UTC; an unknown value is `nu
 - **Who:** only an administrator creates, lists and revokes tokens, by session. The creator is the **owner**; nobody creates a token for someone else.
   Creation asks for the **current password** again, under the sign-in throttling, so that a stolen session cannot be turned into a credential that outlives it.
 - **Fields:** name (1 to 64 characters, no control character), scopes (at least one, none preselected), expiry. Scopes and expiry cannot be edited: revoke and create.
-- **Expiry is mandatory:** 1 to 365 days, default 90. The interface warns 14 days before.
+- **Expiry is optional (amended 2026-12-23, see the owner review):** 1 to 365 days, default 90; an administrator may also create a token without expiry. The interface warns 14 days before.
 - **Limits:** 10 live tokens for each user and 50 in all.
 - **Life of the owner.** Permissions are read at each request, so a demoted owner's token loses at once what the new role lacks. Disabling or removing
   the owner, and a password reset by an administrator, **revoke** the tokens for good: enabling the user again does not bring them back. A change of
@@ -166,13 +166,15 @@ Scopes are a **catalog of their own** in `swr-auth` (`Scope`, `ScopeSet`), outsi
 
 Nothing here prevents a hub that reads stations by this API with one token for each. Identifiers are unique only within a station. Pairing and control between stations are decisions of 194.
 
-## For the owner's review
+## Owner review (2026-12-23)
 
-1. **The list of resources** (decision 2). Is something missing, or public that should not be? Adding later is easy; removing is not.
-2. **Control by token.** Decided: never, in this version. Should a token ever be able to start or stop a reception, for example? It would need its own ADR.
-3. **Who creates tokens.** Decided: administrators only. Operators and viewers could later have their own, limited by their role.
-4. **Expiry.** Decided: 90 days by default, one year at most, never without expiry. An unattended program therefore needs a new token every year.
-5. **The approximate position** that receptions of polar satellites reveal (decision 2) is accepted for the holder of a token.
+1. **The list of resources** (decision 2): approved as written.
+2. **Control by token:** approved. A token never controls the station in this version; control by token would need its own ADR.
+3. **Who creates tokens:** approved. Administrators only.
+4. **Expiry: changed.** The owner allows tokens without expiry. Expiry stays the default (90 days) and the longest chosen value is one year, but an administrator may create a token that never expires.
+   Decision 3 (mandatory expiry) is amended by this answer; the code of tasks 361, 362 and 365 and task 363 still apply the old rule and are adjusted by a follow-up task.
+   A token without expiry is shown as such in the interface, is listed with a warning, and revocation remains the only way to end it.
+5. **The approximate position** that receptions of polar satellites reveal (decision 2): accepted and documented for the holder of a token.
 
 ## Threats
 
