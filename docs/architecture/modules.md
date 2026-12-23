@@ -30,7 +30,8 @@ Crate names are confirmed. Each module crate lives in `crates/<crate>`; the bina
 | 18 | Alert Engine | `swr-alert` | 3 | Alert rules as evaluated, their evaluation and the message texts; no I/O ([ADR-039](decisions/ADR-039-alert-subsystem.md)) | core, config |
 
 Composition root: binary crate `satwebreceiver` (`crates/app`), the only place that knows all the
-modules and connects them at startup.
+modules and connects them at startup. The scheduled export and the hooks belong here too
+([ADR-040](decisions/ADR-040-export-and-integration-hooks.md), tasks 354 to 357), which need several modules; no crate and no dependency was added for them.
 
 ## Dependency rules
 

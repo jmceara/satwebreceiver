@@ -342,6 +342,20 @@ Recorded candidates, not added to any manifest yet.
 
 Task 248 (colour legend and caption band) adds **no dependency**. Text is drawn with a 5 x 7 pixel bitmap font written for the project (`crates/swr-image-proc/src/font.rs`). The alternative evaluated was a font rasterizer (`fontdue`, `ab_glyph`) plus a shipped TrueType file with its own license, for glyphs of at most a few tens of pixels in a band of ticks, a unit and a caption; a bitmap font is deterministic, license-free and enough. Revisit if a language that needs more than the Latin glyphs is added.
 
+### NetCDF (task 350)
+
+Evaluated 2026-12-23 on crates.io and in the published source, for [ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 3. **Nothing adopted:**
+the project writes the classic format itself.
+
+| Candidate | License | Maintenance and maturity | Builds | Result |
+|---|---|---|---|---|
+| `netcdf` 0.12.1 (2026-07-26) with `netcdf-src` 0.5.3 | MIT OR Apache-2.0; `netcdf-src` declares a non-standard license | Active | C libraries netCDF-C and HDF5, compiled with CMake or installed on each target (Linux ARM64, Linux x86_64, Windows) | Rejected: two large C libraries and a CMake toolchain for a file of one image |
+| `netcdf3` 0.6.1 (2026-05-03) | MIT OR Apache-2.0 | One author, marked `experimental`, no release between 2022-02 and 2025-07 | Pure Rust (`byteorder`, `nom`) | Rejected: a fixed-size variable is handed over whole (118 MB for a full disk) and the writer needs a seekable destination, so an answer cannot be streamed |
+| Writer of the project | — | A header and big-endian arrays, published specification | Standard library | Chosen: rows are streamed, memory is bounded, no license or target question. Write only; read back in the tests with Python `netCDF4` (task 353) |
+
+Builds and vulnerabilities of the rejected candidates were not tested. Revisit if netCDF-4 (compression, groups) is asked for.
+`hmac` 0.13.0 (MIT OR Apache-2.0) and `csv` 1.4.0 (Unlicense/MIT) were considered for the webhook signature and the tables and are not needed.
+
 ## Audit and maintenance
 
 Audit jobs, triage, ignore and update policies, abandoned-dependency criteria (current status: none) and

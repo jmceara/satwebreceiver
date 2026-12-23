@@ -25,6 +25,7 @@ brackets). Reviewed when a boundary, an asset or a control changes.
 | B3 | Signal received over the air → demodulator, decoders, parsers | Anyone with a transmitter; corrupted or crafted frames |
 | B4 | Files uploaded by the operator → server | Backup files and IQ recordings of unknown origin |
 | B5 | USB device → driver | The SDR firmware, or a malicious USB device; also other local processes competing for the device |
+| B6 | Station → export folder or webhook receiver ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md)) | Shared folders read by other programs and people; services on the internet or, when allowed, on the local network |
 
 Inside the boundary: the process, its data directory and the host administrator. A compromised
 host administrator is out of scope.
@@ -61,6 +62,12 @@ host administrator is out of scope.
 | T26 | B1, B2 | Repudiation of administrative changes [Repudiation] | AUTH-6 |
 | T27 | B1, B2 | A client forges forwarding headers (client address, scheme, host) to evade throttling and log attribution, to pass as local at first access or to flip the `Origin` scheme rule [Spoofing, Elevation] | NET-10, NET-3, NET-4, AUTH-4 |
 | T28 | B1 | A device is made to trust a certificate authority an attacker supplied instead of the station's (the authority is downloaded over a connection that is not yet trusted) [Spoofing, Information disclosure] | NET-6 (fingerprint in the log and on the certificate resource, compared by the person; [how a phone trusts it](../user-guide/remote-access.md#trusting-the-certificate-on-a-phone)) |
+| T29 | B6, B1 | A webhook is used to reach the station itself, the local network or a cloud metadata address (SSRF, DNS rebinding, redirect) [Elevation, Information disclosure] | NET-9, NET-4, API-2 |
+| T30 | B6 | A secret or station data leaves through a hook or an exported file: a hook pointed at another server, the location derived from pass times, a serial number [Information disclosure] | NET-9 (origin of the secret), AUTH-2, OPS-4, OPS-7, HW-2 |
+| T31 | B6, B1 | An export rule writes outside the intended folder, over existing files or through a link [Tampering] | FILE-6, FILE-1, API-2 |
+| T32 | B3, B6 | Data from the air reaches a file name, an extension, a spreadsheet cell, a program argument or an environment variable and is executed by another program [Tampering, Elevation] | FILE-6, FILE-4, FILE-2 (FILE-7 if accepted) |
+| T33 | B1, B2, B4 | A stolen administrator session, or a restored backup, makes the station run a program, or send or write data somewhere new [Elevation] | FILE-2 (FILE-7 if accepted), API-2, FILE-3, FILE-6, OPS-8 (master switches and roots stay the station's on a restore) |
+| T34 | B6, B3 | A slow or dead destination, a hanging command or a flood of products starves reception or fills a disk [Denial of service] | OPS-8, OPS-3 |
 
 ## Cross-review
 
@@ -86,3 +93,7 @@ check in its execution log.
   Administrators/root only. Anyone who can read that key can issue certificates the devices that trust
   the authority accept for any name: protect the data directory, and remove the authority from a device
   that is no longer used.
+- A webhook with `allowPrivate`, or with an `http://` address, trusts that network: the message and the secret travel in clear
+  ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 6).
+- `images.animationFfmpegPath` lets an administrator name, also through a restored backup, a program the station runs with fixed
+  arguments (T33). **Not yet accepted:** the decision is with the owner ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 8, question b).
