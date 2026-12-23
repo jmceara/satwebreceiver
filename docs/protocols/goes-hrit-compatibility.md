@@ -166,6 +166,29 @@ Task 210 added the 10 minutes of VCDUs kept by the text capture (`goes19-hrit-te
 | 60 Himawari-9 relay | 0 | — | absent from the reference data: only GOES-18 transmits it; implemented, not verified (task 344) |
 | 45 (synthetic, no table lists it) | 4 | `unhandled-other` 1 | stored as received |
 
+**Live reception of 2026-12-23 (task 344).** Every data VCDU of the GOES-19 broadcast from 14:55 to 18:01 UTC (596 848
+VCDUs, two counter gaps, one on channel 1 and one on channel 2), taken after the error correction of the station on the
+Raspberry Pi 4. Its purpose is the relays: what is on the air, not how it is stored.
+
+| Virtual channel | VCDUs | What it carried |
+|---|---|---|
+| 0 | 9 | the administrative message dated 2025-04-07, three times, one per hour |
+| 1, 2, 7, 8, 9, 13, 14, 15 | 434 043 | GOES-19 CMI (`product_id` 19) |
+| **16** | **0** | nothing: GOES-18 transmits it |
+| **17** | 8 780 | **GOES-18**, three full disks, one per hour (scans of 14:40, 15:40 and 16:50 UTC), received whole |
+| 20, 21, 22 | 69 015 | EMWIN |
+| 24 | 2 732 | NHC graphics (`product_id` 6) |
+| 25 | 55 116 | GOES-19 Level 2+: `ACHAF`, `ACHTF`, `DSIF`, `LSTF`, `SSTF`; no relay |
+| 30 | 0 | nothing |
+| 32 | 27 153 | DCS |
+| **60** | **0** | nothing in three nominal repeats: GOES-18 transmits it |
+
+No other channel appeared, so **the GOES-18 full disk is the only relayed satellite of the GOES-19 broadcast**. Its files:
+`OR_ABI-L2-CMIPF-M6C13_G18_…`, 2 712 × 2 712 samples of 8 bits in 16 segments numbered from 0 (15 of 169 lines and one of
+177), APID 552, Rice, header records 0, 130, 1, 2, 3, 4, 5, 6, 128, 129 and 131, `product_id` 18 and `product_sub_id` 13 (the
+band), projection `geos(-137.0)` with CFAC 10 212 669 and LOFF counted from the segment. Nothing in it differs from the
+GOES-19 images: it is decoded, navigated and listed under `goes-18` (eight images were in the index of the station).
+
 ## Regression suite
 
 In every CI run (`cargo test --workspace`), against stored Goestools outputs kept in Git: known
@@ -217,7 +240,7 @@ Known compatibility:
 
 Known limitations:
 
-- Reception from a live antenna through SatWebReceiver has not been run; ARM64 is not declared.
+- Reception from a live antenna runs on the test board (2026-12-23, task 344) but was not compared with Goestools; ARM64 is not declared.
 - Administrative messages are verified on one real message (UTF-8 text); GTS messages and GOES-N NWS
   text are verified on synthetic files only: no real file was received.
 - No image enhancement (goesproc's edge mapping, LUTs, false color, map overlays): M6.
