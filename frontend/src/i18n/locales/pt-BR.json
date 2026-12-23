@@ -2004,6 +2004,14 @@
     }
   },
   "stage": {
+    "himawaricast": {
+      "demod": {
+        "max_offset_hz": "Maior desvio de portadora procurado (em geral, do oscilador do LNB)"
+      },
+      "fec": {
+        "iterations": "Máximo de tentativas para corrigir um quadro; mais ajudam um sinal fraco e custam processamento"
+      }
+    },
     "goes-hrit": {
       "rate": {
         "samples_per_symbol": "Amostras por símbolo da taxa de trabalho",

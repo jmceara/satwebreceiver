@@ -86,7 +86,7 @@ startup: a file that fails (or repeats the identifier of an earlier profile) is 
 application still starts. The Satellite Manager screen lists the skipped files. Profiles are sorted
 by identifier.
 
-The built-in profiles are the GOES-R series satellites (task 167) and the Meteor-M satellites (task 291, below). The GOES-R ones were verified on **2026-11-12** against
+The built-in profiles are the GOES-R series satellites (task 167) the Meteor-M satellites (task 291) and JCSAT-2B (task 374), the last two below. The GOES-R ones were verified on **2026-11-12** against
 the NOAA OSPO pages below. Each carries `profileVersion` 1, a single transmission `hrit` that names the
 plugin `goes-hrit` (the protocol parameters are in [../protocols/goes-hrit.md](../protocols/goes-hrit.md),
 never copied into a profile), and the source and date of the longitude, the status and the frequency.
@@ -127,7 +127,14 @@ transmission `lrpt` naming the plugin `meteor-lrpt` at 137.9 MHz, right-hand cir
 | `meteor-m2-3` | 57166 | OSCAR: operational with limitations (X-band failed, LRPT not affected); its LRPT antenna did not deploy properly, so the signal fades during a pass (in the pointing notes) |
 | `meteor-m2-4` | 59051 | OSCAR: operational |
 
-Passes of both are predicted from their orbital data like any non-geostationary satellite
+**JCSAT-2B profile** (task 374), verified on **2026-12-23** against the sources of
+[himawaricast.md](../protocols/himawaricast.md#sources) and public satellite catalogs (NORAD number): `jcsat-2b`, 154° E,
+`transmitting`, one transmission `himawaricast` naming the plugin `himawaricast` at 4 148 MHz, horizontal. It is the
+satellite that is **received**; the images are listed under the one that made them
+([why](../protocols/himawaricast.md#profile-transmitter-and-imager)). No receiver tunes 4 148 MHz: the operator sets the
+frequency after the LNB as the frequency override, as the pointing notes say.
+
+Passes of both Meteor-M are predicted from their orbital data like any non-geostationary satellite
 ([Pass prediction](#pass-prediction)). The first-use suggestion stays `goes-18`: the Meteor profiles sort
 after the GOES ones.
 

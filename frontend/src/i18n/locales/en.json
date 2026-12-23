@@ -2004,6 +2004,14 @@
     }
   },
   "stage": {
+    "himawaricast": {
+      "demod": {
+        "max_offset_hz": "Largest carrier offset looked for (mostly the oscillator of the LNB)"
+      },
+      "fec": {
+        "iterations": "Most attempts to correct a frame; more help a weak signal and cost processing"
+      }
+    },
     "goes-hrit": {
       "rate": {
         "samples_per_symbol": "Samples per symbol of the working rate",

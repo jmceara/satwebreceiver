@@ -2,6 +2,20 @@
 
 //! Protocol parameters of the broadcast, from the rows of `docs/protocols/himawaricast.md`.
 
+use std::net::Ipv4Addr;
+
+/// Channel symbols per second [HC-CAR-04].
+pub const SYMBOL_RATE: f64 = 2_586_148.0;
+/// Roll-off of the pulse [HC-CAR-03].
+pub const ROLL_OFF: f64 = 0.20;
+/// Symbols of a frame, with normal frames and pilots [HC-CAR-05, HC-CAR-06, HC-PL-01].
+pub const FRAME_SYMBOLS: usize = 33_282;
+/// PID of the service in the transport stream [HC-TS-01].
+pub const PID: u16 = 1001;
+/// Address of the datagrams [HC-TS-03].
+pub const DESTINATION: Ipv4Addr = Ipv4Addr::new(239, 0, 0, 1);
+/// UDP port of the datagrams [HC-TS-03].
+pub const PORT: u16 = 8001;
 /// Octets of file data in one content datagram [HC-FZ-02].
 pub const PART_OCTETS: usize = 1411;
 /// Octets of a content datagram before its file data [HC-FZ-02].

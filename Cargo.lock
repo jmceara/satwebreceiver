@@ -1655,8 +1655,11 @@ dependencies = [
  "miniz_oxide",
  "proptest",
  "sha2",
+ "swr-core",
  "swr-decoder",
+ "swr-dsp",
  "swr-plugin",
+ "swr-plugin-himawaricast",
 ]
 
 [[package]]

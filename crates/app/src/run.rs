@@ -1108,6 +1108,7 @@ fn reception(
     );
     let meteor_reports = crate::meteor_lrpt::reports(platform.profile());
     crate::meteor_lrpt::register_stages(&mut stages, &meteor_reports);
+    crate::plugins::register_himawaricast_stages(&mut stages);
     let telemetry = Arc::clone(&reports.telemetry);
     if let Err(error) = monitor.register(Box::new(crate::goes_hrit::GoesHritSource::new(
         reports,

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 3,
+  "id": "jcsat-2b",
+  "name": "JCSAT-2B (HimawariCast)",
+  "operator": "SKY Perfect JSAT",
+  "profileVersion": 1,
+  "orbit": {
+    "type": "geostationary",
+    "longitudeDegrees": {
+      "value": 154.0,
+      "source": "Satbeams (satbeams.com/satellites/2626-jcsat-2b) and himawari-rx: 154 E (row HC-SVC-02, sources S7 and S9 of docs/protocols/himawaricast.md)",
+      "verifiedOn": "2026-12-23"
+    }
+  },
+  "status": {
+    "value": "transmitting",
+    "source": "JMA, HimawariCast service page and leaflet of November 2026: current service, relayed by JCSAT-2B (rows HC-SVC-01 and HC-SVC-02, sources S1 and S4 of docs/protocols/himawaricast.md)",
+    "verifiedOn": "2026-12-23"
+  },
+  "transmissions": [
+    {
+      "id": "himawaricast",
+      "plugin": "himawaricast",
+      "frequencyHz": {
+        "value": 4148000000,
+        "source": "JMA, HimawariCast service page: 4148.000 MHz (row HC-CAR-01, source S1 of docs/protocols/himawaricast.md)",
+        "verifiedOn": "2026-12-23"
+      },
+      "polarization": "horizontal"
+    }
+  ],
+  "noradId": {
+    "value": 41471,
+    "source": "Satbeams (satbeams.com/satellites/2626-jcsat-2b) and in-the-sky.org spacecraft 41471: NORAD catalog number 41471, COSPAR 2016-028A (row HC-SVC-02 of docs/protocols/himawaricast.md)",
+    "verifiedOn": "2026-12-23"
+  },
+  "pointingNotes": "Relays the images of Himawari-9; point at this satellite, not at Himawari. C band: no supported receiver tunes 4148 MHz, so set the frequency override of this satellite to the intermediate frequency of the LNB (1002 MHz with an oscillator of 5150 MHz)."
+}

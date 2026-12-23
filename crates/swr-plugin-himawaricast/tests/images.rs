@@ -7,7 +7,7 @@
 
 mod common;
 
-use common::{image_segment, received_segments};
+use common::received_segments;
 use proptest::prelude::*;
 use swr_plugin_himawaricast::bzip2::decompress;
 use swr_plugin_himawaricast::images::{
@@ -16,6 +16,7 @@ use swr_plugin_himawaricast::images::{
 };
 use swr_plugin_himawaricast::protocol::MAX_DECOMPRESSED_OCTETS;
 use swr_plugin_himawaricast::segment::{Segment, SegmentName};
+use swr_plugin_himawaricast::testing::image_segment;
 
 const COLUMNS: u16 = 30;
 const LINES: u16 = 3;

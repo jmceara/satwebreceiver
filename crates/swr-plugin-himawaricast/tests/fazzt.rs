@@ -7,15 +7,14 @@
 
 mod common;
 
-use common::{
-    content, contents, datagrams, expected_sha256, information, received_segments, sha256,
-};
+use common::{datagrams, expected_sha256, received_segments, sha256};
 use proptest::prelude::*;
 use swr_plugin_himawaricast::bzip2;
 use swr_plugin_himawaricast::fazzt::{
     AssemblerConfig, Datagram, DatagramError, FileAssembler, FileEvent, IncompleteFile,
 };
 use swr_plugin_himawaricast::protocol::MAX_DECOMPRESSED_OCTETS;
+use swr_plugin_himawaricast::testing::{content, contents, information};
 
 const NAME: &str = "IMG_DK01B05_202009201110_010.bz2";
 

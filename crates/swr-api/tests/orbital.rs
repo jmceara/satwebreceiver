@@ -280,6 +280,10 @@ async fn a_refresh_asks_only_the_configured_source_once_per_tracked_satellite() 
     let url = "http://mirror.test/gp?c={noradId}";
     let stub = Stub::new(vec![
         (
+            "http://mirror.test/gp?c=41471".to_owned(),
+            Ok(tle(41471, 0.5)),
+        ),
+        (
             "http://mirror.test/gp?c=41866".to_owned(),
             Ok(tle(41866, 0.5)),
         ),
@@ -308,12 +312,13 @@ async fn a_refresh_asks_only_the_configured_source_once_per_tracked_satellite() 
     assert!(f.context.orbital_refresh_due().await);
     let (status, report) = send(&f.app, Method::POST, ORBITAL_REFRESH_PATH, None).await;
     assert_eq!(status, StatusCode::OK, "{report}");
-    // The five built-in profiles and the operator's satellite: six requests, to nowhere else.
-    assert_eq!(report["requests"], 6);
+    // The six built-in profiles and the operator's satellite: seven requests, to nowhere else.
+    assert_eq!(report["requests"], 7);
     assert_eq!(
         stub.urls.lock().unwrap().clone(),
         [
             "http://mirror.test/gp?c=25544",
+            "http://mirror.test/gp?c=41471",
             "http://mirror.test/gp?c=41866",
             "http://mirror.test/gp?c=51850",
             "http://mirror.test/gp?c=57166",
@@ -322,7 +327,7 @@ async fn a_refresh_asks_only_the_configured_source_once_per_tracked_satellite() 
         ]
     );
     assert_eq!(report["trigger"], "manual");
-    assert_eq!(report["stored"].as_array().unwrap().len(), 4);
+    assert_eq!(report["stored"].as_array().unwrap().len(), 5);
     let errors: Vec<&str> = report["errors"]
         .as_array()
         .unwrap()
@@ -345,7 +350,7 @@ async fn a_refresh_asks_only_the_configured_source_once_per_tracked_satellite() 
     // A satellite whose request failed has no elements, and the last report is kept.
     assert_eq!(satellite(&overview, "goes-19")["elements"], Value::Null);
     assert_eq!(satellite(&overview, "leo-1")["kind"], "operator");
-    assert_eq!(overview["fetch"]["lastRefresh"]["requests"], 6);
+    assert_eq!(overview["fetch"]["lastRefresh"]["requests"], 7);
     assert_eq!(overview["fetch"]["running"], false);
     // The interval has not passed since the attempt: not due.
     assert!(!f.context.orbital_refresh_due().await);

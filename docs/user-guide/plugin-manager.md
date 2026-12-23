@@ -33,11 +33,17 @@ version of the application brings new plugins.
 
 Each reason also shows a technical text in English, useful when you report the problem.
 
-## The plugin of this version
+## The plugins of this version
 
 **GOES-R HRIT** (`goes-hrit`): the HRIT/EMWIN broadcast of GOES-16, GOES-18 and GOES-19. Its capabilities list
 what it does today; image, text and DCS processing are not listed because they do not exist yet (those files
 are stored as received). How to use it: [GOES HRIT reception](goes-hrit-reception.md).
+
+**Meteor-M LRPT** (`meteor-lrpt`): the pictures of the polar satellites Meteor-M N2-3 and N2-4. How to use it and
+what is not verified: [Meteor-M LRPT reception](meteor-lrpt.md).
+
+**HimawariCast** (`himawaricast`): the Himawari images relayed in C band over Asia, Oceania and the Pacific. Never
+tested on the real signal: [HimawariCast reception](himawaricast.md).
 
 ## When the list is empty
 

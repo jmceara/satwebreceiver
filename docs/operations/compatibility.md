@@ -11,6 +11,7 @@ enough. Receivers have their own record in [../hardware/](../hardware/INDEX.md).
 | GOES-R series, HRIT | `goes-hrit` | See its record | Recordings of the station decoded and compared with Goestools; real reception status in its record | [goes-hrit-compatibility.md](../protocols/goes-hrit-compatibility.md#real-reception-test) |
 | Meteor-M N2-3, LRPT (OQPSK 72k, 137.9 MHz) | `meteor-lrpt` | **No** | Level 1 only: a third-party recording of the older Meteor-M N2 (QPSK mode) decoded to channel images and an RGB composite; the OQPSK mode of this satellite decoded only on synthetic passes. No real signal received (no 137 MHz antenna at the station) | [swr-plugin-meteor-lrpt.md](../modules/swr-plugin-meteor-lrpt.md#reference-recording) |
 | Meteor-M N2-4, LRPT (OQPSK 72k, 137.9 MHz) | `meteor-lrpt` | **No** | As N2-3 | [swr-plugin-meteor-lrpt.md](../modules/swr-plugin-meteor-lrpt.md#reference-recording) |
+| JCSAT-2B, HimawariCast (DVB-S2, 4 148 MHz) | `himawaricast` | **No** | Synthetic signals only; the file layers on datagrams and image segments received by others in 2020. No recording of the signal exists in the project and its station is outside the coverage | [himawaricast.md](../protocols/himawaricast.md#feasibility) |
 
 **Meteor-M, what a Level 2 test needs.** A right-hand circular 137 MHz antenna, a supported receiver
 (RTL-SDR Blog V3 or Airspy Mini), the station location and fresh orbital elements; a gated reception of
@@ -18,3 +19,7 @@ the satellite ([meteor-lrpt.md](../user-guide/meteor-lrpt.md)) left running over
 record states the satellite, the pass (predicted rise, set and maximum elevation, and the times the
 reception started and stopped), the receiver, the antenna, the platform, the frames and packets decoded,
 the channel images and their gaps. Only then is the row changed.
+
+**HimawariCast, what a Level 2 test needs.** A station in the coverage area (Asia, Oceania, Pacific) with the
+equipment of the [user guide](../user-guide/himawaricast.md#what-you-need); task
+375 says what to record.

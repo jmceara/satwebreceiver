@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use swr_pipeline::{Pipelines, StateKind};
+use swr_pipeline::{Pipelines, StageRegistry, StateKind};
 use swr_plugin::{
     PipelineActivity, PipelineCheck, PlatformTarget, PluginRegistry, RegistryBuilder,
 };
@@ -30,8 +30,8 @@ pub fn pipeline_check() -> PipelineCheck {
     })
 }
 
-/// Registers the internal plugins of this build: the GOES-R HRIT plugin (task 168) and the
-/// Meteor-M LRPT plugin (task 291). Adding a
+/// Registers the internal plugins of this build: the GOES-R HRIT plugin (task 168), the
+/// Meteor-M LRPT plugin (task 291) and the `HimawariCast` plugin (task 374). Adding a
 /// plugin is one call here, `let _ = builder.register(&swr_plugin_<protocol>::Plugin::new());`;
 /// a refused plugin is logged by [`registry`] and stays listed with its reasons. The stage
 /// factories of a plugin enter the stage registry beside it (`crate::goes_hrit`).
@@ -42,6 +42,25 @@ pub fn register_all(builder: &mut RegistryBuilder) {
     let _ = builder.register(&swr_plugin_meteor_lrpt::MeteorLrptPlugin::new(
         satellites_of(swr_plugin_meteor_lrpt::plugin::PROTOCOL),
     ));
+    let _ = builder.register(&swr_plugin_himawaricast::HimawariCastPlugin::new(
+        satellites_of(swr_plugin_himawaricast::plugin::PROTOCOL),
+    ));
+}
+
+/// Registers the stage factories of the `HimawariCast` plugin (task 374). Its stages publish the
+/// well-known counters only, so nothing else is wired. A factory the registry refuses is logged: the
+/// pipeline is then `Not Implemented` at its first build.
+pub fn register_himawaricast_stages(registry: &mut StageRegistry) {
+    for factory in swr_plugin_himawaricast::stage_factories() {
+        let kind = factory.kind().to_owned();
+        if let Err(error) = registry.register(factory) {
+            swr_logging::system!(
+                error,
+                kind = kind.as_str(),
+                "a HimawariCast stage factory was not registered: {error:?}"
+            );
+        }
+    }
 }
 
 /// The product catalogs of the registered plugins (task 218), keyed by plugin id. Adding a plugin
@@ -60,6 +79,10 @@ pub fn catalogs() -> Result<swr_image::CatalogSet, Vec<String>> {
         (
             swr_plugin_meteor_lrpt::PLUGIN_ID,
             swr_plugin_meteor_lrpt::PRODUCT_CATALOG,
+        ),
+        (
+            swr_plugin_himawaricast::PLUGIN_ID,
+            swr_plugin_himawaricast::PRODUCT_CATALOG,
         ),
     ] {
         set.add(plugin, catalog).map_err(|reasons| {
@@ -146,7 +169,7 @@ mod tests {
         let mut builder = RegistryBuilder::new(pipeline_check(), PlatformTarget::current());
         register_all(&mut builder);
         let registry = builder.build(Arc::new(NoActivity));
-        assert_eq!(registry.len(), 2);
+        assert_eq!(registry.len(), 3);
         let catalog = swr_satellite::Catalog::builtin();
         let mut served = 0;
         for (id, pipeline) in [
@@ -157,6 +180,10 @@ mod tests {
             (
                 swr_plugin_meteor_lrpt::PLUGIN_ID,
                 swr_plugin_meteor_lrpt::PIPELINE_ID,
+            ),
+            (
+                swr_plugin_himawaricast::PLUGIN_ID,
+                swr_plugin_himawaricast::PIPELINE_ID,
             ),
         ] {
             let entry = registry.get(id).expect("listed");
@@ -257,6 +284,15 @@ mod tests {
         assert_eq!(catalog.product_kinds.len(), delivered.len());
         // No channel is described until its values are verified.
         assert!(catalog.channels.is_empty());
+    }
+
+    #[test]
+    fn every_stage_of_the_himawaricast_pipeline_can_be_built_from_the_registry() {
+        let mut registry = StageRegistry::with_catalog();
+        register_himawaricast_stages(&mut registry);
+        for stage in swr_plugin_himawaricast::plugin::pipeline().stages {
+            assert!(registry.factory(&stage.kind).is_some(), "{}", stage.kind);
+        }
     }
 
     #[test]

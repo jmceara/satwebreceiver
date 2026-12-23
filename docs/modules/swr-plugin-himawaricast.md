@@ -6,14 +6,17 @@ Epic 178; protocol: [himawaricast.md](../protocols/himawaricast.md).
 ## Purpose and state
 
 Files and images of the HimawariCast broadcast. Delivered by task 369: the files from the datagrams and
-their decompression; by task 373: the [products](#products) and their catalog. Not registered in the application yet (task 374): no pipeline of it can be started.
+their decompression; by task 373: the [products](#products) and their catalog; by task 374: the [stages](#stages), the
+[plugin and pipeline](#plugin-and-pipeline), the profile of the transmitter ([swr-satellite](swr-satellite.md#built-in-profiles))
+and the registration. Operator: [user guide](../user-guide/himawaricast.md).
 **Nothing was ever received by this software**; the file layer is verified on datagrams and files received
-by someone else in 2020.
+by someone else in 2020, the layers below it on synthetic signals only (task 375 is the real reception).
 
 ## Layer and allowed dependencies
 
-Layer 3: may use `swr-core`, `swr-dsp`, `swr-decoder` (the LRIT headers) and `swr-plugin` (the PNG encoder).
-`proptest`, `sha2` and `miniz_oxide` in tests only. Enforced by `crates/app/tests/dependency_direction.rs`.
+Layer 3: may use `swr-core`, `swr-dsp` (the DVB-S2 receiver), `swr-decoder` (DVB-S2 frames, transport stream, LRIT headers) and `swr-plugin` (the PNG encoder).
+`proptest`, `sha2` and `miniz_oxide` in tests only. The feature `test-support` adds `testing`, the synthetic sender: files to
+datagrams to the samples of the carrier. Enforced by `crates/app/tests/dependency_direction.rs`.
 
 ## Files from datagrams
 
@@ -72,6 +75,35 @@ Limits:
 
 The catalog (`catalog/himawaricast.json`) describes every product type and the 15 band codes.
 
+## Stages
+
+`src/stages.rs`: adapters around the library components, stage contract 1.5, each through the conformance kit.
+
+| Kind | Input → output | Component | Parameters | Status, well-known counters |
+|---|---|---|---|---|
+| `himawaricast.demod` | complex samples → soft bits, 64 800 per unit, one unit per frame, with Es/N0 | `swr_dsp::dvbs2::Receiver` | `max_offset_hz` (50 kHz–5 MHz, default 1 MHz; limited to what the sample rate leaves) | `LockLost` while not locked; frames synchronized, sync losses |
+| `himawaricast.fec` | soft bits → base-band frames of 4 836 octets; one that stays wrong is delivered as `corrected: false` | `swr_decoder::dvbs2::FecDecoder` | `iterations` (5–100, default 50) | decoding errors |
+| `himawaricast.transport` | base-band frames → payloads of the datagrams to 239.0.0.1:8001 (channel: PID; application: port) | `PacketExtractor`, `MpeExtractor` | none | packets received (datagrams), packets lost (sections incomplete or damaged) |
+| `himawaricast.products` | datagrams → products, each followed by its record (`product-record`) | `FileAssembler`, `Worker` | none | files reconstructed, images received |
+
+- A sample rate under two or over eight samples per symbol (5.17 to 20.7 MS/s) is refused at build
+  (`himawaricast.invalid_configuration`). A frame of another modulation or code is dropped and counted.
+- A gap in the samples or a frame that stays wrong discards the packet and the section it cuts, never the file: the
+  file is lost only when a part that holds it is.
+- **Products thread.** Checking, decompressing and encoding take seconds per observation, which on the decode thread
+  would hold the demodulator back. `worker::Worker` runs them on `swr-hc-products`, one per running pipeline, started by the
+  first file; files waiting are bounded by 32 MiB and products by 2, beyond which the stage waits; a product leaves with the next datagram. The flush waits
+  for the last product. An image takes about 0.7 s (Core i7-7700K, loaded), so a stop with a whole observation open can
+  pass the 5 s of the engine: the stop is then reported as forced and the images not made yet are lost. If the thread is missing the stage reports `himawaricast.products_thread`.
+- No report cells: nothing in the application would read them, and the counters above are published by the engine.
+
+## Plugin and pipeline
+
+`src/plugin.rs`: version 0.1.0; the description says that no real signal was received; hardware requirements
+5 172 296 S/s and 3.103 MHz (HC-RX-01), so an RTL-SDR is refused as `Unsupported`; validated platform Windows x86_64
+only. Pipeline `himawaricast-reception`: `engine.convert` → `engine.dc_block` → `engine.frequency_shift` → the four stages.
+The composition root registers the stages (`crates/app/src/plugins.rs`), the plugin and the catalog.
+
 ## Tests
 
 | Test | Checks |
@@ -80,6 +112,8 @@ The catalog (`catalog/himawaricast.json`) describes every product type and the 1
 | `tests/bzip2.rs` | files written by libbzip2; the three received files against the SHA-256 of the manifest; every cut and every changed bit of a file; the output bound; arbitrary octets |
 | `tests/images.rs`, `src/segment.rs` | the three received segments: headers, place, samples equal to those of the file; ten synthetic segments in any order; missing, repeated, late and foreign segments; the LRIT form; superseded, evicted, too large; every contradiction; other files; properties: any name and any octets |
 | `crates/app/tests/himawaricast_products.rs` | the received segments as `swr-image` reads them: listed under `himawari-9`, never under the transmitter; incomplete; navigation; thumbnail; the catalog |
+| `tests/plugin.rs` | metadata and pipeline; the conformance kit on every stage; samples (Es/N0 8 dB, 100 kHz off, inverted) to the files sent; a gap in the samples costs only the files it cuts; reset; refused sample rates |
+| `crates/app/tests/himawaricast_reception.rs` | the application's wiring, with the profile of JCSAT-2B: two received segments and another file, as a synthetic recording at 6 MS/s, from the IQ file source to the stored and indexed products |
 
 Known gap: no received file has both its information and its content datagrams, so the join of the two is
 tested with the real files cut into datagrams by the test.

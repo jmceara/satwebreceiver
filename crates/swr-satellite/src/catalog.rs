@@ -17,6 +17,7 @@ pub const BUILTIN_PROFILES: &[(&str, &str)] = &[
     ("goes-16.json", include_str!("../profiles/goes-16.json")),
     ("goes-18.json", include_str!("../profiles/goes-18.json")),
     ("goes-19.json", include_str!("../profiles/goes-19.json")),
+    ("jcsat-2b.json", include_str!("../profiles/jcsat-2b.json")),
     (
         "meteor-m2-3.json",
         include_str!("../profiles/meteor-m2-3.json"),

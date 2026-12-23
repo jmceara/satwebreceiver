@@ -20,6 +20,7 @@ Available:
 | [pipeline-manager.md](pipeline-manager.md) | The pipeline instances of the station: creating, editing, duplicating and removing receptions, their state, stages, settings and history, and starting, stopping and restarting them |
 | [goes-hrit-reception.md](goes-hrit-reception.md) | Receiving GOES-R HRIT: the simple setup (receiver, satellite, products folder), what the states mean and where the products are stored |
 | [meteor-lrpt.md](meteor-lrpt.md) | Receiving the Meteor-M polar satellites (LRPT, 137 MHz): what is not verified yet, the antenna and receiver, setting up a reception started and stopped with the passes, the channel images of a pass and the 2 / 2 / 1 colour example |
+| [himawaricast.md](himawaricast.md) | Receiving HimawariCast (C band, Asia, Oceania and Pacific only): never tested on the real signal, the dish, LNB and receiver, the frequency after the LNB, what is stored |
 | [iq-recording.md](iq-recording.md) | Recording the samples of a receiver to disk: start, stop, limits, the files and what they contain |
 | [creating-a-reception.md](creating-a-reception.md) | The advanced mode: creating, editing, duplicating and removing a reception (a pipeline instance) from lists, without typing JSON; Brazilian Portuguese: [creating-a-reception.pt-BR.md](creating-a-reception.pt-BR.md) |
 | [spectrum-waterfall.md](spectrum-waterfall.md) | The Spectrum Analyzer: connecting a receiver, reading the live spectrum, tuning, the FFT and display controls, the waterfall, pause and the overload warning (the waterfall follows with task 050) |

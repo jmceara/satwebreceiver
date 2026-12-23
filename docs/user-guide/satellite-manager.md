@@ -16,7 +16,8 @@ decodes it).
   the date of the check** (*Source* and *Checked on*). If a value is old or you doubt it, the source tells
   you where to look.
 
-This version includes GOES-16, GOES-18 and GOES-19. GOES-19 (East) and GOES-18 (West) are marked
+This version includes GOES-16, GOES-18 and GOES-19, Meteor-M N2-3 and N2-4 ([guide](meteor-lrpt.md)) and JCSAT-2B, which relays the
+Himawari images ([guide](himawaricast.md)). GOES-19 (East) and GOES-18 (West) are marked
 *Transmitting*; GOES-16 is the on-orbit spare, marked *Standby*, and is never suggested. Their status was
 checked on the NOAA OSPO pages on 2026-11-12 and can change: the *Source* and *Checked on* fields of each
 profile say where and when. If the list says *No satellite profiles are included in this version*, there
