@@ -137,8 +137,8 @@ own index events and on back-fills ([ADR-027](decisions/ADR-027-automatic-derive
 Receives: product stored events. Events: image indexed; enhanced product events (made, given up,
 dropped, failed, back-fill ended) for the Image log category.
 
-**`swr-alert`** — Provides: the alert rules as evaluated, built from the `alerts` section; the pure evaluation
-with noise control and the message formatting come with tasks 312 and 318. Receives: the configuration, events and
+**`swr-alert`** — Provides: the alert rules as evaluated, built from the `alerts` section, and their pure
+evaluation with noise control; the message formatting comes with task 318. Receives: the configuration, events and
 metric samples, and the time, handed over by the composition root, which owns the subscriptions, the evaluator task
 and the outbound transports ([ADR-039](decisions/ADR-039-alert-subsystem.md)). Events: none yet (alert records,
 task 313).

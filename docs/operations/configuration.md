@@ -367,7 +367,7 @@ protocol has no driver in the running build is not listed and is logged once at 
 
 ### Alert rules
 
-**Nothing evaluates the rules yet** (tasks 312 to 314): they are stored and checked, an enabled rule is accepted with
+**The station does not evaluate the rules yet** (tasks 313 and 314): they are stored and checked, an enabled rule is accepted with
 a warning, and the Configuration page shows the section as `Not Implemented` until its editor exists (task 317).
 
 `alerts.rules` is an object `{ "<rule id>": { … } }` of at most 64 rules; the identifier has lowercase letters, digits
@@ -412,8 +412,8 @@ with severity `warning`. A file that has `rules` has exactly those; `{}` is none
 
 | Key | Default | Accepted |
 |---|---|---|
-| `repeatIntervalMinutes` | `60` | 0 to 10080: minutes between repeats of an alert that stays active; 0 never repeats |
-| `groupingSeconds` | `30` | 0 to 3600: alerts of one rule in this window are joined; 0 joins none |
+| `repeatIntervalMinutes` | `60` | 0 to 10080: minutes between repeats of an alert that stays active, and least time before one that cleared is raised again; 0 never repeats and sets no such limit ([noise control](../modules/swr-alert.md#noise-control)) |
+| `groupingSeconds` | `30` | 0 to 3600: alerts of one rule in this window are joined, so each one waits for it; 0 joins none |
 | `quietPeriods` | `[]` | At most 8 objects `{ "from": "22:00", "to": "07:00", "days": ["mon", …] }`, in the time zone of the station. `to` earlier than `from` ends on the next day, equal is refused; `days` (`mon` to `sun`, default all) are those on which the window starts |
 | `quietMinimumSeverity` | `critical` | Least severity that passes during a quiet period |
 
