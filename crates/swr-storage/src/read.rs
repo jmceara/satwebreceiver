@@ -10,6 +10,8 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
 
+use swr_core::confine::ConfineError;
+
 /// Size of the buffer a stored file is read with: the most memory one read holds.
 pub const CHUNK_BYTES: usize = 64 * 1024;
 
@@ -24,18 +26,7 @@ pub enum ReadError {
     Unreadable,
 }
 
-/// Whether `path` is a plain relative path with `/` separators and no empty, `.` or `..` part.
-#[must_use]
-pub fn is_plain_relative(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.contains('\\')
-        && !path.contains(':')
-        && !path.contains('\0')
-        && path
-            .split('/')
-            .all(|part| !part.is_empty() && part != "." && part != "..")
-}
+pub use swr_core::confine::is_plain_relative;
 
 /// A stored file opened for reading.
 #[derive(Debug)]
@@ -51,19 +42,15 @@ impl StoredFile {
     ///
     /// [`ReadError`].
     pub fn open(directory: &Path, relative: &str) -> Result<Self, ReadError> {
-        if !is_plain_relative(relative) {
-            return Err(ReadError::Invalid);
-        }
-        let path = directory.join(relative);
-        let refused = |error: io::Error| match error.kind() {
-            io::ErrorKind::NotFound => ReadError::Missing,
-            _ => ReadError::Unreadable,
-        };
-        // A directory cannot be opened as a file on every platform: look before opening.
-        if std::fs::metadata(&path).map_err(refused)?.is_dir() {
-            return Err(ReadError::Invalid);
-        }
-        let file = File::open(&path).map_err(refused)?;
+        // The single confinement helper: plain path, no symbolic link, and the opened file is
+        // the one the path names (task 122).
+        let file = swr_core::confine::open_regular(directory, relative).map_err(|error| match error {
+            ConfineError::Missing => ReadError::Missing,
+            ConfineError::NotPlain | ConfineError::Outside | ConfineError::NotAFile => {
+                ReadError::Invalid
+            }
+            ConfineError::Io(_) => ReadError::Unreadable,
+        })?;
         let metadata = file.metadata().map_err(|_| ReadError::Unreadable)?;
         if !metadata.is_file() {
             return Err(ReadError::Invalid);
@@ -180,6 +167,36 @@ mod tests {
             "a\0b",
         ] {
             assert!(!is_plain_relative(path), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn windows_device_names_encoded_traversal_and_links_are_refused() {
+        for path in ["con", "dir/NUL.txt", "a%2e%2e/b", "%2e%2e/x", "a%2Fb", "name."] {
+            assert!(!is_plain_relative(path), "{path:?}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.bin"), b"s").unwrap();
+        std::fs::write(dir.path().join("ok.bin"), b"ok").unwrap();
+        assert!(StoredFile::open(dir.path(), "ok.bin").is_ok());
+        assert_eq!(
+            StoredFile::open(dir.path(), "nul").unwrap_err(),
+            ReadError::Invalid
+        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(outside.path().join("secret.bin"), dir.path().join("l.bin"))
+                .unwrap();
+            std::os::unix::fs::symlink(outside.path(), dir.path().join("d")).unwrap();
+            assert_eq!(
+                StoredFile::open(dir.path(), "l.bin").unwrap_err(),
+                ReadError::Invalid
+            );
+            assert_eq!(
+                StoredFile::open(dir.path(), "d/secret.bin").unwrap_err(),
+                ReadError::Invalid
+            );
         }
     }
 

@@ -11,6 +11,7 @@
 | [rate-limiting.md](rate-limiting.md) | Request rate limits per client address and user, route classes, sign-in throttling, bounded state, configuration, measured defaults and tuning (task 121) | When adding a route (declare its class), changing a limit, or a client is refused with `429` |
 | [rest-review.md](rest-review.md) | Review sheet of every REST route: input validation, limits, protections, gaps fixed (task 119) | When adding or changing an endpoint (add its row; a test checks the list) |
 | [dependency-audit.md](dependency-audit.md) | Audit jobs and weekly schedule, triage, ignore and update policies, abandoned-dependency criteria, native library tracking, accepted findings (task 123) | When an audit fails, a dependency is added or updated, or a native library version changes |
+| [file-protection.md](file-protection.md) | The single path-confinement helper and its symbolic-link policy, the inventory of every file access path, upload quarantine, the start-up permission audit, tests (task 122) | When a path from a request, the database or the configuration is turned into a file, when adding an upload or a writer, or a permission warning appears at start-up |
 | [hardening.md](hardening.md) | Unprivileged execution, file permissions, USB access, service sandbox, resource limits | When creating files, packaging or accessing devices |
 
 `authentication.md`, `network-security.md` and `hardening.md` are initial versions, completed by

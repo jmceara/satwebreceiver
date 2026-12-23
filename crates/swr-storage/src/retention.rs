@@ -48,6 +48,7 @@ use crate::db::{Database, DbError, DbValue};
 use crate::files::{ProductRemoved, checksum_of};
 use crate::layout::{Area, RECORD_SUFFIX};
 use crate::read::is_plain_relative;
+use swr_core::confine::resolve_in;
 
 /// A file stored less than this long ago is never a candidate: it may still be completed by the
 /// store (its metadata record) or indexed.
@@ -2051,28 +2052,8 @@ fn forget(
 /// plain, a symbolic link, something that is not a regular file and a file whose real location is
 /// outside the directory. The error is the kind of failure, never a path.
 fn remove_files(directory: &Path, relative: &str) -> Result<(), &'static str> {
-    if !is_plain_relative(relative) {
-        return Err("outside_data_root");
-    }
-    let path = directory.join(relative);
+    let path = resolve_in(directory, relative).map_err(crate::compaction::confine_reason)?;
     let record = PathBuf::from(format!("{}{RECORD_SUFFIX}", path.display()));
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => return Err("outside_data_root"),
-        Ok(metadata) if !metadata.is_file() => return Err("not_a_file"),
-        Ok(_) => {
-            let (Ok(root), Some(Ok(parent))) = (
-                fs::canonicalize(directory),
-                path.parent().map(fs::canonicalize),
-            ) else {
-                return Err("outside_data_root");
-            };
-            if !parent.starts_with(&root) {
-                return Err("outside_data_root");
-            }
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(_) => return Err("unreadable"),
-    }
     // The record first: a product never stays without the record it was stored with... unless
     // the product itself cannot be removed, which leaves the product and its reference.
     for file in [&record, &path] {

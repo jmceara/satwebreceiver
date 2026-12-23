@@ -316,6 +316,27 @@ fn a_backup_restored_into_an_empty_data_directory_reproduces_the_configuration_a
     assert!(target.database.integrity_blocking().unwrap().ok);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_in_the_backup_directory_is_not_a_backup() {
+    let station = fixture();
+    let info = station.create();
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret.bin");
+    fs::write(&secret, b"secret").unwrap();
+    let id = "backup-20200101T000000Z-manual";
+    std::os::unix::fs::symlink(
+        &secret,
+        station.backups.directory().join(format!("{id}.{}", super::EXTENSION)),
+    )
+    .unwrap();
+    assert!(station.backups.path_of(&info.id).is_ok());
+    assert!(matches!(
+        station.backups.path_of(id),
+        Err(super::BackupError::NotFound)
+    ));
+}
+
 #[test]
 fn a_stored_backup_verifies_and_restores_on_the_same_station() {
     let station = fixture();

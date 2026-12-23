@@ -64,7 +64,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 
 | ID | Control | Required from |
 |---|---|---|
-| FILE-1 | Path traversal protection: every external path is normalized and confined to the configured data directories | M1 |
+| FILE-1 | Path traversal protection: every external path is normalized and confined to the configured data directories, through the single helper `swr_core::confine` that never follows a symbolic link ([file-protection](file-protection.md)) | M1, M8 (task 122) |
 | FILE-2 | No shell commands built with external data; no external process is started with operator input | M1 |
 | FILE-3 | Uploaded files (backup restore, IQ import, **image tables**) are validated for type, size and content before use. Backup restore (task 030): declared and detected type, size while receiving, entry count and inflated size, entry names against an allow-list (never a path from the archive), checksums, versions, the configuration through its validation gate and the database restored into a private staging file and integrity-checked, all before anything is applied; the apply is transactional with a safety backup and rollback ([backup.md](../operations/backup.md#validation-chain)). Image tables (task 103): at most 64 KiB, UTF-8 text or a non-interlaced PNG strip of at most 512 pixels (dimensions and decompressed size checked before any allocation), every value range-checked and every count of entries bounded; what is stored is the canonical text the parser produced, never the uploaded bytes, as one small JSON file in `<data>/image-tables/` named by an identifier of lowercase letters, digits and `-` (never a name from the client); a name already taken is refused and nothing is overwritten | First upload task |
 | FILE-4 | Data from the air is untrusted: parsers validate every size and limit, never panic, and are fuzz targets | M1-decoder |
@@ -75,7 +75,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 | ID | Control | Required from |
 |---|---|---|
 | OPS-1 | Least privilege: the service never runs as root/Administrator; SDR access through a device permission rule ([hardening](hardening.md)). Thread priorities are best effort and need no privilege: a refused elevation is logged once and the thread runs at normal priority ([../modules/swr-core.md](../modules/swr-core.md#thread-management)) | M1 (refuse root), M10 (service account and rules) |
-| OPS-2 | Configuration, credential and key files have owner-only permissions; checked at start-up | M1 (configuration), M4 (credentials) |
+| OPS-2 | Configuration, credential and key files have owner-only permissions; checked at start-up (audit of the data directory, [file-protection](file-protection.md#start-up-permission-audit)) | M1 (configuration), M4 (credentials), M8 (task 122) |
 | OPS-3 | Resource limits: queues, connections, log size and disk usage are bounded | M1 |
 | OPS-4 | Logs never contain passwords, tokens, session identifiers or secrets; what the interface reports of its own errors is scrubbed of sensitive values, control characters and URL queries, and every entry read back from a file is redacted again before an export, a bundle or the screen (task 156) | M1, M4 |
 | OPS-5 | Backups and recovery after failures ([../requirements/backup.md](../requirements/backup.md)) | M4 |

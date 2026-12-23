@@ -97,3 +97,15 @@ Click your name at the bottom of the menu to open **Account**: your user name an
 **Sign out everywhere** (every device) and **Change password** (your current password, the new one twice). Changing
 the password ends your other sessions and keeps this one. Every signed-in user has this page, not only
 administrators.
+
+## File permission warnings at start-up
+
+On Linux the application checks, each time it starts, that the files holding secrets (the
+configuration file, the database, the backups, the keys and the `setup-token`) can be read by their
+owner only, and that the data directory, the products and the logs are closed to other users. A path
+that is wider than that produces a *Warning* in the *Security* log, naming the path and the command
+that fixes it, for example `chmod 600 <file>`. Nothing is changed for you and the application keeps
+starting. On Windows the check is not made; restrict the data directory to the service account as
+described in [hardening](../security/hardening.md#windows-access-list). The same rules also mean that a
+symbolic link placed inside the products, recordings or backups folders is ignored instead of being
+followed.

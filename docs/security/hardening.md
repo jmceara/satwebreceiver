@@ -26,17 +26,39 @@ Deepened in milestones M8 (tasks 122, 124) and M10 (packaging, tasks 139–140).
 - Files are created with these modes (umask `077` for the credential store and keys); writes are
   atomic (temporary file + rename in the same directory). The generated TLS keys
   (`<dataDir>/tls/authority-key.pem`, `server-key.pem`, task 124) are created `0600` on Linux; on
-  Windows they take the access list of the data directory until task 122 applies the table above.
+  Windows they take the access list of the data directory; [Windows access list](#windows-access-list)
+  gives the command that restricts it.
 - At start-up the service checks the credential store, the setup token and the TLS key; on Linux, a
   file readable by group or others stops the start-up with a message naming the file and the fix.
   The configuration file with wider permissions only produces a `Warning`, since it holds no
   secret.
-- The TLS key the operator provides (`network.privateKeyFile`) is only read. Until task 122 a key
-  file that group or others can read produces a `Warning` in the `Network` log at start-up (task
-  124); keys of public certificate authorities are often group-readable by design, which is why it
-  is not a refusal yet.
-- Paths from the configuration are canonicalized and must stay inside the configured data
-  directories (FILE-1).
+- The TLS key the operator provides (`network.privateKeyFile`) is only read. A key file that group
+  or others can read produces a `Warning` in the `Network` log at start-up (task 124); keys of
+  public certificate authorities are often group-readable by design, which is why task 122 keeps
+  it a warning and not a refusal.
+- Task 122 adds a start-up audit of the data directory (`app/file_audit.rs`): one `Warning` in the
+  `Security` log per path wider than its policy (configuration, `secrets/`, `tls/`, `backups/`,
+  staging and upload directories, `setup-token` and the database files owner-only; the data
+  directory, products and logs without access for others), naming the path and the `chmod` that
+  fixes it. Nothing is changed and the start goes on. Details and the list:
+  [file-protection](file-protection.md#start-up-permission-audit).
+- Paths from the configuration and from stored references go through one confinement helper
+  (`swr_core::confine`): canonicalized, inside the configured directories, no symbolic link
+  followed (FILE-1; [file-protection](file-protection.md)).
+
+### Windows access list
+
+The audit cannot read the access list of Windows, so it reports nothing there. The data directory
+should be readable only by the service account and Administrators. For a directory the service
+account `SatWebReceiver` owns (run from an elevated prompt):
+
+```
+icacls "C:\ProgramData\SatWebReceiver" /inheritance:r /grant:r "SatWebReceiver:(OI)(CI)F" "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F"
+```
+
+Files created inside inherit the access list, so the configuration, the generated TLS keys, the
+database and the backups are then closed to other users. Applying it at installation belongs to
+the packaging tasks (M10).
 
 ## Network exposure (task 124)
 

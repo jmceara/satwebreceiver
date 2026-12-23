@@ -71,10 +71,11 @@ use; there is no second port unless `network.httpRedirectPort` is set.
   by design (names, expiry, a lost authority). With the operator's certificate HSTS is sent:
   `Strict-Transport-Security: max-age=31536000` (one year, no `includeSubDomains`, no `preload`).
 - **Private keys.** The generated keys are created readable by their owner only (`0600` on Linux; on
-  Windows they take the access list of the data directory until task 122 applies the file protection
-  rules of [hardening](hardening.md#file-permissions)). The operator's key is only read; a key file
-  that other users can read produces a `Warning` in the log (task 122 turns it into the refusal of
-  hardening). Keys and certificates are never in the configuration JSON, the API or the logs.
+  Windows they take the access list of the data directory, see
+  [hardening](hardening.md#windows-access-list)). The operator's key is only read; a key file
+  that other users can read produces a `Warning` in the log, and stays one (task 122: public
+  authority keys are often group-readable by design; the start-up audit is described in
+  [file-protection](file-protection.md#start-up-permission-audit)). Keys and certificates are never in the configuration JSON, the API or the logs.
 - **Redirect.** `network.httpRedirectPort` (default `0`, off) opens a plain HTTP listener, on the same
   address, whose only answer is a `307` to the `https` address of the `Host` the request named,
   `no-store`. The target is built **only** for an allowed host (loopback names, the listen address,

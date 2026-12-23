@@ -9,6 +9,7 @@ mod constellation;
 mod database;
 mod datadir;
 mod exit;
+mod file_audit;
 mod goes_hrit;
 mod images;
 mod instances;

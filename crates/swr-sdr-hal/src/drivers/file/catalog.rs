@@ -94,15 +94,8 @@ pub(crate) fn is_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
-/// The canonical form of `path` when it lies in one of `allowed` (canonical directories);
-/// `None` otherwise (outside, missing, or a link leading out).
-pub(crate) fn confined(path: &Path, allowed: &[PathBuf]) -> Option<PathBuf> {
-    let canonical = fs::canonicalize(path).ok()?;
-    allowed
-        .iter()
-        .any(|dir| canonical.starts_with(dir) && canonical != *dir)
-        .then_some(canonical)
-}
+/// The canonical form of `path` when it lies in one of `allowed`: the single confinement helper.
+pub(crate) use swr_core::confine::confined_in as confined;
 
 /// The `SigMF` datatype as a native format; only the little-endian and byte types the project uses.
 pub(crate) fn format_of(datatype: &str) -> Option<SampleFormat> {

@@ -662,7 +662,9 @@ impl Backups {
         if parse_id(id).is_none() {
             return Err(BackupError::NotFound);
         }
-        let path = self.directory().join(format!("{id}.{EXTENSION}"));
+        // The single confinement helper: a symbolic link in the directory is not a backup.
+        let path = swr_core::confine::resolve_in(&self.directory(), &format!("{id}.{EXTENSION}"))
+            .map_err(|_| BackupError::NotFound)?;
         if path.is_file() {
             Ok(path)
         } else {

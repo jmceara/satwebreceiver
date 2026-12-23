@@ -256,6 +256,13 @@ fn serve(options: &Options) -> ExitStatus {
         &configuration.startup().processing.profile_overrides,
     );
     report_platform(&platform);
+    crate::file_audit::report(
+        &paths,
+        &configuration
+            .startup()
+            .database
+            .resolved_sqlite_file(&paths.data_dir),
+    );
     let status = start(&paths, platform, &configuration, logging.buffer(), startup);
     // The process reached the end of its shutdown sequence: the next start is a clean one.
     release_marker(marker);

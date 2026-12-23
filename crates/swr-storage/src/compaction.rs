@@ -35,7 +35,7 @@ use crate::db::contract::{execute, insert_many, query, transaction};
 use crate::db::value::micros_from_time;
 use crate::db::{Database, DbError, DbValue};
 use crate::files::{checksum_of, checksum_of_file};
-use crate::read::is_plain_relative;
+use swr_core::confine::{ConfineError, resolve_in};
 
 /// The least a compacted file must save, per cent: a file that saves less stays as received.
 pub const MIN_SAVING_PERCENT: u64 = 2;
@@ -193,28 +193,22 @@ pub(crate) fn checked_file(
     directory: &Path,
     relative: &str,
 ) -> Result<Option<PathBuf>, &'static str> {
-    if !is_plain_relative(relative) {
-        return Err("outside_data_root");
-    }
-    let path = directory.join(relative);
+    let path = resolve_in(directory, relative).map_err(confine_reason)?;
     match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => Err("outside_data_root"),
-        Ok(metadata) if !metadata.is_file() => Err("not_a_file"),
-        Ok(_) => {
-            let (Ok(root), Some(Ok(parent))) = (
-                fs::canonicalize(directory),
-                path.parent().map(fs::canonicalize),
-            ) else {
-                return Err("outside_data_root");
-            };
-            if parent.starts_with(&root) {
-                Ok(Some(path))
-            } else {
-                Err("outside_data_root")
-            }
-        }
+        Ok(_) => Ok(Some(path)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(_) => Err("unreadable"),
+    }
+}
+
+/// The failure kind of the confinement helper, as the maintenance operations report it.
+pub(crate) fn confine_reason(error: ConfineError) -> &'static str {
+    match error {
+        ConfineError::NotPlain | ConfineError::Outside | ConfineError::Missing => {
+            "outside_data_root"
+        }
+        ConfineError::NotAFile => "not_a_file",
+        ConfineError::Io(_) => "unreadable",
     }
 }
 
@@ -1301,14 +1295,7 @@ fn settle(
 
 /// [`checked_file`] for recovery: the path even when the file does not exist.
 fn checked_path(directory: &Path, relative: &str) -> Result<PathBuf, &'static str> {
-    if !is_plain_relative(relative) {
-        return Err("outside_data_root");
-    }
-    let path = directory.join(relative);
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => Err("outside_data_root"),
-        _ => Ok(path),
-    }
+    resolve_in(directory, relative).map_err(confine_reason)
 }
 
 #[cfg(test)]

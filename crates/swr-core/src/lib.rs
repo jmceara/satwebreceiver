@@ -2,12 +2,14 @@
 
 //! Shared foundation of `SatWebReceiver` (layer 0, no workspace dependencies).
 
+pub mod confine;
 mod config_event;
 mod error;
 mod event_bus;
 mod iq;
 mod metrics;
 mod net;
+pub mod permissions;
 mod platform;
 mod queue;
 pub mod recovery;

@@ -21,6 +21,7 @@ use crate::db::contract::{execute, insert_many, query, transaction};
 use crate::db::value::time_from_micros;
 use crate::db::{Database, DbError, DbValue};
 use crate::layout::{Area, PARTIAL_SUFFIX};
+use crate::read::is_plain_relative;
 
 /// Most parents of one derived version.
 pub const MAX_PARENTS: usize = 16;
@@ -301,7 +302,9 @@ pub fn delete_derived_blocking(
     if !is_plain_relative(&path) {
         return Err(DeleteError::NotDerived);
     }
-    let target = directory.join(&path);
+    // The single confinement helper: no link in the way, inside the area directory.
+    let target = swr_core::confine::resolve_in(directory, &path)
+        .map_err(|_| DeleteError::NotDerived)?;
     let aside = target.with_file_name(format!(
         ".{}-{}-deleted{PARTIAL_SUFFIX}",
         std::process::id(),
@@ -351,14 +354,6 @@ pub fn delete_derived_blocking(
             Err(error.into())
         }
     }
-}
-
-fn is_plain_relative(path: &str) -> bool {
-    !path.is_empty()
-        && !path.starts_with('/')
-        && !path.contains('\\')
-        && !path.contains(':')
-        && path.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 #[cfg(test)]

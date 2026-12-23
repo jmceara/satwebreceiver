@@ -281,7 +281,17 @@ async fn a_backup_is_made_listed_downloaded_verified_restored_and_removed() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "storage.backup_not_found");
-    for bad in ["x", "..%2F..%2Fsecret", "backup-20261125T143000Z-manual"] {
+    for bad in [
+        "x",
+        "..%2F..%2Fsecret",
+        "backup-20261125T143000Z-manual",
+        "%2e%2e%2f%2e%2e%2fsecret",
+        "..%5C..%5Csecret",
+        "backup-20261125T143000Z-manual%00.swrbak",
+        "con",
+        "NUL",
+        "C%3A%2Fsecret",
+    ] {
         let (status, _) = station
             .send(Method::GET, &format!("/api/v1/backups/{bad}/download"), None)
             .await;

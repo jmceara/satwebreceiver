@@ -84,14 +84,7 @@ fn allowed(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-')
 }
 
-/// Whether the first dot-separated part of `text` is a reserved device name of Windows.
-fn is_device_name(text: &str) -> bool {
-    let stem = text.split('.').next().unwrap_or("").to_ascii_uppercase();
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4
-            && (stem.starts_with("COM") || stem.starts_with("LPT"))
-            && stem.as_bytes()[3].is_ascii_digit())
-}
+use swr_core::confine::is_device_name;
 
 /// Shortens `text` (ASCII) to `max` bytes, keeping a short extension.
 fn shorten(text: &mut String, max: usize) {

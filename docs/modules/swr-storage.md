@@ -324,6 +324,16 @@ must pass the same repository tests). The schema is documented in [swr-image.md]
 reads `get`, `count`, `list(IndexQuery)` with a total order, at most `MAX_PAGE` (200) rows, `neighbors(IndexQuery, id)` (previous, next, position and total in the same order, task 091), `facets(IndexQuery)` (the values of each criterion with their counts under the other filters, and the time bounds) `groups(IndexQuery)` (the groups of a grouped listing with their counts, task 092; [swr-image.md](swr-image.md#query-contract)) and `counts()` (the products per satellite, product type and channel with the latest product time, one `GROUP BY`, task 218; [swr-image.md](swr-image.md#product-catalog)). Task 249 (migration 11 adds `product_index.rule`): `IndexEntry::rule` and, since task 270 (migration 17), `IndexEntry::title` (display only, in the partition of `latest_per_product`), the criterion, facet and group `rule`, the `rule` of `SeriesKey` and of the partition of `latest_per_product`, `rule_versions_blocking(rule, parent)` (the outputs a re-run of a rule replaces) and `originals_in_range_blocking(from, to, after, limit)` (the walk of a back-fill, oldest first, paged by time and identifier). `ProductRemoved` (`files.rs`) is the event the
 retention publishes for every file it removes. The `*_blocking` operations are for dedicated threads, never a runtime worker.
 
+## File access
+
+Every relative path the store holds is turned into a file path by `swr_core::confine` (task 122):
+`read::StoredFile::open`, the retention removal, the compaction and reduction, the derived delete
+and the backup file lookup call `open_regular` or `resolve_in`, which refuse a path that is not
+plain (absolute, `..`, drive, stream, Windows device name, trailing dot, encoded separator) and any
+symbolic link below the root. `read::is_plain_relative` is the helper re-exported; `layout` uses
+the same device-name rule. Inventory, link policy and the start-up permission audit:
+[file-protection](../security/file-protection.md).
+
 ## Retention
 
 `src/retention.rs` (task 171, operator view [retention.md](../operations/retention.md)). The policies are

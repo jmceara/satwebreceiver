@@ -78,9 +78,7 @@ fn raw_files(
         .iter()
         .filter_map(|(name, file)| {
             let path = data_dir.join(&file.path);
-            let inside = path
-                .canonicalize()
-                .is_ok_and(|real| allowed.iter().any(|dir| real.starts_with(dir) && real != *dir));
+            let inside = swr_core::confine::confined_in(&path, &allowed).is_some();
             if !inside {
                 swr_logging::system!(
                     warn,
