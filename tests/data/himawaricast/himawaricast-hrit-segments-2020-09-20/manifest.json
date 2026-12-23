@@ -1,0 +1,69 @@
+{
+  "format_version": 1,
+  "id": "himawaricast-hrit-segments-2020-09-20",
+  "description": "HimawariCast, three real files as received: segment 10 of 10 of bands 5, 6 and 11, observation of 2020-09-20 11:10 UTC",
+  "category": "incomplete",
+  "satellite": "Himawari-8 (imager)",
+  "signal": {
+    "format": "bzip2 of an HRIT image file, 2750 x 275 samples of 16 bits"
+  },
+  "origin": {
+    "kind": "third-party",
+    "source": "https://github.com/sam210723/himawari-rx/blob/f257b5bb51f45fe4556bf2c226a90c03d1f0ec5c/samples (IMG_DK01B05, B06 and B11), read 2026-12-23",
+    "license": "MIT (LICENSE of the repository, Copyright (c) 2020 Sam). The content is imagery of the Japan Meteorological Agency (source: Japan Meteorological Agency)",
+    "tools": [
+      "tools/inspect-fazzt.py"
+    ]
+  },
+  "redistribution": "MIT",
+  "tasks": [
+    "368",
+    "369",
+    "373"
+  ],
+  "inputs": [
+    {
+      "path": "input/IMG_DK01B05_202009201110_010.hrit.bz2",
+      "size": 39072,
+      "sha256": "e594581564031d812efbdc2d0fb2b564948678cbdea28e72224cf5f978b40b39"
+    },
+    {
+      "path": "input/IMG_DK01B06_202009201110_010.hrit.bz2",
+      "size": 48031,
+      "sha256": "db0180593fa31fb2414953bce72f49ed6caad4ed49ae5c536ccbd08d61633965"
+    },
+    {
+      "path": "input/IMG_DK01B11_202009201110_010.hrit.bz2",
+      "size": 162930,
+      "sha256": "f52da1fcfd090bc106af7d446b13d0190a60ad9da58a2a1b65af76854b89f8a6"
+    }
+  ],
+  "expected": [
+    {
+      "path": "output/IMG_DK01B05_202009201110_010.hrit",
+      "kind": "exact",
+      "sha256": "a25549dd959636e0d10f08f0728a0b2a2ada165b55fc4afb4f3b36f71f51d347",
+      "note": "1512891 octets"
+    },
+    {
+      "path": "output/IMG_DK01B06_202009201110_010.hrit",
+      "kind": "exact",
+      "sha256": "39e86dcee053e6852c52df0703e1363fb055d89daa589cfd3f37182c69a8571f",
+      "note": "1512891 octets"
+    },
+    {
+      "path": "output/IMG_DK01B11_202009201110_010.hrit",
+      "kind": "exact",
+      "sha256": "62406ffdbae75d55cb75bdb3d386f4c167b8fdc88fec162c43353cdc1b6013a2",
+      "note": "1514139 octets"
+    }
+  ],
+  "reference": {
+    "tool": "Python bz2 (libbzip2)",
+    "commit": "standard library",
+    "configuration": "tools/inspect-fazzt.py",
+    "platform": "Windows x86_64",
+    "date": "2026-12-23"
+  },
+  "notes": "One segment of each image: an assembly test sees an incomplete image of 1 segment of 10."
+}

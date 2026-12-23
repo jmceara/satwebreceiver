@@ -27,9 +27,13 @@ pub fn root() -> PathBuf {
 }
 
 /// The folders of every protocol's sets, each with its catalogue `README.md`.
-pub fn protocol_roots() -> [PathBuf; 2] {
+pub fn protocol_roots() -> [PathBuf; 3] {
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/data");
-    [data.join("goes-hrit"), data.join("meteor-lrpt")]
+    [
+        data.join("goes-hrit"),
+        data.join("meteor-lrpt"),
+        data.join("himawaricast"),
+    ]
 }
 
 /// The folder of the set `id`, in whichever protocol folder holds its manifest.

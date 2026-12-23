@@ -74,7 +74,8 @@ tests/data/<protocol>/      one folder per protocol (goes-hrit), with the catalo
 ```
 
 Catalogues: [GOES HRIT](../../tests/data/goes-hrit/README.md) (tasks 077 and 200),
-[Meteor-M LRPT](../../tests/data/meteor-lrpt/README.md) (task 288).
+[Meteor-M LRPT](../../tests/data/meteor-lrpt/README.md) (task 288),
+[HimawariCast](../../tests/data/himawaricast/README.md) (task 368).
 
 `manifest.json` (`format_version` 1):
 

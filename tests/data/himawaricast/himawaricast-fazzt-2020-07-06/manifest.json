@@ -1,0 +1,71 @@
+{
+  "format_version": 1,
+  "id": "himawaricast-fazzt-2020-07-06",
+  "description": "HimawariCast, UDP payloads (Fazzt datagrams) of a real reception of 2020-07-06: file information of 18 files and 474 consecutive content parts from the middle of another file",
+  "category": "incomplete",
+  "satellite": "JCSAT-2B (transmitter), Himawari-8 (imager)",
+  "signal": {
+    "format": "datagrams one after the other, each with its own length in octets 2-3 (little-endian)"
+  },
+  "origin": {
+    "kind": "third-party",
+    "source": "https://github.com/sam210723/himawari-rx/blob/f257b5bb51f45fe4556bf2c226a90c03d1f0ec5c/samples (file_info_packets.bin, file_content_packets.bin), read 2026-12-23",
+    "license": "MIT (LICENSE of the repository, Copyright (c) 2020 Sam). The content is imagery of the Japan Meteorological Agency (source: Japan Meteorological Agency)",
+    "tools": [
+      "tools/inspect-fazzt.py"
+    ]
+  },
+  "redistribution": "MIT",
+  "tasks": [
+    "368",
+    "369",
+    "370"
+  ],
+  "inputs": [
+    {
+      "path": "input/file_content_packets.bin",
+      "size": 676398,
+      "sha256": "0bfe4d4ac328821df9d422bda96cd24cfa0b8fabf8535a1814ab60329bb125cf"
+    },
+    {
+      "path": "input/file_info_packets.bin",
+      "size": 42592,
+      "sha256": "b89cd0113f97bc0ebee272d3025e87f29d0539f6cc88ab34498bd0152e51ff29"
+    }
+  ],
+  "expected": [
+    {
+      "metric": "information_datagrams",
+      "kind": "bounds",
+      "min": 176,
+      "max": 176
+    },
+    {
+      "metric": "files_announced",
+      "kind": "bounds",
+      "min": 18,
+      "max": 18
+    },
+    {
+      "metric": "content_datagrams",
+      "kind": "bounds",
+      "min": 474,
+      "max": 474,
+      "note": "parts 344 to 817 of the file c602dde2, which no information datagram of the set announces"
+    },
+    {
+      "path": "output/stream.bin",
+      "kind": "exact",
+      "sha256": "84263809afba59e96da2eea399f4ae7aca9928285b181fecf8f6d0bf25b30705",
+      "note": "the bzip2 stream that starts at octet 211583 of the joined part data: 900000 octets"
+    }
+  ],
+  "reference": {
+    "tool": "Python bz2 (libbzip2)",
+    "commit": "standard library",
+    "configuration": "tools/inspect-fazzt.py",
+    "platform": "Windows x86_64",
+    "date": "2026-12-23"
+  },
+  "notes": "No file is whole: the content datagrams belong to a file whose information datagram was not kept, and miss its first 344 parts. They do hold one whole bzip2 stream of a multi-stream file, whose block and stream checksums prove the position, the size and the order of the part data."
+}
