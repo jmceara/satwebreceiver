@@ -3,7 +3,8 @@
 ## Required platforms
 
 Raspberry Pi 3, Raspberry Pi 4, Raspberry Pi 5, Linux ARM64, Linux x86_64, and Windows x86_64. All
-with a 64-bit operating system. There is no 32-bit support.
+with a 64-bit operating system. There is no 32-bit support. No Raspberry Pi 5 is available for tests (owner,
+2026-12-24): it is expected to run the same 64-bit ARM build, its profile values are estimates, and it is not tested.
 
 ## Performance profiles
 
@@ -132,4 +133,4 @@ not a support declaration.
 
 Linux ARM64 is validated natively for the software (builds, level 1 suite, driver features) on a
 Raspberry Pi 4 ([../hardware/platform-linux-arm64.md](../hardware/platform-linux-arm64.md), task 126);
-that is not a declaration of reception on any board, which tasks 127–129 make.
+that is not a declaration of reception on any board, which tasks 127 and 128 make (Raspberry Pi 5: not tested).

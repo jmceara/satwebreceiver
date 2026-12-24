@@ -39,7 +39,7 @@ and effort ([ADR-011](../architecture/decisions/ADR-011-claude-model-recommendat
 | M6 | 0.6 | Image enhancement | Phase 10 |
 | M7 | 0.7 | Antenna alignment tools | Phase 11 |
 | M8 | 0.8 | Security hardening complete | Phase 12 remainder |
-| M9 | 0.9 | Validated on every supported platform | Phase 13 |
+| M9 | 0.9 | Validated on every platform with hardware available (Raspberry Pi 5 not tested) | Phase 13 |
 | M10 | 0.9 | Packages for end users | Phase 14 |
 | M11 | 1.0 | First complete stable version | Phase 15 |
 | M12 | after 1.0 | Future features, by owner decision | Phase 16 |
@@ -178,7 +178,7 @@ Network hardening · L115 Security tests.
 
 ### Phase 13 — Cross-platform and optimization · A · very high
 
-L116 Linux ARM64 · L117 Raspberry Pi 3 · L118 Raspberry Pi 4 · L119 Raspberry Pi 5 · L120 Linux
+L116 Linux ARM64 · L117 Raspberry Pi 3 · L118 Raspberry Pi 4 · L119 Raspberry Pi 5 (closed as not done 2026-12-24: no board, not tested) · L120 Linux
 x86_64 · L121 Windows x86_64 · L122 CPU optimization · L123 Memory optimization · L124 Performance
 tests · L125 Compatibility adjustments.
 **Additional batches:** L218 Raspberry Pi 4 live reception sample loss (M2) · L219 GOES HRIT demodulator

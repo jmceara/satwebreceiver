@@ -117,7 +117,8 @@ Raspberry Pi 4 (Debian 13, Rust 1.100) and the cross build from x86_64 Linux (WS
 `gcc-aarch64-linux-gnu` as the linker and the web interface built beforehand. The cross build needs no
 sysroot without driver features; with `driver-airspy` or `driver-rtlsdr` it needs the ARM64 libraries
 (`SWR_<LIB>_LIB_DIR`) and was not executed. Compiling for a target is not a support declaration;
-reception on a board is declared only by tasks 127–129.
+reception on a board is declared only by tasks 127 and 128.
+The Raspberry Pi 5 is expected to run the same build but is not tested.
 
 ## Version and build number
 

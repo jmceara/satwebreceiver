@@ -2,8 +2,8 @@
 
 Task 126. Record of the build and of the level 1 automated suite on Linux ARM64 (`aarch64`, 64-bit
 only), the architecture of the three Raspberry Pi targets. It validates the **software on the
-architecture**; reception on a given board is declared only by tasks 127–129, and sample-rate limits,
-degradation under load and benchmarks belong to tasks 127–129 and 134.
+architecture**; reception on a given board is declared only by tasks 127 and 128, and sample-rate limits,
+degradation under load and benchmarks belong to tasks 127, 128 and 134. Raspberry Pi 5: not tested.
 
 Status: **validated natively** on a Raspberry Pi 4 Model B (not under emulation). Timing figures of
 this record are those of that board and are not a performance claim.
@@ -89,7 +89,7 @@ rerun is pending with the next ARM64 run.
 | Executed | The table above; the Unix-only tests (natively on ARM64 and on x86_64 Linux) |
 | Not executed | The 74 ignored tests that need external reference data (`goes16/18/19-hrit-*` long runs, full-disk and incomplete LRIT sets, a real image for the enhancement samples): the large IQ and LRIT reference sets are not present on the board and are **never replaced** by other data. A test with a 16 KiB page kernel (Raspberry Pi 5 default kernel). Hosted CI runner `ubuntu-24.04-arm` (the repository has no remote). Playwright end-to-end on ARM64 |
 | Blocked | none |
-| Requires real hardware | The 14 `hardware:` tests (RTL-SDR, Airspy, `rtl_tcp`, SpyServer, a receiver on the GOES band): level 2, tasks 045 and 127–129. The board has an Airspy but no antenna; no hardware test was run, and the Airspy was not opened |
+| Requires real hardware | The 14 `hardware:` tests (RTL-SDR, Airspy, `rtl_tcp`, SpyServer, a receiver on the GOES band): level 2, tasks 045, 127 and 128. The board has an Airspy but no antenna; no hardware test was run, and the Airspy was not opened |
 
 ### Fuzz targets
 
@@ -137,11 +137,11 @@ defect of the reception path. Each has a commit; none is open.
 | Item | Owner |
 |---|---|
 | Run of the hosted `ubuntu-24.04-arm` CI job | Task 135 (compatibility matrix), when the repository has a remote |
-| 16 KiB page kernel run (Raspberry Pi 5) | Task 129 |
+| 16 KiB page kernel run (Raspberry Pi 5) | Not tested: no board (owner, 2026-12-24) |
 | Cross build with `driver-airspy` / `driver-rtlsdr` and an ARM64 sysroot | Task 138 (ARM64 build) |
 | RTL-SDR Blog V1.4.0 library on ARM64 (CI uses it; this run used the distribution's) | Task 127 and CI |
 | Large IQ and LRIT reference sets on ARM64 | Task 134 / the owner (data not in the repository) |
-| Timing, sample-rate limits and load behaviour on the boards | Tasks 127–129 |
+| Timing, sample-rate limits and load behaviour on the boards | Tasks 127 and 128 (Raspberry Pi 5: not tested) |
 
 ## Fuzz smoke run
 

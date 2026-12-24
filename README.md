@@ -108,7 +108,7 @@ the compass is an aid for the first coarse aim and the signal gives the fine adj
   [security baseline](docs/security/baseline.md).
 - English interface with Brazilian Portuguese available.
 - Platforms (64-bit only): Windows x86_64 (the main development platform), Linux x86_64 and Linux ARM64
-  (Raspberry Pi 3/4/5). Full validation on every platform is still pending (see the roadmap).
+  (Raspberry Pi 3/4/5; the Raspberry Pi 5 is expected to run the same 64-bit ARM build but is not tested). Full validation on every platform is still pending (see the roadmap).
 
 ## Building and running
 
@@ -190,7 +190,7 @@ authentication and remote operation, and the antenna alignment tools.
 **Planned for 1.0:**
 
 - Remaining security hardening (file protection, broader audit) and long-duration/stress tests.
-- Validation on every supported platform (Linux ARM64, Raspberry Pi 3/4/5, Linux x86_64, Windows) and
+- Validation on every supported platform (Linux ARM64, Raspberry Pi 3/4, Linux x86_64, Windows; the Raspberry Pi 5 is not tested) and
   performance tuning.
 - Packaged installers and an update path; release automation.
 - Real-phone validation of the alignment tools and a consolidated user guide.

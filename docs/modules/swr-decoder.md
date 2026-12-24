@@ -133,7 +133,7 @@ one core); the whole chain 1 045 µs per frame (16.9× real time, 5.9 % of one c
 add-compare-select loop halved the first version's 1 841 µs. Raspberry Pi 4 (Cortex-A72 at 1.8 GHz,
 Rust 1.100.0, 2026-11-15, the same benchmark): Viterbi 2 879 µs per frame with the `i32` form (16.3 % of one
 core), **431 µs with the vector form (2.4 %)**; the whole chain 3 082 → 630 µs per frame. The Raspberry Pi 3
-is measured in Phase 13 (tasks 127–129).
+is measured in Phase 13 (tasks 127 and 128; Raspberry Pi 5: not tested).
 
 ## Transfer frames and virtual channels
 

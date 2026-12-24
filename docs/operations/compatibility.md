@@ -6,6 +6,9 @@ SatWebReceiver with a supported receiver and antenna, recorded with equipment, p
 ([testing.md](../development/testing.md#hardware-two-levels)). Decoding recordings (Level 1) is necessary but not
 enough. Receivers have their own record in [../hardware/](../hardware/INDEX.md).
 
+**Platforms.** Raspberry Pi 5: expected to run (same 64-bit ARM build as the Raspberry Pi 3 and 4) but **not
+tested**; no board is available for tests.
+
 | Satellite and transmission | Plugin | Declared compatible | What was tested | Record |
 |---|---|---|---|---|
 | GOES-R series, HRIT | `goes-hrit` | See its record | Recordings of the station decoded and compared with Goestools; real reception status in its record | [goes-hrit-compatibility.md](../protocols/goes-hrit-compatibility.md#real-reception-test) |

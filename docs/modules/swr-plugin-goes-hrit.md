@@ -339,7 +339,7 @@ parameter set: Viterbi rate 1/2 K = 7 (HRIT-FEC-01–04) starting in the known s
 (HRIT-FEC-07), marker removal, de-randomization of the 1 020 octets (HRIT-RAND-01–03), Reed-Solomon (255,223)
 interleaved to 4 with dual-basis symbols (HRIT-RS-01–10). Decision of task 075 applied: Rust reimplementation,
 no library and no copied code; libcorrect stays the fallback only if the Raspberry Pi 3 misses its budget
-(measured in Phase 13, tasks 127–129, 132).
+(measured in Phase 13, tasks 127, 128 and 132; Raspberry Pi 5: not tested).
 
 | Port | Kind | Unit |
 |---|---|---|

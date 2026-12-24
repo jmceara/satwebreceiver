@@ -37,5 +37,5 @@ selection rules state.
 | 2026-11-11 | Raspberry Pi 3 Model B+ Rev 1.3, 1 GB, SD card | Debian 13 (Raspberry Pi OS) 64-bit | `raspberry_pi_3` | Passed | 4 cores, NEON, storage `sd_card`; capture in `tests/data/platform/raspberry-pi-3-model-b-plus.txt`. A first attempt from a checkout under `/tmp` (`tmpfs`) failed only on the storage check |
 | 2026-11-11 | Raspberry Pi 4 Model B Rev 1.4, 2 GB, SD card | Raspbian 11 32-bit (`armv7` userland, 64-bit kernel) | `raspberry_pi_3` fallback, `unsupported_platform` | Behaves as specified | Not a supported system: board `raspberry_pi_4`, 4 cores, storage `sd_card` read; architecture `arm` gives the fallback, NEON not probed on `armv7`. Does not replace the 64-bit run |
 | 2026-11-11 | Raspberry Pi 4 Model B Rev 1.2, 2 GB, SD card | Raspberry Pi OS 64-bit | `raspberry_pi_4` | Passed | 4 cores, NEON, storage `sd_card`; capture in `tests/data/platform/raspberry-pi-4-model-b.txt` |
-| — | Raspberry Pi 5 | Raspberry Pi OS 64-bit | `raspberry_pi_5` | Pending | No board available; detection covered only by the reconstructed sample |
+| — | Raspberry Pi 5 | Raspberry Pi OS 64-bit | `raspberry_pi_5` | Not tested | No board available for tests (owner, 2026-12-24); detection covered only by the reconstructed sample |
 | — | Linux `x86_64` computer | — | `linux_computer` | Pending | |

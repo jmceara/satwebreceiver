@@ -32,7 +32,7 @@ compiler (GCC or Clang), `make`, `pkg-config`.
 
 ## Linux ARM64, Raspberry Pi 3/4/5 (native build verified on a Raspberry Pi 4)
 
-64-bit operating system required. Same packages as Linux x86_64. Prefer building on a faster
+64-bit operating system required. The Raspberry Pi 5 is expected to work but is not tested. Same packages as Linux x86_64. Prefer building on a faster
 machine or in CI; a native build on a Pi 3 is slow and memory-limited. SDR driver packages are added
 in Phase 4.
 
