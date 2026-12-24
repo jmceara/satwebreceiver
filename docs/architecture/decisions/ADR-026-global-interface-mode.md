@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-18 (decision of the project owner, recorded with task 254)
+- **Amended by:** [ADR-046](ADR-046-simple-mode-as-its-own-application.md) (the Simple mode becomes three screens of its own; applied by tasks 439 to 445)
 - **Extends:** [ADR-023](ADR-023-simple-and-advanced-configuration.md)
 
 ## Context
