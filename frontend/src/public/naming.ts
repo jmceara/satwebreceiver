@@ -13,6 +13,8 @@ export function selectorName(selector: PublicSelector, t: Translator['t']): stri
       return t('publicGallery.channel', { channel: selector.value });
     case 'title':
       return selector.value;
+    case 'animation':
+      return t('publicGallery.animationOf', { name: selector.name ?? selector.value });
   }
 }
 
@@ -22,6 +24,7 @@ export function productName(product: PublicProduct, gallery: PublicGallery | nul
   if (published !== undefined) return selectorName(published, t);
   const parsed = parseSelector(product.product);
   if (parsed?.kind === 'channel') return t('publicGallery.channel', { channel: parsed.value });
+  if (parsed?.kind === 'animation') return t('publicGallery.animationOf', { name: parsed.value });
   return product.title ?? parsed?.value ?? product.product;
 }
 

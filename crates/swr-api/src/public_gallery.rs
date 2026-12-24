@@ -4,7 +4,8 @@
 //! and serve only the products the administrator selected in `images.publicGallery`.
 //!
 //! Every route first reads the setting: off, it answers `404 public.not_found`. A product is
-//! served only when it is an image, matches a published selector, is not still being received and
+//! served only when it is an image or, since task 392, an animation an automatic rule made (never
+//! one a person exported), matches a published selector, is not still being received and
 //! is inside the age window; anything else answers the same `404`, so a hidden product cannot be
 //! told from a missing one. The bodies carry no reception, plugin, checksum, path or metadata, and
 //! the station position only rounded and when the administrator allows it. Images answer
@@ -14,7 +15,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
 use axum::extract::{Path, RawQuery, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use serde::Serialize;
 use swr_config::{PublicGallery, PublicSelector};
@@ -53,8 +54,10 @@ pub const PUBLIC_GALLERY_OVERLAY_PATH: &str = "/api/v1/public/gallery/products/{
 pub const PUBLIC_GALLERY_PIXEL_PATH: &str = "/api/v1/public/gallery/products/{id}/pixel";
 /// The calibration of its values (counts to kelvin, millimetres, ...).
 pub const PUBLIC_GALLERY_VALUES_PATH: &str = "/api/v1/public/gallery/products/{id}/values";
-/// Its image as a file to save.
+/// Its image (or, for an animation, its file) as a file to save.
 pub const PUBLIC_GALLERY_DOWNLOAD_PATH: &str = "/api/v1/public/gallery/products/{id}/download";
+/// The file of an animation, to play in the page (task 392).
+pub const PUBLIC_GALLERY_ANIMATION_PATH: &str = "/api/v1/public/gallery/products/{id}/animation";
 
 /// Reason of the public gallery routes (`docs/security/authorization.md#public-allow-list`).
 pub const PUBLIC_GALLERY_PUBLIC: &str = "the public gallery (ADR-036): read-only, answered only while it is enabled and only for the products the administrator selected";
@@ -135,21 +138,37 @@ fn enhanced_type() -> String {
     swr_image::enhance::KIND.to_owned()
 }
 
+/// The product type of an animation (task 392): published only under an `animation:` selector.
+fn animation_type() -> String {
+    swr_image::animation::KIND.to_owned()
+}
+
+/// Whether the entry is an animation.
+fn is_animation(entry: &IndexEntry) -> bool {
+    entry.product_type == swr_image::animation::KIND
+}
+
 /// The index selector of a published selector.
 fn index_selector(selector: &PublicSelector) -> Selector {
     match selector {
         PublicSelector::Rule(rule) => Selector {
             rule: Some(rule.clone()),
+            not_types: vec![animation_type()],
             ..Selector::default()
         },
         PublicSelector::Channel(channel) => Selector {
             channel: Some(channel.clone()),
-            not_type: Some(enhanced_type()),
+            not_types: vec![enhanced_type(), animation_type()],
             ..Selector::default()
         },
         PublicSelector::Title(title) => Selector {
             title: Some(title.clone()),
-            not_type: Some(enhanced_type()),
+            not_types: vec![enhanced_type(), animation_type()],
+            ..Selector::default()
+        },
+        PublicSelector::Animation(rule) => Selector {
+            rule: Some(rule.clone()),
+            only_type: Some(animation_type()),
             ..Selector::default()
         },
     }
@@ -157,9 +176,16 @@ fn index_selector(selector: &PublicSelector) -> Selector {
 
 /// Whether `entry` is a product of `selector`: the very rule of [`index_selector`].
 fn matches(selector: &PublicSelector, entry: &IndexEntry) -> bool {
-    let received = entry.rule.is_none() && entry.product_type != swr_image::enhance::KIND;
+    let received = entry.rule.is_none()
+        && entry.product_type != swr_image::enhance::KIND
+        && !is_animation(entry);
     match selector {
-        PublicSelector::Rule(rule) => entry.rule.as_deref() == Some(rule.as_str()),
+        PublicSelector::Rule(rule) => {
+            entry.rule.as_deref() == Some(rule.as_str()) && !is_animation(entry)
+        }
+        PublicSelector::Animation(rule) => {
+            is_animation(entry) && entry.rule.as_deref() == Some(rule.as_str())
+        }
         PublicSelector::Channel(channel) => {
             received && entry.channel.as_deref() == Some(channel.as_str())
         }
@@ -212,6 +238,19 @@ async fn find_published(
     Ok((product, selector))
 }
 
+/// The published image `id`, or `404`: an animation is not an image, so the routes of the pixels, the
+/// tiles and the map layers answer for it as for a missing product.
+async fn find_published_image(
+    context: &ApiContext,
+    id: &str,
+) -> Result<(IndexedProduct, PublicSelector), ApiFailure> {
+    let found = find_published(context, id).await?;
+    if is_animation(&found.0.entry) {
+        return Err(not_found());
+    }
+    Ok(found)
+}
+
 // ---- the bodies --------------------------------------------------------------------------------
 
 #[derive(Debug, Serialize)]
@@ -230,11 +269,34 @@ struct PublicProductBody {
     time: String,
     width_px: Option<u32>,
     height_px: Option<u32>,
+    /// `image`, or `animation` (task 392).
+    kind: &'static str,
+    /// An animation: its file format, `gif` or `mp4`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    format: Option<String>,
+    /// An animation: how long it runs, in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_ms: Option<u64>,
+    /// An animation: how many frames it has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    frame_count: Option<u32>,
+    /// An animation: the size of its file, in octets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size_bytes: Option<u64>,
 }
 
 impl PublicProductBody {
     fn of(entry: &IndexEntry, selector: &PublicSelector) -> Self {
         Self {
+            kind: if is_animation(entry) {
+                "animation"
+            } else {
+                "image"
+            },
+            format: None,
+            duration_ms: None,
+            frame_count: None,
+            size_bytes: None,
             id: entry.id.clone(),
             product: selector.key(),
             satellite: entry.satellite.clone(),
@@ -278,6 +340,35 @@ struct GalleryBody {
     products: Vec<SelectorBody>,
     /// Rounded to 0.1°; `null` unless the administrator allows it and the station is registered.
     station: Option<StationBody>,
+}
+
+/// What an animation tells of itself: its frames, its length and its file, read from the metadata
+/// its export wrote. Nothing else of the metadata is published.
+async fn with_animation_facts(
+    mut body: PublicProductBody,
+    database: &swr_storage::db::Database,
+    product: &IndexedProduct,
+) -> PublicProductBody {
+    if body.kind != "animation" {
+        return body;
+    }
+    let fields = swr_storage::metadata::list(database, &product.entry.id)
+        .await
+        .unwrap_or_default();
+    let number = |name: &str| {
+        fields
+            .iter()
+            .find(|f| f.name == format!("animation.{name}"))
+            .and_then(|f| f.value.parse::<u64>().ok())
+    };
+    let frames = number("frame_count");
+    body.frame_count = frames.and_then(|n| u32::try_from(n).ok());
+    body.duration_ms = frames.zip(number("fps")).map(|(frames, fps)| {
+        frames.saturating_mul(1000) / fps.max(1) + number("dwell_last_ms").unwrap_or(0)
+    });
+    body.format.clone_from(&product.entry.format);
+    body.size_bytes = Some(product.size);
+    body
 }
 
 /// A coordinate rounded to 0.1° (about 11 km).
@@ -328,13 +419,16 @@ pub(crate) async fn describe(
                 PublicSelector::Rule(v) => ("rule", v),
                 PublicSelector::Channel(v) => ("channel", v),
                 PublicSelector::Title(v) => ("title", v),
+                PublicSelector::Animation(v) => ("animation", v),
             };
             SelectorBody {
                 selector: selector.key(),
                 kind,
                 value: value.clone(),
                 name: match selector {
-                    PublicSelector::Rule(rule) => published.rule_names.get(rule).cloned(),
+                    PublicSelector::Rule(rule) | PublicSelector::Animation(rule) => {
+                        published.rule_names.get(rule).cloned()
+                    }
                     _ => None,
                 },
             }
@@ -391,17 +485,21 @@ fn published_query(
 }
 
 /// The bodies of a page, each with the selector it matches.
-fn bodies(
+async fn bodies(
     published: &Published,
+    database: &swr_storage::db::Database,
     items: &[IndexedProduct],
     now: SystemTime,
 ) -> Vec<PublicProductBody> {
-    items
-        .iter()
-        .filter_map(|p| {
-            published_as(published, &p.entry, now).map(|s| PublicProductBody::of(&p.entry, s))
-        })
-        .collect()
+    let mut out = Vec::with_capacity(items.len());
+    for p in items {
+        if let Some(selector) = published_as(published, &p.entry, now) {
+            out.push(
+                with_animation_facts(PublicProductBody::of(&p.entry, selector), database, p).await,
+            );
+        }
+    }
+    out
 }
 
 /// `GET /api/v1/public/gallery/products`: `product` (repeated, a published selector), `region`
@@ -507,7 +605,7 @@ pub(crate) async fn list(
     Ok(json_response(
         StatusCode::OK,
         &ListBody {
-            items: bodies(&published, &page.items, now),
+            items: bodies(&published, &services.database, &page.items, now).await,
             total: page.total,
             next_cursor: (next < page.total && !page.items.is_empty()).then(|| format!("o{next}")),
         },
@@ -535,7 +633,7 @@ pub(crate) async fn latest(
         let page = index::list(&services.database, &query)
             .await
             .map_err(database_failure)?;
-        items.extend(bodies(&published, &page.items, now));
+        items.extend(bodies(&published, &services.database, &page.items, now).await);
     }
     Ok(json_response(StatusCode::OK, &LatestBody { items }))
 }
@@ -546,10 +644,13 @@ pub(crate) async fn detail(
     Path(id): Path<String>,
 ) -> Result<Response, ApiFailure> {
     let (product, selector) = find_published(&context, &id).await?;
-    Ok(json_response(
-        StatusCode::OK,
-        &PublicProductBody::of(&product.entry, &selector),
-    ))
+    let body = with_animation_facts(
+        PublicProductBody::of(&product.entry, &selector),
+        &services(&context)?.database,
+        &product,
+    )
+    .await;
+    Ok(json_response(StatusCode::OK, &body))
 }
 
 /// A private rendition answer made shareable: `public` with the short age of the gallery.
@@ -567,15 +668,38 @@ fn shareable(mut response: Response) -> Response {
     response
 }
 
+/// The product whose picture stands for `product`: itself for an image, its first frame for an
+/// animation (`404` when the first frame is gone).
+fn still_of(product: &IndexedProduct) -> Result<String, ApiFailure> {
+    if !is_animation(&product.entry) {
+        return Ok(product.entry.id.clone());
+    }
+    product.parent_id.clone().ok_or_else(not_found)
+}
+
+/// The answer for the picture of an animation whose first frame is not there: the public `404`,
+/// never the private one that names the frame.
+fn frame_missing(failure: ApiFailure, product: &IndexedProduct) -> ApiFailure {
+    if is_animation(&product.entry) && failure.status == StatusCode::NOT_FOUND {
+        not_found()
+    } else {
+        failure
+    }
+}
+
 /// `GET /api/v1/public/gallery/products/{id}/thumbnail`.
 pub(crate) async fn thumbnail(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published(&context, &id).await?;
-    products::thumbnail(State(context), Path(id), headers)
+    let (product, _) = find_published(&context, &id).await?;
+    // An animation has no thumbnail of its own (a GIF or an MP4 has none): the card shows the
+    // first frame, which is the product it is a derived version of.
+    let shown = still_of(&product)?;
+    products::thumbnail(State(context), Path(shown), headers)
         .await
+        .map_err(|failure| frame_missing(failure, &product))
         .map(shareable)
 }
 
@@ -585,9 +709,11 @@ pub(crate) async fn preview(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published(&context, &id).await?;
-    products::preview(State(context), Path(id), headers)
+    let (product, _) = find_published(&context, &id).await?;
+    let shown = still_of(&product)?;
+    products::preview(State(context), Path(shown), headers)
         .await
+        .map_err(|failure| frame_missing(failure, &product))
         .map(shareable)
 }
 
@@ -598,7 +724,7 @@ pub(crate) async fn image(
     RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published(&context, &id).await?;
+    find_published_image(&context, &id).await?;
     products::content(State(context), Path(id), RawQuery(raw), headers)
         .await
         .map(shareable)
@@ -610,7 +736,7 @@ pub(crate) async fn tiles(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published(&context, &id).await?;
+    find_published_image(&context, &id).await?;
     products::tiles(State(context), Path(id), headers)
         .await
         .map(shareable)
@@ -622,7 +748,7 @@ pub(crate) async fn tile(
     Path((id, z, x, y)): Path<(String, String, String, String)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published(&context, &id).await?;
+    find_published_image(&context, &id).await?;
     products::tile(State(context), Path((id, z, x, y)), headers)
         .await
         .map(shareable)
@@ -661,7 +787,7 @@ pub(crate) async fn overlay(
     Path(id): Path<String>,
     RawQuery(raw): RawQuery,
 ) -> Result<Response, ApiFailure> {
-    find_published(&context, &id).await?;
+    find_published_image(&context, &id).await?;
     let response = crate::overlay::overlay(State(context), Path(id), RawQuery(raw)).await?;
     without_sources(response).await
 }
@@ -674,7 +800,7 @@ pub(crate) async fn values(
     RawQuery(raw): RawQuery,
 ) -> Result<Response, ApiFailure> {
     no_parameters(raw.as_deref())?;
-    let (product, _) = find_published(&context, &id).await?;
+    let (product, _) = find_published_image(&context, &id).await?;
     let body = products::public_values(services(&context)?, &product).await?;
     Ok(json_response(StatusCode::OK, &body))
 }
@@ -686,7 +812,7 @@ pub(crate) async fn pixel(
     Path(id): Path<String>,
     RawQuery(raw): RawQuery,
 ) -> Result<Response, ApiFailure> {
-    find_published(&context, &id).await?;
+    find_published_image(&context, &id).await?;
     let response = products::pixel(State(context), Path(id), RawQuery(raw)).await?;
     without_sources(response).await
 }
@@ -726,18 +852,79 @@ fn download_name(entry: &IndexEntry, extension: &str) -> String {
     )
 }
 
-/// `GET /api/v1/public/gallery/products/{id}/download`: the image of `…/image` (the stored file
-/// when a browser shows it, else its display rendition) as an attachment. Unlike the private
-/// download it writes nothing in the history of the product: a visitor's download is not an
-/// operator's export.
-pub(crate) async fn download(
+/// The file of a published animation, opened and answered with the headers of the public gallery:
+/// `attachment` to save it, `inline` to play it. One byte range is served (a video seeks). Nothing
+/// is written in the history of the product: a visitor's download is not an operator's export.
+async fn animation_file(
+    context: ApiContext,
+    product: &IndexedProduct,
+    method: Method,
+    headers: HeaderMap,
+    attachment: bool,
+) -> Result<Response, ApiFailure> {
+    let services = services(&context)?.clone();
+    let permit = crate::export::permit(&services)?;
+    let index = services.index.clone();
+    let for_index = product.clone();
+    let opened = tokio::task::spawn_blocking(move || index.open_original(&for_index))
+        .await
+        .map_err(|_| ApiFailure::api(crate::error::ApiError::Internal))?;
+    let export = opened.map_err(|_| not_found())?;
+    let extension = product
+        .entry
+        .format
+        .clone()
+        .unwrap_or_else(|| "gif".to_owned());
+    let delivery = crate::export::Delivery::Public {
+        name: download_name(&product.entry, &file_part(&extension)),
+        attachment,
+        max_age: PUBLIC_MAX_AGE,
+    };
+    crate::export::respond(
+        &services,
+        product,
+        &product.entry.id,
+        export,
+        &method,
+        &headers,
+        permit,
+        &delivery,
+    )
+}
+
+/// `GET /api/v1/public/gallery/products/{id}/animation`: the file of a published animation, to play
+/// in the page. Any other product answers `404`.
+pub(crate) async fn animation(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
     RawQuery(raw): RawQuery,
+    method: Method,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     no_parameters(raw.as_deref())?;
     let (product, _) = find_published(&context, &id).await?;
+    if !is_animation(&product.entry) {
+        return Err(not_found());
+    }
+    animation_file(context, &product, method, headers, false).await
+}
+
+/// `GET /api/v1/public/gallery/products/{id}/download`: the image of `…/image` (the stored file
+/// when a browser shows it, else its display rendition) as an attachment; for an animation, its file.
+/// Unlike the private download it writes nothing in the history of the product: a visitor's
+/// download is not an operator's export.
+pub(crate) async fn download(
+    State(context): State<ApiContext>,
+    Path(id): Path<String>,
+    RawQuery(raw): RawQuery,
+    method: Method,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    no_parameters(raw.as_deref())?;
+    let (product, _) = find_published(&context, &id).await?;
+    if is_animation(&product.entry) {
+        return animation_file(context, &product, method, headers, true).await;
+    }
     let mut response = products::content(State(context), Path(id), RawQuery(None), headers)
         .await
         .map(shareable)?;

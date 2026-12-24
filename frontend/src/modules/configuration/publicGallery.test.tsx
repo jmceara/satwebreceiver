@@ -220,6 +220,45 @@ describe('select all in each group of the public gallery', () => {
   });
 });
 
+describe('the animations group of the public gallery (task 392)', () => {
+  const group = (name: string) => screen.getByRole('group', { name });
+  const WITH_ANIMATION = {
+    ...IMAGES,
+    enhancementRules: {
+      ...IMAGES.enhancementRules,
+      'false-colour-fc': { name: 'False colour (FC)', enabled: true, animationFrames: 12, animationFrameMs: 400 },
+    },
+    publicGallery: { ...IMAGES.publicGallery, products: [] },
+  };
+
+  it('offers one animation for each rule that makes them, with its own Select all, and saves the selector', async () => {
+    const { saveConfigSection } = renderForm({ images: WITH_ANIMATION });
+    await screen.findByRole('checkbox', { name: 'Channel 13' });
+    const animations = group('Animations');
+    expect(within(animations).getAllByRole('checkbox').map((box) => box.getAttribute('aria-label') ?? box.closest('label')?.textContent)).toEqual([
+      'False colour (FC) (animation)',
+    ]);
+    fireEvent.click(within(animations).getByRole('button', { name: 'Select all of Animations' }));
+    expect(within(animations).getByRole('checkbox', { name: 'False colour (FC) (animation)' })).toBeChecked();
+    expect(within(group('Colour products')).getByRole('checkbox', { name: 'False colour (FC)' })).not.toBeChecked();
+    fireEvent.click(saveButton());
+    await waitFor(() => {
+      expect(saveConfigSection).toHaveBeenCalled();
+    });
+    const sent = (saveConfigSection as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(sent['publicGallery']).toEqual({ ...WITH_ANIMATION.publicGallery, products: ['animation:false-colour-fc'] });
+  });
+
+  it('says how to get an animation when no rule makes one, and keeps a selector already saved', async () => {
+    renderForm();
+    await screen.findByRole('checkbox', { name: 'Channel 13' });
+    expect(within(group('Animations')).getByText(/No rule makes animations/)).toBeInTheDocument();
+    expect(within(group('Animations')).getByRole('button', { name: 'Select all of Animations' })).toBeDisabled();
+    renderForm({ images: { ...IMAGES, publicGallery: { ...IMAGES.publicGallery, products: ['animation:old-rule'] } } });
+    expect(await screen.findAllByRole('checkbox', { name: 'old-rule' })).not.toHaveLength(0);
+  });
+});
+
 describe('the public gallery setting', () => {
   it('reads the setting with defaults for what is missing', () => {
     expect(publicGalleryOf({})).toEqual({ enabled: false, title: '', products: [], maxAgeDays: 7, showStationLocation: false });

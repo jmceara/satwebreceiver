@@ -17,9 +17,9 @@ export const PUBLIC_NOT_FOUND_CODE = 'public.not_found';
 export const PUBLIC_PAGE_PATH = '/public';
 
 /** The kinds of product a selector names. */
-export type PublicSelectorKind = 'rule' | 'channel' | 'title';
+export type PublicSelectorKind = 'rule' | 'channel' | 'title' | 'animation';
 
-/** One published product, as the configuration writes it (`rule:…`, `channel:…`, `title:…`). */
+/** One published product, as the configuration writes it (`rule:…`, `channel:…`, `title:…`, `animation:…`). */
 export interface PublicSelector {
   readonly selector: string;
   readonly kind: PublicSelectorKind;
@@ -53,6 +53,21 @@ export interface PublicProduct {
   readonly time: string;
   readonly widthPx: number | null;
   readonly heightPx: number | null;
+  /** `animation` for the animation an automatic rule made (task 392); absent or `image` for an image. */
+  readonly kind?: 'image' | 'animation' | undefined;
+  /** An animation: the format of its file, `gif` or `mp4`. */
+  readonly format?: string | undefined;
+  /** An animation: how long it runs, in milliseconds. */
+  readonly durationMs?: number | undefined;
+  /** An animation: how many frames it has. */
+  readonly frameCount?: number | undefined;
+  /** An animation: the size of its file, in octets. */
+  readonly sizeBytes?: number | undefined;
+}
+
+/** Whether a published product is an animation (task 392). */
+export function isAnimation(product: PublicProduct): boolean {
+  return product.kind === 'animation';
 }
 
 /** `GET /api/v1/public/gallery/products`. */
@@ -93,7 +108,10 @@ function isSelector(value: unknown): value is PublicSelector {
   return (
     isRecord(value) &&
     typeof value['selector'] === 'string' &&
-    (value['kind'] === 'rule' || value['kind'] === 'channel' || value['kind'] === 'title') &&
+    (value['kind'] === 'rule' ||
+      value['kind'] === 'channel' ||
+      value['kind'] === 'title' ||
+      value['kind'] === 'animation') &&
     typeof value['value'] === 'string' &&
     (value['name'] === undefined || typeof value['name'] === 'string')
   );
@@ -125,7 +143,12 @@ export function isPublicProduct(value: unknown): value is PublicProduct {
     typeof value['status'] === 'string' &&
     typeof value['time'] === 'string' &&
     isNumberOrNull(value['widthPx']) &&
-    isNumberOrNull(value['heightPx'])
+    isNumberOrNull(value['heightPx']) &&
+    (value['kind'] === undefined || value['kind'] === 'image' || value['kind'] === 'animation') &&
+    (value['format'] === undefined || typeof value['format'] === 'string') &&
+    (value['durationMs'] === undefined || typeof value['durationMs'] === 'number') &&
+    (value['frameCount'] === undefined || typeof value['frameCount'] === 'number') &&
+    (value['sizeBytes'] === undefined || typeof value['sizeBytes'] === 'number')
   );
 }
 
@@ -173,6 +196,11 @@ export function publicImageUrl(id: string): string {
   return `${productPath(id)}/image`;
 }
 
+/** Address of the file of a published animation, to play in the page (task 392). */
+export function publicAnimationUrl(id: string): string {
+  return `${productPath(id)}/animation`;
+}
+
 /** Address of the download of a published product. */
 export function publicDownloadUrl(id: string): string {
   return `${productPath(id)}/download`;
@@ -204,7 +232,7 @@ export function parseSelector(text: string): { readonly kind: PublicSelectorKind
   if (at <= 0) return null;
   const kind = text.slice(0, at);
   const value = text.slice(at + 1);
-  if (value === '' || (kind !== 'rule' && kind !== 'channel' && kind !== 'title')) return null;
+  if (value === '' || (kind !== 'rule' && kind !== 'channel' && kind !== 'title' && kind !== 'animation')) return null;
   return { kind, value };
 }
 

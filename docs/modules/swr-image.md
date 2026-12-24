@@ -807,6 +807,17 @@ regard to case); for a chain rule the channel (`same_channel`: `07` is `7`) and 
   and renditions) peaked at **616 MiB** working set. The capture has no Level 2+ product: the Level 2+ rules are covered by the tests with
   synthetic records only. **Not measured** on a Raspberry Pi or Linux; the master switch is off by default on every profile.
 
+**Animation of a rule (task 392).** Before this task the only producer of an `animation` product was the export a person starts (task 222,
+`POST /api/v1/animations/exports`); no rule made one. A rule with `animationFrames` of 2 or more (`Rule::animation`, off by default) makes,
+in `Runner::made` after each new output, the animated GIF of the newest N outputs of that output's line (satellite, region, channel) through
+`ImageIndex::animation_submit` with `Request::automatic = true`: the bounded export queue of task 222 (a full queue skips it, nothing waits),
+at most once per line every `ANIMATION_INTERVAL` (15 minutes, in memory), 768 pixels at most (the preview side when smaller), `1000 / frameMs`
+frames per second, the size limit of the export (`images.animationMaxExportMib`). Only an automatic request lists the product **under the rule**
+(`IndexEntry::rule`, product type `animation`): an export a person asked for keeps no rule, which is how the public gallery tells them apart
+([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md)). When a new one is asked for, the older animations of the
+line but the newest are deleted (`processing_delete`). The frames come from `swr_storage::index::series_blocking`. Tests in
+`src/tests/auto_products.rs` (made once from synthetic outputs, listed under the rule, off by default).
+
 Tests: `src/rules.rs` (a chain rule with its finish in one chain; the false colour needs channels 2 and 13 with its finish apart; an unknown
 operation, recipe or parameter refused with its member; the selection lists; every default rule of the configuration prepares) and
 `src/tests/auto_products.rs` through the real store, database, index and workers (the false colour in either order, linked to its three

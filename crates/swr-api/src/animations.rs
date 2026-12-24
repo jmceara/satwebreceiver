@@ -295,6 +295,7 @@ pub(crate) async fn create(
             series,
             frames,
             output,
+            automatic: false,
         })
     })
     .await

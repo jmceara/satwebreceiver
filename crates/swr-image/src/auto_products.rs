@@ -27,6 +27,12 @@
 //!   at the live events, so the arriving images keep their place.
 //! * **A rule that cannot run** (an unknown operation or recipe, a parameter out of its limits) is
 //!   reported once, with the member at fault, and never run.
+//! * **Animation (task 392).** A rule with `animationFrames` of 2 or more also makes, after a new
+//!   output, the animated GIF of the newest outputs of that product line, through the bounded
+//!   low-priority export queue of task 222 (a busy queue skips it, never waiting). At most one per
+//!   line every [`ANIMATION_INTERVAL`]; the ones made before are deleted, so a line holds its
+//!   newest animation (and the one still being made). The animation is listed under the rule, which
+//!   is how the public gallery tells it from an export a person asked for.
 //! * **Products.** Each output is a derived version listed with its rule (its own product line), its
 //!   product kind and its sources. A colour product is a **visual enhancement, not a calibrated
 //!   measurement**, and the originals are never changed.
@@ -40,7 +46,7 @@ use swr_core::{
     EventBus, StopToken, Subscription, ThreadHandle, ThreadManager, ThreadRole, ThreadSpec,
 };
 use swr_image_proc::compose::{MismatchReason, ROLES, Role, SCAN_TOLERANCE_SECONDS, same_channel};
-use swr_storage::index::{self, IndexedProduct, Media, ReceptionStatus};
+use swr_storage::index::{self, IndexedProduct, Media, ReceptionStatus, SeriesKey};
 
 use crate::enhance::compose::{CompositionError, Resolution, Sources};
 use crate::enhance::composite::{CompositeSources, MixError};
@@ -62,6 +68,14 @@ const POLL: Duration = Duration::from_millis(250);
 const JOIN_DEADLINE: Duration = Duration::from_secs(5);
 /// Originals read from the index at once by a back-fill.
 const BACKFILL_PAGE: u32 = 100;
+/// The shortest time between two automatic animations of one product line of a rule.
+pub const ANIMATION_INTERVAL: Duration = Duration::from_mins(15);
+/// Most animations of one line looked at when the older ones are deleted.
+const ANIMATIONS_LOOKED_AT: u32 = 32;
+/// Longest side of an automatic animation, in pixels (the preview side when that is smaller).
+const ANIMATION_SIDE: u32 = 768;
+/// How long the last frame of an automatic animation is held, in milliseconds.
+const ANIMATION_DWELL_MS: u32 = 500;
 
 /// What the runner does now; read each time an image arrives, so a change applies at once.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -309,6 +323,7 @@ impl AutoProducts {
             waiting: Vec::new(),
             prepared: BTreeMap::new(),
             backfill: None,
+            animated: BTreeMap::new(),
         };
         let mut start = Some((worker, subscription));
         let handle = threads
@@ -584,6 +599,9 @@ struct Runner {
     /// The prepared rules, by identifier, with the rule they were prepared from.
     prepared: BTreeMap<String, (Rule, Result<Prepared, RuleError>)>,
     backfill: Option<Backfill>,
+    /// When the animation of each product line (rule, satellite, region, channel) was last asked
+    /// for (task 392); memory only.
+    animated: BTreeMap<String, Instant>,
 }
 
 impl Runner {
@@ -910,7 +928,7 @@ impl Runner {
 
     /// A version was stored: the outputs the rule made before from the same primary source are
     /// replaced (deleted with their rows).
-    fn made(&self, prepared: &Prepared, primary: &IndexedProduct, id: String) -> Outcome {
+    fn made(&mut self, prepared: &Prepared, primary: &IndexedProduct, id: String) -> Outcome {
         let rule = &prepared.rule.id;
         let older: Vec<String> = self
             .index
@@ -936,11 +954,100 @@ impl Runner {
                 count: removed,
             });
         }
+        self.animate(prepared, &id);
         self.events.publish(ProductEvent::Made {
             rule: rule.clone(),
             id,
         });
         Outcome::Made
+    }
+
+    /// Task 392: asks for the animation of the newest outputs of the line of `output_id`, when the
+    /// rule has one, the line has not been animated in [`ANIMATION_INTERVAL`] and at least two
+    /// frames exist. The queue of the exports is bounded: when it is full nothing waits.
+    fn animate(&mut self, prepared: &Prepared, output_id: &str) {
+        let Some(spec) = prepared.rule.animation else {
+            return;
+        };
+        let Some(output) = self.index.indexed_product(output_id) else {
+            return;
+        };
+        let entry = &output.entry;
+        let Some(satellite) = entry.satellite.clone() else {
+            return;
+        };
+        let rule = prepared.rule.id.clone();
+        let line = SeriesKey {
+            satellite,
+            product_type: entry.product_type.clone(),
+            channel: entry.channel.clone(),
+            region: entry.region.clone(),
+            rule: Some(rule.clone()),
+        };
+        let name = format!(
+            "{rule}|{}|{}|{}",
+            line.satellite.to_ascii_lowercase(),
+            line.region.as_deref().unwrap_or(""),
+            line.channel.as_deref().unwrap_or("")
+        );
+        let now = Instant::now();
+        if self
+            .animated
+            .get(&name)
+            .is_some_and(|at| now.duration_since(*at) < ANIMATION_INTERVAL)
+        {
+            return;
+        }
+        let end = entry.product_time + Duration::from_secs(1);
+        let frames: Vec<String> = self
+            .index
+            .series_entries(&line, SystemTime::UNIX_EPOCH, end, spec.frames)
+            .into_iter()
+            .map(|frame| frame.id)
+            .collect();
+        if frames.len() < 2 {
+            return;
+        }
+        let settings = self.index.animation_settings();
+        let output = swr_image_proc::animation::Output {
+            format: swr_image_proc::animation::Format::Gif,
+            fps: (1000 / spec.frame_ms).clamp(1, 20),
+            max_side: ANIMATION_SIDE.min(settings.preview_max_side).max(256),
+            dwell_last_ms: ANIMATION_DWELL_MS,
+        };
+        let series = crate::animation::Series {
+            satellite: line.satellite.clone(),
+            product_type: line.product_type.clone(),
+            channel: line.channel.clone(),
+            region: line.region.clone(),
+            rule: Some(rule.clone()),
+            from: SystemTime::UNIX_EPOCH,
+            to: end,
+        };
+        // The animations made before leave when a new one is asked for, the newest staying until
+        // the new one is stored.
+        let animation_line = SeriesKey {
+            product_type: crate::animation::KIND.to_owned(),
+            ..line
+        };
+        let older = self.index.series_entries(
+            &animation_line,
+            SystemTime::UNIX_EPOCH,
+            SystemTime::now() + Duration::from_hours(24),
+            ANIMATIONS_LOOKED_AT,
+        );
+        let request = crate::animation::Request {
+            series,
+            frames,
+            output,
+            automatic: true,
+        };
+        if self.index.animation_submit(request).is_ok() {
+            self.animated.insert(name, now);
+            for old in older.iter().rev().skip(1) {
+                let _ = self.index.processing_delete(&old.id);
+            }
+        }
     }
 
     fn already(&self, rule: &str) -> Outcome {
@@ -1103,6 +1210,23 @@ impl ImageIndex {
     #[must_use]
     pub fn rule_versions(&self, rule: &str, parent: &str) -> Vec<String> {
         index::rule_versions_blocking(&self.shared.database, rule, parent).unwrap_or_default()
+    }
+
+    /// The image products of one series with the product time in `[from, to)`, oldest first and at
+    /// most `limit` of the newest (task 392). Reads the database; empty when it fails.
+    #[must_use]
+    pub fn series_entries(
+        &self,
+        key: &SeriesKey,
+        from: SystemTime,
+        to: SystemTime,
+        limit: u32,
+    ) -> Vec<index::IndexEntry> {
+        let mut rows =
+            index::series_blocking(&self.shared.database, key, from, to, limit).unwrap_or_default();
+        let extra = rows.len().saturating_sub(limit as usize);
+        rows.drain(..extra);
+        rows
     }
 
     /// One page of the image originals of `[from, to]`, oldest first, after `after`. Reads the

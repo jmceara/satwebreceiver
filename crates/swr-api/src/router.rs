@@ -604,6 +604,7 @@ fn public_gallery_routes() -> Routes {
         .get(pg::PUBLIC_GALLERY_PIXEL_PATH, public, pg::pixel)
         .get(pg::PUBLIC_GALLERY_VALUES_PATH, public, pg::values)
         .get(pg::PUBLIC_GALLERY_DOWNLOAD_PATH, public, pg::download)
+        .get(pg::PUBLIC_GALLERY_ANIMATION_PATH, public, pg::animation)
         .class(RateClass::Heavy)
 }
 

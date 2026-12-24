@@ -42,6 +42,10 @@ export interface RuleForm {
   readonly colour: OverlayColour;
   readonly legend: boolean;
   readonly waitMinutes: string;
+  /** Task 392: the frames of the animation of the rule's newest outputs, `0` for none. */
+  readonly animationFrames: string;
+  /** Task 392: the time of one frame of that animation, in milliseconds. */
+  readonly animationFrameMs: string;
 }
 
 const list = (text: string): string[] =>
@@ -80,8 +84,13 @@ export function formOf(id: string, rule: RuleDefinition): RuleForm {
     colour: rule.overlay?.colour ?? 'white',
     legend: rule.legend,
     waitMinutes: String(rule.waitMinutes),
+    animationFrames: String(rule.animationFrames ?? 0),
+    animationFrameMs: String(rule.animationFrameMs ?? DEFAULT_FRAME_MS),
   };
 }
+
+/** The default time of a frame of the animation of a rule, in milliseconds. */
+export const DEFAULT_FRAME_MS = 500;
 
 export const NEW_RULE: RuleDefinition = {
   name: '',
@@ -104,6 +113,12 @@ export function buildRule(form: RuleForm, t: Translator['t']): Built {
   const errors: Record<string, string> = {};
   if (!IDENTIFIER.test(form.id)) errors['id'] = t('enhancedProducts.form.idInvalid');
   if (form.name.trim() === '') errors['name'] = t('enhancedProducts.form.nameRequired');
+  const frames = Number(form.animationFrames.trim());
+  if (!/^\d+$/.test(form.animationFrames.trim()) || frames === 1 || frames > 48) errors['animationFrames'] = t('enhancedProducts.form.animationFramesInvalid');
+  const frameMs = Number(form.animationFrameMs.trim());
+  if (frames > 1 && (!/^\d+$/.test(form.animationFrameMs.trim()) || frameMs < 100 || frameMs > 2000)) {
+    errors['animationFrameMs'] = t('enhancedProducts.form.animationFrameMsInvalid');
+  }
   const wait = Number(form.waitMinutes.trim());
   if (!/^\d+$/.test(form.waitMinutes.trim()) || wait < 1 || wait > 60) errors['waitMinutes'] = t('enhancedProducts.form.waitInvalid');
   let recipe: RuleDefinition['recipe'] | null = null;
@@ -144,6 +159,7 @@ export function buildRule(form: RuleForm, t: Translator['t']): Built {
       overlay,
       legend: form.legend,
       waitMinutes: wait,
+      ...(frames > 1 && { animationFrames: frames, animationFrameMs: frameMs }),
     },
   };
 }
@@ -188,6 +204,8 @@ export const RULE_OPTIONS = [
   'grid',
   'colour',
   'legend',
+  'animationFrames',
+  'animationFrameMs',
 ] as const;
 
 /** The stored recipe of a type, or the first one offered when the rule makes another type. */
@@ -328,6 +346,25 @@ export function ruleSettingsGroups(t: Translator['t'], form: RuleForm, choices: 
         field('legend', { label: t('enhancedProducts.form.legend'), help: t('enhancedProducts.form.legendHelp'), control: { type: 'switch' }, value: form.legend }),
       ],
     },
+    {
+      id: 'animation',
+      label: t('enhancedProductRules.group.animation'),
+      fields: [
+        field('animationFrames', {
+          label: t('enhancedProducts.form.animationFrames'),
+          help: t('enhancedProducts.form.animationFramesHelp'),
+          control: { type: 'number', min: 0, max: 48, step: 1 },
+          value: Number(form.animationFrames),
+        }),
+        field('animationFrameMs', {
+          label: t('enhancedProducts.form.animationFrameMs'),
+          help: t('enhancedProducts.form.animationFrameMsHelp'),
+          control: { type: 'number', min: 100, max: 2000, step: 50 },
+          value: Number(form.animationFrameMs),
+          shownWhen: (valueOf) => Number(valueOf('animationFrames')) > 1,
+        }),
+      ],
+    },
   ];
 }
 
@@ -349,6 +386,8 @@ export function formWithChanges(form: RuleForm, changes: Readonly<Record<string,
     steps: text(value('steps'), form.steps),
     example: recipeType === 'chain' ? '' : text(value(recipeType), exampleOf(form, recipeType, choices)),
     waitMinutes: text(value('waitMinutes'), form.waitMinutes),
+    animationFrames: text(value('animationFrames'), form.animationFrames),
+    animationFrameMs: text(value('animationFrameMs'), form.animationFrameMs),
     satellites: text(value('satellites'), form.satellites),
     regions: regions !== undefined && typeof regions === 'object' ? regions : form.regions,
     channels: text(value('channels'), form.channels),

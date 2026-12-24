@@ -20,7 +20,7 @@ pub const MAX_PUBLIC_GALLERY_SELECTOR_BYTES: usize = 160;
 pub const MAX_PUBLIC_GALLERY_TITLE_CHARS: usize = 80;
 
 /// The kinds of product a selector names, by their prefix.
-pub const PUBLIC_SELECTOR_KINDS: [&str; 3] = ["rule", "channel", "title"];
+pub const PUBLIC_SELECTOR_KINDS: [&str; 4] = ["rule", "channel", "title", "animation"];
 
 /// One product the gallery publishes, as `<kind>:<value>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +31,9 @@ pub enum PublicSelector {
     Channel(String),
     /// A received product without a channel, by the title the index gave it (`title:<text>`).
     Title(String),
+    /// The animations an automatic rule makes of its outputs (`animation:<rule identifier>`, task
+    /// 392).
+    Animation(String),
 }
 
 impl PublicSelector {
@@ -54,6 +57,7 @@ impl PublicSelector {
             "rule" => Some(Self::Rule(value)),
             "channel" => Some(Self::Channel(value)),
             "title" => Some(Self::Title(value)),
+            "animation" => Some(Self::Animation(value)),
             _ => None,
         }
     }
@@ -65,6 +69,7 @@ impl PublicSelector {
             Self::Rule(value) => format!("rule:{value}"),
             Self::Channel(value) => format!("channel:{value}"),
             Self::Title(value) => format!("title:{value}"),
+            Self::Animation(value) => format!("animation:{value}"),
         }
     }
 }
@@ -77,7 +82,7 @@ pub struct PublicGallery {
     pub enabled: bool,
     /// The title shown on the page; empty for the default one.
     pub title: String,
-    /// The products published, as selectors (`rule:…`, `channel:…`, `title:…`).
+    /// The products published, as selectors (`rule:…`, `channel:…`, `title:…`, `animation:…`).
     pub products: Vec<String>,
     /// Only products of the last `max_age_days` days are published.
     pub max_age_days: u32,
@@ -171,6 +176,16 @@ mod tests {
         assert_eq!(
             PublicSelector::parse("title:Rainfall rate"),
             Some(PublicSelector::Title("Rainfall rate".into()))
+        );
+        assert_eq!(
+            PublicSelector::parse("animation:false-colour-fc"),
+            Some(PublicSelector::Animation("false-colour-fc".into()))
+        );
+        assert_eq!(
+            PublicSelector::parse("animation:false-colour-fc")
+                .unwrap()
+                .key(),
+            "animation:false-colour-fc"
         );
         assert_eq!(
             PublicSelector::parse("channel:C13").unwrap().key(),

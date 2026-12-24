@@ -119,6 +119,10 @@ pub struct Request {
     pub frames: Vec<String>,
     /// Format, speed and size.
     pub output: Output,
+    /// Whether a rule of automatic products made the request (task 392): the product is then
+    /// listed under the rule (`rule`), which is how the public gallery tells it from an export a
+    /// person asked for. Only an automatic animation has a rule on its row.
+    pub automatic: bool,
 }
 
 /// What identifies a product line: the criteria of a series without the range (task 250).

@@ -121,6 +121,20 @@ export function PublicGalleryPanel({ api, settings, value, onChange, error }: Pu
     return [...found.values()].sort((a, b) => a.label.localeCompare(b.label));
   }, [images, facets.data, t]);
 
+  // The animations are made by the rules that ask for them (`animationFrames` of 2 or more); each rule is a choice.
+  const animations = useMemo<readonly Choice[]>(() => {
+    const configured = record(images['enhancementRules']);
+    const found = new Map<string, Choice>();
+    for (const [id, value] of Object.entries(configured)) {
+      const rule = record(value);
+      const frames = typeof rule['animationFrames'] === 'number' ? rule['animationFrames'] : 0;
+      if (frames < 2) continue;
+      const name = typeof rule['name'] === 'string' && rule['name'] !== '' ? rule['name'] : id;
+      found.set(id, { selector: selectorOf('animation', id), label: t('publicGalleryAdmin.animationOf', { name }) });
+    }
+    return [...found.values()].sort((a, b) => a.label.localeCompare(b.label));
+  }, [images, t]);
+
   const channels = useMemo<readonly Choice[]>(
     () =>
       (facets.data?.channel.values ?? [])
@@ -132,7 +146,7 @@ export function PublicGalleryPanel({ api, settings, value, onChange, error }: Pu
     [facets.data, t],
   );
 
-  const known = new Set([...rules, ...channels].map((choice) => choice.selector));
+  const known = new Set([...rules, ...channels, ...animations].map((choice) => choice.selector));
   const others: readonly Choice[] = chosen
     .filter((selector) => !known.has(selector))
     .map((selector) => ({ selector, label: parseSelector(selector)?.value ?? selector }));
@@ -246,6 +260,7 @@ export function PublicGalleryPanel({ api, settings, value, onChange, error }: Pu
           <div className="public-gallery-groups">
             {group(t('publicGalleryAdmin.rules'), rules, t('publicGalleryAdmin.noRules'))}
             {group(t('publicGalleryAdmin.channels'), channels, facets.status === 'loading' ? null : t('publicGalleryAdmin.noChannels'))}
+            {group(t('publicGalleryAdmin.animations'), animations, t('publicGalleryAdmin.noAnimations'))}
             {others.length > 0 && group(t('publicGalleryAdmin.others'), others, null)}
           </div>
         </div>

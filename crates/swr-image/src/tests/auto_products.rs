@@ -1051,3 +1051,76 @@ fn a_scan_without_its_second_channel_is_given_up_for_every_usradioguy_table_and_
     assert_eq!(missing, ["13", "13", "13"]);
     auto.stop();
 }
+
+/// The rule of channel 13 of the full disk with an animation of its newest two outputs (task 392).
+fn animated_rule(frames: Option<u32>) -> Rule {
+    let mut value = json!({"name": "Channel 13 enhanced", "enabled": true, "kind": "enhanced",
+        "channels": ["13"], "regions": ["FD"],
+        "recipe": {"type": "chain", "steps": [{"id": "gradient", "parameters": {"preset": "goestools-ir"}}]}});
+    if let Some(frames) = frames {
+        value["animationFrames"] = json!(frames);
+        value["animationFrameMs"] = json!(250);
+    }
+    rule("ch13-enhanced", &value)
+}
+
+fn animations(auto: &Auto) -> Vec<IndexedProduct> {
+    auto.station
+        .all()
+        .into_iter()
+        .filter(|p| p.entry.product_type == "animation")
+        .collect()
+}
+
+#[test]
+fn a_rule_with_an_animation_makes_the_gif_of_its_newest_outputs_once_and_listed_under_the_rule() {
+    let auto = Auto::new(settings(vec![animated_rule(Some(2))]));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
+    wait("the first output is stored", || auto.status().done == 1);
+    Auto::settle();
+    assert!(animations(&auto).is_empty(), "one frame is no animation");
+
+    auto.offer(vec![scan_image("13", "FD", 600, "complete", true)]);
+    wait("the animation is stored", || !animations(&auto).is_empty());
+    let made = animations(&auto);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].entry.format.as_deref(), Some("gif"));
+    assert_eq!(made[0].entry.rule.as_deref(), Some("ch13-enhanced"));
+    assert_eq!(
+        made[0].entry.channel.as_deref(),
+        auto.enhanced()[0].entry.channel.as_deref()
+    );
+    let fields =
+        swr_storage::metadata::list_blocking(&auto.station.database, &made[0].entry.id).unwrap();
+    let field = |name: &str| {
+        fields
+            .iter()
+            .find(|f| f.name == name)
+            .map(|f| f.value.clone())
+    };
+    assert_eq!(field("animation.frame_count").as_deref(), Some("2"));
+    assert_eq!(field("animation.fps").as_deref(), Some("4"));
+
+    // A third output inside the interval asks for nothing more: a line has one animation at a time.
+    auto.offer(vec![scan_image("13", "FD", 1200, "complete", true)]);
+    wait("the third output is stored", || auto.status().done == 3);
+    Auto::settle();
+    assert_eq!(animations(&auto).len(), 1);
+    auto.stop();
+}
+
+#[test]
+fn a_rule_without_an_animation_makes_none_and_the_default_is_off() {
+    assert_eq!(animated_rule(None).animation, None);
+    assert!(animated_rule(Some(1)).animation.is_none());
+    assert_eq!(animated_rule(Some(12)).animation.unwrap().frames, 12);
+    let auto = Auto::new(settings(vec![animated_rule(None)]));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", true),
+        scan_image("13", "FD", 600, "complete", true),
+    ]);
+    wait("both outputs are stored", || auto.status().done == 2);
+    Auto::settle();
+    assert!(animations(&auto).is_empty());
+    auto.stop();
+}

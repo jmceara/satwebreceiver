@@ -68,6 +68,7 @@ fn request(frames: &[IndexedProduct], output: Output) -> Request {
         series: series(),
         frames: frames.iter().map(|p| p.entry.id.clone()).collect(),
         output,
+        automatic: false,
     }
 }
 
@@ -167,6 +168,8 @@ fn a_gif_of_three_frames_is_a_derived_animation_of_its_first_frame_with_its_para
     // Task 270: named after the line it shows (its series: channel and region).
     assert_eq!(product.entry.title.as_deref(), Some("C13 · Full Disk"));
     assert_eq!(product.entry.media, Media::Image);
+    // Task 392: an export a person asked for is listed under no rule.
+    assert_eq!(product.entry.rule, None);
     assert_eq!(
         product.parent_id.as_deref(),
         Some(products[0].entry.id.as_str())

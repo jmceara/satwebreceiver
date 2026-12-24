@@ -50,8 +50,20 @@ pub const DEFAULT_RULE_WAIT_MINUTES: u32 = 5;
 pub const MIN_RULE_WAIT_MINUTES: u32 = 1;
 /// Most accepted minutes.
 pub const MAX_RULE_WAIT_MINUTES: u32 = 60;
+/// Frames of the animation of a rule: 0 makes none (the default, task 392).
+pub const DEFAULT_RULE_ANIMATION_FRAMES: u32 = 0;
+/// Fewest frames of the animation of a rule, when it makes one.
+pub const MIN_RULE_ANIMATION_FRAMES: u32 = 2;
+/// Most frames of the animation of a rule.
+pub const MAX_RULE_ANIMATION_FRAMES: u32 = 48;
+/// Default time one frame of the animation of a rule is shown, in milliseconds.
+pub const DEFAULT_RULE_ANIMATION_FRAME_MS: u32 = 500;
+/// Shortest time a frame is shown, in milliseconds.
+pub const MIN_RULE_ANIMATION_FRAME_MS: u32 = 100;
+/// Longest time a frame is shown, in milliseconds.
+pub const MAX_RULE_ANIMATION_FRAME_MS: u32 = 2000;
 /// The keys a rule may have.
-pub const RULE_KEYS: [&str; 12] = [
+pub const RULE_KEYS: [&str; 14] = [
     "name",
     "enabled",
     "kind",
@@ -63,6 +75,8 @@ pub const RULE_KEYS: [&str; 12] = [
     "overlay",
     "legend",
     "waitMinutes",
+    "animationFrames",
+    "animationFrameMs",
     "description",
 ];
 /// The keys of an overlay.
@@ -215,6 +229,11 @@ pub struct EnhancementRule {
     pub legend: bool,
     /// Minutes a rule of several channels waits for the other channels of a scan.
     pub wait_minutes: u32,
+    /// Task 392: the animation of the last N outputs of the rule, made after each new output; `0`:
+    /// none.
+    pub animation_frames: u32,
+    /// Task 392: how long one frame of that animation is shown, in milliseconds.
+    pub animation_frame_ms: u32,
     /// An optional note for the operator.
     pub description: Option<String>,
 }
@@ -244,6 +263,16 @@ impl EnhancementRule {
         );
         map.insert("legend".to_owned(), Value::Bool(self.legend));
         map.insert("waitMinutes".to_owned(), Value::from(self.wait_minutes));
+        if self.animation_frames > 0 {
+            map.insert(
+                "animationFrames".to_owned(),
+                Value::from(self.animation_frames),
+            );
+            map.insert(
+                "animationFrameMs".to_owned(),
+                Value::from(self.animation_frame_ms),
+            );
+        }
         if let Some(description) = &self.description {
             map.insert("description".to_owned(), Value::from(description.clone()));
         }
@@ -301,6 +330,14 @@ fn rule_from_value(entry: &Map<String, Value>) -> Option<EnhancementRule> {
         },
         wait_minutes: match entry.get("waitMinutes") {
             None => DEFAULT_RULE_WAIT_MINUTES,
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+        },
+        animation_frames: match entry.get("animationFrames") {
+            None | Some(Value::Null) => DEFAULT_RULE_ANIMATION_FRAMES,
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+        },
+        animation_frame_ms: match entry.get("animationFrameMs") {
+            None | Some(Value::Null) => DEFAULT_RULE_ANIMATION_FRAME_MS,
             Some(value) => u32::try_from(value.as_u64()?).ok()?,
         },
         description: match entry.get("description") {
@@ -430,6 +467,8 @@ pub fn default_rules() -> BTreeMap<String, EnhancementRule> {
         overlay: Some(overlay("white")),
         legend: false,
         wait_minutes: DEFAULT_RULE_WAIT_MINUTES,
+        animation_frames: DEFAULT_RULE_ANIMATION_FRAMES,
+        animation_frame_ms: DEFAULT_RULE_ANIMATION_FRAME_MS,
         description: None,
     };
     for (channel, preset) in [

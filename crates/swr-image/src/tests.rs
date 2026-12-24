@@ -692,7 +692,7 @@ fn the_query_filters_by_each_criterion_alone_and_combined_sorts_and_pages() {
                     },
                     Selector {
                         channel: Some("C13".into()),
-                        not_type: Some("image-other".into()),
+                        not_types: vec!["image-other".into()],
                         ..Selector::default()
                     },
                 ],

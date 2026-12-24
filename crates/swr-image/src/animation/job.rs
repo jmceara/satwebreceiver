@@ -386,6 +386,7 @@ fn execute_series(
     let described = Described {
         first,
         title,
+        rule: request.automatic.then(|| series.rule.clone()).flatten(),
         kind: KIND,
         tag: "anim",
         format: output.format,
@@ -715,6 +716,9 @@ pub(super) struct Described<'a> {
     pub(super) fields: Vec<(String, String)>,
     /// The title the product is listed under (task 270); `None` when nothing names its line.
     pub(super) title: Option<String>,
+    /// The rule of automatic products that asked for it (task 392); `None` for an export a person
+    /// asked for.
+    pub(super) rule: Option<String>,
     /// Whether the product gets a thumbnail and a preview (a PNG picture does; a GIF or an MP4 has
     /// none, the thumbnail reader reads PNG only).
     pub(super) thumbnails: bool,
@@ -812,7 +816,7 @@ pub(super) fn store_product(
         bit_depth: Some(8),
         reception: parent.reception.clone(),
         indexed_at: now,
-        rule: None,
+        rule: described.rule.clone(),
         title: described.title.clone(),
     };
     let (upsert, _) = index::upsert_detailed_blocking(&shared.database, &entry)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../api/errors';
@@ -8,6 +8,7 @@ import {
   isPublicGallery,
   isPublicProductList,
   parseSelector,
+  publicAnimationUrl,
   publicProductQuery,
   publicTileUrl,
   type PublicGallery,
@@ -226,6 +227,123 @@ describe('the public gallery page', () => {
   });
 });
 
+const ANIMATED: PublicGallery = {
+  ...GALLERY,
+  products: [...GALLERY.products, { selector: 'animation:false-colour-fc', kind: 'animation', value: 'false-colour-fc', name: 'False colour (FC)' }],
+};
+
+function animation(id: string, overrides: Partial<PublicProduct> = {}): PublicProduct {
+  return {
+    ...product(id, 30, { product: 'animation:false-colour-fc' }),
+    kind: 'animation',
+    format: 'gif',
+    durationMs: 4500,
+    frameCount: 12,
+    sizeBytes: 3 * 1024 * 1024,
+    ...overrides,
+  };
+}
+
+function reduceMotion(on: boolean) {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: on && query.includes('prefers-reduced-motion'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+}
+
+describe('the animations of the public gallery', () => {
+  const GIF = animation('c'.repeat(32));
+  const MP4 = animation('d'.repeat(32), { format: 'mp4' });
+
+  function animated(items: readonly PublicProduct[]) {
+    return client({
+      getPublicGallery: vi.fn(() => Promise.resolve(ANIMATED)),
+      getPublicLatest: vi.fn(() => Promise.resolve({ items: [FC, IR, ...items] })),
+      getPublicProducts: vi.fn((query: { products?: readonly string[] | undefined }) =>
+        Promise.resolve(
+          query.products?.every((p) => p.startsWith('animation:')) === true
+            ? { items, total: items.length, nextCursor: null }
+            : { items: [FC, IR], total: 2, nextCursor: null },
+        ),
+      ),
+    });
+  }
+
+  it('shows a card with the duration, the frames and the size, loads nothing but its picture, and keeps animations out of the image grid', async () => {
+    reduceMotion(false);
+    const api = animated([GIF]);
+    const { container } = renderPage(api);
+    expect(await screen.findByRole('heading', { name: 'Animations' })).toBeInTheDocument();
+    expect(screen.getByText('4.5 s · 12 frames · 3.0 MB')).toBeInTheDocument();
+    // The chips of the grid are the images'; the grid is asked for images only.
+    const chips = within(container.querySelector('.pg-chips') as HTMLElement).getAllByRole('button');
+    expect(chips.map((chip) => chip.textContent)).toEqual(['All', 'False colour (FC)', 'Channel 13']);
+    await waitFor(() => {
+      expect(api.getPublicProducts).toHaveBeenCalledWith(
+        expect.objectContaining({ products: ['rule:false-colour-fc', 'channel:13'] }),
+        expect.anything(),
+      );
+    });
+    // Nothing of the file loads until the card is opened.
+    expect(container.querySelector('video, img[src$="/animation"]')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // The animation is no image card of the "latest" row.
+    expect(screen.queryByRole('button', { name: /^Open False colour \(FC\) \(animation\)/ })).toBeNull();
+    expect(await accessibilityViolations(container)).toEqual([]);
+  });
+
+  it('plays a GIF when the card is opened, offers the download and closes it again', async () => {
+    reduceMotion(false);
+    const { container } = renderPage(animated([GIF]));
+    fireEvent.click(await screen.findByRole('button', { name: /^Play the animation of False colour \(FC\) \(animation\)/ }));
+    const player = container.querySelector('img.pg-anim-media');
+    expect(player).toHaveAttribute('src', `/api/v1/public/gallery/products/${GIF.id}/animation`);
+    const card = container.querySelector('.pg-anim') as HTMLElement;
+    expect(within(card).getByRole('link', { name: 'Download' })).toHaveAttribute('href', `/api/v1/public/gallery/products/${GIF.id}/download`);
+    fireEvent.click(within(card).getByRole('button', { name: 'Close' }));
+    expect(container.querySelector('img.pg-anim-media')).toBeNull();
+  });
+
+  it('plays an MP4 in a video with controls, started by itself only without reduced motion', async () => {
+    reduceMotion(false);
+    const first = renderPage(animated([MP4]));
+    fireEvent.click(await screen.findByRole('button', { name: /^Play the animation of/ }));
+    const video = first.container.querySelector('video');
+    expect(video).not.toBeNull();
+    expect(video).toHaveAttribute('src', `/api/v1/public/gallery/products/${MP4.id}/animation`);
+    expect(video?.controls).toBe(true);
+    expect(video?.autoplay).toBe(true);
+    first.unmount();
+
+    reduceMotion(true);
+    const second = renderPage(animated([MP4]));
+    fireEvent.click(await screen.findByRole('button', { name: /^Play the animation of/ }));
+    expect(second.container.querySelector('video')?.autoplay).toBe(false);
+  });
+
+  it('waits for an explicit play of a GIF when the visitor asked for less motion', async () => {
+    reduceMotion(true);
+    const { container } = renderPage(animated([GIF]));
+    fireEvent.click(await screen.findByRole('button', { name: /^Play the animation of/ }));
+    expect(container.querySelector('img.pg-anim-media')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Play the animation of/ }));
+    expect(container.querySelector('img.pg-anim-media')).not.toBeNull();
+  });
+
+  it('shows no animations section when none is published or none exists yet', async () => {
+    reduceMotion(false);
+    renderPage(client());
+    await screen.findByText('2 images');
+    expect(screen.queryByRole('heading', { name: 'Animations' })).toBeNull();
+    cleanup();
+    renderPage(animated([]));
+    await screen.findByText('2 images');
+    expect(screen.queryByRole('heading', { name: 'Animations' })).toBeNull();
+  });
+});
+
 describe('the public gallery helpers', () => {
   it('reads and writes the shapes of the public routes', () => {
     expect(isPublicGallery(GALLERY)).toBe(true);
@@ -239,6 +357,12 @@ describe('the public gallery helpers', () => {
     expect(() => publicTileUrl('id', -1, 0, 0)).toThrow(RangeError);
     expect(parseSelector('rule:false-colour-fc')).toEqual({ kind: 'rule', value: 'false-colour-fc' });
     expect(parseSelector('other:x')).toBeNull();
+    expect(parseSelector('animation:fc')).toEqual({ kind: 'animation', value: 'fc' });
+    expect(publicAnimationUrl('id')).toBe('/api/v1/public/gallery/products/id/animation');
+    const animated = { ...FC, kind: 'animation', format: 'gif', durationMs: 4000, frameCount: 8, sizeBytes: 10 };
+    expect(isPublicProductList({ items: [animated], total: 1, nextCursor: null })).toBe(true);
+    expect(isPublicProductList({ items: [{ ...animated, kind: 'video' }], total: 1, nextCursor: null })).toBe(false);
+    expect(isPublicProductList({ items: [{ ...animated, frameCount: '8' }], total: 1, nextCursor: null })).toBe(false);
   });
 
   it('names times, periods and the full disk', () => {

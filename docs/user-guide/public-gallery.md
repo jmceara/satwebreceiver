@@ -15,6 +15,10 @@ security rules: [ADR-036](../architecture/decisions/ADR-036-public-gallery-anony
    - **Received channels** — the images received in a channel (your own edited versions are never
      included).
 
+   - **Animations** — one choice for each rule that makes an animation (set its **Animation frames** in
+     [Enhanced Product Rules](enhanced-products.md#animations)). Only an animation a rule makes by itself
+     is ever published; an animation you export by hand ([image-animation.md](image-animation.md)) never is.
+
    Each group has a **Select all** / **Unselect all** button that chooses or clears only that group.
 4. Optionally write a **Page title** (the station name is never published), choose the **Days of images
    shown** (1 to 365, 7 by default) and whether to **Show the approximate station location** (rounded to
@@ -32,6 +36,10 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
 - **Latest by product**: the newest image of each product you published.
 - **All images**: every published image of the period, grouped by day, with filters by product, period and
   region and a **Load more** button.
+- **Animations** (when you published any): a card for each, with the first frame, how long it runs, its frames and its
+  size. Nothing of the animation file loads until the visitor presses play on the card; then it plays in the card (a GIF,
+  or an MP4 with controls) and can be downloaded. A visitor who asked the browser for **less motion** gets no automatic
+  playback: a video waits for its play button and a GIF for an explicit play.
 - The **viewer**: zoom with the wheel, a pinch or the `+`, `-` and `0` keys (the zoom tiles of the image
   load as you go deeper), the previous and next images, the details (time in UTC and in the visitor's own
   time, size) and the download.

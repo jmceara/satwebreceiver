@@ -30,6 +30,12 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
    served only when it is an image, matches a selector, is not still being received, and is inside
    the age window `maxAgeDays` (1 to 365, default 7). Anything else, including an existing product,
    answers `404 public.not_found`; the answer never tells a hidden product from a missing one.
+   Amendment (task 392, 2026-12-23): a fourth selector, `animation:<id>`, publishes the animations
+   the rule `<id>` of automatic enhanced products makes of its own outputs (an animated GIF of the
+   newest frames of a product line). Only an animation made by a rule carries the rule on its row,
+   so an animation a person exported is never published, and the selectors `rule:`, `channel:` and
+   `title:` never publish an animation: an animation is chosen on its own. The age window applies to
+   the time of its first frame.
 4. **Minimal bodies.** Public answers carry the identifier, satellite, channel, region, rule, title,
    product time, size and the selector a product matches — never the reception, the plugin, the
    checksum, file paths, metadata fields, history or anything about the station. Fields are published
@@ -38,15 +44,22 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
    public, as are the map layers and the position under the pointer (task 300); the identifier of a
    source product (the sources a derived image inherits from) is never public, because a source may not
    be published. Reception data, signal quality, hardware, gain, pass geometry and file data stay private.
+   Amendment (task 392, 2026-12-23): an animation published under decision 3 adds `kind: "animation"`,
+   its file `format`, `frameCount`, `durationMs` and `sizeBytes` (the size of the file a visitor
+   downloads) to the body, and never the identifiers of the frames it is made of.
 5. **Station position hidden unless allowed.** `showStationLocation` (default `false`) adds the
    station coordinates rounded to 0.1° (about 11 km) to the gallery description; the station name is
    never published, the gallery has its own optional `title`.
 6. **What a visitor can do.** List and filter (product, region, date), see thumbnails, the preview,
    the zoom tiles and the browser image, and download the stored file. Map layers and cursor values
    join when they exist for the published products (tasks 273 and 292), through public variants that
-   follow the same rules. No write, no WebSocket, no animation export.
+   follow the same rules. No write, no WebSocket, no animation export. Amendment (task 392,
+   2026-12-23): a visitor plays and downloads a published animation file (`/animation`, `/download`,
+   one byte range, no history entry, no checksum header); the pixel, tile, map and value routes answer
+   `404` for an animation, and the picture of its card is the first frame. Creating, queuing or
+   cancelling an animation export stays private, always.
 7. **Rate limiting.** Public requests go through the same limiter, keyed by the client address
-   before any database or image work: reads in the `read` class, the download in `heavy`. Behind a
+   before any database or image work: reads in the `read` class, the download and the animation file in `heavy`. Behind a
    proxy that is not in `network.trustedProxies` every visitor shares the proxy's allowance, which
    protects the station but slows a busy gallery: the deployment note says to list the proxy.
 8. **Caching.** Thumbnails, previews, tiles and images answer `Cache-Control: public, max-age=300`

@@ -68,6 +68,9 @@ animation as a file is not available yet.
 
 ## Export
 
+An animation can also be made **by a rule of the enhanced products** ([enhanced-products.md](enhanced-products.md#animations), off by
+default), for the public gallery: the rule's own GIF is separate from the exports you ask for here, which are never published.
+
 The **Export** button of the controls saves the animation you are looking at as a file: an **animated GIF** (always) or an **MP4** video (when the
 administrator installed the `ffmpeg` program; otherwise the option is disabled and says why, see
 [../operations/animation-export.md](../operations/animation-export.md)).

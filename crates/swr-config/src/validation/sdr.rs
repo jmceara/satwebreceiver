@@ -112,7 +112,7 @@ pub(super) fn integer(
     }
 }
 
-fn range(path: &str, min: u64, max: u64) -> ValidationIssue {
+pub(super) fn range(path: &str, min: u64, max: u64) -> ValidationIssue {
     ValidationIssue::error(path, code::OUT_OF_RANGE)
         .with("minimum", min)
         .with("maximum", max)

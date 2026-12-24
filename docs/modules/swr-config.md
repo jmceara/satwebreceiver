@@ -563,6 +563,8 @@ Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products
   | `overlay` | `null` or `{"borders", "states", "grid": bool, "colour": "white" | "black" | "gray"}` |
   | `legend` | `bool`, default `false`: the legend and caption band of task 248 |
   | `waitMinutes` | `u32`, 1 to 60, default `DEFAULT_RULE_WAIT_MINUTES` = 5: the wait of a rule of several channels |
+  | `animationFrames` | `u32`, `0` (default: none) or 2 to 48 (task 392): after each new output the station makes an animated GIF of the newest outputs of the same product line; `1` is refused. Written to the file only when above 0 |
+  | `animationFrameMs` | `u32`, 100 to 2000, default 500 (task 392): the time one frame of that animation is shown |
   | `description` | Optional text, at most 200 bytes |
 
   Only the **shape** is checked here (unknown keys, types, limits, names); whether the operations of a chain and the built-in recipe exist

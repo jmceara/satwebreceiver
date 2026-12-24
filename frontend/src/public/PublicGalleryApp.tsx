@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Check, Download, ImageOff, Moon, Satellite, Sun, ZoomIn } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ApiClient } from '../api/client';
 import { isApiClientError } from '../api/errors';
 import {
   PUBLIC_NOT_FOUND_CODE,
+  isAnimation,
   publicDownloadUrl,
   publicPreviewUrl,
   publicThumbnailUrl,
@@ -20,6 +21,7 @@ import { cx } from '../components/cx';
 import { useI18n } from '../i18n/useI18n';
 import { LANGUAGES, type Language } from '../i18n/language';
 import { ago, autoPeriod, isFullDisk, periodChoices, productName, selectorName, utcClock, utcDay } from './naming';
+import { PublicAnimations } from './PublicAnimations';
 import { PublicViewer } from './PublicViewer';
 
 export type PublicGalleryClient = Pick<
@@ -210,8 +212,18 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
   }, [now, reloadLatest]);
 
   const description = gallery.data;
+  // The animations are chosen on their own (task 392): the grid and the chips are the images'.
+  const imageProducts = useMemo(() => (description?.products ?? []).filter((p) => p.kind !== 'animation'), [description]);
+  const imageSelectors = useMemo(() => imageProducts.map((p) => p.selector), [imageProducts]);
+  const animationSelectors = useMemo(
+    () => (description?.products ?? []).filter((p) => p.kind === 'animation').map((p) => p.selector),
+    [description],
+  );
+  const hasImages = imageSelectors.length > 0;
+  // With animations published "all" must still mean the images, so they are named; otherwise the list takes none.
+  const onlyImages = useMemo(() => (animationSelectors.length > 0 ? imageSelectors : []), [animationSelectors, imageSelectors]);
   const latestReady = latest.status !== 'loading';
-  const newestTime = (latest.data?.items ?? []).reduce((best, item) => Math.max(best, Date.parse(item.time)), 0);
+  const newestTime = (latest.data?.items ?? []).filter((item) => !isAnimation(item)).reduce((best, item) => Math.max(best, Date.parse(item.time)), 0);
   const choices = periodChoices(description?.maxAgeDays ?? 1);
   const days = pickedDays ?? autoPeriod(choices, newestTime, clock);
   useEffect(() => {
@@ -224,7 +236,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     if (description === null || !latestReady) return undefined;
     const controller = new AbortController();
     const key = JSON.stringify([chosen, region, days]);
-    api.getPublicProducts(listQuery(chosen, region, days, now()), { signal: controller.signal }).then(
+    api.getPublicProducts(listQuery(chosen.length > 0 ? chosen : onlyImages, region, days, now()), { signal: controller.signal }).then(
       (page) => {
         setListing({ of: key, items: page.items, total: page.total, cursor: page.nextCursor, status: 'ready' });
       },
@@ -235,7 +247,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     return () => {
       controller.abort();
     };
-  }, [api, chosen, region, days, now, description, latestReady]);
+  }, [api, chosen, onlyImages, region, days, now, description, latestReady]);
 
   const listing = loaded.of === queryKey ? loaded : EMPTY_LISTING;
 
@@ -243,7 +255,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     const { cursor } = listing;
     if (cursor === null) return;
     setListing((current) => ({ ...current, status: 'loading' }));
-    api.getPublicProducts({ ...listQuery(chosen, region, days, now()), cursor }).then(
+    api.getPublicProducts({ ...listQuery(chosen.length > 0 ? chosen : onlyImages, region, days, now()), cursor }).then(
       (page) => {
         setListing((current) => ({
           of: current.of,
@@ -270,7 +282,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
   }
   if (description === null) return <main className="pg-loading" id="main-content" aria-busy="true" />;
 
-  const latestItems = latest.data?.items ?? [];
+  const latestItems = (latest.data?.items ?? []).filter((item) => !isAnimation(item));
   const title = description.title ?? t('publicGallery.defaultTitle');
   const newest = latestItems.reduce<string | null>((best, item) => (best === null || item.time > best ? item.time : best), null);
   const hero = latestItems.find((item) => item.rule !== null && isFullDisk(item.region)) ?? latestItems[0] ?? null;
@@ -281,6 +293,9 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     setViewer({ items, index });
   };
   const allChosen = chosen.length === 0;
+  const animations = (
+    <PublicAnimations api={api} gallery={description} selectors={animationSelectors} name={name} now={clock} />
+  );
 
   return (
     <div className="pg-page">
@@ -396,6 +411,9 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
           </section>
         )}
 
+        {animations}
+
+        {hasImages && (
         <section className="pg-wrap pg-block" aria-labelledby="pg-all-title">
           <SectionHead
             id="pg-all-title"
@@ -403,7 +421,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
             text={t('publicGallery.allText', { count: description.maxAgeDays })}
             aside={listing.status === 'ready' ? t('publicGallery.count', { count: listing.total }) : null}
           />
-          <div className={description.products.length > 8 ? 'pg-filters pg-filters-tall' : 'pg-filters'}>
+          <div className={imageProducts.length > 8 ? 'pg-filters pg-filters-tall' : 'pg-filters'}>
             <div className="pg-chips" role="group" aria-label={t('publicGallery.productTypes')}>
               <Chip
                 pressed={allChosen}
@@ -413,7 +431,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
               >
                 {t('publicGallery.all')}
               </Chip>
-              {description.products.map((selector) => (
+              {imageProducts.map((selector) => (
                 <Chip
                   key={selector.selector}
                   title={selectorName(selector, t)}
@@ -482,6 +500,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
             </p>
           )}
         </section>
+        )}
       </main>
       <footer className="pg-footer">
         <div className="pg-wrap pg-foot">

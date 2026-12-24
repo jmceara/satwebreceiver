@@ -300,6 +300,7 @@ fn every_route(id: &str) -> Vec<String> {
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/pixel?x=0&y=0"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/values"),
         format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/download"),
+        format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/animation"),
     ]
 }
 
@@ -627,6 +628,279 @@ fn no_session_is_needed_while_authentication_is_active_and_the_limiter_still_app
         drop(app);
         let _ = credentials.shutdown(Duration::from_secs(5));
         let _ = threads.shutdown(Duration::from_secs(5));
+    });
+    station.stop();
+}
+
+/// The animations of task 392: an automatic one made by the rule `fc-anim` (recent), an old one of
+/// the same rule, one a person exported (it has no rule) and a recent one of another rule. Their
+/// files are the bytes of the test image: what is checked is the gate and the headers.
+fn add_animations(station: &mut Station) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let made = [
+        ("auto", "anim-auto.png", 20, Some("fc-anim")),
+        ("auto_old", "anim-old.png", 30 * 24 * 60, Some("fc-anim")),
+        ("manual", "anim-manual.png", 25, None),
+        ("other", "anim-other.png", 26, Some("other-anim")),
+    ];
+    for (_, name, minutes_ago, _) in made {
+        station.offer(image(name, minutes_ago, "C13", "Full Disk", "complete"));
+    }
+    wait("indexed", || station.index.status().indexed == 8);
+    let query = index::IndexQuery {
+        limit: 20,
+        ..index::IndexQuery::default()
+    };
+    let page = runtime
+        .block_on(index::list(&station.database, &query))
+        .unwrap();
+    for (key, name, _, rule) in made {
+        let product = page.items.iter().find(|p| p.path.ends_with(name)).unwrap();
+        let mut entry = product.entry.clone();
+        entry.rule = rule.map(str::to_owned);
+        "animation".clone_into(&mut entry.product_type);
+        entry.format = Some("gif".to_owned());
+        index::upsert_blocking(&station.database, &entry).unwrap();
+        station.ids.insert(key, entry.id.clone());
+    }
+}
+
+async fn file(
+    app: &Router,
+    path: &str,
+    range: Option<&str>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut request = Request::builder()
+        .uri(path)
+        .header(header::HOST, "localhost:8787");
+    if let Some(range) = range {
+        request = request.header(header::RANGE, range);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let (status, headers) = (response.status(), response.headers().clone());
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (status, headers, bytes.to_vec())
+}
+
+#[test]
+#[allow(clippy::too_many_lines, reason = "one tour of the animation routes")]
+fn a_visitor_sees_and_plays_only_the_animations_an_automatic_rule_made_and_the_administrator_published()
+ {
+    let mut station = station();
+    add_animations(&mut station);
+    run(async {
+        let manager = Arc::new(ConfigManager::new(
+            gallery(true, &["animation:fc-anim"]),
+            EventBus::new(),
+        ));
+        let app = station.app(&manager);
+        let (status, body, _) = get(&app, PUBLIC_GALLERY_PATH).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["products"][0]["selector"], "animation:fc-anim");
+        assert_eq!(body["products"][0]["kind"], "animation");
+
+        // The recent animation of the published rule only: not the old one, not the export a person
+        // asked for (no rule), not the animation of another rule, and no image.
+        let (_, body, _) = get(&app, PUBLIC_GALLERY_PRODUCTS_PATH).await;
+        assert_eq!(ids(&body), [station.id("auto")]);
+        let item = &body["items"][0];
+        assert_eq!(item["kind"], "animation");
+        assert_eq!(item["format"], "gif");
+        assert_eq!(item["product"], "animation:fc-anim");
+        let allowed = [
+            "id",
+            "product",
+            "satellite",
+            "channel",
+            "region",
+            "rule",
+            "title",
+            "status",
+            "time",
+            "widthPx",
+            "heightPx",
+            "kind",
+            "format",
+            "durationMs",
+            "frameCount",
+            "sizeBytes",
+        ];
+        for key in item.as_object().unwrap().keys() {
+            assert!(allowed.contains(&key.as_str()), "{key} is not public");
+        }
+        for private in [
+            "reception",
+            "plugin",
+            "checksum",
+            "path",
+            "indexedAt",
+            "parent",
+        ] {
+            assert!(item.get(private).is_none(), "{private} is not public");
+        }
+        let (_, latest, _) = get(&app, PUBLIC_GALLERY_LATEST_PATH).await;
+        assert_eq!(ids(&latest), [station.id("auto")]);
+
+        // The file: played inline, one range served, no checksum, a public cache age.
+        let path = format!(
+            "{PUBLIC_GALLERY_PRODUCTS_PATH}/{}/animation",
+            station.id("auto")
+        );
+        let (status, headers, bytes) = file(&app, &path, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(headers[header::CONTENT_TYPE], "image/gif");
+        assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=300");
+        assert_eq!(headers[header::ACCEPT_RANGES], "bytes");
+        let disposition = headers[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(disposition.starts_with("inline; filename=\"goes-19_Full-Disk_fc-anim_"));
+        assert!(disposition.ends_with(".gif\""), "{disposition}");
+        for private in ["etag", "x-checksum-sha256", "x-export-version"] {
+            assert!(headers.get(private).is_none(), "{private} is not public");
+        }
+        let (status, headers, part) = file(&app, &path, Some("bytes=0-3")).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+        assert_eq!(part, bytes[..4]);
+        assert!(
+            headers[header::CONTENT_RANGE]
+                .to_str()
+                .unwrap()
+                .starts_with("bytes 0-3/")
+        );
+
+        // Saved: the same file as an attachment, and nothing written in the history of the product.
+        let (status, headers, saved) = file(
+            &app,
+            &format!(
+                "{PUBLIC_GALLERY_PRODUCTS_PATH}/{}/download",
+                station.id("auto")
+            ),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved, bytes);
+        assert!(
+            headers[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .starts_with("attachment; filename=\"")
+        );
+        // The history is written by a worker: give it the time it needs, then look.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let history =
+            swr_storage::history::list_blocking(&station.database, station.id("auto"), 50)
+                .unwrap_or_default();
+        assert!(
+            history.iter().all(|entry| entry.kind != "exported"),
+            "a visitor's download is not an export"
+        );
+
+        // An animation is not an image: the pixel, tile, map and value routes answer 404, and the
+        // picture of the card is the first frame, which this one has not (404).
+        let id = station.id("auto");
+        for tail in [
+            "image",
+            "tiles",
+            "tiles/0/0/0",
+            "overlay?layers=borders",
+            "pixel?x=0&y=0",
+            "values",
+            "thumbnail",
+            "preview",
+        ] {
+            let (status, body, _) =
+                get(&app, &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{id}/{tail}")).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{tail}");
+            assert_eq!(body["error"]["code"], "public.not_found", "{tail}");
+        }
+
+        // The others are the plain 404 of a missing product, on every route.
+        for name in ["auto_old", "manual", "other", "c13", "fc"] {
+            for path in every_route(station.id(name)).into_iter().skip(3) {
+                let (status, body, _) = get(&app, &path).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{name} {path}");
+                assert_eq!(body["error"]["code"], "public.not_found");
+            }
+        }
+        // A published image is not an animation file.
+        let manager_both = Arc::new(ConfigManager::new(
+            gallery(true, &["animation:fc-anim", "rule:false-colour-fc"]),
+            EventBus::new(),
+        ));
+        let both = station.app(&manager_both);
+        let (status, body, _) = get(
+            &both,
+            &format!(
+                "{PUBLIC_GALLERY_PRODUCTS_PATH}/{}/animation",
+                station.id("fc")
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["error"]["code"], "public.not_found");
+        let (_, body, _) = get(&both, PUBLIC_GALLERY_PRODUCTS_PATH).await;
+        let kinds: Vec<(String, String)> = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| {
+                (
+                    i["id"].as_str().unwrap().to_owned(),
+                    i["kind"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        assert!(kinds.contains(&(station.id("fc").to_owned(), "image".to_owned())));
+        assert!(kinds.contains(&(station.id("auto").to_owned(), "animation".to_owned())));
+        assert_eq!(kinds.len(), 2);
+    });
+    station.stop();
+}
+
+#[test]
+fn a_channel_or_a_rule_never_publishes_an_animation_and_the_gallery_off_hides_them() {
+    let mut station = station();
+    add_animations(&mut station);
+    run(async {
+        let manager = Arc::new(ConfigManager::new(
+            gallery(true, &["channel:C13", "rule:fc-anim", "rule:other-anim"]),
+            EventBus::new(),
+        ));
+        let app = station.app(&manager);
+        let (_, body, _) = get(&app, PUBLIC_GALLERY_PRODUCTS_PATH).await;
+        assert_eq!(ids(&body), [station.id("c13")], "only the received image");
+        for name in ["auto", "manual", "other"] {
+            let (status, _, _) = get(
+                &app,
+                &format!("{PUBLIC_GALLERY_PRODUCTS_PATH}/{}", station.id(name)),
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{name}");
+        }
+        // Off: the animation file is gone with the rest.
+        let off = Arc::new(ConfigManager::new(
+            gallery(false, &["animation:fc-anim"]),
+            EventBus::new(),
+        ));
+        let app = station.app(&off);
+        let (status, body, _) = get(
+            &app,
+            &format!(
+                "{PUBLIC_GALLERY_PRODUCTS_PATH}/{}/animation",
+                station.id("auto")
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["error"]["code"], "public.not_found");
     });
     station.stop();
 }

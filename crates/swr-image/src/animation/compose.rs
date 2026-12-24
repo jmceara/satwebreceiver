@@ -379,6 +379,7 @@ pub(super) fn run_panels(
         })
         .collect();
     let described = Described {
+        rule: None,
         first: &first,
         title: first.entry.title.clone(),
         kind: KIND,
@@ -620,6 +621,7 @@ pub(super) fn run_transition(
         ));
     }
     let described = Described {
+        rule: None,
         first: &first,
         title: first.entry.title.clone(),
         kind: KIND,
@@ -805,6 +807,7 @@ pub(super) fn run_sheet(
         })
         .collect();
     let described = Described {
+        rule: None,
         first: &first,
         title: first.entry.title.clone(),
         kind: SHEET_KIND,

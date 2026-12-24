@@ -684,6 +684,7 @@ const PUBLIC: &[(&str, &str)] = &[
     ("GET", "/api/v1/public/gallery/products/{id}/pixel"),
     ("GET", "/api/v1/public/gallery/products/{id}/values"),
     ("GET", "/api/v1/public/gallery/products/{id}/download"),
+    ("GET", "/api/v1/public/gallery/products/{id}/animation"),
 ];
 
 #[test]

@@ -94,7 +94,11 @@ Task 021. Components in `src/layout/`, routes in `src/app/`; layout rules in
   session, WebSocket, menu or error reporting. It talks only to `/api/v1/public/gallery` (`src/api/publicGallery.ts`)
   and reuses `ImageViewer` with a `TileSource.tileUrl` of the public tiles. Styles in
   `src/styles/components/public-gallery.css`; the always-dark image area uses the `--gallery-*` tokens, which the viewer
-  maps onto the interface tokens. Reference: `docs/frontend/mockups/public-gallery.html`.
+  maps onto the interface tokens. Reference: `docs/frontend/mockups/public-gallery.html`. Since task 392 the animations
+  the administrator published (selectors `animation:<rule>`) are an **Animations** section (`src/public/PublicAnimations.tsx`):
+  a card with the first frame, nothing of the file loaded until it is opened, a `<video>` (MP4) or `<img>` (GIF) player,
+  no automatic playback under `prefers-reduced-motion`, and a download; the image grid, the chips and the viewer take
+  images only.
 - **Router**: `react-router` 8.5.1 with path-based routes (the server falls back to `index.html`, task
   024). `src/app/routes.tsx` has one layout route (`AppLayout`) wrapping every page in the shell and,
   until task 022 adds the module routes, the index page, which only has a page header.

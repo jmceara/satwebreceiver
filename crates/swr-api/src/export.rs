@@ -41,6 +41,23 @@ pub(crate) const MAX_DOWNLOADS: usize = 4;
 /// What a client that was refused for the limit is told to wait, in seconds.
 const RETRY_SECONDS: u32 = 2;
 
+/// How a file is delivered: to the signed-in operator (the default, written in the history of the
+/// product) or to a visitor of the public gallery (task 392: no history, no checksum or version
+/// header, the name the gallery chose, and the short public cache age).
+pub(crate) enum Delivery {
+    /// The operator's download.
+    Private,
+    /// The public gallery's file.
+    Public {
+        /// The name of the file a visitor gets.
+        name: String,
+        /// `attachment` when a visitor saves it, `inline` when the page plays it.
+        attachment: bool,
+        /// How long a cache may keep it, in seconds.
+        max_age: u32,
+    },
+}
+
 fn failure(code: &'static str, class: ErrorClass, message: &'static str) -> ApiFailure {
     ApiFailure::from(swr_core::Error::new("image", code, class, message))
 }
@@ -202,7 +219,16 @@ pub(crate) async fn download_original(
         .map_err(blocking_failed)?;
     let export =
         opened.map_err(|error| export_failure(error, &id, &image_export::label_of(&product)))?;
-    respond(&services, &product, &id, export, &method, &headers, permit)
+    respond(
+        &services,
+        &product,
+        &id,
+        export,
+        &method,
+        &headers,
+        permit,
+        &Delivery::Private,
+    )
 }
 
 /// `GET /api/v1/products/{id}/exports/{version}/download`: a derived version of a product. The
@@ -250,7 +276,16 @@ pub(crate) async fn download_version(
     .map_err(blocking_failed)?;
     let label = format!("derived:{version}");
     let export = opened.map_err(|error| export_failure(error, &id, &label))?;
-    respond(&services, &product, &id, export, &method, &headers, permit)
+    respond(
+        &services,
+        &product,
+        &id,
+        export,
+        &method,
+        &headers,
+        permit,
+        &Delivery::Private,
+    )
 }
 
 fn no_parameters(raw: Option<&str>) -> Result<(), ApiFailure> {
@@ -265,7 +300,9 @@ fn no_parameters(raw: Option<&str>) -> Result<(), ApiFailure> {
     }
 }
 
-fn permit(services: &ImageServices) -> Result<tokio::sync::OwnedSemaphorePermit, ApiFailure> {
+pub(crate) fn permit(
+    services: &ImageServices,
+) -> Result<tokio::sync::OwnedSemaphorePermit, ApiFailure> {
     services.downloads.clone().try_acquire_owned().map_err(|_| {
         ApiFailure::from(
             swr_core::Error::new(
@@ -413,7 +450,43 @@ fn matches(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-fn respond(
+/// The headers that tell the operator's download from the public gallery's file.
+fn delivery_headers(out: &mut HeaderMap, delivery: &Delivery, file_name: &str, label: &str) {
+    match delivery {
+        Delivery::Private => {
+            out.insert(
+                header::CONTENT_DISPOSITION,
+                text(&format!("attachment; filename=\"{file_name}\"")),
+            );
+            out.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-cache"),
+            );
+            out.insert(HeaderName::from_static("x-export-version"), text(label));
+        }
+        Delivery::Public {
+            name,
+            attachment,
+            max_age,
+        } => {
+            let how = if *attachment { "attachment" } else { "inline" };
+            out.insert(
+                header::CONTENT_DISPOSITION,
+                text(&format!("{how}; filename=\"{name}\"")),
+            );
+            out.insert(
+                header::CACHE_CONTROL,
+                text(&format!("public, max-age={max_age}")),
+            );
+        }
+    }
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one answer, written in one place"
+)]
+pub(crate) fn respond(
     services: &ImageServices,
     product: &IndexedProduct,
     id: &str,
@@ -421,11 +494,15 @@ fn respond(
     method: &Method,
     headers: &HeaderMap,
     permit: tokio::sync::OwnedSemaphorePermit,
+    delivery: &Delivery,
 ) -> Result<Response, ApiFailure> {
     let size = export.file.size();
+    let public = matches!(delivery, Delivery::Public { .. });
+    // A public answer carries no checksum, not even as an entity tag.
     let etag = export
         .checksum
         .as_ref()
+        .filter(|_| !public)
         .map(|checksum| format!("\"{checksum}\""));
     let mut response = if etag.as_deref().is_some_and(|etag| matches(headers, etag)) {
         let mut response = Response::new(Body::empty());
@@ -470,7 +547,7 @@ fn respond(
             })?;
             // A download that starts at the first octet is an export; the follow-up ranges of the
             // same download are not counted again.
-            if start == 0 {
+            if start == 0 && !public {
                 record(
                     services,
                     product,
@@ -500,21 +577,10 @@ fn respond(
         HeaderValue::from_static(export.content_type),
     );
     out.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    out.insert(
-        header::CONTENT_DISPOSITION,
-        text(&format!("attachment; filename=\"{}\"", export.file_name)),
-    );
+    delivery_headers(out, delivery, &export.file_name, &export.label);
     out.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
-    );
-    out.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-cache"),
-    );
-    out.insert(
-        HeaderName::from_static("x-export-version"),
-        text(&export.label),
     );
     if let (Some(etag), Some(checksum)) = (etag.as_deref(), export.checksum.as_deref()) {
         out.insert(header::ETAG, text(etag));

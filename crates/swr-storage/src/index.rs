@@ -13,7 +13,7 @@ use std::time::SystemTime;
 
 use crate::db::contract::{PAGE, execute, page_params, query, transaction, upsert};
 use crate::db::value::time_from_micros;
-use crate::db::{Database, DbError, DbValue};
+use crate::db::{Database, DbError, DbValue, Session};
 use crate::layout::Area;
 
 /// Most rows one page returns, whatever the caller asks.
@@ -326,8 +326,10 @@ pub struct Selector {
     pub channel: Option<String>,
     /// The title; `None`: any.
     pub title: Option<String>,
-    /// A product type the product must not have; `None`: any.
-    pub not_type: Option<String>,
+    /// Product types the product must not have; empty: any.
+    pub not_types: Vec<String>,
+    /// The product type the product must have (task 392: an animation); `None`: any.
+    pub only_type: Option<String>,
 }
 
 /// A query of the index: any combination of the criteria, one sort, one page. A criterion with
@@ -982,9 +984,13 @@ fn selection_clause(selection: &[Selector], clauses: &mut Vec<String>, params: &
             all.push("i.title = ?");
             params.push(DbValue::text(title.clone()));
         }
-        if let Some(not_type) = &selector.not_type {
+        for not_type in &selector.not_types {
             all.push("i.product_type <> ?");
             params.push(DbValue::text(not_type.clone()));
+        }
+        if let Some(only_type) = &selector.only_type {
+            all.push("i.product_type = ?");
+            params.push(DbValue::text(only_type.clone()));
         }
         any.push(format!("({})", all.join(" AND ")));
     }
@@ -1357,6 +1363,55 @@ pub async fn series(
     to: SystemTime,
     max_frames: u32,
 ) -> Result<Vec<IndexEntry>, DbError> {
+    let (sql, params) = series_query(key, from, to, max_frames);
+    let mut entries: Vec<IndexEntry> = database
+        .read(move |session| series_rows(session, &sql, &params))
+        .await?;
+    entries.reverse();
+    Ok(entries)
+}
+
+/// [`series`] for a dedicated thread (task 392: the automatic animation of a rule looks at the
+/// frames and at the animations it made before); never call it from a runtime worker.
+///
+/// # Errors
+///
+/// The database error.
+pub fn series_blocking(
+    database: &Database,
+    key: &SeriesKey,
+    from: SystemTime,
+    to: SystemTime,
+    max_frames: u32,
+) -> Result<Vec<IndexEntry>, DbError> {
+    let (sql, params) = series_query(key, from, to, max_frames);
+    let mut entries: Vec<IndexEntry> =
+        database.read_blocking(move |session| series_rows(session, &sql, &params))?;
+    entries.reverse();
+    Ok(entries)
+}
+
+/// The rows of a series query, newest first.
+fn series_rows(
+    session: &mut dyn Session,
+    sql: &str,
+    params: &[DbValue],
+) -> Result<Vec<IndexEntry>, DbError> {
+    let rows = query(session, sql, params)?;
+    Ok(rows
+        .rows
+        .iter()
+        .filter_map(|row| IndexEntry::from_row(row))
+        .collect())
+}
+
+/// The statement and the values of a series query.
+fn series_query(
+    key: &SeriesKey,
+    from: SystemTime,
+    to: SystemTime,
+    max_frames: u32,
+) -> (String, Vec<DbValue>) {
     let mut clauses = vec![
         "lower(i.satellite) = ?".to_owned(),
         "i.product_type = ?".to_owned(),
@@ -1394,18 +1449,7 @@ pub async fn series(
          ORDER BY i.product_time DESC, i.id DESC{PAGE}",
         clauses.join(" AND ")
     );
-    let mut entries: Vec<IndexEntry> = database
-        .read(move |session| {
-            let rows = query(session, &sql, &params)?;
-            Ok(rows
-                .rows
-                .iter()
-                .filter_map(|row| IndexEntry::from_row(row))
-                .collect())
-        })
-        .await?;
-    entries.reverse();
-    Ok(entries)
+    (sql, params)
 }
 
 /// A group of a grouped listing and how many products it holds.

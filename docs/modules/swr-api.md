@@ -871,8 +871,10 @@ absent for every other product and in the lists. The version is a product of the
 Task 274, [ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), `src/public_gallery.rs`.
 Read-only routes under `/api/v1/public/gallery`, declared `public`, answered without a session. Each reads
 `images.publicGallery` at the request: off (or no configuration), `404 public.not_found`. A product is served when it is
-an image, matches a published selector (`rule:<id>` — `i.rule`; `channel:<id>` and `title:<text>` — no rule and not the
-product type `enhanced`, so hand-made versions are never public), is not `in_progress` and is no older than `maxAgeDays`;
+an image, matches a published selector (`rule:<id>` — `i.rule`, never an animation; `channel:<id>` and `title:<text>` — no rule and neither the
+product type `enhanced` nor `animation`, so hand-made versions and exports are never public; `animation:<id>`
+(task 392) — product type `animation` listed under the rule `<id>`, which only an animation an automatic rule
+made is), is not `in_progress` and is no older than `maxAgeDays`;
 any other identifier, valid or not, answers the same `404`. The listing goes through `IndexQuery::selection`
 (`swr-storage`, one `OR` of fixed fragments); an empty selection is answered empty without a query.
 
@@ -885,10 +887,14 @@ any other identifier, valid or not, answers the same `404`. The listing goes thr
 | `…/{id}/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}` | The private handlers after the check; `Cache-Control: public, max-age=300` |
 | `…/{id}/overlay`, `/pixel` | The private handlers (`overlay.rs`, `products.rs`) after the check, same query and answer, class `read`, `no-store`, minus `navigationFrom` and `source` (a derived image names the sources it inherits from, which may not be published); never a station marker or reception data (task 300) |
 | `…/{id}/values` | Task 306: only `calibration` (original) and `inherited.valuesFrom`/`valuesReason` (derived, source identifier blank); `products::public_values`; `/pixel` keeps the `source` pixel with a blank identifier |
-| `…/{id}/download` | The `/image` answer as an attachment named `<satellite>_<region>_<product>_<time>Z.<ext>`; class `heavy`; no history entry |
+| `…/{id}/download` | The `/image` answer as an attachment named `<satellite>_<region>_<product>_<time>Z.<ext>`; class `heavy`; no history entry. For an animation the stored file (task 392) |
+| `…/{id}/animation` | Task 392: the file of a published animation, `inline`, one byte range, `export::Delivery::Public` (no `ETag`, checksum or version header, no history entry), `public, max-age=300`, class `heavy`; `404` for an image |
 
 A product body has `id`, `product` (the selector it matches), `satellite`, `channel`, `region`, `rule`, `title`, `status`,
-`time`, `widthPx`, `heightPx` — never the reception, plugin, checksum, path or metadata. Tests: `tests/public_gallery.rs`.
+`time`, `widthPx`, `heightPx`, `kind` (`image` or `animation`) — never the reception, plugin, checksum, path or metadata.
+An animation adds `format`, `frameCount`, `durationMs` and `sizeBytes`, read from the metadata its export wrote; its
+`/thumbnail` and `/preview` are those of its first frame (its parent), and `/image`, `/tiles`, `/overlay`, `/pixel` and
+`/values` answer `404 public.not_found` for it. Tests: `tests/public_gallery.rs`.
 
 ### Reception history
 

@@ -177,6 +177,14 @@ export function NewRuleDialog({
                 </Field>
               </>
             )}
+            <Field label={t('enhancedProducts.form.animationFrames')} help={t('enhancedProducts.form.animationFramesHelp')} error={errors['animationFrames']}>
+              {(control) => <Input {...control} inputMode="numeric" value={form.animationFrames} onChange={(event) => { onChange({ animationFrames: event.target.value }); }} />}
+            </Field>
+            {Number(form.animationFrames) > 1 && (
+              <Field label={t('enhancedProducts.form.animationFrameMs')} help={t('enhancedProducts.form.animationFrameMsHelp')} error={errors['animationFrameMs']}>
+                {(control) => <Input {...control} inputMode="numeric" value={form.animationFrameMs} onChange={(event) => { onChange({ animationFrameMs: event.target.value }); }} />}
+              </Field>
+            )}
             <Field label={t('enhancedProducts.form.satellites')} help={t('enhancedProducts.form.satellitesHelp')}>
               {(control) => <Input {...control} value={form.satellites} onChange={(event) => { onChange({ satellites: event.target.value }); }} />}
             </Field>

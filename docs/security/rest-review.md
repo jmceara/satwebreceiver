@@ -214,6 +214,15 @@ without a query, never "everything". Bodies carry no reception, plugin, checksum
 are the private handlers after the check, with `Cache-Control: public, max-age=300`. `/overlay` and `/pixel` (task 300) are the private handlers after the same check, class `read`, `no-store`, with the same query validation; their JSON loses `navigationFrom`, and the `source` pixel of a derived image keeps role, channel and count with a blank identifier (a source can be an unpublished product); no station data. `/values` (task 306) answers only the calibration (`calibration`, and `inherited.valuesFrom` with a blank identifier or `valuesReason`): never the reception, file, checksum or path. The download is the browser
 image as an attachment with a sanitized name, class `heavy`, and writes no history.
 
+Animations (task 392, amendment of ADR-036 decisions 3 and 6): an animation is served only when an automatic rule made it
+(its row carries the rule; an export a person asked for has none), the administrator selected `animation:<rule>`, it is
+inside the age window and not being received. `/animation` (inline, to play) and `/download` (attachment) send the stored
+file through the reviewed download handler: one byte range, the bound on downloads at once, class `heavy`, `Cache-Control:
+public, max-age=300`, a sanitized name, and no `ETag`, checksum or version header and no history entry. The picture of a
+card is the thumbnail or preview of the first frame of the animation (the product it derives from), answered under the
+animation's own identifier. `/image`, `/tiles`, `/overlay`, `/pixel` and `/values` answer the `404` of a missing product
+for an animation, and `/animation` does so for an image. No route creates, queues or cancels an export.
+
 ### External API
 
 `src/external/` (task 364, [ADR-041](../architecture/decisions/ADR-041-public-api.md)). The routes are `GET` and take only a token with the scope of the route
@@ -454,4 +463,5 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/public/gallery/products/{id}/pixel` | `public` | `id`, `x`, `y` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/public/gallery/products/{id}/values` | `public` | `id` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/public/gallery/products/{id}/download` | `public` | `id` | [Public gallery](#public-gallery) |
+| `GET` | `/api/v1/public/gallery/products/{id}/animation` | `public` | `id` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/ws` | `authenticated` | — | [WebSocket handshake](#websocket-handshake) |

@@ -151,6 +151,23 @@ describe('the rule model', () => {
     expect(again.ok && again.rule.recipe).toEqual({ type: 'chain', steps: [{ id: 'gradient', parameters: { preset: 'goestools-ir' } }] });
   });
 
+  it('makes an animation only when asked for (2 to 48 frames), by default none, and refuses the rest (task 392)', () => {
+    const form = formOf('ch13', definitionOf(rule('ch13')));
+    expect(form.animationFrames).toBe('0');
+    const none = buildRule(form, t);
+    expect(none.ok && none.rule).not.toHaveProperty('animationFrames');
+    const on = buildRule(formWithChanges(form, { animationFrames: 12, animationFrameMs: 400 }, CHOICES), t);
+    expect(on.ok && on.rule).toEqual(expect.objectContaining({ animationFrames: 12, animationFrameMs: 400 }));
+    const shown = formOf('ch13', definitionOf(rule('ch13', { animationFrames: 8, animationFrameMs: 250 })));
+    expect([shown.animationFrames, shown.animationFrameMs]).toEqual(['8', '250']);
+    for (const changes of [{ animationFrames: 1 }, { animationFrames: 49 }, { animationFrames: 4, animationFrameMs: 50 }, { animationFrames: 4, animationFrameMs: 2001 }]) {
+      const refused = buildRule(formWithChanges(form, changes, CHOICES), t);
+      expect(refused.ok).toBe(false);
+      expect(Object.keys(refused.ok ? {} : refused.errors)[0]).toBe('animationFrames' in changes && !('animationFrameMs' in changes) ? 'animationFrames' : 'animationFrameMs');
+    }
+    expect(optionOfProblem('images.enhancementRules.ch13.animationFrames', form)).toBe('animationFrames');
+  });
+
   it('puts a problem on the field that holds it', () => {
     const composition = formOf('fc', definitionOf(FC));
     const chain = formOf('ch13', definitionOf(rule('ch13')));

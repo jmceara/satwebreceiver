@@ -30,6 +30,13 @@ use crate::enhance::{Output, RuleTag};
 
 /// Most minutes a rule of several channels waits.
 pub const MAX_WAIT_MINUTES: u64 = 60;
+/// Most frames of the animation of a rule (the configuration limit, task 392).
+pub const MAX_ANIMATION_FRAMES: u64 = 48;
+/// Default time of a frame of the animation of a rule, in milliseconds.
+const DEFAULT_FRAME_MS: u64 = 500;
+/// Shortest and longest time of a frame, in milliseconds.
+const MIN_FRAME_MS: u64 = 100;
+const MAX_FRAME_MS: u64 = 2000;
 
 /// What a rule makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +60,24 @@ pub struct OverlaySpec {
     pub grid: bool,
     /// `white`, `black` or `gray`.
     pub colour: String,
+}
+
+/// The animation a rule asks for (`animationFrames` from 2, `animationFrameMs`), `None` when it asks for none.
+fn animation_of(map: &serde_json::Map<String, Value>) -> Option<AnimationSpec> {
+    let frames = map
+        .get("animationFrames")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(MAX_ANIMATION_FRAMES);
+    let frame_ms = map
+        .get("animationFrameMs")
+        .and_then(Value::as_u64)
+        .unwrap_or(DEFAULT_FRAME_MS)
+        .clamp(MIN_FRAME_MS, MAX_FRAME_MS);
+    (frames >= 2).then(|| AnimationSpec {
+        frames: u32::try_from(frames).unwrap_or(2),
+        frame_ms: u32::try_from(frame_ms).unwrap_or(500),
+    })
 }
 
 /// One rule.
@@ -82,6 +107,18 @@ pub struct Rule {
     pub legend: bool,
     /// How long a rule of several channels waits for the other channels of a scan.
     pub wait: Duration,
+    /// Task 392: the animation of the last N outputs (2 to 48) made after each new output; `None`:
+    /// the rule makes none.
+    pub animation: Option<AnimationSpec>,
+}
+
+/// The animation a rule makes of its own outputs (task 392).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimationSpec {
+    /// The frames: the newest outputs of one product line of the rule.
+    pub frames: u32,
+    /// How long one frame is shown, in milliseconds.
+    pub frame_ms: u32,
 }
 
 /// Why a rule cannot run: the member at fault (`recipe.steps[1]`, `recipe.example`) and the reason.
@@ -260,6 +297,7 @@ impl Rule {
             .and_then(Value::as_u64)
             .unwrap_or(5)
             .clamp(1, MAX_WAIT_MINUTES);
+        let animation = animation_of(map);
         Ok(Self {
             id: id.to_owned(),
             name: text("name")?,
@@ -273,6 +311,7 @@ impl Rule {
             overlay,
             legend: map.get("legend").and_then(Value::as_bool).unwrap_or(false),
             wait: Duration::from_secs(minutes * 60),
+            animation,
         })
     }
 

@@ -51,6 +51,16 @@ A rule of **several channels** (the false colour) waits for the other channels o
 (5 minutes by default) the scan is **given up** and the panel and the log say which channel was missing. A channel with no calibration
 cannot be coloured by a gradient in kelvin: it is counted as failed and nothing is invented.
 
+## Animations
+
+A rule can also make an **animation** of its own outputs, for the [public gallery](public-gallery.md) or for you. It is **off by
+default**. In the **Animation** group of a rule (or in the *New rule* dialog) set **Animation frames** to a number from 2 to 48 and the
+**Time of a frame** (100 to 2000 milliseconds, 500 by default). After each new output of the rule the station makes an animated GIF of
+the newest outputs of the same product line (satellite, region and channel), through the same low-priority queue as the animation
+export, so reception is never delayed; when that queue is full the animation is skipped and made after a later output. A line gets at
+most one animation every 15 minutes and keeps its newest one: the ones made before are removed. The animation is listed under the rule
+in the Image Gallery as an *animation*; one you export yourself is never listed under a rule.
+
 ## Editing rules (Advanced mode)
 
 Turn on **Advanced mode** (Configuration → General) to edit the rules in the screen:
@@ -58,7 +68,7 @@ Turn on **Advanced mode** (Configuration → General) to edit the rules in the s
 - The **Settings** section of a rule edits its name, the product kind, what it makes (a **colour table** of the catalog, other **steps** written as in Image
   Enhancement, a built-in **composition** such as the false colour, or a built-in **composite** such as the blend of the false colour with
   the cold tops), the satellites, regions, channels or Level 2+ product codes it takes (empty takes any), the **map layers** (borders,
-  states and provinces, a grid) and their colour, the **legend and caption band**, and the wait of a rule of several channels. **Save**
+  states and provinces, a grid) and their colour, the **legend and caption band**, the wait of a rule of several channels and its [animation](#animations). **Save**
   saves that rule alone; a problem is shown on its field. The identifier is not changed.
 - **Preview on a recent image** (an action of the rule, and its **Preview** section) shows what the rule makes on the most recent image of the last seven days it takes, with a link to that
   image. Nothing is stored.

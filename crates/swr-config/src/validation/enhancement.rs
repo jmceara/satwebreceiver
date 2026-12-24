@@ -6,15 +6,17 @@
 //! operations of a chain and the built-in recipes exist is the Image Manager's check (see
 //! `schema::enhancement`).
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
-use super::sdr::{boolean, child, integer, object, required};
+use super::sdr::{boolean, child, integer, object, range, required};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_RECIPE_ID_BYTES, MAX_RULE_NAME_BYTES, MAX_RULE_STEPS, MAX_RULE_WAIT_MINUTES,
-    MAX_SELECTOR_BYTES, MAX_SELECTOR_VALUES, MIN_RULE_WAIT_MINUTES, OVERLAY_COLOURS, OVERLAY_KEYS,
-    RULE_KEYS, RuleKind, RuleRecipe, is_identifier,
+    MAX_RECIPE_ID_BYTES, MAX_RULE_ANIMATION_FRAME_MS, MAX_RULE_ANIMATION_FRAMES,
+    MAX_RULE_NAME_BYTES, MAX_RULE_STEPS, MAX_RULE_WAIT_MINUTES, MAX_SELECTOR_BYTES,
+    MAX_SELECTOR_VALUES, MIN_RULE_ANIMATION_FRAME_MS, MIN_RULE_ANIMATION_FRAMES,
+    MIN_RULE_WAIT_MINUTES, OVERLAY_COLOURS, OVERLAY_KEYS, RULE_KEYS, RuleKind, RuleRecipe,
+    is_identifier,
 };
 
 /// `images.enhancementRules`.
@@ -228,6 +230,27 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
             report,
         );
     }
+    check_animation(path, entry, report);
+}
+
+/// Task 392: `animationFrames` is `0` (none) or from 2 to 48; `animationFrameMs` from 100 to 2000.
+fn check_animation(path: &str, entry: &Map<String, Value>, report: &mut ValidationReport) {
+    if let Some(frames) = entry.get("animationFrames").filter(|v| !v.is_null()) {
+        let at = child(path, "animationFrames");
+        let max = u64::from(MAX_RULE_ANIMATION_FRAMES);
+        if integer(&at, frames, 0, max, report) == Some(1) {
+            report.push(range(&at, u64::from(MIN_RULE_ANIMATION_FRAMES), max));
+        }
+    }
+    if let Some(ms) = entry.get("animationFrameMs").filter(|v| !v.is_null()) {
+        let _ = integer(
+            &child(path, "animationFrameMs"),
+            ms,
+            u64::from(MIN_RULE_ANIMATION_FRAME_MS),
+            u64::from(MAX_RULE_ANIMATION_FRAME_MS),
+            report,
+        );
+    }
 }
 
 #[cfg(test)]
@@ -311,6 +334,48 @@ mod tests {
         .map(|(f, c)| (f.to_owned(), c))
         .collect();
         assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn the_animation_of_a_rule_is_none_or_from_two_to_forty_eight_frames() {
+        let rule = |extra: Value| {
+            let mut rule = json!({"name": "A", "kind": "enhanced",
+                "recipe": {"type": "chain", "steps": [{"id": "invert"}]}});
+            rule.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            json!({ "a": rule })
+        };
+        for good in [
+            json!({}),
+            json!({"animationFrames": 0}),
+            json!({"animationFrames": 2, "animationFrameMs": 100}),
+            json!({"animationFrames": 48, "animationFrameMs": 2000}),
+        ] {
+            assert_eq!(issues(&rule(good)), Vec::new());
+        }
+        for (bad, field) in [
+            (json!({"animationFrames": 1}), "animationFrames"),
+            (json!({"animationFrames": 49}), "animationFrames"),
+            (
+                json!({"animationFrames": 4, "animationFrameMs": 99}),
+                "animationFrameMs",
+            ),
+            (
+                json!({"animationFrames": 4, "animationFrameMs": 2001}),
+                "animationFrameMs",
+            ),
+        ] {
+            assert_eq!(
+                issues(&rule(bad)),
+                vec![(
+                    format!("images.enhancementRules.a.{field}"),
+                    code::OUT_OF_RANGE
+                )]
+            );
+        }
+        let wrong = issues(&rule(json!({"animationFrames": "4"})));
+        assert_eq!(wrong[0].1, code::INVALID_TYPE);
     }
 
     #[test]
