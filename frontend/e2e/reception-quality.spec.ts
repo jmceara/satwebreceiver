@@ -51,7 +51,7 @@ test.use({
 });
 
 test.describe('Reception Quality served by the real binary', () => {
-  test('draws a live chart with points while the reference playback runs and says what is not published', async ({ page }) => {
+  test('draws a live chart with points while the reference playback runs', async ({ page }) => {
     await page.goto('/reception-quality');
     await expect(page.getByRole('heading', { level: 1, name: 'Reception Quality' })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Live', selected: true })).toBeVisible();
@@ -62,9 +62,8 @@ test.describe('Reception Quality served by the real binary', () => {
     await expect(drawn.first().locator('canvas')).toBeVisible();
     await expect(drawn.first().locator('.u-legend')).toBeVisible();
 
-    // The figures the station does not publish are shown as such, with no chart.
-    await expect(page.getByText('Not Implemented')).toHaveCount(2);
-    await expect(page.getByText(/does not expose the lock state/)).toBeVisible();
+    // Every chart has a published series (task 299).
+    await expect(page.getByText('Not Implemented')).toHaveCount(0);
   });
 
   test('switches the range, keeps it in the address and has no horizontal overflow at 360 px', async ({ page }) => {

@@ -36,7 +36,7 @@ test.describe('Logs served by the real binary', () => {
     const live = page.getByRole('table', { name: 'Live log entries, newest first' });
     await expect(live.getByText(`${marker} render failed`)).toBeVisible({ timeout: 15_000 });
     await expect(live.getByRole('row').filter({ hasText: marker })).toContainText('Frontend');
-    await live.getByRole('button', { name: /^Show the details/ }).first().click();
+    await live.getByRole('button', { name: new RegExp(`${marker}.*Show the details`) }).click();
     await expect(live.getByText('LogsSpec')).toBeVisible();
     // The address was reported without its query: no token reaches the log.
     await expect(live.getByText('abc')).toHaveCount(0);

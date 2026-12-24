@@ -81,7 +81,7 @@ test('a false colour recipe is previewed, labelled with its credit, stored with 
 
 test('the built-in tables are listed with their credit and a bad import is refused', async ({ request, server }) => {
   const listed = (await (await request.get('/api/v1/image-tables-2d')).json()) as { builtin: { id: string; credit: { author: string } }[] };
-  expect(listed.builtin.map((t) => t.id)).toEqual(['wxstar', 'wxstar-sat20', 'usradioguy', 'split-window']);
+  expect(listed.builtin.map((t) => t.id)).toEqual(['wxstar', 'wxstar-sat20', 'usradioguy', 'usradioguy-night', 'usradioguy-natural', 'himawari9', 'himawari9-night', 'split-window']);
   expect(listed.builtin[0]?.credit.author).toBe('Harry Dove-Robinson');
   const refused = await request.post('/api/v1/image-tables-2d', {
     headers: { Origin: server.url },

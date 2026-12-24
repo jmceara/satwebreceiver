@@ -79,7 +79,8 @@ test('deletes only the files that are not images, after the preview and the conf
   await expect(page.getByRole('button', { name: 'Delete now' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Keep deleting automatically' })).toBeVisible();
   const held = (await (await request.get('/api/v1/storage/retention')).json()) as Held;
-  expect(held.policies.map((policy) => [policy.id, policy.enabled])).toEqual([['simple-non-images', false]]);
+  // The policies of the automatic composites are of the station; the choice added only its own, still off.
+  expect(held.policies.filter((policy) => !policy.id.startsWith('composite-')).map((policy) => [policy.id, policy.enabled])).toEqual([['simple-non-images', false]]);
   const runsBefore = (await (await request.get('/api/v1/storage/retention/runs')).json()) as RunPage;
   expect(runsBefore.total).toBe(0);
 
@@ -94,13 +95,14 @@ test('deletes only the files that are not images, after the preview and the conf
   // Once the run ended the choice was switched off again: it was a one-time cleaning.
   await expect(page.getByRole('switch', { name: 'Delete files that are not images' })).not.toBeChecked();
   const after = (await (await request.get('/api/v1/storage/retention')).json()) as Held;
-  expect(after.policies[0]).toMatchObject({
+  const own = after.policies.find((policy) => policy.id === 'simple-non-images');
+  expect(own).toMatchObject({
     id: 'simple-non-images',
     enabled: false,
     action: 'delete',
     productTypes: expect.arrayContaining(['emwin-text', 'unhandled-dcs']),
   });
-  expect(after.policies[0]?.productTypes).not.toContain('image-abi');
+  expect(own?.productTypes).not.toContain('image-abi');
   const runs = (await (await request.get('/api/v1/storage/retention/runs')).json()) as RunPage;
   expect(runs.items[0]).toMatchObject({ policyId: 'simple-non-images', outcome: 'completed', filesRemoved: 5 });
 

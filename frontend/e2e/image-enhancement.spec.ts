@@ -174,6 +174,8 @@ test.describe('Image Enhancement served by the real binary', () => {
     const id = await productId(request);
     for (const theme of ['light', 'dark']) {
       await page.addInitScript((value) => {
+        // The browser copy keeps the theme read at the first load.
+        window.localStorage.removeItem('swr.uiPreferences');
         window.localStorage.setItem('swr.theme', value);
       }, theme);
       await page.goto(`/image-enhancement?product=${id}`);

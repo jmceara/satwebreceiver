@@ -109,6 +109,9 @@ fn no_other_crate_names_a_satellite() {
     let allowed = [
         "swr-config/src/schema/enhancement.rs",
         "swr-config/src/schema/satellites.rs",
+        // The built-in example recipes are data too: the title and the selector of the ones made for the
+        // tables of a relayed satellite (task 380).
+        "swr-image-proc/src/compose/examples.rs",
     ];
     let mut offenders = Vec::new();
     for entry in std::fs::read_dir(&crates).unwrap() {

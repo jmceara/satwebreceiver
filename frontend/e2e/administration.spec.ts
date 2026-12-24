@@ -37,10 +37,12 @@ test('a new installation is secured from the browser and its users and sessions 
   await page.getByRole('button', { name: 'Create the administrator' }).click();
 
   // The administrator is signed in and the notice is gone.
-  const account = page.getByRole('group', { name: 'Account' });
+  const account = page.locator('.menu-user');
   await expect(account).toContainText('owner');
   await expect(page.getByText('No administrator exists yet')).toHaveCount(0);
-  await expect(page.getByRole('table', { name: 'Users of the station' })).toBeVisible();
+  // The users are the list beside the open one (task 333).
+  const users = page.getByRole('list', { name: 'Administration' });
+  await expect(users.getByRole('button', { name: /owner/ })).toBeVisible();
 
   // Authentication is active: the API needs a session now.
   const anonymous = await fetch(`${server.url}/api/v1/system/platform`);
@@ -55,8 +57,9 @@ test('a new installation is secured from the browser and its users and sessions 
   await dialog.getByLabel(/^Repeat the password/).fill(FIRST_PASSWORD);
   await dialog.getByRole('button', { name: 'Add user' }).click();
   await expect(page.getByText('User bia was added.')).toBeVisible();
-  const bia = page.getByRole('row', { name: /bia/ });
-  await expect(bia).toContainText('Must change password');
+  await users.getByRole('button', { name: /bia/ }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'bia' })).toBeVisible();
+  await expect(page.getByRole('main').getByText('Must change password').first()).toBeVisible();
 
   // The new user signs in from another browser and has to choose a password first.
   const other = await browser.newContext();
@@ -76,11 +79,11 @@ test('a new installation is secured from the browser and its users and sessions 
   await expect(biaPage.getByRole('link', { name: 'Administration' })).toHaveCount(0);
 
   // The administrator sees the session of bia (device and address) and ends it.
+  await page.reload();
+  await users.getByRole('button', { name: /bia/ }).click();
   await page.getByRole('tab', { name: 'Sessions' }).click();
-  const sessions = page.getByRole('table', { name: 'Active sessions' });
-  const biaSession = sessions.getByRole('row', { name: /bia/ });
+  const biaSession = page.getByRole('tabpanel', { name: 'Sessions' }).getByRole('row').nth(1);
   await expect(biaSession).toContainText('127.0.0.1');
-  await expect(sessions.getByText('This session')).toBeVisible();
   await biaSession.getByRole('button', { name: /^End the session of bia/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'End session' }).click();
   await expect(page.getByText('The session of bia ended.')).toBeVisible();
@@ -94,13 +97,14 @@ test('a new installation is secured from the browser and its users and sessions 
   await expect(biaPage.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 
   // The last administrator cannot be removed.
-  await page.getByRole('tab', { name: 'Users' }).click();
-  await page.getByRole('button', { name: 'Delete owner' }).click();
+  await users.getByRole('button', { name: /owner/ }).click();
+  await page.getByRole('tab', { name: 'Sessions' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Sessions' }).getByText('This session')).toBeVisible();
+  await page.getByRole('main').getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await expect(page.getByText(/last enabled administrator cannot be disabled, demoted or removed/)).toBeVisible();
 
   // The administrator ends every other session; bia is sent to the sign-in screen again.
-  await page.getByRole('tab', { name: 'Sessions' }).click();
   await page.getByRole('button', { name: 'End every other session' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'End session' }).click();
   await expect(page.getByText('Every other session ended.')).toBeVisible();
@@ -109,10 +113,11 @@ test('a new installation is secured from the browser and its users and sessions 
   await other.close();
 
   // The administrator signs out and back in.
-  await account.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await account.click();
+  await page.getByRole('region', { name: 'Account' }).getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
   await page.getByLabel(/^User name/).fill('owner');
   await page.getByLabel(/^Password/).fill(ADMIN_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('group', { name: 'Account' })).toContainText('owner');
+  await expect(page.locator('.menu-user')).toContainText('owner');
 });

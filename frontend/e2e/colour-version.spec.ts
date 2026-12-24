@@ -163,7 +163,7 @@ test.describe('Colour versions served by the real binary', () => {
     const broken = await page.evaluate(() => [...document.images].filter((image) => image.complete && image.naturalWidth === 0).map((image) => image.src));
     expect(broken).toEqual([]);
 
-    // The pixel is a colour: red, green and blue, and no count or physical value.
+    // The pixel is a colour; the count is the one of its source image at the same place, named beside it.
     const stage = page.locator('.viewer-stage');
     await expect(page.locator('.setup-banner')).toBeVisible();
     await stage.scrollIntoViewIfNeeded();
@@ -176,8 +176,8 @@ test.describe('Colour versions served by the real binary', () => {
     await expect(readout).toBeVisible({ timeout: 10_000 });
     await expect(readout.getByText('Red, green, blue')).toBeVisible();
     await expect(readout.locator('dd', { hasText: /^\d+, \d+, \d+$/ })).toBeVisible();
-    await expect(readout.getByText('Count', { exact: true })).toHaveCount(0);
-    await expect(readout.getByText('Brightness temperature')).toHaveCount(0);
+    await expect(readout.getByText('Source pixel', { exact: true })).toBeVisible();
+    await expect(readout.getByText('Count', { exact: true })).toBeVisible();
     await expect(page.getByText(/A colour is not a measurement/)).toBeVisible();
     await expect(page.getByText(/^Not received/)).toHaveCount(0);
   });
@@ -267,7 +267,7 @@ test.describe('Colour versions served by the real binary', () => {
     await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 2);
     const readout = page.locator('.pixel-readout');
     await expect(readout.getByText('Opacity')).toBeVisible({ timeout: 10_000 });
-    await expect(readout.getByText('Count', { exact: true })).toHaveCount(0);
+    await expect(readout.getByText('Source pixel', { exact: true })).toBeVisible();
   });
   test('a colour version of an incomplete original is stored and says the original was incomplete', async ({ page, request, server }) => {
     writeScanProduct(server.dataDir, {

@@ -53,7 +53,7 @@ test('adds the missing rules with the animation and turns it on only in the uned
   const before = await rulesOf(request);
   expect(before.animationUpgradable.map((rule) => rule.id)).toEqual(['ch07-enhanced']);
   const missing = before.missingBuiltIn.length;
-  expect(missing).toBe(18);
+  expect(missing).toBe(22);
 
   await page.addInitScript(() => {
     window.localStorage.setItem('swr.interfaceMode', 'advanced');
