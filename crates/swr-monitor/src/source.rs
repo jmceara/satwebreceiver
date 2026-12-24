@@ -76,6 +76,28 @@ impl Thresholds {
     }
 }
 
+/// How a numeric measurement behaves over time, for its history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MeasurementKind {
+    /// A level that goes up and down (a percentage, a temperature, a size).
+    #[default]
+    Gauge,
+    /// A count that only grows and returns to 0 at a restart; a drop is a reset, never a
+    /// negative increase.
+    Counter,
+}
+
+impl MeasurementKind {
+    /// Stable name used in the API: `gauge`, `counter`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Gauge => "gauge",
+            Self::Counter => "counter",
+        }
+    }
+}
+
 /// Declaration of a measurement a source provides. Declared once at registration, so a failing
 /// source can still report each of its measurements as `unavailable`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,6 +110,8 @@ pub struct MeasurementSpec {
     pub history: bool,
     /// Warning and error thresholds, when the measurement has them.
     pub thresholds: Option<Thresholds>,
+    /// Whether the measurement is a level or a count that only grows.
+    pub kind: MeasurementKind,
 }
 
 impl MeasurementSpec {
@@ -99,7 +123,15 @@ impl MeasurementSpec {
             unit,
             history,
             thresholds: None,
+            kind: MeasurementKind::Gauge,
         }
+    }
+
+    /// The same measurement declared as a count that only grows.
+    #[must_use]
+    pub fn counter(mut self) -> Self {
+        self.kind = MeasurementKind::Counter;
+        self
     }
 
     /// The same measurement with warning and error thresholds.

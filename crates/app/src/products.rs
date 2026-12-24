@@ -591,9 +591,13 @@ impl MeasurementSource for ProductSource {
 
     fn specs(&self) -> Vec<MeasurementSpec> {
         vec![
-            MeasurementSpec::new(PRODUCTS_STORED, "products", true),
-            MeasurementSpec::new(STORAGE_FAILURES, "attempts", false).with_thresholds(1.0, 100.0),
-            MeasurementSpec::new(PRODUCTS_LOST, "products", false).with_thresholds(1.0, 100.0),
+            MeasurementSpec::new(PRODUCTS_STORED, "products", true).counter(),
+            MeasurementSpec::new(STORAGE_FAILURES, "attempts", false)
+                .counter()
+                .with_thresholds(1.0, 100.0),
+            MeasurementSpec::new(PRODUCTS_LOST, "products", false)
+                .counter()
+                .with_thresholds(1.0, 100.0),
             MeasurementSpec::new(LAST_RECEPTION, "text", false),
         ]
     }

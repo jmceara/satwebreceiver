@@ -929,6 +929,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         section(input.path, document.as_ref(), "database", &mut notes)?,
         &mut origins,
     );
+    let metrics = section(input.path, document.as_ref(), "monitoring", &mut notes)?
+        .and_then(|s| s.get("metricsHistory"))
+        .and_then(crate::schema::metrics_history_from_value);
+    settings.monitoring.metrics_history = metrics.clone().unwrap_or_default();
+    origins.push(("monitoring.metricsHistory", origin(metrics.is_some())));
 
     let (value, origin) = pick(
         "processing.profileOverrides",

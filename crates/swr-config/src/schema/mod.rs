@@ -85,12 +85,17 @@ pub use images::{
     MIN_MINIMUM_COMPLETE_PERCENT, MIN_PREVIEW_MAX_SIDE, MIN_THUMBNAIL_SIZE, MIN_TILES_KEEP_DAYS,
     TILE_SIZES,
 };
-pub use interface::{Interface, InterfaceLanguage};
-pub(crate) use monitoring::quality_history_from_value;
+pub use interface::{
+    DASHBOARD_PRESETS, DASHBOARD_STYLES, DENSITIES, Interface, InterfaceLanguage, MENU_VARIANTS,
+    THEMES,
+};
+pub(crate) use monitoring::{metrics_history_from_value, quality_history_from_value};
 pub use monitoring::{
-    DEFAULT_QUALITY_KEEP_DAYS, DEFAULT_QUALITY_PREFIXES, MAX_QUALITY_KEEP_DAYS,
-    MAX_QUALITY_PREFIX_BYTES, MAX_QUALITY_PREFIXES, MIN_QUALITY_KEEP_DAYS, Monitoring,
-    QualityHistory, is_quality_prefix,
+    DEFAULT_METRICS_FLUSH_MINUTES, DEFAULT_METRICS_KEEP_DAYS, DEFAULT_QUALITY_KEEP_DAYS,
+    DEFAULT_QUALITY_PREFIXES, MAX_METRICS_FLUSH_MINUTES, MAX_METRICS_KEEP_DAYS,
+    MAX_QUALITY_KEEP_DAYS, MAX_QUALITY_PREFIX_BYTES, MAX_QUALITY_PREFIXES,
+    MIN_METRICS_FLUSH_MINUTES, MIN_METRICS_KEEP_DAYS, MIN_QUALITY_KEEP_DAYS, MetricsHistory,
+    Monitoring, QualityHistory, is_quality_prefix,
 };
 pub use network::{DEFAULT_PORT, HttpsMode, MAX_TLS_PATH_BYTES, Network};
 pub(crate) use orbital::orbital_data_from_value;

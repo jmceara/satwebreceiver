@@ -77,7 +77,7 @@ The Simple mode opens the Configuration page on its first section, General.
 | Pipelines (task 269) | — (the simple *Reception* setup declares the receptions; the section shows a button that opens it, task 293) | `instances` (no editor in the section since task 330: one sentence links to the Pipeline Manager, and the section has no *Save*) |
 | Processing (task 269) | — | `profileOverrides` |
 | Database (task 269) | — (SQLite is the only implemented backend) | every option |
-| Monitoring (task 269) | — | `qualityHistory` |
+| Monitoring (task 269) | — | `qualityHistory`; `metricsHistory` (task 406: the *Metrics history* panel, `PANEL_MODES.metricsHistory`: switch, minutes between two writes to the disk, days kept, the calculated write rate and what a crash loses) |
 | Alerts (task 311; the section shows `Not Implemented`) | — | `rules`, `noise`, `channels` |
 | Plugins (task 269) | — | `goesHritStoreLritFiles` |
 | Storage | `productsDir`, `minFreeMib`, `keepOnlyImages` (the *Keep only images* switch, task 255); the *Cleaning up stored files* panel (`retentionSimple`, task 257: four ready choices, each a switch, an ordinary policy confirmed through its preview) | `retentionIntervalMinutes`; where the retention policy editor was (`retention`, task 171, with the lists and the schedule of task 257), a link to the *Retention Policies* screen, an advanced module since task 339; the list of kinds to store, `keepOriginalImageFiles`, `keepEmwinText`, `keepEmwinGraphics`, `keepTextMessages`, `keepDcsFiles`, `keepOtherFiles` (one group of checkboxes, `KeptKindsField`, locked while *Keep only images* is on; task 255) |

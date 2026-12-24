@@ -175,6 +175,7 @@ struct Inner {
     alerts: Option<crate::alerts::AlertServices>,
     alert_delivery: Option<Arc<dyn crate::alert_channels::AlertDelivery>>,
     quality: Option<crate::quality::QualityServices>,
+    metrics: Option<swr_monitor::MetricsHistory>,
     alignment: Option<crate::alignment::AlignmentServices>,
     orbital: Option<crate::orbital::OrbitalServices>,
     magnetic: Option<Arc<crate::magnetic::MagneticServices>>,
@@ -251,6 +252,7 @@ impl ApiContext {
                 alert_delivery: None,
                 quality: None,
                 alignment: None,
+                metrics: None,
                 orbital: None,
                 magnetic: None,
                 retention: None,
@@ -633,6 +635,17 @@ impl ApiContext {
 
     pub(crate) fn quality(&self) -> Option<&crate::quality::QualityServices> {
         self.inner.quality.as_ref()
+    /// The same with the metrics history (task 406): the `metrics` resources. Without it they
+    /// answer `501 api.not_implemented`.
+    #[must_use]
+    pub fn with_metrics(self, metrics: swr_monitor::MetricsHistory) -> Self {
+        self.rebuild(|inner| inner.metrics = Some(metrics))
+    }
+
+    pub(crate) fn metrics(&self) -> Option<&swr_monitor::MetricsHistory> {
+        self.inner.metrics.as_ref()
+    }
+
     }
 
     /// The same with the antenna alignment log (task 114): the alignment log resources. Without it

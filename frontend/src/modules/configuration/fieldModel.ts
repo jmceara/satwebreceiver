@@ -56,6 +56,7 @@ export type Editor =
   | 'retention'
   | 'publicGallery'
   | 'watermark'
+  | 'metricsHistory'
   | 'unavailable';
 
 /** Why a draft, or one of its rows, cannot be read. */
@@ -82,7 +83,8 @@ export type ParseReason =
   | 'missingHost'
   | 'badPort'
   | 'badSeconds'
-  | 'badDays';
+  | 'badDays'
+  | 'badMetrics';
 
 /** A problem of a draft: of the whole field (`row` is `null`) or of one row. */
 export interface ParseProblem {
@@ -169,6 +171,8 @@ export function editorOf(field: ConfigField): Editor {
   if (field.kind.type === 'publicGallery') return 'publicGallery';
   // The watermark (task 394) is edited by its panel inside the Images form (task 396): one save for the page.
   if (field.kind.type === 'watermark') return 'watermark';
+  // The metrics history (task 406) is edited by its panel inside the Monitoring form: one save for the page.
+  if (field.kind.type === 'metricsHistory') return 'metricsHistory';
   // The station (task 107) is edited by the Station page of the Antenna Alignment module.
   // The orbital data (task 110) is edited as a whole by the Orbit page, which keeps the sources and the intervals.
   if (
@@ -229,6 +233,16 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
       const gallery = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
       const maxAgeDays = gallery['maxAgeDays'];
       return typeof maxAgeDays === 'number' ? { ...gallery, maxAgeDays: String(maxAgeDays) } : gallery;
+    }
+    case 'metricsHistory': {
+      // The numbers are held as the text typed, so a half-typed number is not lost; every other key stays.
+      const history = typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as EntriesJson) : {};
+      const out: Record<string, unknown> = { ...history };
+      for (const key of ['flushMinutes', 'keepDays']) {
+        const number = history[key];
+        if (typeof number === 'number') out[key] = String(number);
+      }
+      return out;
     }
     case 'watermark':
     case 'retention':
@@ -358,6 +372,18 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
     if (days < 1 || days > 365) return { ok: false, problems: [{ row: null, reason: 'badDays' }] };
     const title = gallery['title'];
     return { ok: true, value: { ...gallery, maxAgeDays: days, ...(typeof title === 'string' ? { title: title.trim() } : {}) } };
+  }
+  if (editor === 'metricsHistory') {
+    const history = draft as EntriesJson;
+    const out: Record<string, unknown> = { ...history };
+    for (const key of ['flushMinutes', 'keepDays']) {
+      const text = history[key];
+      if (typeof text !== 'string') continue;
+      // The station checks the range; here only that a whole number was typed.
+      if (!/^\d{1,4}$/.test(text.trim())) return { ok: false, problems: [{ row: null, reason: 'badMetrics' }] };
+      out[key] = Number(text.trim());
+    }
+    return { ok: true, value: out };
   }
   // The panel holds the numbers as numbers and the station checks every rule: nothing to parse here.
   if (editor === 'unavailable' || editor === 'retention' || editor === 'watermark') return { ok: true, value: draft };

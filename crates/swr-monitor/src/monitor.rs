@@ -421,6 +421,22 @@ impl Monitor {
         }
     }
 
+    /// Calls `visit` for every measurement with its declaration, its latest value as a number
+    /// (`None` when unavailable, not sampled yet or not numeric) and its provenance, in
+    /// registration order. The metrics history reads the monitor through this; it holds the
+    /// monitor's lock while `visit` runs, so `visit` must not call the monitor.
+    pub fn visit_numeric(&self, mut visit: impl FnMut(&MeasurementSpec, Option<f64>, Provenance)) {
+        let state = lock(&self.shared.state);
+        for entry in &state.entries {
+            let value = entry
+                .value
+                .as_ref()
+                .filter(|_| entry.provenance != Provenance::Unavailable)
+                .and_then(Value::as_f64);
+            visit(&entry.spec, value, entry.provenance);
+        }
+    }
+
     /// The history of a measurement.
     ///
     /// # Errors

@@ -366,6 +366,7 @@ const CONFIG_KIND_TYPES = [
   'retentionPolicies',
   'enhancementRules',
   'qualityHistory',
+  'metricsHistory',
   'alertRules',
   'alertNoise',
   'alertChannels',

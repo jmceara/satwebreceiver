@@ -1831,9 +1831,12 @@ fn the_quality_history_options_have_defaults_limits_and_types() {
     let defaults = validator().validate(&json!({})).unwrap();
     assert_eq!(
         defaults.settings.to_value().unwrap()["monitoring"],
-        json!({ "qualityHistory": {
-            "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30
-        } })
+        json!({
+            "qualityHistory": {
+                "enabled": true, "prefixes": ["pipeline.", "reception."], "keepDays": 30
+            },
+            "metricsHistory": { "enabled": true, "flushMinutes": 10, "keepDays": 7 }
+        })
     );
     let valid = validator()
         .validate(&json!({ "monitoring": { "qualityHistory": {
@@ -3233,4 +3236,38 @@ fn the_email_channel_is_checked() {
         let path = format!("alerts.channels.email.{key}");
         assert_eq!(code_at(&report_of(&channels(value)), &path), code, "{path}");
     }
+}
+
+/// Task 406: `monitoring.metricsHistory` has its defaults, limits and types, and a missing key
+/// keeps its default.
+#[test]
+fn the_metrics_history_options_have_defaults_limits_and_types() {
+    let valid = validator()
+        .validate(&json!({ "monitoring": { "metricsHistory": {
+            "enabled": false, "flushMinutes": 1440, "keepDays": 1
+        } } }))
+        .unwrap();
+    let history = &valid.settings.monitoring.metrics_history;
+    assert!(!history.enabled);
+    assert_eq!((history.flush_minutes, history.keep_days), (1_440, 1));
+    let partial = validator()
+        .validate(&json!({ "monitoring": { "metricsHistory": { "flushMinutes": 5 } } }))
+        .unwrap();
+    let history = &partial.settings.monitoring.metrics_history;
+    assert!(history.enabled);
+    assert_eq!((history.flush_minutes, history.keep_days), (5, 7));
+    for (value, path) in [
+        (json!({ "flushMinutes": 4 }), "monitoring.metricsHistory.flushMinutes"),
+        (json!({ "flushMinutes": 1441 }), "monitoring.metricsHistory.flushMinutes"),
+        (json!({ "flushMinutes": "10" }), "monitoring.metricsHistory.flushMinutes"),
+        (json!({ "keepDays": 0 }), "monitoring.metricsHistory.keepDays"),
+        (json!({ "keepDays": 8 }), "monitoring.metricsHistory.keepDays"),
+        (json!({ "enabled": 1 }), "monitoring.metricsHistory.enabled"),
+        (json!({ "interval": 5 }), "monitoring.metricsHistory.interval"),
+    ] {
+        let report = report_of(&json!({ "monitoring": { "metricsHistory": value } }));
+        let _ = code_at(&report, path);
+    }
+    let report = report_of(&json!({ "monitoring": { "metricsHistory": [] } }));
+    let _ = code_at(&report, "monitoring.metricsHistory");
 }

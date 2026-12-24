@@ -337,6 +337,8 @@ confirms, Escape cancels, each change is announced, and there are *Move earlier*
 **Tests.** Pure functions (grid reducer, derivation, device class, preference merge, variant resolver, score) with unit tests; one contract test runs every registered widget with no data, no permission,
 an error and both modes; one test runs every style over the three device classes; the schema and its examples are shared by the server and the interface. Real browsers and the Raspberry Pi: task 417.
 
+**Measured (task 406, 2026-12-24).** The metrics store with the 96 series of a real station, 7 days simulated at the real cadence and with a write every 10 minutes: 10.02 MiB of memory (budget 12), sampling 0.0004 % of a core on a Pi 4 and 0.0012 % on a Pi 3 (budgets 0.5 % and 1 %), 3.65 MB written a day (budget 10), a 7-series 7-day answer in 0.3 ms on a Pi 4 and 1.1 ms on a Pi 3 (budgets 50 and 150 ms). Table and method in [swr-monitor](../../modules/swr-monitor.md#metrics-history-task-406). The dashboard-side budgets remain for 409 and 417.
+
 ## Where a task text differs
 
 This ADR prevails over the wording of the task files (AGENTS.md §3).

@@ -28,3 +28,13 @@ It is in the **System** group of the menu (Advanced mode; the address `/system-m
 
 The charts show the history the station keeps in memory (it is lost when the station restarts) and then follow the live values with no page reloads.
 While the browser tab is hidden the charts stop; when you come back they are loaded again. A gap in a line means the value was unavailable at that moment.
+
+### Long history
+
+Besides the last minutes shown by the charts, the station keeps a history of its measurements for up to
+7 days (*Configuration → Monitoring → Metrics history*, Advanced mode). It is kept in memory and written
+to the data directory (the SD card, on a Raspberry Pi) only every 10 minutes by default, to spare the
+card: about 144 writes and 3.7 MB a day. Stopping the station in order writes what is in memory; a crash or
+a power cut loses at most the last interval. The history is read with `GET /api/v1/metrics/history`
+([API](../modules/swr-api.md#metrics-history-task-406)); the dashboard charts that show it come with the
+dashboard styles (tasks 409 and following).

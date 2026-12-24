@@ -1199,6 +1199,28 @@ most once per `interfaceUpdateIntervalMs` of the profile (250 ms or more): sampl
 coalesce into one message, so the rate does not grow with the number of sources. A slow client has at
 most one pending `monitor.snapshot` message and receives the newest.
 
+### Metrics history (task 406)
+
+Permission `monitor.view`. Source: the `MetricsHistory` of [swr-monitor.md](swr-monitor.md#metrics-history-task-406),
+given with `SystemContext::with_metrics`; without it both resources answer `501 api.not_implemented`.
+The live append of a chart uses the existing `monitor.snapshot` channel.
+
+`GET /api/v1/metrics/series` lists the series kept: `enabled`, `keepDays`, `flushMinutes`, `startedAt` (the `fine` tier holds nothing older) and `series`, each `{name, unit, kind, provenance, thresholds, oldest}`.
+
+`GET /api/v1/metrics/history` answers the points of one to 24 series:
+
+| Query | Meaning |
+|---|---|
+| `names` | Comma separated, 1 to 24 valid, distinct names. An unknown name answers an empty series with `kind: null` |
+| `range` | `15m`, `1h`, `6h`, `24h` or `7d`; or `from` and `to` (Unix seconds or RFC 3339), never both forms, at most 7 days |
+| `maxPoints` | 10 to 2 000, default 720 |
+| `compare` | `previous`: the same length of time before the range, as `previous` |
+
+A point is `[time, min, mean, max, last]` (Unix seconds; a gap is `null` in the four values). The answer
+has `from`, `to`, `stepSeconds`, `tier` and, per series, `name`, `unit`, `kind`, `points`, `summary`
+(`min`, `mean`, `max`, `change`), `latest` and `previous`. A bad query answers `400 metrics.invalid_query`
+with the offending fields. Tests: `tests/metrics.rs`.
+
 ### Alerts (task 315)
 
 `501 api.not_implemented` without the alert history. Alerts only inform: no endpoint acts on the station. Times are UTC with the zone (`...Z`); a value an

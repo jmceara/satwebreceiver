@@ -90,6 +90,9 @@ pub enum FieldKind {
     /// The reception quality history (task 226): an object with the keys `enabled`, `prefixes`
     /// and `keepDays`; shape and limits in `docs/operations/configuration.md`.
     QualityHistory,
+    /// The time series of the metrics (task 406, ADR-044): an object with the keys `enabled`,
+    /// `flushMinutes` and `keepDays`; shape and limits in `docs/operations/configuration.md`.
+    MetricsHistory,
     /// Alert rules (task 311, ADR-039): an object whose keys are rule identifiers and whose
     /// values are objects (`source`, `condition`, `threshold`, `forSeconds`, `severity`,
     /// `enabled`); shape and limits in `docs/operations/configuration.md`.
@@ -157,6 +160,7 @@ impl FieldKind {
                 | Self::RetentionPolicies
                 | Self::EnhancementRules
                 | Self::QualityHistory
+                | Self::MetricsHistory
                 | Self::AlertRules
                 | Self::AlertNoise
                 | Self::AlertChannels
@@ -1382,6 +1386,18 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+    Spec {
+        // Read by the metrics history at every sampling moment (task 406): a change applies at
+        // once. The object is edited as a whole.
+        restart_required: false,
+        max_items: Some(3),
+        items: Some(map(text(16), ENTRY)),
+        ..Spec::new(
+            "monitoring.metricsHistory",
+            FieldKind::MetricsHistory,
+            "config.monitoring.metricsHistory",
+        )
+    },
         // The satellite to point at and the operator's own satellites: a change applies at once.
         // The object is edited as a whole, by the Antenna Alignment module.
         restart_required: false,

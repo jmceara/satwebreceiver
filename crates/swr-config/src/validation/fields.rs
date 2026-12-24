@@ -134,6 +134,9 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::QualityHistory => {
             super::monitoring::check_quality_history(field, value, report);
         }
+        FieldKind::MetricsHistory => {
+            super::monitoring::check_metrics_history(field, value, report);
+        }
         FieldKind::AlertRules => super::alerts::check_rules(field, value, report),
         FieldKind::AlertNoise => super::alerts::check_noise(field, value, report),
         FieldKind::AlertChannels => super::alerts::check_channels(field, value, report),
@@ -587,6 +590,9 @@ fn monitoring_from_document(document: &Map<String, Value>) -> Option<Monitoring>
     let mut monitoring = Monitoring::default();
     if let Some(value) = lookup(document, "monitoring.qualityHistory") {
         monitoring.quality_history = crate::schema::quality_history_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "monitoring.metricsHistory") {
+        monitoring.metrics_history = crate::schema::metrics_history_from_value(value)?;
     }
     Some(monitoring)
 }

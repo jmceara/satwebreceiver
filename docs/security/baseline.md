@@ -77,6 +77,7 @@ that milestone touching the area implements it, and later tasks may not regress 
 | FILE-7 | **Not created: refused by the owner on 2026-12-23** ([ADR-040](../architecture/decisions/ADR-040-export-and-integration-hooks.md) decision 8). No local command hook exists; FILE-2 applies as written. The identifier stays reserved so it is not reused | — |
 | FILE-8 | The pre-migration database backups (task 404) are written by the code to `backups/` beside each database, folder `0750` and files `0600` on Linux, with names built from the file name, the schema versions and a UTC time stamp; they hold what the database already holds, are verified before the migration and pruned to the newest few ([backup.md](../operations/backup.md#rollback-after-an-update-schema-backups)) | Task 404 |
 
+| FILE-9 | The metrics history files (task 406) are written by the code to `metrics/` in the data directory, folder `0750` and files `0640` on Linux, with names built only from a UTC date (`YYYYMMDD.swm`); they hold measurement values and series names, no secret, personal data or file path; each frame is checked by a CRC-32 on reading and a damaged one ends the reading of its file ([swr-monitor](../modules/swr-monitor.md#metrics-history-task-406)) | Task 406 |
 ## Operation
 
 | ID | Control | Required from |

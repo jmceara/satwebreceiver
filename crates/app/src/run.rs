@@ -26,8 +26,8 @@ use swr_device::{
 };
 use swr_logging::LogSettings;
 use swr_monitor::{
-    Category, GeneralFacts, GeneralSource, Monitor, MonitorService, MonitorSettings,
-    StorageCategory,
+    Category, GeneralFacts, GeneralSource, METRICS_DIR, MetricsHistory, MetricsHistoryService,
+    MetricsSettings, Monitor, MonitorService, MonitorSettings, StorageCategory,
 };
 use swr_satellite::{Catalog, SatelliteManager};
 
@@ -861,6 +861,25 @@ fn services(
         quality_status,
         &product_threads,
     );
+    // The time series of the metrics (task 406): in memory, written to the data tree only after
+    // the configured interval and at an orderly shutdown.
+    let metrics_settings: swr_monitor::SettingsSource = {
+        let configuration = Arc::clone(configuration);
+        Arc::new(move || {
+            let history = configuration
+                .snapshot()
+                .settings()
+                .monitoring
+                .metrics_history
+                .clone();
+            MetricsSettings::new(history.enabled, history.flush_minutes, history.keep_days)
+        })
+    };
+    let metrics_history = MetricsHistory::new(
+        paths.data_dir.join(METRICS_DIR),
+        metrics_settings,
+        swr_monitor::system_clock(),
+    );
     let recording_service = RecordingService::new(
         recordings.clone(),
         connections.clone(),
@@ -881,6 +900,10 @@ fn services(
         Box::new(storage_log),
         Box::new(thread_log),
         Box::new(MonitorService::new(monitor.clone())),
+        Box::new(MetricsHistoryService::new(
+            metrics_history.clone(),
+            monitor.clone(),
+        )),
         Box::new(DiscoveryService::new(devices)),
     ];
     // Before the pipelines in the list, so that it stops after them and writes what they
@@ -1057,6 +1080,7 @@ fn services(
             text_search: text_index.map(|index| (index, database.clone())),
             receptions: (database, reception_events),
             auth,
+            metrics: metrics_history,
         },
     ));
     services
@@ -1276,6 +1300,8 @@ struct ApiResources {
     alerts: (
         swr_storage::db::Database,
         EventBus<swr_alert::AlertEvent>,
+    /// The time series of the metrics (task 406).
+    metrics: MetricsHistory,
         crate::alerts::Delivery,
     ),
     /// The search database of the received text and the database of the saved filters of the
@@ -1459,7 +1485,8 @@ fn api_server(
             std::path::PathBuf::from(&configuration.startup().general.data_dir).join("magnetic"),
             Some(Arc::new(crate::orbital::HttpFetcher)),
         )
-        .with_quality(resources.quality);
+        .with_quality(resources.quality)
+        .with_metrics(resources.metrics);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),
         None => context,

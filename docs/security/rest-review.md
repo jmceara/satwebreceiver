@@ -304,6 +304,8 @@ Every route of the registry, with its access and section. Path parameters are op
 | `POST` | `/api/v1/system/recovery/{id}/acknowledge` | `pipelines.control` | `id` | [System and configuration](#system-and-configuration) |
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` | `name` | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/metrics/series` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
+| `GET` | `/api/v1/metrics/history` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/storage/status` | `monitor.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/logs` | `logs.view` | — | [Logs](#logs) |
 | `GET` | `/api/v1/logs/export` | `logs.view` | — | [Logs](#logs) |

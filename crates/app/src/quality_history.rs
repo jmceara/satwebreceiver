@@ -121,8 +121,8 @@ impl MeasurementSource for QualityHistorySource {
 
     fn specs(&self) -> Vec<MeasurementSpec> {
         vec![
-            MeasurementSpec::new(ROWS_WRITTEN, "rows", true),
-            MeasurementSpec::new(DROPPED_MINUTES, "minutes", true),
+            MeasurementSpec::new(ROWS_WRITTEN, "rows", true).counter(),
+            MeasurementSpec::new(DROPPED_MINUTES, "minutes", true).counter(),
             MeasurementSpec::new(WRITE_MS, "ms", true),
         ]
     }

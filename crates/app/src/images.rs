@@ -310,11 +310,11 @@ impl MeasurementSource for ColourSource {
     fn specs(&self) -> Vec<MeasurementSpec> {
         vec![
             MeasurementSpec::new(COLOUR_WAITING, "scans", false),
-            MeasurementSpec::new(COLOUR_DONE, "images", true),
-            MeasurementSpec::new(COLOUR_SKIPPED, "jobs", true),
-            MeasurementSpec::new(COLOUR_GIVEN_UP, "scans", true),
-            MeasurementSpec::new(COLOUR_FAILED, "jobs", true),
-            MeasurementSpec::new(COLOUR_DROPPED, "jobs", true),
+            MeasurementSpec::new(COLOUR_DONE, "images", true).counter(),
+            MeasurementSpec::new(COLOUR_SKIPPED, "jobs", true).counter(),
+            MeasurementSpec::new(COLOUR_GIVEN_UP, "scans", true).counter(),
+            MeasurementSpec::new(COLOUR_FAILED, "jobs", true).counter(),
+            MeasurementSpec::new(COLOUR_DROPPED, "jobs", true).counter(),
         ]
     }
 

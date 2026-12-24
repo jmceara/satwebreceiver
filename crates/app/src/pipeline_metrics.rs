@@ -70,13 +70,13 @@ impl MeasurementSource for PipelineSource {
             MeasurementSpec::new(INPUT_RATE, "samples/s", true),
             MeasurementSpec::new(PROCESSING_RATIO, "percent", true),
             MeasurementSpec::new(LATENCY, "ms", true),
-            MeasurementSpec::new(DATA_ERRORS, "errors", true),
-            MeasurementSpec::new(RECOVERIES, "restarts", false),
+            MeasurementSpec::new(DATA_ERRORS, "errors", true).counter(),
+            MeasurementSpec::new(RECOVERIES, "restarts", false).counter(),
         ];
         specs.extend(
             WellKnown::ALL
                 .into_iter()
-                .map(|key| MeasurementSpec::new(known_name(key), key.unit(), true)),
+                .map(|key| MeasurementSpec::new(known_name(key), key.unit(), true).counter()),
         );
         specs
     }

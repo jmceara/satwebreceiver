@@ -12,7 +12,10 @@
 mod error;
 mod general;
 mod history;
+mod history_service;
 mod monitor;
+mod segment;
+mod series;
 mod service;
 mod source;
 mod sources;
@@ -23,6 +26,20 @@ pub use general::{
     GENERAL_VERSION, GeneralFacts, GeneralSource, StateReader, UptimeReader,
 };
 pub use history::{History, HistoryPoint};
+pub use history_service::{
+    Clock, DEFAULT_FLUSH_MINUTES, FlushStatus, MAX_FLUSH_MINUTES, MAX_KEEP_DAYS,
+    MIN_FLUSH_MINUTES, MetricsHistory, MetricsHistoryService, MetricsInfo, MetricsSettings,
+    SettingsSource, system_clock,
+};
+pub use segment::{
+    FORMAT_VERSION, FlushBatch, METRICS_DIR, RestoreReport, SEGMENT_EXTENSION, crc32,
+};
+pub use series::{
+    Cell, FINE_POINTS, FINE_STEP, FIVE_POINTS, FIVE_STEP, HistoryAnswer, Latest, MAX_QUERY_NAMES,
+    MAX_QUERY_POINTS, MAX_SERIES, MINUTE_POINTS, MINUTE_STEP, MIN_QUERY_POINTS, MetricsStore,
+    Period, Point, Query, SERIES_BYTES, Sample, SampleMeta, SeriesHistory, SeriesInfo,
+    SeriesMeta, Stats, StoreStats, Summary, Tier,
+};
 pub use monitor::{
     CPU_LOAD_MEASUREMENT, HISTORY_WINDOW, HistorySeries, MAX_HISTORY_POINTS, MAX_MEASUREMENTS,
     MEMORY_LOAD_MEASUREMENT, MIN_HISTORY_POINTS, MeasurementSnapshot, Monitor, MonitorSettings,
@@ -30,7 +47,7 @@ pub use monitor::{
 };
 pub use service::MonitorService;
 pub use source::{
-    IntervalGroup, MeasurementSource, MeasurementSpec, Provenance, Reading, SourceFailure,
+    IntervalGroup, MeasurementKind, MeasurementSource, MeasurementSpec, Provenance, Reading, SourceFailure,
     Thresholds, Value, is_valid_name,
 };
 pub use sources::{

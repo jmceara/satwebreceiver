@@ -747,7 +747,7 @@ impl MeasurementSource for RateLimitSource {
     fn specs(&self) -> Vec<MeasurementSpec> {
         MEASUREMENTS
             .iter()
-            .map(|name| MeasurementSpec::new(name, "requests", false))
+            .map(|name| MeasurementSpec::new(name, "requests", false).counter())
             .collect()
     }
 

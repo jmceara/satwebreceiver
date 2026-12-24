@@ -37,6 +37,7 @@ mod limits;
 mod logs;
 mod magnetic;
 mod middleware;
+mod metrics;
 mod monitor;
 mod orbital;
 mod overlay;
@@ -122,6 +123,7 @@ pub use magnetic::{
     MAGNETIC_MODEL_FILE, MAGNETIC_MODEL_PATH, MAGNETIC_MODEL_UPDATE_PATH, MagneticServices,
 };
 pub use monitor::SnapshotBody;
+pub use metrics::{METRICS_HISTORY_PATH, METRICS_SERIES_PATH};
 pub use orbital::{
     MAX_REQUESTS as ORBITAL_MAX_REQUESTS, ORBITAL_ELEMENTS_PATH, ORBITAL_PATH,
     ORBITAL_POSITION_PATH, ORBITAL_REFRESH_PATH, ORBITAL_UPLOAD_PATH,

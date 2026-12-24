@@ -2544,6 +2544,45 @@
         "quietPeriods": [],
         "repeatIntervalMinutes": 60
       },
+    {
+      "affectsReception": false,
+      "default": {
+        "enabled": true,
+        "flushMinutes": 10,
+        "keepDays": 7
+      },
+      "descriptionKey": "config.monitoring.metricsHistory",
+      "environment": null,
+      "items": {
+        "key": {
+          "choices": null,
+          "kind": "text",
+          "maxLength": 16,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        },
+        "value": {
+          "choices": null,
+          "kind": "entry",
+          "maxLength": null,
+          "maximum": null,
+          "minimum": null,
+          "unit": null
+        }
+      },
+      "key": "monitoring.metricsHistory",
+      "kind": {
+        "type": "metricsHistory"
+      },
+      "maxItems": 3,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
       "descriptionKey": "config.alerts.noise",
       "environment": null,
       "items": {

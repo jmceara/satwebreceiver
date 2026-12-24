@@ -160,7 +160,8 @@ export const FIELD_MODES: {
     caFile: 'advanced',
     connectTimeoutSeconds: 'advanced',
   },
-  monitoring: { qualityHistory: 'advanced' },
+  // The time series of the metrics (task 406): when they reach the SD card and how long they are kept.
+  monitoring: { qualityHistory: 'advanced', metricsHistory: 'advanced' },
   alerts: { rules: 'advanced', noise: 'advanced', channels: 'advanced' },
   plugins: { goesHritStoreLritFiles: 'advanced' },
   storage: {
@@ -248,6 +249,8 @@ export const PANEL_MODES = {
    * and the station position, in both modes. */
   publicGallery: 'simple',
   /** The watermark of task 396 (Configuration → Images): scope, text, logo, and the editor that places it over a sample, in
+  /** When the metrics history is written to the disk and how long it is kept (task 406, Configuration → Monitoring). */
+  metricsHistory: 'advanced',
    * both modes. */
   watermark: 'simple',
   /** The map layers of the Image Viewer (task 246): three switches, off by default. */

@@ -6464,6 +6464,19 @@
     "previewNote": "What the saved rule makes of a recent image it selects, at most 512 pixels on the longest side. Nothing is stored.",
     "viewOnly": "Changing a rule needs the permission to process images.",
     "emptyTitle": "No rule",
+  "metricsHistory": {
+    "title": "Metrics history",
+    "intro": "The station keeps the charts of its measurements (processor, memory, signal, packets, images and the others) in memory and writes them to the data directory, which on a Raspberry Pi is the SD card, only after the interval below and when it stops in order.",
+    "enabled": "Keep the metrics history",
+    "enabledHelp": "Off, nothing is sampled or written and the charts have no history.",
+    "flushMinutes": "Minutes between two writes to the disk",
+    "flushMinutesHelp": "From {minimum} to {maximum}. A longer interval writes the card less often.",
+    "keepDays": "Days kept",
+    "keepDaysHelp": "From {minimum} to {maximum}. Older files are deleted.",
+    "invalid": "Use a whole number inside the limits.",
+    "rate": "Calculated, for the most series the station keeps: about {writes} writes a day and about {megabytes} MB a day, one write every {minutes} minutes.",
+    "crash": "A crash or a power cut loses at most the last {minutes} minutes of the history; stopping the station in order loses none."
+  },
     "moved_one": "The {count} rule is not edited here any more: it is switched on or off, edited, previewed and back-filled in the Enhanced Product Rules screen, where New rule adds one.",
     "moved_other": "The {count} rules are not edited here any more: each one is switched on or off, edited, previewed and back-filled in the Enhanced Product Rules screen, where New rule adds one.",
     "movedLink": "Open Enhanced Product Rules"

@@ -1120,3 +1120,34 @@ fn the_alerts_section_comes_from_the_file_or_the_disabled_defaults() {
             .is_some()
     );
 }
+
+/// Task 406: `monitoring.metricsHistory` comes from the file only, with its defaults.
+#[test]
+fn the_metrics_history_options_come_from_the_file_or_their_defaults() {
+    let defaults = from_file(r#"{ "monitoring": {} }"#).unwrap();
+    let history = &defaults.settings.monitoring.metrics_history;
+    assert!(history.enabled);
+    assert_eq!((history.flush_minutes, history.keep_days), (10, 7));
+    assert_eq!(
+        defaults.origin("monitoring.metricsHistory"),
+        Some(Origin::Default)
+    );
+    let loaded = from_file(
+        r#"{ "monitoring": { "metricsHistory": { "enabled": false, "flushMinutes": 60, "keepDays": 3 } } }"#,
+    )
+    .unwrap();
+    let history = &loaded.settings.monitoring.metrics_history;
+    assert!(!history.enabled);
+    assert_eq!((history.flush_minutes, history.keep_days), (60, 3));
+    assert_eq!(
+        loaded.origin("monitoring.metricsHistory"),
+        Some(Origin::File)
+    );
+    for bad in [
+        r#"{ "monitoring": { "metricsHistory": { "flushMinutes": 1 } } }"#,
+        r#"{ "monitoring": { "metricsHistory": { "keepDays": 30 } } }"#,
+        r#"{ "monitoring": { "metricsHistory": { "enabled": "yes" } } }"#,
+    ] {
+        assert!(from_file(bad).is_err(), "{bad}");
+    }
+}

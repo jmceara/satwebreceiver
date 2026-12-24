@@ -78,9 +78,9 @@ impl MeasurementSource for ReceptionSource {
     fn specs(&self) -> Vec<MeasurementSpec> {
         vec![
             MeasurementSpec::new(SAMPLE_RATE, "samples/s", true),
-            MeasurementSpec::new(SAMPLE_LOSS, "samples", true),
-            MeasurementSpec::new(BUFFER_OVERRUNS, "blocks", true),
-            MeasurementSpec::new(BUFFER_UNDERRUNS, "reads", true),
+            MeasurementSpec::new(SAMPLE_LOSS, "samples", true).counter(),
+            MeasurementSpec::new(BUFFER_OVERRUNS, "blocks", true).counter(),
+            MeasurementSpec::new(BUFFER_UNDERRUNS, "reads", true).counter(),
             // The thresholds of the degradation levels `elevated` and `critical` of the
             // smallest profile; the level itself follows the profile's own thresholds.
             MeasurementSpec::new(QUEUE_PERCENT, "percent", true).with_thresholds(60.0, 90.0),

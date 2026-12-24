@@ -49,15 +49,15 @@ impl MeasurementSource for AlertSourceMetrics {
     fn specs(&self) -> Vec<MeasurementSpec> {
         vec![
             MeasurementSpec::new(ACTIVE, "alerts", false),
-            MeasurementSpec::new(RAISED, "alerts", false),
-            MeasurementSpec::new(EVENTS_LOST, "events", false),
-            MeasurementSpec::new(RECORDS_LOST, "records", false),
-            MeasurementSpec::new(RECORDS_FAILED, "records", false),
-            MeasurementSpec::new(SUBJECTS_DROPPED, "subjects", false),
-            MeasurementSpec::new(SUPPRESSED, "alerts", false),
-            MeasurementSpec::new(DELIVERED, "alerts", false),
-            MeasurementSpec::new(DELIVERIES_FAILED, "alerts", false),
-            MeasurementSpec::new(DELIVERIES_DROPPED, "records", false),
+            MeasurementSpec::new(RAISED, "alerts", false).counter(),
+            MeasurementSpec::new(EVENTS_LOST, "events", false).counter(),
+            MeasurementSpec::new(RECORDS_LOST, "records", false).counter(),
+            MeasurementSpec::new(RECORDS_FAILED, "records", false).counter(),
+            MeasurementSpec::new(SUBJECTS_DROPPED, "subjects", false).counter(),
+            MeasurementSpec::new(SUPPRESSED, "alerts", false).counter(),
+            MeasurementSpec::new(DELIVERED, "alerts", false).counter(),
+            MeasurementSpec::new(DELIVERIES_FAILED, "alerts", false).counter(),
+            MeasurementSpec::new(DELIVERIES_DROPPED, "records", false).counter(),
         ]
     }
 

@@ -80,9 +80,98 @@ One ring per measurement with `history: true` (numeric measurements). Capacity: 
 10 minutes divided by the full-rate period of the group, between 30 and 720 points (600 at 1 s, 720 at
 500 ms, 100 for `Slow` at 1 s). The ring is allocated once; memory is independent of uptime. Texts have
 no history (capacity 0). The performance profile has no history-size parameter: the size derives from
-`monitoringIntervalMs`. The ring is not persisted and is lost at restart. Long-term history of the reception and pipeline measurements is a separate
+`monitoringIntervalMs`. The ring is not persisted and is lost at restart (the long history above is). Long-term history of the reception and pipeline measurements is a separate
 recorder of the composition root, outside this crate (task 226: per-minute aggregates in the database, [app.md](app.md#quality-history));
 the monitor only offers it `snapshot()` and `next_period()`.
+
+## Metrics history (task 406)
+
+A second, longer history beside the per-measurement ring above, decided in
+[ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#5-history-of-the-metrics).
+It lives in `series.rs` (the store), `segment.rs` (the files) and `history_service.rs` (the sampler
+and the service). **Memory first: nothing is written to the data directory until the configured
+interval has passed** (`monitoring.metricsHistory.flushMinutes`, default 10, proposed) or the station
+stops in order.
+
+**Series.** Every numeric measurement of the monitor whose unit is not a text kind and that is not a
+per-core CPU value (`cpu.core*_percent`) becomes a series, at most **96** (the first ones to appear;
+measurements declared with `history: true` are placed before the others when more exist). The other
+numeric measurements are counted (`dropped_names`) and not kept. Each series has a kind: **gauge**, or
+**counter** (`MeasurementSpec::counter()`: a value that only rises; a drop is a reset and counts as a
+new start). A moment without a value is a gap (`null`), never zero.
+
+| Tier | Step | Kept | Points | Bytes a point | Written to disk |
+|---|---|---|---|---|---|
+| `fine` | 5 s | 2 h | 1 440 | 8 (last value) | no |
+| `minute` | 1 min | 48 h | 2 880 | 20 (minimum, mean, maximum as `f32`, last as `f64`) | yes |
+| `five` | 5 min | 7 d | 2 016 | 20 | yes |
+
+One series takes 109 440 bytes, so 96 take 10.0 MiB, all allocated when the series is first seen:
+memory does not grow with uptime. The sampler runs on its own service (`MetricsHistoryService`, name
+`swr-metrics-history`), once every 5 s aligned to the wall clock, reads the monitor snapshot in the
+blocking pool and never touches an acquisition thread. A clock that goes back is ignored and counted.
+
+**Files.** `<data>/metrics/YYYYMMDD.swm`, one per UTC day. A flush appends **one frame per day** that has
+closed minute or five-minute cells since the last flush: `length | version | CRC-32 | data` (the data
+list, per series, its name and the cells of both tiers, a gap being NaN), then syncs once. Nothing is
+rewritten or renamed. At start the files are read in order; a cut or CRC-failing frame ends the reading
+of that file and keeps what came before it. A crash loses at most one interval of the points. A failed
+write keeps the cells in memory and tries again at the next interval. Files older than `keepDays` are
+deleted. The folder is `0750` and the files `0640` on Linux ([baseline](../security/baseline.md)).
+On an orderly stop the open steps are closed and written ("closing flush").
+
+**Queries.** `MetricsStore::query` picks the finest tier that covers the range and holds at most
+`maxPoints` points (a bucket is dropped, oldest first, rather than exceeding it); the answer has the
+points `[time, min, mean, max, last]`, the summary (`min`, `mean`, `max`, `change`: for a counter the sum
+of the increases), the latest value and, with `compare=previous`, the same of the preceding period. The
+HTTP resource is in [swr-api.md](swr-api.md#metrics-history-task-406).
+
+**Series kept by a real station (debug build of 2026-12-24, 96 of 163 numeric measurements;**
+`*` is a counter**).**
+
+| Group | Series |
+|---|---|
+| `cpu`, `memory`, `temperature`, `threads`, `storage`, `database`, `general` | `cpu.usage_percent`, `cpu.process_percent`; `memory.used_bytes`, `available_bytes`, `used_percent`, `process_bytes`, `total_bytes`; `temperature.cpu_celsius`, `throttled`; six `threads.*_cpu_percent`; eight `storage.*` (volume and per-folder bytes); `database.size`, `latency_ms`; `general.uptime` |
+| `reception` (9) | `samples_per_second`, `sample_loss*`, `buffer_overruns*`, `buffer_underruns*`, `processing_queue_percent`, `pool_in_use_percent`, `recording_latency_ms`, `buffer_memory`, `devices_streaming` |
+| `pipeline` (23) | `input_samples_per_second`, `processing_ratio_percent`, `latency_ms`, `data_errors*`, `packets_received*`, `packets_lost*`, `decoding_errors*`, `files_reconstructed*`, `images_received*`, `frames_synchronized*`, `sync_losses*`, `sync_slips*`, `markers_with_errors*`, `signal_level_dbfs`, `carrier_offset_hz`, `channel_error_rate_percent`, `frames_decoded*`, `rs_octets_corrected*`, `products_stored*`, `mer_db`, `locked`, `running`, `recoveries*` |
+| `text_index` (17), `bulletins` (13) | the text search database and the bulletin worker (queues, rows, flushes, drops, duplicates) |
+| `quality_history` (3), `images.colour` (5) | rows written and dropped minutes of the quality history; colour products done, skipped, given up, failed, dropped |
+
+**Not kept at 96 (about 67 measurements).** The ones that register after the cap: the rest of the GOES
+HRIT counters (`files_decoded_only`, the DCS ones), `products.*`, `alerts.*`, `api.rate_limited.*` and
+the remaining `pipeline.*` items. The cap is a budget (12 MiB); raising it is a decision of ADR-044, not
+an option. The dashboards 409 and 410 that need one of these name it in their task. The
+drops are reported by `MetricsHistory::dropped_names()`; they are not written to the log yet (pending in
+the task log).
+
+**Measured cost** (the real 96 series, synthetic values, 7 days simulated at the real cadence of one
+tick every 5 s and one write every 10 minutes, by `cargo run --release -p swr-monitor --example
+series_bench -- --series FILE --dir DIR --days 7 --flush-minutes 10`; the files are the product's own,
+only the time passes without waiting):
+
+| Measure | Budget | This PC (i7-7700K, Windows) | Pi 4 (pi-station) | Pi 3 B+ (pi-station-4) |
+|---|---|---|---|---|
+| Memory of the rings | 12 MiB | 10.02 MiB | 10.02 MiB | 10.02 MiB |
+| Resident memory growth of the process | — | 13.7 MB | 13.3 MB | 13.3 MB |
+| Tick without a write, mean (p99) | — | 7 µs (16) | 22 µs (48) | 61 µs (159) |
+| Sampling, share of one core (one tick per 5 s) | 0.5 % Pi 4, 1 % Pi 3 | 0.0001 % | 0.0004 % | 0.0012 % |
+| Tick with a write, mean (p99) | — | 2.0 ms (4.8) | 3.4 ms (5.0) | 36 ms (417) |
+| All ticks together, share of one core | 0.5 % / 1 % | 0.000 % | 0.001 % | 0.007 % |
+| Disk written a day | 10 MB | 3.65 MB | 3.65 MB | 3.65 MB |
+| Writes a day | — | 144 | 144 | 144 |
+| Answer, 7 series, 7 days, median (max) | 50 ms Pi 4, 150 ms Pi 3 | 0.13 ms (0.36) | 0.30 ms (0.46) | 1.1 ms (1.3) |
+| Same with `compare=previous` | | 0.18 ms | 0.47 ms | 1.5 ms |
+| Restore at start, 7 days (1 007 frames, 25.6 MB) | — | 121 ms | 265 ms | 504 ms |
+
+Every budget is met with a wide margin. The disk figure counts the data the store writes (3.65 MB a day,
+of 25 KB frames, 144 writes); the block device counters on the boards include the whole machine during
+the run (55 MB on the Pi 3 card and 58 MB on the Pi 4 disk for the 7 simulated days, which wrote 25.6 MB
+of files plus the file system's own journal and the other programs). Synthetic values are random
+walks, so the CRC and the layout are exercised but not the real entropy; the file size does not depend on
+the values (fixed-size cells). The Pi 4 was measured while its station program kept running (it was not
+stopped); the figures are therefore a little pessimistic there. The `series_bench` binary was cross-built
+on WSL (see [cross-build](../development/build.md)), copied to each board and run with a synthetic data
+directory, then removed.
 
 ## General information source
 

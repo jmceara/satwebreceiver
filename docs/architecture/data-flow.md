@@ -189,6 +189,8 @@ read on the monitoring side from atomic counters the data path updates:
 Queue occupancy and pool usage are `reception.processing_queue_percent` and
 `reception.pool_in_use_percent`.
 
+The metrics history (task 406) is a consumer of these measurements outside the reception path: its own service samples the monitor snapshot every 5 seconds in the blocking pool, keeps the series in a bounded block of memory, and writes to the disk only after the configured interval (10 minutes by default). It never touches an acquisition thread, a pool or a queue of the data path, and a slow or failing disk only keeps the points in memory ([swr-monitor](../modules/swr-monitor.md#metrics-history-task-406)).
+
 ## Reproducibility
 
 A recorded IQ file enters at the same point as the SDR (alternative sample source of the SDR-HAL, the IQ

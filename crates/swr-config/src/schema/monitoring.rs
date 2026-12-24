@@ -59,12 +59,67 @@ impl Default for QualityHistory {
     }
 }
 
+/// Default minutes between two writes of the metrics history to the disk.
+pub const DEFAULT_METRICS_FLUSH_MINUTES: u32 = 10;
+/// Fewest accepted minutes between two writes.
+pub const MIN_METRICS_FLUSH_MINUTES: u32 = 5;
+/// Most accepted minutes between two writes.
+pub const MAX_METRICS_FLUSH_MINUTES: u32 = 1_440;
+/// Default days of the metrics history, and the most accepted.
+pub const DEFAULT_METRICS_KEEP_DAYS: u32 = 7;
+/// Fewest accepted days of the metrics history.
+pub const MIN_METRICS_KEEP_DAYS: u32 = 1;
+/// Most accepted days of the metrics history.
+pub const MAX_METRICS_KEEP_DAYS: u32 = 7;
+
+/// `monitoring.metricsHistory` (task 406, ADR-044): the time series of the metrics, kept in RAM
+/// and written to the data tree only after `flushMinutes`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetricsHistory {
+    /// Whether the series are recorded. Disabled: nothing is sampled or written.
+    pub enabled: bool,
+    /// Minutes between two writes to the disk; a crash loses at most this much.
+    pub flush_minutes: u32,
+    /// Days the series are kept.
+    pub keep_days: u32,
+}
+
+impl Default for MetricsHistory {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            flush_minutes: DEFAULT_METRICS_FLUSH_MINUTES,
+            keep_days: DEFAULT_METRICS_KEEP_DAYS,
+        }
+    }
+}
+
 /// `monitoring` section.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Monitoring {
     /// The reception quality history.
     pub quality_history: QualityHistory,
+    /// The time series of the metrics.
+    pub metrics_history: MetricsHistory,
+}
+
+/// The `metricsHistory` object of a document that passed the field rules: a missing key takes
+/// its default. `None` when a value cannot be read (the caller treats it as an error).
+pub(crate) fn metrics_history_from_value(value: &Value) -> Option<MetricsHistory> {
+    let object = value.as_object()?;
+    let mut history = MetricsHistory::default();
+    if let Some(enabled) = object.get("enabled") {
+        history.enabled = enabled.as_bool()?;
+    }
+    if let Some(minutes) = object.get("flushMinutes") {
+        history.flush_minutes = u32::try_from(minutes.as_u64()?).ok()?;
+    }
+    if let Some(days) = object.get("keepDays") {
+        history.keep_days = u32::try_from(days.as_u64()?).ok()?;
+    }
+    Some(history)
 }
 
 /// The `qualityHistory` object of a document that passed the field rules: a missing key takes
@@ -101,6 +156,11 @@ mod tests {
                     "enabled": true,
                     "prefixes": ["pipeline.", "reception."],
                     "keepDays": 30
+                },
+                "metricsHistory": {
+                    "enabled": true,
+                    "flushMinutes": 10,
+                    "keepDays": 7
                 }
             })
         );
@@ -112,6 +172,19 @@ mod tests {
                 .iter()
                 .all(|p| is_quality_prefix(p))
         );
+    }
+
+    #[test]
+    fn the_metrics_history_defaults_are_inside_the_limits_and_missing_keys_take_them() {
+        let defaults = MetricsHistory::default();
+        assert!(
+            (MIN_METRICS_FLUSH_MINUTES..=MAX_METRICS_FLUSH_MINUTES)
+                .contains(&defaults.flush_minutes)
+        );
+        assert!((MIN_METRICS_KEEP_DAYS..=MAX_METRICS_KEEP_DAYS).contains(&defaults.keep_days));
+        let read = metrics_history_from_value(&serde_json::json!({ "flushMinutes": 30 })).unwrap();
+        assert_eq!((read.enabled, read.flush_minutes, read.keep_days), (true, 30, 7));
+        assert!(metrics_history_from_value(&serde_json::json!({ "keepDays": "7" })).is_none());
     }
 
     #[test]

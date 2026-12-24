@@ -24,7 +24,7 @@ dashboard header and in *Configuration → General*; the station defaults are in
 
 ## Widget catalogue
 
-*Today* says whether the data exist in the station now. *Series* means the history of task 406. Until its task delivers it, a type is not registered, or is registered with the state
+*Today* says whether the data exist in the station now. *Series* means the history of task 406, delivered: the 96 series of a real station are listed in [swr-monitor](../modules/swr-monitor.md#metrics-history-task-406) (about 67 other measurements are not kept, so a widget needs one of the kept names). A type is not registered, or is registered with the state
 `Not Implemented`; it never shows sample values. Sizes are columns × rows on the PC grid of 12.
 
 | Type | Shows | Options | Default (minimum) | Mode | Data | Today | Task |

@@ -451,21 +451,21 @@ impl MeasurementSource for BulletinSource {
 
     fn specs(&self) -> Vec<MeasurementSpec> {
         vec![
-            MeasurementSpec::new(RECEIVED, "bulletins", false),
+            MeasurementSpec::new(RECEIVED, "bulletins", false).counter(),
             MeasurementSpec::new(STORED, "bulletins", false),
             MeasurementSpec::new(STORED_BYTES, "bytes", true),
-            MeasurementSpec::new(ALERTS_STORED, "bulletins", false),
-            MeasurementSpec::new(FOLLOWED_STORED, "bulletins", false),
-            MeasurementSpec::new(LATEST_STORED, "bulletins", false),
-            MeasurementSpec::new(COUNTED_ONLY, "bulletins", false),
-            MeasurementSpec::new(REPLACED, "bulletins", false),
-            MeasurementSpec::new(DUPLICATES, "bulletins", false),
-            MeasurementSpec::new(OLDER, "bulletins", false),
-            MeasurementSpec::new(REMOVED, "bulletins", false),
-            MeasurementSpec::new(BUDGET_REMOVALS, "bulletins", false),
-            MeasurementSpec::new(QUEUE_DROPPED, "bulletins", false),
+            MeasurementSpec::new(ALERTS_STORED, "bulletins", false).counter(),
+            MeasurementSpec::new(FOLLOWED_STORED, "bulletins", false).counter(),
+            MeasurementSpec::new(LATEST_STORED, "bulletins", false).counter(),
+            MeasurementSpec::new(COUNTED_ONLY, "bulletins", false).counter(),
+            MeasurementSpec::new(REPLACED, "bulletins", false).counter(),
+            MeasurementSpec::new(DUPLICATES, "bulletins", false).counter(),
+            MeasurementSpec::new(OLDER, "bulletins", false).counter(),
+            MeasurementSpec::new(REMOVED, "bulletins", false).counter(),
+            MeasurementSpec::new(BUDGET_REMOVALS, "bulletins", false).counter(),
+            MeasurementSpec::new(QUEUE_DROPPED, "bulletins", false).counter(),
             MeasurementSpec::new(QUEUED, "bulletins", false),
-            MeasurementSpec::new(FAILURES, "bulletins", false),
+            MeasurementSpec::new(FAILURES, "bulletins", false).counter(),
             MeasurementSpec::new(CLASSES, "text", false),
         ]
     }

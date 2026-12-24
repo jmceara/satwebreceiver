@@ -236,6 +236,8 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/storage/status` | `monitor.view` |
 | `GET` | `/api/v1/logs` | `logs.view` |
 | `GET` | `/api/v1/logs/export` | `logs.view` |
+| `GET` | `/api/v1/metrics/series` | `monitor.view` |
+| `GET` | `/api/v1/metrics/history` | `monitor.view` |
 | `GET` | `/api/v1/logs/bundle` | `logs.view` |
 | `POST` | `/api/v1/logs/frontend` | `authenticated` |
 | `GET` | `/api/v1/config` | `config.view` |

@@ -104,6 +104,7 @@ const PARSE_PROBLEMS = {
   badPort: 'configuration.parse.badPort',
   badSeconds: 'configuration.parse.badSeconds',
   badDays: 'publicGalleryAdmin.daysInvalid',
+  badMetrics: 'metricsHistory.invalid',
 } as const satisfies Record<ParseReason, TranslationKey>;
 
 /** The problems of one field: of the whole field and of its rows (lists and maps). */
@@ -309,6 +310,7 @@ export function SectionForm({
         return <PipelinesMoved problem={errors[field.key]?.field} />;
       case 'publicGallery':
       case 'watermark':
+      case 'metricsHistory':
         // Rendered by their panels, in the loop below.
         return null;
       case 'retention':
@@ -358,6 +360,7 @@ export function SectionForm({
       case 'retentionPolicies':
       case 'enhancementRules':
       case 'qualityHistory':
+      case 'metricsHistory':
       case 'alertRules':
       case 'alertNoise':
       case 'alertChannels':
@@ -388,7 +391,7 @@ export function SectionForm({
         {fields.map((field) => {
           // The retention policies are edited by their panel; the form keeps them as they are.
           if (keptHidden(field) || editorOf(field) === 'playbackFiles') return null;
-          if (editorOf(field) === 'publicGallery' || editorOf(field) === 'watermark') {
+          if (editorOf(field) === 'publicGallery' || editorOf(field) === 'watermark' || editorOf(field) === 'metricsHistory') {
             const panel = panels?.[field.key];
             const draft = drafts[field.key];
             if (panel === undefined || typeof draft !== 'object' || Array.isArray(draft)) return null;
