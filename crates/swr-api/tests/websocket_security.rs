@@ -498,8 +498,13 @@ async fn unknown_fields_are_refused_and_counted_as_violations() {
         !error.to_string().contains("secret-value"),
         "the input is never echoed"
     );
-    assert_eq!(station.stats().invalid_messages, 1);
+    // The counter may be raised after the answer is sent: wait for it instead of reading at once.
+    eventually("the violation to be counted", || {
+        station.stats().invalid_messages == 1
+    })
+    .await;
     usable(&mut ws).await;
+    assert_eq!(station.stats().invalid_messages, 1);
     station.stop().await;
 }
 

@@ -100,6 +100,12 @@ fn no_other_crate_names_a_satellite() {
     // A test string in `swr-config` checks that `goes-19` is a valid identifier; it is not
     // satellite-specific logic. The default enhancement rules (task 380) are data: the satellites a
     // colour table was made for are the value of the selector of its rule.
+    // Task 385 reviewed the `enhancement.rs` exception and kept it: `swr-satellite` depends on
+    // `swr-config`, so the default rules (built in `swr-config`) cannot read a table of
+    // `swr-satellite`. Removing it needs either the default rules built in a crate above both
+    // (a change of where `default_rules` lives and of every caller) or the profile identifiers
+    // moved into `swr-config` as data, which is the opposite of this test's purpose; both are
+    // larger than a few functions. The test still fails for a name in any other file.
     let allowed = [
         "swr-config/src/schema/enhancement.rs",
         "swr-config/src/schema/satellites.rs",

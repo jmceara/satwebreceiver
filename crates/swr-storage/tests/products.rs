@@ -664,6 +664,10 @@ fn the_queue_refuses_products_past_its_byte_budget_but_never_one_into_an_empty_q
     wait("both small products written", || {
         store.status().written == 3
     });
+    // The writer counts a product as written before it releases its octets: wait for the release.
+    wait("the budget released again", || {
+        store.status().queued_octets == 0
+    });
     let status = store.status();
     assert_eq!(
         (status.refused, status.over_budget, status.queued_octets),
@@ -1015,4 +1019,31 @@ fn the_directory_is_not_changed_while_products_are_queued() {
     wait("the queue is empty", || store.status().queued_octets == 0);
     assert!(store.set_directory(dir.path().join("other")));
     assert!(store.shutdown(PATIENCE));
+}
+
+#[cfg(unix)]
+#[test]
+fn the_products_tree_is_created_without_access_for_others_or_group_write() {
+    use std::os::unix::fs::PermissionsExt;
+    // Task 385: the directories of a fresh products tree are 0750 (the process umask can only
+    // remove more), never the 0775 an unrestricted umask leaves.
+    let dir = tempfile::tempdir().unwrap();
+    let (store, _threads) = store(dir.path(), StoreOptions::new(8));
+    store.offer(product("tree.txt", b"x")).unwrap();
+    wait("the product written", || store.status().written == 1);
+    assert!(store.shutdown(PATIENCE));
+    let mut checked = 0;
+    let mut pending = vec![dir.path().join(PRODUCTS_DIR)];
+    while let Some(path) = pending.pop() {
+        for entry in std::fs::read_dir(&path).unwrap() {
+            let entry = entry.unwrap().path();
+            if entry.is_dir() {
+                let mode = std::fs::metadata(&entry).unwrap().permissions().mode() & 0o777;
+                assert_eq!(mode & 0o027, 0, "{} is {mode:o}", entry.display());
+                checked += 1;
+                pending.push(entry);
+            }
+        }
+    }
+    assert!(checked >= 4, "only {checked} directories checked");
 }

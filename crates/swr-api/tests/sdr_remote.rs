@@ -431,13 +431,15 @@ async fn a_connected_source_reports_the_bytes_it_receives() {
     // The throughput is measured between two status snapshots, which follow the manager's clock.
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut bytes = Value::Null;
-    while bytes.is_null() && Instant::now() < deadline {
+    // The first reading can be 0.0 (a snapshot taken before the first block arrived); wait for a
+    // positive one and show the last value if the deadline passes.
+    while !bytes.as_f64().is_some_and(|b| b > 0.0) && Instant::now() < deadline {
         rig.clock.advance(Duration::from_secs(1));
         tokio::time::sleep(Duration::from_millis(100)).await;
         let (_, status_body) = get(&rig.app, &path("shedacsrtb", "/status")).await;
         assert_eq!(status_body["remote"]["nextAttemptInMs"], Value::Null);
         bytes = status_body["remote"]["receivedBytesPerSecond"].clone();
-        if !bytes.is_null() {
+        if bytes.as_f64().is_some_and(|b| b > 0.0) {
             // 8-bit I/Q: two bytes a sample, so the figure is twice the samples a second.
             let samples = status_body["stream"]["throughputSps"].as_f64().unwrap();
             assert!(
@@ -446,7 +448,10 @@ async fn a_connected_source_reports_the_bytes_it_receives() {
             );
         }
     }
-    assert!(bytes.as_f64().is_some_and(|b| b > 0.0), "{bytes}");
+    assert!(
+        bytes.as_f64().is_some_and(|b| b > 0.0),
+        "no positive reading before the deadline; last value {bytes}"
+    );
     rig.connections.disconnect(&id("shedacsrtb")).unwrap();
 }
 

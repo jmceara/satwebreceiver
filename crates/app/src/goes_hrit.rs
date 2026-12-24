@@ -366,6 +366,10 @@ fn log_discarded_images(reports: &Reports) {
     for note in reports.image_discards.drain() {
         let received = note.segments_received.map_or(0, u32::from);
         let total = note.segments_total.map_or(0, u32::from);
+        let text = discarded_image_message(
+            note.segments_received.map(u32::from),
+            note.segments_total.map(u32::from),
+        );
         swr_logging::pipeline!(
             info,
             satellite = note.satellite.as_deref().unwrap_or("unknown"),
@@ -376,9 +380,25 @@ fn log_discarded_images(reports: &Reports) {
             segments_received = received,
             segments_total = total,
             floor_percent = note.floor,
-            "an incomplete image was discarded by choice (images.discardIncomplete): {received} of {total} segments received (0 of 0: the segment count is unknown)"
+            "{text}"
         );
     }
+}
+
+/// The text of the log line of a discarded incomplete image. A number the header did not give
+/// reads "unknown", and the note about the unknown count appears only then.
+fn discarded_image_message(received: Option<u32>, total: Option<u32>) -> String {
+    let number = |value: Option<u32>| value.map_or_else(|| "unknown".to_owned(), |v| v.to_string());
+    let note = if total.is_none() {
+        " (the segment count is unknown)"
+    } else {
+        ""
+    };
+    format!(
+        "an incomplete image was discarded by choice (images.discardIncomplete): {} of {} segments received{note}",
+        number(received),
+        number(total)
+    )
 }
 
 impl MeasurementSource for GoesHritSource {
@@ -459,6 +479,20 @@ mod tests {
     use swr_monitor::Provenance;
 
     use super::*;
+
+    #[test]
+    fn the_discard_message_notes_an_unknown_count_only_when_it_is_unknown() {
+        let known = discarded_image_message(Some(12), Some(16));
+        assert!(known.ends_with("12 of 16 segments received"), "{known}");
+        assert!(!known.contains("unknown") && !known.contains("0 of 0"), "{known}");
+        let unknown = discarded_image_message(Some(3), None);
+        assert!(
+            unknown.ends_with("3 of unknown segments received (the segment count is unknown)"),
+            "{unknown}"
+        );
+        let none = discarded_image_message(None, None);
+        assert!(none.contains("unknown of unknown") && !none.contains("0 of 0"), "{none}");
+    }
 
     #[test]
     fn an_error_rate_interval_older_than_three_reports_is_stale() {

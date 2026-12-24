@@ -78,7 +78,7 @@ impl Backend for SqliteBackend {
             return Ok(false);
         }
         if let Some(parent) = self.path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            fs::create_dir_all(parent)?;
+            swr_core::permissions::create_data_dirs(parent)?;
         }
         match create_owner_only(&self.path) {
             Ok(()) => Ok(true),

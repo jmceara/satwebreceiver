@@ -46,6 +46,38 @@ Deepened in milestones M8 (tasks 122, 124) and M10 (packaging, tasks 139–140).
   (`swr_core::confine`): canonicalized, inside the configured directories, no symbolic link
   followed (FILE-1; [file-protection](file-protection.md)).
 
+### Directories created by the station
+
+Every directory the station creates under the data directory (the data directory itself, `products/`,
+the animation, derived, cache and bulletin trees, recordings, logs) is created by one helper
+(`swr_core::permissions::create_data_dirs`) with mode `0750` on Linux whatever the umask (the umask can
+only remove more); `secrets/` and `recovery/` stay `0700`. **A directory that already exists is not
+changed**: an installation created by an earlier build can show `0775` directories, which the start-up
+audit reports as warnings naming the path. Fix them once, as the service user:
+
+```
+chmod -R o-rwx,g-w <dataDir>          # keeps the group read access, removes the rest
+```
+
+or `find <dataDir> -type d -exec chmod 750 {} +` for the directories only.
+
+### Thread priority
+
+The acquisition threads ask for a raised priority (nice −10). Linux grants that only to a process with
+`CAP_SYS_NICE` or an `RLIMIT_NICE` above the default, so an unprivileged service logs one `Warning`
+per role at start-up (`acquisition threads run without their requested priority: ...`) and runs at the
+default priority. This is expected and **reception works without it**; the raised priority only helps
+on a board that is also busy with something else. Options, in the order of least privilege:
+
+| Option | How | Trade-off |
+|---|---|---|
+| `LimitNICE=-10` | in the `[Service]` section of the unit | Only lets the service lower its nice value to −10 (it can raise nothing else); nothing else changes. Preferred |
+| `AmbientCapabilities=CAP_SYS_NICE` (and `CapabilityBoundingSet=CAP_SYS_NICE`) | in the unit | Also allows changing the scheduling policy and priority of other processes of the same user; broader than `LimitNICE` |
+| `setcap cap_sys_nice+ep <binary>` | outside systemd | Same breadth as the capability, and is lost whenever the binary is replaced |
+
+The station never asks for real-time classes and never runs as root to obtain the priority
+([baseline](baseline.md), OPS-1). Windows needs nothing.
+
 ### Windows access list
 
 The audit cannot read the access list of Windows, so it reports nothing there. The data directory

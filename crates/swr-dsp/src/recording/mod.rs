@@ -409,7 +409,8 @@ impl Recordings {
         if active.len() >= MAX_ACTIVE {
             return Err(RecordingError::TooMany { limit: MAX_ACTIVE });
         }
-        fs::create_dir_all(&self.inner.dir).map_err(|e| io("recordings directory", &e))?;
+        swr_core::permissions::create_data_dirs(&self.inner.dir)
+            .map_err(|e| io("recordings directory", &e))?;
         if (self.inner.free_space)(&self.inner.dir).is_some_and(|free| free < limits.min_free_bytes)
         {
             return Err(RecordingError::LowSpace);

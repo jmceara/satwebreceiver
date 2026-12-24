@@ -305,9 +305,15 @@ describe('the alignment signal readout', () => {
     renderPage(h);
     // The reading comes after two requests (the receivers, then the signal): the 1 s default of a
     // query was too short in a loaded full run.
-    await screen.findByTestId('alignment-snr', {}, { timeout: 4_000 });
-    expect(h.subscriptions).toEqual([{ device: DEVICE_ID, width: 16, maxFps: 4 }]);
-  });
+    await screen.findByTestId('alignment-snr', {}, { timeout: 10_000 });
+    // The subscription is made by an effect of its own: wait for it rather than read it at once.
+    await waitFor(
+      () => {
+        expect(h.subscriptions).toEqual([{ device: DEVICE_ID, width: 16, maxFps: 4 }]);
+      },
+      { timeout: 10_000 },
+    );
+  }, 30_000);
 
   it('selects the band the receiver measures', async () => {
     const user = userEvent.setup();

@@ -210,7 +210,8 @@ impl RecipeLibrary {
     /// Writes `saved` to a temporary file, then renames it over its name: a reader sees the old
     /// recipe or the new one, never half of it.
     fn write(&self, saved: &SavedRecipe) -> Result<(), LibraryError> {
-        fs::create_dir_all(&self.directory).map_err(|_| LibraryError::Unavailable)?;
+        swr_core::permissions::create_data_dirs(&self.directory)
+            .map_err(|_| LibraryError::Unavailable)?;
         let target = self.path_of(&saved.id);
         let temporary = self.directory.join(format!("{}.json.tmp", saved.id));
         let document = json!({

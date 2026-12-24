@@ -226,7 +226,8 @@ impl Library {
         if !self.path(id, "rgb").exists() && self.list().len() >= MAX_TABLES {
             return Err(Table2dError::Full);
         }
-        fs::create_dir_all(&self.directory).map_err(|_| Table2dError::Unavailable)?;
+        swr_core::permissions::create_data_dirs(&self.directory)
+            .map_err(|_| Table2dError::Unavailable)?;
         self.write(id, "rgb", table.rgb())?;
         self.write(id, "title", title.as_bytes())?;
         if let Some(curve) = curve {

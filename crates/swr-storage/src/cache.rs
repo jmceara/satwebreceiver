@@ -287,7 +287,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-    fs::create_dir_all(parent)?;
+    swr_core::permissions::create_data_dirs(parent)?;
     let partial = parent.join(format!(
         ".{}-{}{PARTIAL_SUFFIX}",
         std::process::id(),

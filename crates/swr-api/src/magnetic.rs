@@ -244,7 +244,7 @@ pub(crate) async fn update(State(context): State<ApiContext>) -> Result<Response
         .map_err(|error| failure(ErrorClass::InvalidInput, error.code(), &error.to_string()))?;
     let directory = services.directory.clone();
     let written = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
-        std::fs::create_dir_all(&directory)?;
+        swr_core::permissions::create_data_dirs(&directory)?;
         let temporary = directory.join(format!("{MAGNETIC_MODEL_FILE}.part"));
         std::fs::write(&temporary, text.as_bytes())?;
         std::fs::rename(&temporary, directory.join(MAGNETIC_MODEL_FILE))

@@ -269,6 +269,15 @@ What the rounds found, as rules for new tests:
 - **Make the interval longer than the lateness.** The monitor service test samples every 200 ms (slow
   group 1.2 s), not every 20 ms: a late wake samples every group that is due at once.
 
+- **A counter raised after the answer is a counter the test must wait for** (task 385). The WebSocket
+  violation counter is raised after the error message is sent, the store releases the octets of a
+  product after it counts it written, and the image runner counts a give-up before it clears the waiting
+  scan: assert the pair after a deadline-bound wait for the final state, never right after the event
+  that precedes it. A speed assertion (blocks in 4 s) is replaced by relations that hold at any speed
+  (counts reached with a deadline, "published plus dropped never exceeds acquired").
+- **Focus and effects in component tests are asynchronous**: `waitFor` the focus and the subscription,
+  and give a test that needs two requests its own timeout.
+
 ### Alerts under load
 
 `crates/app/tests/alerts_load.rs` (task 322, simulated driver, no hardware, run with `cargo test -p satwebreceiver --test alerts_load`)

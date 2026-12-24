@@ -766,7 +766,7 @@ pub(super) fn run_sheet(
     }
     .map_err(|_| failed("image.export_failed", "the picture could not be encoded"))?;
     let directory = (index.shared.directories)(swr_storage::Area::Derived);
-    std::fs::create_dir_all(&directory).map_err(|e| {
+    swr_core::permissions::create_data_dirs(&directory).map_err(|e| {
         failed(
             "image.export_failed",
             format!("the derived area is not writable ({})", e.kind()),

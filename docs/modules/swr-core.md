@@ -235,7 +235,11 @@ block with its `SAFETY` comment):
 
 No real-time scheduling class (`SCHED_FIFO`) is requested: it needs privileges the service does not
 have ([security baseline](../security/baseline.md), OPS-1). An operator who wants the elevation on
-Linux grants `LimitNICE=` in the service unit (packaging, task 139); nothing else changes. No profile
+Linux grants `LimitNICE=-10` or `AmbientCapabilities=CAP_SYS_NICE` in the service unit
+([hardening](../security/hardening.md#thread-priority)); nothing else changes. The composition root
+logs the denial once per role with that advice (`app/thread_log.rs`; the once-per-role rule is tested in
+`threads/tests.rs`). `permissions::create_data_dirs` is the one way to create a directory of the data
+tree (`0750` on Unix whatever the umask; an existing directory is not changed). No profile
 pins a thread yet: a profile parameter for the acquisition core is added after the Phase 13
 measurement ([threading.md](../architecture/threading.md#priorities)).
 

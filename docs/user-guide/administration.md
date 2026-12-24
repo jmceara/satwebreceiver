@@ -100,6 +100,10 @@ administrators.
 
 ## File permission warnings at start-up
 
+Directories the station creates itself are made `0750`. A data directory created by an earlier
+build can have `0775` folders, which produce these warnings; run `chmod -R o-rwx <dataDir>` once as
+the service user (details in [hardening](../security/hardening.md#directories-created-by-the-station)).
+
 On Linux the application checks, each time it starts, that the files holding secrets (the
 configuration file, the database, the backups, the keys and the `setup-token`) can be read by their
 owner only, and that the data directory, the products and the logs are closed to other users. A path
@@ -109,3 +113,11 @@ starting. On Windows the check is not made; restrict the data directory to the s
 described in [hardening](../security/hardening.md#windows-access-list). The same rules also mean that a
 symbolic link placed inside the products, recordings or backups folders is ignored instead of being
 followed.
+
+## "threads run without their requested priority" warning
+
+On Linux the station asks for a raised priority for the reception threads and logs one *Warning* when
+the system refuses. Reception works normally without it. To grant it, add `LimitNICE=-10` to the
+`[Service]` section of the systemd unit (or `AmbientCapabilities=CAP_SYS_NICE`), then restart the
+service; the options and their trade-offs are in
+[hardening](../security/hardening.md#thread-priority).

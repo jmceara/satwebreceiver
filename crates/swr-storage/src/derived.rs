@@ -266,7 +266,7 @@ fn move_in(source: &Path, target: &Path) -> std::io::Result<()> {
     let parent = target
         .parent()
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-    fs::create_dir_all(parent)?;
+    swr_core::permissions::create_data_dirs(parent)?;
     if fs::rename(source, target).is_err() {
         let partial = parent.join(format!(
             ".{}-{}{PARTIAL_SUFFIX}",
@@ -339,7 +339,7 @@ fn write_new(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let parent = target
         .parent()
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
-    fs::create_dir_all(parent)?;
+    swr_core::permissions::create_data_dirs(parent)?;
     let partial = parent.join(format!(
         ".{}-{}{PARTIAL_SUFFIX}",
         std::process::id(),

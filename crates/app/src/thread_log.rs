@@ -32,7 +32,10 @@ pub fn describe(event: &ThreadEvent) -> Option<(Severity, String)> {
         ThreadEventKind::PriorityDenied { reason } => Some((
             Severity::Warn,
             format!(
-                "{} threads run without their requested priority: {reason}",
+                "{} threads run without their requested priority: {reason}. Reception works, \
+                 only with the default priority; to raise it grant the service CAP_SYS_NICE \
+                 (systemd AmbientCapabilities=CAP_SYS_NICE) or LimitNICE=-10 \
+                 (docs/security/hardening.md#thread-priority); this is logged once per role",
                 event.role.as_str()
             ),
         )),
@@ -202,10 +205,16 @@ mod tests {
         }))
         .unwrap_or_else(|| unreachable!());
         assert_eq!(denied.0, Severity::Warn);
-        assert_eq!(
-            denied.1,
-            "acquisition threads run without their requested priority: permission denied"
+        assert!(
+            denied.1.starts_with(
+                "acquisition threads run without their requested priority: permission denied."
+            ),
+            "{}",
+            denied.1
         );
+        // The line says what to do, and says so in one line for the role, not for each thread.
+        assert!(denied.1.contains("CAP_SYS_NICE") && denied.1.contains("LimitNICE=-10"));
+        assert!(!denied.1.contains('\n'));
         let panicked = describe(&event(ThreadEventKind::Panicked {
             message: "boom".to_owned(),
         }))

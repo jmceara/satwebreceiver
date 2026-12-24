@@ -203,18 +203,8 @@ impl RotatingFile {
     }
 }
 
-#[cfg(unix)]
 fn create_directory(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o750)
-        .create(path)
-}
-
-#[cfg(not(unix))]
-fn create_directory(path: &Path) -> io::Result<()> {
-    fs::create_dir_all(path)
+    swr_core::permissions::create_data_dirs(path)
 }
 
 #[cfg(unix)]

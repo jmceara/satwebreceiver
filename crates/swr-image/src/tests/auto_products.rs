@@ -329,7 +329,11 @@ fn a_scan_whose_channel_does_not_come_is_given_up_with_the_reason() {
     fc.wait = SHORT_WAIT;
     let auto = Auto::new(settings(vec![fc]));
     auto.offer(vec![scan_image("13", "FD", 0, "complete", false)]);
-    wait("the scan is given up", || auto.status().given_up == 1);
+    // The runner counts the give-up before it clears the waiting scan: wait for both.
+    wait("the scan is given up and no longer waiting", || {
+        let status = auto.status();
+        status.given_up == 1 && status.waiting == 0
+    });
     let status = auto.status();
     assert_eq!((status.waiting, status.done, status.failed), (0, 0, 0));
     assert!(auto.enhanced().is_empty());

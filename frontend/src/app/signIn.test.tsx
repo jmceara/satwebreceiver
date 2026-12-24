@@ -78,7 +78,9 @@ describe('the sign-in screen', () => {
     // No length attribute: an over-long value is refused with a message, never cut.
     expect(userNameInput()).not.toHaveAttribute('maxlength');
     expect(passwordInput()).not.toHaveAttribute('maxlength');
-    expect(userNameInput()).toHaveFocus();
+    await waitFor(() => {
+      expect(userNameInput()).toHaveFocus();
+    });
     expect(document.title).toBe('Sign in · SatWebReceiver');
     expect(screen.queryByText('Interface')).toBeNull();
   });

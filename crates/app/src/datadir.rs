@@ -68,20 +68,10 @@ pub fn prepare(path: &Path) -> Result<(), DataDirError> {
     fs::remove_file(&probe).map_err(|e| fail("clean up in", e))
 }
 
-#[cfg(unix)]
 fn create(path: &Path) -> io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o750)
-        .create(path)
-}
-
-#[cfg(not(unix))]
-fn create(path: &Path) -> io::Result<()> {
-    // The directory inherits the access list of its parent; restricting it is part of
-    // docs/security/hardening.md and of the packaging tasks.
-    fs::create_dir_all(path)
+    // Mode 0750 on Unix; on Windows the directory inherits the access list of its parent
+    // (restricting it is part of docs/security/hardening.md and of the packaging tasks).
+    swr_core::permissions::create_data_dirs(path)
 }
 
 #[cfg(test)]

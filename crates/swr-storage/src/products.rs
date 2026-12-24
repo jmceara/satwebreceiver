@@ -973,7 +973,7 @@ impl Writer {
         if let Some(hook) = &self.before_write {
             hook(&directory)?;
         }
-        fs::create_dir_all(&directory)?;
+        swr_core::permissions::create_data_dirs(&directory)?;
         // The first numbered name with neither a file nor a record, or a file that already is
         // this product.
         let mut chosen = None;
@@ -1002,7 +1002,7 @@ impl Writer {
         }
         let (name, number) = chosen.ok_or(WriteError::Rejected(Rejection::TooManyDuplicates))?;
         let temp = temp_dir(&root, self.data_dir.as_deref());
-        fs::create_dir_all(&temp)?;
+        swr_core::permissions::create_data_dirs(&temp)?;
         let product_part = self.temporary(&temp);
         let record_part = self.temporary(&temp);
         let target = directory.join(&name);
@@ -1048,7 +1048,7 @@ impl Writer {
             return Ok(());
         }
         let temp = temp_dir(root, self.data_dir.as_deref());
-        fs::create_dir_all(&temp)?;
+        swr_core::permissions::create_data_dirs(&temp)?;
         let part = self.temporary(&temp);
         let result = self
             .before_step

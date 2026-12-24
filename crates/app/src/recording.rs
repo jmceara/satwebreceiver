@@ -47,7 +47,7 @@ fn metadata_reader() -> swr_sdr_hal::file::MetadataReader {
 pub fn configure_playback(data_dir: &Path, declared: &BTreeMap<String, SdrPlaybackFile>) {
     let directories = vec![data_dir.join(RECORDINGS_DIR), data_dir.join(PLAYBACK_DIR)];
     for dir in &directories {
-        if let Err(error) = std::fs::create_dir_all(dir) {
+        if let Err(error) = swr_core::permissions::create_data_dirs(dir) {
             swr_logging::system!(
                 warn,
                 path = %dir.display(),

@@ -33,6 +33,28 @@ pub enum Finding {
     NotChecked,
 }
 
+/// Creates `path` and the missing parents under the data policy: mode `0750` on Unix whatever the
+/// umask allows (the umask can only remove more), the access list of the parent elsewhere. A
+/// directory that exists is left as it is: an existing installation is never changed silently
+/// (the audit warns, `docs/security/hardening.md` gives the `chmod`).
+///
+/// # Errors
+/// Returns the I/O error when a directory cannot be created.
+pub fn create_data_dirs(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o750)
+            .create(path)
+    }
+    #[cfg(not(unix))]
+    {
+        fs::create_dir_all(path)
+    }
+}
+
 /// Checks `path` against `policy`. A symbolic link is checked as what it names would be, so the
 /// finding is about the target.
 #[must_use]

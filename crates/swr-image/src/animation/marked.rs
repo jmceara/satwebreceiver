@@ -286,7 +286,7 @@ fn place(index: &ImageIndex, product: &str, pending: &Pending) -> Result<(), &'s
     let parent = path
         .parent()
         .ok_or("the marked copy has no place in the cache")?;
-    std::fs::create_dir_all(parent).map_err(|_| "the cache is not writable")?;
+    swr_core::permissions::create_data_dirs(parent).map_err(|_| "the cache is not writable")?;
     std::fs::rename(&pending.partial.0, &path)
         .map_err(|_| "the marked copy could not be stored")?;
     let _ = cache::remove_stale_marked(&cache_directory, product, Some(&pending.hash));

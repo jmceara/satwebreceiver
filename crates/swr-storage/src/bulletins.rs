@@ -532,7 +532,7 @@ impl BulletinStore {
         policy: BulletinPolicy,
     ) -> Result<Self, BulletinError> {
         let root = data_dir.join(BULLETINS_DIR);
-        fs::create_dir_all(&root).map_err(|e| io(&e))?;
+        swr_core::permissions::create_data_dirs(&root).map_err(|e| io(&e))?;
         let total_bytes = database.read_blocking(|session| {
             let rows = query(
                 session,
@@ -1148,7 +1148,7 @@ impl BulletinStore {
     fn write_file(&self, id: &str, bytes: &[u8]) -> Result<u64, BulletinError> {
         let packed = compress_to_vec_zlib(bytes, LEVEL);
         let directory = self.root.join(&id[..2]);
-        fs::create_dir_all(&directory).map_err(|e| io(&e))?;
+        swr_core::permissions::create_data_dirs(&directory).map_err(|e| io(&e))?;
         let target = confine::resolve_in(&self.root, &relative(id)).map_err(|e| io(&e))?;
         let (mut file, temp) =
             confine::create_private_temp(&directory, "bulletin").map_err(|e| io(&e))?;

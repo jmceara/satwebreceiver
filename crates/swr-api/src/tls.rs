@@ -315,7 +315,7 @@ fn generated(directory: &Path, requested: &[String]) -> Result<Tls, TlsError> {
             "the generated certificate has no name to cover",
         ));
     }
-    fs::create_dir_all(directory)
+    swr_core::permissions::create_data_dirs(directory)
         .map_err(|e| io_error("create the certificate directory", directory, &e))?;
     let now = OffsetDateTime::now_utc();
     let now_unix = now.unix_timestamp();

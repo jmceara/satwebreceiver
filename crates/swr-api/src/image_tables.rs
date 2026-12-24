@@ -149,7 +149,7 @@ fn read_all(dir: &FsPath) -> Vec<Stored> {
 /// Writes `stored` as a new file, atomically: a temporary file is written and renamed, and an
 /// existing table of the same identifier is never replaced.
 fn write_new(dir: &FsPath, stored: &Stored) -> Result<(), ApiFailure> {
-    fs::create_dir_all(dir).map_err(|_| unavailable())?;
+    swr_core::permissions::create_data_dirs(dir).map_err(|_| unavailable())?;
     let target = dir.join(format!("{}.json", stored.id));
     if target.exists() {
         return Err(ApiFailure::from(failure(

@@ -517,7 +517,7 @@ impl crate::ImageIndex {
         let target = cache::marked_path(&cache_directory, &product.entry.id, mark.hash(), format)
             .ok_or(MarkError::Write)?;
         let parent = target.parent().ok_or(MarkError::Write)?;
-        std::fs::create_dir_all(parent).map_err(|_| MarkError::Write)?;
+        swr_core::permissions::create_data_dirs(parent).map_err(|_| MarkError::Write)?;
         let partial = Partial(parent.join(format!(
             ".marking-{}-{}{}",
             std::process::id(),
