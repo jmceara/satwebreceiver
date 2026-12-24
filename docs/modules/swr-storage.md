@@ -560,9 +560,17 @@ always returns a handle; its state says whether it serves:
    `<file>.damaged-<YYYYMMDDTHHMMSSZ>` (with its `-wal` and `-shm`), never deleted; a new store is created and the
    state is `Warning` (`storage.database_corrupt`). The index can be rebuilt from files; histories come back from
    a backup (task 030). A server database is never altered: the same finding is `Error`.
-5. Pending migrations: an embedded store is first copied (`<file>.before-v<N>-<time>`, removed once they all
-   succeed). A failure rolls back that migration: the store stays at the previous version, the copy is kept, the
-   state is `Error` (`storage.database_migration_failed`) and the store does not serve.
+5. Pending migrations (task 404): an embedded store is first backed up with `VACUUM INTO` into the `backups`
+   folder beside the file, `<file>.before-v<from>-to-v<to>-<YYYYMMDDTHHMMSSZ>` (folder `0750`, file `0600` on
+   Linux). The copy is opened and must report schema `<from>` before the migration starts. The backup is kept:
+   the newest `SWR_MIGRATION_BACKUPS_KEPT` (default 3, at least 1) per database stay, older ones are deleted, and
+   the one just taken is never deleted. When the free space of the volume (if measurable) is below twice the
+   size of the store, or the folder, the copy or the check fails, the migration does not run and the state is
+   `Error` (`storage.database_io`); the store is untouched. `SWR_MIGRATION_BACKUP=off` skips the backup (the
+   log then carries a warning that a rollback is not possible). Every database that migrates (metadata,
+   credentials, text index) goes through this one path; a new store and a store already current take no
+   backup. A failure of a migration rolls back that migration: the store stays at the previous version, the
+   backup is kept, the state is `Error` (`storage.database_migration_failed`) and the store does not serve.
 6. `store_info` records the opening (`in_use = 1`); the writer and `databaseReadConnections` readers connect and
    their threads start; the state is `Running`.
 

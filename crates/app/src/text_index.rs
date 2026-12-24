@@ -116,7 +116,7 @@ pub fn open(
         DatabaseOptions {
             read_connections: 1,
             queue_capacity: 32,
-            ..DatabaseOptions::default()
+            ..crate::database::migration_backup_options()
         },
         threads,
         EventBus::new(),

@@ -56,7 +56,7 @@ pub fn open(
     let options = DatabaseOptions {
         read_connections: profile.count(Parameter::DatabaseReadConnections),
         queue_capacity: profile.count(Parameter::DatabaseQueueCapacity),
-        ..DatabaseOptions::default()
+        ..migration_backup_options()
     };
     let database = Database::open_config(
         &configuration.startup().database,
@@ -66,6 +66,33 @@ pub fn open(
         events,
     );
     (database, subscription)
+}
+
+/// Environment variable: pre-migration backups kept per database (default 3, at least 1).
+pub const BACKUPS_KEPT_ENV: &str = "SWR_MIGRATION_BACKUPS_KEPT";
+/// Environment variable: `off` skips the pre-migration backup (the owner's explicit choice).
+pub const BACKUP_SWITCH_ENV: &str = "SWR_MIGRATION_BACKUP";
+
+/// The defaults of the store with the pre-migration backup settings of the environment and the
+/// free-space measurement of the volumes.
+#[must_use]
+pub fn migration_backup_options() -> DatabaseOptions {
+    migration_backup_settings(
+        std::env::var(BACKUPS_KEPT_ENV).ok().as_deref(),
+        std::env::var(BACKUP_SWITCH_ENV).ok().as_deref(),
+    )
+}
+
+fn migration_backup_settings(kept: Option<&str>, switch: Option<&str>) -> DatabaseOptions {
+    let defaults = DatabaseOptions::default();
+    DatabaseOptions {
+        migration_backups_kept: kept
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .map_or(defaults.migration_backups_kept, |n| n.clamp(1, 100)),
+        migration_backup: !switch.is_some_and(|v| v.trim().eq_ignore_ascii_case("off")),
+        free_space: Some(crate::recording::free_space()),
+        ..defaults
+    }
 }
 
 /// The log entry of a store event: whether it is a warning, and its text (never a path, a host or
@@ -88,6 +115,23 @@ pub fn describe(event: &DatabaseEvent) -> (bool, String) {
         DatabaseEvent::Migrated { from, to } => (
             false,
             format!("database: schema upgraded from version {from} to {to}"),
+        ),
+        DatabaseEvent::MigrationBackup {
+            from,
+            to,
+            file,
+            bytes,
+        } => (
+            false,
+            format!(
+                "database: backup {file} ({bytes} bytes, schema {from}, before the upgrade to {to}) verified"
+            ),
+        ),
+        DatabaseEvent::MigrationWithoutBackup { from, to } => (
+            true,
+            format!(
+                "database: schema upgraded from {from} to {to} WITHOUT a backup (SWR_MIGRATION_BACKUP=off); a rollback to the older program is not possible"
+            ),
         ),
         DatabaseEvent::MigrationFailed { number, kept_copy } => (
             true,
@@ -301,6 +345,20 @@ mod tests {
     use swr_storage::db::BackendKind;
 
     #[test]
+    fn the_backup_settings_come_from_the_environment_with_safe_bounds() {
+        let default = migration_backup_settings(None, None);
+        assert_eq!(default.migration_backups_kept, 3);
+        assert!(default.migration_backup);
+        assert!(default.free_space.is_some());
+        let set = migration_backup_settings(Some(" 5 "), Some("OFF"));
+        assert_eq!(set.migration_backups_kept, 5);
+        assert!(!set.migration_backup);
+        assert_eq!(migration_backup_settings(Some("0"), None).migration_backups_kept, 1);
+        assert_eq!(migration_backup_settings(Some("x"), Some("on")).migration_backups_kept, 3);
+        assert!(migration_backup_settings(None, Some("on")).migration_backup);
+    }
+
+    #[test]
     fn every_event_has_a_text_without_secrets_and_problems_are_warnings() {
         let events = [
             DatabaseEvent::Opened {
@@ -309,6 +367,13 @@ mod tests {
                 created: true,
             },
             DatabaseEvent::Migrated { from: 0, to: 1 },
+            DatabaseEvent::MigrationBackup {
+                from: 0,
+                to: 1,
+                file: "store.before-v0-to-v1-20260101T000000Z".into(),
+                bytes: 4096,
+            },
+            DatabaseEvent::MigrationWithoutBackup { from: 0, to: 1 },
             DatabaseEvent::MigrationFailed {
                 number: 2,
                 kept_copy: Some("store.before-v1".into()),
@@ -334,7 +399,7 @@ mod tests {
         let warnings: Vec<bool> = events.iter().map(|e| describe(e).0).collect();
         assert_eq!(
             warnings,
-            [false, false, true, true, true, true, true, false, false]
+            [false, false, false, true, true, true, true, true, true, false, false]
         );
         for event in &events {
             assert!(describe(event).1.starts_with("database: "));

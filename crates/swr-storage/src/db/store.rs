@@ -82,8 +82,11 @@ pub fn database_files(settings: &swr_config::Database, data_dir: &Path) -> Vec<P
         .collect()
 }
 
+/// Pre-migration backups kept per store by default.
+pub const DEFAULT_MIGRATION_BACKUPS_KEPT: usize = 3;
+
 /// How the store is opened.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct DatabaseOptions {
     /// Read connections, each on its own thread (`databaseReadConnections` of the profile).
     pub read_connections: usize,
@@ -94,10 +97,31 @@ pub struct DatabaseOptions {
     pub check_integrity: bool,
     /// Application version recorded in the store.
     pub app_version: String,
+    /// Backups taken before a schema migration that are kept per store (at least one).
+    pub migration_backups_kept: usize,
+    /// Takes the backup before a migration; `false` only by the owner's explicit setting, and the
+    /// migration then runs without a way back (the log says so).
+    pub migration_backup: bool,
+    /// Free space of a volume, to refuse a backup that does not fit; `None` skips the check.
+    pub free_space: Option<crate::guard::FreeSpace>,
     /// First wait before connecting again to an unreachable server.
     pub reconnect_initial: Duration,
     /// Longest wait between two attempts.
     pub reconnect_max: Duration,
+}
+
+impl std::fmt::Debug for DatabaseOptions {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseOptions")
+            .field("read_connections", &self.read_connections)
+            .field("queue_capacity", &self.queue_capacity)
+            .field("check_integrity", &self.check_integrity)
+            .field("app_version", &self.app_version)
+            .field("migration_backups_kept", &self.migration_backups_kept)
+            .field("migration_backup", &self.migration_backup)
+            .field("free_space", &self.free_space.as_ref().map(|_| "fn"))
+            .finish_non_exhaustive()
+    }
 }
 
 impl Default for DatabaseOptions {
@@ -107,6 +131,9 @@ impl Default for DatabaseOptions {
             queue_capacity: DEFAULT_QUEUE_CAPACITY,
             check_integrity: false,
             app_version: swr_core::APP_VERSION.to_owned(),
+            migration_backups_kept: DEFAULT_MIGRATION_BACKUPS_KEPT,
+            migration_backup: true,
+            free_space: None,
             reconnect_initial: DEFAULT_RECONNECT_INITIAL,
             reconnect_max: DEFAULT_RECONNECT_MAX,
         }
@@ -192,6 +219,24 @@ pub enum DatabaseEvent {
     Refused {
         /// Error code.
         code: &'static str,
+    },
+    /// A verified backup was taken before a migration.
+    MigrationBackup {
+        /// Version before.
+        from: u32,
+        /// Version the migration leads to.
+        to: u32,
+        /// File name of the backup (in the `backups` folder).
+        file: String,
+        /// Size in bytes.
+        bytes: u64,
+    },
+    /// The owner turned the pre-migration backup off and a migration ran without one.
+    MigrationWithoutBackup {
+        /// Version before.
+        from: u32,
+        /// Version after.
+        to: u32,
     },
     /// A damaged store was kept under a new name and a new one created.
     DamagedPreserved {
@@ -550,12 +595,16 @@ impl Database {
         from: u32,
     ) -> Result<u32, DbError> {
         let shared = &self.inner.shared;
+        let target = shared.migrations.last().map_or(from, |m| m.number);
         let copy = if from >= 1 && backend.can_copy() {
-            let path = backend
-                .pre_migration_copy_path(from)
-                .ok_or(DbError::Failed)?;
-            backend.copy_to(probe, &path)?;
-            Some(path)
+            if shared.options.migration_backup {
+                Some(self.back_up(backend, probe, from, target)?)
+            } else {
+                shared
+                    .events
+                    .publish(DatabaseEvent::MigrationWithoutBackup { from, to: target });
+                None
+            }
         } else {
             None
         };
@@ -566,9 +615,8 @@ impl Database {
             &shared.options.app_version,
         ) {
             Ok(to) => {
-                if let Some(path) = copy {
-                    // The copy served its purpose; a failure to remove it leaves a spare file.
-                    let _ = std::fs::remove_file(path);
+                if copy.is_some() {
+                    backend.prune_pre_migration_copies(shared.options.migration_backups_kept);
                 }
                 shared.events.publish(DatabaseEvent::Migrated { from, to });
                 Ok(to)
@@ -588,6 +636,44 @@ impl Database {
                 Err(error)
             }
         }
+    }
+
+    /// Takes the verified backup that makes a rollback to the older program possible. Any failure
+    /// (no folder, not enough space, copy or verification) stops the migration.
+    fn back_up(
+        &self,
+        backend: &dyn Backend,
+        probe: &mut dyn Session,
+        from: u32,
+        to: u32,
+    ) -> Result<PathBuf, DbError> {
+        let shared = &self.inner.shared;
+        let path = backend
+            .pre_migration_copy_path(from, to)
+            .ok_or_else(|| DbError::Io("BackupFolder".into()))?;
+        if let (Some(free), Some(size), Some(folder)) =
+            (&shared.options.free_space, backend.size(), path.parent())
+        {
+            // A copy is never larger than the store; the same again is kept as margin.
+            if free(folder).is_some_and(|available| available < size.saturating_mul(2)) {
+                return Err(DbError::Io("BackupNoSpace".into()));
+            }
+        }
+        let made = backend
+            .copy_to(probe, &path)
+            .and_then(|()| backend.verify_copy(&path, from));
+        if let Err(error) = made {
+            let _ = std::fs::remove_file(&path);
+            return Err(error);
+        }
+        let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
+        shared.events.publish(DatabaseEvent::MigrationBackup {
+            from,
+            to,
+            file: file_name(&path).unwrap_or_default(),
+            bytes,
+        });
+        Ok(path)
     }
 
     /// Starts the threads over the connections of a successful open.

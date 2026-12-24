@@ -413,12 +413,10 @@ fn every_earlier_version_upgrades_to_the_current_one() {
         insert_items(&store, &rt, 1, 3);
         assert_eq!(item_count(&store, &rt), 3);
         store.close();
-        // The copy kept before migrating is removed once the migrations succeeded.
-        let left: Vec<String> = fs::read_dir(dir.path())
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        assert!(left.iter().all(|n| !n.contains(".before-")), "{left:?}");
+        // The verified backup taken before migrating stays in `backups`, except for a new store.
+        let kept = backups(dir.path());
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert!(kept[0].contains("-to-v25-"), "{kept:?}");
     }
     for from in 0..WITH_ITEMS.len() {
         let dir = tempfile::tempdir().unwrap();
@@ -461,7 +459,7 @@ fn a_failing_migration_rolls_back_and_keeps_the_previous_version_and_a_copy() {
             _ => None,
         })
         .unwrap();
-    assert!(dir.path().join(&kept).is_file());
+    assert!(dir.path().join("backups").join(&kept).is_file());
     assert_eq!(
         rt.block_on(store.database.read(|_| Ok(()))),
         Err(DbError::Unavailable)
@@ -474,6 +472,123 @@ fn a_failing_migration_rolls_back_and_keeps_the_previous_version_and_a_copy() {
     let tables = rt.block_on(back.database.read(|s| s.tables())).unwrap();
     assert!(!tables.iter().any(|t| t == "test_extra"), "{tables:?}");
     back.close();
+}
+
+/// Names of the pre-migration backups of `dir`, sorted.
+fn backups(dir: &Path) -> Vec<String> {
+    let mut found: Vec<String> = fs::read_dir(dir.join("backups"))
+        .map(|entries| {
+            entries
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_migration_keeps_a_verified_backup_that_the_older_code_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.sqlite");
+    let old = open(&path, &WITH_ITEMS[..24]);
+    old.close();
+    let store = open(&path, WITH_ITEMS);
+    assert_eq!(store.database.info().schema_version, Some(25));
+    let events = store.drain();
+    store.close();
+    let kept = backups(dir.path());
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert!(kept[0].starts_with("metadata.sqlite.before-v24-to-v25-"), "{kept:?}");
+    assert!(events.iter().any(|e| matches!(
+        e,
+        DatabaseEvent::MigrationBackup { from: 24, to: 25, bytes, .. } if *bytes > 0
+    )));
+    // Rollback: the backup in place of the file starts under the older code schema.
+    // The journal files of the newer store go with it.
+    for journal in ["metadata.sqlite-wal", "metadata.sqlite-shm"] {
+        let _ = fs::remove_file(dir.path().join(journal));
+    }
+    fs::copy(dir.path().join("backups").join(&kept[0]), &path).unwrap();
+    let back = open(&path, &WITH_ITEMS[..24]);
+    assert_eq!(back.database.state(), StandardState::Running);
+    assert_eq!(back.database.info().schema_version, Some(24));
+    back.close();
+}
+
+#[test]
+fn no_backup_is_taken_without_a_migration_or_for_a_new_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.sqlite");
+    open(&path, WITH_ITEMS).close();
+    assert!(backups(dir.path()).is_empty());
+    open(&path, WITH_ITEMS).close();
+    assert!(backups(dir.path()).is_empty());
+}
+
+#[test]
+fn a_failed_backup_stops_the_migration_and_leaves_the_store_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.sqlite");
+    open(&path, &WITH_ITEMS[..24]).close();
+    // A file where the folder must be: the backup cannot be made.
+    fs::write(dir.path().join("backups"), b"x").unwrap();
+    let store = open(&path, WITH_ITEMS);
+    assert!(matches!(store.database.state(), StandardState::Error(_)));
+    assert_eq!(store.database.info().schema_version, None);
+    store.close();
+    fs::remove_file(dir.path().join("backups")).unwrap();
+    let again = open(&path, &WITH_ITEMS[..24]);
+    assert_eq!(again.database.info().schema_version, Some(24));
+    again.close();
+}
+
+#[test]
+fn too_little_free_space_refuses_the_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.sqlite");
+    open(&path, &WITH_ITEMS[..24]).close();
+    let low = DatabaseOptions {
+        free_space: Some(Arc::new(|_: &Path| Some(10))),
+        ..options()
+    };
+    let store = open_backend(Arc::new(SqliteBackend::new(&path)), WITH_ITEMS, low);
+    assert!(matches!(store.database.state(), StandardState::Error(_)));
+    store.close();
+    assert!(backups(dir.path()).is_empty());
+    let enough = DatabaseOptions {
+        free_space: Some(Arc::new(|_: &Path| Some(u64::MAX))),
+        ..options()
+    };
+    let store = open_backend(Arc::new(SqliteBackend::new(&path)), WITH_ITEMS, enough);
+    assert_eq!(store.database.info().schema_version, Some(25));
+    store.close();
+    assert_eq!(backups(dir.path()).len(), 1);
+}
+
+#[test]
+fn only_the_newest_backups_are_kept() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("metadata.sqlite");
+    let folder = dir.path().join("backups");
+    fs::create_dir_all(&folder).unwrap();
+    for stamp in ["20260101T000000Z", "20260102T000000Z", "20260103T000000Z", "20260104T000000Z"] {
+        fs::write(folder.join(format!("metadata.sqlite.before-v1-to-v2-{stamp}")), b"x").unwrap();
+    }
+    fs::write(folder.join("other.sqlite.before-v1-to-v2-20250101T000000Z"), b"x").unwrap();
+    SqliteBackend::new(&path).prune_pre_migration_copies(2);
+    let kept = backups(dir.path());
+    assert_eq!(
+        kept,
+        [
+            "metadata.sqlite.before-v1-to-v2-20260103T000000Z",
+            "metadata.sqlite.before-v1-to-v2-20260104T000000Z",
+            "other.sqlite.before-v1-to-v2-20250101T000000Z"
+        ]
+    );
+    // Never fewer than one.
+    SqliteBackend::new(&path).prune_pre_migration_copies(0);
+    assert_eq!(backups(dir.path()).len(), 2);
 }
 
 #[test]

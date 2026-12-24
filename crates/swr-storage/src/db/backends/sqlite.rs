@@ -48,11 +48,30 @@ impl SqliteBackend {
         &self.path
     }
 
+    /// `backups` beside the file.
+    fn backup_folder(&self) -> Option<PathBuf> {
+        Some(self.path.parent()?.join("backups"))
+    }
+
     fn companion(&self, suffix: &str) -> PathBuf {
         let mut name = self.path.as_os_str().to_owned();
         name.push(suffix);
         PathBuf::from(name)
     }
+}
+
+/// Start of the part of a backup name that follows the file name: `<file>.before-v<from>-to-v<to>-<time>`.
+const BACKUP_MARK: &str = ".before-v";
+
+/// Creates the folder of the pre-migration backups (Linux `0750`, like the data tree).
+fn make_backup_folder(folder: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(folder)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(folder, fs::Permissions::from_mode(0o750))?;
+    }
+    Ok(())
 }
 
 /// Creates `path` empty, readable and writable by its owner only (Linux `0600`; on Windows the
@@ -230,11 +249,50 @@ impl Backend for SqliteBackend {
         true
     }
 
-    fn pre_migration_copy_path(&self, version: u32) -> Option<PathBuf> {
-        Some(self.companion(&format!(
-            ".before-v{version}-{}",
+    fn pre_migration_copy_path(&self, from: u32, to: u32) -> Option<PathBuf> {
+        let folder = self.backup_folder()?;
+        make_backup_folder(&folder).ok()?;
+        let name = self.path.file_name()?.to_string_lossy().into_owned();
+        Some(folder.join(format!(
+            "{name}{BACKUP_MARK}{from}-to-v{to}-{}",
             compact_utc(SystemTime::now())
         )))
+    }
+
+    fn verify_copy(&self, copy: &Path, expected: u32) -> Result<(), DbError> {
+        let mut session = SqliteBackend::new(copy).connect(Purpose::Read)?;
+        let applied = crate::db::migrations::applied(session.as_mut())?;
+        if applied.last().map(|a| a.number) == Some(expected) {
+            Ok(())
+        } else {
+            Err(DbError::Io("BackupVersion".into()))
+        }
+    }
+
+    fn prune_pre_migration_copies(&self, keep: usize) {
+        let (Some(folder), Some(name)) = (self.backup_folder(), self.path.file_name()) else {
+            return;
+        };
+        let prefix = format!("{}{BACKUP_MARK}", name.to_string_lossy());
+        let Ok(entries) = fs::read_dir(&folder) else {
+            return;
+        };
+        // The time stamp ends the name and sorts as time.
+        let mut found: Vec<(String, PathBuf)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let file = e.file_name().to_string_lossy().into_owned();
+                (file.starts_with(&prefix) && e.path().is_file()).then(|| {
+                    let stamp = file.rsplit('-').next().unwrap_or_default().to_owned();
+                    (stamp, e.path())
+                })
+            })
+            .collect();
+        found.sort();
+        let surplus = found.len().saturating_sub(keep.max(1));
+        for (_, path) in found.into_iter().take(surplus) {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 

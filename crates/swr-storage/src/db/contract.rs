@@ -188,10 +188,20 @@ pub trait Backend: Send + Sync {
         false
     }
 
-    /// Where the copy kept before migrating from `version` goes, for an engine that can copy.
-    fn pre_migration_copy_path(&self, _version: u32) -> Option<std::path::PathBuf> {
+    /// Where the backup taken before migrating from version `from` to `to` goes, for an engine
+    /// that can copy; the folder is created here. `None` when it cannot be made.
+    fn pre_migration_copy_path(&self, _from: u32, _to: u32) -> Option<std::path::PathBuf> {
         None
     }
+
+    /// Opens the copy at `copy` and checks that it reports schema version `expected`.
+    fn verify_copy(&self, _copy: &Path, _expected: u32) -> Result<(), DbError> {
+        Ok(())
+    }
+
+    /// Deletes the oldest pre-migration backups of this store, keeping the newest `keep` (never
+    /// fewer than one).
+    fn prune_pre_migration_copies(&self, _keep: usize) {}
 }
 
 /// Whether `name` is a portable identifier: lowercase ASCII letters, digits and `_`, starting with
