@@ -16,7 +16,9 @@ use std::sync::Mutex;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::auto_products::{AutoProducts, ProductEvent, ProductSettings, ProductStatus};
+use crate::auto_products::{
+    AutoProducts, MAX_WAITING, ProductEvent, ProductSettings, ProductStatus,
+};
 use crate::enhance::compose::Sources;
 use crate::rules::Rule;
 use crate::thumbnail::tests::encode_test_png;
@@ -1221,6 +1223,84 @@ fn a_scan_without_its_second_channel_is_given_up_for_every_usradioguy_table_and_
         })
         .collect();
     assert_eq!(missing, ["13", "13", "13"]);
+    auto.stop();
+}
+
+/// The three tables of the `USRadioGuy` false colour, held for the longest wait so that nothing is
+/// given up while a test looks at the waiting table.
+fn long_waiting_rules() -> Vec<Rule> {
+    let mut rules = usradioguy_rules(&[
+        "fc-usradioguy",
+        "fc-usradioguy-night",
+        "fc-usradioguy-natural",
+    ]);
+    for rule in &mut rules {
+        rule.wait = Duration::from_mins(60);
+    }
+    rules
+}
+
+#[test]
+fn the_waiting_table_holds_max_waiting_scans_and_drops_and_counts_the_next_ones() {
+    let auto = Auto::new(settings(long_waiting_rules()));
+    // Three rules wait for the channel 13 of each scan: two scans more than fill the table.
+    let scans = (MAX_WAITING as u64).div_ceil(3) + 2;
+    for scan in 0..scans {
+        auto.offer(vec![scan_image("2", "FD", scan * 600, "complete", false)]);
+    }
+    auto.settle();
+    let status = auto.status();
+    assert_eq!(status.waiting, MAX_WAITING as u64);
+    assert_eq!(status.dropped, scans * 3 - MAX_WAITING as u64);
+    assert_eq!((status.done, status.failed, status.given_up), (0, 0, 0));
+    let dropped_events = auto
+        .drain()
+        .into_iter()
+        .filter(|event| matches!(event, ProductEvent::Dropped { .. }))
+        .count();
+    assert_eq!(dropped_events as u64, status.dropped);
+    auto.stop();
+}
+
+/// Measures what the waiting table costs: the memory of one entry, the resident memory of the
+/// process with the table empty and full, and the scans dropped. An entry holds names and times,
+/// never an image, and the images are made one at a time. `SWR_WAITING_SCANS` is the number of scans
+/// offered (each asks for three entries, default 14). Run alone:
+/// `cargo test --release -p swr-image --lib measure_the_waiting_table -- --ignored --nocapture`.
+#[test]
+#[ignore = "measurement: run in release mode with --ignored --nocapture"]
+fn measure_the_waiting_table() {
+    let scans: u64 = std::env::var("SWR_WAITING_SCANS")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(14);
+    let entry = std::mem::size_of::<crate::auto_products::Waiting>();
+    println!(
+        "one waiting entry: {entry} octets of structure plus its short strings (about 64 octets): {} octets for MAX_WAITING = {MAX_WAITING}",
+        MAX_WAITING * (entry + 64)
+    );
+    // `SWR_WAITING_NO_RULES=1` offers the same images with no rule, to subtract the cost of indexing them.
+    let rules = if std::env::var_os("SWR_WAITING_NO_RULES").is_some() {
+        Vec::new()
+    } else {
+        long_waiting_rules()
+    };
+    let auto = Auto::new(settings(rules));
+    std::thread::sleep(Duration::from_secs(1));
+    let empty = memory("VmRSS");
+    for scan in 0..scans {
+        auto.offer(vec![scan_image("2", "FD", scan * 600, "complete", false)]);
+    }
+    auto.settle();
+    let status = auto.status();
+    println!(
+        "{scans} scans asked for {} entries: waiting {}, dropped {}; VmRSS {empty} with the table empty (images in the index), {} full; peak {}",
+        scans * 3,
+        status.waiting,
+        status.dropped,
+        memory("VmRSS"),
+        memory("VmHWM")
+    );
     auto.stop();
 }
 

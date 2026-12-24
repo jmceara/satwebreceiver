@@ -55,7 +55,7 @@ use crate::rules::{Attributes, Prepared, Rule, RuleError, Work};
 use crate::{ImageIndex, IndexEvent};
 
 /// Scans waiting for their other channels, at most; one more is dropped and counted.
-pub const MAX_WAITING: usize = 16;
+pub const MAX_WAITING: usize = 32;
 /// The longest range a back-fill covers.
 pub const MAX_BACKFILL_RANGE: Duration = Duration::from_hours(31 * 24);
 /// The most originals a back-fill (and its count) looks at.
@@ -271,7 +271,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 /// A scan waiting for the other channels of a rule.
-struct Waiting {
+pub(crate) struct Waiting {
     rule: String,
     satellite: String,
     region: String,

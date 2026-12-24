@@ -767,7 +767,7 @@ regard to case); for a chain rule the channel (`same_channel`: `07` is `7`) and 
   it changed; a rule that cannot run is reported once per version of it (`ProductEvent::Invalid`, `RuleStatus::last_error`), never run.
 - **A chain rule** is stored with `ImageIndex::enhance_save_as(product, chain, Some(&tag))`.
 - **A rule of several channels** resolves the scan (`resolve_recipe` / `resolve_composite`, the rules of task 104, tolerance 60 s). A channel
-  missing or incomplete puts the scan in a **waiting table** (at most `MAX_WAITING` = 16 scans, one entry per rule, satellite, region and scan
+  missing or incomplete puts the scan in a **waiting table** (at most `MAX_WAITING` = 32 scans, one entry per rule, satellite, region and scan
   within the tolerance, each with the wait of its rule, 1 to 60 minutes); the arrival or completion of the channel is another event. A scan
   whose deadline passes is **given up** (`ProductEvent::GivenUp` names the rule, the channel and the wait). Another satellite or a scan too far
   apart is `NotCombined`, never stored. With every source found, `compose_save_with` / `composite_save_with` store it with the finish and the
@@ -790,7 +790,7 @@ regard to case); for a chain rule the channel (`same_channel`: `07` is `7`) and 
   `ProductEvent::BackfillEnded` reports the end. It never starts by itself.
 - **Bounded, never in the way.** The jobs go through the shared enhancement queue of task 096 (8 jobs). A full queue returns
   `EnhanceError::Busy` at once: the job is **dropped and counted** (`dropped`; also counted: an event the subscription lost, and a scan
-  that finds the waiting table full). Nothing on the reception path calls the runner.
+  that finds the waiting table full; ADR-027 amendment of task 432 records the measured memory of the table at 16, 24 and 32 entries and why it is 32; `measure_the_waiting_table` (ignored) repeats it). Nothing on the reception path calls the runner.
 - **Counters and log.** `status()` (`waiting`, `done`, `skipped`, `given_up`, `failed`, `dropped`) is published by the composition root as
   the monitor measurements `images.colour.*` (the names of task 252 are kept; `app::images::ColourSource`); `rule_status()` gives per rule
   `done`, `skipped`, `failed`, `given_up`, `replaced`, `last_error`, `last_made`. The events are logged in the `Image` category.
