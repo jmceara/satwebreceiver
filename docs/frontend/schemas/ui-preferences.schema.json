@@ -1,0 +1,415 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SatWebReceiver interface preferences of a user",
+  "description": "ADR-044, decisions 2 and 4. null or an absent key means: use the station default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "dashboardStyle": {
+      "anyOf": [
+        {
+          "enum": [
+            "widgets-story",
+            "clean-analytics",
+            "mission-control",
+            "signal-chain"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "theme": {
+      "anyOf": [
+        {
+          "enum": [
+            "light",
+            "dark",
+            "system"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "density": {
+      "anyOf": [
+        {
+          "enum": [
+            "comfortable",
+            "compact"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "menuVariant": {
+      "anyOf": [
+        {
+          "enum": [
+            "story",
+            "analytics",
+            "mission",
+            "signal",
+            "classic"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "menu": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pins": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 24,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,39}$"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "collapsed": {
+          "type": "boolean"
+        },
+        "openGroups": {
+          "anyOf": [
+            {
+              "type": "array",
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,39}$"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "dashboards": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "widgets-story": {
+          "$ref": "#/$defs/dashboard"
+        },
+        "clean-analytics": {
+          "$ref": "#/$defs/dashboard"
+        },
+        "mission-control": {
+          "$ref": "#/$defs/dashboard"
+        },
+        "signal-chain": {
+          "$ref": "#/$defs/dashboard"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,39}$"
+    },
+    "instanceId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$"
+    },
+    "dashboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pages"
+      ],
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "enum": [
+                "owner",
+                "operator",
+                "minimal"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pages": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "$ref": "#/$defs/identifier"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/page"
+          }
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "widgets",
+        "grids"
+      ],
+      "properties": {
+        "settings": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "range": {
+              "enum": [
+                "15m",
+                "1h",
+                "6h",
+                "24h",
+                "7d"
+              ]
+            },
+            "compare": {
+              "type": "boolean"
+            },
+            "syncZoom": {
+              "type": "boolean"
+            }
+          }
+        },
+        "widgets": {
+          "type": "array",
+          "maxItems": 48,
+          "items": {
+            "$ref": "#/$defs/widget"
+          }
+        },
+        "grids": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "pc": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "maxItems": 48,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "x",
+                      "y",
+                      "w",
+                      "h"
+                    ],
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/instanceId"
+                      },
+                      "x": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 11
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "w": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 12
+                      },
+                      "h": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 12
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tablet": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "maxItems": 48,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "x",
+                      "y",
+                      "w",
+                      "h"
+                    ],
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/instanceId"
+                      },
+                      "x": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 5
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "w": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 6
+                      },
+                      "h": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 12
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "phone": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "maxItems": 48,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "x",
+                      "y",
+                      "w",
+                      "h"
+                    ],
+                    "properties": {
+                      "id": {
+                        "$ref": "#/$defs/instanceId"
+                      },
+                      "x": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 0
+                      },
+                      "y": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999
+                      },
+                      "w": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1
+                      },
+                      "h": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 12
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/instanceId"
+        },
+        "type": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "options": {
+          "$ref": "#/$defs/options"
+        }
+      }
+    },
+    "options": {
+      "description": "Flat and bounded; the meaning is in the widget registry.",
+      "type": "object",
+      "maxProperties": 16,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][A-Za-z0-9]{0,39}$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -8,7 +8,7 @@ Writing rules: [development/documentation.md](development/documentation.md).
 | [requirements/](requirements/INDEX.md) | Functional requirements by area (what the system must do) | Before designing or implementing a module |
 | [architecture/](architecture/INDEX.md) | Overview, modules, data flow and decisions (ADRs) | When creating or changing modules, contracts or flow |
 | [development/](development/INDEX.md) | Standards, testing, documentation, roadmap | In every code task; when planning batches |
-| [frontend/](frontend/INDEX.md) | Visual identity, components and navigation | In every interface task |
+| [frontend/](frontend/INDEX.md) | Visual identity, components, navigation, dashboard styles and menu variants | In every interface task |
 | [security/](security/INDEX.md) | Mandatory security controls | When exposing an API, handling files, credentials or network |
 | [compliance/](compliance/INDEX.md) | Licenses and reuse of third-party code | Before adding a dependency or porting code |
 | [hardware/](hardware/INDEX.md) | SDR receivers and their particularities | When working on the SDR-HAL and the drivers |

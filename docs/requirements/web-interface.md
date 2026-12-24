@@ -21,6 +21,8 @@ and compatible with different resolutions.
 - Fully usable on desktop computers and on phones (owner decision of 2026-11-14): every screen
   works from 360 px wide, touch targets of at least 44 × 44 px, no horizontal page scroll, gestures
   where the screen shows images or charts; installable through a web app manifest (task 225).
+- Selectable menu (owner decision of 2026-12-24): several arrangements of the same pages, the former menu among them, chosen by each user, on computers, tablets and
+  phones ([ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md)).
 
 ## Required modules
 

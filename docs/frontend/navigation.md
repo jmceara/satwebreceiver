@@ -15,6 +15,10 @@
 
 ## Side menu
 
+This is the menu of today. Tasks 415 and 416 keep it as the variant `classic` and add four others over the same registry and the same
+routes, with a command palette, pins, recent pages, and tablet and phone navigation:
+[dashboard-styles.md](dashboard-styles.md#menu-variants), [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#6-menu).
+
 From top to bottom: brand (application name and subtitle) · collapse button · top-level items ·
 collapsible groups · footer (account and sign out while someone is signed in, language, light/dark toggle, version).
 

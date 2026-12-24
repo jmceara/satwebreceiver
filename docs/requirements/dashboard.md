@@ -31,6 +31,14 @@ Store (task 226): per-minute aggregates kept for `monitoring.qualityHistory.keep
 `GET /api/v1/quality/*`: [app.md](../modules/app.md#quality-history) (with the table that maps each item above to the
 measurement the station publishes, and the items that are not published), [sizes](../operations/storage.md#reception-quality-history).
 
+## Styles, charts and history
+
+Owner decision of 2026-12-24 (tasks 405 to 417, [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md)). The dashboard has
+charts with controls (range from 15 minutes to 7 days, type, legend, zoom, comparison, pause) and cards that the operator adds, moves, resizes and
+hides. Four styles are available and each operator chooses one: Widgets and story (the default), Clean analytics, Mission control and Signal chain. The choice
+follows the user to every device; an administrator sets the default. It works on a computer, a tablet and a phone. Only real data is shown. The history of the
+metrics stays in memory and is written to the SD card only after the configured interval.
+
 ## Progressive delivery
 
 - Phase 2 (L013): initial dashboard with the general information the backend already provides.
