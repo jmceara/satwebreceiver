@@ -10,6 +10,7 @@ Available:
 |---|---|
 | [getting-started.md](getting-started.md) | Starting the application and opening the interface |
 | [dashboard.md](dashboard.md) | How to read the Dashboard |
+| [menu.md](menu.md) | The menu on a computer, a tablet and a phone: search everything, pinned and recent pages, the Simple and Advanced modes, the account |
 | [alerts.md](alerts.md) | Alerts: the list and acknowledgment, rules, noise settings, the webhook, Telegram, ntfy and e-mail channels with the test alert, and the behavior under load; Brazilian Portuguese: [alerts.pt-BR.md](alerts.pt-BR.md) |
 | [administration.md](administration.md) | Creating the first administrator (from the station, or with the setup code of the log), adding and managing users and roles, resetting passwords, seeing and ending sessions, and the Account page |
 | [configuration.md](configuration.md) | Changing the settings of the station in the interface |

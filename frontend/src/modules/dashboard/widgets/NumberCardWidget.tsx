@@ -38,7 +38,7 @@ export function useRangeText(): (range: HistoryRange) => string {
 const SPARK_STEPS = 24;
 
 /** Measurements where more is better: only these colour their change, any other is written in the neutral colour. */
-const MORE_IS_BETTER: ReadonlySet<string> = new Set(['pipeline.mer_db', 'pipeline.processing_ratio_percent', 'pipeline.signal_level_dbfs']);
+const MORE_IS_BETTER: ReadonlySet<string> = new Set(['pipeline.snr_db', 'pipeline.mer_db', 'pipeline.processing_ratio_percent', 'pipeline.signal_level_dbfs']);
 
 function DeltaLine({ name, delta, unit, range }: { readonly name: string; readonly delta: Delta; readonly unit: string; readonly range: string }) {
   const { t, formatNumber } = useI18n();

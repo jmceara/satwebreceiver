@@ -42,6 +42,8 @@ export interface ChartModelInput {
   readonly previousLabel: string;
   /** Written after the label of a counter; empty when the chart says it beside its title. */
   readonly increaseLabel: string;
+  /** Counters are drawn as their increase in one minute instead of in one step. */
+  readonly perMinute?: boolean;
 }
 
 /** A line of the table and of the legend: one drawn series. */
@@ -87,6 +89,10 @@ function onAxis(times: readonly number[], values: SeriesValues): (number | null)
 
 export function buildChartModel(input: ChartModelInput): ChartModel {
   const { sources, kind, compare, rangeSeconds, stepSeconds, live, hidden } = input;
+  const scaled = (values: SeriesValues, counter: boolean): SeriesValues =>
+    counter && input.perMinute === true && stepSeconds > 0
+      ? { ...values, values: values.values.map((value) => (value === null ? null : Math.round((value * 600) / stepSeconds) / 10)) }
+      : values;
   const missing = sources.filter((source) => source.history === undefined || source.kind === null).map((source) => source.name);
   const present = sources.filter((source) => source.history !== undefined && source.kind !== null);
 
@@ -116,7 +122,7 @@ export function buildChartModel(input: ChartModelInput): ChartModel {
     const color = SERIES_COLORS[index % SERIES_COLORS.length] ?? '--series-1';
     const label = counter && input.increaseLabel !== '' ? `${source.label} (${input.increaseLabel})` : source.label;
     const scale = units.indexOf(source.unit) === 0 ? 'y' : 'y2';
-    const values = onAxis(times, valuesFor(history, counter));
+    const values = onAxis(times, scaled(valuesFor(history, counter), counter));
     const liveValue = live?.values.get(source.name) ?? null;
     if (liveValue !== null && (liveAppends || liveReplaces)) {
       const position = values.length - 1;
@@ -132,7 +138,7 @@ export function buildChartModel(input: ChartModelInput): ChartModel {
     columns.push(values);
     rows.push({ key: source.name, name: source.name, label, unit: source.unit, previous: false, counter, color, hidden: hiddenNow, values });
     if (compare && history.previous !== null) {
-      const shifted = alignPrevious(times, previousValues(history.previous.points, counter), rangeSeconds, stepSeconds);
+      const shifted = alignPrevious(times, scaled(previousValues(history.previous.points, counter), counter), rangeSeconds, stepSeconds);
       const previousLabel = `${label} (${input.previousLabel})`;
       series.push({ name: `${source.name}:previous`, label: previousLabel, unit: source.unit, color, kind: 'line', dash: true, hidden: hiddenNow, scale });
       columns.push([...shifted]);

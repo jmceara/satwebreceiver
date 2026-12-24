@@ -110,7 +110,7 @@ test.describe('Image Viewer served by the real binary', () => {
     await expect(page.getByRole('button', { name: 'Full screen' })).toBeFocused();
 
     // The way back keeps the page of the gallery.
-    await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Image Gallery' }).click();
+    await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Gallery' }).click();
     await expect(page).toHaveURL(/\/image-gallery\?page=2&size=24$/);
     await expect(cards).toHaveCount(onSecondPage);
   });

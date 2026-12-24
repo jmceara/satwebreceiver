@@ -12,7 +12,7 @@
 .dashboard-story .button-small { min-height: 36px; }
 .dashboard-story .widget .icon { width: 20px; height: 20px; }
 
-/* Station, style, range, Pause, Edit, appearance */
+/* Station, style, range, Pause, Edit */
 .widgets-bar { justify-content: flex-start; gap: var(--space-3) var(--fit-10); margin-bottom: var(--fit-18); }
 .widgets-bar.editing { margin-bottom: var(--space-3); }
 .station-title { flex: 1 1 150px; min-width: 0; }
@@ -26,13 +26,6 @@
 .page-range .hchart-range { flex: none; min-height: 38px; padding: 0 var(--fit-11); border: 0; border-radius: var(--radius-9); background: none; color: var(--text-muted); font: 600 13.5px var(--font-body); }
 .page-range .hchart-range[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px var(--track-shadow); }
 .page-range .hchart-range:focus-visible { box-shadow: var(--focus-ring); }
-.appearance { position: relative; }
-.appearance .button { padding: 0 var(--fit-13); }
-.appearance-panel {
-  position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 20; width: min(320px, 92vw);
-  display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4);
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
-}
 .zoom-note:empty { display: none; }
 .zoom-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fit-10); margin: 0 0 var(--fit-14); }
 
@@ -127,19 +120,38 @@
 .metrics-fold h3 [aria-expanded="true"] .icon { transform: rotate(90deg); }
 .metrics-fold-title { font: 600 16px/1.3 var(--font-display); }
 .metrics-fold-count { font-size: 13px; color: var(--text-muted); }
-.metrics-fold-panel { padding: 0 var(--fit-18) var(--fit-18); }
+.metrics-fold-panel { padding: 0 var(--fit-18) var(--fit-18); container: figures / inline-size; }
+.metrics-fold-panel .input { width: 100%; max-width: 440px; min-height: 46px; margin-bottom: var(--space-2); padding: 0 var(--fit-14); border-radius: var(--radius); background: var(--bg); font-size: 16px; }
+.figures section { break-inside: avoid; margin-top: var(--fit-14); }
+.figures h4 { font: 600 16px/1.3 var(--font-display); }
+.figures table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.figures tr { height: 44px; break-inside: avoid; }
+.figures tbody th, .figures td { padding: var(--fit-7) var(--space-2) var(--fit-7) 0; border-bottom: 1px solid var(--border-soft); text-align: left; overflow-wrap: anywhere; }
+.figures tbody th { width: 52%; font-weight: 400; }
+.figures td { font-weight: 600; font-variant-numeric: tabular-nums; }
+.figures td:last-child { width: 44px; padding: 0; }
+.figures-add { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius); background: none; color: var(--text-muted); cursor: pointer; }
+.figures-add:hover { background: var(--surface-2); color: var(--text); }
+.figures-add[aria-pressed="true"] { color: var(--acc-success-fg); }
+.figures-state[data-state="warning"] { color: var(--acc-attention-fg); }
+.figures-state[data-state="error"] { color: var(--acc-error-fg); }
+.figures-none { padding: var(--fit-14) 0; color: var(--text-muted); }
+@container figures (min-width: 800px) {
+  .figures { columns: 2; column-gap: var(--space-8); }
+  .figures section[data-long] { break-before: column; break-inside: auto; }
+}
 
 @media (max-width: 1099px) {
   .app-content:has(> .dashboard-story) { padding-inline: var(--space-5); }
-  .widgets-bar .station-title { flex-basis: 100%; }
-  .widgets-bar .style-chooser { flex-basis: 172px; }
-}
-@media (max-width: 767px) {
-  .appearance-panel { position: fixed; left: var(--space-3); right: var(--space-3); top: auto; bottom: var(--space-3); width: auto; max-height: 80vh; overflow: auto; }
+  /* The style stands beside the name, so the range and the two buttons keep the row of the mockup. */
+  .widgets-bar .station-title { flex: 1 1 calc(100% - 200px); }
+  .widgets-bar .style-chooser { flex: 0 0 172px; }
 }
 @media (max-width: 639px) {
   .app-content:has(> .dashboard-story) { padding: var(--space-4) var(--fit-14) var(--space-12); }
-  .widgets-bar .style-chooser { flex: 1; }
+  /* As in the mockup, the phone has no room for the choice of style; it is in Configuration, Interface. */
+  .widgets-bar .station-title { flex-basis: 100%; }
+  .widgets-bar .style-chooser { display: none; }
   .widgets-bar .page-range { display: flex; width: 100%; }
   .widgets-bar .page-range .hchart-range { flex: 1; min-width: 0; padding: 0; }
   .widgets-bar .widgets-pause, .widgets-bar .widgets-edit { flex: 1; }

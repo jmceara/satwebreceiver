@@ -45,7 +45,7 @@ const newest = (items: readonly ProductItem[]) => ({ getProducts: vi.fn(() => Pr
 
 describe('the station story', () => {
   const story = <StationStoryWidget />;
-  const readings = snapshot([measurement('pipeline.images_received', 12), measurement('pipeline.mer_db', 11.2, 'dB'), measurement('pipeline.locked', 1)]);
+  const readings = snapshot([measurement('pipeline.images_received', 12), measurement('pipeline.snr_db', 11.2, 'dB'), measurement('pipeline.locked', 1)]);
 
   it('says what is received, shows the newest image with the way to the viewer and the figures the station reports', async () => {
     const content = newest([product('p1', '2026-12-24T10:00:00Z')]);
@@ -61,7 +61,7 @@ describe('the station story', () => {
     await waitFor(() => {
       expect(screen.getByText('Images this run').nextElementSibling).toHaveTextContent('12');
     });
-    expect(screen.getByText('MER').nextElementSibling).toHaveTextContent('11.2 dB');
+    expect(screen.getByText('SNR, estimated').nextElementSibling).toHaveTextContent('11.2 dB');
     expect(screen.getByText('Running for').nextElementSibling).not.toHaveTextContent('—');
     await expectAccessibleInBothThemesOf(container);
   });

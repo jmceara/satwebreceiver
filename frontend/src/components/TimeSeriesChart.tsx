@@ -146,6 +146,40 @@ function plainNumbers(splits: readonly number[]): string[] {
   return splits.map((value) => format.format(value));
 }
 
+/** The step of the grid: about four lines, at 1, 2, 2.5 or 5 times a power of ten. */
+export function plainStep(low: number, high: number): number {
+  const raw = (high - low) / 4;
+  if (!(raw > 0) || !Number.isFinite(raw)) return 1;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  return (([1, 2, 2.5, 5, 10].find((factor) => factor * power >= raw) ?? 10) * power);
+}
+
+function plainSplits(low: number, high: number): number[] {
+  const step = plainStep(low, high);
+  const splits: number[] = [];
+  for (let at = Math.ceil(low / step); at * step <= high; at += 1) splits.push(Number((at * step).toPrecision(12)));
+  return splits;
+}
+
+/** The values with 8 % of room; areas and bars stand on zero. */
+export function plainRange(dataMin: number | null, dataMax: number | null, fromZero: boolean): [number, number] {
+  let low = dataMin ?? 0;
+  let high = dataMax ?? 1;
+  if (fromZero) {
+    low = Math.min(0, low);
+    high = Math.max(0, high);
+  }
+  const room = (high === low ? 1 : high - low) * 0.08;
+  return [low === 0 ? 0 : low - room, high === 0 && low < 0 ? 0 : high + room];
+}
+
+/** Whether a time stands far enough from both ends of the axis for its text to be whole. */
+function fitsAxis(plot: uPlot, time: number): boolean {
+  const width = plot.bbox.width / uPlot.pxRatio;
+  const at = plot.valToPos(time, 'x');
+  return at >= 8 && at <= width - 14;
+}
+
 /** `07:00`, or `24 Dec` in the language of the page when the ticks are days apart. */
 export function plainTicks(splits: readonly number[], step: number): string[] {
   return splits.map((time) => {
@@ -251,17 +285,20 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
       points: { show: false },
     },
     tzDate: (seconds) => uPlot.tzDate(new Date(seconds * 1000), 'Etc/UTC'),
-    scales: { x: { time: true }, y: {} },
+    scales: {
+      x: { time: true },
+      y: plain ? { range: (_plot, dataMin, dataMax) => plainRange(dataMin, dataMax, series.some((entry) => entry.kind === 'area' || entry.kind === 'bars')) } : {},
+    },
     axes: plain
       ? [
-          { stroke: axisText, font: PLAIN_FONT, grid: { show: false }, ticks: { show: false }, size: 30, space: 90, values: (_plot, splits, _axis, _space, step) => plainTicks(splits, step) },
-          { stroke: axisText, font: PLAIN_FONT, grid: { stroke: color('--border-soft'), width: 1 }, ticks: { show: false }, size: 52, values: (_plot, splits) => plainNumbers(splits) },
+          { stroke: axisText, font: PLAIN_FONT, grid: { show: false }, ticks: { show: false }, size: 24, space: 78, values: (plot, splits, _axis, _space, step) => plainTicks(splits, step).map((text, index) => (fitsAxis(plot, splits[index] ?? 0) ? text : '')) },
+          { stroke: axisText, font: PLAIN_FONT, grid: { stroke: color('--border-soft'), width: 1 }, ticks: { show: false }, size: 52, splits: (_plot, _axis, low, high) => plainSplits(low, high), values: (_plot, splits) => plainNumbers(splits) },
         ]
       : [
           { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, label: 'UTC', labelSize: 18, labelFont: '12px sans-serif' },
           { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, size: 56 },
         ],
-    ...(plain ? { padding: [10, 18, 0, 0] as [number, number, number, number] } : {}),
+    ...(plain ? { padding: [10, 10, 0, 0] as [number, number, number, number] } : {}),
   };
   if (series.some((entry) => entry.scale === 'y2')) {
     options.scales = { ...options.scales, y2: {} };

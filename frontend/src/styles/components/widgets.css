@@ -24,7 +24,7 @@
 }
 .widget-suffix { flex: 1 1 auto; margin-left: calc(var(--fit-6) * -1); font: 700 13px/1.3 var(--font-body); color: var(--text-muted); }
 .widget-suffix:empty { margin: 0; }
-.widget-extras { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; min-width: 0; }
+.widget-extras { position: relative; display: flex; align-items: center; gap: 2px; flex-wrap: wrap; min-width: 0; }
 .widget-extras:empty { display: none; }
 .widget-link { font-size: 13px; }
 .widget-hint { font-size: 13px; color: var(--text-muted); }

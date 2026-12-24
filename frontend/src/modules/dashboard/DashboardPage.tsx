@@ -10,7 +10,6 @@ import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { useRequest } from '../../api/useRequest';
 import { useEffectiveDashboardStyle } from '../../shared/widgets/useDashboardStore';
 import type { ProcessingServices } from './ProcessingBlock';
-import { AppearanceMenu } from './AppearanceMenu';
 import { PauseButton, StationTitle, StyleChooser, ZoomNote } from './StoryBar';
 import { APPLICATION_RECOVERY, RecoveryNotice } from './RecoveryNotice';
 import type { SdrBlockServices } from './SdrBlock';
@@ -38,7 +37,6 @@ function StoryEngine({ style, name }: { readonly style: DashboardStyleDefinition
     <>
       <StationTitle name={name} />
       <StyleChooser drawn={style.id} />
-      <AppearanceMenu />
     </>
   );
   return (

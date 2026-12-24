@@ -126,7 +126,7 @@ export function transport(options: {
       getProducts: vi.fn(),
       getAlerts: vi.fn(),
       getReceptions: vi.fn(),
-      getSdrDevices: vi.fn(),
+      getSdrDevices: vi.fn(() => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 3, devices: [], drivers: [] })),
       rescanSdrDevices: vi.fn(),
       getSdrCapabilities: vi.fn(),
       probeSdrDevice: vi.fn(),

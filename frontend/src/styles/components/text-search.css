@@ -42,7 +42,7 @@
 .ts-elapsed { font-size: 12px; }
 
 /* The table: a sticky header inside a box that scrolls. */
-.ts-table-wrap { overflow: auto; max-height: 70vh; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); }
+.ts-table-wrap { position: relative; overflow: auto; max-height: 70vh; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); }
 .ts-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .ts-table.stale { opacity: .6; }
 .ts-table th, .ts-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); }

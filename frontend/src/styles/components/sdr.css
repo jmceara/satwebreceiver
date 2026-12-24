@@ -29,7 +29,7 @@
 @media (prefers-reduced-motion: reduce) { .sdr-spin { animation: none; } }
 
 .playback-files { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.playback-scroll { overflow-x: auto; }
+.playback-scroll { position: relative; overflow-x: auto; }
 .playback-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .playback-table th, .playback-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); vertical-align: top; }
 .playback-table thead th { color: var(--text-muted); font-weight: 600; }

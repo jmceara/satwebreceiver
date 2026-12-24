@@ -317,7 +317,9 @@ export function HistoryChart(props: HistoryChartProps) {
               aria-label={t(VIEW_LABELS[value])}
               title={t(VIEW_LABELS[value])}
               onClick={() => {
-                props.onView(value);
+                // A second press on the view shown opens the range, the comparison and the zoom: the way for a finger.
+                if (view === value) props.onMoreOpen(!moreOpen);
+                else props.onView(value);
               }}
             >
               <Icon icon={VIEW_ICONS[value]} />

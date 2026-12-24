@@ -124,6 +124,9 @@
   --spectrum-peak: var(--acc-attention);
   --signal-clip: var(--acc-error);
 
+  /* The page behind the menu, the search and the sheet of the phone. */
+  --menu-scrim: rgb(8 12 22 / .5);
+
   /* The shadow of the chosen button inside a track of buttons. */
   --track-shadow: rgb(0 0 0 / .14);
 

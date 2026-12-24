@@ -45,7 +45,7 @@ test.describe('Dashboard served by the real binary', () => {
     await expect(page.locator('.stat', { hasText: 'System state' })).toContainText(info.state.state);
     // Every block of the Dashboard has real data or says what is missing; none is a placeholder.
     await expect(page.getByText('Not Implemented')).toHaveCount(0);
-    await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
   test('reaches the connected state through the WebSocket', async ({ page }) => {
@@ -63,7 +63,9 @@ test.describe('Dashboard served by the real binary', () => {
 
   test('switches to Brazilian Portuguese', async ({ page }) => {
     await page.goto('/');
+    await page.locator('.menu-user').click();
     await page.getByLabel('Language').selectOption('pt-BR');
+    await page.keyboard.press('Escape');
     await expect(page.locator('.stat', { hasText: 'Versão do software' })).toBeVisible();
     await expect(page.getByRole('heading', { level: 2, name: 'Informações gerais' })).toBeVisible();
     await expect(page.getByText('Estado do sistema')).toBeVisible();

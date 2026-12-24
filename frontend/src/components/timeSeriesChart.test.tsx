@@ -3,7 +3,7 @@
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buildOptions, type ChartSeries, formatUtc, TimeSeriesChart, withAlpha } from './TimeSeriesChart';
+import { buildOptions, type ChartSeries, formatUtc, plainRange, plainStep, TimeSeriesChart, withAlpha } from './TimeSeriesChart';
 
 // uPlot draws on a canvas, which jsdom does not have: the constructor is replaced by a recorder.
 const created = vi.hoisted(() => [] as FakePlot[]);
@@ -186,5 +186,21 @@ describe('TimeSeriesChart life cycle', () => {
     const { container } = render(<TimeSeriesChart series={SERIES} data={DATA} label="Chart" />);
     expect(container.querySelector('[data-points]')?.getAttribute('data-points')).toBe('3');
     expect(container.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Chart');
+  });
+});
+
+describe('the axes of the plain look', () => {
+  it('has about four lines at round steps', () => {
+    expect(plainStep(4.6, 6.4)).toBe(0.5);
+    expect(plainStep(0, 2590)).toBe(1000);
+    expect(plainStep(0, 1000)).toBe(250);
+    expect(plainStep(5, 5)).toBe(1);
+  });
+
+  it('gives the values some room, and stands areas and bars on zero', () => {
+    expect(plainRange(5, 6, false)).toEqual([4.92, 6.08]);
+    expect(plainRange(5, 10, true)).toEqual([0, 10.8]);
+    expect(plainRange(-25, -20, true)).toEqual([-27, 0]);
+    expect(plainRange(null, null, false)).toEqual([0, 1.08]);
   });
 });

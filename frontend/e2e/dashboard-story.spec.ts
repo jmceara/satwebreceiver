@@ -17,7 +17,7 @@ test.use({ serverTag: 'dashboard-story', serverConfig: { schemaVersion: 1, gener
 const PASSWORD = 'owner long password 1';
 
 /** The widgets of the owner preset, by the identifiers of the shipped layout. */
-const OWNER = ['story', 'health', 'card-mer', 'card-images', 'card-ratio', 'card-lost', 'timeline', 'notices', 'chart-signal', 'actions', 'images', 'chart-packets', 'events', 'metrics'];
+const OWNER = ['story', 'health', 'card-snr', 'card-images', 'card-ratio', 'card-lost', 'timeline', 'notices', 'chart-signal', 'actions', 'images', 'chart-packets', 'events', 'metrics'];
 
 type Row = readonly (readonly [id: string, width: number])[];
 
@@ -30,7 +30,7 @@ const MOCKUP: Readonly<Record<'pc' | 'tablet' | 'phone', { readonly gap: number;
     gap: 16,
     rows: [
       { height: 412, cells: [['story', 8 / 12], ['health', 4 / 12]] },
-      { height: 158, cells: [['card-mer', 3 / 12], ['card-images', 3 / 12], ['card-ratio', 3 / 12], ['card-lost', 3 / 12]] },
+      { height: 158, cells: [['card-snr', 3 / 12], ['card-images', 3 / 12], ['card-ratio', 3 / 12], ['card-lost', 3 / 12]] },
       { height: 390, cells: [['timeline', 8 / 12], ['notices', 4 / 12]] },
       { height: 354, cells: [['chart-signal', 8 / 12], ['actions', 4 / 12]] },
       { height: 277, cells: [['images', 1]] },
@@ -43,7 +43,7 @@ const MOCKUP: Readonly<Record<'pc' | 'tablet' | 'phone', { readonly gap: number;
     rows: [
       { height: 412, cells: [['story', 1]] },
       { height: 226, cells: [['health', 1]] },
-      { height: 158, cells: [['card-mer', 1 / 2], ['card-images', 1 / 2]] },
+      { height: 158, cells: [['card-snr', 1 / 2], ['card-images', 1 / 2]] },
       { height: 158, cells: [['card-ratio', 1 / 2], ['card-lost', 1 / 2]] },
       { height: 286, cells: [['timeline', 1]] },
       { height: 226, cells: [['notices', 1]] },
@@ -60,7 +60,7 @@ const MOCKUP: Readonly<Record<'pc' | 'tablet' | 'phone', { readonly gap: number;
       // Without an image the story has no picture above its text.
       { height: 340, cells: [['story', 1]] },
       { height: 397, cells: [['health', 1]] },
-      { height: 146, cells: [['card-mer', 1 / 2], ['card-images', 1 / 2]] },
+      { height: 146, cells: [['card-snr', 1 / 2], ['card-images', 1 / 2]] },
       { height: 146, cells: [['card-ratio', 1 / 2], ['card-lost', 1 / 2]] },
       { height: 270, cells: [['timeline', 1]] },
       { height: 220, cells: [['notices', 1]] },
@@ -84,7 +84,7 @@ async function likeTheMockup(page: Page, deviceClass: 'pc' | 'tablet' | 'phone')
     };
     const grid = document.querySelector('.widget-grid');
     if (grid === null) throw new Error('no grid');
-    const first = document.querySelector('[data-widget-id="card-mer"]');
+    const first = document.querySelector('[data-widget-id="card-snr"]');
     const style = first === null ? null : getComputedStyle(first);
     return {
       grid: rect(grid),
@@ -172,7 +172,7 @@ test('creates the administrator', async ({ page }) => {
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByLabel(/^Repeat the password/).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create the administrator' }).click();
-  await expect(page.getByRole('group', { name: 'Account' })).toContainText('owner');
+  await expect(page.locator('.menu-user')).toContainText('owner');
 });
 
 for (const [name, width, height, touch, deviceClass, columns] of [
@@ -190,20 +190,22 @@ for (const [name, width, height, touch, deviceClass, columns] of [
     for (const id of OWNER) await expect(widget(page, id)).toBeAttached();
     await expect(page.getByText('Not Implemented')).toHaveCount(0);
     await expect(page.getByText('This widget stopped working')).toHaveCount(0);
-    // The header: range, appearance and edit; the state of the pipelines in words; the story in its own box.
+    // The header: range, pause and edit; the state of the pipelines in words; the story in its own box.
     await expect(page.getByRole('group', { name: 'Time range of the dashboard' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit dashboard' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-    // The choice of the style is in view without opening anything; the styles that do not exist yet cannot be chosen.
+    // The choice of the style is in view without opening anything, but for a phone, where it is in Configuration; the styles that do not exist yet cannot be chosen.
     const style = page.getByRole('combobox', { name: 'Dashboard style' });
-    await expect(style).toBeVisible();
-    await expect(style).toHaveValue('widgets-story');
-    await expect(style.locator('option')).toHaveCount(4);
-    await expect(style.locator('option:disabled')).toHaveText([/coming soon/, /coming soon/, /coming soon/]);
+    if (deviceClass === 'phone') await expect(style).toHaveCount(0);
+    else {
+      await expect(style).toBeVisible();
+      await expect(style).toHaveValue('widgets-story');
+      await expect(style.locator('option')).toHaveCount(4);
+      await expect(style.locator('option:disabled')).toHaveText([/coming soon/, /coming soon/, /coming soon/]);
+    }
     await expect(page.getByText(/^Live, /)).toBeVisible();
     await expect(widget(page, 'story')).toContainText('No reception set up');
-    await expect(widget(page, 'card-mer')).toContainText('Signal quality (MER)');
+    await expect(widget(page, 'card-snr')).toContainText('SNR (estimated)');
     await noSidewaysScroll(page);
     await likeTheMockup(page, deviceClass);
     await bothThemes(page, `${name} reading`);
@@ -267,22 +269,18 @@ test('edit, apply the minimal preset, save and reload; then reset to the default
   await context.close();
 });
 
-test('the appearance menu changes the theme for the person and it holds after a reload', async ({ browser }) => {
+test('the theme button changes the theme for the person and it holds after a reload', async ({ browser }) => {
   test.setTimeout(90_000);
   const { context, page } = await device(browser, 1440, 900, false);
   await settled(page);
-  await page.getByRole('button', { name: 'Appearance' }).click();
-  const panel = page.getByRole('group', { name: 'Appearance' });
-  await expect(panel.getByLabel('Dashboard style')).toBeVisible();
-  await expect(panel.getByLabel('Density')).toBeVisible();
-  await panel.getByLabel('Theme').selectOption('dark');
+  await page.getByRole('banner').getByRole('button', { name: 'Switch to the dark theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.waitForTimeout(2_500);
   await page.reload();
   await settled(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: 'Appearance' }).click();
-  await page.getByRole('group', { name: 'Appearance' }).getByLabel('Theme').selectOption('light');
+  await page.getByRole('banner').getByRole('button', { name: 'Switch to the light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await context.close();
 });
 

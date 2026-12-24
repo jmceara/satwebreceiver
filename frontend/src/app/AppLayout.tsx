@@ -8,6 +8,10 @@ import { useI18n } from '../i18n/useI18n';
 import { useServerLanguage } from '../i18n/useServerLanguage';
 import { AlertIndicator } from '../layout/AlertIndicator';
 import { ConnectionIndicator } from '../layout/ConnectionIndicator';
+import { AlertWatch } from '../layout/menu/AlertWatch';
+import { useMenuFrame } from '../layout/menu/useMenuFrame';
+import { MenuContext } from '../layout/menu/menuContext';
+import { useMenuState, useMenuVariant } from '../layout/menu/useMenuState';
 import { useMenuCollapsed } from '../layout/menuState';
 import { usePageMeta } from '../layout/pageMeta';
 import { Rail } from '../layout/Rail';
@@ -33,6 +37,10 @@ export function AppLayout() {
   // The choice applies to the desktop menu only; the drawer is always expanded.
   const collapsed = collapsedChoice && !drawer;
 
+  const variant = useMenuVariant();
+  const menu = useMenuState(variant);
+  const frame = useMenuFrame(menu, meta?.crumbs ?? [], variant !== 'classic');
+
   const title = meta === undefined ? PRODUCT_NAME : `${t(meta.titleKey)} · ${PRODUCT_NAME}`;
   useEffect(() => {
     document.title = title;
@@ -52,24 +60,29 @@ export function AppLayout() {
   }, [pathname]);
 
   return (
-    <Shell
-      crumbs={meta?.crumbs ?? []}
-      mainRef={mainRef}
-      menuCollapsed={collapsed}
-      topBarEnd={
-        <>
-          <ConnectionIndicator />
-          <AlertIndicator />
-          <ThemeButton />
-        </>
-      }
-      menu={<Rail collapsed={collapsed} canCollapse={!drawer} onToggle={toggleCollapsed} />}
-    >
-      <SetupBanner />
-      <RateLimitNotice />
-      <ErrorBoundary resetKey={pathname}>
-        <Outlet />
-      </ErrorBoundary>
-    </Shell>
+    <MenuContext.Provider value={menu}>
+      <AlertWatch active={frame !== undefined}>
+        <Shell
+          crumbs={meta?.crumbs ?? []}
+          mainRef={mainRef}
+          frame={frame}
+          menuCollapsed={collapsed}
+          topBarEnd={
+            <>
+              <ConnectionIndicator />
+              <AlertIndicator />
+              <ThemeButton />
+            </>
+          }
+          menu={<Rail collapsed={collapsed} canCollapse={!drawer} onToggle={toggleCollapsed} />}
+        >
+          <SetupBanner />
+          <RateLimitNotice />
+          <ErrorBoundary resetKey={pathname}>
+            <Outlet />
+          </ErrorBoundary>
+        </Shell>
+      </AlertWatch>
+    </MenuContext.Provider>
   );
 }

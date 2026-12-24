@@ -13,7 +13,19 @@ import { DRAWER_QUERY, useMediaQuery } from './useMediaQuery';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** What a menu of the new variants puts around the page in place of the classic menu area, top bar and drawer (tasks 415 and 416). */
+export interface ShellFrame {
+  readonly className: string;
+  readonly side: ReactNode;
+  readonly overlay: ReactNode;
+  readonly topBar: ReactNode;
+  readonly bottom: ReactNode;
+  /** The page behind an open menu does not take focus or clicks. */
+  readonly inert: boolean;
+}
+
 interface ShellProps {
+  readonly frame?: ShellFrame | undefined;
   readonly crumbs: readonly Crumb[];
   /** Content of the menu area; delivered by the menu task. May be empty. */
   readonly menu?: ReactNode;
@@ -30,7 +42,7 @@ interface ShellProps {
  * Application shell: menu area on the left, top bar and content on the right. Below 880 px the menu
  * area is a drawer, a modal surface that closes with its control, the overlay, Esc and navigation.
  */
-export function Shell({ crumbs, menu, menuCollapsed, topBarEnd, mainRef, children }: ShellProps) {
+export function Shell({ crumbs, menu, menuCollapsed, topBarEnd, mainRef, frame, children }: ShellProps) {
   const { t } = useI18n();
   const menuId = useId();
   const location = useLocation();
@@ -38,7 +50,7 @@ export function Shell({ crumbs, menu, menuCollapsed, topBarEnd, mainRef, childre
   const [requestedOpen, setRequestedOpen] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
   const buttonFocusTarget = useRef<HTMLElement | null>(null);
-  const open = narrow && requestedOpen;
+  const open = frame === undefined && narrow && requestedOpen;
 
   // Navigation, or leaving the narrow layout, closes the drawer. The state is not stored. Adjusted
   // while rendering (React's pattern for state that follows other state) instead of in an effect.
@@ -87,7 +99,7 @@ export function Shell({ crumbs, menu, menuCollapsed, topBarEnd, mainRef, childre
   }
 
   return (
-    <div className={cx('app-shell', menuCollapsed === true && 'menu-collapsed')} onKeyDown={onKeyDown}>
+    <div className={cx('app-shell', frame === undefined ? menuCollapsed === true && 'menu-collapsed' : frame.className)} onKeyDown={onKeyDown}>
       <a
         className="skip-link"
         href="#main-content"
@@ -98,28 +110,33 @@ export function Shell({ crumbs, menu, menuCollapsed, topBarEnd, mainRef, childre
       >
         {t('layout.skipToContent')}
       </a>
-      <div
-        id={menuId}
-        ref={drawerRef}
-        className={cx('app-menu', open && 'open')}
-        {...(open ? { role: 'dialog', 'aria-modal': true, 'aria-label': t('layout.menu'), tabIndex: -1 } : {})}
-      >
-        {open && (
-          <button
-            type="button"
-            className="icon-button drawer-close"
-            aria-label={t('layout.closeMenu')}
-            title={t('layout.closeMenu')}
-            onClick={() => {
-              setRequestedOpen(false);
-            }}
-          >
-            <Icon icon={X} />
-          </button>
-        )}
-        <nav aria-label={t('layout.menu')}>{menu}</nav>
-      </div>
-      {open && (
+      {/* The page keeps its place in the tree whatever the menu is, so a change of the menu does not start it again. */}
+      {frame === undefined ? (
+        <div
+          id={menuId}
+          ref={drawerRef}
+          className={cx('app-menu', open && 'open')}
+          {...(open ? { role: 'dialog', 'aria-modal': true, 'aria-label': t('layout.menu'), tabIndex: -1 } : {})}
+        >
+          {open && (
+            <button
+              type="button"
+              className="icon-button drawer-close"
+              aria-label={t('layout.closeMenu')}
+              title={t('layout.closeMenu')}
+              onClick={() => {
+                setRequestedOpen(false);
+              }}
+            >
+              <Icon icon={X} />
+            </button>
+          )}
+          <nav aria-label={t('layout.menu')}>{menu}</nav>
+        </div>
+      ) : (
+        frame.side
+      )}
+      {frame === undefined ? open && (
         <div
           className="app-overlay show"
           aria-hidden="true"
@@ -127,21 +144,28 @@ export function Shell({ crumbs, menu, menuCollapsed, topBarEnd, mainRef, childre
             setRequestedOpen(false);
           }}
         />
+      ) : (
+        frame.overlay
       )}
-      <div className="app-main" inert={open}>
-        <TopBar
-          crumbs={crumbs}
-          menuId={menuId}
-          menuOpen={open}
-          end={topBarEnd}
-          onMenuButton={() => {
-            setRequestedOpen(true);
-          }}
-        />
+      <div className="app-main" inert={frame?.inert ?? open}>
+        {frame === undefined ? (
+          <TopBar
+            crumbs={crumbs}
+            menuId={menuId}
+            menuOpen={open}
+            end={topBarEnd}
+            onMenuButton={() => {
+              setRequestedOpen(true);
+            }}
+          />
+        ) : (
+          frame.topBar
+        )}
         <main id="main-content" className="app-content" tabIndex={-1} ref={mainRef}>
           {children}
         </main>
       </div>
+      {frame?.bottom}
     </div>
   );
 }

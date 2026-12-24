@@ -21,7 +21,7 @@
 .logs-toolbar .logs-count { margin: 0; }
 .logs-note { margin: 0; color: var(--text-muted); font-size: 12px; }
 
-.logs-table-wrap { overflow-x: auto; }
+.logs-table-wrap { position: relative; overflow-x: auto; }
 .logs-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .logs-table th, .logs-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); }
 .logs-table thead th { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }

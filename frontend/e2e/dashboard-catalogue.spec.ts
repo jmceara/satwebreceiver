@@ -135,7 +135,7 @@ test('creates the administrator and a layout with every base widget', async ({ p
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByLabel(/^Repeat the password/).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create the administrator' }).click();
-  await expect(page.getByRole('group', { name: 'Account' })).toContainText('owner');
+  await expect(page.locator('.menu-user')).toContainText('owner');
   await seed(page, INSTANCES, PC);
   // Let the station take a few samples: the history is real, so it starts with what the binary has measured.
   await page.waitForTimeout(8_000);
@@ -156,7 +156,7 @@ for (const [name, width, height, touch, deviceClass] of [
     await expect(page.getByText('Not Implemented')).toHaveCount(0);
     await expect(page.getByText('This widget stopped working')).toHaveCount(0);
     // The number card has a real value and the all-metrics table lists real series.
-    await expect(widget(page, 'n1')).toContainText('Signal quality (MER)');
+    await expect(widget(page, 'n1')).toContainText('MER');
     await widget(page, 'a1').getByRole('button', { name: /^All metrics/ }).click();
     await expect(widget(page, 'a1').getByRole('row').nth(1)).toBeVisible();
     // The health summary is labelled an estimate.
@@ -235,8 +235,8 @@ test('the all-metrics table pins a measurement as a number card that persists', 
   const table = widget(page, 'a1');
   await table.getByRole('button', { name: /^All metrics/ }).click();
   await table.getByRole('searchbox', { name: 'Search the measurements' }).fill('general.uptime');
-  await table.getByRole('button', { name: /^Pin .* to the dashboard as a number card$/ }).first().click();
-  await expect(table.getByRole('button', { name: /^Remove the number card of / }).first()).toHaveAttribute('aria-pressed', 'true');
+  await table.getByRole('button', { name: /^Add .* to the dashboard$/ }).first().click();
+  await expect(table.getByRole('button', { name: /^Remove .* from the dashboard$/ }).first()).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await settled(page);
   await expect(page.locator('[data-widget-id]').filter({ hasText: 'Uptime' }).first()).toBeVisible();

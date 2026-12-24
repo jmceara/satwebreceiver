@@ -41,7 +41,9 @@
 .hchart { display: flex; flex: 1; flex-direction: column; min-width: 0; }
 .hchart-types { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .hchart-types button, .hchart-more { display: grid; place-items: center; width: 38px; height: 36px; padding: 0; border: 0; background: none; color: var(--text-muted); cursor: pointer; }
-.hchart-more { width: 28px; border-radius: var(--radius-sm); }
+.hchart-more { position: absolute; right: 100%; width: 28px; border-radius: var(--radius-sm); }
+/* The mockup shows the four views only: this button comes with the pointer or the keyboard, beside them. */
+.widget:not(:hover, :focus-within) .hchart-more[aria-expanded="false"] { opacity: 0; }
 .dashboard .hchart-types .icon, .dashboard .hchart-more .icon { width: 18px; height: 18px; }
 .hchart-types button:hover, .hchart-more:hover { background: var(--surface-2); }
 .hchart-types button[aria-pressed="true"], .hchart-more[aria-expanded="true"] { background: var(--surface-3); color: var(--text); }
@@ -88,25 +90,6 @@
 .hchart-table thead th, .all-metrics-table thead th { position: sticky; top: 0; background: var(--surface); color: var(--text-muted); font-size: 13px; font-weight: 600; }
 
 /* All metrics */
-.all-metrics { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.all-metrics-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
-.all-metrics-tools .input { max-width: 320px; }
-.all-metrics-tools p { margin: 0; }
-.all-metrics-scroll { position: relative; max-height: 70vh; overflow: auto; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); }
-.all-metrics-scroll:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.all-metrics-table td:first-child, .all-metrics-table th:first-child { text-align: center; padding: 0 var(--space-1); }
-.all-metrics-table .am-name { text-align: left; white-space: normal; font-weight: 600; }
-.am-code { display: block; font: 400 11px var(--font-mono); color: var(--text-muted); overflow-wrap: anywhere; }
-.am-sort { display: inline-flex; align-items: center; gap: var(--space-1); border: 0; background: transparent; padding: var(--space-1) 0; min-height: 32px; font: inherit; color: inherit; cursor: pointer; }
-.am-sort:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.am-trend { display: inline-flex; vertical-align: middle; }
-.am-trend[data-trend="up"] { color: var(--acc-success-fg); }
-.am-trend[data-trend="down"] { color: var(--acc-attention-fg); }
-.am-change { color: var(--text-muted); }
-.am-state { font-weight: 700; }
-.all-metrics-table tr[data-state="warning"] .am-state { color: var(--acc-attention-fg); }
-.all-metrics-table tr[data-state="error"] .am-state { color: var(--acc-error-fg); }
-.am-pin .icon-button { width: 32px; height: 32px; }
 
 /* Image strip */
 .image-strip { list-style: none; display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 calc(var(--fit-3) * -1); padding: var(--fit-3) var(--fit-3) var(--space-2); overflow-x: auto; scroll-snap-type: x proximity; }
@@ -166,16 +149,13 @@
 
 @media (max-width: 767px) {
   .hchart-range { min-height: var(--touch-target); padding: 0 var(--space-2); }
-  .hchart-legend-item, .am-sort { min-height: var(--touch-target); }
-  .am-pin .icon-button { width: var(--touch-target); height: var(--touch-target); }
+  .hchart-legend-item { min-height: var(--touch-target); }
   /* A table of many columns becomes one block for each measurement: no sideways scroll. */
   .all-metrics-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .all-metrics-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr); border-bottom: 1px solid var(--border); padding: var(--space-2) 0; }
   .all-metrics-table td, .all-metrics-table th { border: 0; text-align: left; white-space: normal; }
   .all-metrics-table td[data-label] { grid-column: 2; display: flex; justify-content: space-between; gap: var(--space-3); }
   .all-metrics-table td[data-label]::before { content: attr(data-label); color: var(--text-muted); }
-  .all-metrics-table .am-pin { grid-row: 1 / span 5; align-self: start; }
-  .all-metrics-table .am-name { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
   .hchart *, .ncard *, .gauge * { transition: none; animation: none; }

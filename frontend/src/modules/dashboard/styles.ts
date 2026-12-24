@@ -48,7 +48,7 @@ const METRICS: WidgetInstance = { id: 'metrics', type: 'all-metrics', version: 1
 const STORY_OWNER = page(
   [STORY, 0, 0, 8, 7],
   [HEALTH, 8, 0, 4, 7],
-  [card('card-mer', 'pipeline.mer_db'), 0, 7, 3, 3],
+  [card('card-snr', 'pipeline.snr_db'), 0, 7, 3, 3],
   [card('card-images', 'pipeline.images_received'), 3, 7, 3, 3],
   [card('card-ratio', 'pipeline.processing_ratio_percent'), 6, 7, 3, 3],
   [card('card-lost', 'pipeline.packets_lost'), 9, 7, 3, 3],
@@ -62,8 +62,8 @@ const STORY_OWNER = page(
   [METRICS, 0, 34, 12, 2],
 );
 const STORY_OPERATOR = page(
-  [card('card-mer', 'pipeline.mer_db'), 0, 0, 3, 3],
-  [card('card-level', 'pipeline.signal_level_dbfs'), 3, 0, 3, 3],
+  [card('card-snr', 'pipeline.snr_db'), 0, 0, 3, 3],
+  [card('card-mer', 'pipeline.mer_db'), 3, 0, 3, 3],
   [card('card-errors', 'pipeline.channel_error_rate_percent'), 6, 0, 3, 3],
   [card('card-carrier', 'pipeline.carrier_offset_hz'), 9, 0, 3, 3],
   [chart('chart-signal', 'signal'), 0, 3, 8, 8],

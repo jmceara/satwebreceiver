@@ -6,7 +6,7 @@
 .alerts-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
 .alerts-filter { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; }
 .alerts-count { margin: 0 0 var(--space-2); color: var(--text-muted); font-size: 14px; }
-.alerts-table-wrap { overflow-x: auto; }
+.alerts-table-wrap { position: relative; overflow-x: auto; }
 .alerts-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .alerts-table th, .alerts-table td { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-soft); }
 .alerts-table thead th { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }

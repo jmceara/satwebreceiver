@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Pencil, Plus, Redo2, RotateCcw, Undo2 } from 'lucide-react';
+import { Plus, Redo2, RotateCcw, Undo2 } from 'lucide-react';
 import {
   UNSAFE_DataRouterContext,
   useBlocker,
@@ -26,10 +26,12 @@ import { Button } from '../../components/Button';
 import { cx } from '../../components/cx';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
+import { EditIcon } from '../../components/stationIcons';
 import { Tabs } from '../../components/Tabs';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { useInterfaceMode } from '../interfaceMode';
+import { usePageCommand } from '../pageCommands';
 import type { DashboardPreset } from '../preferences';
 import { useDeviceClass } from './deviceClass';
 import { pairSmall, type PairedPlace } from './grid';
@@ -525,6 +527,20 @@ export function DashboardEngine({
     };
   }, [page, pageId, pinnedSeries, registry, store, style]);
 
+  // What the search of the menu asks of the page.
+  usePageCommand('edit', () => {
+    if (session === null) startEditing();
+  });
+  usePageCommand('picker', () => {
+    if (session === null) startEditing();
+    setPicker(true);
+  });
+  usePageCommand('range', ({ range }) => {
+    if (session !== null) return;
+    pageActions.setRange(range);
+    onRange?.();
+  });
+
   useEffect(() => {
     const target = focusAfter.current;
     if (target === null) return;
@@ -619,7 +635,7 @@ export function DashboardEngine({
         {!editing && controls}
         {!editing && (
           <Button className="widgets-edit" onClick={startEditing}>
-            <Icon icon={Pencil} />
+            <Icon icon={EditIcon} />
             {t('widgets.edit.start')}
           </Button>
         )}

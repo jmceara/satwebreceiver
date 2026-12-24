@@ -36,7 +36,7 @@ describe('the gauge', () => {
       snapshot: snapshot([measurement('cpu.usage_percent', 95, 'percent', { warning: 80, error: 90 })]),
     });
     const { container } = renderWidget(gauge('cpu.usage_percent'), mocked);
-    const meter = await screen.findByRole('meter', { name: 'Processor use' });
+    const meter = await screen.findByRole('meter', { name: 'CPU' });
     expect(meter).toHaveAttribute('aria-valuenow', '95');
     expect(meter).toHaveAttribute('aria-valuetext', '95 %');
     expect(await screen.findByText('Error')).toBeInTheDocument();

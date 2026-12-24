@@ -278,13 +278,13 @@ the rows already stored is optional).
 - Permission and mode rules apply before the variant: it can never show an item the registry hides. A module with `inMenu: false` (viewer, comparison,
   enhancement) has no item in any variant, although some mockups list them: each works on an image chosen before (tasks 172 and 271).
 - **Names.** Module names are the same in every language (ADR-001, which since 2026-12-24 translates the short menu labels). The new variants use shorter *menu labels* (*Gallery*, *Receivers*); as amended on 2026-12-24 (ADR-001) they are translated
-  like the group names (task 426). The page title and the breadcrumb keep the module name, and the palette finds both.
+  like the group names (task 426). The page title keeps the module name, and the palette finds both. *Amended 2026-12-24 (owner order: the page and the menu equal to the mockup):* the breadcrumb of the new variants uses the menu labels and the group; `classic` keeps the module names.
 - **Command palette:** Ctrl+K (Cmd+K) and a visible button, in every variant. It lists the pages the user may open, sections of Configuration, metrics (opens the
   *All metrics* entry) and real actions only: theme, dashboard style, menu variant, edit dashboard, sign out. An advanced page appears in the Simple mode with its *Advanced*
   mark. Nothing that changes reception is an action of the palette.
 - **Interface mode.** As amended on 2026-12-24, ADR-026 allows the two-state *Simple / Advanced* switch of the mockups in the menu as well as in
   *Configuration → General*; both are bound to the same stored preference. In the Simple mode the menu also shows the number of hidden screens.
-- **Pins** come from the preferences (default: the pins of the variant). **Recent:** the last 8 pages in the browser, 4 shown. **Breadcrumb:** group, parent, page, from the registry and the variant.
+- **Pins** come from the preferences (default: the pins of the variant). **Recent:** the last 8 pages in the browser, 4 shown. **Breadcrumb:** group, parent, page, from the registry and the variant; on a phone the two ends.
 
 | Device class | New variants | `classic` |
 |---|---|---|

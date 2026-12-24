@@ -21,9 +21,9 @@ describe('the snapshot groups of the metric table', () => {
       ]),
     });
     const { container } = renderWidget(table('resources'), mocked);
-    const row = await screen.findByRole('row', { name: /Processor use/ });
+    const row = await screen.findByRole('row', { name: /^CPU/ });
     expect(within(row).getByText('Error')).toBeInTheDocument();
-    expect(screen.getByRole('row', { name: /Memory use/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Memory / })).toBeInTheDocument();
     expect(screen.queryByRole('row', { name: /MER/ })).toBeNull();
     await expectAccessibleInBothThemesOf(container);
   });

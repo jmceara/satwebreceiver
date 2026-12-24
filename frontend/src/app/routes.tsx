@@ -79,6 +79,8 @@ function ConfigurationRoute() {
   }
   return (
     <ConfigurationPage
+      // The search opens a section from the page itself: another section in the address starts the page at it.
+      key={params.get('section') ?? ''}
       initialSection={params.get('section') ?? undefined}
       newReception={params.get('new') === 'reception'}
     />

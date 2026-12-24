@@ -8,6 +8,7 @@ import { PauseIcon } from '../../components/PauseIcon';
 import { Select } from '../../components/Select';
 import { useI18n } from '../../i18n/useI18n';
 import { DASHBOARD_STYLES, DRAWN_STYLES, useOptionalPreferencesService, type DashboardStyle } from '../../shared/preferences';
+import { usePageCommand } from '../../shared/pageCommands';
 import { usePageData } from './data/PageData';
 import { clockOf, useDayText } from './widgets/imageText';
 
@@ -66,6 +67,9 @@ export function StyleChooser({ drawn }: { readonly drawn: DashboardStyle }) {
 export function PauseButton() {
   const { t } = useI18n();
   const { paused, setPaused } = usePageData();
+  usePageCommand('pause', () => {
+    setPaused(!paused);
+  });
   return (
     <Button
       className="widgets-pause"

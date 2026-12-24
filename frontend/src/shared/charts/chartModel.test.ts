@@ -59,6 +59,15 @@ describe('buildChartModel', () => {
     expect(model.series[0]?.label).toBe('C (increase)');
   });
 
+  it('draws counters in one minute when asked, whatever the step, with the gaps kept', () => {
+    const points = [point(0, 5), point(75, 15), point(150, null), point(225, 40), point(300, 41)];
+    const model = buildChartModel({ ...BASE, stepSeconds: 75, perMinute: true, increaseLabel: '', sources: [source('c', 'count', history('c', 'counter', points), 'counter')] });
+    expect(model.data[1]?.[1]).toBe(8);
+    expect(model.data[1]?.[2]).toBeNull();
+    expect(model.data[1]?.[4]).toBe(0.8);
+    expect(model.series[0]?.label).toBe('C');
+  });
+
   it('adds the previous period as a dashed series on the same axis', () => {
     const model = buildChartModel({
       ...BASE,

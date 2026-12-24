@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Cpu, LayoutGrid, SatelliteDish, Waypoints, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link } from 'react-router';
 
 import { useRequest } from '../../../api/useRequest';
 import { Icon } from '../../../components/Icon';
+import { AntennaIcon, FlowIcon, GridIcon, ReceiverIcon } from '../../../components/stationIcons';
 import { useI18n } from '../../../i18n/useI18n';
 import type { ModuleId } from '../../../shared/interfaceMode/registry';
 import { usePipelines } from '../../pipeline-manager/usePipelines';
@@ -53,10 +54,10 @@ export default function QuickActionsWidget() {
         ? t('quickActions.noPipeline')
         : t(instance.state.name === 'Running' ? 'quickActions.pipelineRunning' : instance.state.name === 'Stopped' ? 'quickActions.pipelineStopped' : 'quickActions.pipelineOther', { name: instance.name });
   const actions: readonly Action[] = [
-    { module: 'image-gallery', icon: LayoutGrid, accent: 'info', title: t('quickActions.gallery'), detail: t('quickActions.galleryText') },
-    { module: 'sdr-manager', icon: Cpu, accent: 'success', title: t('quickActions.receivers'), detail: receivers },
-    { module: 'pipeline-manager', icon: Waypoints, accent: 'success', title: t('quickActions.pipelines'), detail: pipelineText },
-    { module: 'antenna-alignment', icon: SatelliteDish, accent: 'success', title: t('quickActions.antenna'), detail: t('quickActions.antennaText') },
+    { module: 'image-gallery', icon: GridIcon, accent: 'info', title: t('quickActions.gallery'), detail: t('quickActions.galleryText') },
+    { module: 'sdr-manager', icon: ReceiverIcon, accent: 'success', title: t('quickActions.receivers'), detail: receivers },
+    { module: 'pipeline-manager', icon: FlowIcon, accent: 'success', title: t('quickActions.pipelines'), detail: pipelineText },
+    { module: 'antenna-alignment', icon: AntennaIcon, accent: 'success', title: t('quickActions.antenna'), detail: t('quickActions.antennaText') },
   ];
   const offered = actions.flatMap((action) => {
     const path = pathOf(action.module);

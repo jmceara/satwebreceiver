@@ -8,16 +8,16 @@ real values only. What is not available yet is said to be unavailable; nothing i
 A person who has not chosen another style sees *Widgets and story*. It reads in the order of a story: what is happening now,
 what was received, how the station is doing.
 
-- **Top of the page.** The station name, the **dashboard style** drop-down, **Appearance**, the **time range** of the page (15 min, 1 h, 6 h, 24 h, 7 d),
+- **Top of the page.** The station name, the **dashboard style** drop-down, the **time range** of the page (15 min, 1 h, 6 h, 24 h, 7 d),
   **Pause** and **Edit dashboard**.
 - **Dashboard style.** Choose another dashboard in the drop-down, without opening the settings; the choice is saved for you. A style marked *(coming soon)*
   is not available yet and cannot be chosen.
 - **Pause** stops the figures and the charts where they are, so you can read them, and says since when. *Resume* goes back to the live values.
 - **Time range.** Every chart and number card of the page follows it, and it is kept in your layout. A chart also has its own range, under **More chart controls** (with the comparison and
-  the zoom): a choice made there holds until you change the range of the page.
-- **Appearance** chooses the dashboard style, the theme (light, dark, system) and the density. It is the same choice as *Configuration → General → My
-  interface*, and each has *Use the station default*.
-- **Order.** The station story with the newest image, and the health of the computer; four number cards (signal quality, images received, processing ratio,
+  the zoom; the button appears beside the chart types when the pointer is on the card, and on a touch screen a second tap on the chosen type opens them): a choice made there holds until you change the range of the page.
+- **Theme and density.** The button at the right of the top bar changes between light and dark. *Configuration → General → My interface* has the style, the theme (also *system*), the
+  density and the menu, each with *Use the station default*. On a phone the style is chosen there.
+- **Order.** The station story with the newest image, and the health of the computer; four number cards (signal-to-noise ratio, images received, processing ratio,
   packets lost); the reception timeline and the active notices; the signal chart and the quick actions; the latest images (including the coloured composites
   when the station makes them); the chart of packets and the event log; and **All metrics**, closed until you open it.
 - **Presets.** *Owner* (default), *Operator* (signal, charts and the receiver) and *Minimal* (the story, the alerts and the timeline), in the picker of edit
@@ -145,10 +145,10 @@ is `Not Implemented`. A Bias-T state that was only commanded is marked as such. 
 | Widget | What it shows |
 |---|---|
 | Number card | One measurement with its unit, a small line of the last hours and how it changed. The card is coloured only for measurements that have limits (for example the processor), and the state is also written. |
-| Time-series chart | One or more measurements over time. Choose the range (15 minutes to 7 days), the type (line, area, bars or a table of the values), compare with the period before (not for 7 days), zoom and reset. Click a name in the legend to hide a line. With the keyboard, focus the chart and use the left and right arrows to read the values one by one and `+` and `-` to zoom. A counter is drawn as how much it grew in each step. A gap in the line means nothing was recorded. Times are UTC. |
+| Time-series chart | One or more measurements over time. Choose the range (15 minutes to 7 days), the type (line, area, bars or a table of the values), compare with the period before (not for 7 days), zoom and reset. Click a name in the legend to hide a line. With the keyboard, focus the chart and use the left and right arrows to read the values one by one and `+` and `-` to zoom. A counter is drawn as how much it grew per minute. A gap in the line means nothing was recorded. Times are UTC. |
 | Gauge | One measurement on a dial with its limits. |
-| All metrics (Advanced mode) | Every measurement the station keeps, with search, sorting, trend, the lowest and highest value of the range and a *Pin* button that adds a number card of it to the dashboard. |
-| Station story | The newest image (only if you may see images), what the reception is doing now, the satellite, the last image, the images received since the start, the signal quality (MER) and how long the station has been running, with *View image* and *Open gallery*. A figure without a source is **—**. |
+| All metrics | Every figure of the station in four groups, with a search. **+** adds a card of the figure to the dashboard; the check mark takes it away. |
+| Station story | The newest image (only if you may see images), what the reception is doing now, the satellite, the last image, the images received since the start, the signal-to-noise ratio (SNR, an estimate from the spectrum) and how long the station has been running, with *View image* and *Open gallery*. A figure without a source is **—**. |
 | Reception timeline | The images received in each hour of the last 24 (UTC), from the history. An hour without a count has no bar; it does not mean zero. Choose an hour to see it in the charts of the page. |
 | Notices | The alerts that are active now, with their severity in words, a link to where each is handled, a button to acknowledge it and a link to all alerts (needs the alerts permission). |
 | Quick actions | Links to the gallery, the receivers, the pipelines and the antenna, each with its state. |

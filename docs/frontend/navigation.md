@@ -15,8 +15,8 @@
 
 ## Side menu
 
-This is the menu of today. Tasks 415 and 416 keep it as the variant `classic` and add four others over the same registry and the same
-routes, with a command palette, pins, recent pages, and tablet and phone navigation:
+This section describes the variant `classic`. The default is `story`; it and three others draw the same registry and the same routes as groups with short names,
+with a search over everything (Ctrl+K), pins, recent pages, icons on a tablet and a bar on a phone (tasks 415, 416 and 426):
 [dashboard-styles.md](dashboard-styles.md#menu-variants), [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#6-menu).
 
 From top to bottom: brand (application name and subtitle) · collapse button · top-level items ·

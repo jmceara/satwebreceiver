@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Bell, CircleAlert, Image as ImageIcon, SatelliteDish, ScrollText, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { Bell, CircleAlert, ScrollText, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ALERTS_CHANNEL, isAlertNotice, type AlertRecord } from '../../../api/alerts';
@@ -10,6 +10,7 @@ import { useCan } from '../../../app/permissions';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { Icon } from '../../../components/Icon';
+import { PictureIcon, SignalIcon } from '../../../components/stationIcons';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
 import type { TranslationKey } from '../../../i18n/catalog';
 import { useI18n } from '../../../i18n/useI18n';
@@ -49,7 +50,7 @@ export function topicOfAlert(source: string): EventTopic {
 
 function iconOf(entry: LogEntry): LucideIcon {
   if (entry.level !== 'information') return entry.level === 'error' ? CircleAlert : TriangleAlert;
-  return entry.kind === 'image' ? ImageIcon : entry.kind === 'reception' ? SatelliteDish : Bell;
+  return entry.kind === 'image' ? PictureIcon : entry.kind === 'reception' ? SignalIcon : Bell;
 }
 
 /** Whether an entry passes the level filter: `warning` shows warnings and errors, `error` only errors. */

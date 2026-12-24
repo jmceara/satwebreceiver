@@ -70,6 +70,8 @@ beforeEach(() => {
   // A stored language: the interface does not ask the server for the configured one.
   window.localStorage.setItem('swr.language', 'en');
   installMatchMedia(false);
+  // A computer: the account is at the foot of the menu.
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
 });
 
 afterEach(() => {
@@ -111,7 +113,7 @@ describe('the session gate', () => {
     await waitFor(() => {
       expect(connect).toHaveBeenCalled();
     });
-    const account = screen.getByRole('group', { name: 'Account' });
+    const account = screen.getByRole('button', { name: /^ana/ });
     expect(within(account).getByText('ana')).toBeInTheDocument();
     expect(within(account).getByText('Operator')).toBeInTheDocument();
   });
@@ -120,7 +122,7 @@ describe('the session gate', () => {
     backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] });
     renderApplication();
     expect(await screen.findByRole('heading', { level: 1, name: 'Dashboard' }, FIRST_SCREEN)).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Account' })).getByText('Administrator')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^ana ?Administrator$/ })).toBeInTheDocument();
   });
 
   it('returns to the sign-in screen when a request answers that there is no session', async () => {
@@ -139,6 +141,7 @@ describe('the session gate', () => {
     const fetchMock = backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] });
     const user = userEvent.setup();
     renderApplication();
+    await user.click(await screen.findByRole('button', { name: /^ana ?Administrator$/ }, FIRST_SCREEN));
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(requestedPaths(fetchMock)).toContain('/api/v1/auth/sign-out');
@@ -234,6 +237,7 @@ describe('a session that ended while the page was open (task 118)', () => {
     const user = userEvent.setup();
     const fetchMock = backend({ authenticationActive: true, user: { name: 'ana', role: 'admin' }, permissions: [...PERMISSIONS] });
     renderApplication();
+    await user.click(await screen.findByRole('button', { name: /^ana ?Administrator$/ }, FIRST_SCREEN));
     await user.click(await screen.findByRole('button', { name: 'Sign out everywhere' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(requestedPaths(fetchMock)).toContain('/api/v1/auth/sign-out-everywhere');

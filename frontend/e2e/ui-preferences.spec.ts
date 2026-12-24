@@ -58,7 +58,7 @@ test('a choice follows the person to another device, two devices are joined, and
   await page.getByLabel(/^Password/).fill(ADMIN_PASSWORD);
   await page.getByLabel(/^Repeat the password/).fill(ADMIN_PASSWORD);
   await page.getByRole('button', { name: 'Create the administrator' }).click();
-  await expect(page.getByRole('group', { name: 'Account' })).toContainText('owner');
+  await expect(page.locator('.menu-user')).toContainText('owner');
 
   // Before any choice nothing is stored for the person.
   const first = await preferencesOf(page);

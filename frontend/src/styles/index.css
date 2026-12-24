@@ -47,6 +47,7 @@
 @import './components/topbar.css';
 @import './components/page-header.css';
 @import './components/rail.css';
+@import './components/menu.css';
 @import './components/session.css';
 @import './components/administration.css';
 @import './components/public-gallery.css';

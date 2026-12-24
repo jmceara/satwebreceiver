@@ -138,7 +138,7 @@ test('creates the administrator', async ({ page }) => {
   await page.getByLabel(/^Password/).fill(PASSWORD);
   await page.getByLabel(/^Repeat the password/).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create the administrator' }).click();
-  await expect(page.getByRole('group', { name: 'Account' })).toContainText('owner');
+  await expect(page.locator('.menu-user')).toContainText('owner');
 });
 
 test('a computer: drawn on twelve columns, edited with the keyboard, the mouse and the buttons, saved for the person', async ({ browser }) => {

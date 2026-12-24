@@ -137,7 +137,7 @@ export default function StationStoryWidget() {
     return value === null ? null : formatWithUnit(value, unit, formatNumber);
   };
   const images = measurement('pipeline.images_received');
-  const mer = measurement('pipeline.mer_db');
+  const snr = measurement('pipeline.snr_db');
 
   return (
     <div className="story" data-reception={reception}>
@@ -207,9 +207,9 @@ export default function StationStoryWidget() {
           </dd>
         </div>
         <div>
-          <dt>{t(mer?.provenance === 'estimate' ? 'stationStory.merEstimated' : 'stationStory.mer')}</dt>
+          <dt>{t('stationStory.snrEstimated')}</dt>
           <dd>
-            <Value value={figure(mer, 'dB')} stale={stale} />
+            <Value value={figure(snr, 'dB')} stale={stale} />
           </dd>
         </div>
       </dl>

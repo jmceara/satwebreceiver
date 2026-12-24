@@ -211,7 +211,7 @@ describe('the default dashboard page', () => {
     expect(await screen.findByText(/^Live, /)).toBeInTheDocument();
   });
 
-  it('has the station name, the style, the range, Pause, the appearance and Edit above the grid', async () => {
+  it('has the station name, the style, the range, Pause and Edit above the grid', async () => {
     const service = new PreferencesService({ client: fakeClient() });
     await service.attach('ana');
     await openPage({ service });
@@ -219,7 +219,8 @@ describe('the default dashboard page', () => {
     expect(await screen.findByText('No reception set up')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Time range of the dashboard' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-expanded', 'false');
+    // The mockup has no Appearance button: the theme is in the top bar, the rest in Configuration.
+    expect(screen.queryByRole('button', { name: 'Appearance' })).toBeNull();
     expect(await screen.findByRole('heading', { level: 2, name: 'Station story' })).toBeInTheDocument();
   });
 
@@ -255,20 +256,6 @@ describe('the default dashboard page', () => {
     await openPage({ language: 'pt-BR' });
     expect(screen.getByRole('group', { name: 'Período do dashboard' })).toBeInTheDocument();
     expect(await screen.findByText('Nenhuma recepção configurada')).toBeInTheDocument();
-  });
-
-  it('changes the theme from the appearance menu through the same preference as Configuration', async () => {
-    const service = new PreferencesService({ client: fakeClient() });
-    await service.attach('ana');
-    await openPage({ service });
-    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
-    const panel = screen.getByRole('group', { name: 'Appearance' });
-    fireEvent.change(within(panel).getByLabelText('Theme'), { target: { value: 'dark' } });
-    await waitFor(() => {
-      expect(service.getSnapshot().document?.theme).toBe('dark');
-    });
-    expect(within(panel).getByLabelText('Dashboard style')).toBeInTheDocument();
-    expect(within(panel).getByLabelText('Density')).toBeInTheDocument();
   });
 
   it('keeps the range the person picked in the layout of the person', async () => {

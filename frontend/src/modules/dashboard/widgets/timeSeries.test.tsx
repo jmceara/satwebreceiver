@@ -171,6 +171,6 @@ describe('the series of a chart', () => {
     expect(seriesOf({ chart: 'host' })).toEqual(['cpu.usage_percent', 'memory.used_percent']);
     expect(seriesOf({ chart: 'custom', series: ['a.b'] })).toEqual(['a.b']);
     expect(seriesOf({ chart: 'custom' })).toEqual([]);
-    expect(seriesOf({})).toEqual(['pipeline.mer_db']);
+    expect(seriesOf({})).toEqual(['pipeline.snr_db', 'pipeline.mer_db']);
   });
 });

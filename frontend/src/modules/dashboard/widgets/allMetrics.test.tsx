@@ -12,7 +12,7 @@ import { DashboardEngine } from '../../../shared/widgets/DashboardEngine';
 import type { DashboardStyleDefinition } from '../../../shared/widgets/types';
 import { TestProviders } from '../../../test/providers';
 import { WIDGET_REGISTRY } from '../catalogue';
-import AllMetricsWidget, { sortRows } from './AllMetricsWidget';
+import AllMetricsWidget from './AllMetricsWidget';
 import { expectAccessibleInBothThemesOf, measurement, renderWidget, snapshot, transport } from './historyTesting';
 
 vi.mock('uplot', () => ({ default: vi.fn() }));
@@ -23,7 +23,17 @@ const DATA = {
   'cpu.usage_percent': { values: [50, 60, 70] },
   'general.uptime': { values: [1000, 1060, 1120] },
 };
-const SNAPSHOT = snapshot([measurement('pipeline.mer_db', 10, 'dB'), measurement('cpu.usage_percent', 85, 'percent', { warning: 80, error: 90 })]);
+const SNAPSHOT = snapshot([
+  measurement('pipeline.mer_db', 10, 'dB'),
+  measurement('cpu.usage_percent', 85, 'percent', { warning: 80, error: 90 }),
+  measurement('cpu.core0_percent', 12, 'percent'),
+  measurement('pipeline.packets_received', 30),
+  measurement('pipeline.locked', 1),
+  measurement('pipeline.carrier_offset_hz', null, 'Hz'),
+  measurement('pipeline.snr_db', 5.4, 'dB'),
+  { ...measurement('general.state', 0, 'text'), value: 'Running' },
+  measurement('general.uptime', 60, 's'),
+]);
 
 const table = () => <AllMetricsWidget />;
 /** The table is behind a closed row. */
@@ -36,66 +46,74 @@ beforeEach(() => {
 });
 
 describe('All metrics', () => {
-  it('is a closed row that says how many figures there are and asks for no history until it is opened', async () => {
+  it('is a closed row that says how many figures there are, in how many groups', async () => {
     const mocked = transport({ data: DATA, snapshot: SNAPSHOT });
     renderWidget(table(), mocked);
     const button = await screen.findByRole('button', { name: /^All metrics/ });
     expect(button).toHaveAttribute('aria-expanded', 'false');
-    expect(button).toHaveTextContent('10 figures');
+    await waitFor(() => {
+      expect(button).toHaveTextContent('8 figures in 4 groups');
+    });
     expect(screen.queryByRole('table')).toBeNull();
     expect(mocked.queries).toHaveLength(0);
   });
 
-  it('lists every series the station keeps with the value now, the trend and the minimum and maximum of the range, in one batch', async () => {
+  it('opens to every figure in the four groups, each value as the page writes it, without asking for a history', async () => {
     const mocked = transport({ data: DATA, snapshot: SNAPSHOT });
     renderWidget(table(), mocked);
     await open();
-    const rows = await screen.findAllByRole('row');
-    expect(rows).toHaveLength(11);
-    await waitFor(() => {
-      expect(mocked.queries).toHaveLength(1);
+    expect((await screen.findAllByRole('heading', { level: 4 })).map((heading) => heading.textContent)).toEqual(['General information', 'System resources', 'SDR', 'Processing']);
+    expect(screen.getByRole('row', { name: /^System state Running/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^MER 10 dB/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^SNR \(estimated\) 5\.4 dB/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Locked Yes/ })).toBeInTheDocument();
+    // A value the station does not have is a dash, never zero.
+    expect(screen.getByRole('row', { name: /^Carrier offset —/ })).toBeInTheDocument();
+    expect(screen.queryByText(/core0/)).toBeNull();
+    expect(mocked.queries).toHaveLength(0);
+  });
+
+  it('shows the settings the receiver reports with the figures of the SDR', async () => {
+    const mocked = transport({
+      snapshot: SNAPSHOT,
+      content: {
+        getSdrDevices: vi.fn(() => Promise.resolve({ devices: [{ id: 'airspy:1', manufacturer: 'Airspy', model: 'Airspy Mini', detected: true, availability: { lifecycle: 'streaming' } }] })) as never,
+      },
     });
-    expect(mocked.queries[0]).toMatchObject({ range: '6h', maxPoints: 12 });
-    const mer = await screen.findByRole('row', { name: /Signal quality \(MER\).*8 dB/ });
-    expect(within(mer).getAllByText('10 dB')).toHaveLength(2);
-    expect(within(mer).getByText('Rising')).toBeInTheDocument();
-    expect(within(mer).getByText('8 dB')).toBeInTheDocument();
-    expect(screen.getByText('10 of 10 measurements, range 6 h')).toBeInTheDocument();
+    const getSdrDeviceStatus = vi.fn(() => Promise.resolve({ device: 'airspy:1', settings: { frequencyHz: 1_694_100_000, sampleRateSps: 3_000_000, gain: { preset: 'Linearity', index: 21 }, agc: { mode: null } }, biasTee: { enabled: true } }));
+    renderWidget(table(), mocked, { extra: { sdr: { api: { getSdrDeviceStatus } } as never } });
+    await open();
+    expect(await screen.findByRole('row', { name: /^Receiver Airspy Mini/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Frequency 1,694,100,000 Hz/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Gain Linearity 21/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Bias-T On/ })).toBeInTheDocument();
   });
 
   it('marks a value over a threshold in words and leaves the others plain', async () => {
     renderWidget(table(), transport({ data: DATA, snapshot: SNAPSHOT }));
     await open();
-    const cpu = await screen.findByRole('row', { name: /Processor use/ });
-    expect(within(cpu).getByText('Warning')).toBeInTheDocument();
-    expect(within(screen.getByRole('row', { name: /Signal quality/ })).queryByText('Warning')).toBeNull();
+    expect(within(await screen.findByRole('row', { name: /^CPU/ })).getByText('Warning')).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /^MER/ })).queryByText('Warning')).toBeNull();
   });
 
-  it('searches by name and by label', async () => {
+  it('searches by label, by group and by the name of the measurement', async () => {
     const user = userEvent.setup();
     renderWidget(table(), transport({ data: DATA, snapshot: SNAPSHOT }));
     await open();
-    await screen.findAllByRole('row');
-    await user.type(screen.getByRole('searchbox', { name: 'Search the measurements' }), 'packets');
-    expect(screen.getAllByRole('row')).toHaveLength(3);
-    await user.clear(screen.getByRole('searchbox'));
-    await user.type(screen.getByRole('searchbox'), 'zzz');
-    expect(screen.getByText('No measurement matches the search.')).toBeInTheDocument();
-  });
-
-  it('sorts by a column and says which way', async () => {
-    const user = userEvent.setup();
-    renderWidget(table(), transport({ data: DATA, snapshot: SNAPSHOT }));
-    await open();
-    await screen.findAllByRole('row');
-    const header = screen.getByRole('columnheader', { name: 'Now' });
-    await user.click(within(header).getByRole('button'));
-    expect(header).toHaveAttribute('aria-sort', 'ascending');
-    await user.click(within(header).getByRole('button'));
-    expect(header).toHaveAttribute('aria-sort', 'descending');
-    const first = screen.getAllByRole('row')[1] as HTMLElement;
-    // Descending by the number of each row, whatever its unit: the uptime in seconds is the largest.
-    expect(first).toHaveTextContent('Uptime');
+    const search = await screen.findByRole('searchbox', { name: 'Search the measurements' });
+    const names = () => screen.queryAllByRole('rowheader').map((cell) => cell.textContent);
+    await user.type(search, 'packets');
+    expect(names()).toEqual(['Packets received']);
+    expect(screen.getByRole('button', { name: /^All metrics/ })).toHaveTextContent('1 of 8 shown');
+    await user.clear(search);
+    await user.type(search, 'mer_db');
+    expect(names()).toEqual(['MER']);
+    await user.clear(search);
+    await user.type(search, 'general info');
+    expect(names()).toEqual(['System state', 'Uptime']);
+    await user.clear(search);
+    await user.type(search, 'zzz');
+    expect(screen.getByText('No metric matches. Try a shorter word.')).toBeInTheDocument();
   });
 
   it('is accessible in both themes', async () => {
@@ -103,15 +121,6 @@ describe('All metrics', () => {
     await open();
     await screen.findAllByRole('row');
     await expectAccessibleInBothThemesOf(container);
-  });
-});
-
-describe('sortRows', () => {
-  const row = (label: string, value: number | null) => ({ info: { name: label, unit: '', kind: 'gauge' as const, provenance: 'measured', thresholds: null, oldest: null }, label, value, min: null, max: null, trend: null, change: null });
-  it('puts a row without the value last in either direction', () => {
-    const rows = [row('b', null), row('a', 2), row('c', 1)];
-    expect(sortRows(rows, 'value', 'ascending').map((entry) => entry.label)).toEqual(['c', 'a', 'b']);
-    expect(sortRows(rows, 'value', 'descending').map((entry) => entry.label)).toEqual(['a', 'c', 'b']);
   });
 });
 
@@ -170,7 +179,7 @@ describe('pinning a measurement to the dashboard', () => {
       </TestProviders>,
     );
     await open();
-    const pin = await screen.findByRole('button', { name: 'Pin Signal quality (MER) to the dashboard as a number card' });
+    const pin = await screen.findByRole('button', { name: 'Add MER to the dashboard' });
     expect(pin).toHaveAttribute('aria-pressed', 'false');
     await user.click(pin);
     await waitFor(() => {
@@ -179,8 +188,8 @@ describe('pinning a measurement to the dashboard', () => {
     const saved = JSON.stringify(server.puts[0]);
     expect(saved).toContain('"type":"number-card"');
     expect(saved).toContain('"series":"pipeline.mer_db"');
-    expect(await screen.findByRole('button', { name: 'Remove the number card of Signal quality (MER)' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove the number card of Signal quality (MER)' }));
+    expect(await screen.findByRole('button', { name: 'Remove MER from the dashboard' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove MER from the dashboard' }));
     await waitFor(() => {
       expect(server.puts).toHaveLength(2);
     });

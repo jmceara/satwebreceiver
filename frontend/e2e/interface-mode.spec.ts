@@ -24,11 +24,11 @@ test('a fresh browser opens in the Simple mode, and the switch in Configuration 
   await page.goto('/configuration');
   await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
   await expect(sections(page)).toHaveText(SIMPLE_SECTIONS);
-  await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveCount(0);
+  await expect(menu(page).getByRole('link', { name: 'Spectrum' })).toHaveCount(0);
   // Task 263: the Reception group holds Antenna Alignment only in the Simple mode.
-  await menu(page).getByRole('button', { name: 'Reception' }).click();
-  await expect(menu(page).getByRole('link', { name: 'Antenna Alignment' })).toBeVisible();
-  await expect(menu(page).getByRole('link', { name: 'SDR Manager' })).toHaveCount(0);
+  await expect(menu(page).getByRole('button', { name: 'Reception' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu(page).getByRole('link', { name: 'Antenna alignment' })).toBeVisible();
+  await expect(menu(page).getByRole('link', { name: 'Receivers' })).toHaveCount(0);
 
   const toggle = page.getByRole('switch', { name: 'Advanced mode' });
   await expect(toggle).not.toBeChecked();
@@ -99,13 +99,13 @@ test('an advanced screen opens from its address under the banner, which turns th
   await expect(page.getByText('Advanced screen')).toBeVisible();
   await page.getByRole('button', { name: 'Turn on Advanced mode' }).click();
   await expect(page.getByText('Advanced screen')).toHaveCount(0);
-  await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveAttribute('aria-current', 'page');
+  await expect(menu(page).getByRole('link', { name: 'Spectrum' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('Antenna Alignment opens in the Simple mode without the banner, on every page (task 263)', async ({ page }) => {
   await page.goto('/antenna-alignment');
   await expect(page.getByRole('heading', { level: 1, name: 'Antenna Alignment' })).toBeVisible();
-  await expect(menu(page).getByRole('link', { name: 'Antenna Alignment' })).toHaveAttribute('aria-current', 'page');
+  await expect(menu(page).getByRole('link', { name: 'Antenna alignment' })).toHaveAttribute('aria-current', 'page');
   const pages = page.getByRole('tablist', { name: 'Antenna alignment pages' });
   const names = await pages.getByRole('tab').allTextContents();
   expect(names.length).toBeGreaterThan(1);

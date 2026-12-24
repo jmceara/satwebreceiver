@@ -21,7 +21,7 @@ import { DEFAULT_RANGE, liveValueOf } from './NumberCardWidget';
 
 /** The series of each chart choice (the names of the monitor; a name the station does not keep is said so on the chart). */
 export const CHART_PRESETS: Readonly<Record<string, readonly string[]>> = {
-  signal: ['pipeline.mer_db'],
+  signal: ['pipeline.snr_db', 'pipeline.mer_db'],
   packets: ['pipeline.packets_received', 'pipeline.packets_lost'],
   images: ['pipeline.images_received', 'pipeline.files_reconstructed'],
   host: ['cpu.usage_percent', 'memory.used_percent'],
@@ -90,17 +90,10 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
   );
 
   const stepSeconds = shown.stepSeconds ?? 60;
-  // A chart of counters only says beside its title over how long each point counts; a mixed one says it on each series.
+  // A chart of counters only is drawn per minute, whatever the step, and says so beside its title; a mixed one names the increase on each series.
   const counters = kept.length > 0 && kept.every((name) => catalogue.byName.get(name)?.kind === 'counter');
-  const perStep = !counters
-    ? ''
-    : stepSeconds === 60
-      ? t('charts.perMinute')
-      : stepSeconds % 60 !== 0
-        ? t('charts.perSeconds', { step: stepSeconds })
-        : t('charts.perMinutes', { step: Math.round(stepSeconds / 60) });
   const units = [...new Set(sources.filter((source) => source.kind !== null).map((source) => unitSymbol(source.unit)))];
-  const unitText = counters ? perStep : units.length === 1 ? (units[0] ?? '') : '';
+  const unitText = counters ? t('charts.perMinute') : units.length === 1 ? (units[0] ?? '') : '';
   const model = useMemo(
     () =>
       buildChartModel({
@@ -112,9 +105,10 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
         live,
         hidden,
         previousLabel: t('charts.previous'),
-        increaseLabel: perStep === '' ? t('charts.increase') : '',
+        increaseLabel: counters ? '' : t('charts.increase'),
+        perMinute: counters,
       }),
-    [sources, view, compare, range, stepSeconds, live, hidden, t, perStep],
+    [sources, view, compare, range, stepSeconds, live, hidden, t, counters],
   );
 
   const setZoom = useCallback(
