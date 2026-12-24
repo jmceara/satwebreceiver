@@ -973,7 +973,64 @@
     },
     {
       "affectsReception": false,
-      "default": {},
+      "default": {
+        "composite-usrg-geocolor": {
+          "action": "delete",
+          "area": "derived",
+          "enabled": true,
+          "maxAge": {
+            "unit": "days",
+            "value": 2
+          },
+          "name": "Short retention: usrg-geocolor",
+          "productTypes": [],
+          "rule": "usrg-geocolor",
+          "satellites": [],
+          "statuses": []
+        },
+        "composite-usrg-geocolor-himawari9": {
+          "action": "delete",
+          "area": "derived",
+          "enabled": true,
+          "maxAge": {
+            "unit": "days",
+            "value": 2
+          },
+          "name": "Short retention: usrg-geocolor-himawari9",
+          "productTypes": [],
+          "rule": "usrg-geocolor-himawari9",
+          "satellites": [],
+          "statuses": []
+        },
+        "composite-usrg-geofusion": {
+          "action": "delete",
+          "area": "derived",
+          "enabled": true,
+          "maxAge": {
+            "unit": "days",
+            "value": 2
+          },
+          "name": "Short retention: usrg-geofusion",
+          "productTypes": [],
+          "rule": "usrg-geofusion",
+          "satellites": [],
+          "statuses": []
+        },
+        "composite-usrg-geofusion-himawari9": {
+          "action": "delete",
+          "area": "derived",
+          "enabled": true,
+          "maxAge": {
+            "unit": "days",
+            "value": 2
+          },
+          "name": "Short retention: usrg-geofusion-himawari9",
+          "productTypes": [],
+          "rule": "usrg-geofusion-himawari9",
+          "satellites": [],
+          "statuses": []
+        }
+      },
       "descriptionKey": "config.storage.retentionPolicies",
       "environment": null,
       "items": {

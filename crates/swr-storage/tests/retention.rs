@@ -236,9 +236,11 @@ fn with_the_default_configuration_a_full_scheduler_cycle_removes_nothing() {
     for (i, age) in [400_u32, 100, 10, 1].into_iter().enumerate() {
         station.put(product(&format!("p{i}.png"), age, 100));
     }
-    // The default document: no policy at all, the shortest interval.
+    // A document with `retentionPolicies: {}` (task 431: the default one has the composite policies):
+    // no policy at all, the shortest interval.
     *station.policies.lock().unwrap() = PolicySet::from_storage(&swr_config::Storage {
         retention_interval_minutes: 0,
+        retention_policies: std::collections::BTreeMap::new(),
         ..swr_config::Storage::default()
     });
     assert!(station.policies.lock().unwrap().policies.is_empty());
@@ -638,6 +640,72 @@ fn a_rule_selector_narrows_the_derived_versions_to_one_rule() {
     );
     let all: BTreeSet<String> = preview_ids(&retention, "p").into_iter().collect();
     assert_eq!(all, BTreeSet::from([fc, ir, manual]));
+}
+
+// Task 431: the default policies of the USRG composites delete the composites older than their
+// age, in both families of rules, and keep a plain false-colour product of the same age and a
+// composite younger than the age.
+#[test]
+fn the_default_composite_policies_delete_only_old_composites() {
+    let station = Station::new();
+    let derived = |name: &str, age_days: u32| File {
+        area: Area::Derived,
+        path: format!("goes-19/{name}"),
+        ..product(name, age_days, 10)
+    };
+    let entry = |id: &String, rule: &str, age_days: u32| swr_storage::index::IndexEntry {
+        id: id.clone(),
+        satellite: Some("goes-19".to_owned()),
+        channel: None,
+        region: Some("FD".to_owned()),
+        product_type: "enhanced".to_owned(),
+        format: Some("png".to_owned()),
+        status: swr_storage::index::ReceptionStatus::Complete,
+        media: swr_storage::index::Media::Image,
+        product_time: SystemTime::now() - DAY * age_days,
+        time_from_reception: false,
+        width: None,
+        height: None,
+        bit_depth: None,
+        reception: None,
+        indexed_at: SystemTime::now(),
+        rule: Some(rule.to_owned()),
+        title: None,
+    };
+    let old_color = station.put(derived("old-geocolor.png", 5));
+    let old_fusion = station.put(derived("old-geofusion.png", 5));
+    let old_himawari = station.put(derived("old-geocolor-h9.png", 5));
+    let young_color = station.put(derived("young-geocolor.png", 1));
+    let old_plain = station.put(derived("old-fc.png", 5));
+    for (id, rule, age) in [
+        (&old_color, "usrg-geocolor", 5),
+        (&old_fusion, "usrg-geofusion", 5),
+        (&old_himawari, "usrg-geocolor-himawari9", 5),
+        (&young_color, "usrg-geocolor", 1),
+        (&old_plain, "fc-usradioguy", 5),
+    ] {
+        swr_storage::index::upsert_blocking(&station.database, &entry(id, rule, age)).unwrap();
+    }
+    let defaults = swr_config::default_composite_policies();
+    assert_eq!(defaults.len(), 4);
+    for (id, policy) in defaults {
+        station.set(&id, policy);
+    }
+    let retention = station.retention();
+    let mut gone = BTreeSet::new();
+    for id in [
+        "composite-usrg-geocolor",
+        "composite-usrg-geofusion",
+        "composite-usrg-geocolor-himawari9",
+        "composite-usrg-geofusion-himawari9",
+    ] {
+        let before = station.references();
+        assert_eq!(run(&retention, id).outcome, Some(Outcome::Completed));
+        gone.extend(before.difference(&station.references()).cloned());
+    }
+    assert_eq!(gone, BTreeSet::from([old_color, old_fusion, old_himawari]));
+    assert!(station.references().contains(&young_color));
+    assert!(station.references().contains(&old_plain));
 }
 
 #[test]

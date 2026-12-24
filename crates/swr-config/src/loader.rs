@@ -531,11 +531,14 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         });
 
     // The retention policies and their interval (task 171): only from the file; their shape was
-    // checked with the whole document. Without the key nothing is ever deleted.
+    // checked with the whole document. Without the key only the short retention of the USRG
+    // composites applies (task 431); a key, even `{}`, replaces it.
     let policies = storage
         .and_then(|s| s.get("retentionPolicies"))
         .and_then(crate::schema::policies_from_value);
-    settings.storage.retention_policies = policies.clone().unwrap_or_default();
+    if let Some(policies) = &policies {
+        settings.storage.retention_policies = policies.clone();
+    }
     origins.push((
         "storage.retentionPolicies",
         if policies.is_some() {

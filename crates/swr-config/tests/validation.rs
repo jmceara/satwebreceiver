@@ -1254,7 +1254,7 @@ fn the_products_directory_defaults_to_products_and_accepts_relative_and_absolute
         defaults.settings.to_value().unwrap()["storage"],
         json!({
             "productsDir": "products", "minFreeMib": 512,
-            "retentionPolicies": {}, "retentionIntervalMinutes": 60,
+            "retentionPolicies": serde_json::to_value(swr_config::default_composite_policies()).unwrap(), "retentionIntervalMinutes": 60,
             "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
             "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
             "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7,
@@ -1307,7 +1307,16 @@ fn the_minimum_free_space_has_a_default_a_range_and_a_type() {
 #[test]
 fn retention_policies_default_to_none_and_are_validated_before_saving() {
     let defaults = validator().validate(&json!({})).unwrap();
-    assert!(defaults.settings.storage.retention_policies.is_empty());
+    // Task 431: only the short retention of the four USRG composites, none other.
+    assert_eq!(defaults.settings.storage.retention_policies.len(), 4);
+    assert!(
+        defaults
+            .settings
+            .storage
+            .retention_policies
+            .values()
+            .all(|p| p.rule.is_some())
+    );
     assert_eq!(defaults.settings.storage.retention_interval_minutes, 60);
 
     let policies = json!({

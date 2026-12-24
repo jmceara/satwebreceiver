@@ -154,5 +154,5 @@ their size on a real full disk was not measured. The table lookup alone takes un
 the rest of the work is that of any other rule.
 
 USRG GeoColor and USRG GeoFusion add **two files per full disk**, of about 49 MB each for a full disk of 5 424 x 5 424 (so is each false colour
-file): with a visible full disk every half hour that is almost 5 GB a day for the two, so check [retention](retention.md) or switch off what you do not want. Each takes
+file): with a visible full disk every half hour that is almost 5 GB a day for the two, so by default the two are kept for **2 days** only (about 10 GB; older composites are deleted by the retention, the plain false colour products are not touched). Change or disable that in the retention panel, see [retention](retention.md), or switch off what you do not want. Each takes
 about 50 seconds on a Raspberry Pi 3, 20 on a Raspberry Pi 4 and 6 on a desktop PC, at low priority.

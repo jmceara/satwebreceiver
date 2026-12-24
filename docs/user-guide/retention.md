@@ -1,6 +1,6 @@
 # Retention policies
 
-The station keeps every file it receives until you decide otherwise. A **retention policy** removes old files
+The station keeps every file it receives until you decide otherwise, with one exception: the large USRG GeoColor and USRG GeoFusion composites (about 49 MB each) are kept for **2 days** by four ready policies named "Short retention: ..." (see [enhanced-products.md](enhanced-products.md)); change the age, switch them off or delete them in **Retention Policies**. A **retention policy** removes old files
 for you, for example "keep the GOES-19 images of the last 30 days", or stores old images again in a smaller form
 without losing a pixel ([compacting images](#compacting-images)). Removed files cannot be recovered. Removed files cannot be recovered.
 

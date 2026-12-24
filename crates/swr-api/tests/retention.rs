@@ -108,7 +108,10 @@ fn station() -> Station {
         &threads,
         EventBus::new(),
     );
-    let manager = Arc::new(ConfigManager::new(Settings::default(), EventBus::new()));
+    // A file with `retentionPolicies: {}` (the default has the composite policies, task 431).
+    let mut settings = Settings::default();
+    settings.storage.retention_policies.clear();
+    let manager = Arc::new(ConfigManager::new(settings, EventBus::new()));
     let source = Arc::clone(&manager);
     let directories_root = root.clone();
     let retention = Retention::start(

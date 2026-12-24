@@ -379,7 +379,7 @@ the same device-name rule. Inventory, link policy and the start-up permission au
 ## Retention
 
 `src/retention.rs` (task 171, operator view [retention.md](../operations/retention.md)). The policies are
-`swr_config::RetentionPolicy` (read through a `PolicySource` at each use); without an enabled one nothing is deleted.
+`swr_config::RetentionPolicy` (read through a `PolicySource` at each use); without an enabled one nothing is deleted (a configuration without the key has the four composite policies of task 431).
 
 - **Evaluation** (`evaluate_blocking(database, policy, now, failed, offset, limit)`), the one function the preview and the
   run share: a keyset walk (1 000 rows a query, on a reader thread) of the references of the target (area, satellite,

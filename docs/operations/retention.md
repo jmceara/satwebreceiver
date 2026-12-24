@@ -9,8 +9,10 @@ configuration schema: [swr-config](../modules/swr-config.md#storage-options-task
 
 ## Guarantees
 
-- **Nothing is deleted or changed without an explicit, configured and enabled policy.** The default configuration has
-  no policy (`storage.retentionPolicies` is `{}`); a configuration without the key behaves the same. The disk-space
+- **Nothing is deleted or changed without a configured and enabled policy.** The only policies a configuration has
+  without writing them are the four of the [USRG composites](#short-retention-of-the-usrg-composites) (task 431); a
+  configuration that has the key `storage.retentionPolicies`, even `{}`, replaces them and then nothing is deleted
+  without a policy the administrator wrote. The disk-space
   guard never deletes ([storage.md](storage.md)): low space only raises its state.
 - A policy is **created disabled** and is **enabled only by the enable command**, which needs the digest of the
   policy's preview: the interface shows the preview and asks for confirmation first. Saving the `storage` section with a
@@ -55,6 +57,20 @@ Two policies with the same action, area, selector sets, status set and kind of c
 refused (`config.retention_conflict`); the sets must be equal for that, so a policy over one satellite and another over
 two do not contradict each other. `storage.retentionIntervalMinutes` (5 to 10 080, default 60) is the interval of a
 policy that has no `schedule`. Both options apply without a restart.
+
+## Short retention of the USRG composites
+
+USRG GeoColor and USRG GeoFusion (task 381) make two files of about 49 MB for each full disk: close to 5 GB a day with a
+visible full disk every 30 minutes. A configuration **without** the key `storage.retentionPolicies` therefore has four
+enabled policies, one for each rule of the composites (`usrg-geocolor`, `usrg-geofusion` and the forms for the relayed
+Himawari-9, `usrg-geocolor-himawari9`, `usrg-geofusion-himawari9`), keyed `composite-<rule>`: action `delete`, area
+`derived`, selector `rule`, criterion `maxAge` of **2 days** (about 10 GB of composites at most; the value is the
+constant `COMPOSITE_RETENTION_DAYS`). The plain false-colour products and every other product are not selected. A
+composite already stored is covered at the next pass (every `retentionIntervalMinutes`, no migration), and a deleted
+composite leaves the gallery and the product list like any retained product. They show in the retention panel with the
+other policies, where the administrator changes the age, disables or deletes them; saving the document writes them to the
+file, and a file with the key (even `{}`) keeps exactly what it says. A station whose file already has the key is not
+changed: add the policies there if wanted.
 
 ### Shapes before task 257
 

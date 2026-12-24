@@ -217,7 +217,7 @@ impl Default for Storage {
         Self {
             products_dir: PathBuf::from(DEFAULT_PRODUCTS_DIR),
             min_free_mib: DEFAULT_MIN_FREE_MIB,
-            retention_policies: BTreeMap::new(),
+            retention_policies: super::default_composite_policies(),
             retention_interval_minutes: DEFAULT_RETENTION_INTERVAL_MINUTES,
             keep_only_images: true,
             keep_original_image_files: true,
@@ -318,7 +318,8 @@ mod tests {
             serde_json::to_value(Storage::default()).unwrap(),
             serde_json::json!({
                 "productsDir": "products", "minFreeMib": 512,
-                "retentionPolicies": {}, "retentionIntervalMinutes": 60,
+                "retentionPolicies": serde_json::to_value(crate::schema::default_composite_policies()).unwrap(),
+                "retentionIntervalMinutes": 60,
                 "keepOnlyImages": true, "keepOriginalImageFiles": true, "keepEmwinText": true,
                 "keepEmwinGraphics": true, "keepTextMessages": true, "keepDcsFiles": true,
                 "keepOtherFiles": true, "backupIntervalHours": 24, "backupKeep": 7,

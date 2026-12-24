@@ -474,7 +474,7 @@ field marked `secret`), `restore_document(bytes)` (a JSON object of at most 4 Mi
 restored document is the manager's (`dry_run`, then `apply_document`).
 
 **Retention options (task 171).** `storage.retentionPolicies` (`BTreeMap<String, RetentionPolicy>`, at most
-`MAX_RETENTION_POLICIES` = 32, default `{}`: **no policy, nothing is ever deleted**; descriptor kind `retentionPolicies`, a map
+`MAX_RETENTION_POLICIES` = 32, default: the four enabled policies of the USRG composites, `default_composite_policies()` (task 431: rule selector, `maxAge` `COMPOSITE_RETENTION_DAYS` = 2 days, area `derived`; a file with the key, even `{}`, replaces them), and none other; descriptor kind `retentionPolicies`, a map
 kind, `restart_required: false`) and `storage.retentionIntervalMinutes` (`u64`, default 60, 5 to 10 080, unit `min`,
 `restart_required: false`). `src/schema/retention.rs`: `RetentionPolicy { name, enabled, action, area, satellites,
 product_types, statuses, rule, criterion, schedule }`, written flat as `{ "name", "enabled", "action", "area",

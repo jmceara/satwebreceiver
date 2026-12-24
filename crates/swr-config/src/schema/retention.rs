@@ -432,6 +432,47 @@ pub struct RetentionPolicy {
     pub schedule: Option<Period>,
 }
 
+/// The rules of automatic enhanced products that make the large `GeoColor` and `GeoFusion` USRG
+/// composites (task 381).
+pub const COMPOSITE_RULES: [&str; 4] = [
+    "usrg-geocolor",
+    "usrg-geofusion",
+    "usrg-geocolor-himawari9",
+    "usrg-geofusion-himawari9",
+];
+
+/// Days the composites are kept by default (task 431): two composites of about 49 MB for each
+/// full disk every 30 minutes are close to 5 GB a day, so two days are about 10 GB.
+pub const COMPOSITE_RETENTION_DAYS: u64 = 2;
+
+/// The policies of a configuration that has no `storage.retentionPolicies` key (task 431): one
+/// enabled age policy for each composite rule, keyed `composite-<rule>`, over the derived
+/// versions that rule made, and nothing else. A file that has the key (even `{}`) replaces them,
+/// so the administrator can change or remove them.
+#[must_use]
+pub fn default_composite_policies() -> BTreeMap<String, RetentionPolicy> {
+    COMPOSITE_RULES
+        .iter()
+        .map(|rule| {
+            (
+                format!("composite-{rule}"),
+                RetentionPolicy {
+                    name: format!("Short retention: {rule}"),
+                    enabled: true,
+                    action: RetentionAction::Delete,
+                    area: RetentionArea::Derived,
+                    satellites: Vec::new(),
+                    product_types: Vec::new(),
+                    statuses: Vec::new(),
+                    rule: Some((*rule).to_owned()),
+                    criterion: RetentionCriterion::days(COMPOSITE_RETENTION_DAYS),
+                    schedule: None,
+                },
+            )
+        })
+        .collect()
+}
+
 impl RetentionPolicy {
     /// The policy as written in the file (the shape of task 257).
     #[must_use]
