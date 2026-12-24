@@ -265,6 +265,13 @@ describe('the field model', () => {
     expect(fromDraft(history, toDraft(history, stored))).toEqual({ ok: true, value: stored });
   });
 
+  it('keeps the watermark object as it is: no control replaces it', () => {
+    const watermark = field('images.watermark', { type: 'watermark' }, { default: {}, restartRequired: false });
+    const stored = { scope: 'publicGallery', text: { content: '{time}' } };
+    expect(editorOf(watermark)).toBe('retention');
+    expect(fromDraft(watermark, toDraft(watermark, stored))).toEqual({ ok: true, value: stored });
+  });
+
   it('edits the pipeline instances as rows of a form, not as JSON', () => {
     const instances = field('pipelines.instances', { type: 'pipelineInstances' }, { default: {}, restartRequired: true });
     const entries = {

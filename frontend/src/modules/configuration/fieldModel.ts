@@ -166,6 +166,8 @@ export function editorOf(field: ConfigField): Editor {
   if (field.kind.type === 'alertRules' || field.kind.type === 'alertNoise' || field.kind.type === 'alertChannels') return 'retention';
   // The public gallery (task 274) is edited by its panel inside the Images form (task 390): one save for the page.
   if (field.kind.type === 'publicGallery') return 'publicGallery';
+  // The watermark (task 394) has no editor before task 396: kept as it is.
+  if (field.kind.type === 'watermark') return 'retention';
   // The station (task 107) is edited by the Station page of the Antenna Alignment module.
   // The orbital data (task 110) is edited as a whole by the Orbit page, which keeps the sources and the intervals.
   if (

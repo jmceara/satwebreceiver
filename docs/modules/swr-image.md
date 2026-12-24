@@ -10,8 +10,7 @@ the index is rebuilt from them (ADR-006).
 
 ## Layer and allowed dependencies
 
-Layer 3. May depend on: `swr-core`, `swr-storage`, `swr-image-proc` (the enhancement operations, task 096; [swr-image-proc.md](swr-image-proc.md)) (and `swr-config` in tests only, to open a store
-with the default `database` section). External crates: `miniz_oxide` (the zlib stream of PNG), `jpeg-encoder` (the
+Layer 3. May depend on: `swr-core`, `swr-storage`, `swr-image-proc` (the enhancement operations, task 096; [swr-image-proc.md](swr-image-proc.md)) and `swr-config` (the watermark settings, task 394). External crates: `miniz_oxide` (the zlib stream of PNG), `jpeg-encoder` (the
 JPEG of the renditions), `serde` (the catalog types, task 218) and `serde_json` (the tile manifest and the catalog), all recorded in
 [dependencies.md](../development/dependencies.md). Enforced by `crates/app/tests/dependency_direction.rs`. The
 crate never opens the database: the table and the queries are the repository
@@ -908,6 +907,25 @@ the largest reference image at hand, a GOES-19 full disk of channel 2 received o
 171 tiles of 512, 7 285 802 octets, each tile written and synchronized) 0.63 to 0.75 s; **peak memory of the process
 61.7 MiB** (the highest of three runs, the whole sequence, test harness included). Not measured: a 16-bit original of
 that size (its decompressed data is twice as large, so the peak is higher), a Raspberry Pi, an SD card.
+
+## Marked files (task 394)
+
+`src/watermark/` ([ADR-043](../architecture/decisions/ADR-043-watermark.md)). A **marked file** is a copy of an image with the watermark, in the
+rendition directory of its product: `marked-<hash>.<png|jpg|webp>`. **Nothing calls it yet**: animations, the editor and the serving
+rule are tasks 395, 396 and 397.
+
+- `Mark::new(settings, station, logos)` prepares `images.watermark` once for any number of images; `hash()`, `facts(entry)`, and `overlay(facts,
+  width, height)` for the frames of an animation or a preview. A missing logo is an error, not a mark without it.
+- `ImageIndex::marked_file(product, mark) -> Option<PathBuf>` is the one question of serving code: the file of the current mark, or nothing.
+- `ImageIndex::mark_product(product, mark, jpeg_quality)` (`apply_watermark` for a file) decodes the original, only reading it, draws and writes the
+  copy whole or not at all, then deletes the copies of other marks. It does nothing when the file exists. If the original was replaced
+  meanwhile, the copy is deleted and `MarkError::Changed` returned. It is heavy: for a low-priority thread, never a request.
+- The format is that of the source; a still GIF becomes PNG and an animated one is refused. The missing lines of an incomplete image
+  are transparent, in an 8-bit RGBA copy (PNG when the source is a JPEG).
+- `store_logo(directory, bytes)` imports a logo into `<data>/watermark/` (`LOGO_DIRECTORY`): PNG, JPEG or still WebP, at most 2 MiB and 2048 pixels a side,
+  decoded, written again as an RGBA PNG and named after its content.
+
+Tests: `src/watermark/tests.rs`, `src/tests/watermark.rs`. Not measured: the time and memory on a full disk image, and any Raspberry Pi.
 
 ## Colour images
 

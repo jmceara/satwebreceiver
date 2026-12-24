@@ -361,6 +361,7 @@ export function SectionForm({
       case 'alertNoise':
       case 'alertChannels':
       case 'publicGallery':
+      case 'watermark':
       case 'station':
       case 'antennaUnit':
       case 'pointing':

@@ -72,6 +72,8 @@ jpeg-encoder = { version = "=0.7.1", default-features = false, features = ["std"
 image-webp = { version = "=0.2.4", default-features = false }
 # Animated GIF of the animation export (swr-image-proc, task 222): pure Rust, `std` only (the NeuQuant quantizer, `color_quant`, is not used: the palettes are built here).
 gif = { version = "=0.14.2", default-features = false, features = ["std"] }
+# Glyph outlines and coverage of the watermark text (swr-image-proc, task 394, ADR-043): brings `ab_glyph_rasterizer`, `owned_ttf_parser` and `ttf-parser`; Apache-2.0 / MIT.
+ab_glyph = { version = "=0.2.33", default-features = false, features = ["std"] }
 # JPEG decoding of the previews the animation export reads back (swr-image, task 222): no `x86` or `neon` feature, so only safe scalar code is built.
 zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] }
 # Metadata database (swr-storage, task 154, ADR-024): bundled SQLite 3.54.1, one version on every platform.

@@ -777,6 +777,12 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         .and_then(crate::schema::public_gallery_from_value);
     settings.images.public_gallery = gallery.clone().unwrap_or_default();
     origins.push(("images.publicGallery", origin(gallery.is_some())));
+    // The watermark (task 394): an older file has no key and loads with it off.
+    let watermark = images
+        .and_then(|s| s.get("watermark"))
+        .and_then(crate::schema::watermark_from_value);
+    settings.images.watermark = watermark.clone().unwrap_or_default();
+    origins.push(("images.watermark", origin(watermark.is_some())));
     // The automatic enhanced products (task 249): without the keys, the master switch and the
     // default rules follow the switches of the easy mode of task 252, so an upgraded station keeps
     // making what it made. Their shape was checked with the whole document.

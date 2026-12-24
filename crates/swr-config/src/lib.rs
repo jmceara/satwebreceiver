@@ -129,6 +129,13 @@ pub use schema::{
     DEFAULT_WS_MAX_CONNECTIONS, DEFAULT_WS_MAX_CONNECTIONS_PER_ADDRESS,
     DEFAULT_WS_MAX_CONNECTIONS_PER_USER, MAX_WS_CONNECTIONS,
 };
+pub use schema::{
+    MAX_WATERMARK_TEXT_CHARS, MAX_WATERMARK_TEXT_LINES, MIN_WATERMARK_OPACITY, MIN_WATERMARK_SIDE,
+    MIN_WATERMARK_TEXT_SIZE, WATERMARK_FIELDS, WATERMARK_FONTS, Watermark, WatermarkAlign,
+    WatermarkAnchor, WatermarkLogo, WatermarkLogoPosition, WatermarkMode, WatermarkOutline,
+    WatermarkPlacement, WatermarkRepeat, WatermarkScope, WatermarkShadow, WatermarkText,
+    is_watermark_logo_name, watermark_colour, watermark_text_fields,
+};
 pub use settings::{DEFAULT_CONFIG_FILE, Loaded, Note, Origin, Severity};
 pub use validation::{
     ISSUE_CODES, IssueSeverity, MAX_ISSUES, SectionValidator, Validated, ValidationContext,

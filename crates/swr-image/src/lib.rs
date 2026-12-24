@@ -38,6 +38,7 @@ pub mod table2d;
 pub mod table_import;
 pub mod thumbnail;
 mod thumbnails;
+pub mod watermark;
 
 /// Error codes of the image index and its resources, namespaced `image.` and never reused.
 pub const ERROR_CODES: &[&str] = &[

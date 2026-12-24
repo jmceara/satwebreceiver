@@ -16,6 +16,9 @@
 //! count of hundredths of a percent, so the same input and chain give the same octets on every
 //! platform. Parameters that are positions are fractions of the image, not pixels, so a chain means
 //! the same on the reduced image of a preview and on the full image of the final version.
+//!
+//! The [`watermark`] is not an operation: it draws text and a logo, in floating point, on the copy of
+//! an image that leaves the station (task 394, ADR-043).
 
 pub mod animation;
 pub mod catalog;
@@ -35,6 +38,7 @@ pub mod operations;
 mod param;
 mod registry;
 mod scale;
+pub mod watermark;
 
 pub use chain::{Chain, ChainError, MAX_STEPS, Step};
 pub use compose::{

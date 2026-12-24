@@ -98,8 +98,12 @@ fn every_profile_carries_its_verified_norad_number_read_as_the_current_schema() 
 fn no_other_crate_names_a_satellite() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     // A test string in `swr-config` checks that `goes-19` is a valid identifier; it is not
-    // satellite-specific logic.
-    let allowed = ["swr-config/src/schema/satellites.rs"];
+    // satellite-specific logic. The default enhancement rules (task 380) are data: the satellites a
+    // colour table was made for are the value of the selector of its rule.
+    let allowed = [
+        "swr-config/src/schema/enhancement.rs",
+        "swr-config/src/schema/satellites.rs",
+    ];
     let mut offenders = Vec::new();
     for entry in std::fs::read_dir(&crates).unwrap() {
         let dir = entry.unwrap().path();

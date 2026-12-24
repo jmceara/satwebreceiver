@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use super::enhancement::{EnhancementRule, default_rules, default_rules_following};
 use super::public_gallery::PublicGallery;
+use super::watermark::Watermark;
 
 /// Default length of the longer side of a thumbnail, in pixels.
 pub const DEFAULT_THUMBNAIL_SIZE: u32 = 256;
@@ -126,6 +127,8 @@ pub struct Images {
     pub enhancement_rules: BTreeMap<String, EnhancementRule>,
     /// Task 274 (ADR-036): the public gallery, off by default.
     pub public_gallery: PublicGallery,
+    /// Task 394 (ADR-043): the watermark of the public gallery and the exports, off by default.
+    pub watermark: Watermark,
 }
 
 impl Images {
@@ -182,6 +185,7 @@ impl Default for Images {
             enhanced_products: false,
             enhancement_rules: default_rules(),
             public_gallery: PublicGallery::default(),
+            watermark: Watermark::default(),
         }
     }
 }
@@ -198,6 +202,10 @@ mod tests {
             .and_then(|map| map.remove("enhancementRules"))
             .unwrap();
         assert_eq!(rules, serde_json::to_value(default_rules()).unwrap());
+        let watermark = written
+            .as_object_mut()
+            .and_then(|map| map.remove("watermark"));
+        assert_eq!(watermark, serde_json::to_value(Watermark::default()).ok());
         assert_eq!(
             written,
             serde_json::json!({

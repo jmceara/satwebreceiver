@@ -1594,7 +1594,8 @@
       "minimumCompletePercent": "Menor parcela de segmentos recebidos (%)",
       "enhancedProducts": "Imagens coloridas como no Goestools",
       "enhancementRules": "Regras dos produtos realçados",
-      "publicGallery": "Galeria pública"
+      "publicGallery": "Galeria pública",
+      "watermark": "Marca d'água"
     },
     "database": {
       "backend": "Mecanismo de banco de dados",
@@ -1714,7 +1715,8 @@
       "minimumCompletePercent": "Usada quando a chave acima está ligada: uma imagem incompleta ainda é mantida quando ao menos essa parcela dos segmentos chegou, de 1 a 100 por cento. 100 mantém apenas imagens completas. A parcela conta segmentos recebidos, nada é estimado; uma imagem de contagem de segmentos desconhecida é sempre tratada como incompleta.",
       "enhancedProducts": "A chave geral dos produtos realçados automáticos: ligada, as regras listadas abaixo fazem seus produtos à medida que as imagens chegam (as imagens infravermelhas realçadas, a cor falsa e os produtos Level 2+ em cores, com fronteiras, por padrão). Desligada por padrão: usa tempo de processador e espaço em disco.",
       "enhancementRules": "Editadas no painel Produtos realçados abaixo.",
-      "publicGallery": "Editada no painel Galeria pública abaixo."
+      "publicGallery": "Editada no painel Galeria pública abaixo.",
+      "watermark": "A marca para as cópias das imagens. Ainda não tem editor e ainda não é aplicada a nenhuma imagem."
     },
     "database": {
       "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",

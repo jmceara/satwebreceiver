@@ -140,6 +140,7 @@ fn check_field(field: &FieldDescriptor, value: &Value, report: &mut ValidationRe
         FieldKind::PublicGallery => {
             super::public_gallery::check_public_gallery(field, value, report);
         }
+        FieldKind::Watermark => super::watermark::check_watermark(field, value, report),
         FieldKind::Station => super::antenna::check_station(field, value, report),
         FieldKind::AntennaUnit => super::antenna_unit::check_antenna_unit(field, value, report),
         FieldKind::Pointing => super::pointing::check_pointing(field, value, report),
@@ -565,6 +566,9 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     }
     if let Some(value) = lookup(document, "images.publicGallery") {
         images.public_gallery = crate::schema::public_gallery_from_value(value)?;
+    }
+    if let Some(value) = lookup(document, "images.watermark") {
+        images.watermark = crate::schema::watermark_from_value(value)?;
     }
     // Task 249: without the keys, the master switch and the rules follow the easy mode.
     images.enhanced_products = match lookup(document, "images.enhancedProducts") {

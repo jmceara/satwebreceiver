@@ -12,8 +12,8 @@ result as a **derived version**. An original is never modified ([image-manager.m
 
 ## Layer and allowed dependencies
 
-Layer 3. May depend on: `swr-core` (the module descriptor). External crate: `serde_json` (a chain is JSON), already
-in the workspace ([dependencies.md](../development/dependencies.md)); no new dependency was added. Enforced by
+Layer 3. May depend on: `swr-core` (the module descriptor). External crates: `serde_json` (a chain is JSON), `gif` (task 222)
+and `ab_glyph` (the fonts of the watermark, task 394) ([dependencies.md](../development/dependencies.md)). Enforced by
 `crates/app/tests/dependency_direction.rs`. `swr-image` and `swr-api` depend on it.
 
 ## Exclusive resource
@@ -498,7 +498,7 @@ A composition recipe refuses the step like the map overlay (it is a presentation
 printable ASCII, the degree sign and the accented letters of Portuguese, Spanish, French and German as the base letter with a mark
 (acute, grave, circumflex, tilde, diaeresis, cedilla); any other character is `?`. It needs no rasterizer and **no dependency**
 ([dependencies.md](../development/dependencies.md), [licensing.md](../compliance/licensing.md#inventory)); the same octets come out on
-every platform. Only one font is shipped.
+every platform. It is the only font of the operations; the watermark has [its own](#watermark-task-394).
 
 Tests: the ticks and the 238 K hard step of the Goestools channel 13 gradient, the colour map legends over counts and over a scale,
 number formatting, caption templates (`legend.rs`); the glyph table (`font.rs`); the band below and to the right with the image area byte
@@ -540,6 +540,28 @@ picture; the frames of a change lie strictly between the two held pictures (`wei
 scan are always seen unmixed; a cross-fade is `(a * (256 - w) + b * w + 128) / 256` per sample and a wipe copies the columns before the edge from the
 second picture. Tests: `animation::layout` (9) and `animation::transition` (7): the grids and capacities, the geometry fitting the longest side with
 equal cells, the matching with gaps, the tolerance, one scan per frame, the labels, the weights and wipe positions frame by frame.
+
+## Watermark (task 394)
+
+`src/watermark/` ([ADR-043](../architecture/decisions/ADR-043-watermark.md)): a mark drawn over a whole image. It is not an operation of
+a chain: it never makes a derived version, only the marked copy written by [swr-image](swr-image.md#marked-files-task-394).
+
+- **`Profile`** (`profile.rs`): the content, format, effects and placement, all lengths as fractions. `canonical(station)` is its stable text
+  form, the input of the hash that names marked files; it starts with `ENGINE_VERSION`, **to be raised by any change that draws the same
+  profile differently**. `expand(text, facts)` replaces the fields of `FIELDS`; a field with no value is empty, an unknown one an error.
+- **`Overlay::render(profile, facts, logo, width, height)`** draws the mark once for one output size. `blend(samples, channels, max)` lays it on
+  8- or 16-bit gray, RGB or RGBA samples of that size: an animation renders once and blends each frame. `mark(image)` does it for an
+  `Image`: a gray image keeps its depth under a gray mark (`is_neutral`) and becomes 8-bit RGB under a coloured one; fewer than 8 bits
+  become 8; a transparent pixel under the mark takes the mark's colour and opacity.
+- **Layout:** lines are wrapped to the rectangle, a size of 0 is the largest that fits, a larger one is reduced. The logo is scaled with a
+  triangle filter. The mark is anchored in the rectangle and moved inside the image. `repeat` covers the image in straight rows and columns.
+- **Bounds:** the layer covers only the rectangle of the mark and at most `MAX_LAYER_PIXELS` (4 Mi) pixels (a larger mark is drawn smaller and enlarged while blending); a logo has at most `MAX_LOGO_SIDE`
+  (2048) pixels a side. A mark that would draw nothing is `WatermarkError::NothingToDraw`, never an unmarked image.
+- **Fonts** (`font.rs`, `assets/fonts/`): Sora and JetBrains Mono, regular and bold, Latin and extended Latin, converted to TrueType from the
+  packages the interface uses; a character outside them is `?`. No kerning.
+
+Tests: `src/watermark/tests.rs` (places, two resolutions, opacity, shadow, outline, logo layouts, clamping, 8 and 16 bits, gray, RGB and RGBA,
+repeat, canonical form).
 
 ## Registry
 

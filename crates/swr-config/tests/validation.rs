@@ -1586,6 +1586,11 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         rules,
         serde_json::to_value(swr_config::default_rules()).unwrap()
     );
+    let watermark = images.as_object_mut().unwrap().remove("watermark").unwrap();
+    assert_eq!(
+        watermark,
+        serde_json::to_value(swr_config::Watermark::default()).unwrap()
+    );
     assert_eq!(
         images,
         json!({
@@ -2378,6 +2383,108 @@ fn invalid_remote_sources_are_refused_with_their_path() {
         code_at(&report, "sdr.remoteSources"),
         issue_code::INVALID_TYPE
     );
+}
+
+/// Task 394 (ADR-043): the watermark is off by default, every key is checked, and a scope needs what
+/// its mode draws.
+#[test]
+fn the_watermark_is_checked_and_read() {
+    let of = |value: serde_json::Value| json!({ "images": { "watermark": value } });
+    let defaults = validator().validate(&json!({})).unwrap();
+    assert_eq!(
+        defaults.settings.images.watermark,
+        swr_config::Watermark::default()
+    );
+    let valid = validator()
+        .validate(&of(json!({
+            "scope": "all", "mode": "textAndLogo",
+            "text": {
+                "content": "{station} {{c}}\n{satellite} {time}", "font": "jetbrainsMono",
+                "bold": false, "size": 0.03, "colour": "#FFcc00", "opacity": 1, "align": "right",
+                "wrap": false, "outline": { "enabled": true, "width": 0.1, "colour": "#000000" }
+            },
+            "shadow": { "enabled": true, "offsetX": -0.1, "offsetY": 0, "blur": 0.2,
+                "colour": "#112233", "opacity": 0.5 },
+            "logo": { "file": "logo-0123456789abcdef.png", "scale": 2, "opacity": 0.5,
+                "position": "above", "spacing": 1 },
+            "placement": { "x": 0, "y": 0.5, "width": 1, "height": 0.02, "anchor": "topLeft",
+                "margin": 0.1 },
+            "repeat": { "enabled": true, "gap": 0.2 }
+        })))
+        .unwrap();
+    let mark = &valid.settings.images.watermark;
+    assert!(mark.scope.covers_exports() && mark.repeat.enabled && !mark.text.bold);
+    assert_eq!(mark.placement.anchor.cell(), (0, 0));
+    // Each wrong value is named by its path.
+    let report = report_of(&of(json!({
+        "scope": "everywhere", "mode": 3, "extra": 1,
+        "text": { "content": "{latitude}", "font": "arial", "bold": "yes", "size": 0.001,
+            "colour": "red", "opacity": 0, "outline": { "width": 0.5 } },
+        "shadow": { "blur": "wide", "offsetX": 2 },
+        "logo": { "file": "https://example.org/logo.png", "scale": 11 },
+        "placement": { "x": -0.1, "width": 0, "anchor": "middle", "margin": 0.3 },
+        "repeat": { "gap": 1.5 }
+    })));
+    for (path, code) in [
+        ("scope", issue_code::NOT_ALLOWED_VALUE),
+        ("mode", issue_code::INVALID_TYPE),
+        ("extra", issue_code::UNKNOWN_KEY),
+        ("text.content", issue_code::NOT_ALLOWED_VALUE),
+        ("text.font", issue_code::NOT_ALLOWED_VALUE),
+        ("text.bold", issue_code::INVALID_TYPE),
+        ("text.size", issue_code::OUT_OF_RANGE),
+        ("text.colour", issue_code::INVALID_FORMAT),
+        ("text.opacity", issue_code::OUT_OF_RANGE),
+        ("text.outline.width", issue_code::OUT_OF_RANGE),
+        ("shadow.blur", issue_code::INVALID_TYPE),
+        ("shadow.offsetX", issue_code::OUT_OF_RANGE),
+        ("logo.file", issue_code::INVALID_FORMAT),
+        ("logo.scale", issue_code::OUT_OF_RANGE),
+        ("placement.x", issue_code::OUT_OF_RANGE),
+        ("placement.width", issue_code::OUT_OF_RANGE),
+        ("placement.anchor", issue_code::NOT_ALLOWED_VALUE),
+        ("placement.margin", issue_code::OUT_OF_RANGE),
+        ("repeat.gap", issue_code::OUT_OF_RANGE),
+    ] {
+        assert_eq!(
+            code_at(&report, &format!("images.watermark.{path}")),
+            code,
+            "{path}"
+        );
+    }
+    // The text on its own: braces, length, lines, control characters.
+    for (text, code) in [
+        ("{time".to_owned(), issue_code::INVALID_FORMAT),
+        ("time}".to_owned(), issue_code::INVALID_FORMAT),
+        ("a\tb".to_owned(), issue_code::INVALID_FORMAT),
+        ("{}".to_owned(), issue_code::NOT_ALLOWED_VALUE),
+        ("x".repeat(201), issue_code::TOO_LONG),
+        ("x\n".repeat(6), issue_code::TOO_MANY_ITEMS),
+    ] {
+        let report = report_of(&of(json!({ "text": { "content": text } })));
+        assert_eq!(
+            code_at(&report, "images.watermark.text.content"),
+            code,
+            "{text}"
+        );
+    }
+    // A scope with nothing to draw is refused; the same document switched off is kept.
+    for (mode, path) in [("text", "text.content"), ("logo", "logo.file")] {
+        let report = report_of(&of(json!({ "scope": "publicGallery", "mode": mode })));
+        assert_eq!(
+            code_at(&report, &format!("images.watermark.{path}")),
+            issue_code::REQUIRED
+        );
+        assert!(
+            validator()
+                .validate(&of(json!({ "scope": "off", "mode": mode })))
+                .is_ok()
+        );
+    }
+    let report = report_of(&of(
+        json!({ "scope": "all", "mode": "textAndLogo", "text": { "content": "  " } }),
+    ));
+    assert_eq!(report.errors().count(), 2);
 }
 
 /// Task 274: the public gallery is off by default, and its object is checked key by key.

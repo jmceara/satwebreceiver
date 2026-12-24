@@ -609,6 +609,34 @@ read from the file only; `restart_required: false`: the thumbnail worker reads i
 ([swr-image.md](swr-image.md#thumbnails)). Additive; the schema version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`, the
 schema sample of the API.
 
+### Watermark (task 394)
+
+`images.watermark` (`FieldKind::Watermark`, `schema/watermark.rs`, `validation/watermark.rs`,
+[ADR-043](../architecture/decisions/ADR-043-watermark.md)): edited as a whole, `restart_required: false`, read from the file only.
+Additive: a file without the key loads with the watermark off and the schema version stays 1. An unknown key is refused. Fractions
+are numbers; colours are `#rrggbb`.
+
+| Key | Default | Values |
+|---|---|---|
+| `scope` | `off` | `off`, `publicGallery`, `exports`, `all` |
+| `mode` | `text` | `text`, `textAndLogo`, `logo` |
+| `text.content` | empty | At most 200 characters on 5 lines; fields `{station}`, `{satellite}`, `{product}`, `{channel}`, `{region}`, `{time}`; `{{` and `}}` are braces. Required when the scope is not `off` and the mode has text |
+| `text.font`, `text.bold` | `sora`, `true` | `sora` or `jetbrainsMono`; boolean |
+| `text.size` | `0` | `0` fills the rectangle; else 0.005 to 0.5 of the image height, reduced when it does not fit |
+| `text.colour`, `text.opacity` | `#ffffff`, `0.8` | Opacity 0.05 to 1 |
+| `text.align`, `text.wrap` | `center`, `true` | `left`, `center`, `right`; boolean |
+| `text.outline` | `{enabled: false, width: 0.05, colour: "#000000"}` | Width 0 to 0.3 of the text size |
+| `shadow` | `{enabled: true, offsetX: 0.05, offsetY: 0.05, blur: 0.1, colour: "#000000", opacity: 0.6}` | Of the text size: offsets -1 to 1, blur 0 to 1; opacity 0 to 1 |
+| `logo.file` | empty | A name the logo import gave (`logo-<16 hexadecimal digits>.png`), never a path or an address. Required when the scope is not `off` and the mode has a logo |
+| `logo.scale`, `logo.opacity` | `1`, `1` | 0.25 to 10 times the height of the text; 0.05 to 1 |
+| `logo.position`, `logo.spacing` | `left`, `0.4` | `left`, `right`, `above`, `below` of the text; 0 to 4 text sizes |
+| `placement.x`, `.y`, `.width`, `.height` | `0.66`, `0.91`, `0.32`, `0.07` | Fractions of the image: `x` and `y` 0 to 1, sides 0.02 to 1 |
+| `placement.anchor`, `placement.margin` | `bottomRight`, `0.01` | One of nine places (`topLeft`, `top`, …, `center`, …, `bottomRight`); 0 to 0.25 of the shorter side |
+| `repeat` | `{enabled: false, gap: 0.1}` | Covers the image with the mark; gap 0 to 1 |
+
+Tests: `tests/validation.rs` (`the_watermark_is_checked_and_read`), `tests/loader.rs`, the schema sample of the API; that the fields and
+the fonts are those of the engine is tested in `swr-image`.
+
 ## Security options (task 118)
 
 `security.sessionIdleMinutes` (`u64`, default 480, 15 to 1 440, unit `min`) and `security.sessionLifetimeDays` (`u64`,

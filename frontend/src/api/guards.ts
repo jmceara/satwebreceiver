@@ -370,6 +370,7 @@ const CONFIG_KIND_TYPES = [
   'alertNoise',
   'alertChannels',
   'publicGallery',
+  'watermark',
   'station',
   'antennaUnit',
   'pointing',

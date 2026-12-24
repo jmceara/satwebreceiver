@@ -1009,6 +1009,31 @@ fn the_public_gallery_comes_from_the_file_and_is_off_by_default() {
     assert!(on.origins.contains(&("images.publicGallery", Origin::File)));
 }
 
+/// Task 394: the watermark is read from the file, off by default, and an older file without the key
+/// loads with it off.
+#[test]
+fn the_watermark_comes_from_the_file_and_is_off_by_default() {
+    let older = from_file(r#"{ "images": { "thumbnailSize": 128 } }"#).unwrap();
+    assert_eq!(
+        older.settings.images.watermark,
+        swr_config::Watermark::default()
+    );
+    assert!(
+        older
+            .origins
+            .contains(&("images.watermark", Origin::Default))
+    );
+    let on = from_file(
+        r#"{ "images": { "watermark": { "scope": "publicGallery", "text": { "content": "Sky" } } } }"#,
+    )
+    .unwrap();
+    let watermark = &on.settings.images.watermark;
+    assert!(watermark.scope.covers_public_gallery() && !watermark.scope.covers_exports());
+    assert_eq!(watermark.text.content, "Sky");
+    assert_eq!(watermark.text.font, "sora");
+    assert!(on.origins.contains(&("images.watermark", Origin::File)));
+}
+
 /// Task 158: the recovery options come from the file only, with their defaults, and a value out
 /// of range is refused.
 #[test]

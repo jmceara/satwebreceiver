@@ -26,6 +26,7 @@ mod satellites;
 mod sdr;
 mod security;
 mod storage;
+mod watermark;
 
 use serde::Serialize;
 
@@ -174,6 +175,14 @@ pub use storage::{
     MAX_BULLETIN_FOLLOW_TEXT_BYTES, MAX_DCS_FILTER_FILE_BYTES, MAX_MIN_FREE_MIB, Storage, TEXT_INDEX_BUFFER_MIB,
     TEXT_INDEX_BUFFER_RECORDS, TEXT_INDEX_BULLETIN_DAYS, TEXT_INDEX_DCS_DAYS,
     TEXT_INDEX_FLUSH_BATCH, TEXT_INDEX_FLUSH_SECONDS, TEXT_INDEX_MAX_MIB, bulletin_entries,
+};
+pub(crate) use watermark::watermark_from_value;
+pub use watermark::{
+    MAX_WATERMARK_TEXT_CHARS, MAX_WATERMARK_TEXT_LINES, MIN_WATERMARK_OPACITY, MIN_WATERMARK_SIDE,
+    MIN_WATERMARK_TEXT_SIZE, WATERMARK_FIELDS, WATERMARK_FONTS, Watermark, WatermarkAlign,
+    WatermarkAnchor, WatermarkLogo, WatermarkLogoPosition, WatermarkMode, WatermarkOutline,
+    WatermarkPlacement, WatermarkRepeat, WatermarkScope, WatermarkShadow, WatermarkText,
+    is_watermark_logo_name, watermark_colour, watermark_text_fields,
 };
 
 /// Current schema version. A rename, removal or change of type or meaning of an option increments

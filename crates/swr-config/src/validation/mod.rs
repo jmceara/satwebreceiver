@@ -27,6 +27,7 @@ mod remote_sources;
 mod retention;
 mod sdr;
 mod structural;
+mod watermark;
 
 use std::path::PathBuf;
 use std::sync::Arc;

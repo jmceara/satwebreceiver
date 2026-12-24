@@ -153,7 +153,7 @@ objects, the table is removed and replaced by one of the project's own. The numb
 | JetBrains Mono font | `JetBrains/JetBrainsMono`, `OFL.txt` | OFL-1.1 | 2020 The JetBrains Mono Project Authors | Same |
 | Visual tokens and styles of `fearp/laravel-fearp-theme` (in the `gerencia_eventos` repository) | Package `composer.json` (commit `a269c80`, 2026-11-07); no license file and no copyright line in the package | MIT (declared in `composer.json`) | Jonis Maurin Ceará, author of the package, per the project owner's statement of 2026-11-11 | Reproduce the MIT notice with this holder when porting |
 
-Fonts reach the build through the `@fontsource` packages (`@fontsource-variable/manrope` for Manrope), which repackage the same OFL files. Their notices, with those of React and Lucide, are in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
+Fonts reach the build through the `@fontsource` packages (`@fontsource-variable/manrope` for Manrope), which repackage the same OFL files. The watermark (task 394) embeds Sora and JetBrains Mono, taken from the same packages and only converted from WOFF to TrueType; neither has a reserved font name. Their notices, with those of React and Lucide, are in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md).
 
 ## Survey: dependencies of the reference projects for GOES HRIT
 

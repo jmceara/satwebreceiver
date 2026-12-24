@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 
 use super::remote_sources::{
@@ -201,7 +201,7 @@ impl Default for SdrReconnect {
 }
 
 /// A finite real number, compared by its bits so that the document keeps `Eq`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Real(pub f64);
 
 impl PartialEq for Real {

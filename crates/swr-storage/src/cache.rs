@@ -126,6 +126,63 @@ pub fn remove_stale_partial_displays(cache: &Path, id: &str, keep: &str) -> io::
     Ok(())
 }
 
+/// The formats a marked file can have, by extension: those of an image, then those of an animation.
+pub const MARKED_EXTENSIONS: [&str; 5] = ["png", "jpg", "webp", "gif", "mp4"];
+/// Hexadecimal characters of the hash in the name of a marked file.
+pub const MARKED_HASH_LENGTH: usize = 16;
+
+/// Whether `hash` can be in the name of a marked file.
+fn is_marked_hash(hash: &str) -> bool {
+    hash.len() == MARKED_HASH_LENGTH && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// The path of the marked file of product `id` (task 394, ADR-043): the copy with the watermark whose
+/// hash is `hash`, in the format of `extension` ([`MARKED_EXTENSIONS`]),
+/// `<rendition directory>/marked-<hash>.<extension>`. The hash is in the name, so a changed watermark
+/// never serves a file made with the previous one.
+#[must_use]
+pub fn marked_path(cache: &Path, id: &str, hash: &str, extension: &str) -> Option<PathBuf> {
+    if !is_marked_hash(hash) || !MARKED_EXTENSIONS.contains(&extension) {
+        return None;
+    }
+    rendition_directory(cache, id)
+        .map(|directory| directory.join(format!("marked-{hash}.{extension}")))
+}
+
+/// The marked file of product `id` for the watermark `hash`, whatever its format; `None` when there
+/// is none. It is written whole or not at all ([`write`]).
+#[must_use]
+pub fn find_marked(cache: &Path, id: &str, hash: &str) -> Option<PathBuf> {
+    MARKED_EXTENSIONS
+        .iter()
+        .filter_map(|extension| marked_path(cache, id, hash, extension))
+        .find(|path| fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file()))
+}
+
+/// Deletes the marked files of product `id` but those of the watermark `keep`. Returns how many.
+///
+/// # Errors
+///
+/// The I/O error of a deletion.
+pub fn remove_stale_marked(cache: &Path, id: &str, keep: Option<&str>) -> io::Result<usize> {
+    let Some(entries) = rendition_directory(cache, id).and_then(|path| fs::read_dir(path).ok())
+    else {
+        return Ok(0);
+    };
+    let kept = keep.map(|hash| format!("marked-{hash}."));
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let current = kept.as_ref().is_some_and(|kept| name.starts_with(kept));
+        if name.starts_with("marked-") && !current {
+            fs::remove_file(entry.path())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 /// The directory of the tile pyramid of product `id` (`<rendition directory>/tiles`).
 #[must_use]
 pub fn tiles_directory(cache: &Path, id: &str) -> Option<PathBuf> {
@@ -294,6 +351,34 @@ mod tests {
         ] {
             assert_eq!(thumbnail_path(cache, bad, 256), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_marked_file_is_found_by_its_hash_and_the_stale_ones_are_deleted() {
+        let directory = tempfile::tempdir().unwrap();
+        let cache = directory.path();
+        let id = "ab".repeat(16);
+        let (old, new) = ("0".repeat(16), "1".repeat(16));
+        for hash in [&old, &new] {
+            assert_eq!(find_marked(cache, &id, hash), None);
+            write(&marked_path(cache, &id, hash, "webp").unwrap(), b"x").unwrap();
+        }
+        write(&display_path(cache, &id, 0).unwrap(), b"x").unwrap();
+        assert_eq!(remove_stale_marked(cache, &id, Some(&new)).unwrap(), 1);
+        assert_eq!(find_marked(cache, &id, &old), None);
+        assert_eq!(
+            find_marked(cache, &id, &new),
+            marked_path(cache, &id, &new, "webp")
+        );
+        assert!(display_path(cache, &id, 0).unwrap().is_file());
+        // A name made of anything but a hash and a known format has no path.
+        for (hash, extension) in [("../../x", "png"), ("", "png"), (new.as_str(), "exe")] {
+            assert_eq!(marked_path(cache, &id, hash, extension), None);
+        }
+        assert_eq!(marked_path(cache, "../x", &new, "png"), None);
+        // The renditions of a removed or changed product take its marked files with them.
+        remove_renditions(cache, &id).unwrap();
+        assert_eq!(find_marked(cache, &id, &new), None);
     }
 
     #[test]

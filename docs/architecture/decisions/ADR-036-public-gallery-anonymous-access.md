@@ -49,7 +49,9 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
    downloads) to the body, and never the identifiers of the frames it is made of.
 5. **Station position hidden unless allowed.** `showStationLocation` (default `false`) adds the
    station coordinates rounded to 0.1° (about 11 km) to the gallery description; the station name is
-   never published, the gallery has its own optional `title`.
+   never published, the gallery has its own optional `title`. Amendment (task 394, 2026-12-23): the
+   station name becomes public if the administrator writes it, or the field `{station}`, in the text
+   of the watermark ([ADR-043](ADR-043-watermark.md)); nothing else about the station can be a field.
 6. **What a visitor can do.** List and filter (product, region, date), see thumbnails, the preview,
    the zoom tiles and the browser image, and download the stored file. Map layers and cursor values
    join when they exist for the published products (tasks 273 and 292), through public variants that
@@ -86,6 +88,11 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
 9. **Reverse proxy.** Nothing new: the public host name must be in `network.allowedHosts` (NET-3),
    and the security headers stay. An operator who wants only the gallery on the Internet can publish
    `/public`, `/assets/` and `/api/v1/public/` at the proxy and keep the rest on the local network.
+
+10. **Watermark** (task 394, 2026-12-23, [ADR-043](ADR-043-watermark.md)). When the scope of
+   `images.watermark` covers the public gallery, the routes that carry pixels serve only the marked
+   file and what is made from it. A product without one answers `404 public.not_found` and is not
+   listed. The rule is applied by task 397; until then the setting changes nothing here.
 
 ## Consequences
 

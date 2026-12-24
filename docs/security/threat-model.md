@@ -76,6 +76,8 @@ host administrator is out of scope.
 | T39 | B7 | A token ends up in an address, a log, a diagnostic bundle or an error [Information disclosure] | AUTH-7, OPS-4, API-5 |
 | T40 | B7 | The public contract reveals the station: location, serial numbers, client addresses, or an internal field added later [Information disclosure] | API-7, OPS-7, HW-2 |
 | T41 | B1, B2 | A stolen administrator session creates a token that outlives it [Elevation, Repudiation] | AUTH-7, AUTH-3, AUTH-6 |
+| T42 | B4, B1 | The logo of the watermark is a crafted, oversized or active file [Tampering, DoS] | FILE-3 (raster only, 2 MiB and 2048 pixels a side checked before decoding, written again without metadata, name made from the content), API-2 |
+| T43 | B1 | With the watermark on, a public route gives the unmarked original, or the text of the mark reveals the station [Information disclosure] | API-7, OPS-7; [ADR-043](../architecture/decisions/ADR-043-watermark.md): only the marked file or `404` (enforced by task 397), an allow-list of fields without position, reception or identifiers |
 
 ## Cross-review
 

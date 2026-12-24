@@ -120,6 +120,11 @@ is based in part on the work of the Independent JPEG Group.
 The animation export writes GIF files with the `gif` crate (MIT OR Apache-2.0, with `weezl`, MIT OR Apache-2.0) and
 reads the image previews back with the `zune-jpeg` crate (MIT OR Apache-2.0 OR Zlib, with `zune-core`).
 
+### Font rasterizer (`ab_glyph`)
+
+The watermark text is drawn with the `ab_glyph` crate and its `ab_glyph_rasterizer` and `owned_ttf_parser` (Apache-2.0), over
+`ttf-parser` (MIT OR Apache-2.0).
+
 ### Optional external program (`ffmpeg`)
 
 The MP4 export uses an `ffmpeg` program that the operator installs separately. It is not included in this software and not
@@ -155,10 +160,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Fonts (bundled in the web interface)
+### Fonts (bundled in the web interface and, for the watermark, in the program)
 
 Sora, Manrope and JetBrains Mono, through the `@fontsource` packages, licensed under the SIL Open
-Font License, Version 1.1.
+Font License, Version 1.1. Sora and JetBrains Mono are also embedded in the program, converted from WOFF to TrueType
+without other change, for the text of the watermark.
 
 - Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)
 - Copyright 2019 The Manrope Project Authors (https://github.com/sharanda/manrope)

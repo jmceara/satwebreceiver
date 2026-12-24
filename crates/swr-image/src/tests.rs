@@ -39,6 +39,7 @@ mod navigation;
 mod overlay;
 mod pixel;
 mod processing;
+mod watermark;
 
 /// 2023-11-14T22:13:20Z.
 const BASE_TIME: u64 = 1_700_000_000;

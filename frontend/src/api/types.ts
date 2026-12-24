@@ -189,6 +189,7 @@ export type ConfigFieldKind =
         | 'alertNoise'
         | 'alertChannels'
         | 'publicGallery'
+        | 'watermark'
         | 'station'
         | 'antennaUnit'
         | 'pointing'

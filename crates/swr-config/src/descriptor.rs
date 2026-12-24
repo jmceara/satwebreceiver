@@ -110,6 +110,9 @@ pub enum FieldKind {
     /// `showStationLocation`; shape and limits in `docs/operations/configuration.md`. Edited by the
     /// public gallery panel of Configuration, Images.
     PublicGallery,
+    /// The watermark (task 394, ADR-043): an object with the keys `scope`, `mode`, `text`, `shadow`,
+    /// `logo`, `placement` and `repeat`; shape and limits in `docs/operations/configuration.md`.
+    Watermark,
     /// The station record (task 107): an object with the optional keys `name`, `latitude`,
     /// `longitude`, `altitudeM`, `altitudeReference`, `timeZone` and `notes`; a station is
     /// registered when it has both coordinates. Edited by the Antenna Alignment module.
@@ -158,6 +161,7 @@ impl FieldKind {
                 | Self::AlertNoise
                 | Self::AlertChannels
                 | Self::PublicGallery
+                | Self::Watermark
                 | Self::Station
                 | Self::AntennaUnit
                 | Self::Pointing
@@ -1298,6 +1302,19 @@ const SPECS: &[Spec] = &[
             "images.publicGallery",
             FieldKind::PublicGallery,
             "config.images.publicGallery",
+        )
+    },
+    Spec {
+        // Read when an image is marked and when a marked file is asked for (task 394, ADR-043): a
+        // change applies at once. The object is edited as a whole by its panel.
+        restart_required: false,
+        max_items: Some(7),
+        max_length: Some(crate::schema::MAX_WATERMARK_TEXT_CHARS),
+        items: Some(map(text(32), ENTRY)),
+        ..Spec::new(
+            "images.watermark",
+            FieldKind::Watermark,
+            "config.images.watermark",
         )
     },
     Spec {
