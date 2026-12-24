@@ -204,6 +204,8 @@ pub struct Reports {
     pub packets: Arc<Report<PacketMetrics>>,
     /// Channel image progress.
     pub images: Arc<Report<ImageProgress>>,
+    /// The symbols after the demodulator's timing loop (task 413), copied only on request.
+    pub constellation: Arc<swr_core::SymbolSnapshot>,
 }
 
 impl Reports {
@@ -215,6 +217,7 @@ impl Reports {
             link: Arc::new(Report::new(interval)),
             packets: Arc::new(Report::new(interval)),
             images: Arc::new(Report::new(interval)),
+            constellation: Arc::new(swr_core::SymbolSnapshot::new()),
         }
     }
 }
@@ -223,7 +226,10 @@ impl Reports {
 #[must_use]
 pub fn stage_factories(reports: &Reports) -> Vec<Arc<dyn StageFactory>> {
     vec![
-        Arc::new(DemodFactory::new(Arc::clone(&reports.demod))),
+        Arc::new(
+            DemodFactory::new(Arc::clone(&reports.demod))
+                .with_constellation(Arc::clone(&reports.constellation)),
+        ),
         Arc::new(LinkFactory::new(Arc::clone(&reports.link))),
         Arc::new(PacketsFactory::new(Arc::clone(&reports.packets))),
         Arc::new(ImagesFactory::new(Arc::clone(&reports.images))),

@@ -54,5 +54,9 @@ tokio = { workspace = true, features = ["io-util"] }
 tempfile.workspace = true
 tokio-tungstenite.workspace = true
 
+[[bench]]
+name = "chain"
+harness = false
+
 [lints]
 workspace = true

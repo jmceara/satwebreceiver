@@ -187,6 +187,7 @@ struct Inner {
     products: Option<swr_image::AutoProducts>,
     catalogs: Arc<swr_image::CatalogSet>,
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
+    chain: Option<Arc<dyn crate::chain::ChainSource>>,
     auth: Option<swr_auth::Authenticator>,
     certificate: Option<crate::tls::Tls>,
     logs: Option<crate::logs::LogServices>,
@@ -252,9 +253,9 @@ impl ApiContext {
                 alerts: None,
                 alert_delivery: None,
                 quality: None,
+                metrics: None,
                 alignment: None,
                 ui_preferences: None,
-                metrics: None,
                 orbital: None,
                 magnetic: None,
                 retention: None,
@@ -264,6 +265,7 @@ impl ApiContext {
                 products: None,
                 catalogs: Arc::new(swr_image::CatalogSet::new()),
                 constellation: None,
+                chain: None,
                 auth: None,
                 certificate: None,
                 logs: None,
@@ -523,6 +525,18 @@ impl ApiContext {
         self.inner.constellation.as_ref()
     }
 
+    /// The same with the signal chain of the pipelines (task 413): the chain resource and the
+    /// `pipelines.chain` channel. Without it the resource answers `501` and the channel never
+    /// sends a message.
+    #[must_use]
+    pub fn with_chain(self, source: Arc<dyn crate::chain::ChainSource>) -> Self {
+        self.rebuild(|inner| inner.chain = Some(source))
+    }
+
+    pub(crate) fn chain(&self) -> Option<&Arc<dyn crate::chain::ChainSource>> {
+        self.inner.chain.as_ref()
+    }
+
     /// The same with the product store (task 087): the storage status resource. Without it the
     /// resource answers `api.not_implemented`. `data_dir` is the data root it reports.
     #[must_use]
@@ -635,8 +649,6 @@ impl ApiContext {
         self.rebuild(|inner| inner.quality = Some(crate::quality::QualityServices { database }))
     }
 
-    pub(crate) fn quality(&self) -> Option<&crate::quality::QualityServices> {
-        self.inner.quality.as_ref()
     /// The same with the metrics history (task 406): the `metrics` resources. Without it they
     /// answer `501 api.not_implemented`.
     #[must_use]
@@ -648,6 +660,8 @@ impl ApiContext {
         self.inner.metrics.as_ref()
     }
 
+    pub(crate) fn quality(&self) -> Option<&crate::quality::QualityServices> {
+        self.inner.quality.as_ref()
     }
 
     /// The same with the antenna alignment log (task 114): the alignment log resources. Without it

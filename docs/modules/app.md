@@ -189,7 +189,7 @@ record with the same identifier. Since task 262 the recorder also follows the de
 reads the instances through the `Observer` trait (`AppObserver` over the instance manager, the pipelines, the device manager, the
 plugins, the satellite manager and the constellation); the rules are in
 [threading.md](../architecture/threading.md#reception-history-recorder) and the tables in
-[swr-storage.md](swr-storage.md#reception-history). The survey of what writes files in Phase 8 is in
+[swr-storage.md](swr-storage.md#reception-history). **Signal chain (task 413).** `chain.rs` holds the layouts of the three protocols (which stage of each pipeline is the receiver, demodulator, frame synchronization, error correction, packets, files, images and storage), `ChainService` (the `swr_api::ChainSource`: the latest metrics of each pipeline matched to the instance that owns it) and `ChainMeasurements` (the measurements `chain.<stage>_<in|out|lost>`, counters with history, `Fast` group); the derivation is in [swr-pipeline](swr-pipeline.md#signal-chain). **Constellation.** `constellation.rs` serves the feed of the running pipeline whose demodulator offers symbols: GOES HRIT (BPSK) and, since task 413, Meteor LRPT (QPSK, `Constellation::with_meteor`); only the running pipeline's stage is asked for a frame. The survey of what writes files in Phase 8 is in
 [swr-storage.md](swr-storage.md#survey-of-phase-8-persistence-task-087): the sink is the only path from the pipelines to
 the disk.
 

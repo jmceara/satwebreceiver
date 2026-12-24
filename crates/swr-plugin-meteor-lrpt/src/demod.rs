@@ -144,6 +144,7 @@ pub struct Demodulator {
     filtered: Vec<Cf32>,
     symbols: Vec<Cf32>,
     components: Vec<Cf32>,
+    constellation: Option<std::sync::Arc<swr_core::SymbolSnapshot>>,
 }
 
 impl Demodulator {
@@ -240,7 +241,14 @@ impl Demodulator {
             filtered: vec![Cf32::default(); working_block],
             symbols: vec![Cf32::default(); symbol_block],
             components: vec![Cf32::default(); 2 * symbol_block],
+            constellation: None,
         })
+    }
+
+    /// Offers the symbols after the timing loop to `snapshot` (task 413): they are copied only
+    /// while a reader asked for a frame, otherwise this costs one atomic load per block.
+    pub fn set_constellation(&mut self, snapshot: std::sync::Arc<swr_core::SymbolSnapshot>) {
+        self.constellation = Some(snapshot);
     }
 
     /// Most soft symbols `input_len` more samples can produce (a bound).
@@ -277,6 +285,9 @@ impl Demodulator {
                 align.process(filtered);
             }
             let count = self.timing.process(filtered, &mut self.symbols)?;
+            if let Some(snapshot) = &self.constellation {
+                snapshot.offer(&self.symbols[..count]);
+            }
             for (s, pair) in self.symbols[..count]
                 .iter()
                 .zip(self.components.as_chunks_mut::<2>().0.iter_mut())

@@ -795,6 +795,17 @@ fn services(
         &database,
         &links,
     );
+    // The signal chain (task 413): derived from the counters of the pipelines, read by the API
+    // and recorded as measurements.
+    let chain = Arc::new(crate::chain::ChainService::new(
+        pipelines.clone(),
+        instances.clone(),
+    ));
+    if let Err(error) = monitor.register(Box::new(crate::chain::ChainMeasurements::new(Arc::clone(
+        &chain,
+    )))) {
+        swr_logging::system!(warn, "the signal chain is not monitored: {error}");
+    }
     // The pass gate (task 303): starts and stops the gated instances with the predicted passes;
     // the recorder reads the pass of each gated reception from its board.
     let pass_board = crate::pass_gate::PassBoard::default();
@@ -1072,6 +1083,7 @@ fn services(
             satellites,
             devices: connections,
             constellation,
+            chain,
             storage,
             images: image_resources,
             product_rules,
@@ -1080,11 +1092,11 @@ fn services(
             recovery: recovery_reports,
             catalogs,
             quality: database.clone(),
+            metrics: metrics_history,
             alerts: (database.clone(), alert_events, alert_delivery),
             text_search: text_index.map(|index| (index, database.clone())),
             receptions: (database, reception_events),
             auth,
-            metrics: metrics_history,
         },
     ));
     services
@@ -1192,11 +1204,10 @@ fn reception(
             )),
         },
     );
-    let constellation = Arc::new(crate::constellation::Constellation::new(
-        telemetry,
-        pipelines.clone(),
-        instances.clone(),
-    ));
+    let constellation = Arc::new(
+        crate::constellation::Constellation::new(telemetry, pipelines.clone(), instances.clone())
+            .with_meteor(&meteor_reports),
+    );
     if let Err(error) = monitor.register(Box::new(crate::constellation::MerSource::new(
         Arc::clone(&constellation),
     ))) {
@@ -1296,16 +1307,18 @@ struct ApiResources {
     devices: ConnectionManager,
     /// The constellation of the running demodulator (task 228).
     constellation: Arc<crate::constellation::Constellation>,
+    /// The signal chain of the pipelines (task 413).
+    chain: Arc<crate::chain::ChainService>,
     /// The product store (task 087) and the data root the storage status reports.
     storage: Option<(swr_storage::ProductStore, std::path::PathBuf)>,
     /// The database of the reception quality history (task 226).
     quality: swr_storage::db::Database,
+    /// The time series of the metrics (task 406).
+    metrics: MetricsHistory,
     /// The alert history and the records of the evaluation (task 315).
     alerts: (
         swr_storage::db::Database,
         EventBus<swr_alert::AlertEvent>,
-    /// The time series of the metrics (task 406).
-    metrics: MetricsHistory,
         crate::alerts::Delivery,
     ),
     /// The search database of the received text and the database of the saved filters of the
@@ -1461,7 +1474,8 @@ fn api_server(
         .with_plugins(resources.plugins)
         .with_pipelines(resources.instances)
         .with_sdr(swr_api::SdrServices::new(resources.devices))
-        .with_constellation(resources.constellation);
+        .with_constellation(resources.constellation)
+        .with_chain(resources.chain);
     let context = match resources.storage {
         Some((store, data_dir)) => context.with_storage(store, data_dir),
         None => context,

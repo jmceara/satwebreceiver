@@ -157,6 +157,7 @@ fn data_error(counters: &mut StageCounters, discontinuity: bool, output: &mut Ou
 pub struct DemodFactory {
     parameters: Vec<ParameterDescriptor>,
     report: Arc<Report<DemodEstimates>>,
+    constellation: Option<Arc<swr_core::SymbolSnapshot>>,
 }
 
 impl DemodFactory {
@@ -198,7 +199,16 @@ impl DemodFactory {
                 .unit("Hz"),
             ],
             report,
+            constellation: None,
         }
+    }
+
+    /// The same factory with the constellation of the demodulators it builds published into
+    /// `snapshot` (task 413).
+    #[must_use]
+    pub fn with_constellation(mut self, snapshot: Arc<swr_core::SymbolSnapshot>) -> Self {
+        self.constellation = Some(snapshot);
+        self
     }
 
     fn config(parameters: &ParameterSet, input_rate: f64) -> DemodConfig {
@@ -238,7 +248,10 @@ impl StageFactory for DemodFactory {
     ) -> Result<Box<dyn Stage>, BuildError> {
         let mode = mode_of(parameters)?;
         let config = Self::config(parameters, context.input_rate);
-        let demod = Demodulator::new(&mode, &config).map_err(|e| link_refused(&e))?;
+        let mut demod = Demodulator::new(&mode, &config).map_err(|e| link_refused(&e))?;
+        if let Some(snapshot) = &self.constellation {
+            demod.set_constellation(Arc::clone(snapshot));
+        }
         let input_bound = context.block_samples().max(1) + BLOCK_MARGIN;
         let output_bound = demod.max_outputs(input_bound);
         Ok(Box::new(DemodStage {
@@ -268,6 +281,7 @@ impl StageFactory for DemodFactory {
             counters: StageCounters::default(),
             sequence: 0,
             report: Arc::clone(&self.report),
+            constellation: self.constellation.clone(),
             pace: Pace::default(),
         }))
     }
@@ -284,6 +298,7 @@ struct DemodStage {
     counters: StageCounters,
     sequence: u64,
     report: Arc<Report<DemodEstimates>>,
+    constellation: Option<Arc<swr_core::SymbolSnapshot>>,
     pace: Pace,
 }
 
@@ -353,7 +368,10 @@ impl Stage for DemodStage {
     }
 
     fn reset(&mut self) {
-        if let Ok(demod) = Demodulator::new(&self.mode, &self.config) {
+        if let Ok(mut demod) = Demodulator::new(&self.mode, &self.config) {
+            if let Some(snapshot) = &self.constellation {
+                demod.set_constellation(Arc::clone(snapshot));
+            }
             self.demod = demod;
         }
         self.counters = StageCounters::default();

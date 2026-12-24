@@ -19,6 +19,8 @@
 )]
 
 mod common;
+#[path = "../src/chain.rs"]
+mod chain;
 #[path = "../src/constellation.rs"]
 mod constellation;
 #[path = "../src/goes_hrit.rs"]
@@ -931,10 +933,22 @@ fn ext_the_nominal_recording_gives_the_stored_products_through_the_instance_mana
     });
     let stream = connections.acquisition(&id).unwrap().stream;
     assert_eq!(stream.total_lost(), 0);
+    let before = chain::chain_of(&controller.metrics()).unwrap();
     // The operator's stop drains every link and flushes every stage.
     manager.stop("goes").unwrap();
     let elapsed = started.elapsed();
     let metrics = controller.metrics();
+    // Task 413: the chain of the replayed pass balances stage by stage and never goes down.
+    let after = chain::chain_of(&metrics).unwrap();
+    let samples_taken = metrics.run.as_ref().and_then(|r| r.input_samples);
+    let checked = common::chain_checks::assert_balanced(&after, samples_taken);
+    println!("chain: {after:?}");
+    assert!(
+        checked.contains(&swr_pipeline::ChainStageId::ErrorCorrection)
+            && checked.contains(&swr_pipeline::ChainStageId::Packets),
+        "{checked:?}"
+    );
+    common::chain_checks::assert_monotonic(&before, &after);
     let report = controller.status().last.unwrap();
     assert!(report.graceful, "{report:?}");
     assert!(report.fault.is_none(), "{report:?}");

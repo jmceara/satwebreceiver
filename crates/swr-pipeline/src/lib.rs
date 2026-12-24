@@ -11,6 +11,7 @@
 //! fact. Documentation: `docs/modules/swr-pipeline.md`.
 
 mod build;
+mod chain;
 pub mod catalog;
 mod error;
 mod graph;
@@ -23,6 +24,10 @@ mod validate;
 pub use build::{
     Applied, BuildFailure, BuildRequest, BuiltStage, CHANGE_QUEUE, ChangeError, Instance,
     ParameterControl, ParameterView, RegistryError, StageRegistry, StageValues, StageView, build,
+};
+pub use chain::{
+    Chain, ChainLayout, ChainProduced, ChainReason, ChainStage, ChainStageId, ChainState, Role,
+    RoleSpec, derive as derive_chain,
 };
 pub use error::{DefinitionError, ERROR_CODES, IdentifierField, Issue, NonLinear};
 pub use graph::{Link, Node, PipelineGraph, Port, Stage};

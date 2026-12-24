@@ -580,6 +580,60 @@ stages of Phase 8: the frame keys by the frame synchronization of the GOES HRIT 
 by tasks 081–085. The plugin is registered (task 168); `images_received` has no stage that declares it until
 the image handler (task 085) and is absent.
 
+### Signal chain
+
+Task 413. `chain.rs`: the counters of the stages of a reception arranged as a chain, for the dashboard style *Signal chain*
+([ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md)). **Nothing was added to the data
+path**: the chain is derived at read time, on the monitoring side, from what the engine and the stages already count with
+relaxed atomics once per batch (the per-stage meters above and the well-known counters), so reception cannot wait for it.
+`derive_chain(&PipelineMetrics, &ChainLayout) -> Chain`; a `ChainLayout` says which stages of the pipeline play which role
+(`Role`: receiver, demodulator, frame synchronization, error correction, packets, files, images, storage); the composition
+root owns the layouts because this crate knows no protocol (`crates/app/src/chain.rs`).
+
+| Stage (unit it receives) | `in` | `out` | `lost` | Other |
+|---|---|---|---|---|
+| `receiver` (samples) | `RunMetrics::input_samples` | = `in` | not counted (`null`) | event `queue_gaps`: gaps of the processing queue |
+| `demodulator` (samples) | `items_in` of the first stage of the demodulation | = `in` | not counted | `produced`: symbols out of its last stage |
+| `frame-sync` (frames) | `frames_synchronized` | = `in` | not counted | events `sync_losses`, `sync_slips`, `markers_with_errors` |
+| `error-correction` (frames) | `frames_synchronized` of the synchronizer | `in − lost` (`outDerived`) | `decoding_errors` as `uncorrectable` | |
+| `packets` (packets) | received + missing | `packets_received` | `packets_lost` as `sequence_gap` | |
+| `files` (files) | = `out` | `files_reconstructed` | not counted | |
+| `images` (images) | = `out` | `images_received` | not counted | `notImplemented` if no stage declares it |
+| `storage` (products) | — | — | — | `notImplemented` in every protocol: no counter yet |
+
+Layouts: GOES HRIT (`convert`; `rate` to `soft-symbols`; `frame-sync`; `error-correction`; `packets`; `files`), Meteor LRPT
+(`convert`; `demod`; `link`, which synchronizes and corrects in one stage and so has no separate frame-sync stage;
+`packets`; `images`) and HimawariCast (`convert`; `demod`, which also synchronizes; `fec`; `transport`; `products`).
+A number no counter provides is `None`, a stage without a counter is `ChainState::NotImplemented`, and a stage that
+does not count its losses has `lost: None`: `ChainStage::balanced()` answers `None` for it instead of pretending
+`in = out`. The measurements `chain.<stage>_<in|out|lost>` (counters, with history; summed over the running pipelines;
+`out` of the error correction `calculated`) are registered by the composition root and flow into the metrics history
+(task 406). The API: [swr-api](swr-api.md#signal-chain).
+
+**Checks** (`crates/app/tests/common/chain_checks.rs`): on the replay of the Meteor LRPT reference pass (29 s, 19 759 104
+samples), the nominal GOES HRIT recording (180 000 000 samples) and the synthetic HimawariCast recording, every stage
+with all terms counted balances, a stage without a counter shows no number, the receiver equals the pipeline's input
+samples, and no number goes down between a reading during the run and the one after the stop. Observed on the reference
+pass: 924 frames, 2 uncorrectable; 3 612 packets expected, 3 604 received, 8 missing; 3 images. GOES nominal: 3 394 frames
+(2 351 markers accepted with errors, 0 sync losses), 3 394 passed error correction, 45 packets of 45, 45 files.
+
+**Cost.** The counters are the ones of tasks 073 and 079 (no instruction added). The read side (one chain read per second
+per connected client at most, only while a client is subscribed to the channel or the monitor samples):
+
+`cargo bench -p swr-api --bench chain` (release, one GOES HRIT chain; the messages are the same on every machine):
+
+| Machine | `derive_chain` | Encode `pipelines.chain` (1 680 bytes, one instance) | Encode `pipelines.constellation` (2 862 bytes, 1 024 points) | Server work per second with one client (1 chain read + 5 frames) | Feed to the client |
+|---|---|---|---|---|---|
+| PC (Windows, x86_64) | 0.4 µs | 2.8 µs | 11.9 µs | 0.063 ms (0.006 % of a core) | chain 1.6 KiB/s at 1 Hz + constellation 14 KiB/s at 5 Hz |
+| Raspberry Pi 4 (`pi-station`, app running, benchmark at `nice` 10) | 1.0 µs | 7.9 µs | 17.6 µs | 0.097 ms (0.010 %) | same |
+| Raspberry Pi 3 (`pi-station-4`, ARM64 cross build) | 2.4 µs | 23.6 µs | 52.6 µs | 0.289 ms (0.029 %) | same |
+
+Budget of ADR-044, decision 8 (*one open dashboard on the station*: 2 % of one core on a Pi 4, 5 % on a Pi 3): the server side of the
+chain and the constellation uses under 0.04 % of a core on the Pi 3. The memory is a snapshot buffer of 1 024 points (8 KiB) per
+demodulator and one message of about 3 KiB per read; nothing grows with time. The `chain.*` measurements are 16 series of the 96 the
+history keeps (they declare `history: true`, so they take priority over the series that do not). The browser side (drawing) is task 414.
+Measured on a PC, a Raspberry Pi 4 and a Raspberry Pi 3 with synthetic input; a real browser and phone were not part of this task.
+
 ### Monitoring and interface
 
 `crates/app/src/pipeline_metrics.rs` registers a source of the `Fast` group that reads the latest snapshot of

@@ -262,3 +262,42 @@ proptest! {
         prop_assert_eq!(link.metrics(), m);
     }
 }
+
+#[test]
+fn the_constellation_is_copied_only_on_request_is_bounded_and_does_not_change_the_output() {
+    use std::sync::Arc;
+    use swr_core::{SNAPSHOT_CAPACITY, SymbolSnapshot};
+    let mode = LrptMode::OQPSK_72K;
+    let (_, bits) = stream(&mode, 6, 4);
+    let x = iq(&mode, &bits, 700.0, 0.0, 12.0);
+    let run = |snapshot: Option<Arc<SymbolSnapshot>>| {
+        let mut demod = Demodulator::new(&mode, &DemodConfig::new(180_000.0)).unwrap();
+        if let Some(snapshot) = snapshot {
+            demod.set_constellation(snapshot);
+        }
+        let mut out = vec![0i8; demod.max_outputs(10_000)];
+        let mut all = Vec::new();
+        for chunk in x.chunks(10_000) {
+            let n = demod.process(chunk, &mut out).unwrap();
+            all.extend_from_slice(&out[..n]);
+        }
+        all
+    };
+    let plain = run(None);
+
+    // Nobody asked: nothing is copied.
+    let snapshot = Arc::new(SymbolSnapshot::with_interval(std::time::Duration::ZERO));
+    assert_eq!(run(Some(Arc::clone(&snapshot))), plain);
+    let mut points = Vec::new();
+    assert!(!snapshot.take(&mut points), "no request, no copy");
+
+    // Asked: one frame of at most the capacity, and the soft symbols are the same.
+    snapshot.request();
+    assert_eq!(run(Some(Arc::clone(&snapshot))), plain);
+    assert!(snapshot.take(&mut points));
+    assert!(
+        (64..=SNAPSHOT_CAPACITY).contains(&points.len()),
+        "{}",
+        points.len()
+    );
+}

@@ -603,3 +603,66 @@ async fn the_start_and_the_stop_of_the_operator_record_the_intended_state_and_a_
     );
     assert!(database.shutdown(Duration::from_secs(5)));
 }
+
+/// A chain source with one fixed chain for `main`.
+struct FixedChain;
+
+impl swr_api::ChainSource for FixedChain {
+    fn chains(&self) -> Vec<swr_api::InstanceChain> {
+        use swr_pipeline::{Chain, ChainStage, ChainStageId, ChainState};
+        vec![swr_api::InstanceChain {
+            instance: "main".to_owned(),
+            chain: Chain {
+                pipeline: "test-pipeline".to_owned(),
+                run: None,
+                running: false,
+                stages: vec![ChainStage {
+                    stage: ChainStageId::Storage,
+                    state: ChainState::NotImplemented,
+                    unit: "products",
+                    input: None,
+                    output: None,
+                    out_derived: false,
+                    lost: None,
+                    dropped: None,
+                    pending: None,
+                    produced: None,
+                    events: Vec::new(),
+                }],
+            },
+        }]
+    }
+}
+
+#[tokio::test]
+async fn the_chain_resource_answers_per_instance_and_never_invents_a_number() {
+    // Without a manager, and without a chain source: not implemented.
+    let (status, body) = get(&router(context()), "/api/v1/pipelines/main/chain").await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(body["error"]["code"], "api.not_implemented");
+    let (app, manager, _) = app();
+    let (status, _) = get(&app, "/api/v1/pipelines/main/chain").await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+
+    let app = router(
+        context()
+            .with_pipelines(manager)
+            .with_chain(Arc::new(FixedChain)),
+    );
+    let (status, body) = get(&app, "/api/v1/pipelines/main/chain").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["instance"], "main");
+    assert_eq!(body["run"], Value::Null);
+    let stage = &body["stages"][0];
+    assert_eq!(stage["stage"], "storage");
+    assert_eq!(stage["state"], "notImplemented");
+    for field in ["in", "out", "lost", "dropped", "pending", "produced"] {
+        assert_eq!(stage[field], Value::Null, "{field}");
+    }
+    // An instance without a chain layout, and an unknown one.
+    let (status, _) = get(&app, "/api/v1/pipelines/offline/chain").await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    let (status, body) = get(&app, "/api/v1/pipelines/nobody/chain").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(body["error"]["code"], "pipeline.unknown_instance");
+}

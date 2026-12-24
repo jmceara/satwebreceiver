@@ -189,6 +189,8 @@ read on the monitoring side from atomic counters the data path updates:
 Queue occupancy and pool usage are `reception.processing_queue_percent` and
 `reception.pool_in_use_percent`.
 
+**Signal chain counters (task 413).** What entered, passed, was lost and was dropped on purpose at each stage of a reception (`chain.*` measurements and the `pipelines.chain` channel) is derived on the monitoring side from the relaxed atomics the stages and the engine already add once per batch ([swr-pipeline](../modules/swr-pipeline.md#signal-chain)): no lock, no allocation and no new instruction on the data path, a read never makes a stage wait, and a counter that does not exist is absent, never zero. The constellation feed copies at most 1 024 symbols every 200 ms and only after a subscriber asked; with nobody listening the cost is one atomic load per block.
+
 The metrics history (task 406) is a consumer of these measurements outside the reception path: its own service samples the monitor snapshot every 5 seconds in the blocking pool, keeps the series in a bounded block of memory, and writes to the disk only after the configured interval (10 minutes by default). It never touches an acquisition thread, a pool or a queue of the data path, and a slow or failing disk only keeps the points in memory ([swr-monitor](../modules/swr-monitor.md#metrics-history-task-406)).
 
 ## Reproducibility

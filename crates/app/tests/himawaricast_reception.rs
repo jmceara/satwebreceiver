@@ -14,6 +14,9 @@
     dead_code
 )]
 
+mod common;
+#[path = "../src/chain.rs"]
+mod chain;
 #[path = "../src/constellation.rs"]
 mod constellation;
 #[path = "../src/goes_hrit.rs"]
@@ -349,6 +352,7 @@ fn a_synthetic_transmission_of_received_files_ends_as_indexed_products() {
     });
     assert_eq!(connections.acquisition(&id).unwrap().stream.total_lost(), 0);
     let known = |counter| controller.metrics().known.get(counter);
+    let before = chain::chain_of(&controller.metrics()).unwrap();
     // The stop drains every link and flushes every stage: the two open images are closed there. How
     // long the images of an unoptimized build take is not what is tested.
     let stop = Command::Stop { deadline: PATIENCE };
@@ -360,6 +364,17 @@ fn a_synthetic_transmission_of_received_files_ends_as_indexed_products() {
     assert_eq!(known(WellKnown::PacketsLost), Some(0));
     assert_eq!(known(WellKnown::FilesReconstructed), Some(3));
     assert_eq!(known(WellKnown::ImagesReceived), Some(2));
+    // Task 413: the chain of the replayed recording balances stage by stage and never goes down.
+    let metrics = controller.metrics();
+    let after = chain::chain_of(&metrics).unwrap();
+    let samples_taken = metrics.run.as_ref().and_then(|r| r.input_samples);
+    let checked = common::chain_checks::assert_balanced(&after, samples_taken);
+    assert!(
+        checked.contains(&swr_pipeline::ChainStageId::ErrorCorrection)
+            && checked.contains(&swr_pipeline::ChainStageId::Packets),
+        "{checked:?}"
+    );
+    common::chain_checks::assert_monotonic(&before, &after);
 
     let all = gallery.indexed(3);
     let mut images: Vec<_> = all

@@ -41,7 +41,10 @@ pub struct ConstellationFrame {
     pub locked: Option<bool>,
     /// Modulation error ratio of the frame, dB (calculated); `None` while unlocked.
     pub mer_db: Option<f64>,
-    /// The symbols divided by the symbol amplitude: ideal points at `±1` on the real axis.
+    /// The modulation the points belong to: `bpsk` (ideal points at `±1` on the real axis) or
+    /// `qpsk` (ideal points at `±1` on both axes), task 413.
+    pub modulation: &'static str,
+    /// The symbols divided by the symbol amplitude (of each component).
     pub points: Vec<Cf32>,
 }
 
@@ -59,6 +62,7 @@ struct Body<'a> {
     time: Option<String>,
     locked: Option<bool>,
     mer_db: Option<f64>,
+    modulation: Option<&'a str>,
     /// Points sent.
     count: usize,
     /// Interleaved `i`, `q` as `i8`, Base64.
@@ -109,6 +113,7 @@ pub fn encode_constellation(frame: Option<&ConstellationFrame>) -> String {
             time: None,
             locked: None,
             mer_db: None,
+            modulation: None,
             count: 0,
             points: String::new(),
         },
@@ -128,6 +133,7 @@ pub fn encode_constellation(frame: Option<&ConstellationFrame>) -> String {
                 time: Some(format_time(frame.time)),
                 locked: frame.locked,
                 mer_db: frame.mer_db.filter(|v| v.is_finite()),
+                modulation: Some(frame.modulation),
                 count: points.len(),
                 points: base64(&bytes),
             }
@@ -204,6 +210,7 @@ mod tests {
             time: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_007),
             locked: Some(true),
             mer_db: Some(-12.345_678_901_234),
+            modulation: "qpsk",
             points,
         };
         let data = encode_constellation(Some(&frame));

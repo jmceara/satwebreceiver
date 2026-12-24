@@ -8,6 +8,7 @@
 // Not every test file uses every helper; helpers outside `#[test]` functions may expect and panic.
 #![allow(dead_code, unused_imports, clippy::expect_used, clippy::panic)]
 
+pub mod chain_checks;
 pub mod reference_sets;
 
 use std::io::{BufRead, BufReader};

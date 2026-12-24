@@ -52,10 +52,10 @@ dashboard header and in *Configuration → General*; the station defaults are in
 | `event-log` | Alerts, receptions and images in order of time, filter by level | `level` | 6×6 (3×4) | Simple | Alerts, `receptions.history`, `products.indexed` | Yes | 409 |
 | `quick-actions` | Links to the pages used most (the pins) | — | 4×4 (2×2) | Simple | Preferences | Yes | 410 |
 | `spectrum` | Trace, trace and waterfall, peak hold of a receiver that is open | `view` | 8×8 (4×6) | Advanced | `spectrum.frames` | Yes | 409 (presentation 414) |
-| `constellation` | Points; eye diagram | `view` | 4×8 (3×5) | Advanced | `pipelines.constellation`; `pipelines.eye` | Points for GOES HRIT; the rest needs 413 | 414 |
-| `signal-chain` | Ribbon of the stages: passed, lost, dropped on purpose | — | 12×10 (6×8) | Simple | `pipelines.chain` | Needs 413 | 414 |
-| `stage-detail` | Table of the chosen stage | — | 12×5 (4×4) | Advanced | `pipelines.chain` | Needs 413 | 414 |
-| `loss-log` | *What left the chain, and why*; All, Lost, On purpose | `filter` | 6×6 (4×4) | Simple | `pipelines.chain` | Needs 413 | 414 |
+| `constellation` | Points; eye diagram | `view` | 4×8 (3×5) | Advanced | `pipelines.constellation`; `pipelines.eye` | Points for GOES HRIT and Meteor LRPT (413); HimawariCast has no feed yet; the eye diagram is `unsupported` (no channel, 413) | 414 |
+| `signal-chain` | Ribbon of the stages: passed, lost, dropped on purpose | — | 12×10 (6×8) | Simple | `pipelines.chain` | Yes (413) | 414 |
+| `stage-detail` | Table of the chosen stage | — | 12×5 (4×4) | Advanced | `pipelines.chain` | Yes (413) | 414 |
+| `loss-log` | *What left the chain, and why*; All, Lost, On purpose | `filter` | 6×6 (4×4) | Simple | `pipelines.chain` | Yes (413); no stage counts what the settings drop on purpose yet, so *On purpose* stays empty (`dropped: null`) | 414 |
 
 Permissions: `images.view` for `image-strip` and `station-story` (without it the story has no image); `alerts.view` for `notices`; `spectrum.view` for `spectrum`; `pipelines.view` for `constellation`,
 `signal-chain`, `stage-detail`, `loss-log` and `pipeline-steps`; `monitor.view` for the others that show measurements. `status-strip` and `event-log` leave out the parts that the user may not see.

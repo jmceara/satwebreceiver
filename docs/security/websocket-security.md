@@ -121,6 +121,7 @@ fixed text, the request identifier of the handshake).
 | `monitor.snapshot` | `monitor.view` | Monitoring snapshot | Carries the **mount point** of each measured volume (`/`, `/mnt/data`, `C:\`), the same as `GET /api/v1/monitor/snapshot`: operator information under `monitor.view`, accepted; never a file or data-directory path |
 | `pipelines.state` | `pipelines.view` | Pipeline instances and states | Identifiers and states only |
 | `pipelines.constellation` | `pipelines.view` | Demodulator symbols | Numbers only |
+| `pipelines.chain` | `pipelines.view` | Counters of the signal chain | Numbers and fixed reasons; instance names only |
 | `sdr.devices` | `sdr.view` | Device list | Device identifiers, no host path |
 | `sdr.status` | `sdr.view` | Status of the owned devices | Measurements only |
 | `spectrum.frames` | `spectrum.view` | Binary spectrum frames | Numbers only |

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The constellation of the GOES HRIT demodulator (task 228), reader side: frames of the symbols
+//! The constellation of the running demodulator (task 228 for GOES HRIT BPSK, task 413 for Meteor
+//! LRPT QPSK), reader side: frames of the symbols
 //! entering the soft-symbol stage are asked of the stage's [`swr_core::SymbolSnapshot`] (reached
 //! through the plugin's telemetry cell), normalized, and turned into the modulation error ratio
 //! (measurement `pipeline.mer_db`, calculated) and into the `pipelines.constellation` channel of
@@ -15,8 +16,12 @@ use swr_core::Cf32;
 use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
+use swr_core::SymbolSnapshot;
 use swr_pipeline::{InstanceManager, Pipelines};
 use swr_plugin_goes_hrit::PIPELINE_ID;
+use swr_plugin_meteor_lrpt::demod::DemodEstimates as MeteorEstimates;
+use swr_plugin_meteor_lrpt::report::Report;
+use swr_plugin_meteor_lrpt::{PIPELINE_ID as METEOR_PIPELINE_ID, Reports as MeteorReports};
 use swr_plugin_goes_hrit::demod::{DemodulatorEstimates, Telemetry};
 
 /// **Calculated**: modulation error ratio of the last constellation frame, dB.
@@ -41,14 +46,50 @@ pub fn locked(estimates: &DemodulatorEstimates) -> Option<bool> {
     }
 }
 
+/// What the symbols of a demodulator are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Modulation {
+    /// Two points on the real axis (GOES HRIT).
+    Bpsk,
+    /// Four points, one per quadrant (Meteor LRPT).
+    Qpsk,
+}
+
+impl Modulation {
+    /// The identifier of the channel.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Bpsk => "bpsk",
+            Self::Qpsk => "qpsk",
+        }
+    }
+}
+
 /// The symbol amplitude `A` of a BPSK frame: the mean magnitude of the in-phase components.
 #[must_use]
+#[allow(dead_code)] // the BPSK form, used by the tests of the demodulator
 pub fn amplitude(points: &[Cf32]) -> Option<f64> {
+    amplitude_of(Modulation::Bpsk, points)
+}
+
+/// The amplitude `A` of the ideal points of `modulation`: the mean magnitude of the in-phase
+/// components (BPSK), or of both components (QPSK, ideal points at `(±A, ±A)`).
+#[must_use]
+pub fn amplitude_of(modulation: Modulation, points: &[Cf32]) -> Option<f64> {
     if points.is_empty() {
         return None;
     }
+    let sum: f64 = match modulation {
+        Modulation::Bpsk => points.iter().map(|p| f64::from(p.re.abs())).sum(),
+        Modulation::Qpsk => points
+            .iter()
+            .map(|p| f64::from(p.re.abs()) + f64::from(p.im.abs()))
+            .sum::<f64>()
+            / 2.0,
+    };
     #[allow(clippy::cast_precision_loss)]
-    let a = points.iter().map(|p| f64::from(p.re.abs())).sum::<f64>() / points.len() as f64;
+    let a = sum / points.len() as f64;
     (a.is_finite() && a > 0.0).then_some(a)
 }
 
@@ -56,20 +97,37 @@ pub fn amplitude(points: &[Cf32]) -> Option<f64> {
 /// (`A` from [`amplitude`]) and `MER = 10·log10(Σ|ideal|² / Σ|point − ideal|²)`. `None` with fewer
 /// than 64 points or a zero amplitude.
 #[must_use]
+#[allow(dead_code)] // the BPSK form, used by the tests of the demodulator
 pub fn mer_db(points: &[Cf32]) -> Option<f64> {
+    mer_db_of(Modulation::Bpsk, points)
+}
+
+/// Modulation error ratio of a frame of `modulation`, dB: each point is decided to the nearest
+/// ideal point (BPSK `±A`; QPSK `(±A, ±A)`). `None` with fewer than 64 points or a zero amplitude.
+#[must_use]
+pub fn mer_db_of(modulation: Modulation, points: &[Cf32]) -> Option<f64> {
     if points.len() < MIN_POINTS {
         return None;
     }
-    let a = amplitude(points)?;
+    let a = amplitude_of(modulation, points)?;
     let error: f64 = points
         .iter()
         .map(|p| {
             let ideal = a.copysign(f64::from(p.re));
-            (f64::from(p.re) - ideal).powi(2) + f64::from(p.im).powi(2)
+            let quadrature = match modulation {
+                Modulation::Bpsk => f64::from(p.im),
+                Modulation::Qpsk => f64::from(p.im) - a.copysign(f64::from(p.im)),
+            };
+            (f64::from(p.re) - ideal).powi(2) + quadrature.powi(2)
         })
         .sum();
     #[allow(clippy::cast_precision_loss)]
-    let signal = a * a * points.len() as f64;
+    let signal = match modulation {
+        Modulation::Bpsk => 1.0,
+        Modulation::Qpsk => 2.0,
+    } * a
+        * a
+        * points.len() as f64;
     let mer = 10.0 * (signal / error.max(f64::MIN_POSITIVE)).log10();
     mer.is_finite().then_some(mer)
 }
@@ -77,13 +135,26 @@ pub fn mer_db(points: &[Cf32]) -> Option<f64> {
 /// A frame of raw symbols turned into a frame of the channel: normalized by `A`, with the lock
 /// state and the MER (only while locked).
 #[must_use]
+#[allow(dead_code)] // the BPSK form, used by the tests of the demodulator
 pub fn frame(
     instance: String,
     time: SystemTime,
     locked: Option<bool>,
     raw: &[Cf32],
 ) -> ConstellationFrame {
-    let a = amplitude(raw);
+    frame_of(Modulation::Bpsk, instance, time, locked, raw)
+}
+
+/// [`frame`] for the symbols of `modulation`.
+#[must_use]
+pub fn frame_of(
+    modulation: Modulation,
+    instance: String,
+    time: SystemTime,
+    locked: Option<bool>,
+    raw: &[Cf32],
+) -> ConstellationFrame {
+    let a = amplitude_of(modulation, raw);
     #[allow(clippy::cast_possible_truncation)]
     let scale = a.map_or(0.0, |a| (1.0 / a) as f32);
     ConstellationFrame {
@@ -91,10 +162,11 @@ pub fn frame(
         time,
         locked,
         mer_db: if locked == Some(true) {
-            mer_db(raw)
+            mer_db_of(modulation, raw)
         } else {
             None
         },
+        modulation: modulation.id(),
         points: raw
             .iter()
             .map(|p| Cf32::new(p.re * scale, p.im * scale))
@@ -105,12 +177,57 @@ pub fn frame(
 struct Latest {
     buffer: Vec<Cf32>,
     frame: Option<(Instant, Arc<ConstellationFrame>)>,
+    /// The pipeline definition the kept frame came from.
+    pipeline: &'static str,
 }
 
-/// The constellation of the running GOES HRIT pipeline, shared by the MER measurement and the
-/// API channel. Each poll asks the stage for the next frame and keeps the newest one.
+/// A demodulator that offers its symbols.
+enum Feed {
+    /// GOES HRIT: the telemetry cell of the soft-symbol stage.
+    Goes(Arc<Telemetry>),
+    /// Meteor LRPT: the snapshot of the timing loop and the demodulator's estimates.
+    Meteor(Arc<SymbolSnapshot>, Arc<Report<MeteorEstimates>>),
+}
+
+impl Feed {
+    fn pipeline(&self) -> &'static str {
+        match self {
+            Self::Goes(_) => PIPELINE_ID,
+            Self::Meteor(..) => METEOR_PIPELINE_ID,
+        }
+    }
+
+    fn modulation(&self) -> Modulation {
+        match self {
+            Self::Goes(_) => Modulation::Bpsk,
+            Self::Meteor(..) => Modulation::Qpsk,
+        }
+    }
+
+    fn snapshot(&self) -> &SymbolSnapshot {
+        match self {
+            Self::Goes(telemetry) => telemetry.constellation(),
+            Self::Meteor(snapshot, _) => snapshot,
+        }
+    }
+
+    /// Both loops locked, as the demodulator last reported; `None` before it reported.
+    fn locked(&self) -> Option<bool> {
+        match self {
+            Self::Goes(telemetry) => locked(&telemetry.snapshot()),
+            Self::Meteor(_, report) => report
+                .snapshot()
+                .map(|e| e.carrier_locked && e.timing_locked),
+        }
+    }
+}
+
+/// The constellation of the running pipeline whose demodulator offers symbols (GOES HRIT, and
+/// since task 413 Meteor LRPT), shared by the MER measurement and the API channel. Each poll asks
+/// the stage of the running pipeline for the next frame (the others are never asked) and keeps the
+/// newest one; nothing is copied while nobody polls.
 pub struct Constellation {
-    telemetry: Arc<Telemetry>,
+    feeds: Vec<Feed>,
     pipelines: Pipelines,
     instances: InstanceManager,
     latest: Mutex<Latest>,
@@ -126,50 +243,75 @@ impl Constellation {
         instances: InstanceManager,
     ) -> Self {
         Self {
-            telemetry,
+            feeds: vec![Feed::Goes(telemetry)],
             pipelines,
             instances,
             latest: Mutex::new(Latest {
                 buffer: Vec::with_capacity(swr_core::SNAPSHOT_CAPACITY),
                 frame: None,
+                pipeline: PIPELINE_ID,
             }),
         }
     }
 
-    /// The source device of the GOES HRIT pipeline, if one exists.
-    fn active_device(&self) -> Option<String> {
-        self.pipelines
-            .snapshots()
-            .into_iter()
-            .find(|(_, metrics)| metrics.pipeline == PIPELINE_ID)
-            .map(|(device, _)| device)
+    /// The same constellation, also offering the symbols of the Meteor LRPT demodulator
+    /// (task 413).
+    #[must_use]
+    pub fn with_meteor(mut self, reports: &MeteorReports) -> Self {
+        self.feeds.push(Feed::Meteor(
+            Arc::clone(&reports.constellation),
+            Arc::clone(&reports.demod),
+        ));
+        self
     }
 
-    /// The newest frame (asking the stage for the next one); `None` without a GOES HRIT pipeline
-    /// or without a recent frame.
+    /// The feed of the first running pipeline that has one, with its source device.
+    fn active(&self) -> Option<(&Feed, String)> {
+        let snapshots = self.pipelines.snapshots();
+        self.feeds.iter().find_map(|feed| {
+            snapshots
+                .iter()
+                .find(|(_, metrics)| metrics.pipeline == feed.pipeline())
+                .map(|(device, _)| (feed, device.clone()))
+        })
+    }
+
+    /// The newest frame (asking the stage for the next one); `None` without a pipeline that
+    /// offers symbols or without a recent frame.
     #[must_use]
     pub fn poll(&self) -> Option<Arc<ConstellationFrame>> {
-        let snapshot = self.telemetry.constellation();
         let mut latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(device) = self.active_device() else {
+        let Some((feed, device)) = self.active() else {
             latest.frame = None;
             return None;
         };
         let Latest {
             buffer,
             frame: kept,
+            pipeline,
         } = &mut *latest;
+        if *pipeline != feed.pipeline() {
+            // Another protocol took over: its predecessor's frame is no longer the constellation.
+            *kept = None;
+            *pipeline = feed.pipeline();
+        }
+        let snapshot = feed.snapshot();
         if snapshot.take(buffer) {
             let instance = self
                 .instances
                 .views()
                 .into_iter()
-                .find(|v| v.spec.source == device && v.spec.pipeline == PIPELINE_ID)
+                .find(|v| v.spec.source == device && v.spec.pipeline == feed.pipeline())
                 .map_or(device, |v| v.spec.name);
-            let locked = locked(&self.telemetry.snapshot());
             *kept = Some((
                 Instant::now(),
-                Arc::new(frame(instance, SystemTime::now(), locked, buffer)),
+                Arc::new(frame_of(
+                    feed.modulation(),
+                    instance,
+                    SystemTime::now(),
+                    feed.locked(),
+                    buffer,
+                )),
             ));
         }
         snapshot.request();
@@ -296,6 +438,49 @@ mod tests {
                 assert!((mean - 1.0).abs() < 1e-3, "normalized by A: {mean}");
             }
         }
+    }
+
+    #[allow(clippy::cast_possible_truncation)]
+    fn qpsk(n: usize, amplitude: f64, sigma: f64, seed: u64) -> Vec<Cf32> {
+        let mut noise = Noise(seed);
+        (0..n)
+            .map(|_| {
+                let sign = |u: f64| if u < 0.5 { -1.0 } else { 1.0 };
+                let (bi, bq) = (sign(noise.uniform()), sign(noise.uniform()));
+                let (i, q) = noise.gaussian(sigma);
+                Cf32::new((bi * amplitude + i) as f32, (bq * amplitude + q) as f32)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_mer_of_synthetic_qpsk_is_within_half_a_decibel_of_theory() {
+        // Ideal points at (±A, ±A): signal 2A², noise 2σ², so MER = A² / σ².
+        for (expected, amplitude) in [(15.0, 0.5), (20.0, 1.0), (25.0, 30.0)] {
+            let sigma = amplitude / 10f64.powf(expected / 10.0).sqrt();
+            for seed in 1..=5 {
+                let points = qpsk(1024, amplitude, sigma, seed * 11 + 3);
+                let mer = mer_db_of(Modulation::Qpsk, &points).unwrap();
+                assert!((mer - expected).abs() < 0.5, "{mer} for {expected}");
+                let f = frame_of(
+                    Modulation::Qpsk,
+                    "i".to_owned(),
+                    SystemTime::UNIX_EPOCH,
+                    Some(true),
+                    &points,
+                );
+                assert_eq!((f.mer_db, f.modulation), (Some(mer), "qpsk"));
+                let mean = f
+                    .points
+                    .iter()
+                    .map(|p| f64::from(p.re.abs()) + f64::from(p.im.abs()))
+                    .sum::<f64>()
+                    / 2048.0;
+                assert!((mean - 1.0).abs() < 1e-3, "each component normalized by A: {mean}");
+            }
+        }
+        // The BPSK reading of the same points is wrong, which is why the modulation travels.
+        assert_eq!(frame("i".to_owned(), SystemTime::UNIX_EPOCH, None, &[]).modulation, "bpsk");
     }
 
     #[test]

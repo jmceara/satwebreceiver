@@ -1008,6 +1008,7 @@ impl swr_api::ConstellationSource for CountingConstellation {
                 time: SystemTime::now(),
                 locked: Some(true),
                 mer_db: Some(14.2),
+                modulation: "bpsk",
                 points: vec![swr_core::Cf32::new(1.0, 0.1); 2_000],
             })
         })
@@ -1096,6 +1097,93 @@ async fn the_constellation_channel_is_rate_limited_bounded_and_silent_without_su
     tokio::time::sleep(Duration::from_millis(300)).await;
     let asked = source.asked.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(600)).await;
+    assert_eq!(source.asked.load(Ordering::SeqCst), asked);
+    harness.stop().await;
+}
+
+/// A chain source that counts the reads; the packets stage shows `count`.
+struct CountingChain {
+    asked: std::sync::atomic::AtomicUsize,
+    count: std::sync::atomic::AtomicU64,
+}
+
+impl swr_api::ChainSource for CountingChain {
+    fn chains(&self) -> Vec<swr_api::InstanceChain> {
+        use std::sync::atomic::Ordering;
+        use swr_pipeline::{Chain, ChainReason, ChainStage, ChainStageId, ChainState};
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        let n = self.count.load(Ordering::SeqCst);
+        vec![swr_api::InstanceChain {
+            instance: "goes-east".to_owned(),
+            chain: Chain {
+                pipeline: "goes-hrit-reception".to_owned(),
+                run: Some(1),
+                running: true,
+                stages: vec![ChainStage {
+                    stage: ChainStageId::Packets,
+                    state: ChainState::Counting,
+                    unit: "packets",
+                    input: Some(n + 1),
+                    output: Some(n),
+                    out_derived: false,
+                    lost: Some(vec![ChainReason {
+                        reason: "sequence_gap",
+                        count: 1,
+                    }]),
+                    dropped: None,
+                    pending: Some(0),
+                    produced: None,
+                    events: Vec::new(),
+                }],
+            },
+        }]
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chain_channel_is_silent_without_subscribers_and_sends_changes_at_most_once_a_second() {
+    use std::sync::atomic::Ordering;
+    let source = Arc::new(CountingChain {
+        asked: std::sync::atomic::AtomicUsize::new(0),
+        count: std::sync::atomic::AtomicU64::new(10),
+    });
+    let shared: Arc<dyn swr_api::ChainSource> = source.clone();
+    let harness = Harness::start_with(Harness::fast(), move |c| c.with_chain(shared));
+    // No subscriber: the counters are never read.
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    assert_eq!(source.asked.load(Ordering::SeqCst), 0);
+
+    let mut ws = harness.connect().await;
+    subscribe(&mut ws, "c1", swr_api::CHAIN_CHANNEL).await;
+    assert_eq!(expect_json(&mut ws).await["type"], "subscribed");
+    let first: Value = serde_json::from_str(&next_text(&mut ws).await.unwrap()).unwrap();
+    assert_eq!(first["channel"], swr_api::CHAIN_CHANNEL);
+    let stage = &first["data"]["instances"][0]["stages"][0];
+    assert_eq!(first["data"]["instances"][0]["instance"], "goes-east");
+    assert_eq!((stage["in"].as_u64(), stage["out"].as_u64()), (Some(11), Some(10)));
+    assert_eq!(stage["lost"][0]["reason"], "sequence_gap");
+    assert_eq!(stage["dropped"], Value::Null);
+
+    // An unchanged chain is not sent again; a change arrives, later than one second after the
+    // previous message.
+    let quiet = tokio::time::timeout(Duration::from_millis(1_500), next_text(&mut ws)).await;
+    assert!(quiet.is_err(), "no repeat of an unchanged chain");
+    let changed = Instant::now();
+    source.count.store(25, Ordering::SeqCst);
+    let second: Value = serde_json::from_str(&next_text(&mut ws).await.unwrap()).unwrap();
+    assert_eq!(second["data"]["instances"][0]["stages"][0]["out"], 25);
+    assert!(changed.elapsed() <= Duration::from_millis(1_300));
+
+    // Unsubscribed: the source is no longer read.
+    send_json(
+        &mut ws,
+        serde_json::json!({"type":"unsubscribe","id":"u1","channel":swr_api::CHAIN_CHANNEL}),
+    )
+    .await;
+    assert_eq!(expect_json(&mut ws).await["type"], "unsubscribed");
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    let asked = source.asked.load(Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
     assert_eq!(source.asked.load(Ordering::SeqCst), asked);
     harness.stop().await;
 }

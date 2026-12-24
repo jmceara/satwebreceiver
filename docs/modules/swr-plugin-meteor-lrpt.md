@@ -179,6 +179,29 @@ level: 111 of 8 960 pixels differ by 1 (libjpeg uses an integer transform), none
 Input is untrusted: arbitrary packets, segments and frames are fuzzed (property tests) and never panic nor
 grow the images beyond their bound.
 
+### Constellation
+
+Task 413. `Demodulator::set_constellation(Arc<SymbolSnapshot>)` makes the demodulator offer the complex symbols after the
+timing loop (the decisions the soft quantizer takes) to a [`SymbolSnapshot`](swr-core.md#symbol-snapshot), the same
+mechanism as the GOES HRIT soft-symbol stage: one atomic load per block while nobody asked, a copy of at most 1 024
+symbols after a reader's request and at most every 200 ms, never blocking or allocating; the soft symbols that leave the
+stage are identical with or without it (test `link.rs`). `Reports::constellation` is the snapshot,
+`DemodFactory::with_constellation` hands it to the stages it builds (and `reset` keeps it). The composition root reads it
+([app](app.md)): the points are normalized by the component amplitude `A` so that the ideal points are `(±1, ±1)`, the
+lock is the carrier and timing loops both locked, and the MER (calculated, only while locked) decides each point to
+`(±A, ±A)` with signal `2A²`; it is the same `pipeline.mer_db` measurement and the `pipelines.constellation` channel
+(`modulation: "qpsk"`). Cost (`cargo bench -p swr-plugin-meteor-lrpt --bench constellation`, noise at 180 kS/s):
+
+| Machine | No constellation | Attached, nobody asks | A reader after every block (upper bound) |
+|---|---|---|---|
+| PC (Windows, x86_64) | 0.90 % of a core | 0.82 % | 0.86 % |
+| Raspberry Pi 4 (`pi-station`, app running, `nice` 10) | 2.45 % | 2.45 % (−0.1 %) | 2.46 % (+0.1 %) |
+| Raspberry Pi 3 (`pi-station-4`) | 5.2–6.0 % | 5.4–5.9 % | 5.4–5.9 % |
+
+Cases interleaved, best of seven runs of 20 s of signal. The Pi 4 difference is under 0.5 %; on the PC and the Pi 3 the three cases differ by ±9 % and
+±4 % in both directions between runs (clock and code placement), so no cost is measurable: the unrequested path is one atomic load per block of 10 000
+samples and a copy of 1 024 symbols happens at most every 200 ms.
+
 ## Stages
 
 Task 291. `src/stages.rs`: adapters around the library components, no signal processing of their own. Every

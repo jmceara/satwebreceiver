@@ -42,6 +42,7 @@ mod monitor;
 mod orbital;
 mod overlay;
 mod passes;
+mod chain;
 mod pipelines;
 mod platform;
 mod plugins;
@@ -123,8 +124,11 @@ pub use logs::{
 pub use magnetic::{
     MAGNETIC_MODEL_FILE, MAGNETIC_MODEL_PATH, MAGNETIC_MODEL_UPDATE_PATH, MagneticServices,
 };
-pub use monitor::SnapshotBody;
 pub use metrics::{METRICS_HISTORY_PATH, METRICS_SERIES_PATH};
+pub use chain::{
+    CHAIN_INTERVAL, ChainSource, InstanceChain, PIPELINE_CHAIN_PATH, encode_chains,
+};
+pub use monitor::SnapshotBody;
 pub use preferences::{PREFERENCES_UI_PATH, PREFERENCES_UI_PUBLIC};
 pub use orbital::{
     MAX_REQUESTS as ORBITAL_MAX_REQUESTS, ORBITAL_ELEMENTS_PATH, ORBITAL_PATH,
@@ -220,7 +224,7 @@ pub use validation_report::{
 pub use ws::{
     ALERTS_CHANNEL, ANIMATION_EXPORT_CHANNEL, BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1,
     BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN, BinaryHeader, CLOSE_SESSION_ENDED,
-    CLOSE_SESSION_RENEWED, CONSTELLATION_CHANNEL, CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL,
+    CHAIN_CHANNEL, CLOSE_SESSION_RENEWED, CONSTELLATION_CHANNEL, CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL,
     CONSTELLATION_MAX_MESSAGE_BYTES, CONSTELLATION_MAX_POINTS, ChannelRegistry, ChannelSpec,
     ClientMessage, ConstellationFrame, ConstellationSource, DEFAULT_WIDTH, DecodedSpectrum,
     DropPolicy, FLAG_DISCONTINUITY, FLAG_QUALITY, FieldProblem, FrameError, Hub, LOGS_CHANNEL,

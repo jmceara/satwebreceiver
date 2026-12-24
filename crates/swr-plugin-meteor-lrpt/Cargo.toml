@@ -26,5 +26,9 @@ swr-plugin = { workspace = true, features = ["test-support"] }
 # Inflating the PNG of the channel images in the tests (already in the graph through swr-plugin).
 miniz_oxide.workspace = true
 
+[[bench]]
+name = "constellation"
+harness = false
+
 [lints]
 workspace = true

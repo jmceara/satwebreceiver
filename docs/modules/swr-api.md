@@ -356,6 +356,7 @@ in the blocking pool. Public at this stage like every endpoint.
 |---|---|
 | `GET /api/v1/pipelines` | `instances`, sorted by name: `name`, `plugin`, `pipeline`, `source`, `satellite`, `autostart`, `state` (`name`, `reason` `{code, key, stage, attempt}` or `null`, `since`), `lastError` (`code`, `message`, `time`, or `null`) and `restartNeeded` (task 232, additive to `v1`: `true` when the saved definition differs from the one in effect, or the instance is no longer saved, and applies when it stops or restarts; [swr-pipeline.md](swr-pipeline.md#applying-a-saved-list)). Empty when none is configured. The list follows each save of `pipelines.instances` without a restart |
 | `GET /api/v1/pipelines/{name}` | The summary and `stages` (`id`, `kind`, `name`, `version` (`null` until the instance was built), `state`, `parameters` with `key`, `kind`, `unit`, `default`, `descriptionKey`, `live` and the current `value`) and `history` (the state transitions of the run, oldest first: `sequence`, `stage`, `previous`, `next`, `reason`, `time`) |
+| `GET /api/v1/pipelines/{name}/chain` | The signal chain of the instance (task 413, [below](#signal-chain)). `404 pipeline.unknown_instance`; `501 api.not_implemented` without the chain source or for an instance whose protocol has no chain layout |
 | `POST /api/v1/pipelines/{name}/start`, `/stop`, `/restart` | The detail after the command. Start of a running instance and stop of a stopped one are successes. A successful command records the intended state (`running`; `stopped` after a stop) for the recovery after an unexpected shutdown ([recovery](../operations/recovery.md#operating-state), task 342) |
 | `PUT /api/v1/pipelines/{name}/parameters` | Body `{"changes": [{"stage", "key", "value"}]}` (1 to 64): the detail after the change. A whole number is accepted for a real parameter |
 
@@ -371,6 +372,46 @@ message on subscription; published after each change of an instance and each sta
 at most once per interface update interval. Samples shared with the frontend tests (times normalized):
 `tests/data/api/pipelines-list.json`, `pipeline-detail.json` (contract tests in `tests/pipelines.rs` and the
 channel test in `src/pipelines.rs`).
+
+#### Signal chain
+
+Task 413. `src/chain.rs`: `GET /api/v1/pipelines/{name}/chain` (`pipelines.view`) and the channel `pipelines.chain`
+(`pipelines.view`). The server derives the chain from counters the stages and the engine already keep, once per
+read, on the monitoring side ([swr-pipeline](swr-pipeline.md#signal-chain)); `swr-api` only reads a
+`ChainSource` that the composition root provides. The answer:
+
+`{instance, pipeline, run, running, stages: [{stage, state, unit, in, out, outDerived, lost, dropped, pending, produced, events}]}`
+
+- `stage`: `receiver` (samples), `demodulator` (samples), `frame-sync` (frames), `error-correction` (frames), `packets`,
+  `files`, `images`, `storage` (products), in the order of the signal; a protocol lists the stages it has. `unit` is
+  the unit the stage **receives**.
+- `state`: `counting`, or `notImplemented` (the stage exists in the protocol but no counter feeds it: `storage`
+  today, and `images` of a pipeline that does not declare `images_received`). Then every number is `null`.
+- `in`, `out`, `pending`: `null` while the pipeline never ran or the stage does not count that number. `out` is the part
+  of `in` that was used. `outDerived: true` when the stage counts its losses but not what it passed on, so `out` is
+  `in − lost − dropped` (the error correction stages; frames in a queue between two stages count as passed).
+- `lost`, `dropped`: lists of `{reason, count}`, or `null` when the stage does not count them (**not zero**: a stage that
+  does not count its losses says so). `lost` is damage (`uncorrectable`, `sequence_gap`); `dropped` is what a setting
+  left out on purpose, and no stage counts it yet, so it is `null` everywhere. The reasons are fixed identifiers.
+- `produced`: what the stage produces when it changes unit (the demodulator: `{count, unit: "symbols"}`).
+- `events`: counts that are not part of the balance: `queue_gaps` (receiver), `sync_losses`, `sync_slips`,
+  `markers_with_errors` (frame synchronization).
+- Where every term is counted, `in = out + sum(lost) + sum(dropped) + pending`; the tests check it on the replayed
+  passes of GOES HRIT and Meteor LRPT and on the synthetic HimawariCast recording.
+
+**Channel `pipelines.chain`.** Data: `{"instances": [<the answer above for each instance with a chain layout>]}`. `Latest`,
+snapshot on subscription, at most one message per second, **only while a client is subscribed** (the source is not read
+otherwise) and only when the chain changed. The channel `pipelines.eye` of the style reference is **not offered**: no
+demodulator gives an eye diagram, so the interface shows that option as `unsupported`.
+
+**Constellation feed.** `pipelines.constellation` (task 228) gains `modulation` (`bpsk` or `qpsk`) and serves the symbols
+of Meteor LRPT (QPSK, ideal points at `(±1, ±1)` after the normalization by the component amplitude, MER calculated on
+the QPSK decision) as well as GOES HRIT; HimawariCast has no feed yet. It remains bounded (1 024 points, 200 ms,
+under 3 KiB, `Latest`) and copies nothing without a subscriber. **Spectrum feed:** `spectrum.frames` is unchanged
+and meets the widget (a width and a rate per subscription, binary frames, drop-oldest of the device); a widget never
+connects or tunes a receiver.
+
+**Cost** (`cargo bench -p swr-api --bench chain`): see the table in [swr-pipeline](swr-pipeline.md#signal-chain).
 
 ### SDR devices
 
@@ -1428,7 +1469,8 @@ refused (`api.ws_unknown_channel`). Channel names are a stable contract.
 | Channel | Data | Rate | Drop policy |
 |---|---|---|---|
 | `monitor.snapshot` | The monitoring snapshot ([Monitoring](#monitoring)) | After each sample of the monitor, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
-| `pipelines.constellation` | `{"instance", "time", "locked", "merDb", "count", "points"}`: the symbols of the running GOES HRIT demodulator (task 228); `points` is Base64 of `count` interleaved `i`, `q` pairs as `i8`, normalized by the symbol amplitude `A` with `±127` for `±2A` (at most 1 024 points); `merDb` calculated, `null` while unlocked. With no pipeline, one message with `instance: null` and `count: 0` | Every 200 ms while at least one client is subscribed, and only when the frame changed; nothing is asked of the demodulator and nothing is sent without a subscriber | `Latest`, snapshot on subscription |
+| `pipelines.constellation` | `{"instance", "time", "locked", "merDb", "modulation", "count", "points"}`: the symbols of the running GOES HRIT (BPSK) or Meteor LRPT (QPSK, task 413) demodulator (task 228); `points` is Base64 of `count` interleaved `i`, `q` pairs as `i8`, normalized by the symbol amplitude `A` with `±127` for `±2A` (at most 1 024 points); `merDb` calculated, `null` while unlocked. With no pipeline, one message with `instance: null` and `count: 0` | Every 200 ms while at least one client is subscribed, and only when the frame changed; nothing is asked of the demodulator and nothing is sent without a subscriber | `Latest`, snapshot on subscription |
+| `pipelines.chain` | The signal chain of every instance ([Signal chain](#signal-chain)) | At most once per second while at least one client is subscribed, and only when it changed; nothing is read without a subscriber | `Latest`, snapshot on subscription |
 | `pipelines.state` | The pipeline instances ([Pipelines](#pipelines)) | After each change of an instance and each state transition, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.devices` | `{"event": "devicesChanged", "detected", "removed", ...}` and the device list ([SDR devices](#sdr-devices)) | After each change of the list, of a device state or of the owning pipeline, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
 | `sdr.status` | `{"event": "statusChanged", "devices": [...]}`: the status of every owned device ([SDR device control](#sdr-device-control)) | After each snapshot of an owned device and each change of a device, at most one per `interfaceUpdateIntervalMs` | `Latest`, snapshot on subscription |
@@ -1495,6 +1537,7 @@ task 120).
 | Wait for the client's close frame | 2 s | The connection is dropped. When the read fails after our close frame (input refused unread, as for a message over the limit), the socket is still held until this timeout: dropping it with unread input resets the connection, and on Windows the reset discards the close frame before the client reads it (task 201) |
 | Wait for the clients at shutdown | 5 s | The connections are dropped; a warning is logged |
 | Period of `system.status` | 5 s | — |
+| `pipelines.chain` | one message per second, the chain of every instance (about 4 KiB for one) | The message is sent only when it changed |
 | `pipelines.constellation` | one message per 200 ms, 1 024 points, under 3 KiB a message | Points beyond 1 024 are not sent; coordinates beyond `±2A` are clipped |
 
 An *invalid message* is a message that is not a valid request: not JSON or not an object, a missing,

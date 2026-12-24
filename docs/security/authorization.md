@@ -174,6 +174,7 @@ against the channel's permission and refused with an `error` message `auth.forbi
 | `monitor.snapshot` | `monitor.view` |
 | `pipelines.state` | `pipelines.view` |
 | `pipelines.constellation` | `pipelines.view` |
+| `pipelines.chain` | `pipelines.view` |
 | `sdr.devices` | `sdr.view` |
 | `sdr.status` | `sdr.view` |
 | `spectrum.frames` | `spectrum.view` |
@@ -262,6 +263,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/antenna/orbital/{noradId}/position` | `satellites.view` |
 | `GET` | `/api/v1/pipelines` | `pipelines.view` |
 | `GET` | `/api/v1/pipelines/{name}` | `pipelines.view` |
+| `GET` | `/api/v1/pipelines/{name}/chain` | `pipelines.view` |
 | `POST` | `/api/v1/pipelines/{name}/start` | `pipelines.control` |
 | `POST` | `/api/v1/pipelines/{name}/stop` | `pipelines.control` |
 | `POST` | `/api/v1/pipelines/{name}/restart` | `pipelines.control` |

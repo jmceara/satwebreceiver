@@ -336,6 +336,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/antenna/orbital/{noradId}/position` | `satellites.view` | `noradId` | [Antenna](#antenna) |
 | `GET` | `/api/v1/pipelines` | `pipelines.view` | — | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
 | `GET` | `/api/v1/pipelines/{name}` | `pipelines.view` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
+| `GET` | `/api/v1/pipelines/{name}/chain` | `pipelines.view` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
 | `POST` | `/api/v1/pipelines/{name}/start` | `pipelines.control` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
 | `POST` | `/api/v1/pipelines/{name}/stop` | `pipelines.control` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |
 | `POST` | `/api/v1/pipelines/{name}/restart` | `pipelines.control` | `name` | [Pipelines, plugins and satellites](#pipelines-plugins-and-satellites) |

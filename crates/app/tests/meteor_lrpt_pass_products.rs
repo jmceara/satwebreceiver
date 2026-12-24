@@ -29,6 +29,8 @@
 )]
 
 mod common;
+#[path = "../src/chain.rs"]
+mod chain;
 #[path = "../src/constellation.rs"]
 mod constellation;
 #[path = "../src/goes_hrit.rs"]
@@ -599,6 +601,7 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
                 .is_some_and(|s| s.delivered == stream.blocks)
     });
     assert_eq!(connections.acquisition(&id).unwrap().stream.total_lost(), 0);
+    let before = chain::chain_of(&controller.metrics()).unwrap();
     // The operator's stop drains every link and flushes every stage: the pass ends there.
     manager.stop("lrpt").unwrap();
     let report = controller.status().last.unwrap();
@@ -613,6 +616,17 @@ fn ext_the_reference_pass_from_the_iq_file_source_ends_as_indexed_channel_images
         metrics.known.get(WellKnown::ImagesReceived),
     );
     assert_eq!(metrics.known.get(WellKnown::ImagesReceived), Some(3));
+    // Task 413: the chain of the replayed pass balances stage by stage.
+    let after = chain::chain_of(&metrics).unwrap();
+    let samples_taken = metrics.run.as_ref().and_then(|r| r.input_samples);
+    let checked = common::chain_checks::assert_balanced(&after, samples_taken);
+    println!("chain: {after:?}");
+    assert!(
+        checked.contains(&swr_pipeline::ChainStageId::ErrorCorrection)
+            && checked.contains(&swr_pipeline::ChainStageId::Packets),
+        "{checked:?}"
+    );
+    common::chain_checks::assert_monotonic(&before, &after);
 
     // Task 310: the link summary of the pass, read from the cells the stages published into. The
     // stop flushed every stage, so the cells are fresh; the figures are those of task 289 and 290

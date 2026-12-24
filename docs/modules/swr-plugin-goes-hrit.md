@@ -195,7 +195,7 @@ before quantization (one call; no port, no stage, no change to the pipeline grap
 copy of at most 1 024 symbols is made only after a reader's request and at most every 200 ms, never
 blocking or allocating. `Telemetry::clear` forgets the frame. The reader is the composition root
 (`crates/app/src/constellation.rs`): on each poll it takes the frame and asks for the next one, while a
-GOES HRIT pipeline exists. From a frame it computes, for BPSK, the amplitude `A` (mean `|re|`), the points
+GOES HRIT pipeline exists (since task 413 the same reader also serves the Meteor LRPT demodulator, [swr-plugin-meteor-lrpt](swr-plugin-meteor-lrpt.md#constellation)). From a frame it computes, for BPSK, the amplitude `A` (mean `|re|`), the points
 normalized by `A`, the lock state (carrier and timing both locked) and, only while locked, the
 **modulation error ratio** `MER = 10·log10(Σ|ideal|² / Σ|point − ideal|²)` with each point decided to
 `±A` on the real axis. MER is published as the measurement `pipeline.mer_db` (dB, provenance

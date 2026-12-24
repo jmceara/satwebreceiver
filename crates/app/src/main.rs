@@ -8,6 +8,7 @@ mod auth;
 mod backup;
 mod bulletin_worker;
 mod bulletins;
+mod chain;
 mod constellation;
 mod database;
 mod datadir;

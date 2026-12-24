@@ -33,6 +33,7 @@ use crate::logs;
 use crate::magnetic;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::metrics;
+use crate::chain;
 use crate::monitor;
 use crate::orbital;
 use crate::overlay;
@@ -185,7 +186,6 @@ pub fn api_routes() -> Routes {
             monitor::history,
         )
         .get(
-        .get(
             metrics::METRICS_SERIES_PATH,
             P::MonitorView,
             metrics::series,
@@ -195,6 +195,7 @@ pub fn api_routes() -> Routes {
             P::MonitorView,
             metrics::history_of,
         )
+        .get(
             storage::STORAGE_STATUS_PATH,
             P::MonitorView,
             storage::status,
@@ -292,6 +293,7 @@ pub fn api_routes() -> Routes {
             P::PipelinesView,
             pipelines::detail,
         )
+        .get(chain::PIPELINE_CHAIN_PATH, P::PipelinesView, chain::get)
         .post(
             pipelines::PIPELINE_START_PATH,
             P::PipelinesControl,
