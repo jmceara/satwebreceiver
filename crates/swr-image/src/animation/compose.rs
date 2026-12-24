@@ -37,7 +37,7 @@ use super::job::{
     skips_json, store_product,
 };
 use super::{
-    KIND, Line, LineFacts, MATCH_TOLERANCE, Panels, SHEET_KIND, Sheet, Transition, frames,
+    KIND, Line, LineFacts, MATCH_TOLERANCE, Panels, SHEET_KIND, Sheet, Transition, frames, marked,
 };
 use crate::ImageIndex;
 use crate::rendition::{Image, downscale};
@@ -402,7 +402,9 @@ pub(super) fn run_panels(
         ],
         thumbnails: false,
     };
+    let copy = marked::prepare(&context, &mut source, plan, &written, &described)?;
     let product = store_product(index, &described, &partial)?;
+    marked::finish(index, id, &product, copy);
     Ok((product, written.skipped()))
 }
 
@@ -642,7 +644,9 @@ pub(super) fn run_transition(
         ],
         thumbnails: false,
     };
+    let copy = marked::prepare(&context, &mut source, plan, &written, &described)?;
     let product = store_product(index, &described, &partial)?;
+    marked::finish(index, id, &product, copy);
     Ok((product, written.skipped()))
 }
 
@@ -825,7 +829,9 @@ pub(super) fn run_sheet(
         ],
         thumbnails: sheet.format == Format::Png,
     };
+    let copy = marked::prepare_sheet(&context, &canvas.pixels, (g.width, g.height), channels, &described);
     let product = store_product(index, &described, &partial)?;
+    marked::finish(index, id, &product, copy);
     context.progress(sheet.panels.len(), skipped as usize);
     Ok((product, skipped))
 }

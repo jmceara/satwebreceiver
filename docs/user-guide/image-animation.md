@@ -91,6 +91,11 @@ What to know:
 - The same request gives the same file (it is not stored twice).
 - A file larger than the limit of the station (200 MiB by default) is stopped and nothing is stored.
 - Jobs are remembered only until the station restarts; the files they made stay.
+- **Watermark.** When the administrator turned the watermark on (any scope but *off*, in the configuration), the export also makes a **marked copy** with the
+  mark on every frame, as a second stage of the same job (the bar starts again and the job takes about twice as long). The file you download is the
+  original, without the mark; the marked copy is kept for the public gallery and for the exports the scope covers. If the copy cannot be made
+  (it is over the size limit, the logo is missing) the export is still stored and the job tells why there is no copy; that animation is then not shown in a
+  public gallery that requires the mark. Cancelling during the second stage cancels the whole export.
 
 ## Comparisons and contact sheets
 

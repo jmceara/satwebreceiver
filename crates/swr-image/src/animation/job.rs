@@ -29,7 +29,9 @@ use swr_storage::processing::{self, MAX_PARENTS, NewProcessing};
 
 use super::frames::{self, FrameError};
 use super::mp4::{self, PixelFormat};
-use super::{GIF_ENCODER, KIND, MAKER, PREVIEW_WAIT, Request, Settings, State, Work, compose};
+use super::{
+    GIF_ENCODER, KIND, MAKER, PREVIEW_WAIT, Request, Settings, State, Work, compose, marked,
+};
 use crate::rendition::{Image, Lookup};
 use crate::thumbnails::Kind;
 use crate::{ImageIndex, IndexEvent};
@@ -145,6 +147,11 @@ pub(super) trait Frames {
     /// How many panels of the frames drawn since [`begin`](Self::begin) had no picture.
     fn gaps(&self) -> u32 {
         0
+    }
+    /// The rectangle (left, top, width, height) of the frames a watermark covers: the palette counts
+    /// it with its own weight, so a mark smaller than the sampling step keeps its colours (task 395).
+    fn mark_bounds(&self) -> Option<(u32, u32, u32, u32)> {
+        None
     }
 }
 
@@ -347,11 +354,13 @@ fn execute_series(
     };
     let (partial, mut written) = make_file(&context, &mut source, plan)?;
     written.missing = missing;
-    let products = source.products;
-    let first = products
+    let first = source
+        .products
         .iter()
         .find(|p| p.entry.id == written.frames[0])
+        .cloned()
         .ok_or_else(|| failed("image.export_failed", "the first frame left the index"))?;
+    let first = &first;
     let output = request.output;
     let series = &request.series;
     let params = json!({
@@ -405,7 +414,9 @@ fn execute_series(
         ],
         thumbnails: false,
     };
+    let copy = marked::prepare(&context, &mut source, plan, &written, &described)?;
     let product = store_product(index, &described, &partial)?;
+    marked::finish(index, id, &product, copy);
     Ok((product, written.skipped()))
 }
 
@@ -466,6 +477,9 @@ fn palette_for(
                 let samples = frames::samples(&image);
                 let step = (samples.len() / 3 / PALETTE_SAMPLE_PIXELS).max(1);
                 histogram.add_rgb(&samples, step);
+                if let Some(bounds) = source.mark_bounds() {
+                    add_region(&mut histogram, &samples, plan.size, bounds);
+                }
             }
             Err(Read::Cancelled) => return Err(Failure::Cancelled),
             Err(Read::Skip(_)) => {}
@@ -475,6 +489,33 @@ fn palette_for(
         }
     }
     Ok(histogram.palette(256))
+}
+
+/// Counts the rectangle `bounds` (left, top, width, height) of the RGB `samples` of a frame of `size`
+/// once more, fully sampled up to [`PALETTE_SAMPLE_PIXELS`] pixels: the colours of a mark are in the
+/// palette in proportion to the mark and not to the picture under it.
+fn add_region(
+    histogram: &mut Histogram,
+    samples: &[u8],
+    size: (u32, u32),
+    bounds: (u32, u32, u32, u32),
+) {
+    let (width, height) = (size.0 as usize, size.1 as usize);
+    let left = (bounds.0 as usize).min(width);
+    let top = (bounds.1 as usize).min(height);
+    let (w, h) = (
+        (bounds.2 as usize).min(width - left),
+        (bounds.3 as usize).min(height - top),
+    );
+    if w == 0 || h == 0 || samples.len() != width * height * 3 {
+        return;
+    }
+    let mut region = Vec::with_capacity(w * h * 3);
+    for row in top..top + h {
+        let start = (row * width + left) * 3;
+        region.extend_from_slice(&samples[start..start + w * 3]);
+    }
+    histogram.add_rgb(&region, (w * h / PALETTE_SAMPLE_PIXELS).max(1));
 }
 
 /// Writes the animation of `source` to a temporary file in the derived area and checks its size.

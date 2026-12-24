@@ -5,8 +5,8 @@
 //! database it reads. Starting never stops the application: without a store there is no index
 //! (the product resources then answer `not implemented`), and reception goes on regardless.
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use swr_config::ConfigManager;
 use swr_core::{EventBus, Service, ServiceError, ShutdownSignal, Subscription, ThreadManager};
@@ -61,19 +61,64 @@ pub fn product_settings(configuration: &ConfigManager) -> ProductSettings {
     }
 }
 
-/// The settings of the animation export the configuration holds now (task 222).
+/// The watermark of the animations (task 395): the mark of the last settings, kept so the logo is
+/// read from the disk when the settings change and not at every job. A mark that could not be made is
+/// not kept: the next job tries again (the logo may have been uploaded since).
+#[derive(Default)]
+pub struct AnimationMarks {
+    last: Mutex<Option<(swr_config::Watermark, String, Arc<swr_image::watermark::Mark>)>>,
+}
+
+impl AnimationMarks {
+    fn of(
+        &self,
+        settings: &swr_config::Watermark,
+        station: &str,
+        logos: &Path,
+    ) -> swr_image::animation::Watermarking {
+        use swr_image::animation::Watermarking;
+        // Every scope but `off` covers the animations: the public gallery serves them and the
+        // station exports them.
+        if settings.scope == swr_config::WatermarkScope::Off {
+            return Watermarking::Off;
+        }
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((kept, name, mark)) = last.as_ref()
+            && kept == settings
+            && name == station
+        {
+            return Watermarking::On(Arc::clone(mark));
+        }
+        match swr_image::watermark::Mark::new(settings, station, logos) {
+            Ok(mark) => {
+                let mark = Arc::new(mark);
+                *last = Some((settings.clone(), station.to_owned(), Arc::clone(&mark)));
+                Watermarking::On(mark)
+            }
+            Err(error) => Watermarking::Unavailable(error.reason()),
+        }
+    }
+}
+
+/// The settings of the animation export the configuration holds now (task 222). `logos` is the
+/// directory of the stored logos of the watermark.
 #[must_use]
 pub fn animation_settings(
     configuration: &ConfigManager,
     total_memory_bytes: Option<u64>,
+    marks: &AnimationMarks,
+    logos: &Path,
 ) -> swr_image::animation::Settings {
     let snapshot = configuration.snapshot();
-    let images = &snapshot.settings().images;
+    let settings = snapshot.settings();
+    let images = &settings.images;
+    let station = settings.antenna.station.name.as_deref().unwrap_or_default();
     swr_image::animation::Settings {
         ffmpeg_path: images.animation_ffmpeg_path.clone(),
         max_export_bytes: u64::from(images.animation_max_export_mib) * 1024 * 1024,
         preview_max_side: images.preview_max_side,
         composition_max_side: composition_max_side(total_memory_bytes),
+        watermark: marks.of(&images.watermark, station, logos),
     }
 }
 
@@ -156,6 +201,7 @@ pub fn start(
         workers: swr_image::worker_count(total_memory_bytes),
     };
     let directory_store = store.clone();
+    let logos = data_dir.join(swr_image::watermark::LOGO_DIRECTORY);
     let directories: swr_image::Directories = Arc::new(move |area| match area {
         Area::Products => directory_store.directory(),
         Area::Derived => data_dir.join(DERIVED_DIR),
@@ -177,8 +223,9 @@ pub fn start(
             // when one is configured, is probed once now (a bounded `-version` run) so the state
             // of MP4 is in the log from the start; a change of the path is probed when asked.
             let animation_configuration = Arc::clone(configuration);
+            let marks = AnimationMarks::default();
             index.set_animation_settings(Arc::new(move || {
-                animation_settings(&animation_configuration, total_memory_bytes)
+                animation_settings(&animation_configuration, total_memory_bytes, &marks, &logos)
             }));
             probe_animation_encoder(&index);
             // The automatic enhanced products (task 249): off unless the configuration says so; the
@@ -441,5 +488,47 @@ impl Service for ImageService {
         if let Some((runtime, task)) = self.task.take() {
             let _ = runtime.block_on(task);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use swr_image::animation::Watermarking;
+
+    use super::*;
+
+    #[test]
+    fn the_animations_are_marked_under_every_scope_but_off_and_the_mark_is_kept_until_it_changes() {
+        let marks = AnimationMarks::default();
+        let logos = Path::new("no-such-directory");
+        let mut settings = swr_config::Watermark::default();
+        assert_eq!(marks.of(&settings, "S", logos), Watermarking::Off);
+        settings.scope = swr_config::WatermarkScope::PublicGallery;
+        let Watermarking::On(first) = marks.of(&settings, "S", logos) else {
+            panic!("a text mark")
+        };
+        let Watermarking::On(again) = marks.of(&settings, "S", logos) else {
+            panic!("a text mark")
+        };
+        assert!(Arc::ptr_eq(&first, &again), "kept");
+        settings.text.content = "other".to_owned();
+        let Watermarking::On(changed) = marks.of(&settings, "S", logos) else {
+            panic!("a text mark")
+        };
+        assert_ne!(first.hash(), changed.hash());
+        for scope in [
+            swr_config::WatermarkScope::Exports,
+            swr_config::WatermarkScope::All,
+        ] {
+            settings.scope = scope;
+            assert!(matches!(marks.of(&settings, "S", logos), Watermarking::On(_)));
+        }
+        // A logo that is not there: no mark, and the reason, tried again at the next job.
+        settings.mode = swr_config::WatermarkMode::Logo;
+        settings.logo.file = "logo-0123456789abcdef.png".to_owned();
+        assert!(matches!(
+            marks.of(&settings, "S", logos),
+            Watermarking::Unavailable(_)
+        ));
     }
 }

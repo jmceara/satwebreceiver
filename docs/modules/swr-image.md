@@ -911,8 +911,8 @@ that size (its decompressed data is twice as large, so the peak is higher), a Ra
 ## Marked files (task 394)
 
 `src/watermark/` ([ADR-043](../architecture/decisions/ADR-043-watermark.md)). A **marked file** is a copy of an image with the watermark, in the
-rendition directory of its product: `marked-<hash>.<png|jpg|webp>`. **Nothing calls it yet**: animations, the editor and the serving
-rule are tasks 395, 396 and 397.
+rendition directory of its product: `marked-<hash>.<png|jpg|webp|gif|mp4>`. The animations call it since task 395 ([below](#marked-animations-task-395)); the editor and the
+serving rule are tasks 396 and 397.
 
 - `Mark::new(settings, station, logos)` prepares `images.watermark` once for any number of images; `hash()`, `facts(entry)`, and `overlay(facts,
   width, height)` for the frames of an animation or a preview. A missing logo is an error, not a mark without it.
@@ -926,6 +926,53 @@ rule are tasks 395, 396 and 397.
   decoded, written again as an RGBA PNG and named after its content.
 
 Tests: `src/watermark/tests.rs`, `src/tests/watermark.rs`. Not measured: the time and memory on a full disk image, and any Raspberry Pi.
+
+## Marked animations (task 395)
+
+`animation/marked.rs` and `animation/remark.rs` ([ADR-043](../architecture/decisions/ADR-043-watermark.md#animations-task-395) has the decisions).
+
+- **The second output of a job.** `animation::Settings.watermark` is `Watermarking::{Off, On(Arc<Mark>), Unavailable(reason)}`, read at each job
+  (`app` builds it from `images.watermark`: every scope but `off` covers animations, the mark is kept until the settings change, and a mark
+  that cannot be made is `Unavailable` and tried again at the next job). With `On`, `make_file` runs a second time over the same
+  frames wrapped in `MarkedFrames`, which draws the `Overlay` (rendered once for the plan size) on each frame; the palette of a GIF counts the
+  mark rectangle once more through `Frames::mark_bounds`. The partial file of the copy waits beside the original's; when the original is stored
+  the copy is moved to `marked_path(cache, id, hash, "gif"|"mp4")` (the product id is known only then) and the copies of other marks are deleted.
+  Contact sheets are marked from their canvas (PNG or JPEG).
+- **`JobView.marked`** is `NotAsked`, `Encoding` (second stage: `frames_done` restarts at 0), `Made` or `Failed(reason)`; `swr-api` tells it as `marked` and
+  `markedError`. A cancel while `Encoding` cancels the job and stores nothing; a failed copy (size limit, encoder, logo) leaves the original stored.
+- **Marking an exported file:** `ImageIndex::mark_animation(product, mark, cancel)` decodes a GIF (disposal and sub-rectangles composed on the canvas,
+  each delay kept, a new palette from the marked frames) or an MP4 (through `ffmpeg`: a second lossy generation, impossible without the program) and
+  writes the copy whole or not at all; it returns the existing copy when there is one. It refuses what it cannot decode with
+  `MarkError::CannotBeMarked(reason)`: such a file is not publishable under a public scope. Prefer regenerating from the series. It is for the
+  back-fill of task 397.
+- **Cost** (24 colour frames of 1024 x 768 from previews, release build, one job at a time; the copy is the second stage of the same job):
+
+  | Machine | Output | One output | Two outputs | The copy adds |
+  |---|---|---|---|---|
+  | PC (Intel Core i7-7700) | GIF 768 px | 0.50 s | 1.00 s | 0.50 s (21 ms a frame) |
+  | PC | GIF 512 px | 0.37 s | 0.75 s | 0.37 s |
+  | PC | MP4 768 px (`ffmpeg` 9.1) | 0.61 s | 1.15 s | 0.54 s (22 ms a frame) |
+  | PC | MP4 512 px | 0.41 s | 0.82 s | 0.42 s |
+  | Raspberry Pi 3 (`pi-station-4`, Debian 13, `ffmpeg` 7.1) | GIF 768 px | 3.26 s | 6.58 s | 3.33 s (139 ms a frame) |
+  | Pi 3 | GIF 512 px | 2.54 s | 5.11 s | 2.57 s |
+  | Pi 3 | MP4 768 px | 7.30 s | 14.01 s | 6.71 s (280 ms a frame) |
+  | Pi 3 | MP4 512 px | 4.69 s | 9.41 s | 4.72 s |
+
+  Mean of three jobs each, previews already made. On the Pi 3 an export of 24 frames at 768 px is 7 s (GIF) to 14 s (MP4) with the copy: a
+  background job that runs on the one low-priority animation thread, one at a time. **The cost is a factor of 2 in time, on every machine.**
+  The Raspberry Pi 4 was not measured (no machine of that kind was needed for the decision; task 389 measures it after the update).
+
+  Memory: one frame, the overlay (the rectangle of the mark) and the encoder, as for the original; the copy adds no frame buffer that lives
+  across frames. On the Pi 3 the peak of the whole test process (store, database, index, previews and the jobs) went from 38 420 KiB after the
+  jobs with one output to 38 752 KiB after those with two, and to 38 800 KiB with the MP4: **no measurable increase**. Measure with `cargo test -p swr-image --release --lib measure_the_cost -- --ignored --nocapture` (`SWR_TEST_FFMPEG` adds MP4).
+Tests: `tests/animation_mark.rs`: the GIF job (original with no mark pixel; copy with the mark on every frame at the relative place, the same frame count,
+delays and size, nothing outside the rectangle changed; the copy is no product and is not in the derived area; the two stages on the event bus), the scope
+off (one file; the stand-in encoder ran once), the palette under a semi-transparent coloured mark, the MP4 raw frames of both encodes (stand-in with a
+`dump` mode), the size limit and the cancellation during the copy (stand-in modes `big2nd` and `hang2nd`: the original stays valid, no partial file), a mark
+that cannot be made, a comparison animation and a contact sheet, marking an exported GIF and refusing a damaged file, a still and a cancelled run, the
+reading of `ffmpeg -i`; and, **ignored unless `SWR_TEST_FFMPEG` names a real `ffmpeg`**, a real MP4 decoded frame by frame with the mark in the
+rectangle and also marked again. The set passes on the PC (Windows, with the real `ffmpeg` 9.1 for the ignored one) and on the Pi 3 (Linux ARM64, `ffmpeg` 7.1: all
+11 tests; the stand-in encoder needs `rustc` on the `PATH`).
 
 ## Colour images
 

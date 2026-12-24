@@ -19,9 +19,13 @@
 
 mod compose;
 mod job;
+mod marked;
 
 pub mod frames;
 pub mod mp4;
+pub mod remark;
+
+pub use marked::Watermarking;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -74,6 +78,8 @@ pub struct Settings {
     /// hardware profile of the station caps it, because such a picture is made of several frames at
     /// once.
     pub composition_max_side: u32,
+    /// The watermark of the animations (task 395): whether the job also makes the marked copy.
+    pub watermark: Watermarking,
 }
 
 impl Default for Settings {
@@ -83,6 +89,7 @@ impl Default for Settings {
             max_export_bytes: DEFAULT_MAX_EXPORT_BYTES,
             preview_max_side: 2048,
             composition_max_side: DEFAULT_COMPOSITION_MAX_SIDE,
+            watermark: Watermarking::Off,
         }
     }
 }
@@ -405,6 +412,34 @@ pub struct JobView {
     pub reason: Option<String>,
     /// When it was asked for.
     pub queued_at: SystemTime,
+    /// The second output of the job, the copy with the watermark (task 395).
+    pub marked: Marked,
+}
+
+/// The second output of a job: the copy with the watermark (task 395).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Marked {
+    /// The scope of the watermark does not cover the job: one output.
+    NotAsked,
+    /// The copy is being made (the second stage).
+    Encoding,
+    /// The copy is stored.
+    Made,
+    /// There is no copy, and why; the original is stored.
+    Failed(String),
+}
+
+impl Marked {
+    /// The stable name an API tells.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::NotAsked => "notAsked",
+            Self::Encoding => "encoding",
+            Self::Made => "made",
+            Self::Failed(_) => "failed",
+        }
+    }
 }
 
 /// Why a job was not accepted.
@@ -687,6 +722,7 @@ impl ImageIndex {
             code: None,
             reason: None,
             queued_at: SystemTime::now(),
+            marked: Marked::NotAsked,
         };
         inner.jobs.insert(
             id,

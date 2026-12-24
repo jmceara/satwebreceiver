@@ -98,6 +98,11 @@ pub(crate) struct JobBody {
     product_id: Option<String>,
     error: Option<ErrorBody>,
     queued_at: String,
+    /// The second output, the copy with the watermark (task 395): `notAsked`, `encoding`, `made` or
+    /// `failed`.
+    marked: &'static str,
+    /// Why there is no marked copy (`failed`); the original is stored.
+    marked_error: Option<String>,
 }
 
 impl From<&JobView> for JobBody {
@@ -118,6 +123,11 @@ impl From<&JobView> for JobBody {
                 _ => None,
             },
             queued_at: format_time(view.queued_at),
+            marked: view.marked.name(),
+            marked_error: match &view.marked {
+                swr_image::animation::Marked::Failed(reason) => Some(reason.clone()),
+                _ => None,
+            },
         }
     }
 }
@@ -579,6 +589,7 @@ mod tests {
             code,
             reason: code.map(|_| "why".to_owned()),
             queued_at: UNIX_EPOCH,
+            marked: swr_image::animation::Marked::NotAsked,
         };
         let running = serde_json::to_value(JobBody::from(&view(JobState::Running, None))).unwrap();
         assert_eq!(running["state"], "running");
@@ -597,6 +608,12 @@ mod tests {
         .unwrap();
         assert_eq!(failed["error"]["code"], "image.export_failed");
         assert_eq!(failed["error"]["message"], "why");
+        assert_eq!(running["marked"], "notAsked");
+        assert_eq!(running["markedError"], serde_json::Value::Null);
+        let mut copy = view(JobState::Done, None);
+        copy.marked = swr_image::animation::Marked::Failed("too large".to_owned());
+        let copy = serde_json::to_value(JobBody::from(&copy)).unwrap();
+        assert_eq!((copy["marked"].as_str(), copy["markedError"].as_str()), (Some("failed"), Some("too large")));
     }
 
     #[tokio::test]
@@ -654,6 +671,7 @@ mod tests {
             code: None,
             reason: None,
             queued_at: UNIX_EPOCH,
+            marked: swr_image::animation::Marked::Encoding,
         });
         let delivery = tokio::time::timeout(Duration::from_secs(5), notices.recv())
             .await
@@ -664,6 +682,7 @@ mod tests {
         assert_eq!(data["id"], "3");
         assert_eq!(data["state"], "running");
         assert_eq!(data["format"], "mp4");
+        assert_eq!(data["marked"], "encoding");
         assert_eq!(
             (data["framesDone"].as_u64(), data["framesTotal"].as_u64()),
             (Some(4), Some(10))

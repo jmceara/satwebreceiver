@@ -25,6 +25,7 @@ use crate::reindex::ReindexState;
 use crate::{ImageIndex, IndexEvent, ThumbnailLookup};
 
 mod animation;
+mod animation_mark;
 mod annotate;
 mod auto_products;
 mod colour;

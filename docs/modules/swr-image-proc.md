@@ -516,7 +516,7 @@ here; the MP4 process and the frame reader are in `swr-image` because this crate
 |---|---|
 | `job` | `Format` (`gif`, `mp4`), `Output` (`format`, `fps` 1 to 20, `max_side` from 256 to the preview side, `dwell_last_ms` 0 to 2 000) and its `validate` (the member at fault is named), `fitted` (the frame size at `max_side`: the proportion kept, never enlarged), `MAX_QUEUED_JOBS` (4) |
 | `palette` | `Histogram` (the colours of sampled frames at 5 bits per channel) and `Palette`: the 256 grays for a single-channel frame, or a **median cut** to at most 256 colours for a colour one, one global palette for the whole animation, applied **without dithering**: the same colour is the same index in every frame, so a still area never flickers, and the build is deterministic. The error is at most 4 levels per channel from the 5-bit cell plus the palette's own: measured on a smooth gradient a mean of at most 8 and a worst case of at most 32 levels of 255 (the test bound) |
-| `gif` | `GifWriter` over the `gif` crate (0.14.2): a global palette, every frame the whole picture, an infinite loop (`NETSCAPE2.0`), the delay of a frame from the speed (`round(100 / fps)` hundredths, at least 2: browsers show 0 and 1 as 10) plus the hold of the last frame, a counter of the octets written so a caller stops an export that grows too large between two frames, and `AnimationError` |
+| `gif` | `GifWriter` over the `gif` crate (0.14.2): a global palette, every frame the whole picture, an infinite loop (`NETSCAPE2.0`), the delay of a frame from the speed (`round(100 / fps)` hundredths, at least 2: browsers show 0 and 1 as 10) plus the hold of the last frame, a counter of the octets written so a caller stops an export that grows too large between two frames, `write_frame_delay` (a frame with its own delay: the copy of an exported file keeps the times of the original, task 395), and `AnimationError` |
 
 The palette method was evaluated for size and flicker (task text): **one global palette** from up to 8 evenly spaced
 frames (16 384 pixels of each) was chosen over per-frame palettes (a larger file, one table per frame, and a colour that
@@ -553,6 +553,8 @@ a chain: it never makes a derived version, only the marked copy written by [swr-
   8- or 16-bit gray, RGB or RGBA samples of that size: an animation renders once and blends each frame. `mark(image)` does it for an
   `Image`: a gray image keeps its depth under a gray mark (`is_neutral`) and becomes 8-bit RGB under a coloured one; fewer than 8 bits
   become 8; a transparent pixel under the mark takes the mark's colour and opacity.
+- **Animations (task 395):** the overlay of an animation is rendered once for the size of the frames and blended into each frame before the palette (GIF) or the encoder (MP4); `bounds()` gives the rectangle the palette counts again.
+  Decisions: [ADR-043](../architecture/decisions/ADR-043-watermark.md#animations-task-395); jobs: [swr-image.md](swr-image.md#marked-animations-task-395).
 - **Layout:** lines are wrapped to the rectangle, a size of 0 is the largest that fits, a larger one is reduced. The logo is scaled with a
   triangle filter. The mark is anchored in the rectangle and moved inside the image. `repeat` covers the image in straight rows and columns.
 - **Bounds:** the layer covers only the rectangle of the mark and at most `MAX_LAYER_PIXELS` (4 Mi) pixels (a larger mark is drawn smaller and enlarged while blending); a logo has at most `MAX_LOGO_SIDE`

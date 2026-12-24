@@ -82,7 +82,7 @@ pub fn check_path(configured: &str) -> Result<PathBuf, String> {
     }
 }
 
-fn command(program: &Path) -> Command {
+pub(super) fn command(program: &Path) -> Command {
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut command = Command::new(program);
     #[cfg(windows)]
@@ -434,17 +434,25 @@ fn main() {
     }
     let out = args.last().unwrap().clone();
     std::fs::write(format!("{out}.args"), args.join("\n")).unwrap();
-    if mode == "hang" { std::thread::sleep(std::time::Duration::from_secs(60)); return; }
+    let count_file = exe.with_extension("count");
+    let run: u32 = std::fs::read_to_string(&count_file).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0) + 1;
+    std::fs::write(&count_file, run.to_string()).unwrap();
+    if mode == "hang" || (mode == "hang2nd" && run >= 2) { std::thread::sleep(std::time::Duration::from_secs(60)); return; }
     let mut total = 0u64;
+    let mut kept: Vec<u8> = Vec::new();
     let mut buffer = vec![0u8; 65536];
     let mut stdin = std::io::stdin();
     loop {
         match stdin.read(&mut buffer) {
             Ok(0) | Err(_) => break,
-            Ok(n) => total += n as u64,
+            Ok(n) => {
+                total += n as u64;
+                if mode == "dump" { kept.extend_from_slice(&buffer[..n]); }
+            }
         }
     }
     std::fs::write(format!("{out}.stdin"), total.to_string()).unwrap();
+    if mode == "dump" { std::fs::write(format!("{out}.raw"), &kept).unwrap(); }
     if mode == "fail" {
         eprintln!("FIRST-LINE");
         eprint!("{}", "E".repeat(200_000));
@@ -452,7 +460,7 @@ fn main() {
         eprintln!("LAST-LINE");
         std::process::exit(1);
     }
-    let size: usize = if mode == "big" { 5_000_000 } else { 1000 };
+    let size: usize = if mode == "big" || (mode == "big2nd" && run >= 2) { 5_000_000 } else { 1000 };
     std::fs::write(&out, vec![7u8; size]).unwrap();
 }
 "#;

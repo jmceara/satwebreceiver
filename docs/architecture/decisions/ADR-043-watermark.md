@@ -72,6 +72,37 @@ by the page.
   the rate limit. No invisible mark is made or promised.
 - Files published before the watermark was turned on, or kept by a proxy for up to five minutes, stay unmarked.
 
+## Animations (task 395)
+
+Decisions of the encoders, made while the animation jobs got their second output:
+
+- **Two outputs from one job.** When the scope is not `off` (an animation is public and exported, so every scope but `off` covers
+  it) the job writes the original, then reads the same frames again and writes the marked copy with the same writer and settings.
+  The mark is drawn on each frame after the layout (panels, transition, cell fitting) and before the palette (GIF) or the encoder
+  (MP4). The two files have the same frames, timing and size; a copy with other frames than the original is refused. The copy is a
+  rendition (`marked-<hash>.gif|mp4`), never a product. A contact sheet (a still) gets a marked PNG or JPEG from its canvas.
+- **Failure.** Cancelling during the second stage cancels the job and stores nothing. Any other failure of the copy (the size limit,
+  the encoder, a missing logo) keeps the original stored and valid and is reported in the job (`marked: "failed"` and
+  `markedError`); the animation has then no marked file, so a public gallery under a watermark does not show it until it is marked
+  again. The job reports the second stage as `marked: "encoding"`, with the frame counter back at 0.
+- **GIF palette.** The palette is built from the *marked* frames, and the rectangle of the mark is counted once more in the histogram
+  at full density (the frames are sampled at one pixel in about 30): the colours of a small mark are not lost to the sampling. A gray
+  animation under a gray mark keeps its 256 grays; a coloured mark makes the copy a colour GIF. Measured on a colour gradient with a
+  50 % mark in the rectangle of the mark: mean error 15 levels (largest channel) against 17 for the picture alone, and 36 with the
+  palette of the unmarked file, which is why the palette cannot be reused.
+- **MP4.** The RGB frames are marked before `ffmpeg` (H.264, constant rate factor 23, `yuv420p`, the setting of the export, not
+  changed): a mark of normal size stays legible at that rate (real encoder: more than 30 clearly bright pixels in the rectangle on every
+  frame checked, the rest of the picture within 6 levels of the original). Chroma subsampling softens the edges of a coloured mark;
+  white text with an outline is the safest.
+- **Existing animations.** `ImageIndex::mark_animation` marks an exported file by decoding it. A GIF is composed on its canvas frame by
+  frame, keeps each delay and gets a new palette. An MP4 is decoded and encoded again by `ffmpeg`: **a second lossy generation**, a
+  little softer than the original, and impossible without the program. **Regenerating from the series is better** when the series still
+  exists. A file whose frames cannot be decoded (damaged, over 4096 pixels or 20 000 frames, an MP4 without `ffmpeg`) is
+  `CannotBeMarked`: it has no marked file and is **not publishable** under a public watermark scope.
+- **Cost.** The overlay is rendered once per output size and blended per frame; the second stage repeats the decode of the previews
+  and the encode, so a job takes about twice as long (numbers in [swr-image.md](../../modules/swr-image.md#marked-animations-task-395)).
+  The job runs on the existing animation worker, at low priority, one at a time, and never delays reception.
+
 ## Alternatives considered
 
 - **Drawn by the page** (CSS or JavaScript). Refused by the owner: the file under it is unmarked.

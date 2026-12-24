@@ -58,6 +58,13 @@ pub enum MarkError {
     Encode,
     /// The marked file cannot be written.
     Write,
+    /// The animation cannot be marked: its frames cannot be decoded (task 395). It is not publishable
+    /// under a public watermark scope.
+    CannotBeMarked(&'static str),
+    /// The job was cancelled while the marked copy was made.
+    Cancelled,
+    /// The marked copy is larger than the largest exported file.
+    TooLarge,
 }
 
 impl MarkError {
@@ -74,6 +81,9 @@ impl MarkError {
             Self::Changed => "the image changed while it was being marked",
             Self::Encode => "the marked image cannot be encoded",
             Self::Write => "the marked file cannot be written",
+            Self::CannotBeMarked(reason) => reason,
+            Self::Cancelled => "the marked copy was cancelled",
+            Self::TooLarge => "the marked copy is larger than the largest exported file",
         }
     }
 }
@@ -131,24 +141,40 @@ impl Mark {
     /// that made it, else its type), its channel, its region and its time in UTC.
     #[must_use]
     pub fn facts(&self, entry: &IndexEntry) -> Facts {
-        let time = swr_storage::layout::utc_timestamp(entry.product_time)
+        let product = entry.title.as_ref().or(entry.rule.as_ref());
+        self.facts_of(
+            entry.satellite.as_deref(),
+            product.unwrap_or(&entry.product_type),
+            entry.channel.as_deref(),
+            entry.region.as_deref(),
+            entry.product_time,
+        )
+    }
+
+    /// The values of the text fields from what an entry says: the animation jobs (task 395) know them
+    /// before the product they make is in the index.
+    #[must_use]
+    pub fn facts_of(
+        &self,
+        satellite: Option<&str>,
+        product: &str,
+        channel: Option<&str>,
+        region: Option<&str>,
+        product_time: SystemTime,
+    ) -> Facts {
+        let time = swr_storage::layout::utc_timestamp(product_time)
             .get(..16)
             .map(|minute| format!("{} UTC", minute.replace('T', " ")))
             .unwrap_or_default();
-        let product = entry.title.as_ref().or(entry.rule.as_ref());
-        let or_empty = |value: &Option<String>| value.clone().unwrap_or_default();
         Facts::new([
             ("station".to_owned(), self.station.clone()),
             (
                 "satellite".to_owned(),
-                or_empty(&entry.satellite).to_uppercase(),
+                satellite.unwrap_or_default().to_uppercase(),
             ),
-            (
-                "product".to_owned(),
-                product.unwrap_or(&entry.product_type).clone(),
-            ),
-            ("channel".to_owned(), or_empty(&entry.channel)),
-            ("region".to_owned(), or_empty(&entry.region)),
+            ("product".to_owned(), product.to_owned()),
+            ("channel".to_owned(), channel.unwrap_or_default().to_owned()),
+            ("region".to_owned(), region.unwrap_or_default().to_owned()),
             ("time".to_owned(), time),
         ])
     }

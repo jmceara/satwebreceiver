@@ -122,12 +122,22 @@ impl<W: Write> GifWriter<W> {
     ///
     /// [`AnimationError`].
     pub fn write_frame(&mut self, indices: &[u8], extra_ms: u32) -> Result<(), AnimationError> {
+        let extra = u16::try_from(extra_ms.div_ceil(10)).unwrap_or(u16::MAX);
+        self.write_frame_delay(indices, self.delay.saturating_add(extra))
+    }
+
+    /// Writes one frame of palette indices (`width * height`) held for `delay` hundredths of a
+    /// second: for a copy of an animation whose frames have each their own time (task 395).
+    ///
+    /// # Errors
+    ///
+    /// [`AnimationError`].
+    pub fn write_frame_delay(&mut self, indices: &[u8], delay: u16) -> Result<(), AnimationError> {
         if indices.len() != usize::from(self.width) * usize::from(self.height) {
             return Err(AnimationError::InvalidFrame);
         }
-        let extra = u16::try_from(extra_ms.div_ceil(10)).unwrap_or(u16::MAX);
         let frame = Frame {
-            delay: self.delay.saturating_add(extra),
+            delay,
             dispose: DisposalMethod::Keep,
             width: self.width,
             height: self.height,

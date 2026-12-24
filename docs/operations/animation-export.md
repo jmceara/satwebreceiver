@@ -43,6 +43,7 @@ Choose a folder only the administrator can write: whoever can replace that file 
 | File size | `images.animationMaxExportMib` (200 MiB by default); a larger export is stopped and nothing is stored | Configuration |
 | MP4 time | 10 minutes; the program is stopped after that, and when the job is cancelled | Fixed |
 | Waiting jobs | one running and four waiting; a sixth request is refused until one has ended | Fixed |
+| Watermark (task 395) | with `images.watermark.scope` other than `off` each job makes a second file, the marked copy, from the same frames: it takes about as long again, counts against the file size limit on its own, and its failure leaves the original stored. The MP4 copy is made by the same `ffmpeg` | Configuration |
 | Comparison animations and contact sheets (task 250) | the longest side of a composed picture is capped by the memory of the station: 1 024 pixels up to 1 GiB (a Raspberry Pi 3, or when the memory is unknown), 1 536 up to 4 GiB, 2 048 above; at most 900 frames in a transition; 9 panels | Fixed by the profile |
 
 ## When MP4 says *Unsupported*
