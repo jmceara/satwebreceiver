@@ -389,6 +389,7 @@ mod tests {
             "usradioguy",
             "split-window",
             "usradioguy-night",
+            "usradioguy-day-night",
             "himawari9-night",
         ] {
             assert_eq!(

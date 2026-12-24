@@ -173,6 +173,7 @@ async fn the_built_in_tables_are_listed_with_their_credit() {
             "usradioguy",
             "usradioguy-night",
             "usradioguy-natural",
+            "usradioguy-day-night",
             "himawari9",
             "himawari9-night",
             "split-window"

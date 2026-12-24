@@ -234,6 +234,18 @@ over the water, so that a coast does not take the blue of the sea.
 up after the wait, with the missing channel as the reason. HimawariCast images (task 373) match the Himawari rules and their
 geometry is read from their own navigation, but their levels are not those the curves were made for: their colours are not verified.
 
+**Day and night (task 438).** The rule `usrg-geocolor` uses the table `usradioguy-day-night`, made by this project from the day and
+the night tables of the edition: the first row of the night table (the cloud tops of channel 13 in blue-grey, warm ground dark) fades out over the first
+110 rows (after the curve, a channel 02 level of about 19) and each pixel takes the brighter of both. So no colour of the day table gets darker. The night table alone
+goes back to the day colours within three levels, which draws a ragged edge along the twilight. Pixels of the
+GOES-19 disk that are black (under 9 of 255) with the day table: 87 % on 2026-12-24 at 08:00 UTC, 45 % on 2026-12-23 at 22:30 and 0.7 % on 2026-12-24 at 16:00;
+with `usradioguy-day-night`, none. GeoFusion keeps the day table.
+
+**Scans that do not match.** The relay often sends channels 2 and 13 of full disks 10 minutes apart, and the tolerance of a scan is 60 s, so 7 of 19
+half hours of 2026-12-24 made no composite. Measured on channel 13 at 16:00 and 16:30 UTC (68 blocks of 256 x 256 px, phase correlation, divided by three): in 10 minutes the
+clouds move 0 px in the median, 3 px at the 90th percentile and 7 px at the 99th, of 5 424. **Decision:** 10 minutes are acceptable for the full disk GeoColor, a
+picture and not a measurement; the application of it, without two pictures for one half hour, is task 446.
+
 **Cost, measured on 2026-12-24.** The whole rule (reading and decoding the two sources, compositing, borders, PNG, storing) on the real
 GOES-19 full disk of 2026-12-23 16:30 UTC, 5 424 x 5 424, release build, one job at a time, lowest priority (`nice` 19; *Idle* on Windows), in a
 process of its own beside whatever the machine was running (test `measure_geocolor_on_a_full_disk` of `swr-image`):

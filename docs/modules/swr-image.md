@@ -594,7 +594,7 @@ composition is expected to take about 1 to 3 s longer; **not measured with real 
 is a PNG of 256 x 1 (or 1 x 256), 8-bit grayscale (`parse_table`, `parse_curve`; refusals `Unreadable`, `TooLarge`, `WrongSize`,
 `WrongFormat`). The library keeps the **decoded octets** (`<id>.rgb`, `<id>.curve`, `<id>.title`) in `<data>/image-tables-2d/`,
 written to a temporary name and renamed, at most 16 tables, an identifier of lower case letters, digits and single dashes, the
-built-in identifiers (`wxstar`, `wxstar-sat20`, `usradioguy`, `split-window`, `usradioguy-night`, `usradioguy-natural`, `himawari9`, `himawari9-night`) never taken, replacing only when asked, a file of
+built-in identifiers (`wxstar`, `wxstar-sat20`, `usradioguy`, `split-window`, `usradioguy-night`, `usradioguy-natural`, `usradioguy-day-night`, `himawari9`, `himawari9-night`) never taken, replacing only when asked, a file of
 the wrong size neither listed nor read. `ImageIndex::set_table_directory` tells the worker where the library is (the API calls it
 before every composition); a composition looks a recipe's `merge.table` and `merge.curve` up in the built-in tables first, then
 in the library, and a name nobody has is the `Step` refusal at `merge.table`. The full-size and the reduced source of every role now

@@ -133,6 +133,8 @@ enum Source {
     Raw(&'static [u8]),
     /// A strip of 256 colours spread over a difference of two channels, made 2-D by [`split_window`].
     SplitWindow(&'static [u8]),
+    /// The day table, and the first row of the night table fading out over it ([`day_and_night`]).
+    DayAndNight(&'static [u8], &'static [u8]),
 }
 
 /// The kelvin of the whole count range of the infrared channels (channel 13: 255 is 89.62 K and 0 is
@@ -162,6 +164,36 @@ fn split_window(strip: &[u8]) -> Result<Table2d, FalseColourError> {
     Table2d::from_rgb(&rgb)
 }
 
+/// The row from which [`day_and_night`] is the day table alone (after the curve, a channel 02 level of about 19).
+const TWILIGHT_ROWS: usize = 110;
+
+/// The day table with the clouds of the night (task 438). The night table of the `USRadioguy` edition changes
+/// from the night colours to the day ones within three levels of channel 02, which draws a ragged edge
+/// along the twilight. Here its first row, the full night, fades out over [`TWILIGHT_ROWS`] rows (smooth step),
+/// and each pixel takes the brighter of both, so no colour of the day table gets darker.
+fn day_and_night(day: &[u8], night: &[u8]) -> Result<Table2d, FalseColourError> {
+    if day.len() != SIDE * SIDE * 3 || night.len() < SIDE * 3 {
+        return Err(FalseColourError::TableSize);
+    }
+    let whole = TWILIGHT_ROWS.pow(3);
+    let mut rgb = day.to_vec();
+    for (row, line) in rgb
+        .as_chunks_mut::<{ SIDE * 3 }>()
+        .0
+        .iter_mut()
+        .take(TWILIGHT_ROWS)
+        .enumerate()
+    {
+        let left = TWILIGHT_ROWS - row;
+        let weight = left * left * (3 * TWILIGHT_ROWS - 2 * left);
+        for (value, &dark) in line.iter_mut().zip(night) {
+            let faded = (usize::from(dark) * weight + whole / 2) / whole;
+            *value = (*value).max(u8::try_from(faded).unwrap_or(u8::MAX));
+        }
+    }
+    Table2d::from_rgb(&rgb)
+}
+
 impl Entry {
     /// The table.
     ///
@@ -172,6 +204,7 @@ impl Entry {
         match self.table {
             Source::Raw(bytes) => Table2d::from_rgb(bytes),
             Source::SplitWindow(strip) => split_window(strip),
+            Source::DayAndNight(day, night) => day_and_night(day, night),
         }
     }
 }
@@ -210,7 +243,7 @@ const SATDUMP: Credit = Credit {
     note: "the 256 colours of the strip, spread over -10 K to +10 K of channel 13 minus channel 15 as the SatDump preset does",
 };
 
-static ENTRIES: [Entry; 8] = [
+static ENTRIES: [Entry; 9] = [
     Entry {
         id: "wxstar",
         title: "wx-star false colour (Goestools default)",
@@ -250,6 +283,20 @@ static ENTRIES: [Entry; 8] = [
         column_curve: "",
         credit: USRADIOGUY_EDITION,
         table: Source::Raw(include_bytes!("../data/table_usradioguy_natural.rgb")),
+    },
+    Entry {
+        id: "usradioguy-day-night",
+        title: "USRadioguy day table with the cloud tops of the night",
+        curve: "usradioguy",
+        column_curve: "",
+        credit: Credit {
+            note: "the day table (version 2.8) with the first row of the night table fading out over the twilight; combined by this project",
+            ..USRADIOGUY_EDITION
+        },
+        table: Source::DayAndNight(
+            include_bytes!("../data/table_usradioguy.rgb"),
+            include_bytes!("../data/table_usradioguy_night.rgb"),
+        ),
     },
     Entry {
         id: "himawari9",
@@ -625,6 +672,36 @@ mod tests {
             let octets: Vec<u8> = (0..=255).map(|v| curve.get(v)).collect();
             assert_eq!(hex(&octets), sha, "{id}");
             assert!(credit.author.contains("Reinemann"), "{id}");
+        }
+    }
+
+    #[test]
+    fn the_day_and_night_table_has_both_and_no_step_between_them() {
+        let table = |id: &str| entry(id).unwrap().table().unwrap();
+        let (day, night, both) = (
+            table("usradioguy"),
+            table("usradioguy-night"),
+            table("usradioguy-day-night"),
+        );
+        let (curve, _) = curve("usradioguy").unwrap();
+        let step = |t: &Table2d| {
+            let of = |v: u8, ir: u8| t.at(curve.get(v), ir).map(i32::from);
+            (0..=254_u8)
+                .flat_map(|v| (0..=255_u8).map(move |ir| (v, ir)))
+                .flat_map(|(v, ir)| {
+                    let (a, b) = (of(v, ir), of(v + 1, ir));
+                    [0, 1, 2].map(|k| (a[k] - b[k]).abs())
+                })
+                .max()
+                .unwrap()
+        };
+        assert!(step(&both) <= step(&day), "{} {}", step(&both), step(&day));
+        assert!(step(&night) > 2 * step(&both));
+        for ir in 0..=255_u8 {
+            let most = |a: [u8; 3], b: [u8; 3]| [0, 1, 2].map(|k| a[k].max(b[k]));
+            assert_eq!(both.at(0, ir), most(day.at(0, ir), night.at(0, ir)));
+            assert_eq!(both.at(110, ir), day.at(110, ir));
+            assert_eq!(both.at(255, ir), day.at(255, ir));
         }
     }
 

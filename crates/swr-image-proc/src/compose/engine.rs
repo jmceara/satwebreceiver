@@ -870,6 +870,34 @@ mod tests {
     }
 
     #[test]
+    fn geocolor_shows_the_cold_clouds_at_night_and_the_warm_ground_stays_dark() {
+        let july = SystemTime::UNIX_EPOCH + std::time::Duration::from_hours(504_166);
+        // The visible channel sees nothing: the night side of a real disk is at level 0, or a little over it.
+        let night = |recipe: &str| {
+            compose_with_tables(
+                &read(&example(recipe)),
+                &mut |role| match role {
+                    Role::Red => Ok(gray_of(vec![0; 360 * 180])),
+                    _ => Ok(storm(role)),
+                },
+                &|id| false_colour::entry(id).and_then(|e| e.table().ok()),
+                &|id| false_colour::curve(id).map(|(c, _)| c),
+                Some(july),
+                &never,
+            )
+            .unwrap()
+        };
+        let brightest = |image: &Image, n: usize| *image.samples()[n..n + 3].iter().max().unwrap();
+        let storm = (90 * 360 + 125) * 3;
+        let ground = ((89 - 42) * 360 + 180 - 94) * 3;
+        let geo = night("usrg-geocolor");
+        assert!(brightest(&geo, storm) > 100, "{}", brightest(&geo, storm));
+        assert!(brightest(&geo, ground) < 60, "{}", brightest(&geo, ground));
+        // The day table alone, as the rule used before, is black there.
+        assert!(brightest(&night("false-colour-usradioguy"), storm) < 9);
+    }
+
+    #[test]
     fn geocolor_needs_the_place_and_the_time_and_a_fusion_needs_temperatures() {
         let recipe = read(&example("usrg-geofusion"));
         assert_eq!(

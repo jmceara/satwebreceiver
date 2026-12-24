@@ -179,6 +179,17 @@ fn geocolor_recipe(lookup: Value, name: &str, description: &str, fusion: Option<
 /// `USRG GeoColor` and `USRG GeoFusion` for GOES and for Himawari-9 (task 381).
 fn geocolor_examples() -> Vec<Example> {
     let goes = || lookup_recipe("", "", "usradioguy", Some("usradioguy"), "2", "13");
+    // The day colours and, where channel 02 is dark, the cloud tops of channel 13 instead of black (task 438).
+    let goes_day_and_night = || {
+        lookup_recipe(
+            "",
+            "",
+            "usradioguy-day-night",
+            Some("usradioguy"),
+            "2",
+            "13",
+        )
+    };
     let himawari = || {
         lookup_recipe_with(
             "",
@@ -195,11 +206,11 @@ fn geocolor_examples() -> Vec<Example> {
         Example {
             id: "usrg-geocolor",
             title: "USRG GeoColor",
-            note: "Example, not a calibrated product. Visual enhancement: the usradioguy.com false colour with natural land. On land the colour comes from the NASA Blue Marble image of the time of the year and the brightness from channel 02; bright land (snow, salt) turns white, and clouds, ocean and night keep the colours of the table. The land colour is a climatology, not something the satellite measured. Needs channels 2 and 13 of one scan and a georeferenced image.",
+            note: "Example, not a calibrated product. Visual enhancement: the usradioguy.com false colour with natural land. On land the colour comes from the NASA Blue Marble image of the time of the year and the brightness from channel 02; bright land (snow, salt) turns white, and clouds and ocean keep the colours of the table. At night the cold cloud tops of channel 13 are blue-grey over a dark Earth. The land colour is a climatology, not something the satellite measured. Needs channels 2 and 13 of one scan and a georeferenced image.",
             credit,
             requires: vec!["2", "13"],
             recipe: geocolor_recipe(
-                goes(),
+                goes_day_and_night(),
                 "USRG GeoColor",
                 "False colour with the land colour of the season (Blue Marble).",
                 None,

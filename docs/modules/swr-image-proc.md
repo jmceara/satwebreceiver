@@ -281,6 +281,9 @@ SatDump split-window strip over -10 K to +10 K, made 2-D by counts on the nomina
 channel 15; `T13 - T15 = (c15 - c13) x 250.73 / 255` K), an approximation by counts, not calibrated temperatures. Every entry
 carries its `Credit`.
 
+**Day and night (task 438).** `usradioguy-day-night` is computed from the day and the night tables (`day_and_night`); used by
+`usrg-geocolor` ([why](../protocols/goes-imagery-enhancements.md)).
+
 **USRadioguy edition (task 380).** `usradioguy-night`, `usradioguy-natural` (curve `usradioguy`), `himawari9` and `himawari9-night`
 (curve of the rows `himawari9-vs`, curve of the columns `himawari9-ir`): `Entry::column_curve` is new, empty for the other tables, and
 `lookup_planes` takes the curve of the columns after the curve of the rows (the white fill is made black before both). The data

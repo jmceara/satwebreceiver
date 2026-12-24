@@ -4498,7 +4498,7 @@
         },
         "usrg-geocolor": {
           "title": "USRG GeoColor",
-          "note": "Exemplo, não é um produto calibrado. Realce visual: a cor falsa do usradioguy.com com a terra em cores naturais. Na terra, a cor vem da imagem Blue Marble da NASA para a época do ano e o brilho vem do canal 02; terra muito clara (neve, sal) fica branca, e nuvens, oceano e noite mantêm as cores da tabela. A cor da terra é uma climatologia, não algo medido pelo satélite. Precisa dos canais 2 e 13 de uma mesma varredura e de uma imagem georreferenciada."
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a cor falsa do usradioguy.com com a terra em cores naturais. Na terra, a cor vem da imagem Blue Marble da NASA para a época do ano e o brilho vem do canal 02; terra muito clara (neve, sal) fica branca, e nuvens e oceano mantêm as cores da tabela. À noite, o topo frio das nuvens do canal 13 aparece em cinza-azulado sobre a Terra escura. A cor da terra é uma climatologia, não algo medido pelo satélite. Precisa dos canais 2 e 13 de uma mesma varredura e de uma imagem georreferenciada."
         },
         "usrg-geofusion": {
           "title": "USRG GeoFusion",
