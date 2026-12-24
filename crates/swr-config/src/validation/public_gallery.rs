@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Rules of `images.publicGallery` (task 274, ADR-036): an object with the keys `enabled`
-//! (boolean), `title` (at most 80 characters, no control character), `products` (at most 32
+//! (boolean), `title` (at most 80 characters, no control character), `products` (at most 128
 //! selectors `rule:<id>`, `channel:<id>` or `title:<text>`, without repetition), `maxAgeDays` (1 to
 //! 365) and `showStationLocation` (boolean). A missing key takes its default.
 

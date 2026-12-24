@@ -186,7 +186,7 @@ export function MarkersCard({ controls, frameRef, named, centerHz }: MarkersCard
           </div>
           {markers.length === 0 && <p className="spectrum-note">{t('spectrum.markers.none')}</p>}
           {markers.length > 0 && (
-            <table className="spectrum-peaks">
+            <table className="spectrum-peaks marker-table">
               <caption>{t('spectrum.markers.title')}</caption>
               <thead>
                 <tr>
@@ -204,7 +204,7 @@ export function MarkersCard({ controls, frameRef, named, centerHz }: MarkersCard
                     <th scope="row">{marker.id}</th>
                     <td>{mhz(marker.frequencyHz)}</td>
                     <td>{level(levelDb)}</td>
-                    <td>
+                    <td className="marker-buttons">
                       <div className="marker-actions">
                         <Button
                           onClick={() => {
@@ -257,7 +257,7 @@ export function MarkersCard({ controls, frameRef, named, centerHz }: MarkersCard
                             value: formatNumber(delta.levelDb, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' }),
                           })}
                     </td>
-                    <td />
+                    <td className="marker-buttons" />
                   </tr>
                 )}
               </tbody>

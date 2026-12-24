@@ -12,8 +12,9 @@ pub const DEFAULT_PUBLIC_GALLERY_MAX_AGE_DAYS: u32 = 7;
 pub const MIN_PUBLIC_GALLERY_MAX_AGE_DAYS: u32 = 1;
 /// Longest accepted age window, in days.
 pub const MAX_PUBLIC_GALLERY_MAX_AGE_DAYS: u32 = 365;
-/// Most products the gallery may publish.
-pub const MAX_PUBLIC_GALLERY_PRODUCTS: usize = 32;
+/// Most products the gallery may publish: every rule and its animation (32 of each at most), the received
+/// channels and the products without a channel.
+pub const MAX_PUBLIC_GALLERY_PRODUCTS: usize = 128;
 /// Longest product selector, in bytes (the prefix included).
 pub const MAX_PUBLIC_GALLERY_SELECTOR_BYTES: usize = 160;
 /// Longest gallery title, in characters.
@@ -174,6 +175,8 @@ mod tests {
         let expected: Vec<String> = rules.keys().map(|id| format!("animation:{id}")).collect();
         assert_eq!(default["products"], serde_json::json!(expected));
         assert!(expected.len() <= MAX_PUBLIC_GALLERY_PRODUCTS);
+        // Every rule with its animation, and every channel of two imagers, can be chosen together (task 447).
+        assert!(2 * crate::schema::MAX_ENHANCEMENT_RULES + 2 * 16 <= MAX_PUBLIC_GALLERY_PRODUCTS);
         assert_eq!(PublicGallery::default().selectors().len(), expected.len());
     }
 

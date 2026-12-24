@@ -1224,6 +1224,7 @@
     },
     "saved": "Configuração salva.",
     "notSaved": "A configuração não foi salva",
+    "notSavedReason": "Não foi salvo. {reason}",
     "saveFailed": "Não foi possível salvar a configuração.",
     "reset": "Padrão",
     "resetField": "Restaurar o padrão de {name}",

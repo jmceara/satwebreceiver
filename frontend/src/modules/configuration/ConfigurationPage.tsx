@@ -152,9 +152,9 @@ export function ConfigurationPage({
   const fields = allFields.filter((field) => field.key.startsWith(`${current}.`));
   // The public gallery is edited inside the Images form, so the page's Save stores it (task 390).
   const galleryPanels: FieldPanels = {
-    'images.publicGallery': ({ value, onChange, error }) => (
+    'images.publicGallery': ({ value, onChange, error, details }) => (
       <AdvancedOnly panel="publicGallery">
-        <PublicGalleryPanel api={api} settings={document.settings} value={value} onChange={onChange} error={error} />
+        <PublicGalleryPanel api={api} settings={document.settings} value={value} onChange={onChange} error={error} details={details} />
       </AdvancedOnly>
     ),
     // The watermark is edited inside the same form (task 396), so the one Save stores it with the gallery.

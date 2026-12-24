@@ -72,8 +72,8 @@ function renderForm(options: { images?: Record<string, unknown>; save?: SectionA
   const onSaved = vi.fn();
   const onConflict = vi.fn();
   const panels: FieldPanels = {
-    'images.publicGallery': ({ value, onChange, error }) => (
-      <PublicGalleryPanel api={panelApi} settings={{ images }} value={value} onChange={onChange} error={error} />
+    'images.publicGallery': ({ value, onChange, error, details }) => (
+      <PublicGalleryPanel api={panelApi} settings={{ images }} value={value} onChange={onChange} error={error} details={details} />
     ),
   };
   const result = render(
@@ -154,6 +154,28 @@ describe('the public gallery inside the Images form', () => {
     await settle();
     expect(saveConfigSection).not.toHaveBeenCalled();
     expect(screen.getByText('Use a whole number from 1 to 365.')).toBeInTheDocument();
+  });
+
+  it('puts a problem of the products beside the products, not on the days (task 447)', async () => {
+    const refused = new ApiClientError({
+      kind: 'api',
+      code: 'config.invalid',
+      message: 'Refused.',
+      status: 422,
+      errorClass: 'invalid_input',
+      fields: [{ field: 'images.publicGallery.products', code: 'test.problem', message: 'The list has more than 128 entries.' }],
+    });
+    renderForm({ save: vi.fn(() => Promise.reject(refused)) });
+    await settle();
+    fireEvent.click(saveButton());
+    await settle();
+    const days = screen.getByRole('textbox', { name: /Days of images shown/ });
+    expect(days).toBeValid();
+    const marked = document.querySelectorAll('.field.has-error');
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toHaveTextContent('Products shown');
+    expect(marked[0]?.querySelector('.field-error')).toHaveTextContent('128');
+    expect(document.querySelector('.toast.error')).toHaveTextContent(/^Not saved\. .*128/);
   });
 
   it('warns when the gallery is on with nothing chosen', () => {

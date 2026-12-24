@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { CircleAlert } from 'lucide-react';
-import { useState, type ReactNode, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
@@ -75,6 +75,8 @@ export interface FieldPanelProps {
   readonly onChange: (value: EntriesJson) => void;
   /** The problem of the field, from reading it or from the server. */
   readonly error: string | undefined;
+  /** The problems of the server inside the field, by their path in it (`products`, `maxAgeDays`). */
+  readonly details?: Readonly<Record<string, string>> | undefined;
 }
 
 export type FieldPanels = Readonly<Record<string, (props: FieldPanelProps) => ReactNode>>;
@@ -148,6 +150,25 @@ export function SectionForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  /** How many saves were refused: each one brings the first problem into view. */
+  const [refusals, setRefusals] = useState(0);
+
+  // Save is at the end of the page and the problem can be far above it.
+  useEffect(() => {
+    if (refusals === 0) return;
+    const form = formRef.current;
+    const first = form?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? form?.querySelector<HTMLElement>('.field-error, .alert');
+    if (first == null) return;
+    first.focus({ preventScroll: true });
+    if (typeof first.scrollIntoView === 'function') first.scrollIntoView({ block: 'center' });
+  }, [refusals]);
+
+  /** Says that nothing was saved, and why, where the person pressed Save (task 447). */
+  const refuse = (reason: string) => {
+    toasts.notify({ role: 'error', message: t('configuration.notSavedReason', { reason }) });
+    setRefusals((count) => count + 1);
+  };
 
   const setDraft = (key: string, value: Draft) => {
     setDrafts((current) => ({ ...current, [key]: value }));
@@ -174,7 +195,10 @@ export function SectionForm({
       problems[field.key] = { field: message, rows };
     }
     setErrors(problems);
-    return Object.keys(problems).length === 0 ? values : null;
+    const first = Object.values(problems)[0];
+    if (first === undefined) return values;
+    refuse(first.field ?? Object.values(first.rows)[0] ?? t('configuration.parse.rowProblems'));
+    return null;
   };
 
   const changed = (values: Record<string, unknown>) =>
@@ -208,6 +232,14 @@ export function SectionForm({
     }
     setErrors(byField);
     setFormError(other.length > 0 ? other.join(' ') : null);
+    refuse(list[0]?.message ?? t('configuration.saveFailed'));
+  };
+
+  /** A save the station did not answer or refused as a whole. */
+  const failed = (error: unknown) => {
+    const reason = isApiClientError(error) ? error.message : t('configuration.saveFailed');
+    setFormError(reason);
+    refuse(reason);
   };
 
   const commit = async (values: Record<string, unknown>) => {
@@ -230,7 +262,7 @@ export function SectionForm({
           })),
         );
       } else {
-        setFormError(isApiClientError(error) ? error.message : t('configuration.saveFailed'));
+        failed(error);
       }
     } finally {
       setSaving(false);
@@ -263,7 +295,7 @@ export function SectionForm({
         return;
       }
     } catch (error) {
-      setFormError(isApiClientError(error) ? error.message : t('configuration.saveFailed'));
+      failed(error);
       return;
     } finally {
       setSaving(false);
@@ -390,7 +422,7 @@ export function SectionForm({
   };
 
   return (
-    <form id={`config-form-${section}`} onSubmit={(event) => void submit(event)} noValidate>
+    <form ref={formRef} id={`config-form-${section}`} onSubmit={(event) => void submit(event)} noValidate>
       {formError !== null && (
         <Alert tone="error" title={t('configuration.notSaved')}>
           {formError}
@@ -412,6 +444,7 @@ export function SectionForm({
                     setDraft(field.key, value);
                   },
                   error: errors[field.key]?.field,
+                  details: errors[field.key]?.details,
                 })}
               </div>
             );

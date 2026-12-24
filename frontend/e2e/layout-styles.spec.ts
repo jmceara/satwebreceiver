@@ -69,7 +69,7 @@ async function settle(page: Page, style: Style): Promise<void> {
 
 /** No horizontal page scroll and no automated accessibility violation, with a label that says where. */
 async function audit(page: Page, label: string): Promise<void> {
-  const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+  const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.screen.width }));
   expect(overflow.scroll, `${label}: horizontal page scroll`).toBeLessThanOrEqual(overflow.inner);
   const results = await new AxeBuilder({ page }).analyze();
   expect(

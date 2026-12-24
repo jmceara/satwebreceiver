@@ -436,7 +436,7 @@ export function locateProblem(
 
 /**
  * The field and the path inside it that a problem of the server belongs to, for the fields whose
- * entries are edited whole (the SDR devices, the playback files and the pipeline instances): `sdr.devices.airspy:sn:A.settings.gain` is
+ * entries are edited whole (the SDR devices, the playback files, the pipeline instances and the public gallery): `sdr.devices.airspy:sn:A.settings.gain` is
  * `settings.gain` of the entry `airspy:sn:A` of `sdr.devices`. `null` for any other path.
  */
 export function locateDetail(
@@ -445,7 +445,7 @@ export function locateDetail(
 ): { readonly field: string; readonly sub: string } | null {
   for (const field of fields) {
     if (
-      ['sdrDevices', 'playbackFiles', 'pipelineInstances', 'remoteSources'].includes(editorOf(field)) &&
+      ['sdrDevices', 'playbackFiles', 'pipelineInstances', 'remoteSources', 'publicGallery'].includes(editorOf(field)) &&
       path.startsWith(`${field.key}.`)
     ) {
       return { field: field.key, sub: path.slice(field.key.length + 1) };

@@ -4,6 +4,9 @@ The **Configuration** page changes the settings of the station from the browser.
 checked by the application before it is saved, and saved safely: if something goes wrong the previous
 configuration stays.
 
+**Save** always answers with a notice on the screen: *Configuration saved*, or *Not saved* with the reason. When a field is wrong the page also
+moves to it and marks it.
+
 ## Simple and Advanced mode
 
 The interface has two modes. **Simple**, the default, shows what you need to receive satellite images and

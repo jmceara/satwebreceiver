@@ -33,3 +33,5 @@
 .toast-close:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .toast-close .icon { width: 16px; height: 16px; }
 @media (max-width: 560px) { .toast-stack { right: var(--space-4); bottom: var(--space-4); } }
+/* On a phone the notices stand above the bar at the bottom, never over its buttons (task 447). */
+body:has(.menu-tabs) .toast-stack { bottom: calc(54px + 2 * var(--space-1) + var(--space-3) + env(safe-area-inset-bottom, 0px)); }

@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ExternalLink } from 'lucide-react';
+import { CircleAlert, ExternalLink } from 'lucide-react';
 import { useCallback, useId, useMemo } from 'react';
 
 import type { ApiClient } from '../../api/client';
 import { PUBLIC_PAGE_PATH, parseSelector, selectorOf } from '../../api/publicGallery';
 import { useRequest } from '../../api/useRequest';
 import { Alert } from '../../components/Alert';
+import { cx } from '../../components/cx';
 import { Field } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
 import { Icon } from '../../components/Icon';
@@ -78,6 +79,8 @@ interface PublicGalleryPanelProps {
   readonly onChange: (value: EntriesJson) => void;
   /** The problem of the field, from reading it or from the server. */
   readonly error?: string | undefined;
+  /** The problems of the server by the member of the setting they are about (`products`, `products[3]`). */
+  readonly details?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
@@ -86,7 +89,7 @@ interface PublicGalleryPanelProps {
  * station position. It edits `images.publicGallery` inside the form, which saves it with the rest of the page; it holds
  * only view state (the received channels offered).
  */
-export function PublicGalleryPanel({ api, settings, value, onChange, error }: PublicGalleryPanelProps) {
+export function PublicGalleryPanel({ api, settings, value, onChange, error, details = {} }: PublicGalleryPanelProps) {
   const { t } = useI18n();
   const headingId = useId();
   const images = record(settings['images']);
@@ -163,7 +166,10 @@ export function PublicGalleryPanel({ api, settings, value, onChange, error }: Pu
   };
 
   const maxAgeDays = days(daysText);
-  const daysProblem = maxAgeDays === null ? t('publicGalleryAdmin.daysInvalid') : error;
+  const daysProblem = maxAgeDays === null ? t('publicGalleryAdmin.daysInvalid') : details['maxAgeDays'];
+  const productsProblem = Object.entries(details).find(([member]) => /^products(\[\d+\])?$/.test(member))?.[1];
+  // What is about none of the members drawn with their own problem is said at the top, never on another field.
+  const otherProblem = maxAgeDays !== null && [daysProblem, productsProblem, details['title']].every((text) => text === undefined) ? error : undefined;
   const pageAddress = `${window.location.origin}${PUBLIC_PAGE_PATH}`;
 
   const group = (legend: string, choices: readonly Choice[], empty: string | null) => (
@@ -197,6 +203,7 @@ export function PublicGalleryPanel({ api, settings, value, onChange, error }: Pu
     <section className="public-gallery-panel" aria-labelledby={headingId}>
       <h3 id={headingId}>{t('publicGalleryAdmin.title')}</h3>
       <p className="field-help">{t('publicGalleryAdmin.intro')}</p>
+      {otherProblem !== undefined && <Alert tone="error">{otherProblem}</Alert>}
       <FormGrid>
         <div className="field field-full">
           <Switch
@@ -216,7 +223,7 @@ export function PublicGalleryPanel({ api, settings, value, onChange, error }: Pu
             {t('publicGalleryAdmin.open')}
           </a>
         </div>
-        <Field label={t('publicGalleryAdmin.galleryTitle')} help={t('publicGalleryAdmin.galleryTitleHelp')}>
+        <Field label={t('publicGalleryAdmin.galleryTitle')} help={t('publicGalleryAdmin.galleryTitleHelp')} error={details['title']}>
           {(control) => (
             <Input
               {...control}
@@ -254,9 +261,15 @@ export function PublicGalleryPanel({ api, settings, value, onChange, error }: Pu
             }}
           />
         </div>
-        <div className="field field-full">
+        <div className={cx('field', 'field-full', productsProblem !== undefined && 'has-error')}>
           <span className="field-label">{t('publicGalleryAdmin.products')}</span>
           <p className="field-help">{t('publicGalleryAdmin.productsHelp')}</p>
+          {productsProblem !== undefined && (
+            <p className="field-error">
+              <Icon icon={CircleAlert} />
+              {productsProblem}
+            </p>
+          )}
           <div className="public-gallery-groups">
             {group(t('publicGalleryAdmin.rules'), rules, t('publicGalleryAdmin.noRules'))}
             {group(t('publicGalleryAdmin.channels'), channels, facets.status === 'loading' ? null : t('publicGalleryAdmin.noChannels'))}

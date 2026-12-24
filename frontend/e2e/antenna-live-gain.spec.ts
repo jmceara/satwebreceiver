@@ -132,7 +132,7 @@ test.describe('Live receiver settings while a pipeline receives', () => {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.screen.width);
       expect(overflow, `horizontal scroll, ${theme}`).toBeLessThanOrEqual(0);
       const violations = (await new AxeBuilder({ page }).analyze()).violations;
       expect(violations.map((violation) => violation.id), theme).toEqual([]);

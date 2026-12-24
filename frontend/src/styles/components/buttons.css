@@ -9,9 +9,12 @@
 .button {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); border-radius: var(--radius-sm);
   cursor: pointer; font: 600 14px var(--font-body); padding: var(--space-2) var(--space-4); border: 1px solid transparent;
-  text-decoration: none; line-height: 1.2; white-space: nowrap; min-height: 36px; transition: background .12s, filter .12s, border-color .12s;
+  text-decoration: none; line-height: 1.2; white-space: nowrap; flex-shrink: 0; max-width: 100%; min-height: 36px; transition: background .12s, filter .12s, border-color .12s;
 }
-.button .icon { width: 16px; height: 16px; }
+/* A row wraps rather than squeezing a button under its text (the touch size below is a smaller minimum); a long
+   label breaks into lines on a phone. */
+@media (max-width: 560px) { .button { white-space: normal; } }
+.button .icon { width: 16px; height: 16px; flex: none; }
 .button:disabled, .button[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .button-primary { background: var(--acc-info-solid); color: var(--on-accent); }
 .button-primary:hover:not(:disabled) { filter: brightness(1.07); }

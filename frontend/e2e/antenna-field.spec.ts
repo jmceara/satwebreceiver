@@ -103,7 +103,7 @@ test.describe('Field mode on the simulated receiver', () => {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
       }, theme);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.screen.width);
       expect(overflow, `horizontal scroll, ${theme}`).toBeLessThanOrEqual(0);
       const violations = (await new AxeBuilder({ page }).analyze()).violations;
       expect(violations.map((violation) => violation.id), theme).toEqual([]);
@@ -112,7 +112,7 @@ test.describe('Field mode on the simulated receiver', () => {
     // The options sheet fits the phone width and has no accessibility violations either.
     await page.getByTestId('field-options').click();
     await expect(page.getByRole('dialog', { name: 'Options' })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.screen.width)).toBeLessThanOrEqual(0);
     expect((await new AxeBuilder({ page }).analyze()).violations.map((violation) => violation.id)).toEqual([]);
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 

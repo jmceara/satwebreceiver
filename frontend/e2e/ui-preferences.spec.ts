@@ -206,7 +206,7 @@ test('the choices fit and work on a computer, a tablet and a phone', async ({ pa
           expect(box?.height ?? 0, `${viewport.name}: ${label} is a touch target`).toBeGreaterThanOrEqual(28);
         }
       }
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.screen.width);
       expect(overflow, `${viewport.name}: ${section} has no horizontal scroll`).toBeLessThanOrEqual(0);
       const results = await new AxeBuilder({ page }).analyze();
       expect(results.violations.map((violation) => `${viewport.name} ${section}: ${violation.id}`)).toEqual([]);

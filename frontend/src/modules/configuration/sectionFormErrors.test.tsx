@@ -79,12 +79,12 @@ describe('the problems of the server in a section form', () => {
     const toggle = screen.getByRole('switch', { name: /GOES HRIT/ });
     expect(toggle).toHaveAttribute('aria-invalid', 'true');
     expect(toggle).toHaveAccessibleDescription(message(key));
-    expect(screen.getByText(message(key))).toHaveClass('field-error');
+    expect(screen.getByText(message(key), { selector: '.field-error' })).toBeInTheDocument();
     expect(await accessibilityViolations(container)).toEqual([]);
     toggle.focus();
     fireEvent.click(toggle);
     expect(toggle).not.toHaveAttribute('aria-invalid');
-    expect(screen.queryByText(message(key))).toBeNull();
+    expect(screen.queryByText(message(key), { selector: '.field-error' })).toBeNull();
     // The control was not replaced: the keyboard stays on it.
     expect(toggle).toHaveFocus();
   });
@@ -129,13 +129,25 @@ describe('the problems of the server in a section form', () => {
       [field(keys[0] ?? '', 'sdrDevices', {}), field(keys[1] ?? '', 'sdrPlaybackFiles', {}), field(keys[2] ?? '', 'sdrRemoteSources', {})],
       [keys[1] ?? '', keys[2] ?? ''],
     );
-    expect(screen.getByText(message('sdr.playbackFiles'))).toBeInTheDocument();
-    expect(screen.getByText(message('sdr.remoteSources'))).toBeInTheDocument();
+    expect(screen.getByText(message('sdr.playbackFiles'), { ignore: '.toast-text' })).toBeInTheDocument();
+    expect(screen.getByText(message('sdr.remoteSources'), { ignore: '.toast-text' })).toBeInTheDocument();
   });
 
   it('shows above the form the problem of a field it keeps without drawing', async () => {
     const key = 'storage.retentionPolicies';
     await saveWith([field('storage.productsDir', 'path', 'products'), field(key, 'retentionPolicies', {})], [key]);
-    expect(screen.getByText(message(key)).closest('[role="alert"]')).not.toBeNull();
+    expect(screen.getByText(message(key), { ignore: '.toast-text' }).closest('[role="alert"]')).not.toBeNull();
+  });
+
+  it('says that nothing was saved where Save was pressed, and brings the first marked field into view', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    const key = 'plugins.goesHritStoreLritFiles';
+    const { container } = await saveWith([field('plugins.first', 'boolean', false), field(key, 'boolean', false)], [key]);
+    const notice = screen.getByText(/^Not saved\. test\.plugins\.goesHritStoreLritFiles/).closest('.toast');
+    expect(notice).toHaveClass('error');
+    const marked = container.querySelector('[aria-invalid="true"]');
+    expect(marked).toHaveFocus();
+    expect(scrolled.mock.contexts).toEqual([marked]);
+    scrolled.mockRestore();
   });
 });

@@ -266,6 +266,12 @@ describe('SDR Manager: the list and the detail', () => {
     expect(h.api.probeSdrDevice).toHaveBeenCalledWith(DEVICE_ID);
   });
 
+  it('shows the last failure of a receiver, which the server sends as a code and a text (task 447)', async () => {
+    const h = harness({ status: status({ lastError: { code: 'sdr.unsupported_setting', message: 'The unit has no Bias-T.' } }) });
+    renderPage(h);
+    expect(await screen.findByText('The unit has no Bias-T.')).toBeInTheDocument();
+  });
+
   it('follows the sdr.status channel', async () => {
     const h = harness();
     renderPage(h);

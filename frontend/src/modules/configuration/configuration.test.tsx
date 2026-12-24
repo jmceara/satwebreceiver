@@ -454,7 +454,9 @@ describe('the Configuration page', () => {
     await open(h);
     await go('Network');
     await press('Save');
-    expect(screen.getByText(/The number is outside the accepted range/)).toBeInTheDocument();
+    // Beside the field, and in the notice where the person pressed Save (task 447).
+    expect(screen.getByRole('textbox', { name: /^Port/ })).toHaveAccessibleDescription(/The number is outside the accepted range/);
+    expect(screen.getByText(/^Not saved\. The number is outside the accepted range/).closest('.toast')).toHaveClass('error');
     // The problem of the second host name is shown on its row.
     const second = screen.getByRole('textbox', { name: 'Host name 2' });
     expect(second).toBeInvalid();

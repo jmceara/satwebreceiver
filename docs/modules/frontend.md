@@ -830,6 +830,10 @@ Task 225; rules in [../frontend/design-system.md](../frontend/design-system.md#t
   button; up to 560 px (`PHONE_QUERY` in `src/layout/useMediaQuery.ts`) the same button opens them in a
   `Modal`.
 - **Layout styles** `e2e/layout-styles.spec.ts` (task 336): the collection screens in the four styles, both themes, 1440 x 900 and 360 x 740, and one receiver's settings saved in each style ([layout-styles.md](../frontend/layout-styles.md#tests)).
+- **Texts on a phone** `e2e/phone-layout.spec.ts` (task 447): every module, tab of the antenna and section of the configuration at
+  360 x 740, in both modes and both languages, on a station with a receiver running, images and rules. `support/layoutAudit.ts` reports a
+  page wider than the screen asked for, a text wider than its button, a text past the side and two texts drawn over each other. Never compare
+  with `window.innerWidth`: a phone browser widens it to fit what overflows; the tests use `window.screen.width`.
 - **Audit** `e2e/mobile-layout.spec.ts`: every route of `MODULES`, both themes, 360 x 740 with touch;
   also the manifest, its icons and the page links, and the gallery and the viewer with synthetic products
   (two columns, filters dialog, swipe, double tap). Component tests of the gestures are in

@@ -1718,7 +1718,7 @@ export interface SdrDeviceStatus {
   /** Counters of the driver; `null` until the driver's status was read or when the unit cannot count. */
   sampleLoss?: SdrSampleLoss[] | null;
   /** Last error of a device operation since it was opened; absent from an older server. */
-  lastError?: string | null;
+  lastError?: SdrReason | null;
   /** Reconnection attempts since the device was lost; absent from an older server. */
   reconnectAttempts?: number;
   /** `true` while another client controls the receiver (a SpyServer): the values are the server's; absent from an older server. */

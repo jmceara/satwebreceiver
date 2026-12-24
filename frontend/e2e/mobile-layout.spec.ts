@@ -86,7 +86,7 @@ for (const theme of THEMES) {
 
         const overflow = await page.evaluate(() => ({
           scroll: document.documentElement.scrollWidth,
-          inner: window.innerWidth,
+          inner: window.screen.width,
         }));
         expect(overflow.scroll, 'horizontal page scroll').toBeLessThanOrEqual(overflow.inner);
 
@@ -107,7 +107,7 @@ test.describe('collection screens on a 360 px touch screen (task 326)', () => {
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
 
     const audit = async (label: string) => {
-      const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+      const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.screen.width }));
       expect(overflow.scroll, `${label}: horizontal page scroll`).toBeLessThanOrEqual(overflow.inner);
       expect(await auditTargets(page), `${label}: controls smaller than 44 x 44 px`).toEqual([]);
       const results = await new AxeBuilder({ page }).analyze();
@@ -139,7 +139,7 @@ test.describe('collection screens on a 360 px touch screen (task 326)', () => {
 
 /** The audit of one screen on the phone: no horizontal scroll, touch-sized targets, no accessibility violation. */
 async function auditScreen(page: Page, label: string): Promise<void> {
-  const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }));
+  const overflow = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.screen.width }));
   expect(overflow.scroll, `${label}: horizontal page scroll`).toBeLessThanOrEqual(overflow.inner);
   expect(await auditTargets(page), `${label}: controls smaller than 44 x 44 px`).toEqual([]);
   const results = await new AxeBuilder({ page }).analyze();
@@ -309,7 +309,7 @@ test.describe('configuration menu on a 360 px touch screen', () => {
       }),
     );
     expect(boxes.length).toBeGreaterThan(8);
-    const inner = await page.evaluate(() => window.innerWidth);
+    const inner = await page.evaluate(() => window.screen.width);
     for (const box of boxes) {
       expect(box.left, `${box.name} left edge`).toBeGreaterThanOrEqual(0);
       expect(box.right, `${box.name} right edge`).toBeLessThanOrEqual(inner);
@@ -389,7 +389,7 @@ test.describe('images on a 360 px touch screen', () => {
     await expect(page.locator('.thumb-card')).toHaveCount(24);
     const lefts = await page.locator('.thumb-card').evaluateAll((cards) => new Set(cards.map((card) => Math.round(card.getBoundingClientRect().left))).size);
     expect(lefts, 'columns of the thumbnail grid').toBe(2);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.screen.width);
     expect(overflow).toBeLessThanOrEqual(0);
     expect(await auditTargets(page)).toEqual([]);
 
@@ -491,7 +491,7 @@ test.describe('images on a 360 px touch screen', () => {
         await expect(page.locator('main#main-content')).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
-        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.screen.width);
         expect(overflow, `${label}: horizontal page scroll`).toBeLessThanOrEqual(0);
         expect(await auditTargets(page), `${label}: controls smaller than 44 x 44 px`).toEqual([]);
         const results = await new AxeBuilder({ page }).analyze();

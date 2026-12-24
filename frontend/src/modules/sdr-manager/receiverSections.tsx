@@ -130,7 +130,7 @@ export function overviewBlocks({ device, status, lastScan }: OverviewInput, text
     {
       id: 'lastError',
       label: t('receivers.fact.lastFailure'),
-      value: status?.lastError == null ? <Value value={null} /> : <span lang="en">{status.lastError}</span>,
+      value: status?.lastError == null ? <Value value={null} /> : <span lang="en">{status.lastError.message}</span>,
     },
     { id: 'lastScan', label: t('receivers.fact.lastSearch'), value: lastScan ?? t('sdr.detected.neverScanned') },
   );

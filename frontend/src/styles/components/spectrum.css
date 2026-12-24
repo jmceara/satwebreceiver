@@ -66,6 +66,18 @@
 .marker-handle { pointer-events: auto; cursor: ew-resize; touch-action: none; font-family: inherit; }
 .marker-handle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .marker-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+/* On a phone each marker is two lines: what it reads, then its buttons over the whole width. */
+@media (max-width: 560px) {
+  .marker-table, .marker-table tbody { display: block; width: 100%; }
+  .marker-table thead { display: none; }
+  .marker-table caption { display: block; }
+  .marker-table tr {
+    display: grid; grid-template-columns: minmax(2rem, auto) 1fr auto; align-items: baseline;
+    padding: var(--space-2) 0; border-top: 1px solid var(--border-soft);
+  }
+  .marker-table .marker-buttons { grid-column: 1 / -1; }
+  .marker-table .marker-buttons:empty { display: none; }
+}
 
 /* Constellation (task 228): a square plot that fits a 360 px screen. */
 .constellation { display: flex; flex-direction: column; align-items: center; }

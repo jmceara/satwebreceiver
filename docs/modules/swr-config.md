@@ -582,7 +582,7 @@ Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products
   (`goes-19`, `goes-18`) and `usrg-geocolor-himawari9` and `usrg-geofusion-himawari9` (`himawari-9`), full disk only, enabled, treated alike. A station whose file already holds
   `enhancementRules` keeps its rules: the new ones come with *Add missing built-in rules* (task 398; `missing_default_rules(saved_ids)` returns the default rules whose id is not saved, exactly as `default_rules()` defines them, so a later task changes how an added rule looks in this one function; since task 400 they carry `animationFrames` 24 and `animationFrameMs` 500), `animation_upgradable_rules(saved)` lists the saved built-ins that are identical to the shipped rule except for having no animation (the ones the action may give it, only when asked, with `built_in_animation_keys(id)`), or with *Reset to the defaults* (which removes its own rules), or are added by hand.
 - **Public gallery default (task 400).** `PublicGallery::default()` (a station that never saved `images.publicGallery`) is off, with
-  `products` = one `animation:<id>` selector for each built-in rule that makes an animation (today all 24, inside the 32 the gallery may
+  `products` = one `animation:<id>` selector for each built-in rule that makes an animation (today all 24, inside the 128 the gallery may
   publish), so the **Animations** group is selected. A saved section is read as saved (`public_gallery_from_value` starts from an empty
   list: a saved section without `products` publishes nothing, never the default selection).
 - **Following the easy mode.** A file without `enhancementRules` gets `Images::following_rules()`: the defaults, unless `colourFalseColour`
