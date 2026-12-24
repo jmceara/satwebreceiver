@@ -135,9 +135,13 @@ HTTP resource is in [swr-api.md](swr-api.md#metrics-history-task-406).
 |---|---|
 | `cpu`, `memory`, `temperature`, `threads`, `storage`, `database`, `general` | `cpu.usage_percent`, `cpu.process_percent`; `memory.used_bytes`, `available_bytes`, `used_percent`, `process_bytes`, `total_bytes`; `temperature.cpu_celsius`, `throttled`; six `threads.*_cpu_percent`; eight `storage.*` (volume and per-folder bytes); `database.size`, `latency_ms`; `general.uptime` |
 | `reception` (9) | `samples_per_second`, `sample_loss*`, `buffer_overruns*`, `buffer_underruns*`, `processing_queue_percent`, `pool_in_use_percent`, `recording_latency_ms`, `buffer_memory`, `devices_streaming` |
-| `pipeline` (23) | `input_samples_per_second`, `processing_ratio_percent`, `latency_ms`, `data_errors*`, `packets_received*`, `packets_lost*`, `decoding_errors*`, `files_reconstructed*`, `images_received*`, `frames_synchronized*`, `sync_losses*`, `sync_slips*`, `markers_with_errors*`, `signal_level_dbfs`, `carrier_offset_hz`, `channel_error_rate_percent`, `frames_decoded*`, `rs_octets_corrected*`, `products_stored*`, `mer_db`, `locked`, `running`, `recoveries*` |
+| `pipeline` (23) | `input_samples_per_second`, `processing_ratio_percent`, `latency_ms`, `data_errors*`, `packets_received*`, `packets_lost*`, `decoding_errors*`, `files_reconstructed*`, `images_received*`, `frames_synchronized*`, `sync_losses*`, `sync_slips*`, `markers_with_errors*`, `signal_level_dbfs`, `carrier_offset_hz`, `channel_error_rate_percent`, `frames_decoded*`, `rs_octets_corrected*`, `products_stored*`, `mer_db`, `snr_db` (task 424, [app.md](app.md#signal-to-noise-ratio)), `locked`, `running`, `recoveries*` |
 | `text_index` (17), `bulletins` (13) | the text search database and the bulletin worker (queues, rows, flushes, drops, duplicates) |
 | `quality_history` (3), `images.colour` (5) | rows written and dropped minutes of the quality history; colour products done, skipped, given up, failed, dropped |
+
+**Wanted series.** The series that the default dashboard draws have a place even when the store is full (`MetricsStore::make_room`, called when the service starts, after the files are
+read): each one without a place replaces the last series that is not wanted, whose history leaves the memory and which counts as dropped (task 424). Today it gives `pipeline.snr_db`
+its place on a station that already had 96 series.
 
 **Not kept at 96 (about 67 measurements).** The ones that register after the cap: the rest of the GOES
 HRIT counters (`files_decoded_only`, the DCS ones), `products.*`, `alerts.*`, `api.rate_limited.*` and

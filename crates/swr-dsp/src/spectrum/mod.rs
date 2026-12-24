@@ -16,6 +16,7 @@
 
 mod average;
 mod frame;
+mod probe;
 mod quality;
 mod tap;
 
@@ -38,6 +39,7 @@ pub use average::{
 pub use frame::{
     FLOOR_DB, STEP_DB, SpectrumFrame, dequantize_db, quantize_db, quantize_into, reduce_max,
 };
+pub use probe::{PROBE_SPECTRA, measure_band};
 pub use quality::{
     GOOD_SNR_DB, MIN_BAND_BINS, NOISE_CUT_DB, OCCUPIED_FRACTION, OCCUPIED_MIN_SNR_DB,
     QUALITY_SMOOTHING_S, QualityBand, QualityLevel, QualityMeter, QualitySmoother, SNR_MAX_DB,

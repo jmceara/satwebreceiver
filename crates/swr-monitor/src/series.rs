@@ -580,6 +580,29 @@ impl MetricsStore {
         Some(position)
     }
 
+    /// Gives a place to every name of `wanted` when the store is full (the series read back from the
+    /// disk may already take every place): each one that has none replaces the last series that is
+    /// not wanted, whose points leave the memory and which counts as dropped.
+    pub fn make_room(&mut self, wanted: &[&str]) {
+        for name in wanted {
+            if self.series.len() < MAX_SERIES || self.index.contains_key(*name) {
+                continue;
+            }
+            let Some(position) = self
+                .series
+                .iter()
+                .rposition(|series| !wanted.contains(&series.name.as_str()))
+            else {
+                return;
+            };
+            let old = std::mem::replace(&mut self.series[position], Series::new(name));
+            self.index.remove(&old.name);
+            self.index.insert((*name).to_owned(), position);
+            self.dropped.retain(|dropped| dropped != name);
+            self.dropped.push(old.name);
+        }
+    }
+
     /// Records one sampling moment: every sample of `samples` at `now`. A clock that went back
     /// ignores the moment.
     pub fn record<'a>(&mut self, now: u64, samples: impl IntoIterator<Item = Sample<'a>>) {
@@ -1035,6 +1058,40 @@ mod tests {
         assert_eq!(store.stats().dropped_series, 4);
         assert_eq!(store.dropped_names()[0], "m.s96");
         assert_eq!(store.ring_bytes(), MAX_SERIES * SERIES_BYTES);
+    }
+
+    #[test]
+    fn a_wanted_series_takes_the_place_of_the_last_one_that_is_not() {
+        let mut store = MetricsStore::new(START);
+        let names: Vec<String> = (0..MAX_SERIES).map(|i| format!("m.s{i}")).collect();
+        for name in &names {
+            store.restore_cell(
+                name,
+                Tier::Minute,
+                START / 60 - 1,
+                Cell {
+                    min: 1.0,
+                    mean: 1.0,
+                    max: 1.0,
+                    last: 1.0,
+                },
+            );
+        }
+        let last = names[MAX_SERIES - 1].as_str();
+        store.make_room(&[last, "new.a", "m.s0"]);
+        assert_eq!(store.series.len(), MAX_SERIES);
+        assert!(store.index.contains_key(last), "a wanted one stays");
+        assert_eq!(store.dropped_names(), [format!("m.s{}", MAX_SERIES - 2)]);
+        feed(&mut store, START, "new.a", Some(2.0), MeasurementKind::Gauge);
+        let position = store.index["new.a"];
+        assert!((latest(&store.series[position]).unwrap().value - 2.0).abs() < f64::EPSILON);
+        // With every place wanted nothing is taken away.
+        let wanted: Vec<&str> = store.index.keys().map(String::as_str).collect::<Vec<_>>();
+        let mut wanted: Vec<String> = wanted.into_iter().map(str::to_owned).collect();
+        wanted.push("new.b".to_owned());
+        let wanted: Vec<&str> = wanted.iter().map(String::as_str).collect();
+        store.make_room(&wanted);
+        assert!(!store.index.contains_key("new.b"));
     }
 
     #[test]

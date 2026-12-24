@@ -795,6 +795,23 @@ fn services(
         &database,
         &links,
     );
+    // The SNR of the running reception (task 424), measured in the spectrum now and then.
+    let snr = Arc::new(crate::snr::Latest::default());
+    if let Err(error) = monitor.register(Box::new(crate::snr::SnrSource::new(Arc::clone(&snr)))) {
+        swr_logging::system!(warn, "the SNR is not monitored: {error}");
+    }
+    let snr_service = crate::snr::SnrService::new(
+        crate::snr::probe(
+            connections.clone(),
+            instances.clone(),
+            Arc::clone(&plugins),
+            Arc::clone(&satellites),
+            Arc::clone(configuration),
+            swr_dsp::fft::FftLimits::from_profile(platform.profile()),
+        ),
+        snr,
+        &product_threads,
+    );
     // The signal chain (task 413): derived from the counters of the pipelines, read by the API
     // and recorded as measurements.
     let chain = Arc::new(crate::chain::ChainService::new(
@@ -1003,6 +1020,7 @@ fn services(
         Box::new(ConnectionService::new(connections.clone())),
         Box::new(recording_service),
         Box::new(SpectrumService::new(spectrum.clone())),
+        Box::new(snr_service),
         Box::new(
             AutostartService::new(instances.clone(), configuration)
                 .with_read_only_watch(&connections)

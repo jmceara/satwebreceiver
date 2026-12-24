@@ -202,7 +202,14 @@ impl MetricsHistory {
         // the ones the charts need are kept (the order of registration decides within each
         // group, and the sort is stable).
         readings.sort_by_key(|(spec, _, _)| !spec.history);
-        lock(&self.inner.store).record(
+        let wanted: Vec<&str> = readings
+            .iter()
+            .take_while(|(spec, _, _)| spec.history)
+            .map(|(spec, _, _)| spec.name)
+            .collect();
+        let mut store = lock(&self.inner.store);
+        store.make_room(&wanted);
+        store.record(
             now,
             readings.iter().map(|(spec, value, provenance)| Sample {
                 name: spec.name,
@@ -215,7 +222,8 @@ impl MetricsHistory {
                 value: *value,
             }),
         );
-        let started = lock(&self.inner.store).started_at();
+        let started = store.started_at();
+        drop(store);
         let since = lock(&self.inner.status).last_attempt.unwrap_or(started);
         if now.saturating_sub(since) >= settings.flush_interval.as_secs() {
             self.flush(now, false);

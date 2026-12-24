@@ -369,11 +369,23 @@ published is shown as unavailable by task 227. Provenance is the one of the moni
 | Reed-Solomon uncorrectable | **not published** | | The plugin counts `frames_uncorrectable` per interval but no measurement exposes it |
 | Valid frames per second | `pipeline.frames_decoded` | measured | Cumulative count of valid frames (`frames_valid`); the rate is the difference between two points over the time between them, computed by the screen, never stored as a measurement |
 | Packets lost per virtual channel | `pipeline.packets_lost` | measured | Sum over the pipelines that declare it: **not per virtual channel**. The per-channel counters (`StreamCounters`) are not published |
-| SNR | `pipeline.mer_db` | calculated | The modulation error ratio of the constellation, an approximation of the symbol SNR; published only while the demodulator is locked. The spectrum-based SNR of a band is separate (`GET /api/v1/sdr/devices/{id}/signal-quality`, task 055) |
+| MER | `pipeline.mer_db` | calculated | The modulation error ratio of the constellation, an approximation of the symbol SNR; published only while the demodulator is locked |
+| SNR | `pipeline.snr_db` | estimate | Signal over noise in the band of the satellite, from the spectrum of the running reception ([below](#signal-to-noise-ratio)) |
+| RSSI | **not published** | | No receiver driver gives a received power in absolute units; the level in dBFS is `pipeline.signal_level_dbfs` |
 | Lock state | `pipeline.locked` | measured | 1 when the carrier and timing loops of the GOES HRIT demodulator are both locked, 0 when not; unavailable until both loops reported or without a GOES pipeline (task 299) |
 | Sample loss | `reception.sample_loss` | measured | Samples lost before any consumer since the start; also `reception.buffer_overruns` and `reception.buffer_underruns` |
 
 The default prefixes (`pipeline.`, `reception.`) cover every published item of the table.
+
+### Signal-to-noise ratio
+
+`crates/app/src/snr.rs` (task 424). Every 10 s the low-priority service takes under a second of samples of the receiver of the first running pipeline and measures the
+band of its satellite with the method of [swr-dsp](swr-dsp.md#signal-quality) (`spectrum::measure_band`). It has its own subscription, held only while it measures and with a queue of 4
+blocks: when it falls behind it loses its own blocks, never those of the reception. It does not touch the spectrum an operator watches, and never opens a stream. The value is
+unavailable without a running reception, with a recorded file, with the band outside the span, and 30 s after the last good measurement.
+
+Sources looked at: the demodulators give the MER and a level in dBFS (kept as they are); the receivers give no SNR and no RSSI; the signal quality of a band was computed on
+request only, and is what this service repeats.
 
 ## Pass gate
 

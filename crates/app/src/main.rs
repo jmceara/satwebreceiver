@@ -41,6 +41,7 @@ mod retention;
 mod run;
 mod signals;
 mod smtp;
+mod snr;
 mod spectrum;
 mod storage_log;
 mod text_index;

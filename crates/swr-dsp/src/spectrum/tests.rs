@@ -623,3 +623,75 @@ fn a_quality_band_is_validated_and_a_new_tap_starts_with_the_band_of_its_device(
     let frames = feed_until(&bench, 0, &subscription, 1024, 256, 1);
     assert!(frames.iter().all(|f| f.quality.is_some()));
 }
+
+/// Blocks of white noise of power `noise` and a tone of amplitude 1 a quarter of the rate above the
+/// center, from a fixed seed, in a closed queue.
+fn noisy_tone(pool: &BlockPool<Cf32>, blocks: usize, noise: f64) -> Receiver<IqBlock> {
+    let (mut sender, receiver) = swr_core::bounded(blocks, OverflowPolicy::DropOldest).unwrap();
+    let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut uniform = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let unit = (state >> 11) as f64 / (1_u64 << 53) as f64;
+        unit.max(1e-12)
+    };
+    for index in 0..blocks {
+        let mut block = pool.try_acquire().unwrap();
+        {
+            let mut writer = block.write();
+            let samples: Vec<Cf32> = (0..BLOCK)
+                .map(|n| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let phase = std::f64::consts::FRAC_PI_2 * ((index * BLOCK + n) % 4) as f64;
+                    // Box-Muller: half of the power in each component.
+                    let radius = (-noise * uniform().ln()).sqrt();
+                    let angle = 2.0 * std::f64::consts::PI * uniform();
+                    #[allow(clippy::cast_possible_truncation)]
+                    Cf32::new(
+                        (phase.cos() + radius * angle.cos()) as f32,
+                        (phase.sin() + radius * angle.sin()) as f32,
+                    )
+                })
+                .collect();
+            writer.copy_from(&samples).unwrap();
+            let metadata = writer.metadata_mut();
+            metadata.sample_rate_hz = RATE;
+            metadata.center_frequency_hz = 137_100_000;
+        }
+        let _ = sender.push(IqBlock::Cf32(block.freeze()));
+    }
+    receiver
+}
+
+#[test]
+fn a_probe_measures_the_ratio_of_a_known_signal_and_noise() {
+    let pool = BlockPool::new(16, BLOCK).unwrap();
+    let band = band_around_the_tone();
+    // Tone of power 1 over the noise of a 2 kHz band of a 20 kHz stream: 1 / (noise / 10).
+    for (noise, expected) in [(1.0, 10.0), (0.1, 20.0), (3.162_277_66, 5.0)] {
+        let mut source = noisy_tone(&pool, 8, noise);
+        let quality = measure_band(&mut source, &limits(), band, Duration::from_secs(10)).unwrap();
+        assert!(
+            (quality.snr_db - expected).abs() < 0.5,
+            "{} dB, expected {expected}",
+            quality.snr_db
+        );
+    }
+}
+
+#[test]
+fn a_probe_without_enough_samples_or_with_the_band_outside_the_span_measures_nothing() {
+    let pool = BlockPool::new(16, BLOCK).unwrap();
+    // One block is less than the spectra of a measurement, and the stream then ends.
+    let mut short = noisy_tone(&pool, 1, 1.0);
+    let second = Duration::from_secs(1);
+    assert!(measure_band(&mut short, &limits(), band_around_the_tone(), second).is_none());
+    let mut outside = noisy_tone(&pool, 8, 1.0);
+    let band = QualityBand {
+        center_hz: 1_694_100_000.0,
+        bandwidth_hz: 2_000.0,
+    };
+    assert!(measure_band(&mut outside, &limits(), band, second).is_none());
+}

@@ -152,7 +152,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// Converts a native block into `cf32` in `scratch` (grown when a block is larger than any seen);
 /// returns the number of samples.
-fn convert(block: &IqBlock, scratch: &mut Vec<Cf32>) -> usize {
+pub(super) fn convert(block: &IqBlock, scratch: &mut Vec<Cf32>) -> usize {
     fn run<S: ToCf32>(block: &SharedBlock<S>, scratch: &mut Vec<Cf32>) -> usize {
         let reader = block.read();
         let samples = reader.samples();
