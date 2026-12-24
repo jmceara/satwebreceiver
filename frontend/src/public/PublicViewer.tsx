@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, ArrowDownToLine, Info, X } from 'lucide-reac
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
+  parseSelector,
   publicDownloadUrl,
   publicImageUrl,
   publicPreviewUrl,
@@ -19,6 +20,7 @@ import { ZoomControls } from '../components/ZoomControls';
 import { useI18n } from '../i18n/useI18n';
 import { lookOf, regionName, utcClock } from './naming';
 import { ProductRamp } from './ProductRamp';
+import { ImageMeaning, meaningOfRule } from '../shared/imageMeaning';
 import { useRequest } from '../api/useRequest';
 import { MAP_LAYERS, type MapLayerId } from '../api/overlay';
 import { MapLinesCanvas } from '../modules/image-viewer/MapLinesCanvas';
@@ -146,6 +148,9 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
   if (product === undefined) return null;
   const clock = utcClock(product.time, language);
   const title = name(product);
+  // An image and the animation of a rule are explained alike (task 449).
+  const made = parseSelector(product.product);
+  const meaning = made?.kind === 'rule' || made?.kind === 'animation' ? meaningOfRule(made.value) : null;
 
   return (
     <div className="pg-viewer" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
@@ -292,6 +297,11 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
           </aside>
         )}
       </div>
+      {meaning !== null && (
+        <div className="pg-viewer-meaning" role="region" aria-label={t('imageMeaning.what')} tabIndex={0}>
+          <ImageMeaning meaning={meaning} />
+        </div>
+      )}
     </div>
   );
 }

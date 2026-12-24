@@ -7993,5 +7993,130 @@
       "menu": "Use the menu {name}",
       "escape": "Esc"
     }
+  },
+  "imageMeaning": {
+    "what": "What it shows",
+    "colours": "What the colours say",
+    "use": "What it is for",
+    "otherTable": "The colours come from a table chosen for this image. The legend, when the image has one, tells the value of each colour.",
+    "composition": {
+      "title": "Several channels in one image",
+      "what": "Images of different channels of the satellite put together by a recipe, one for each part of the colour.",
+      "colours": "The colours only say where the channels differ. They are not the real colours and not a measurement."
+    },
+    "infrared": {
+      "title": "Temperature of the cloud tops",
+      "what": "The heat given off by the clouds, the ground and the sea, seen in infrared light, by day and by night. The higher a cloud top is, the colder it is.",
+      "colours": "Greys are the warm part: the darker, the warmer (ground, sea, low clouds). The colours begin at −35 °C and mark high clouds: light blue and dark blue down to −45 °C, green near −55 °C, yellow near −65 °C, red near −75 °C, black near −85 °C and white near −95 °C.",
+      "use": "Finding storms and following their growth: the coldest tops belong to the tallest clouds, where heavy rain, lightning and hail are more likely. It does not measure the rain itself."
+    },
+    "waterVapour": {
+      "title": "Water vapour in the upper air",
+      "what": "The moisture of the middle and upper part of the atmosphere, even where there is no cloud. The ground is almost never seen in this image.",
+      "colours": "Red and yellow are dry air; dark blue is moister air; white is very moist air or high clouds; green and light blue are the very cold tops of strong storms.",
+      "use": "Seeing how the air moves high up: jet streams, cold fronts, dry air coming in and the spin of large systems and hurricanes."
+    },
+    "shortwave": {
+      "title": "Hot spots, fires and cold clouds",
+      "what": "A kind of infrared light that reacts strongly to very hot points. By day it also carries sunlight reflected by the clouds and the ground.",
+      "colours": "Greys are the part above −23 °C: the darker, the warmer, so small, very dark points can be fires. The colours are the cold clouds: light blue and dark blue down to −33 °C, green near −43 °C, yellow near −53 °C and red near −63 °C.",
+      "use": "Finding possible fires and other hot spots and, at night, fog and low clouds. A dark point is only a sign: warm bare ground also looks dark on a sunny day."
+    },
+    "visible": {
+      "title": "Clouds and ground in daylight",
+      "what": "The sunlight reflected by the clouds, the ground and the sea, as a black and white photograph. The dark parts were brightened so the land and the low clouds can be seen.",
+      "colours": "White is what reflects most light: thick clouds, snow. Dark is what reflects least, such as the sea. It says nothing about temperature.",
+      "use": "Seeing the shape and the texture of the clouds, fog, smoke and storms in fine detail. It works only while there is sunlight: at night the image is dark."
+    },
+    "seaTemperature": {
+      "title": "Temperature of the sea surface",
+      "what": "The temperature of the skin of the sea, calculated by the agency that runs the satellite from several channels.",
+      "colours": "Purple is close to 0 °C, blue about 7 °C, light blue about 11 °C, green 16 to 21 °C, yellow about 25 °C, orange about 30 °C and red about 34 °C. White is where there is no value: land, or clouds that hide the sea.",
+      "use": "Following ocean currents, warm and cold waters, fishing areas and the heat that feeds hurricanes."
+    },
+    "landTemperature": {
+      "title": "Temperature of the ground",
+      "what": "The temperature of the surface of the land itself. It is not the temperature of the air in the forecast: in the sun the ground can be much hotter.",
+      "colours": "Dark blue is below −35 °C, light blue about −13 °C, green about 7 °C, yellow about 27 °C, orange about 47 °C and dark red about 69 °C. There is no value under clouds or over the sea.",
+      "use": "Following heat waves, frost, dry areas and how cities warm up compared with the fields around them."
+    },
+    "cape": {
+      "title": "Energy available for storms (CAPE)",
+      "what": "How much energy the air holds to push clouds upwards, in joules per kilogram (J/kg). It is calculated only where the sky is clear enough.",
+      "colours": "Browns are little energy (below 1,000 J/kg); lilac and blue from 1,000 to 1,750; yellow about 2,500; orange about 3,000; red about 3,500; and purple above 4,250 J/kg.",
+      "use": "Seeing where a storm could become strong if one forms. High energy alone does not make a storm: something must lift the air."
+    },
+    "precipitableWater": {
+      "title": "Water in the air above each point",
+      "what": "All the water vapour from the ground to the top of the atmosphere, as the depth in millimetres it would have if it all became liquid.",
+      "colours": "Browns are dry air (up to about 11 mm); blues 12 to 22 mm; greens 23 to 40 mm; yellow about 43 mm; reds 44 to 53 mm; purple and pink above 54 mm, very moist air.",
+      "use": "Seeing the moisture that can turn into heavy rain, such as rivers of moist air. It is water in the air, not rain that is falling."
+    },
+    "rain": {
+      "title": "Estimated rain",
+      "what": "How hard it is raining, in millimetres per hour, estimated from the temperature of the cloud tops.",
+      "colours": "Black and dark grey are no rain or less than 13 mm per hour; blue 13 to 25; green 25 to 38; yellow about 40; red about 50; pink and purple above 53; white above 66 mm per hour.",
+      "use": "Finding heavy rain and the risk of floods, above all where there is no weather radar. It is an estimate: a rain gauge can give another value."
+    },
+    "cloudTemperature": {
+      "title": "Temperature of the cloud tops, calculated",
+      "what": "The temperature of the top of each cloud, calculated by the agency that runs the satellite. Unlike the plain infrared image, only clouds have a value.",
+      "colours": "From coldest to warmest: yellow about −80 °C, light green about −60 °C, green about −40 °C, blue-green about −20 °C, light blue about 0 °C, blue about 20 °C and violet about 40 °C.",
+      "use": "Telling high storm clouds from low clouds and following how fast a storm grows: a top that gets colder is going up."
+    },
+    "cloudHeight": {
+      "title": "Height of the cloud tops",
+      "what": "How high the top of each cloud is, calculated by the agency that runs the satellite.",
+      "colours": "Violet is low, about 1.5 km; blue 3 to 6 km; blue-green about 9 km; green about 12 km; yellow about 15 km; and orange close to 20 km.",
+      "use": "Finding the tallest storms and helping aircraft to avoid them. Above about 12 km there are usually large storm clouds or thin, high ice clouds."
+    },
+    "falseColour": {
+      "title": "The Earth in colour, by day",
+      "what": "Two images of the same moment put together: the sunlight reflected (visible) and the temperature (infrared). The result looks like a colour photograph.",
+      "colours": "Land comes out in greens and browns, the sea in blue and the clouds in white. The colours are chosen by a table from the brightness and the temperature; they are not the real colours of the ground.",
+      "use": "Seeing clouds, land and sea at a glance, and telling low clouds from high ones. At night it goes dark, because half of it needs sunlight."
+    },
+    "falseColourNight": {
+      "title": "The Earth in colour, with the clouds of the night",
+      "what": "Two images of the same moment put together: the sunlight reflected (visible) and the temperature (infrared). Where the sun is down, the infrared still shows the high clouds.",
+      "colours": "By day, land in greens and browns, sea in blue and clouds in white. On the night side, the cold cloud tops are in blue-grey over a dark Earth. The colours come from a table; they are not the real ones.",
+      "use": "Following the clouds across the line between day and night without losing them."
+    },
+    "falseColourNatural": {
+      "title": "The Earth in softer colours",
+      "what": "Two images of the same moment put together: the sunlight reflected (visible) and the temperature (infrared), with an experimental table of softer colours.",
+      "colours": "Dark blue sea, green and light brown land, low clouds in a warm grey and high clouds in white; at night, the cloud tops in blue-grey. The colour of the land is guessed from the brightness and the temperature, not measured.",
+      "use": "A look closer to a photograph, to see clouds and land together."
+    },
+    "geoColor": {
+      "title": "The Earth as it would look from space",
+      "what": "Clouds seen by the satellite over land with natural colours. By day it uses reflected sunlight; at night, the temperature shows the high clouds.",
+      "colours": "The colour of the land is that of an average year (NASA Blue Marble), not what the satellite saw today. White is clouds, snow or salt flats; on the night side, blue-grey is the cold tops of high clouds.",
+      "use": "The easiest picture to understand: where it is cloudy, where it is clear and where the systems are moving."
+    },
+    "geoFusion": {
+      "title": "Natural colours with the storms marked",
+      "what": "The natural-looking picture of the Earth with the coldest cloud tops painted over it in strong colours.",
+      "colours": "Land, sea and ordinary clouds keep natural colours; the land has the colour of an average year. The strong colours appear only on very cold, high cloud tops, where the tallest storms are.",
+      "use": "Finding the strongest storms at a glance, without losing the map under them."
+    },
+    "falseColourTops": {
+      "title": "The Earth in colour with the cold cloud tops marked",
+      "what": "The daytime colour picture with an infrared image over it, which brings out the cold cloud tops.",
+      "colours": "Land in greens and browns, sea in blue, clouds in white. The strong colours over the clouds are the coldest tops, which are also the highest.",
+      "use": "Seeing the strongest storms together with the land under them."
+    },
+    "dayNight": {
+      "title": "Colour by day, infrared by night",
+      "what": "The colour picture where the sun is up and the temperature (infrared) where it is down, mixed along the twilight.",
+      "colours": "On the day side, land in greens and browns, sea in blue and clouds in white. On the night side the colours are temperatures: the strong ones are the coldest, highest cloud tops.",
+      "use": "One picture that serves all day long. Mind the line between the two halves: the same colour does not mean the same thing on both sides."
+    },
+    "splitWindow": {
+      "title": "Moisture, dust and volcanic ash",
+      "what": "The difference between two infrared images that are almost the same. Moist air, dust and ash change one more than the other.",
+      "colours": "The colours are the size and the sign of that difference, not a temperature: the middle of the scale means that the two images agree.",
+      "use": "Looking for dust, volcanic ash and moist air near the ground, which a single image hides. It is a sign to look into, not a measurement."
+    }
   }
 }

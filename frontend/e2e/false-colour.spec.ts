@@ -3,6 +3,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
+import { layoutProblems } from './support/layoutAudit';
 import { colouredSamples } from './support/pictures';
 import { writeScanProduct } from './support/store';
 
@@ -77,6 +78,17 @@ test('a false colour recipe is previewed, labelled with its credit, stored with 
     ['green', '13'],
     ['blue', '13'],
   ]);
+
+  // The stored picture opens with the text that says what it is, below it and inside a phone (task 449).
+  const stored = (versions.items[0] as unknown as Item).id;
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/image-viewer?product=${stored}`);
+  const meaning = page.getByRole('region', { name: 'The Earth in colour, by day' });
+  await expect(meaning).toContainText('What the colours say');
+  const picture = await page.locator('.viewer-stage').boundingBox();
+  const text = await meaning.boundingBox();
+  expect(text?.y ?? 0).toBeGreaterThanOrEqual((picture?.y ?? 0) + (picture?.height ?? 0));
+  expect(await layoutProblems(page)).toEqual([]);
 });
 
 test('the built-in tables are listed with their credit and a bad import is refused', async ({ request, server }) => {

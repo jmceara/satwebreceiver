@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => ({
     // The development server is reachable from this computer only.
     host: '127.0.0.1',
     strictPort: true,
+    // The tests compare the texts of the colour tables with the Rust sources that define them (task 449).
+    fs: { allow: ['.', '../crates'] },
     // The interface is a client of the backend (task 024): API calls go to the local backend, so
     // the page and the API share one origin, as in production. The backend port is the default one;
     // set SWR_BACKEND_URL to use another (`SATWEBRECEIVER_NETWORK_PORT`).

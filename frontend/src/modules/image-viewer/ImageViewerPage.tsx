@@ -33,6 +33,7 @@ import { MissingAreasLegend, MissingAreasOverlay } from '../../components/Missin
 import { useViewTransform, type ViewController } from '../../components/useViewTransform';
 import { ZoomControls } from '../../components/ZoomControls';
 import { useI18n } from '../../i18n/useI18n';
+import { ImageMeaning, meaningOf } from '../../shared/imageMeaning';
 import { AdvancedOnly } from '../../shared/interfaceMode';
 import { PageHeader } from '../../layout/PageHeader';
 import { DerivedNotice, viewerLinkTo } from './DerivedNotice';
@@ -44,6 +45,7 @@ import { ImagePicker } from '../image-comparison/ImagePicker';
 import { enhancementLink } from '../image-enhancement/address';
 import { galleryParams } from '../image-gallery/galleryView';
 import { listingParams, viewerSearch } from './listing';
+import { localized } from '../product-catalog/catalogSearch';
 import { type ChannelLookup, useChannelLookup } from '../product-catalog/useCatalog';
 import { MapLayersCard } from './MapLayersCard';
 import { MapLinesCanvas } from './MapLinesCanvas';
@@ -362,6 +364,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
   // The server sends a rendition with the areas not received transparent when whole lines are missing.
   const partial = coverage !== null && coverage.known && gaps.some((region) => region.x === 0 && region.width === coverage.widthPx);
   const received = completenessText(t, formatNumber, product.status, product.completeness);
+  const described = channelOf(product.satellite, product.channel);
   return (
     <div className="viewer-layout">
       <div className="viewer-main">
@@ -494,6 +497,16 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
                 {t('viewer.notAnImageText')}
               </EmptyState>
             )}
+            {derivedFrom !== undefined && !version.pending && (
+              <ImageMeaning
+                meaning={meaningOf({ rule: product.rule, chain: version.chain, recipe: version.recipe })}
+                channel={
+                  described === null
+                    ? null
+                    : { name: t('gallery.channel', { channel: product.channel ?? '' }), shows: localized(described.shows, language), uses: localized(described.uses, language) }
+                }
+              />
+            )}
           </CardBody>
         </Card>
         {withLegend.state === 'failed' && (
@@ -586,7 +599,7 @@ function Product({ id, back, services, view, neighbors, go, focus, onFocused, ch
       </div>
       <aside className="viewer-side" aria-label={t('viewer.info.title')}>
         {exportApi !== null && <ExportMenu key={`${product.id}-${product.status}`} id={product.id} api={exportApi} />}
-        <ProductInfoPanel product={product} shown={loaded} channel={channelOf(product.satellite, product.channel)} />
+        <ProductInfoPanel product={product} shown={loaded} channel={described} />
         {metadataApi !== null && <MetadataPanel id={product.id} api={metadataApi} />}
       </aside>
       {pickerApi !== null && picking && (

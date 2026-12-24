@@ -165,7 +165,7 @@
   --text-faint: var(--gallery-text-muted); --acc-info: var(--gallery-accent); --acc-info-fg: var(--gallery-accent);
   --acc-info-solid: var(--gallery-accent); --on-accent: var(--gallery-on-accent);
   color-scheme: dark;
-  position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  position: fixed; inset: 0; z-index: 60; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--gallery-bg); color: var(--gallery-text); animation: pg-in .2s ease-out;
 }
 @keyframes pg-in { from { opacity: 0; transform: scale(.985); } }
@@ -178,6 +178,9 @@
 .pg-viewer-button:hover { background: var(--gallery-surface-2); }
 .pg-viewer-button[aria-pressed="true"] { border-color: var(--gallery-accent); background: color-mix(in srgb, var(--gallery-accent) 22%, transparent); }
 .pg-viewer-button.pg-icon-only { padding: 0; width: 40px; }
+/* The explanation of a coloured image, below it (task 449): it scrolls, so the picture keeps most of the screen. */
+.pg-viewer-meaning { max-height: 26vh; overflow-y: auto; padding: 0 var(--space-4) var(--space-3); border-top: 1px solid var(--gallery-border); }
+.pg-viewer-meaning .image-meaning { margin-top: var(--space-3); padding-top: 0; border-top: 0; }
 .pg-viewer-body { position: relative; display: flex; min-height: 0; }
 .pg-viewer-stage { position: relative; flex: 1; min-width: 0; display: flex; }
 .pg-viewer-stage > .viewer { flex: 1; min-width: 0; gap: 0; background: transparent; }

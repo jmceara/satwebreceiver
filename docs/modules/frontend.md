@@ -1056,3 +1056,10 @@ the application calls `socket.connect()` when it needs real-time data (the first
   stable connection, stale notification, server errors, `close()` and no queuing while disconnected.
   They run without a backend; against the real server the endpoint is covered by
   `crates/swr-api/tests/websocket.rs`.
+
+## Explanation of a coloured image (task 449)
+
+`src/shared/imageMeaning/`: `meaningOf` chooses the text from the recipe the image was really made with (gradient, two-channel table, composite) and only
+without a recipe from the identifier of the built-in rule; `ImageMeaning` draws it (`imageMeaning.*` of the catalogs). The figures are those of the built-in
+tables of `swr-image-proc`: who changes a table changes its text. A test compares the list with the Rust sources, so a new gradient or built-in rule without
+a text fails. The public gallery and the animation know only the rule: a built-in rule whose recipe the owner edited keeps the built-in text there.

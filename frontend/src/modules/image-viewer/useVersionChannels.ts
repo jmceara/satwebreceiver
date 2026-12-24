@@ -16,11 +16,14 @@ export interface VersionChannels {
   readonly pending: boolean;
   /** The chain that made the version, when the server has it (task 248: the legend of its colours is that of its chain). */
   readonly chain: readonly ChainStep[] | null;
+  /** The recipe of a version made of several images, when the server has it (task 449: the text that explains it). */
+  readonly recipe: Readonly<Record<string, unknown>> | null;
 }
 
 interface Found {
   readonly channels: 1 | 3 | 4;
   readonly chain: readonly ChainStep[] | null;
+  readonly recipe: Readonly<Record<string, unknown>> | null;
 }
 
 /**
@@ -38,13 +41,13 @@ export function useVersionChannels(getEnhancements: VersionListApi | undefined, 
       wants
         ? getEnhancements(original, { signal }).then((list) => {
             const version = list.items.find((item) => item.id === id);
-            return { channels: version?.channels ?? 1, chain: version?.chain ?? null };
+            return { channels: version?.channels ?? 1, chain: version?.chain ?? null, recipe: version?.recipe ?? null };
           })
-        : Promise.resolve({ channels: 1, chain: null }),
+        : Promise.resolve({ channels: 1, chain: null, recipe: null }),
     [wants, getEnhancements, original, id],
   );
   const request = useRequest(load);
-  if (!wants) return { channels: 1, pending: false, chain: null };
-  if (request.status === 'success') return { channels: request.data.channels, pending: false, chain: request.data.chain };
-  return { channels: 1, pending: request.status === 'loading', chain: null };
+  if (!wants) return { channels: 1, pending: false, chain: null, recipe: null };
+  if (request.status === 'success') return { pending: false, ...request.data };
+  return { channels: 1, pending: request.status === 'loading', chain: null, recipe: null };
 }

@@ -303,6 +303,12 @@ source images, and its map and legend steps. Change what you need (for example t
 - An **animation** shows **Edit** greyed out and *Unsupported*: it has no recipe of its own. Open one of its frames and edit that image.
 - Edit is shown only to accounts that may process images.
 
+## What a coloured image means (task 449)
+
+Right below an image coloured by the station, in every mode, a text says **what it shows**, **what the colours say** (with their temperatures,
+heights or rain rates) and **what it is for**. The same text is in the public gallery and in the animation of a rule. A picture made with a table of your
+own is explained by its channel, and its colours by the [legend](#colour-legend-task-248).
+
 ## Colour legend (task 248)
 
 Over a **colour version** (a picture made by a gradient or a colour map in Image Enhancement) the viewer shows a **legend**: a colour bar

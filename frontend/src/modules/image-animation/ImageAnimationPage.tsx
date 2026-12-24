@@ -25,6 +25,7 @@ import { Meter } from '../../components/Meter';
 import { Select } from '../../components/Select';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { ImageMeaning, meaningOfRule } from '../../shared/imageMeaning';
 import { AnimationPlayer } from './AnimationPlayer';
 import { CompareDialog } from './CompareDialog';
 import type { LineRef } from './compositionRequest';
@@ -46,6 +47,7 @@ import {
   resolveRange,
   resolveSelection,
   toSearchParams,
+  splitKind,
 } from './series';
 import { Timeline } from './Timeline';
 import { type AnimationServices, useFramePreloader, useSeries } from './useSeries';
@@ -190,6 +192,7 @@ function PlayerView({ series, exportSeries, compare, params, services, onFps, on
             onToggle={toggle}
             onStep={step}
           />
+          <ImageMeaning meaning={meaningOfRule(splitKind(compare.first.kind).rule)} />
         </CardBody>
       </Card>
       {settled ? (

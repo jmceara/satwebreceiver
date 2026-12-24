@@ -7993,5 +7993,130 @@
       "menu": "Usar o menu {name}",
       "escape": "Esc"
     }
+  },
+  "imageMeaning": {
+    "what": "O que ela mostra",
+    "colours": "O que as cores dizem",
+    "use": "Para que serve",
+    "otherTable": "As cores vêm de uma tabela escolhida para esta imagem. A legenda, quando a imagem tem uma, diz o valor de cada cor.",
+    "composition": {
+      "title": "Vários canais em uma imagem",
+      "what": "Imagens de canais diferentes do satélite juntas por uma receita, uma para cada parte da cor.",
+      "colours": "As cores só dizem onde os canais diferem. Não são as cores reais nem uma medida."
+    },
+    "infrared": {
+      "title": "Temperatura do topo das nuvens",
+      "what": "O calor emitido pelas nuvens, pelo solo e pelo mar, visto na luz infravermelha, de dia e de noite. Quanto mais alto o topo de uma nuvem, mais frio ele é.",
+      "colours": "Os cinzas são a parte quente: quanto mais escuro, mais quente (solo, mar, nuvens baixas). As cores começam em −35 °C e marcam as nuvens altas: azul-claro e azul-escuro até −45 °C, verde perto de −55 °C, amarelo perto de −65 °C, vermelho perto de −75 °C, preto perto de −85 °C e branco perto de −95 °C.",
+      "use": "Encontrar tempestades e acompanhar o seu crescimento: os topos mais frios são das nuvens mais altas, onde chuva forte, raios e granizo são mais prováveis. Não mede a chuva em si."
+    },
+    "waterVapour": {
+      "title": "Vapor d’água no alto da atmosfera",
+      "what": "A umidade da parte média e alta da atmosfera, mesmo onde não há nuvem. O solo quase nunca aparece nesta imagem.",
+      "colours": "Vermelho e amarelo são ar seco; azul-escuro é ar mais úmido; branco é ar muito úmido ou nuvens altas; verde e azul-claro são os topos muito frios de tempestades fortes.",
+      "use": "Ver como o ar se move em grande altitude: correntes de jato, frentes frias, entrada de ar seco e o giro de grandes sistemas e furacões."
+    },
+    "shortwave": {
+      "title": "Pontos quentes, queimadas e nuvens frias",
+      "what": "Um tipo de luz infravermelha que reage muito a pontos bem quentes. De dia, ela também traz a luz do sol refletida pelas nuvens e pelo solo.",
+      "colours": "Os cinzas são a parte acima de −23 °C: quanto mais escuro, mais quente, então pontos pequenos e bem escuros podem ser queimadas. As cores são as nuvens frias: azul-claro e azul-escuro até −33 °C, verde perto de −43 °C, amarelo perto de −53 °C e vermelho perto de −63 °C.",
+      "use": "Achar possíveis queimadas e outros pontos quentes e, à noite, nevoeiro e nuvens baixas. Um ponto escuro é só um indício: solo exposto e quente também fica escuro em dia de sol."
+    },
+    "visible": {
+      "title": "Nuvens e solo à luz do dia",
+      "what": "A luz do sol refletida pelas nuvens, pelo solo e pelo mar, como uma fotografia em preto e branco. As partes escuras foram clareadas para que a terra e as nuvens baixas apareçam.",
+      "colours": "Branco é o que mais reflete luz: nuvens espessas, neve. Escuro é o que menos reflete, como o mar. A imagem não diz nada sobre temperatura.",
+      "use": "Ver com detalhe a forma e a textura das nuvens, do nevoeiro, da fumaça e das tempestades. Só funciona enquanto há sol: à noite a imagem fica escura."
+    },
+    "seaTemperature": {
+      "title": "Temperatura da superfície do mar",
+      "what": "A temperatura da camada mais superficial do mar, calculada a partir de vários canais pela agência que opera o satélite.",
+      "colours": "Roxo é perto de 0 °C, azul cerca de 7 °C, azul-claro cerca de 11 °C, verde de 16 a 21 °C, amarelo cerca de 25 °C, laranja cerca de 30 °C e vermelho cerca de 34 °C. Branco é onde não há valor: terra, ou nuvens que escondem o mar.",
+      "use": "Acompanhar correntes marítimas, águas quentes e frias, áreas de pesca e o calor que alimenta os furacões."
+    },
+    "landTemperature": {
+      "title": "Temperatura do solo",
+      "what": "A temperatura da própria superfície da terra. Não é a temperatura do ar da previsão do tempo: ao sol, o solo pode ficar bem mais quente.",
+      "colours": "Azul-escuro é abaixo de −35 °C, azul-claro cerca de −13 °C, verde cerca de 7 °C, amarelo cerca de 27 °C, laranja cerca de 47 °C e vermelho-escuro cerca de 69 °C. Não há valor sob as nuvens nem sobre o mar.",
+      "use": "Acompanhar ondas de calor, geada, áreas secas e o quanto as cidades esquentam em relação ao campo em volta."
+    },
+    "cape": {
+      "title": "Energia disponível para tempestades (CAPE)",
+      "what": "Quanta energia o ar tem para empurrar as nuvens para cima, em joules por quilograma (J/kg). Só é calculada onde o céu está limpo o suficiente.",
+      "colours": "Marrons são pouca energia (abaixo de 1.000 J/kg); lilás e azul, de 1.000 a 1.750; amarelo, cerca de 2.500; laranja, cerca de 3.000; vermelho, cerca de 3.500; e roxo, acima de 4.250 J/kg.",
+      "use": "Ver onde uma tempestade poderia ficar forte se ela se formar. Muita energia sozinha não faz uma tempestade: algo precisa levantar o ar."
+    },
+    "precipitableWater": {
+      "title": "Água no ar acima de cada ponto",
+      "what": "Todo o vapor d’água do solo ao topo da atmosfera, na altura em milímetros que ele teria se virasse líquido.",
+      "colours": "Marrons são ar seco (até cerca de 11 mm); azuis, de 12 a 22 mm; verdes, de 23 a 40 mm; amarelo, cerca de 43 mm; vermelhos, de 44 a 53 mm; roxo e rosa, acima de 54 mm, ar muito úmido.",
+      "use": "Ver a umidade que pode virar chuva forte, como os rios de ar úmido. É água no ar, não chuva que está caindo."
+    },
+    "rain": {
+      "title": "Chuva estimada",
+      "what": "A intensidade da chuva, em milímetros por hora, estimada pela temperatura do topo das nuvens.",
+      "colours": "Preto e cinza-escuro são sem chuva ou menos de 13 mm por hora; azul, de 13 a 25; verde, de 25 a 38; amarelo, cerca de 40; vermelho, cerca de 50; rosa e roxo, acima de 53; branco, acima de 66 mm por hora.",
+      "use": "Encontrar chuva forte e risco de alagamento, principalmente onde não há radar meteorológico. É uma estimativa: um pluviômetro pode dar outro valor."
+    },
+    "cloudTemperature": {
+      "title": "Temperatura do topo das nuvens, calculada",
+      "what": "A temperatura do topo de cada nuvem, calculada pela agência que opera o satélite. Diferente da imagem infravermelha comum, só as nuvens têm valor.",
+      "colours": "Da mais fria para a mais quente: amarelo cerca de −80 °C, verde-claro cerca de −60 °C, verde cerca de −40 °C, verde-azulado cerca de −20 °C, azul-claro cerca de 0 °C, azul cerca de 20 °C e violeta cerca de 40 °C.",
+      "use": "Separar as nuvens altas de tempestade das nuvens baixas e acompanhar a rapidez com que uma tempestade cresce: um topo que esfria está subindo."
+    },
+    "cloudHeight": {
+      "title": "Altura do topo das nuvens",
+      "what": "A que altura está o topo de cada nuvem, calculada pela agência que opera o satélite.",
+      "colours": "Violeta é baixo, cerca de 1,5 km; azul, de 3 a 6 km; verde-azulado, cerca de 9 km; verde, cerca de 12 km; amarelo, cerca de 15 km; e laranja, perto de 20 km.",
+      "use": "Encontrar as tempestades mais altas e ajudar os aviões a evitá-las. Acima de uns 12 km costuma haver grandes nuvens de tempestade ou nuvens de gelo finas e altas."
+    },
+    "falseColour": {
+      "title": "A Terra em cores, de dia",
+      "what": "Duas imagens do mesmo momento juntas: a luz do sol refletida (visível) e a temperatura (infravermelho). O resultado parece uma fotografia colorida.",
+      "colours": "A terra sai em verdes e marrons, o mar em azul e as nuvens em branco. As cores são escolhidas por uma tabela, pelo brilho e pela temperatura; não são as cores reais do solo.",
+      "use": "Ver nuvens, terra e mar de relance e separar nuvens baixas de nuvens altas. À noite ela escurece, porque metade dela depende da luz do sol."
+    },
+    "falseColourNight": {
+      "title": "A Terra em cores, com as nuvens da noite",
+      "what": "Duas imagens do mesmo momento juntas: a luz do sol refletida (visível) e a temperatura (infravermelho). Onde o sol já se pôs, o infravermelho ainda mostra as nuvens altas.",
+      "colours": "De dia, terra em verdes e marrons, mar em azul e nuvens em branco. No lado da noite, os topos frios das nuvens ficam em azul-acinzentado sobre a Terra escura. As cores vêm de uma tabela; não são as reais.",
+      "use": "Acompanhar as nuvens na passagem do dia para a noite sem perdê-las de vista."
+    },
+    "falseColourNatural": {
+      "title": "A Terra em cores mais suaves",
+      "what": "Duas imagens do mesmo momento juntas: a luz do sol refletida (visível) e a temperatura (infravermelho), com uma tabela experimental de cores mais suaves.",
+      "colours": "Mar azul-escuro, terra verde e marrom-clara, nuvens baixas em cinza quente e nuvens altas em branco; à noite, os topos das nuvens em azul-acinzentado. A cor da terra é estimada pelo brilho e pela temperatura, não medida.",
+      "use": "Um aspecto mais próximo de uma fotografia, para ver nuvens e terra juntas."
+    },
+    "geoColor": {
+      "title": "A Terra como seria vista do espaço",
+      "what": "As nuvens vistas pelo satélite sobre a terra com cores naturais. De dia ela usa a luz do sol refletida; à noite, a temperatura mostra as nuvens altas.",
+      "colours": "A cor da terra é a de um ano médio (Blue Marble, da NASA), não a que o satélite viu hoje. Branco são nuvens, neve ou salinas; no lado da noite, azul-acinzentado são os topos frios das nuvens altas.",
+      "use": "A imagem mais fácil de entender: onde há nuvens, onde o céu está limpo e para onde os sistemas vão."
+    },
+    "geoFusion": {
+      "title": "Cores naturais com as tempestades marcadas",
+      "what": "A imagem de aspecto natural da Terra com os topos de nuvens mais frios pintados por cima em cores fortes.",
+      "colours": "Terra, mar e nuvens comuns ficam em cores naturais; a terra tem a cor de um ano médio. As cores fortes aparecem só nos topos de nuvens muito frios e altos, onde estão as tempestades mais altas.",
+      "use": "Encontrar as tempestades mais fortes de relance, sem perder o mapa por baixo delas."
+    },
+    "falseColourTops": {
+      "title": "A Terra em cores com os topos frios marcados",
+      "what": "A imagem colorida do dia com uma imagem infravermelha por cima, que destaca os topos frios das nuvens.",
+      "colours": "Terra em verdes e marrons, mar em azul, nuvens em branco. As cores fortes sobre as nuvens são os topos mais frios, que são também os mais altos.",
+      "use": "Ver as tempestades mais fortes junto com a terra embaixo delas."
+    },
+    "dayNight": {
+      "title": "Cores de dia, infravermelho à noite",
+      "what": "A imagem colorida onde há sol e a temperatura (infravermelho) onde já é noite, misturadas ao longo do crepúsculo.",
+      "colours": "No lado do dia, terra em verdes e marrons, mar em azul e nuvens em branco. No lado da noite as cores são temperaturas: as fortes são os topos de nuvens mais frios e altos.",
+      "use": "Uma imagem só que serve o dia inteiro. Atenção à linha entre as duas metades: a mesma cor não quer dizer a mesma coisa dos dois lados."
+    },
+    "splitWindow": {
+      "title": "Umidade, poeira e cinza vulcânica",
+      "what": "A diferença entre duas imagens infravermelhas quase iguais. Ar úmido, poeira e cinza mudam uma mais do que a outra.",
+      "colours": "As cores são o tamanho e o sinal dessa diferença, não uma temperatura: o meio da escala quer dizer que as duas imagens concordam.",
+      "use": "Procurar poeira, cinza vulcânica e ar úmido perto do solo, que uma imagem só esconde. É um indício a investigar, não uma medida."
+    }
   }
 }
