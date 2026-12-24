@@ -4,7 +4,8 @@
 //!
 //! Generates `build_info.rs`, the only generated code, in `OUT_DIR`. The script reruns on every
 //! compilation of the crate so that each one gets its own number; the rest of the crate stays
-//! cached because only that small file changes.
+//! cached because only that small file changes. The number comes from `SWR_BUILD_NUMBER` or from a
+//! persistent per-user counter outside the working tree (task 436).
 
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
@@ -26,18 +27,38 @@ fn main() {
     println!("cargo:rerun-if-env-changed=SWR_BUILD_NUMBER");
     println!("cargo:rerun-if-env-changed=SWR_BUILD_NUMBER_FREEZE");
     println!("cargo:rerun-if-env-changed=SWR_BUILD_COMMIT");
+    println!("cargo:rerun-if-env-changed=SWR_BUILD_COUNTER_FILE");
+    println!("cargo:rerun-if-env-changed=CI");
 
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let root = manifest.join("..").join("..");
     let freeze = env::var("SWR_BUILD_NUMBER_FREEZE").is_ok_and(|v| v.trim() == "1");
     let number = env::var("SWR_BUILD_NUMBER").ok();
 
-    let (build, source, warning) =
-        counter::resolve(number.as_deref(), &root.join(".build"), freeze);
+    let var = |name: &str| env::var(name).ok();
+    let file = counter::counter_path(
+        var("SWR_BUILD_COUNTER_FILE").as_deref(),
+        var("LOCALAPPDATA").as_deref(),
+        var("XDG_DATA_HOME").as_deref(),
+        var("HOME").as_deref(),
+        cfg!(windows),
+    );
+    let (build, source, warning) = counter::resolve(
+        number.as_deref(),
+        file.as_deref(),
+        counter::legacy_floor(&root),
+        freeze,
+    );
     if let Some(message) = warning {
-        println!("cargo:warning={message}; using build number 0");
+        if source == Source::Failed {
+            println!("cargo:warning={message}; using build number 0");
+        } else {
+            println!("cargo:warning={message}");
+        }
     }
-    let ci = source == Source::Environment;
+    // Only a number given by a CI runner makes a `ci` build; a number allocated on the developer PC
+    // and passed to an archive or cross build is still a local build.
+    let ci = source == Source::Environment && env::var("CI").is_ok_and(|v| !v.trim().is_empty());
     let host_tag = if ci {
         None
     } else {

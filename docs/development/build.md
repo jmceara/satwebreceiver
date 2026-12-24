@@ -125,11 +125,17 @@ Format `MAJOR.MINOR.PATCH.BUILD` ([ADR-012](../architecture/decisions/ADR-012-ve
 `MAJOR.MINOR.PATCH` is the tracked workspace version. `BUILD` is never tracked; `crates/app/build.rs`
 produces it on every compilation of the application crate:
 
-1. `SWR_BUILD_NUMBER`, when set (CI sets it to the workflow run number), is used unchanged and the
-   build kind is `ci`.
-2. Otherwise `.build/build-number` at the repository root (untracked, in `.gitignore`) is incremented
-   under an exclusive file lock (`std::fs::File::lock`, so parallel builds never share a number) and
-   created with `1` when absent. The build kind is `local`.
+1. `SWR_BUILD_NUMBER`, when set, is used unchanged and the counter is left alone. CI sets it to the
+   workflow run number (the runner also sets `CI`, so the build kind is `ci`); a number allocated on
+   the developer PC and passed to an archive or cross build keeps the kind `local`.
+2. Otherwise the persistent per-user counter is incremented under an exclusive file lock
+   (`std::fs::File::lock`, so parallel builds never share a number). It lives outside every working
+   tree, so a fresh `git archive` folder or a new WSL folder no longer restarts the number at 1:
+   `SWR_BUILD_COUNTER_FILE`, else `%LOCALAPPDATA%\SatWebReceiver\build-number` on Windows, else
+   `$XDG_DATA_HOME/SatWebReceiver/build-number` or `~/.local/share/SatWebReceiver/build-number`. A new
+   counter starts above `max(1000, the old .build/build-number)` (the first number is at least 1001)
+   and never goes backwards; the build prints a warning the first time it seeds a counter. The build
+   kind is `local`.
 3. With `SWR_BUILD_NUMBER_FREEZE=1` the counter is read but not incremented.
 4. A counter failure (unreadable file, invalid content) never fails the build: a warning is printed and
    the number is `0`, kind `local`.
@@ -146,7 +152,7 @@ is ignored with a build warning. Pass it as `SWR_BUILD_COMMIT=$(git rev-parse HE
 the archive. It is not a secret and appears in `--version`.
 
 Every `cargo build`, `cargo test`, `cargo clippy` or `cargo run` that recompiles the application crate
-advances the local number; that is intended. To avoid advancing it from an editor, set
+advances the number; that is intended. To avoid advancing it from an editor, set
 `SWR_BUILD_NUMBER_FREEZE=1` for rust-analyzer. `.vscode/` is not tracked, so this is a per-developer
 setting:
 
@@ -154,7 +160,32 @@ setting:
 { "rust-analyzer.cargo.extraEnv": { "SWR_BUILD_NUMBER_FREEZE": "1" } }
 ```
 
-To reset the local counter delete `.build/build-number` (the next build starts again at `1`).
+**One number everywhere.** The number is generated once into the binary (`BuildInfo`); `--version`, the
+startup log line, the API (`/api/system/info`, `build.number`), the About/dashboard general information and
+the menu footer all read that value. The web interface has no second copy: it shows `MAJOR.MINOR.PATCH`
+from `package.json` plus `build.number` from the API.
+
+**Rule of increment.** The number advances whenever Cargo runs the build script of the application crate,
+which it does on every compilation of that crate (`cargo build`, `run`, `test`, `check`, `clippy`): the
+script has no way to tell a binary build from a check, so every such invocation counts, as the owner asked
+(every build, test or final). `SWR_BUILD_NUMBER_FREEZE=1` reads without advancing.
+
+**Allocating a number for a deploy.** A build made where the counter is not (an archive folder, WSL,
+another host) must receive the number from the PC:
+
+```sh
+export SWR_BUILD_NUMBER=$(python scripts/next-build-number.py)   # allocates the next number and prints it
+export SWR_BUILD_COMMIT=$(git rev-parse HEAD)
+```
+
+`python scripts/next-build-number.py --peek` prints the last number without allocating. The script uses
+the same file and the same lock as `build.rs`, so the two never collide. For a WSL cross build run the
+script on Windows and pass the value into the WSL command (`wsl -e env SWR_BUILD_NUMBER=1431 cargo ...`).
+A Linux host without that variable has its own counter, seeded at 1001, and prints the seed warning:
+never deploy such a number.
+
+To reset the counter delete the file (the next build starts again above `max(1000, old .build/build-number)`);
+the number must not be reset in normal work.
 
 ## Reproducible builds
 

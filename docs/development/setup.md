@@ -63,7 +63,7 @@ un.ps1 run -AppArgs ...` on Windows) go to the application |
 | `build` | Backend through `cargo build --workspace --locked`; the frontend (`npm ci`, `npm run build`) only when `frontend/package.json` exists and its sources changed |
 | `test` | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, and the frontend lint, types and tests when it exists |
 | `check` | Report every dependency as present (with version), `[MISSING]` (required) or `[optional]`; exit code 1 when a required item is missing |
-| `clean` | `cargo clean` and removal of `frontend/dist` and `dist`; the local build counter `.build/` is kept |
+| `clean` | `cargo clean` and removal of `frontend/dist` and `dist`; the build counter (per user, outside the checkout) is kept |
 | `version` | Print the version of the built binary ([build.md](build.md#version-and-build-number)) |
 | `help` | Usage |
 
@@ -111,8 +111,8 @@ directory (`target/cross`), so the Windows and Linux outputs do not mix. It need
 Rust toolchain, the `aarch64-unknown-linux-gnu` target and `gcc-aarch64-linux-gnu`. When driver
 features are requested it also needs the ARM64 sysroot with the SDR libraries (`SWR_ARM64_SYSROOT`,
 defined by task 138); until then the command lists what is missing instead of producing a binary
-without drivers. The local build counter is shared through the checkout, so a WSL build advances the
-same `.build/build-number`.
+without drivers. The build number is not shared with WSL (its home has its own counter): pass the number
+allocated on Windows with `SWR_BUILD_NUMBER` ([build.md](build.md#version-and-build-number)).
 
 **Verification status.**
 

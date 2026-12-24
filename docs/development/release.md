@@ -18,8 +18,8 @@ here.
   [ADR-012](../architecture/decisions/ADR-012-version-and-build-number.md) and
   [build.md](build.md#version-and-build-number).
 - **Release builds come only from CI**: the build number is the workflow run number
-  (`SWR_BUILD_NUMBER`), unique for the repository. A local build number is unique only on its host and
-  is never released.
+  (`SWR_BUILD_NUMBER`), unique for the repository. A local build number comes from a per-user counter (unique on that
+  PC, shared with archive and cross builds through `SWR_BUILD_NUMBER`) and is never released.
 - Pre-release identifiers: `-rc.N` for release candidates. Only M11 produces candidates for 1.0.
 
 ## What each version requires

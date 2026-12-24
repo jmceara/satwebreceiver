@@ -20,9 +20,17 @@ conflict on every pull; committing it automatically would pollute the history.
 - **Build number (`BUILD`) is never tracked.** Its source, in order of precedence:
   1. the environment variable `SWR_BUILD_NUMBER`, set by CI to the workflow run number for official
      builds (unique and increasing for the repository);
-  2. otherwise a per-host counter in `.build/build-number` at the repository root, listed in
-     `.gitignore`, incremented by the build script of the application crate each time that crate is
-     compiled — which covers `cargo build`, `cargo test`, `cargo run`, the run scripts and agents.
+  2. otherwise a persistent per-user counter outside any working tree (amended by task 436,
+     2026-12-24: the earlier per-checkout `.build/build-number` restarted at 1 in every `git archive`
+     or fresh cross-build folder, so a deployed binary showed a lower number than before),
+     incremented by the build script of the application crate each time that crate is compiled —
+     which covers `cargo build`, `cargo test`, `cargo run`, the run scripts and agents. The file is
+     `SWR_BUILD_COUNTER_FILE`, else `%LOCALAPPDATA%\SatWebReceiver\build-number` (Windows) or
+     `$XDG_DATA_HOME` / `~/.local/share` + `/SatWebReceiver/build-number`. A new counter starts above
+     `max(1000, the number of the old .build/build-number)` and never goes backwards. Builds in a
+     tree without that counter (archive, WSL) receive the number allocated on the developer PC
+     through `SWR_BUILD_NUMBER` (`scripts/next-build-number.py`); that number keeps the build kind
+     `local` unless the `CI` variable is also set.
 - **Exclusions:** the counter is not incremented when `SWR_BUILD_NUMBER_FREEZE=1` is set (used by
   rust-analyzer and other IDE checks, configured in the editor settings) — the last value is reused.
 - **Concurrency:** increments take an exclusive file lock, so parallel builds on one host never reuse a

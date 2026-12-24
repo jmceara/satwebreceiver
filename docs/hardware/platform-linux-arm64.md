@@ -37,7 +37,7 @@ Cross build recipe: `rustup target add aarch64-unknown-linux-gnu`, a Debian/Ubun
 ([../development/build.md](../development/build.md)). Without driver features nothing links a native
 library, so no sysroot is needed. With `driver-airspy` or `driver-rtlsdr` the cross build needs the ARM64
 libraries (`SWR_<LIB>_LIB_DIR`, [../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md#linking-policy))
-and was **not executed**: the driver features were built and tested natively. A cross build from a `git archive` has no `.git`: export `SWR_BUILD_COMMIT=<commit id>` so `--version` shows the deployed commit ([build.md](../development/build.md)).
+and was **not executed**: the driver features were built and tested natively. A cross build from a `git archive` has no `.git`: export `SWR_BUILD_COMMIT=<commit id>` so `--version` shows the deployed commit, and `SWR_BUILD_NUMBER=$(python scripts/next-build-number.py)` taken on the PC (not in WSL) so the build number keeps increasing: a fresh folder has no counter and would restart it ([build.md](../development/build.md#version-and-build-number)).
 
 Deploy rollback (task 404): keep the previous binary beside the new one. The new binary backs up each database that migrates into `backups/` before the first start on a new schema; to return, stop the service, delete the `-wal` and `-shm` files of the database, copy the matching `before-vN` backup over it and start the previous binary ([../operations/backup.md](../operations/backup.md#rollback-after-an-update-schema-backups)).
 
