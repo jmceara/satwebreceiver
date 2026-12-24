@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::auto_products::{AutoProducts, ProductEvent, ProductSettings, ProductStatus};
+use crate::enhance::compose::Sources;
 use crate::rules::Rule;
 use crate::thumbnail::tests::encode_test_png;
 
@@ -1083,7 +1084,7 @@ fn a_full_animation_queue_skips_the_animation_and_reception_never_waits() {
 fn usradioguy_rules(only: &[&str]) -> Vec<Rule> {
     swr_config::default_rules()
         .into_iter()
-        .filter(|(id, _)| id.contains("usradioguy") || id.contains("himawari9"))
+        .filter(|(id, _)| id.contains("usradioguy") || id.starts_with("fc-himawari9"))
         .filter(|(id, _)| only.is_empty() || only.contains(&id.as_str()))
         .map(|(id, rule)| {
             let mut value = rule.to_value();
@@ -1221,6 +1222,273 @@ fn a_scan_without_its_second_channel_is_given_up_for_every_usradioguy_table_and_
         .collect();
     assert_eq!(missing, ["13", "13", "13"]);
     auto.stop();
+}
+
+// ---- GeoColor and GeoFusion (task 381) ----
+
+/// The default rules of task 381, unchanged but for a short wait (the overlay of the defaults stays).
+fn geocolor_rules() -> Vec<Rule> {
+    swr_config::default_rules()
+        .into_iter()
+        .filter(|(id, _)| id.starts_with("usrg-"))
+        .map(|(id, rule)| {
+            let mut rule = Rule::from_value(&id, &rule.to_value()).unwrap();
+            rule.wait = SHORT_WAIT;
+            rule
+        })
+        .collect()
+}
+
+/// A full disk of 60 pixels of `satellite` seen from over `longitude`.
+fn disk_of(satellite: &str, longitude: &str, channel: &str, calibrated: bool) -> StoredProduct {
+    let mut product = navigated(channel, calibrated);
+    product.name = format!("{satellite}-{channel}.png");
+    // Clear warm land in the counts of each satellite (the relayed Himawari-9 ones are darker).
+    let level = match channel {
+        "2" => 90,
+        "VIS" => 8,
+        "IR1" => 20,
+        _ => 30,
+    };
+    product.bytes = encode_test_png(60, 60, 8, 0, 0, move |_, _| level, |_| 0);
+    product.record = product
+        .record
+        .replace(
+            "image.satellite=GOES-19",
+            &format!("image.satellite={satellite}"),
+        )
+        .replace("geos(-75.0)", &format!("geos({longitude})"));
+    product
+}
+
+/// The pixels of the product the rule `rule` made.
+fn pixels_of(auto: &Auto, rule: &str) -> (IndexedProduct, Vec<u16>) {
+    let made = auto.enhanced();
+    let product = made
+        .iter()
+        .find(|p| p.entry.rule.as_deref() == Some(rule))
+        .unwrap();
+    let file = auto.station.dir.path().join("derived").join(&product.path);
+    let image = crate::rendition::decode::decode_samples_any(std::fs::read(file).unwrap()).unwrap();
+    (product.clone(), image.samples)
+}
+
+#[test]
+fn a_full_disk_gets_one_geocolor_and_one_geofusion_linked_to_its_channels_with_the_credit() {
+    let auto = Auto::new(settings(geocolor_rules()));
+    auto.offer(vec![
+        disk_of("GOES-19", "-75.0", "13", true),
+        disk_of("GOES-19", "-75.0", "2", false),
+    ]);
+    wait("the two products are stored", || auto.status().done == 2);
+    assert_eq!(made_by(&auto), ["usrg-geocolor", "usrg-geofusion"]);
+    // Another notice of the same scan makes nothing new.
+    auto.touch(&auto.original_named("GOES-19-2.png").entry.id);
+    auto.settle();
+    assert_eq!(auto.enhanced().len(), 2);
+    assert_eq!((auto.status().done, auto.status().failed), (2, 0));
+
+    for (rule, fusion) in [("usrg-geocolor", false), ("usrg-geofusion", true)] {
+        let (product, _) = pixels_of(&auto, rule);
+        let info = auto
+            .station
+            .index
+            .describe_composition(&product.entry.id)
+            .unwrap();
+        let parents: Vec<&str> = info.parents.iter().map(|p| p.id.as_str()).collect();
+        let visible = auto.original_named("GOES-19-2.png").entry.id;
+        let infrared = auto.original_named("GOES-19-13.png").entry.id;
+        assert_eq!(parents, [&visible, &infrared, &infrared]);
+        // The recipe read back from the metadata still has its merge.
+        let merge = &info.recipe.unwrap()["merge"];
+        assert_eq!(merge["kind"], "geocolor");
+        assert_eq!(merge["fusion"].is_object(), fusion);
+        let fields =
+            swr_storage::metadata::list_blocking(&auto.station.database, &product.entry.id)
+                .unwrap();
+        let credit = fields.iter().find(|f| f.name == "enhance.credit").unwrap();
+        for name in [
+            "Carl Reinemann",
+            "Pieter Noordhuis",
+            "NASA",
+            "Natural Earth",
+        ] {
+            assert!(credit.value.contains(name), "{name}");
+        }
+    }
+    auto.stop();
+}
+
+/// The land is where the satellite of the image sees it: the relayed Himawari-9 gets Asia and Australia
+/// with no setting, from its own navigation.
+#[test]
+fn a_relayed_satellite_gets_the_land_of_its_own_view() {
+    let land_of = |satellite: &str, longitude: &str, channels: [&str; 2], rule: &str| {
+        let mut rules = geocolor_rules();
+        for rule in &mut rules {
+            rule.overlay = None;
+        }
+        let auto = Auto::new(settings(rules));
+        auto.offer(vec![
+            disk_of(satellite, longitude, channels[1], true),
+            disk_of(satellite, longitude, channels[0], false),
+        ]);
+        wait("the two products are stored", || auto.status().done == 2);
+        let (_, pixels) = pixels_of(&auto, rule);
+        auto.stop();
+        // Every source pixel is the same level: what differs from a corner, off the Earth, is land.
+        let sea = pixels[..3].to_vec();
+        (0..3600)
+            .map(|n| pixels[n * 3..][..3] != sea)
+            .collect::<Vec<bool>>()
+    };
+    let east = land_of("GOES-19", "-75.0", ["2", "13"], "usrg-geocolor");
+    let west = land_of("GOES-18", "-137.0", ["2", "13"], "usrg-geocolor");
+    let himawari = land_of(
+        "HIMAWARI-9",
+        "140.7",
+        ["VIS", "IR1"],
+        "usrg-geocolor-himawari9",
+    );
+    // Points near the one under each satellite.
+    let at = |land: &[bool], column: usize, line: usize| land[line * 60 + column];
+    assert!(at(&east, 32, 36), "Peru");
+    assert!(!at(&west, 30, 22), "the Pacific");
+    assert!(at(&himawari, 27, 42), "Australia");
+    assert!(!at(&east, 27, 42), "the Pacific off Peru");
+}
+
+#[test]
+fn a_scan_without_a_channel_or_without_a_place_gets_no_composite_but_a_reason() {
+    let auto = Auto::new(settings(geocolor_rules()));
+    // GOES-18 relayed through GOES-19 carries channel 13 only.
+    auto.offer(vec![disk_of("GOES-18", "-137.0", "13", true)]);
+    wait("both are given up", || auto.status().given_up == 2);
+    let events = auto.drain();
+    assert!(events.iter().any(|e| matches!(
+        e,
+        ProductEvent::GivenUp { missing, reason, .. } if missing == "2" && reason.contains("channel 2")
+    )));
+    auto.stop();
+
+    let auto = Auto::new(settings(geocolor_rules()));
+    auto.offer(vec![
+        scan_image("13", "FD", 0, "complete", true),
+        scan_image("2", "FD", 10, "complete", false),
+    ]);
+    // Each channel that arrives with the other one already there tries again.
+    wait("both fail", || auto.status().failed >= 2);
+    assert!(auto.enhanced().is_empty());
+    assert!(auto.drain().iter().any(|e| matches!(
+        e,
+        ProductEvent::Failed { reason, .. } if reason.contains("no navigation")
+    )));
+    auto.stop();
+}
+
+/// Resets the peak of the resident memory of this process and reads it (Linux only).
+fn reset_peak() {
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+}
+
+fn memory(key: &str) -> String {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|text| {
+            let line = text.lines().find(|l| l.starts_with(key))?;
+            Some(line.split_once(':')?.1.trim().to_owned())
+        })
+        .unwrap_or_else(|| "not read on this system".to_owned())
+}
+
+/// Measures the composites on a full disk of 5424 x 5424, decoding, compositing, borders, encoding and
+/// storing, against the false colour table alone. `SWR_GEOCOLOR_SCAN` names a folder with `ch02.png`,
+/// `ch13.png` and their `.record` files (a real scan); without it both are synthetic. `SWR_KEEP_OUTPUT`
+/// names a folder the results are copied to. Run in release mode, alone:
+/// `cargo test --release -p swr-image --lib measure_geocolor_on_a_full_disk -- --ignored --nocapture`.
+#[test]
+#[ignore = "builds full-disk images: run in release mode with --ignored --nocapture"]
+fn measure_geocolor_on_a_full_disk() {
+    let station = station();
+    let folder = std::env::var_os("SWR_GEOCOLOR_SCAN").map(std::path::PathBuf::from);
+    for (channel, k) in [("2", 1_usize), ("13", 0)] {
+        let mut product = navigated(channel, channel == "13");
+        product.name = format!("full-{channel}.png");
+        if let Some(folder) = &folder {
+            let file = folder.join(format!("ch{channel:0>2}.png"));
+            product.bytes = std::fs::read(&file).unwrap();
+            product.record = std::fs::read_to_string(file.with_extension("png.record")).unwrap();
+        } else {
+            product.bytes = encode_test_png(
+                5_424,
+                5_424,
+                8,
+                0,
+                0,
+                move |x, y| u32::try_from((x / 9 + y / 7 + k * 61) % 256).unwrap(),
+                |_| 0,
+            );
+            let small = super::overlay::NAVIGATION;
+            product.record = product
+                .record
+                .replace(
+                    "image.columns=60\nimage.lines=60\n",
+                    "image.columns=5424\nimage.lines=5424\n",
+                )
+                .replace(small, super::navigation::FULL_DISK);
+        }
+        println!("channel {channel}: {} octets", product.bytes.len());
+        station.offer(product);
+    }
+    wait("the products are indexed", || station.all().len() == 2);
+    let find = |channel: &str| {
+        let all = station.all();
+        let of = |p: &&IndexedProduct| p.entry.channel.as_deref() == Some(channel);
+        all.iter().find(of).unwrap().clone()
+    };
+    let (visible, infrared) = (find("2"), find("13"));
+    for product in [&visible, &infrared] {
+        wait("the thumbnail", || {
+            matches!(
+                station.index.thumbnail(product),
+                crate::ThumbnailLookup::Ready { .. }
+            )
+        });
+    }
+    std::thread::sleep(Duration::from_secs(5));
+    let sources = Sources {
+        red: visible,
+        green: infrared.clone(),
+        blue: infrared,
+    };
+    let defaults = swr_config::default_rules();
+    for id in ["fc-usradioguy", "usrg-geocolor", "usrg-geofusion"] {
+        let prepared = Rule::from_value(id, &defaults[id].to_value())
+            .unwrap()
+            .prepare()
+            .unwrap();
+        let crate::rules::Work::Composition(recipe) = &prepared.work else {
+            panic!("a composition");
+        };
+        reset_peak();
+        let before = memory("VmRSS");
+        let started = Instant::now();
+        let saved = station
+            .index
+            .compose_save_with(&sources, recipe, &prepared.output);
+        let elapsed = started.elapsed();
+        println!(
+            "{id}: {elapsed:.2?}, peak {} (before {before})",
+            memory("VmHWM")
+        );
+        let id_of = saved.unwrap().version.id;
+        if let Some(keep) = std::env::var_os("SWR_KEEP_OUTPUT") {
+            let product = station.index.indexed_product(&id_of).unwrap();
+            let from = station.dir.path().join("derived").join(&product.path);
+            std::fs::copy(from, Path::new(&keep).join(format!("{id}.png"))).unwrap();
+        }
+    }
+    station.stop();
 }
 
 /// The rule of channel 13 of the full disk with an animation of its newest two outputs (task 392).

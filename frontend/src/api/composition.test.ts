@@ -67,6 +67,11 @@ describe('the guards of the composition resources', () => {
   });
 
   it('refuse a recipe that is not schema 1, has no role or has a step without an identifier', () => {
+    const geocolor = { kind: 'geocolor', table: 'usradioguy', curve: null, strength: 100 };
+    expect(isRecipe({ ...recipe(), merge: geocolor })).toBe(true);
+    expect(isRecipe({ ...recipe(), merge: { ...geocolor, fusion: { colours: 'himawari9-geofusion', strength: 75 } } })).toBe(true);
+    expect(isRecipe({ ...recipe(), merge: { ...geocolor, fusion: { gradient: 7 } } })).toBe(false);
+    expect(isRecipe({ ...recipe(), merge: { ...geocolor, strength: 'all' } })).toBe(false);
     expect(isRecipe({ ...recipe(), schema: 2 })).toBe(false);
     expect(isRecipe({ ...recipe(), name: 4 })).toBe(false);
     expect(isRecipe({ ...recipe(), roles: { red: { channel: '7' }, green: { channel: '13' } } })).toBe(false);

@@ -30,6 +30,15 @@ A **rule** says which images it takes and what it makes from them. The station s
 | Level 2+ rules (SST, LST, CAPE, TPW, rainfall rate, cloud top temperature and height) | the Level 2+ product of that code | the product in colour in its unit, with borders |
 | USRadioguy false colour (day, night and natural tables), with the channel 02 curve | channels 2 and 13 of one **full disk** of GOES-19 or GOES-18; the channel 2 image alone for the curve | three colour pictures and one gray picture of the scan, with borders |
 | USRadioguy Himawari-9 false colour (day and night tables) | the bands VIS and IR1 of one relayed Himawari-9 full disk | two colour pictures, with borders |
+| USRG GeoColor | channels 2 and 13 of one **full disk** of GOES-19 or GOES-18; VIS and IR1 of one relayed Himawari-9 full disk | the false colour with the land in its natural colour for the time of the year, with borders |
+| USRG GeoFusion | the same images | USRG GeoColor with the colours of cold cloud tops over it, with borders |
+
+**USRG GeoColor and USRG GeoFusion** follow the products of the same name of the USRadioguy edition of Goestools (Carl Reinemann, on
+Goestools by Pieter Noordhuis). Clouds, ocean and night are those of the USRadioguy false colour. On land the brightness is what the
+satellite saw, but the **colour is not**: it is that of NASA's Blue Marble (Reto Stockli, NASA Earth Observatory) for the time of the
+year, so a flood, a fire or an early winter does not show in it. Coasts come from Natural Earth. The pictures are for looking at, not
+for measuring. Everything needed is in the application; nothing is downloaded. No product is made, and the rule says why, when a
+channel is missing (GOES-18 relayed through GOES-19 brings channel 13 only) or when the image does not say where on the Earth it is.
 
 The USRadioguy rules are the tables of the **USRadioguy edition of Goestools** by Carl Reinemann (usradioguy.com), on the Goestools of
 Pieter Noordhuis (BSD-2-Clause, <https://github.com/creinemann/goestools>), shown with their credit in each rule's overview and in the list
@@ -137,9 +146,13 @@ The work runs at low priority, one image at a time, after the image is stored. W
 (*Jobs dropped because the queue was full*), never delayed. The counters (products made, already stored, scans waiting, given up, failed,
 dropped) are on the panel and in the System Monitor as `images.colour.*`.
 
-On the computer the rules were measured on (a desktop PC), one rule takes 3 to 5 seconds of one processor core for a full disk. A
-Raspberry Pi was not measured yet: turn the rules you do not need off.
+On a desktop PC one rule takes 3 to 5 seconds of one processor core for a full disk; the false colour takes about 30 seconds on a Raspberry
+Pi 3 and 16 on a Raspberry Pi 4. Turn the rules you do not need off.
 
 The USRadioguy rules add **four files per GOES full disk** (three colour, one gray) and **two per Himawari-9 relay scan** (about one an hour);
 their size on a real full disk was not measured. The table lookup alone takes under half a second of one core for a full disk on that PC;
 the rest of the work is that of any other rule.
+
+USRG GeoColor and USRG GeoFusion add **two files per full disk**, of about 49 MB each for a full disk of 5 424 x 5 424 (so is each false colour
+file): with a visible full disk every half hour that is almost 5 GB a day for the two, so check [retention](retention.md) or switch off what you do not want. Each takes
+about 50 seconds on a Raspberry Pi 3, 20 on a Raspberry Pi 4 and 6 on a desktop PC, at low priority.

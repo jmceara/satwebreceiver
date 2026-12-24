@@ -216,7 +216,7 @@ fn render(
     match recipe.rendition(part) {
         Rendition::Composition(inner) => {
             let mut stash: Option<MixError> = None;
-            let result = run(shared, inner, cancelled, &mut |role| {
+            let result = run(shared, inner, None, cancelled, &mut |role| {
                 let slot = Slot {
                     part,
                     role: Some(role),

@@ -4494,6 +4494,22 @@
           "title": "False colour, Himawari-9 night table",
           "note": "Example, not a calibrated product. Visual enhancement: the Himawari-9 night table of the USRadioguy edition, the day table with a night side whose land colours were repainted from red to rust, brown and dry grass so the Australian outback is not orange. Same curves as the day table. Needs the bands VIS and IR1 of one scan."
         },
+        "usrg-geocolor": {
+          "title": "USRG GeoColor",
+          "note": "Example, not a calibrated product. Visual enhancement: the usradioguy.com false colour with natural land. On land the colour comes from the NASA Blue Marble image of the time of the year and the brightness from channel 02; bright land (snow, salt) turns white, and clouds, ocean and night keep the colours of the table. The land colour is a climatology, not something the satellite measured. Needs channels 2 and 13 of one scan and a georeferenced image."
+        },
+        "usrg-geofusion": {
+          "title": "USRG GeoFusion",
+          "note": "Example, not a calibrated product. Visual enhancement: USRG GeoColor with the enhanced channel 13 colours of cold cloud tops over it, at 75 %. What is grey in the enhancement is left out; small gaps are closed so storms stay solid. Needs channels 2 and 13 of one scan, a georeferenced image and the temperature scale of channel 13."
+        },
+        "usrg-geocolor-himawari9": {
+          "title": "USRG GeoColor, Himawari-9",
+          "note": "Example, not a calibrated product. Visual enhancement: USRG GeoColor for Himawari-9, over its night table and with its visible and infrared curves. The land colour is the NASA Blue Marble one of the time of the year, not something the satellite measured. Needs the bands VIS and IR1 of one scan and a georeferenced image."
+        },
+        "usrg-geofusion-himawari9": {
+          "title": "USRG GeoFusion, Himawari-9",
+          "note": "Example, not a calibrated product. Visual enhancement: USRG GeoColor for Himawari-9 with the enhanced infrared colours of cold cloud tops over it, at 75 %. The relayed files carry no temperature scale, so the colours come from a table by infrared level that the USRadioguy edition measured on GOES-18. Needs the bands VIS and IR1 of one scan and a georeferenced image."
+        },
         "split-window-difference": {
           "title": "Split window difference",
           "note": "Example, not a calibrated product. Visual enhancement: the difference between the longwave windows 13 and 15, from -10 K to +10 K, through the SatDump colour strip. It is computed from the counts on the nominal scale of channel 13, not from calibrated temperatures. Needs channels 13 and 15 of one scan."

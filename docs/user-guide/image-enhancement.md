@@ -202,6 +202,8 @@ composition* mode and is labelled so, with the credit of its tables.
      **False colour, Himawari-9 table (day)** and **night table** need the bands **VIS and IR1** of one relayed Himawari-9 scan; they
      use the Himawari curves that bring the relayed counts to the scale of the GOES channels. The credit is shown with each recipe
      and in the list of 2-D tables.
+   * **USRG GeoColor** and **USRG GeoFusion** (channels **2 and 13**, or **VIS and IR1** for the Himawari-9 ones, of one scan) are the
+     [products of the same name](enhanced-products.md); the image must be georeferenced. The land colour is a climatology.
    * **Split window difference** colours the difference between channels 13 and 15 (channels 13 and 15), from -10 K to +10 K.
    * **Day cloud convection** and **Day rocket plume** colour channel 02, 13 or 07 and 08 in kelvin, read from the image data
      function; they are meaningful by day.

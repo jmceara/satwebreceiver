@@ -24,16 +24,20 @@
 //! (29.4 Mpx); while a source is converted the peak is its 16-bit image (2 octets per pixel, 59 MB)
 //! with the planes of the roles already done (1 octet each), and while the finish chain works on a
 //! plane there is a 16-bit working copy of it (2 octets per pixel, 4 with a crop or a rotation).
-//! None of these exceeds the merge. The caller that decodes the sources lazily ([`compose_with`]) never
+//! None of these exceeds the merge; a `GeoColor` merge (task 381) keeps the two source planes and the
+//! three colour planes (5 octets per pixel) with about 60 MB of land data, also under it. The caller that decodes the sources lazily ([`compose_with`]) never
 //! holds more than one 16-bit source at a time; [`compose`] takes the three already decoded.
 
 use super::align::{compatible, resample};
-use super::recipe::{DifferenceTerm, Merge, Recipe};
+use std::time::SystemTime;
+
+use super::recipe::{DifferenceTerm, Fusion, FusionColours, Merge, Recipe};
 use super::role::{ROLES, Role};
 use crate::chain::{Chain, ChainError};
-use crate::false_colour;
+use crate::geocolor::{GeoColorError, Levels, paint_land};
 use crate::image::{Image, ImageError};
 use crate::operation::OperationError;
+use crate::{catalog, false_colour, geofusion};
 
 /// The chain of a composition a failure happened in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +91,11 @@ pub enum ComposeError {
     },
     /// The scales of the sources of a difference merge are not in the same unit.
     UnitMismatch,
+    /// The land of a `GeoColor` merge cannot be found: the red source has no georeference, or the time
+    /// of the scan was not given.
+    NotGeoreferenced,
+    /// The built-in land data could not be read.
+    LandData,
     /// The composition was asked to stop.
     Cancelled,
     /// The result could not be made as an image.
@@ -120,6 +129,10 @@ impl std::fmt::Display for ComposeError {
             Self::UnitMismatch => {
                 f.write_str("the sources of a difference are not in the same unit")
             }
+            Self::NotGeoreferenced => {
+                f.write_str("the visible source is not georeferenced, so its land is not known")
+            }
+            Self::LandData => f.write_str("the built-in land data could not be read"),
             Self::Cancelled => f.write_str("the composition was cancelled"),
             Self::Image(error) => write!(f, "the result is not a valid image: {error:?}"),
         }
@@ -215,13 +228,15 @@ pub fn compose_with(
         load,
         &|id| false_colour::entry(id).and_then(|e| e.table().ok()),
         &|id| false_colour::curve(id).map(|(c, _)| c),
+        None,
         cancelled,
     )
 }
 
 /// Like [`compose_with`], with the tables and curves a two-dimensional lookup recipe names found by
 /// `tables` and `curves` (the built-in ones and the imported ones). A recipe that merges as RGB never
-/// asks for them, and the `blue` source of a lookup is never loaded.
+/// asks for them, and the `blue` source of a lookup is never loaded. `time` is the time of the scan,
+/// which a `GeoColor` merge needs for the season.
 ///
 /// # Errors
 ///
@@ -231,6 +246,7 @@ pub fn compose_with_tables(
     load: &mut dyn FnMut(Role) -> Result<Image, ComposeError>,
     tables: &dyn Fn(&str) -> Option<false_colour::Table2d>,
     curves: &dyn Fn(&str) -> Option<false_colour::Curve>,
+    time: Option<SystemTime>,
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Image, ComposeError> {
     if let Merge::Difference { terms } = recipe.merge() {
@@ -239,14 +255,117 @@ pub fn compose_with_tables(
     }
     let read = recipe.roles_read();
     let mut planes: Vec<Plane> = Vec::with_capacity(3);
+    let mut land = None;
+    let mut fusion = None;
     for &role in read {
         if cancelled() {
             return Err(ComposeError::Cancelled);
         }
         let image = load(role)?;
+        if let Merge::GeoColor(geo) = recipe.merge() {
+            // What the merge needs of a source beyond its pixels; refused before any work is done.
+            if role == Role::Red {
+                let georeference = image.georeference().cloned();
+                land = Some(
+                    georeference
+                        .zip(time)
+                        .ok_or(ComposeError::NotGeoreferenced)?,
+                );
+            } else if let Some(spec) = &geo.fusion {
+                fusion = Some((fusion_colours(spec, &image)?, spec.strength));
+            }
+        }
         planes.push(prepare(recipe, role, image, cancelled)?);
     }
 
+    align(read, &mut planes, cancelled)?;
+
+    let lookup = match recipe.merge() {
+        Merge::Lookup2d {
+            table,
+            curve,
+            column_curve,
+        } => Some((table, curve, column_curve, None)),
+        Merge::GeoColor(geo) => Some((
+            &geo.table,
+            &geo.curve,
+            &geo.column_curve,
+            Some(geo.strength),
+        )),
+        Merge::Rgb | Merge::Difference { .. } => None,
+    };
+    if let Some((table, curve, column_curve, strength)) = lookup {
+        let table = tables(table).ok_or(ComposeError::UnknownTable)?;
+        let named = |id: &Option<String>| {
+            let curve = id
+                .as_deref()
+                .map(|id| curves(id).ok_or(ComposeError::UnknownTable));
+            curve.transpose()
+        };
+        let (curve, column_curve) = (named(curve)?, named(column_curve)?);
+        let mut columns = planes
+            .pop()
+            .ok_or(ComposeError::Missing { role: Role::Green })?;
+        let mut rows = planes
+            .pop()
+            .ok_or(ComposeError::Missing { role: Role::Red })?;
+        let (width, height) = (rows.width, rows.height);
+        let columns_wide = width as usize;
+        false_colour::to_levels(&mut rows.pixels, columns_wide, curve.as_ref());
+        false_colour::to_levels(&mut columns.pixels, columns_wide, column_curve.as_ref());
+        let mut colour = false_colour::read_table(&rows.pixels, &columns.pixels, &table);
+        if let Some((strength, (georeference, time))) = strength.zip(land) {
+            let levels = Levels {
+                visible: &rows.pixels,
+                infrared: &columns.pixels,
+                width: columns_wide,
+            };
+            let strength = f32::from(strength) / 100.0;
+            let georeference = georeference.as_ref();
+            paint_land(&mut colour, levels, georeference, time, strength, cancelled)?;
+        }
+        drop(rows);
+        if let Some((colours, strength)) = fusion {
+            let strength = f32::from(strength) / 100.0;
+            geofusion::fuse(
+                &mut colour,
+                &columns.pixels,
+                &colours,
+                columns_wide,
+                strength,
+                cancelled,
+            )
+            .map_err(|_| ComposeError::Cancelled)?;
+        }
+        drop(columns);
+        planes = colour
+            .into_iter()
+            .map(|pixels| Plane {
+                width,
+                height,
+                pixels,
+            })
+            .collect();
+    }
+
+    finish_and_merge(recipe, planes, cancelled)
+}
+
+impl From<GeoColorError> for ComposeError {
+    fn from(error: GeoColorError) -> Self {
+        match error {
+            GeoColorError::Cancelled => Self::Cancelled,
+            GeoColorError::Data => Self::LandData,
+        }
+    }
+}
+
+/// Brings the `planes` of the roles `read` to one grid.
+fn align(
+    read: &[Role],
+    planes: &mut [Plane],
+    cancelled: &dyn Fn() -> bool,
+) -> Result<(), ComposeError> {
     // The grid: the plane with the most pixels, red, green, blue on a tie.
     let mut best = 0;
     for n in 1..planes.len() {
@@ -272,48 +391,45 @@ pub fn compose_with_tables(
             plane.height = grid_h;
         }
     }
+    Ok(())
+}
 
-    if let Merge::Lookup2d {
-        table,
-        curve,
-        column_curve,
-    } = recipe.merge()
-    {
-        let table = tables(table).ok_or(ComposeError::UnknownTable)?;
-        let curve = match curve {
-            Some(id) => Some(curves(id).ok_or(ComposeError::UnknownTable)?),
-            None => None,
-        };
-        let column_curve = match column_curve {
-            Some(id) => Some(curves(id).ok_or(ComposeError::UnknownTable)?),
-            None => None,
-        };
-        let columns = planes
-            .pop()
-            .ok_or(ComposeError::Missing { role: Role::Green })?;
-        let rows = planes
-            .pop()
-            .ok_or(ComposeError::Missing { role: Role::Red })?;
-        let (width, height) = (rows.width, rows.height);
-        let [r, g, b] = false_colour::lookup_planes(
-            rows.pixels,
-            columns.pixels,
-            width as usize,
-            curve.as_ref(),
-            column_curve.as_ref(),
-            &table,
-        );
-        planes = [r, g, b]
-            .into_iter()
-            .map(|pixels| Plane {
-                width,
-                height,
-                pixels,
-            })
-            .collect();
+/// The enhanced colour of each 8-bit level of the infrared source of a fusion.
+fn fusion_colours(spec: &Fusion, image: &Image) -> Result<[[u8; 3]; 256], ComposeError> {
+    let mut out = [[0; 3]; 256];
+    match &spec.colours {
+        FusionColours::Levels(id) => {
+            let (colours, _) =
+                false_colour::infrared_colours(id).ok_or(ComposeError::UnknownTable)?;
+            for (to, from) in out.iter_mut().zip(colours) {
+                *to = from;
+            }
+        }
+        FusionColours::Gradient(id) => {
+            let gradient = catalog::gradient_named(id).ok_or(ComposeError::UnknownTable)?;
+            let role = Role::Green;
+            let scale = image.scale().ok_or(ComposeError::NoCalibration { role })?;
+            if !scale.is_kelvin() {
+                return Err(ComposeError::UnitMismatch);
+            }
+            // The counts an 8-bit level stands for (`Image::display_samples`): the middle one.
+            let max = u32::from(image.max_value());
+            for (level, to) in (0_u32..).zip(out.iter_mut()) {
+                let count = if image.bits() > 8 {
+                    let shift = u32::from(image.bits()) - 8;
+                    level << shift | 1 << (shift - 1)
+                } else {
+                    (level * max + 127) / 255
+                };
+                let count = u16::try_from(count).unwrap_or(u16::MAX);
+                if let Some(value) = scale.milli(count) {
+                    let [r, g, b, _] = gradient.color_at(value);
+                    *to = [r, g, b];
+                }
+            }
+        }
     }
-
-    finish_and_merge(recipe, planes, cancelled)
+    Ok(out)
 }
 
 /// The finish chain on each plane, then the merge into the RGB image.
@@ -654,6 +770,175 @@ mod tests {
         let unknown = Recipe::from_json(&unknown, &Registry::standard()).unwrap();
         let e = compose_with(&unknown, &mut |_| Ok(gray(1, 1, 8, &[1])), &never);
         assert_eq!(e.unwrap_err(), ComposeError::UnknownTable);
+    }
+
+    // ---- the GeoColor merge (task 381) ----
+
+    /// The whole Earth as a plain map of one pixel per degree of the 360 x 180 test images.
+    #[derive(Debug)]
+    struct PlainMap;
+
+    impl crate::Georeference for PlainMap {
+        fn to_pixel(&self, latitude: f64, longitude: f64) -> Option<(f64, f64)> {
+            Some((longitude + 179.5, 89.5 - latitude))
+        }
+
+        fn to_geographic(&self, column: f64, line: f64) -> Option<(f64, f64)> {
+            Some((89.5 - line, column - 179.5))
+        }
+
+        fn size(&self) -> (u32, u32) {
+            (360, 180)
+        }
+
+        fn key(&self) -> String {
+            "plain".to_owned()
+        }
+    }
+
+    fn example(id: &str) -> Value {
+        let found = crate::compose::examples().into_iter().find(|e| e.id == id);
+        found.unwrap().recipe
+    }
+
+    fn read(value: &Value) -> Recipe {
+        Recipe::from_json(value, &Registry::standard()).unwrap()
+    }
+
+    /// Clear warm ground with a storm (level 200, far under -20 C) over the middle of South America.
+    fn storm(role: Role) -> Image {
+        let of = |x: usize, y: usize| match role {
+            Role::Red => 90,
+            _ if (110..140).contains(&x) && (90..110).contains(&y) => 200,
+            _ => 30,
+        };
+        let samples = (0..360 * 180).map(|n| of(n % 360, n / 360)).collect();
+        let milli = (0..256).map(|c| Some(330_000 - c * 600)).collect();
+        gray_of(samples).with_scale(Some(std::sync::Arc::new(crate::ValueScale::new(
+            "K", milli,
+        ))))
+    }
+
+    fn gray_of(samples: Vec<u16>) -> Image {
+        Image::new(360, 180, 8, samples)
+            .unwrap()
+            .with_georeference(Some(std::sync::Arc::new(PlainMap)))
+    }
+
+    fn made(recipe: &Recipe, time: Option<SystemTime>) -> Result<Image, ComposeError> {
+        compose_with_tables(
+            recipe,
+            &mut |role| Ok(storm(role)),
+            &|id| false_colour::entry(id).and_then(|e| e.table().ok()),
+            &|id| false_colour::curve(id).map(|(c, _)| c),
+            time,
+            &never,
+        )
+    }
+
+    fn at(image: &Image, latitude: usize, longitude_west: usize) -> [u16; 3] {
+        let n = ((89 - latitude) * 360 + 180 - longitude_west) * 3;
+        [0, 1, 2].map(|k| image.samples()[n + k])
+    }
+
+    #[test]
+    fn geocolor_paints_the_land_and_leaves_the_rest_as_the_lookup_makes_it() {
+        let july = SystemTime::UNIX_EPOCH + std::time::Duration::from_hours(504_166);
+        let geo = made(&read(&example("usrg-geocolor")), Some(july)).unwrap();
+        let plain = made(&read(&example("false-colour-usradioguy")), None).unwrap();
+        assert_eq!(at(&geo, 10, 140), at(&plain, 10, 140), "the Pacific");
+        assert_ne!(at(&geo, 42, 94), at(&plain, 42, 94), "Iowa");
+        let storm = (90 * 360 + 125) * 3;
+        assert_eq!(
+            geo.samples()[storm..storm + 3],
+            plain.samples()[storm..storm + 3]
+        );
+
+        // The fusion lays the enhanced colour over the storm at 75 % and changes nothing else.
+        let fused = made(&read(&example("usrg-geofusion")), Some(july)).unwrap();
+        assert_eq!(at(&fused, 42, 94), at(&geo, 42, 94));
+        let gradient = catalog::gradient_named("ssec-cira-ch13").unwrap();
+        let colour = gradient.color_at(330_000 - 200 * 600);
+        for (k, &enhanced) in colour[..3].iter().enumerate() {
+            let below = f32::from(u8::try_from(geo.samples()[storm + k]).unwrap());
+            let want = below.mul_add(0.25, f32::from(enhanced) * 0.75);
+            assert!(
+                (f32::from(fused.samples()[storm + k]) - want).abs() <= 1.0,
+                "{k}"
+            );
+        }
+    }
+
+    #[test]
+    fn geocolor_needs_the_place_and_the_time_and_a_fusion_needs_temperatures() {
+        let recipe = read(&example("usrg-geofusion"));
+        assert_eq!(
+            made(&recipe, None).unwrap_err(),
+            ComposeError::NotGeoreferenced
+        );
+        let bare = |place: bool| {
+            compose_with_tables(
+                &recipe,
+                &mut |_| {
+                    let image = gray_of(vec![30; 360 * 180]);
+                    Ok(if place {
+                        image
+                    } else {
+                        image.with_georeference(None)
+                    })
+                },
+                &|id| false_colour::entry(id).and_then(|e| e.table().ok()),
+                &|id| false_colour::curve(id).map(|(c, _)| c),
+                Some(SystemTime::UNIX_EPOCH),
+                &never,
+            )
+        };
+        assert_eq!(bare(false).unwrap_err(), ComposeError::NotGeoreferenced);
+        let green = ComposeError::NoCalibration { role: Role::Green };
+        assert_eq!(bare(true).unwrap_err(), green);
+    }
+
+    #[test]
+    fn a_geocolor_recipe_is_read_with_its_defaults_and_written_back() {
+        let mut value = example("usrg-geofusion");
+        assert_eq!(
+            read(&value).canonical(),
+            "geocolor@1:usradioguy:usradioguy:-:land=100:fusion=gradient/ssec-cira-ch13/75\
+             |red=2[]|green=13[]|finish[]"
+        );
+        value["merge"] = json!({"kind": "geocolor", "table": "usradioguy",
+                                "fusion": {"colours": "himawari9-geofusion"}});
+        let recipe = read(&value);
+        assert_eq!(
+            recipe.to_json()["merge"],
+            json!({"kind": "geocolor", "table": "usradioguy", "curve": null, "strength": 100,
+                   "fusion": {"colours": "himawari9-geofusion", "strength": 75}})
+        );
+        assert_eq!(read(&recipe.to_json()).canonical(), recipe.canonical());
+        assert_eq!(recipe.credit(), Some(crate::geocolor::CREDIT));
+        assert_eq!(lookup("13").unwrap().credit(), None);
+
+        for (member, bad, field) in [
+            ("strength", json!(101), "merge.strength"),
+            ("strength", json!(0.5), "merge.strength"),
+            ("fusion", json!({"strength": 50}), "merge.fusion"),
+            (
+                "fusion",
+                json!({"gradient": "l2-tpw"}),
+                "merge.fusion.gradient",
+            ),
+            (
+                "fusion",
+                json!({"colours": "nothing"}),
+                "merge.fusion.colours",
+            ),
+            ("season", json!(1), "merge.season"),
+        ] {
+            let mut value = value.clone();
+            value["merge"][member] = bad;
+            let error = Recipe::from_json(&value, &Registry::standard()).unwrap_err();
+            assert_eq!(error.field, field);
+        }
     }
 
     // ---- the difference merge (task 253) ----

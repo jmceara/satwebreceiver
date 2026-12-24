@@ -36,6 +36,18 @@ impl Georeference for Orthographic {
         ))
     }
 
+    fn to_geographic(&self, column: f64, line: f64) -> Option<(f64, f64)> {
+        let centre = f64::from(self.side - 1) / 2.0;
+        let (x, y) = ((column - centre) / self.radius, (centre - line) / self.radius);
+        let across = 1.0 - y * y;
+        (x * x + y * y <= 1.0).then(|| {
+            (
+                y.asin().to_degrees(),
+                (x / across.sqrt()).clamp(-1.0, 1.0).asin().to_degrees(),
+            )
+        })
+    }
+
     fn size(&self) -> (u32, u32) {
         (self.side, self.side)
     }

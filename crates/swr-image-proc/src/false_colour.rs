@@ -308,6 +308,18 @@ pub fn curve(id: &str) -> Option<(Curve, Credit)> {
     Some((Curve::from_bytes(bytes).ok()?, credit))
 }
 
+/// The enhanced infrared colours `id` (`himawari9-geofusion`): one colour per level of the infrared
+/// source after its curve, for a source whose files carry no temperature scale.
+#[must_use]
+pub fn infrared_colours(id: &str) -> Option<(Vec<[u8; 3]>, Credit)> {
+    let bytes: &[u8; 3 * SIDE] = match id {
+        "himawari9-geofusion" => include_bytes!("../data/colours_himawari9_geofusion.rgb"),
+        _ => return None,
+    };
+    let colours = bytes.as_chunks::<3>().0.to_vec();
+    Some((colours, USRADIOGUY_EDITION))
+}
+
 /// The white fill at the ends of each row becomes black (Goestools `fillSides`).
 fn fill_sides(pixels: &mut [u8], width: usize) {
     for row in pixels.chunks_mut(width) {
@@ -328,6 +340,34 @@ fn fill_sides(pixels: &mut [u8], width: usize) {
     }
 }
 
+/// The levels a table is read at, made in place from a source plane of `width` columns: the white fill
+/// of each row is made black, then the curve is applied when there is one.
+pub fn to_levels(plane: &mut [u8], width: usize, curve: Option<&Curve>) {
+    fill_sides(plane, width);
+    if let Some(curve) = curve {
+        for v in plane {
+            *v = curve.get(*v);
+        }
+    }
+}
+
+/// The planes of the colour image of two aligned planes of levels ([`to_levels`]).
+#[must_use]
+pub fn read_table(rows: &[u8], columns: &[u8], table: &Table2d) -> [Vec<u8>; 3] {
+    let mut out = [
+        Vec::with_capacity(rows.len()),
+        Vec::with_capacity(rows.len()),
+        Vec::with_capacity(rows.len()),
+    ];
+    for (&r, &c) in rows.iter().zip(columns) {
+        let [cr, cg, cb] = table.at(r, c);
+        out[0].push(cr);
+        out[1].push(cg);
+        out[2].push(cb);
+    }
+    out
+}
+
 /// The planes of the colour image of two aligned 8-bit planes of `width` columns: the white fill of
 /// each row is made black, the curves are applied to the rows (and, when there is one, to the columns)
 /// and the table is read.
@@ -340,22 +380,9 @@ pub fn lookup_planes(
     column_curve: Option<&Curve>,
     table: &Table2d,
 ) -> [Vec<u8>; 3] {
-    fill_sides(&mut rows, width);
-    fill_sides(&mut columns, width);
-    let mut out = [
-        Vec::with_capacity(rows.len()),
-        Vec::with_capacity(rows.len()),
-        Vec::with_capacity(rows.len()),
-    ];
-    for (&r, &c) in rows.iter().zip(&columns) {
-        let r = row_curve.map_or(r, |k| k.get(r));
-        let c = column_curve.map_or(c, |k| k.get(c));
-        let [cr, cg, cb] = table.at(r, c);
-        out[0].push(cr);
-        out[1].push(cg);
-        out[2].push(cb);
-    }
-    out
+    to_levels(&mut rows, width, row_curve);
+    to_levels(&mut columns, width, column_curve);
+    read_table(&rows, &columns, table)
 }
 
 /// Makes the false colour image from `rows` (channel 02) and `columns` (channel 13).

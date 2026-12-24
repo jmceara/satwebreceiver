@@ -1613,6 +1613,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "swr-core",
+ "zune-jpeg",
 ]
 
 [[package]]

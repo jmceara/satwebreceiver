@@ -54,8 +54,8 @@ use swr_storage::metadata::{self, MetadataField};
 
 use super::{
     EnhanceError, EnhancedPreview, KEEP, KIND, MAKER, Output, PREVIEW_SIDES, PREVIEW_WAIT,
-    SAVE_WAIT, SavedEnhancement, Working, image_of, index_version, load_file, lock, picture, png,
-    read_bytes, scale_of,
+    SAVE_WAIT, SavedEnhancement, Working, georeference_of, image_of, index_version, load_file,
+    lock, picture, png, read_bytes, scale_of,
 };
 use crate::manager::Shared;
 
@@ -244,12 +244,19 @@ fn from_compose(error: ComposeError) -> CompositionError {
         }
         ComposeError::NoCalibration { role } => CompositionError::Step {
             field: format!("roles.{role}"),
-            message: "This source has no image data function, so its values cannot be subtracted."
+            message: "This source has no image data function, which this recipe needs.".to_owned(),
+        },
+        ComposeError::NotGeoreferenced => CompositionError::Step {
+            field: "merge".to_owned(),
+            message: "The visible source has no navigation, so its land cannot be found."
                 .to_owned(),
         },
+        ComposeError::LandData => {
+            EnhanceError::NotStored("the built-in land data could not be read").into()
+        }
         ComposeError::UnitMismatch => CompositionError::Step {
             field: "merge".to_owned(),
-            message: "The sources of the difference are not in the same unit.".to_owned(),
+            message: "The sources are not in the unit this recipe needs.".to_owned(),
         },
         ComposeError::UnknownTable => CompositionError::Step {
             field: "merge.table".to_owned(),
@@ -258,10 +265,12 @@ fn from_compose(error: ComposeError) -> CompositionError {
     }
 }
 
-/// Runs the engine, asking `load` for each source. An error of `load` is returned as it is.
+/// Runs the engine on sources scanned at `time` (`None`: not known, which a `GeoColor` merge refuses),
+/// asking `load` for each. An error of `load` is returned as it is.
 pub(super) fn run(
     shared: &Shared,
     recipe: &Recipe,
+    time: Option<SystemTime>,
     cancelled: &dyn Fn() -> bool,
     load: &mut dyn FnMut(Role) -> Result<Image, CompositionError>,
 ) -> Result<Image, CompositionError> {
@@ -286,6 +295,7 @@ pub(super) fn run(
                 .map(|(c, _)| c)
                 .or_else(|| library.as_ref().and_then(|l| l.curve(id)))
         },
+        time,
         cancelled,
     );
     made.map_err(|error| failure.take().unwrap_or_else(|| from_compose(error)))
@@ -350,11 +360,11 @@ impl Planes {
         let (image, full) = {
             let original = load_file(&path, false)?;
             let bits = original.bits();
-            let original = original.with_scale(scale_of(shared, product, bits));
-            (
-                original.reduced(side),
-                (original.width(), original.height()),
-            )
+            let whole = (original.width(), original.height());
+            let original = original
+                .with_scale(scale_of(shared, product, bits))
+                .with_georeference(georeference_of(shared, product, whole));
+            (original.reduced(side), whole)
         };
         if self.kept.len() >= KEPT_SOURCES
             && let Some(oldest) = (0..self.kept.len()).min_by_key(|&n| self.kept[n].last)
@@ -400,7 +410,8 @@ fn preview(
     let mut full: [Option<(u32, u32)>; 3] = [None; 3];
     let mut reduced = false;
     let cancelled = || shared.enhancer.stopped.load(Ordering::Acquire);
-    let image = run(shared, recipe, &cancelled, &mut |role| {
+    let time = Some(sources.red.entry.product_time);
+    let image = run(shared, recipe, time, &cancelled, &mut |role| {
         let (plane, whole) = planes.reduced(shared, sources.get(role), side)?;
         reduced |= (plane.width(), plane.height()) != whole;
         full[role.index()] = Some(whole);
@@ -527,7 +538,8 @@ fn save(
 
     let mut sizes: [Option<(u32, u32)>; 3] = [None; 3];
     let cancelled = || shared.enhancer.stopped.load(Ordering::Acquire);
-    let result = run(shared, recipe, &cancelled, &mut |role| {
+    let time = Some(sources.red.entry.product_time);
+    let result = run(shared, recipe, time, &cancelled, &mut |role| {
         let product = sources.get(role);
         let path = (shared.directories)(product.area).join(&product.path);
         let bytes = read_bytes(&path)?;
@@ -537,8 +549,11 @@ fn save(
         }
         let image = image_of(bytes, false)?;
         let scale = scale_of(shared, product, image.bits());
-        let image = image.with_scale(scale);
-        sizes[role.index()] = Some((image.width(), image.height()));
+        let size = (image.width(), image.height());
+        let image = image
+            .with_scale(scale)
+            .with_georeference(georeference_of(shared, product, size));
+        sizes[role.index()] = Some(size);
         Ok(image)
     })?;
     let grid = grid_of(&sizes).unwrap_or((result.width(), result.height()));
@@ -814,6 +829,12 @@ fn fields_of(
     if let Some(description) = recipe.description() {
         add("recipe.description".to_owned(), description.to_owned());
     }
+    if let Some(merge) = recipe.to_json().get("merge") {
+        add("recipe.merge".to_owned(), merge.to_string());
+    }
+    if let Some(credit) = recipe.credit() {
+        add("credit".to_owned(), credit.to_owned());
+    }
     let mut chain = |which: &str, chain: &swr_image_proc::Chain| {
         add(
             format!("recipe.{which}.step_count"),
@@ -895,6 +916,9 @@ fn recipe_of(fields: &[MetadataField]) -> Option<Value> {
         document.insert("description".to_owned(), json!(description));
     }
     document.insert("roles".to_owned(), Value::Object(roles));
+    if let Some(merge) = get("recipe.merge") {
+        document.insert("merge".to_owned(), serde_json::from_str(merge).ok()?);
+    }
     document.insert("finish".to_owned(), Value::Array(chain("finish")?));
     Recipe::from_json(&Value::Object(document), &Registry::standard())
         .ok()

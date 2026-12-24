@@ -45,15 +45,30 @@ export interface Recipe {
   readonly finish?: readonly RecipeStep[] | undefined;
 }
 
-/** A two-dimensional lookup merge (the false colour of Goestools). */
+/** The enhanced infrared colours a `geocolor` merge lays over its picture (task 381): from a gradient in kelvin or by level. */
+export interface RecipeFusion {
+  readonly gradient?: string | undefined;
+  readonly colours?: string | undefined;
+  /** Percent, 0 to 100. */
+  readonly strength?: number | undefined;
+}
+
+/**
+ * A two-dimensional lookup merge (the false colour of Goestools), or the same with the land in the colour of the season
+ * (`geocolor`, task 381). The editor keeps the merge of the recipe it loaded and does not change it.
+ */
 export interface RecipeMerge {
-  readonly kind: 'lookup2d';
+  readonly kind: 'lookup2d' | 'geocolor';
   /** A built-in or imported table. */
   readonly table: string;
   /** The remap curve of the rows, when there is one. */
   readonly curve?: string | null | undefined;
   /** The remap curve of the columns (the Himawari-9 tables, task 380), when there is one. */
   readonly columnCurve?: string | null | undefined;
+  /** `geocolor`: how much of the land colour is used, percent. */
+  readonly strength?: number | undefined;
+  /** `geocolor`: the infrared colours over it, when there are any. */
+  readonly fusion?: RecipeFusion | null | undefined;
 }
 
 /** A built-in recipe: always an example, never a calibrated product. */
@@ -215,13 +230,21 @@ function isRecipeRole(value: unknown): value is RecipeRole {
   return isObject(value) && isText(value['channel']) && isSteps(value['chain']);
 }
 
+const isOptional = (value: unknown, is: (value: unknown) => boolean): boolean => value === undefined || is(value);
+
+function isRecipeFusion(value: unknown): value is RecipeFusion {
+  return isObject(value) && isOptional(value['gradient'], isText) && isOptional(value['colours'], isText) && isOptional(value['strength'], isCount);
+}
+
 function isRecipeMerge(value: unknown): value is RecipeMerge {
   return (
     isObject(value) &&
-    value['kind'] === 'lookup2d' &&
+    (value['kind'] === 'lookup2d' || value['kind'] === 'geocolor') &&
     isText(value['table']) &&
     (value['curve'] === undefined || value['curve'] === null || isText(value['curve'])) &&
-    (value['columnCurve'] === undefined || value['columnCurve'] === null || isText(value['columnCurve']))
+    (value['columnCurve'] === undefined || value['columnCurve'] === null || isText(value['columnCurve'])) &&
+    isOptional(value['strength'], isCount) &&
+    (value['fusion'] === undefined || value['fusion'] === null || isRecipeFusion(value['fusion']))
   );
 }
 

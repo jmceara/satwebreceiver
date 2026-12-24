@@ -163,6 +163,90 @@ fn usradioguy_edition_examples() -> Vec<Example> {
     ]
 }
 
+/// A `GeoColor` recipe (task 381) over the table and the curves of `lookup`, with a fusion or without.
+fn geocolor_recipe(lookup: Value, name: &str, description: &str, fusion: Option<Value>) -> Value {
+    let mut recipe = lookup;
+    recipe["name"] = json!(name);
+    recipe["description"] = json!(description);
+    recipe["merge"]["kind"] = json!("geocolor");
+    recipe["merge"]["strength"] = json!(100);
+    if let Some(fusion) = fusion {
+        recipe["merge"]["fusion"] = fusion;
+    }
+    recipe
+}
+
+/// `USRG GeoColor` and `USRG GeoFusion` for GOES and for Himawari-9 (task 381).
+fn geocolor_examples() -> Vec<Example> {
+    let goes = || lookup_recipe("", "", "usradioguy", Some("usradioguy"), "2", "13");
+    let himawari = || {
+        lookup_recipe_with(
+            "",
+            "",
+            "himawari9-night",
+            Some("himawari9-vs"),
+            Some("himawari9-ir"),
+            "VIS",
+            "IR1",
+        )
+    };
+    let credit = Some(crate::geocolor::CREDIT);
+    vec![
+        Example {
+            id: "usrg-geocolor",
+            title: "USRG GeoColor",
+            note: "Example, not a calibrated product. Visual enhancement: the usradioguy.com false colour with natural land. On land the colour comes from the NASA Blue Marble image of the time of the year and the brightness from channel 02; bright land (snow, salt) turns white, and clouds, ocean and night keep the colours of the table. The land colour is a climatology, not something the satellite measured. Needs channels 2 and 13 of one scan and a georeferenced image.",
+            credit,
+            requires: vec!["2", "13"],
+            recipe: geocolor_recipe(
+                goes(),
+                "USRG GeoColor",
+                "False colour with the land colour of the season (Blue Marble).",
+                None,
+            ),
+        },
+        Example {
+            id: "usrg-geofusion",
+            title: "USRG GeoFusion",
+            note: "Example, not a calibrated product. Visual enhancement: USRG GeoColor with the enhanced channel 13 colours of cold cloud tops over it, at 75 %. What is grey in the enhancement is left out; small gaps are closed so storms stay solid. Needs channels 2 and 13 of one scan, a georeferenced image and the temperature scale of channel 13.",
+            credit,
+            requires: vec!["2", "13"],
+            recipe: geocolor_recipe(
+                goes(),
+                "USRG GeoFusion",
+                "USRG GeoColor with the enhanced channel 13 colours of cold cloud tops.",
+                Some(json!({"gradient": "ssec-cira-ch13", "strength": 75})),
+            ),
+        },
+        Example {
+            id: "usrg-geocolor-himawari9",
+            title: "USRG GeoColor, Himawari-9",
+            note: "Example, not a calibrated product. Visual enhancement: USRG GeoColor for Himawari-9, over its night table and with its visible and infrared curves. The land colour is the NASA Blue Marble one of the time of the year, not something the satellite measured. Needs the bands VIS and IR1 of one scan and a georeferenced image.",
+            credit,
+            requires: vec!["VIS", "IR1"],
+            recipe: geocolor_recipe(
+                himawari(),
+                "USRG GeoColor, Himawari-9",
+                "Himawari-9 false colour with the land colour of the season (Blue Marble).",
+                None,
+            ),
+        },
+        Example {
+            id: "usrg-geofusion-himawari9",
+            title: "USRG GeoFusion, Himawari-9",
+            note: "Example, not a calibrated product. Visual enhancement: USRG GeoColor for Himawari-9 with the enhanced infrared colours of cold cloud tops over it, at 75 %. The relayed files carry no temperature scale, so the colours come from a table by infrared level that the USRadioguy edition measured on GOES-18. Needs the bands VIS and IR1 of one scan and a georeferenced image.",
+            credit,
+            requires: vec!["VIS", "IR1"],
+            recipe: geocolor_recipe(
+                himawari(),
+                "USRG GeoFusion, Himawari-9",
+                "Himawari-9 GeoColor with the enhanced infrared colours of cold cloud tops.",
+                Some(json!({"colours": "himawari9-geofusion", "strength": 75})),
+            ),
+        },
+    ]
+}
+
 /// The false colour recipes (task 105), all labelled as visual enhancements.
 fn false_colour_examples() -> Vec<Example> {
     vec![
@@ -386,7 +470,12 @@ pub fn examples() -> Vec<Example> {
         .iter()
         .position(|e| e.id == "false-colour-usradioguy")
         .map_or(colours.len(), |at| at + 1);
-    colours.splice(after..after, usradioguy_edition_examples());
+    colours.splice(
+        after..after,
+        usradioguy_edition_examples()
+            .into_iter()
+            .chain(geocolor_examples()),
+    );
     all.extend(colours);
     all.push(nighttime_example());
     all
@@ -408,7 +497,7 @@ mod tests {
     #[test]
     fn there_are_a_few_examples_with_distinct_identifiers() {
         let all = examples();
-        assert!((2..=20).contains(&all.len()), "{}", all.len());
+        assert!((2..=24).contains(&all.len()), "{}", all.len());
         let mut ids: Vec<&str> = all.iter().map(|e| e.id).collect();
         ids.sort_unstable();
         ids.dedup();
@@ -469,7 +558,15 @@ mod tests {
                 let image = Image::new(8, 8, 8, samples).unwrap();
                 inputs.insert(role, image.with_scale(Some(std::sync::Arc::new(scale))));
             }
-            let image = compose(&recipe, inputs, &|| false).unwrap();
+            let made = compose(&recipe, inputs, &|| false);
+            // The land of a GeoColor recipe is refused when it is not known where the image is.
+            if e.recipe["merge"]["kind"] == "geocolor" {
+                let refused = crate::ComposeError::NotGeoreferenced;
+                assert_eq!(made.unwrap_err(), refused, "{}", e.id);
+                assert_eq!(e.credit, Some(crate::geocolor::CREDIT));
+                continue;
+            }
+            let image = made.unwrap();
             assert_eq!((image.width(), image.height(), image.channels()), (8, 8, 3));
         }
     }

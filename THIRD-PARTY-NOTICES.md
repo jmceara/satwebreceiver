@@ -93,6 +93,15 @@ Himawari-9 tables and curves were calibrated by the fork on the Himawari-9 image
 > OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 > OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+### USRG GeoColor and USRG GeoFusion (task 381)
+
+The method and the constants of these composites, and the infrared colour table of Himawari-9
+(`crates/swr-image-proc/data/colours_himawari9_geofusion.rgb`), come from the **USRadioguy edition of Goestools** by **Carl Reinemann**,
+on Goestools by **Pieter Noordhuis** (BSD-2-Clause, the notice above). The code is the project's own. The monthly colours of the land
+(`crates/swr-image-proc/data/geocolor/tint_*.jpg`) are made from the **Blue Marble Next Generation** of **NASA** (Reto Stockli, NASA
+Earth Observatory, public domain; modified, and not endorsed by NASA), and the land mask from **Natural Earth** (public domain).
+Details: [docs/compliance/third-party.md](docs/compliance/third-party.md#usrg-geocolor-and-geofusion-task-381).
+
 ### GOES DCS decoding (task 377)
 
 The decoder of the GOES DCS files (`crates/swr-plugin-goes-hrit/src/dcs.rs`, `dcs_hub.rs`) and its platform filter were

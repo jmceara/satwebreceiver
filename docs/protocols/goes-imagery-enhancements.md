@@ -162,6 +162,100 @@ run); the rest of a rule (reading the sources, the borders, the PNG) is what the
 [enhanced-products.md](../user-guide/enhanced-products.md) measure. **A Raspberry Pi 3 was not measured**: it is slower than the PC by an
 unmeasured factor, so on a Pi 3 turn off the rules that are not wanted.
 
+### USRG GeoColor and USRG GeoFusion (task 381)
+
+Two composites of the USRadioguy edition of Goestools (Carl Reinemann, `src/goesproc/geocolor.cc`, BSD-2-Clause, Copyright 2017
+Pieter Noordhuis), read on 2026-12-23 at commit `fa5f2b73017d58b1ce1dc19ccecc0cb4e45861d1`. The design and the constants were
+read and the code is the project's own (`geocolor.rs`, `geofusion.rs` of `swr-image-proc`). They are **visual enhancements, not
+measurements**: the colour of the land is that of an average year, not what the satellite saw. *GeoColor* here is the name the fork
+gives its product; it is not the GeoColor of CIRA/NOAA.
+
+**Sources, exactly.** One full disk, two images of the same scan:
+
+| Satellite | Visible (rows) | Infrared (columns) | Table and curves | Infrared colours of GeoFusion |
+|---|---|---|---|---|
+| GOES-19, GOES-18 | channel 2 | channel 13 | `usradioguy`, curve `usradioguy` on the rows | gradient `ssec-cira-ch13`, in kelvin through the image data function |
+| Himawari-9 (relay) | `VIS` | `IR1` | `himawari9-night`, curves `himawari9-vs` and `himawari9-ir` | 256 colours by level, `himawari9-geofusion` (the relayed files carry no temperatures) |
+
+`r` is the 8-bit visible level **after** the curve of the rows and `c` the 8-bit infrared level **after** the curve of the columns
+(GOES has none), both 0 to 255: the row and the column the table is read at. A higher `c` is colder. There is no day/night switch:
+where the visible is dark the table itself gives the infrared picture of the night. The gradient `ssec-cira-ch13` is the one of
+task 103; the fork's copy differs from it at one stop only (188 K, `#301030` there and black here).
+
+**GeoColor**, per pixel, for a land weight `m` above 0 (over water the colour of the table stays, octet by octet):
+
+1. `L` = the luminance of row `r` of the **day** table `usradioguy`, the larger of the columns 38 and 48 (clear land), 0 to 255.
+2. `tint` = the land colour of the date at the place of the pixel; `tl` = its luminance, at least 6.
+3. `v = clamp(L * (1 + (tint / tl - 1) * strength))` for each component.
+4. Snow and salt: `v` goes to the grey `L` by `clamp((r - 165) / 55)`.
+5. Cloud: `v` goes to the colour of the table by `max(clamp((r - 125) / 45) * clamp((c - 36) / 10), clamp((c - 58) / 14))`.
+6. Coast: `v` goes to the colour of the table by `1 - m`.
+
+**GeoFusion**, on the result: `alpha = clamp((largest - smallest component of the infrared colour - 28) / 42)`; the pixels over 0.5
+are *solid*; gaps between them are closed with a disc, holes in them filled, and the solid mask blurred; then
+`out = out (1 - w) + infrared colour * w` with `w = max(alpha, blurred mask) * strength`.
+
+| Constant | Value | Meaning |
+|---|---|---|
+| Luminance | 0.299, 0.587, 0.114 | Weights of red, green and blue |
+| Least tint luminance | 6 | A darker tint is not divided by less |
+| White land | 165, over 55 levels | Visible level at which land starts to turn white, fully at 220 |
+| Bright cloud | 125, over 45 levels | Visible level at which land may be cloud, fully at 170 |
+| Not hot | 36, over 10 levels | Infrared level from which something bright is cloud and not hot ground, fully at 46 |
+| Cold cloud | 58, over 14 levels | Infrared level from which anything is cloud, fully at 72 |
+| Land strength | 1.0 (`merge.strength`, percent) | 0 gives land in grey, 1 the full tint |
+| Colourful | 28, over 42 levels | Colourfulness at which an infrared colour counts, fully at 70 |
+| Solid | 0.5 | `alpha` over which a pixel is part of the mask |
+| Closing disc | 5 px at a width of 5 424, in proportion, at least 3 | Gaps closed |
+| Holes | under 300 px at a width of 5 424, by area, at least 20 | Holes filled |
+| Blur | 5 x 5, binomial (1, 4, 6, 4, 1) | Soft edge |
+| Fusion strength | 0.75 (`merge.fusion.strength`, percent) | How much of the picture a solid colour covers |
+| Month | centred on the 15th, 00:00 UTC | Linear between the two nearest months, across the end of the year too |
+
+**Land mask and tints.** The fork ships a mask and twelve tints **per satellite**, already projected (about 4.7 MB for three). Here there
+is **one** set, on a grid of latitudes and longitudes, and each image reads it through its own navigation. So GOES-18, a relayed
+satellite, a shifted disk or a HimawariCast image needs no asset of its own, and an image with **no navigation gets no composite and
+a reason**. `scripts/build-geocolor-assets.py` makes the set from the sources, whose SHA-256 it checks; the files are in the
+repository and in the binary, so **neither the build nor the station needs a network**:
+
+| File of `crates/swr-image-proc/data/geocolor/` | Grid | Octets | Source |
+|---|---|---|---|
+| `land_mask.swrmask` | 14 400 x 7 200, one bit, 0.025 degrees (2.8 km), runs | 213 348 | Natural Earth 1:50 000 000 countries with lakes, 5.1.1 (public domain) |
+| `tint_01.jpg` to `tint_12.jpg` | 2 700 x 1 350, 0.133 degrees, JPEG quality 80 | 322 805 to 368 978 each | NASA Blue Marble Next Generation, 2004, monthly (public domain) |
+| All 13 files | | **4 396 714** | |
+
+*Shipped or downloaded.* Shipped: a download at set-up would make the product depend on an address that has already moved once (the
+old NASA host no longer answers) and would break a station with no network, for 4.4 MB in the binary. The files of the fork were not
+reused for the mask and tints because they fit three fixed views only. The tints hold the colour of the land carried a few cells
+over the water, so that a coast does not take the blue of the sea.
+
+**Automatic production.** The rules `usrg-geocolor` and `usrg-geofusion` (GOES-19 and GOES-18) and `usrg-geocolor-himawari9` and
+`usrg-geofusion-himawari9`, all enabled, full disk only. GOES-18 relayed through GOES-19 brings channel 13 only: the scan is given
+up after the wait, with the missing channel as the reason. HimawariCast images (task 373) match the Himawari rules and their
+geometry is read from their own navigation, but their levels are not those the curves were made for: their colours are not verified.
+
+**Cost, measured on 2026-12-24.** The whole rule (reading and decoding the two sources, compositing, borders, PNG, storing) on the real
+GOES-19 full disk of 2026-12-23 16:30 UTC, 5 424 x 5 424, release build, one job at a time, lowest priority (`nice` 19; *Idle* on Windows), in a
+process of its own beside whatever the machine was running (test `measure_geocolor_on_a_full_disk` of `swr-image`):
+
+| Machine | False colour alone (`fc-usradioguy`) | USRG GeoColor | USRG GeoFusion | Peak memory of the process |
+|---|---|---|---|---|
+| Raspberry Pi 3 B+ (1 GB) | 30.9 s | 44.3 s | 49.4 s | 415, 437 and 452 MiB |
+| Raspberry Pi 4 B | 15.7 s | 19.7 s | 21.0 s | 408, 446 and 446 MiB |
+| Windows PC | 4.6 s | 6.0 s | 6.5 s | 345 MiB for the three |
+
+Budget: **under 120 s** for each composite on the Pi 3 (the budget of the other image jobs there; a full disk comes every 10 minutes at
+most, and with a channel 2 every 30) and a peak **under the memory the Pi 3 has available** with its usual programs running (588 MiB at the start of
+the run). Both are met, and the swap in use grew by 7 MiB only. The peaks include 75 to 310 MiB the process already held from the jobs before. A first measurement gave
+526 MiB: the PNG writer held all the filtered rows of the image; it now compresses them as they are made, with the same octets in
+the file, which took about 80 MiB from every colour product. The Pi 3 reported its soft temperature limit during the run. Not measured: a
+Pi 3 that receives at the same time. The two files are about 49 MB each, as large as the false colour one.
+
+**Checked against a real image.** The GeoColor of that scan was compared with a separate calculation of the formulas above (numpy, the geometry
+from the fixed grid of the GOES-R user guide): on land the median difference is 0.2 of a level, and 95 % of the pixels are within 3; over nine tenths of the
+others are only lighter, as the border lines drawn on the product make them. Over water the only differences are those lines. **No comparison with a picture of the fork or with a published
+image was made**, and no Himawari-9 image was received, so its colours are checked on synthetic images only.
+
 ### Level 2+ products (virtual channel 25)
 
 `GOESnoncmip.conf` colours the Level 2+ products with gradients in their physical units: SST
@@ -247,7 +341,9 @@ Every built-in table, curve or gradient taken from these sources names its sourc
 | Goestools | Pieter Noordhuis (BSD-2-Clause) | `goesproc` semantics, default gradients for channels 07, 08/09 and 13/14/15 (approximations of the McIDAS enhancements of NOAA/NESDIS/STAR) | <https://github.com/pietern/goestools> |
 | wx-star.com false colour | Harry Dove-Robinson | 2-D false-colour table and channel 02 contrast curve | <https://github.com/hdoverobinson/wx-star_false-color>, <https://wx-star.com/post/169608535305/designing-false-colors-for-goes-r-hrit> |
 | USRadioguy edition of Goestools | Carl Reinemann (changes), Pieter Noordhuis (Goestools); BSD-2-Clause | Night, natural and Himawari-9 tables, the Himawari-9 curves and the channel 02 curve of `share/usradioguy/` (task 380) | <https://github.com/creinemann/goestools>, <https://usradioguy.com/goestools/> |
+| USRadioguy edition of Goestools, `geocolor.cc` | Carl Reinemann, Pieter Noordhuis; BSD-2-Clause | Method and constants of USRG GeoColor and USRG GeoFusion, and the Himawari-9 infrared colours (task 381) | <https://github.com/creinemann/goestools> |
+| Blue Marble Next Generation | Reto Stockli, NASA Earth Observatory (public domain) | Monthly land colours of USRG GeoColor (task 381) | <https://visibleearth.nasa.gov/collection/1484/blue-marble> |
 | usradioguy.com | Carl Reinemann | Custom false-colour table (v2.8) and channel 02 curve, SSEC/CIRA-style channel 13 gradient, the owner's `goesproc-goesr.conf` edition, post-processing practices | <https://usradioguy.com/goes-satellite-imagery-reception/>, <https://usradioguy.com/custom-color-lookup-table/>, <https://usradioguy.com/custom-imagery-scripts-for-goes/> |
 | EMWIN-NON-CMIP scripts | Carl Reinemann, scripts by Taylor Bates | Level 2+ gradients (SST, LST, DSI-CAPE, TPW, RRQPE, ACHT, ACHA) | <https://github.com/creinemann/EMWIN-NON-CMIP-SCRIPTS-FOR-GOESTOOLS> |
 | SatDump | SatDump contributors (GPL-3.0) | ABI preset recipes and colour tables (IR, water vapour, shortwave, split window, Level 2+) | <https://github.com/SatDump/SatDump> |
-| Natural Earth | Natural Earth (public domain) | Borders, coastlines, lakes | <https://www.naturalearthdata.com/> |
+| Natural Earth | Natural Earth (public domain) | Borders, coastlines, lakes; the land mask of USRG GeoColor | <https://www.naturalearthdata.com/> |

@@ -310,6 +310,25 @@ range of the channel. An image with no scale is refused (`NoCalibration`), the r
 (red = channel 07 273-338 K, green = channel 08 233-253 K, blue = channel 02), besides the plain `ir-plain-7-13-15` (SatDump 7-13-15)
 and `ir-plain-7-8-9` (789), and `nighttime-microphysics` (task 253, below).
 
+**GeoColor merge** (task 381, `geocolor.rs`, `geofusion.rs`): `"merge": {"kind": "geocolor", "table", "curve", "columnCurve", "strength":
+0-100, "fusion": {"gradient": "<id>" | "colours": "<id>", "strength": 0-100}}` (`Merge::GeoColor`; `strength` is 100 and the one of the
+fusion 75 when absent, `fusion` is optional). It is the lookup above, with the same roles and curves, after which `paint_land` colours the land in
+place and `fuse` lays the infrared colours over it. A `gradient` is a table of the catalog in kelvin and needs the scale of the
+infrared (`NoCalibration`, `UnitMismatch`); `colours` (`false_colour::infrared_colours`, today `himawari9-geofusion`) is read by level.
+The canonical text ends in `:land=100:fusion=gradient/ssec-cira-ch13/75`. Formulas, constants and data:
+[goes-imagery-enhancements.md](../protocols/goes-imagery-enhancements.md#usrg-geocolor-and-usrg-geofusion-task-381).
+
+- *Place and time.* The land is found with the `Georeference` of the image (`to_geographic`, new in the trait), in blocks of 16 pixels
+  interpolated where that is within 0.005 degrees and pixel by pixel at the limb, and the month with the time given to
+  `compose_with_tables`. Without either: `ComposeError::NotGeoreferenced`.
+- *Memory.* Beyond the three planes and the two 8-bit sources: 13 MB of mask and one 11 MB tint (a second one while two months are
+  blended); the fusion holds masks of one bit per pixel. Nothing is kept between images.
+- *Credit.* `Recipe::credit()` is `geocolor::CREDIT` (method, NASA, Natural Earth), which the Image Manager stores with the product.
+- *Recipes*: `usrg-geocolor`, `usrg-geofusion`, `usrg-geocolor-himawari9`, `usrg-geofusion-himawari9`.
+- *Tests*: each formula at its thresholds, strength 0 and 1, the coast, the months on the 1st, 15th and 30th and across the year end, the
+  mask against known places, the interpolated positions against the exact ones, the morphology and the blur by hand, the fusion with golden values,
+  and the merge in the engine on a synthetic map.
+
 **Difference merge** (task 253): `"merge": {"kind": "difference", "terms": {"red": T, "green": T, "blue": T}}` with
 `T = {"plus": <role>, "minus": <role or null>, "from": <thousandths>, "to": <thousandths>}`. The three roles are the three sources and
 carry **no chain** (`difference_roles`: a chain would change the counts and drop the scale). Every colour is `plus - minus` in the unit
@@ -436,7 +455,7 @@ native projection: as vectors for the viewer and as the `overlay` operation that
   the internal lines and a toggle never draws a coastline twice. Layer 1 has 2 062 polylines of 83 464 points, layer 2 has 1 803 of 19 665. The format (documented in the
   script) is a magic, then per layer polylines of zigzag-varint deltas in thousandths of a degree; `map::data()` decodes it once, refuses a damaged file (no read beyond the end) and a test
   decodes the packaged file. The graticule (`Layer::Grid`) is generated: the parallels and meridians that are multiples of 1 to 30 degrees, a point every degree.
-- **Georeference** (`Georeference`, attached to an `Image`): `to_pixel(latitude, longitude)` in the pixels of the **full-size** original (`None` beyond the limb), `size()`
+- **Georeference** (`Georeference`, attached to an `Image`): `to_pixel(latitude, longitude)` in the pixels of the **full-size** original (`None` beyond the limb), its inverse `to_geographic(column, line)` (task 381), `size()`
   and a `key()` for caches. `swr-image` implements it with the native navigation of task 245 and attaches it to the original it decodes only when the record's navigation is
   that of an image of that size. It is kept by the operations that keep the pixels (those that change counts, and the reduction for a preview, which then works in
   proportion), and **dropped by crop, rotate and flip**, as the scale of the counts is dropped by an operation that changes them. Since task 249 a colour result made pixel

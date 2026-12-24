@@ -370,15 +370,15 @@ fn gradient(preset: &str) -> RuleRecipe {
     ])
 }
 
-/// The rules of task 380 (the `USRadioguy` tables), added to `rules`; `base` makes a rule as the other
-/// default rules are made.
+/// The rules of tasks 380 and 381 (the `USRadioguy` tables and composites), added to `rules`; `base`
+/// makes a rule as the other default rules are made.
 fn add_usradioguy_rules(
     rules: &mut BTreeMap<String, EnhancementRule>,
     base: &dyn Fn(&str, RuleKind, RuleRecipe) -> EnhancementRule,
 ) {
-    // The USRadioguy edition of Goestools (task 380): the full disk only, so the extra files are four
-    // per GOES full disk (three tables and the channel 02 curve) and two per Himawari-9 full disk, not
-    // one set per mesoscale minute; the regions are editable.
+    // The USRadioguy edition of Goestools (task 380): the full disk only, so the extra files are six
+    // per GOES full disk (three tables, the channel 02 curve, GeoColor and GeoFusion) and four per
+    // Himawari-9 full disk, not one set per mesoscale minute; the regions are editable.
     let usradioguy =
         |name: &str, kind: RuleKind, recipe: RuleRecipe, satellites: &[&str]| EnhancementRule {
             satellites: owned(satellites),
@@ -402,6 +402,9 @@ fn add_usradioguy_rules(
             "False colour, USRadioguy natural table",
             "false-colour-usradioguy-natural",
         ),
+        // Task 381: the land in the colour of the season, and the cold cloud tops over it.
+        ("usrg-geocolor", "USRG GeoColor", "usrg-geocolor"),
+        ("usrg-geofusion", "USRG GeoFusion", "usrg-geofusion"),
     ] {
         rules.insert(
             id.to_owned(),
@@ -423,6 +426,16 @@ fn add_usradioguy_rules(
             "fc-himawari9-night",
             "False colour, Himawari-9 night table",
             "false-colour-himawari9-night",
+        ),
+        (
+            "usrg-geocolor-himawari9",
+            "USRG GeoColor, Himawari-9",
+            "usrg-geocolor-himawari9",
+        ),
+        (
+            "usrg-geofusion-himawari9",
+            "USRG GeoFusion, Himawari-9",
+            "usrg-geofusion-himawari9",
         ),
     ] {
         rules.insert(
@@ -578,14 +591,18 @@ pub fn built_in_animation_keys(id: &str) -> Option<(u32, u32)> {
         .map(|rule| (rule.animation_frames, rule.animation_frame_ms))
 }
 
-/// The default rules of task 380 (the `USRadioguy` tables), which the easy mode never made.
-const USRADIOGUY_RULES: [&str; 6] = [
+/// The default rules of tasks 380 and 381 (the `USRadioguy` edition), which the easy mode never made.
+const USRADIOGUY_RULES: [&str; 10] = [
     "fc-usradioguy",
     "fc-usradioguy-night",
     "fc-usradioguy-natural",
     "fc-himawari9",
     "fc-himawari9-night",
     "ch02-usradioguy",
+    "usrg-geocolor",
+    "usrg-geofusion",
+    "usrg-geocolor-himawari9",
+    "usrg-geofusion-himawari9",
 ];
 
 /// The default rule set following the switches of the easy mode of task 252 (see the module):
@@ -635,7 +652,7 @@ mod tests {
     #[test]
     fn the_default_set_round_trips_and_mirrors_the_goestools_configuration() {
         let rules = default_rules();
-        assert_eq!(rules.len(), 20);
+        assert_eq!(rules.len(), 24);
         let value = serde_json::to_value(&rules).unwrap();
         assert_eq!(rules_from_value(&value).unwrap(), rules);
         let ch13 = &rules["ch13-enhanced"];
@@ -699,7 +716,7 @@ mod tests {
     #[test]
     fn only_unedited_built_in_rules_without_the_animation_are_offered_it() {
         let mut saved = saved_without_animation();
-        assert_eq!(animation_upgradable_rules(&saved).len(), 20);
+        assert_eq!(animation_upgradable_rules(&saved).len(), 24);
         // Edited: another recipe, switched off, renamed, another region.
         saved.get_mut("fc").unwrap()["enabled"] = json!(false);
         saved.get_mut("ch13-enhanced").unwrap()["name"] = json!("My channel 13");
@@ -710,7 +727,7 @@ mod tests {
         let own = saved["ch08-enhanced"].clone();
         saved.insert("own-rule".to_owned(), own);
         let offered = animation_upgradable_rules(&saved);
-        assert_eq!(offered.len(), 16);
+        assert_eq!(offered.len(), 20);
         for id in ["fc", "ch13-enhanced", "ch14-enhanced", "ch15-enhanced", "own-rule"] {
             assert!(!offered.contains(&id.to_owned()), "{id}");
         }

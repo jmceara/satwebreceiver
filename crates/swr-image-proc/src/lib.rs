@@ -28,6 +28,8 @@ pub mod composite;
 pub mod false_colour;
 mod font;
 pub mod format;
+pub mod geocolor;
+pub mod geofusion;
 mod georef;
 mod image;
 mod kernels;

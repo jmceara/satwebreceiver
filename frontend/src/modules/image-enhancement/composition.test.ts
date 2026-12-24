@@ -250,6 +250,12 @@ describe('a two-dimensional lookup recipe (task 105)', () => {
     expect(body.roles.blue).toEqual({ channel: '15' });
   });
 
+  it('keeps the land and the fusion of a GeoColor recipe through the editor (task 381)', () => {
+    const merge = { kind: 'geocolor' as const, table: 'usradioguy', strength: 80, fusion: { gradient: 'ssec-cira-ch13', strength: 75 } };
+    const { draft } = draftFromRecipe({ ...lookup, merge }, { kind: 'custom' }, OPERATIONS, 1);
+    expect(recipeBody(draft, OPERATIONS).merge).toEqual(merge);
+  });
+
   it('offers the stretch in physical units to a role, never after the merge', () => {
     expect(ROLE_OPERATIONS).toContain('stretch');
     expect(FINISH_OPERATIONS).not.toContain('stretch');

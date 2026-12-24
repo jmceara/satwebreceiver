@@ -549,7 +549,8 @@ recipe, written one step per field like a chain: `enhance.recipe.name`, `enhance
 `enhance.recipe.<...>.step.<n>` (JSON, with every parameter). There is no `step.<n>`: `describe_enhancement` gives no chain and `describe_composition(id)` gives the parents (role, id, checksum,
 channel and whether the parent is still in the index), the recipe rebuilt and checked by `Recipe::from_json` (`None` if a step is damaged: a metadata value is limited to 1 024 characters, so a
 step with a longer custom table is stored but not described again; the canonical text in the file is the authority), the digest, the tolerance and the grid. A version found again keeps its record (it is not
-written twice). The history gets a `derived_created` entry on **every** parent (`version`, `kind` `composition`, `digest`, `roles`, `recipe`; one entry for a file that feeds two roles) and one on the version (`kind`, `parents`: role and id, `digest`, `recipe`).
+written twice). Since task 381 the merge of the recipe is kept in `enhance.recipe.merge` (JSON), so the recipe of a false colour or GeoColor version is described with it, and the credit of a
+method in `enhance.credit`. The history gets a `derived_created` entry on **every** parent (`version`, `kind` `composition`, `digest`, `roles`, `recipe`; one entry for a file that feeds two roles) and one on the version (`kind`, `parents`: role and id, `digest`, `recipe`).
 *Why metadata and not a table `derived_parents`:* the project's migrations are numbered scripts per backend with released fixtures and version numbers pinned in the tests, and the PostgreSQL and
 MariaDB scripts of tasks 235 and 236 would have to repeat the table; the need (list a version under every source, describe its parents) is met by
 `swr_storage::files::derived_named_in_metadata`, a query that starts from the derived files (the `(area, path)` index), so its cost follows the number of derived files and
@@ -771,6 +772,8 @@ regard to case); for a chain rule the channel (`same_channel`: `07` is `7`) and 
   whose deadline passes is **given up** (`ProductEvent::GivenUp` names the rule, the channel and the wait). Another satellite or a scan too far
   apart is `NotCombined`, never stored. With every source found, `compose_save_with` / `composite_save_with` store it with the finish and the
   tag.
+- **USRG GeoColor and GeoFusion** (task 381, the four `usrg-*` rules) are compositions like any other here: the sources carry the georeference of their
+  own record and the engine gets the time of the red source, so a relayed satellite uses its own view. An image without navigation is a `Failed` with that reason. Tests: both products once per scan with their links and credit, a missing channel, no navigation, GOES-18 and a synthetic Himawari-9 with the land of their own view; `measure_geocolor_on_a_full_disk` (ignored) gives the time and the memory.
 - **Idempotent; a changed rule replaces.** The same rule on the same sources is the same file (its name is a digest of the work, the finish
   and the sources): `AlreadyStored` (counter `skipped`). When a rule stores a **new** version, the versions it made before from the same
   primary source (`ImageIndex::rule_versions`, `swr_storage::index::rule_versions_blocking`) are deleted with their file and rows
@@ -1387,7 +1390,7 @@ landmarks read on the real full disk, and the ignored test of the limb on the re
 `samples/gallery-demo/png/`, not in the repository). Verified on Windows x86_64 only.
 
 <a id="tests-task-096"></a>
-Task 096: `src/enhance/png.rs` (every depth, 2 to 16 bits, comes back from the readers of the project unchanged; a smooth image compresses; the chain in a `tEXt` chunk the readers skip) and
+Task 096: `src/enhance/png.rs` (since task 381 the filtered rows are compressed one by one into the file, the same octets as all at once, tested; every depth, 2 to 16 bits, comes back from the readers of the project unchanged; a smooth image compresses; the chain in a `tEXt` chunk the readers skip) and
 `src/tests/enhance.rs` through the real store, database, index and worker: the preview of a chain equals the chain on the pixels and an empty chain shows the original; a
 preview on a reduced image has the geometry of the stored version and announces the reduction; the preview of the whole image equals the display of the stored version; a stored
 version has its parent, kind, name, checksum, pixels equal to the chain applied to the decoded original, the chain in the metadata (one field per step, rebuilt by `describe_enhancement`),

@@ -473,6 +473,10 @@ impl swr_image_proc::Georeference for Navigation {
         )
     }
 
+    fn to_geographic(&self, column: f64, line: f64) -> Option<(f64, f64)> {
+        Navigation::to_geographic(self, column, line).map(|p| (p.latitude, p.longitude))
+    }
+
     fn size(&self) -> (u32, u32) {
         Navigation::size(self)
     }

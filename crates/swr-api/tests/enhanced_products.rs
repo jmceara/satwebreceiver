@@ -267,7 +267,7 @@ async fn the_state_lists_the_default_rules_and_the_master_switch_changes() {
     assert_eq!(body["enabled"], false);
     assert_eq!(body["running"], true);
     let rules = body["rules"].as_array().unwrap();
-    assert_eq!(rules.len(), 20);
+    assert_eq!(rules.len(), 24);
     let fc = rules.iter().find(|r| r["id"] == "fc").unwrap();
     assert_eq!(fc["problem"], Value::Null);
     assert_eq!(fc["needs"], json!(["2", "13"]));
@@ -384,13 +384,13 @@ async fn a_rule_is_saved_refused_removed_and_reset() {
             .images
             .enhancement_rules
             .len(),
-        19
+        23
     );
     let (status, body) = station
         .json(Method::POST, &format!("{STATE}/reset"), None)
         .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(body["rules"].as_array().unwrap().len(), 20);
+    assert_eq!(body["rules"].as_array().unwrap().len(), 24);
     station.stop();
 }
 
@@ -541,7 +541,7 @@ async fn add_missing_gives_the_animation_to_added_rules_and_to_unedited_old_ones
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     let (_, state) = station.json(Method::GET, STATE, None).await;
-    assert_eq!(state["animationUpgradable"].as_array().unwrap().len(), 17);
+    assert_eq!(state["animationUpgradable"].as_array().unwrap().len(), 21);
 
     // Without the choice: only the missing rule is added, with the animation; the others are untouched.
     let before = rules_now(&station);
@@ -558,7 +558,7 @@ async fn add_missing_gives_the_animation_to_added_rules_and_to_unedited_old_ones
     }
     assert_eq!(after["ch07-enhanced"].animation_frames, 0);
 
-    // With the choice: the 17 unedited ones get the animation; the edited and the owner's own stay.
+    // With the choice: the 21 unedited ones get the animation; the edited and the owner's own stay.
     let (status, body) = station
         .json(
             Method::POST,
@@ -568,7 +568,7 @@ async fn add_missing_gives_the_animation_to_added_rules_and_to_unedited_old_ones
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["added"].as_array().unwrap().len(), 0);
-    assert_eq!(body["animated"].as_array().unwrap().len(), 17);
+    assert_eq!(body["animated"].as_array().unwrap().len(), 21);
     assert_eq!(body["state"]["animationUpgradable"].as_array().unwrap().len(), 0);
     let after = rules_now(&station);
     assert_eq!(after["ch07-enhanced"].animation_frames, 24);

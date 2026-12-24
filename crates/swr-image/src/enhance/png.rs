@@ -7,9 +7,13 @@
 //! readers of the project (the renditions, the pixel readout) and any viewer scale it as the original
 //! was. The chain that made the image is written in a `tEXt` chunk, so the file says how it was made
 //! even without the database. Each row is filtered with the best of none, sub and up (the least
-//! sum of absolute values, the usual heuristic), which keeps a smooth image of the sky small.
+//! sum of absolute values, the usual heuristic), which keeps a smooth image of the sky small. The rows
+//! are compressed as they are made, straight into the file: a full disk in colour never has its 88 MB
+//! of filtered rows in memory (task 381).
 
-use miniz_oxide::deflate::compress_to_vec_zlib;
+use miniz_oxide::deflate::core::{
+    CompressorOxide, TDEFLFlush, TDEFLStatus, compress_to_output, create_comp_flags_from_zip_params,
+};
 use swr_image_proc::Image;
 
 use crate::thumbnail::{SIGNATURE, crc32, crc32_table};
@@ -43,21 +47,6 @@ pub fn encode_with(image: &Image, keyword: &str, text: Option<&str>) -> Vec<u8> 
     let bytes_per_sample = usize::from(depth / 8);
     let bytes_per_pixel = bytes_per_sample * channels;
     let row_bytes = width * bytes_per_pixel;
-    let mut raw = Vec::with_capacity(height * (row_bytes + 1));
-    let mut previous = vec![0_u8; row_bytes];
-    let mut line = vec![0_u8; row_bytes];
-    for row in image.samples().chunks_exact(width * channels) {
-        for (x, sample) in row.iter().enumerate() {
-            if depth == 8 {
-                line[x] = u8::try_from(*sample).unwrap_or(u8::MAX);
-            } else {
-                line[x * 2..x * 2 + 2].copy_from_slice(&sample.to_be_bytes());
-            }
-        }
-        push_filtered(&mut raw, &line, &previous, bytes_per_pixel);
-        std::mem::swap(&mut previous, &mut line);
-    }
-
     let table = crc32_table();
     let mut png = SIGNATURE.to_vec();
     let mut chunk = |kind: &[u8; 4], data: &[u8]| {
@@ -80,9 +69,62 @@ pub fn encode_with(image: &Image, keyword: &str, text: Option<&str>) -> Vec<u8> 
         data.extend_from_slice(text.as_bytes());
         chunk(b"tEXt", &data);
     }
-    chunk(b"IDAT", &compress_to_vec_zlib(&raw, LEVEL));
-    chunk(b"IEND", &[]);
+    // The length of the chunk is written when it is known, its checksum covers the kind and the data.
+    let start = png.len();
+    png.extend_from_slice(b"\0\0\0\0IDAT");
+    let mut deflate = Deflate::new();
+    let mut previous = vec![0_u8; row_bytes];
+    let mut line = vec![0_u8; row_bytes];
+    let mut filtered = Vec::with_capacity(row_bytes + 1);
+    debug_assert_eq!(image.samples().len(), width * height * channels);
+    for row in image.samples().chunks_exact(width * channels) {
+        for (x, sample) in row.iter().enumerate() {
+            if depth == 8 {
+                line[x] = u8::try_from(*sample).unwrap_or(u8::MAX);
+            } else {
+                line[x * 2..x * 2 + 2].copy_from_slice(&sample.to_be_bytes());
+            }
+        }
+        filtered.clear();
+        push_filtered(&mut filtered, &line, &previous, bytes_per_pixel);
+        deflate.push(&filtered, TDEFLFlush::None, &mut png);
+        std::mem::swap(&mut previous, &mut line);
+    }
+    deflate.push(&[], TDEFLFlush::Finish, &mut png);
+    let length = u32::try_from(png.len() - start - 8).unwrap_or(0);
+    png[start..start + 4].copy_from_slice(&length.to_be_bytes());
+    let sum = crc32(&table, &[&png[start + 4..]]);
+    png.extend_from_slice(&sum.to_be_bytes());
+    png.extend_from_slice(b"\0\0\0\0IEND");
+    png.extend_from_slice(&crc32(&table, &[b"IEND"]).to_be_bytes());
     png
+}
+
+/// A zlib stream written piece by piece; the octets are those of the whole input compressed at once.
+struct Deflate(Box<CompressorOxide>);
+
+impl Deflate {
+    fn new() -> Self {
+        // A zlib header and the default strategy.
+        let flags = create_comp_flags_from_zip_params(i32::from(LEVEL), 1, 0);
+        Self(Box::new(CompressorOxide::new(flags)))
+    }
+
+    /// Compresses `input` to the end of `out`.
+    fn push(&mut self, mut input: &[u8], flush: TDEFLFlush, out: &mut Vec<u8>) {
+        loop {
+            let (status, read) = compress_to_output(&mut self.0, input, flush, |bytes| {
+                out.extend_from_slice(bytes);
+                true
+            });
+            input = &input[read..];
+            let more = !input.is_empty() || flush == TDEFLFlush::Finish;
+            if status != TDEFLStatus::Okay || !more {
+                debug_assert!(matches!(status, TDEFLStatus::Okay | TDEFLStatus::Done));
+                break;
+            }
+        }
+    }
 }
 
 /// Appends `line` to `raw` preceded by the filter byte that makes it cheapest to compress.
@@ -137,6 +179,25 @@ mod tests {
                 "{bits} bits"
             );
             assert_eq!(back.samples, original.samples(), "{bits} bits");
+        }
+    }
+
+    /// The file does not depend on how the rows are fed: it is the one of the rows compressed at once.
+    #[test]
+    fn the_rows_compressed_one_by_one_are_the_octets_of_all_compressed_at_once() {
+        let smooth = |x: u32, y: u32| u16::try_from((x + y) / 4 % 256).unwrap();
+        let noise = |x: u32, y: u32| {
+            let n = (x * 7_919 + y * 104_729).wrapping_mul(2_654_435_761);
+            u16::try_from(n >> 24).unwrap()
+        };
+        for original in [image(900, 700, 8, smooth), image(900, 700, 8, noise)] {
+            let png = encode(&original, None);
+            let parts = crate::thumbnail::chunks(&png).unwrap();
+            let data = parts.iter().find(|(kind, _)| kind == b"IDAT").unwrap().1;
+            let rows = miniz_oxide::inflate::decompress_to_vec_zlib(data).unwrap();
+            assert_eq!(rows.len(), 901 * 700);
+            assert!(data == miniz_oxide::deflate::compress_to_vec_zlib(&rows, LEVEL));
+            assert_eq!(decode_samples(png).unwrap().samples, original.samples());
         }
     }
 

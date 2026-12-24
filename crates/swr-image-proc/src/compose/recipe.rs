@@ -137,7 +137,50 @@ pub enum Merge {
         /// The terms of red, green and blue, in that order.
         terms: [DifferenceTerm; 3],
     },
+    /// A two-dimensional lookup whose land takes the colour of the season (`USRG GeoColor`, task 381),
+    /// with the enhanced infrared colours over it when there is a fusion (`USRG GeoFusion`). The roles
+    /// are those of a lookup. The red source must be georeferenced.
+    GeoColor(GeoColor),
 }
+
+/// The settings of a [`Merge::GeoColor`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GeoColor {
+    /// The table that paints the ocean, the clouds and the night.
+    pub table: String,
+    /// The curve of the rows, when there is one.
+    pub curve: Option<String>,
+    /// The curve of the columns, when there is one.
+    pub column_curve: Option<String>,
+    /// How much of the colour of the season the land takes, in percent (100 by default).
+    pub strength: u8,
+    /// The infrared colours laid over the result, when there are any.
+    pub fusion: Option<Fusion>,
+}
+
+/// The enhanced infrared colours laid over a `GeoColor` image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fusion {
+    /// Where the colours come from.
+    pub colours: FusionColours,
+    /// How much of the picture under a solid colour is covered, in percent (75 by default).
+    pub strength: u8,
+}
+
+/// The colours of a [`Fusion`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FusionColours {
+    /// A built-in gradient in kelvin, read through the image data function of the green source.
+    Gradient(String),
+    /// A built-in list of one colour per infrared level after its curve
+    /// ([`infrared_colours`](crate::false_colour::infrared_colours)), for files with no temperatures.
+    Levels(String),
+}
+
+/// The strength of the land colour when a recipe gives none, percent.
+const DEFAULT_LAND_STRENGTH: u8 = 100;
+/// The strength of the infrared colours when a recipe gives none, percent.
+const DEFAULT_FUSION_STRENGTH: u8 = 75;
 
 /// One colour of a difference merge (task 253): `plus - minus`, in thousandths of the unit of the
 /// sources' image data function, stretched linearly so that `from` becomes 0 and `to` becomes 255
@@ -283,12 +326,19 @@ impl Recipe {
         &self.merge
     }
 
+    /// The credit of the method and of the land data a product of this recipe carries, when the merge
+    /// has one of its own.
+    #[must_use]
+    pub fn credit(&self) -> Option<&'static str> {
+        matches!(self.merge, Merge::GeoColor(_)).then_some(crate::geocolor::CREDIT)
+    }
+
     /// The roles whose source is read: all three, or red and green for a two-dimensional lookup.
     #[must_use]
     pub fn roles_read(&self) -> &'static [Role] {
         match self.merge {
             Merge::Rgb | Merge::Difference { .. } => &ROLES,
-            Merge::Lookup2d { .. } => &ROLES[..2],
+            Merge::Lookup2d { .. } | Merge::GeoColor(_) => &ROLES[..2],
         }
     }
 
@@ -341,6 +391,9 @@ impl Recipe {
             }
             out.insert("merge".to_owned(), merge);
         }
+        if let Merge::GeoColor(geo) = &self.merge {
+            out.insert("merge".to_owned(), geo.to_json());
+        }
         if let Merge::Difference { terms } = &self.merge {
             let mut colours = Map::new();
             for (role, term) in ROLES.into_iter().zip(terms) {
@@ -379,6 +432,7 @@ impl Recipe {
                     .as_deref()
                     .map_or_else(String::new, |id| format!(":columns={id}"))
             ),
+            Merge::GeoColor(geo) => geo.canonical(),
             Merge::Difference { terms } => {
                 let list: Vec<String> = terms
                     .iter()
@@ -406,6 +460,41 @@ impl Recipe {
         }
         parts.push(format!("finish[{}]", self.finish.canonical()));
         parts.join("|")
+    }
+}
+
+impl GeoColor {
+    fn to_json(&self) -> Value {
+        let mut merge = json!({"kind": "geocolor", "table": self.table, "curve": self.curve,
+                               "strength": self.strength});
+        if let Some(column_curve) = &self.column_curve {
+            merge["columnCurve"] = json!(column_curve);
+        }
+        if let Some(fusion) = &self.fusion {
+            merge["fusion"] = match &fusion.colours {
+                FusionColours::Gradient(id) => json!({"gradient": id, "strength": fusion.strength}),
+                FusionColours::Levels(id) => json!({"colours": id, "strength": fusion.strength}),
+            };
+        }
+        merge
+    }
+
+    fn canonical(&self) -> String {
+        let or_none = |id: &Option<String>| id.clone().unwrap_or_else(|| "-".to_owned());
+        let fusion = self.fusion.as_ref().map_or_else(String::new, |f| {
+            let (kind, id) = match &f.colours {
+                FusionColours::Gradient(id) => ("gradient", id),
+                FusionColours::Levels(id) => ("colours", id),
+            };
+            format!(":fusion={kind}/{id}/{}", f.strength)
+        });
+        format!(
+            "geocolor@{SCHEMA}:{}:{}:{}:land={}{fusion}",
+            self.table,
+            or_none(&self.curve),
+            or_none(&self.column_curve),
+            self.strength
+        )
     }
 }
 
@@ -439,10 +528,11 @@ fn read_merge(value: &Value, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError
     match map.get("kind").and_then(Value::as_str) {
         Some("lookup2d") => read_lookup2d(map, roles),
         Some("difference") => read_difference(map, roles),
+        Some("geocolor") => read_geocolor(map, roles),
         _ => Err(RecipeError::new(
             "merge.kind",
             "merge",
-            "the merge kinds are `lookup2d` and `difference` (leave `merge` out for an RGB composition)",
+            "the merge kinds are `lookup2d`, `geocolor` and `difference` (leave `merge` out for an RGB composition)",
         )),
     }
 }
@@ -540,6 +630,121 @@ fn read_difference(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Me
 
 fn read_lookup2d(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError> {
     reject_unknown(map, &["kind", "table", "curve", "columnCurve"], "merge")?;
+    let (table, curve, column_curve) = read_lookup(map, roles)?;
+    Ok(Merge::Lookup2d {
+        table,
+        curve,
+        column_curve,
+    })
+}
+
+/// A percentage at `key`, or `default` when it is left out.
+fn read_percent(
+    map: &Map<String, Value>,
+    key: &str,
+    field: &str,
+    default: u8,
+) -> Result<u8, RecipeError> {
+    match map.get(key) {
+        None => Ok(default),
+        Some(value) => value
+            .as_u64()
+            .and_then(|v| u8::try_from(v).ok())
+            .filter(|v| *v <= 100)
+            .ok_or_else(|| {
+                RecipeError::new(
+                    field,
+                    "strength",
+                    "a strength is a whole percentage, 0 to 100",
+                )
+            }),
+    }
+}
+
+fn read_geocolor(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Merge, RecipeError> {
+    reject_unknown(
+        map,
+        &[
+            "kind",
+            "table",
+            "curve",
+            "columnCurve",
+            "strength",
+            "fusion",
+        ],
+        "merge",
+    )?;
+    let (table, curve, column_curve) = read_lookup(map, roles)?;
+    let strength = read_percent(map, "strength", "merge.strength", DEFAULT_LAND_STRENGTH)?;
+    let fusion = match map.get("fusion") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(fusion)) => Some(read_fusion(fusion)?),
+        Some(_) => {
+            return Err(RecipeError::new(
+                "merge.fusion",
+                "shape",
+                "fusion is an object",
+            ));
+        }
+    };
+    Ok(Merge::GeoColor(GeoColor {
+        table,
+        curve,
+        column_curve,
+        strength,
+        fusion,
+    }))
+}
+
+fn read_fusion(map: &Map<String, Value>) -> Result<Fusion, RecipeError> {
+    reject_unknown(map, &["gradient", "colours", "strength"], "merge.fusion")?;
+    let gradient = read_table_id(map.get("gradient"), "merge.fusion.gradient")?;
+    let levels = read_table_id(map.get("colours"), "merge.fusion.colours")?;
+    let colours = match (gradient, levels) {
+        (Some(id), None) => {
+            let known = crate::catalog::gradient_named(&id)
+                .is_some_and(|g| crate::scale::is_kelvin(g.unit()));
+            if !known {
+                return Err(RecipeError::new(
+                    "merge.fusion.gradient",
+                    "table",
+                    "the gradient is a built-in one in kelvin",
+                ));
+            }
+            FusionColours::Gradient(id)
+        }
+        (None, Some(id)) if crate::false_colour::infrared_colours(&id).is_some() => {
+            FusionColours::Levels(id)
+        }
+        (None, Some(_)) => {
+            return Err(RecipeError::new(
+                "merge.fusion.colours",
+                "table",
+                "there are no infrared colours of this name",
+            ));
+        }
+        _ => {
+            return Err(RecipeError::new(
+                "merge.fusion",
+                "missing",
+                "a fusion names either a `gradient` or `colours`",
+            ));
+        }
+    };
+    let strength = read_percent(
+        map,
+        "strength",
+        "merge.fusion.strength",
+        DEFAULT_FUSION_STRENGTH,
+    )?;
+    Ok(Fusion { colours, strength })
+}
+
+/// The table and the curves of a merge that reads one, with the check of its roles.
+fn read_lookup(
+    map: &Map<String, Value>,
+    roles: &[RoleSpec; 3],
+) -> Result<(String, Option<String>, Option<String>), RecipeError> {
     let table = read_table_id(map.get("table"), "merge.table")?
         .ok_or_else(|| RecipeError::new("merge.table", "missing", "the table is required"))?;
     let curve = read_table_id(map.get("curve"), "merge.curve")?;
@@ -552,11 +757,7 @@ fn read_lookup2d(map: &Map<String, Value>, roles: &[RoleSpec; 3]) -> Result<Merg
             "a lookup uses two sources: `blue` is not read and must name the channel of `green` with no chain",
         ));
     }
-    Ok(Merge::Lookup2d {
-        table,
-        curve,
-        column_curve,
-    })
+    Ok((table, curve, column_curve))
 }
 
 fn reject_unknown(

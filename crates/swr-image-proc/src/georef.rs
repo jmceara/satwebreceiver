@@ -21,6 +21,10 @@ pub trait Georeference: Send + Sync + fmt::Debug {
     /// limb of the Earth).
     fn to_pixel(&self, latitude: f64, longitude: f64) -> Option<(f64, f64)>;
 
+    /// The point `(latitude, longitude)` in degrees seen at `(column, line)` of the full-size image, or
+    /// `None` when the line of sight misses the Earth. The pixel may be outside the image.
+    fn to_geographic(&self, column: f64, line: f64) -> Option<(f64, f64)>;
+
     /// The size of the full image the pixels are counted in.
     fn size(&self) -> (u32, u32);
 

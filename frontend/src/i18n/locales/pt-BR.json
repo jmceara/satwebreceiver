@@ -4494,6 +4494,22 @@
           "title": "Cor falsa, tabela noturna do Himawari-9",
           "note": "Exemplo, não é um produto calibrado. Realce visual: a tabela noturna do Himawari-9 da edição USRadioguy, a tabela do dia com lado noturno e as cores de terra repintadas de vermelho para ferrugem, marrom e capim seco, para o interior da Austrália não ficar laranja. Mesmas curvas da tabela do dia. Precisa das bandas VIS e IR1 de uma mesma varredura."
         },
+        "usrg-geocolor": {
+          "title": "USRG GeoColor",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: a cor falsa do usradioguy.com com a terra em cores naturais. Na terra, a cor vem da imagem Blue Marble da NASA para a época do ano e o brilho vem do canal 02; terra muito clara (neve, sal) fica branca, e nuvens, oceano e noite mantêm as cores da tabela. A cor da terra é uma climatologia, não algo medido pelo satélite. Precisa dos canais 2 e 13 de uma mesma varredura e de uma imagem georreferenciada."
+        },
+        "usrg-geofusion": {
+          "title": "USRG GeoFusion",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: o USRG GeoColor com as cores realçadas do canal 13 para os topos de nuvem frios por cima, a 75 %. O que é cinza no realce fica de fora; pequenas falhas são fechadas para as tempestades ficarem contínuas. Precisa dos canais 2 e 13 de uma mesma varredura, de uma imagem georreferenciada e da escala de temperatura do canal 13."
+        },
+        "usrg-geocolor-himawari9": {
+          "title": "USRG GeoColor, Himawari-9",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: o USRG GeoColor para o Himawari-9, sobre a tabela noturna dele e com as curvas visível e infravermelha dele. A cor da terra é a da Blue Marble da NASA para a época do ano, não algo medido pelo satélite. Precisa das bandas VIS e IR1 de uma mesma varredura e de uma imagem georreferenciada."
+        },
+        "usrg-geofusion-himawari9": {
+          "title": "USRG GeoFusion, Himawari-9",
+          "note": "Exemplo, não é um produto calibrado. Realce visual: o USRG GeoColor para o Himawari-9 com as cores realçadas do infravermelho para os topos de nuvem frios por cima, a 75 %. Os arquivos retransmitidos não trazem escala de temperatura, então as cores vêm de uma tabela por nível de infravermelho que a edição USRadioguy mediu no GOES-18. Precisa das bandas VIS e IR1 de uma mesma varredura e de uma imagem georreferenciada."
+        },
         "split-window-difference": {
           "title": "Diferença de janela dividida",
           "note": "Exemplo, não é um produto calibrado. Realce visual: a diferença entre as janelas de onda longa 13 e 15, de -10 K a +10 K, pela faixa de cores do SatDump. É calculada com as contagens na escala nominal do canal 13, não com temperaturas calibradas. Precisa dos canais 13 e 15 de uma mesma varredura."

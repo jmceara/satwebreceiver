@@ -88,6 +88,22 @@ overview of each rule), in the user guides and in the notices.
 | `curve_himawari9_vs.bin`, `curve_himawari9_ir.bin` | `himawari9_vs_curve.png`, `himawari9_ir_curve.png` | As above | As above | As above |
 | `table_usradioguy.rgb`, `curve_usradioguy.bin` (task 105) | `usradioguy_lut.png`, `usradioguy_ch02_curve.png`: the same octets | As above | BSD-2-Clause (repository) | Already listed above; the lookup table `usradioguy-ch02` of the catalog is the curve file again |
 
+## USRG GeoColor and GeoFusion (task 381)
+
+The method and the constants come from `src/goesproc/geocolor.cc` of the same repository (commit `fa5f2b73017d58b1ce1dc19ccecc0cb4e45861d1`,
+read on 2026-12-23); the code was written for the project. Sources of the data, downloaded on 2026-12-23 and 2026-12-24, checked by
+SHA-256 in `scripts/build-geocolor-assets.py` (the source files are not kept in the repository):
+
+| Data | Source | Author | License found | Status |
+|---|---|---|---|---|
+| Method and constants (`geocolor.rs`, `geofusion.rs`) | `src/goesproc/geocolor.cc` | Carl Reinemann; Pieter Noordhuis (Goestools) | BSD-2-Clause (repository) | Design read, no code copied; credited in the products, the recipes and the notices |
+| `colours_himawari9_geofusion.rgb` (768 octets, SHA-256 `d385b39cc68fc7cb3f9b88832cb5f260e7684a3f1f45d16cddada65aca2a72ce`) | `himawari9_geofusion_table.png` (258 octets, SHA-256 `82c6c466672acd0431d9d8092f65d29301fe8f513ad474d2b4531e3172e13e8d`), decoded unchanged | As above | As above | Used with the notice of the repository, credited |
+| `geocolor/tint_01.jpg` to `tint_12.jpg` (4 183 366 octets) | Blue Marble Next Generation, `world.2004MM.3x5400x2700.jpg`, <https://visibleearth.nasa.gov/collection/1484/blue-marble> | Reto Stockli, NASA Earth Observatory (NASA Goddard Space Flight Center) | Public domain: NASA imagery is not copyrighted and asks for the credit (<https://www.nasa.gov/nasa-brand-center/images-and-media/>). NASA does not endorse this project | Modified (water removed, land carried over the coast, reduced), credited |
+| `geocolor/land_mask.swrmask` (213 348 octets) | Natural Earth, *Admin 0 - Countries* with lakes, 5.1.1: the file listed under [Map data](#map-data-task-246) | Tom Patterson, Nathaniel Vaughn Kelso and the Natural Earth contributors | Public domain | Used, credited |
+
+The set, its sizes and the choice to ship it:
+[goes-imagery-enhancements.md](../protocols/goes-imagery-enhancements.md#usrg-geocolor-and-usrg-geofusion-task-381).
+
 ## Map data (task 246)
 
 The map lines of `swr-image-proc` (`crates/swr-image-proc/data/map_lines.swrmap`, 309 114 octets), made by `crates/swr-image-proc/tools/generate_map_data.py` from two Natural Earth shapefiles downloaded on 2026-11-19 from the

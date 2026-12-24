@@ -2290,6 +2290,116 @@
           ],
           "satellites": [],
           "waitMinutes": 5
+        },
+        "usrg-geocolor": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "USRG GeoColor",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "usrg-geocolor",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "goes-19",
+            "goes-18"
+          ],
+          "waitMinutes": 5
+        },
+        "usrg-geocolor-himawari9": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "USRG GeoColor, Himawari-9",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "usrg-geocolor-himawari9",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "himawari-9"
+          ],
+          "waitMinutes": 5
+        },
+        "usrg-geofusion": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "USRG GeoFusion",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "usrg-geofusion",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "goes-19",
+            "goes-18"
+          ],
+          "waitMinutes": 5
+        },
+        "usrg-geofusion-himawari9": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
+          "channels": [],
+          "enabled": true,
+          "kind": "false-colour",
+          "legend": false,
+          "name": "USRG GeoFusion, Himawari-9",
+          "overlay": {
+            "borders": true,
+            "colour": "white",
+            "grid": false,
+            "states": true
+          },
+          "products": [],
+          "recipe": {
+            "example": "usrg-geofusion-himawari9",
+            "type": "composition"
+          },
+          "regions": [
+            "FD"
+          ],
+          "satellites": [
+            "himawari-9"
+          ],
+          "waitMinutes": 5
         }
       },
       "descriptionKey": "config.images.enhancementRules",
@@ -2385,7 +2495,11 @@
           "animation:l2-lst",
           "animation:l2-rrqpe",
           "animation:l2-sst",
-          "animation:l2-tpw"
+          "animation:l2-tpw",
+          "animation:usrg-geocolor",
+          "animation:usrg-geocolor-himawari9",
+          "animation:usrg-geofusion",
+          "animation:usrg-geofusion-himawari9"
         ],
         "showStationLocation": false,
         "title": ""

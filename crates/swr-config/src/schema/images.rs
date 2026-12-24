@@ -209,7 +209,7 @@ mod tests {
             .and_then(|gallery| gallery.remove("products"))
             .unwrap();
         // The Animations group of the public gallery is selected by default (task 400).
-        assert_eq!(gallery.as_array().unwrap().len(), 20);
+        assert_eq!(gallery.as_array().unwrap().len(), 24);
         let watermark = written
             .as_object_mut()
             .and_then(|map| map.remove("watermark"));
