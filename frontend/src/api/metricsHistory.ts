@@ -43,6 +43,15 @@ export interface SeriesInfo {
   readonly provenance: string;
   readonly thresholds: SeriesThresholds | null;
   readonly oldest: string | null;
+  /** `false` for a series that is no longer recorded and only keeps its old points (task 425). */
+  readonly kept?: boolean;
+}
+
+/** A numeric measurement that is not recorded (task 425): no place left, or not chosen by the administrator. */
+export interface LeftOutSeries {
+  readonly name: string;
+  readonly unit: string;
+  readonly reason: 'cap' | 'notSelected';
 }
 
 export interface SeriesList {
@@ -51,6 +60,10 @@ export interface SeriesList {
   readonly flushMinutes: number;
   readonly startedAt: string;
   readonly series: readonly SeriesInfo[];
+  /** Most series the station keeps, and the memory of each. */
+  readonly capacity?: number;
+  readonly bytesPerSeries?: number;
+  readonly leftOut?: readonly LeftOutSeries[];
 }
 
 /** `[time, min, mean, max, last]`: the time is the start of the step in Unix seconds, a gap is four `null`. */
@@ -121,7 +134,17 @@ function isSeriesInfo(value: unknown): value is SeriesInfo {
     (value['kind'] === 'gauge' || value['kind'] === 'counter') &&
     typeof value['provenance'] === 'string' &&
     (value['thresholds'] === null || isThresholds(value['thresholds'])) &&
-    (value['oldest'] === null || typeof value['oldest'] === 'string')
+    (value['oldest'] === null || typeof value['oldest'] === 'string') &&
+    (value['kept'] === undefined || typeof value['kept'] === 'boolean')
+  );
+}
+
+function isLeftOut(value: unknown): value is LeftOutSeries {
+  return (
+    isRecord(value) &&
+    typeof value['name'] === 'string' &&
+    typeof value['unit'] === 'string' &&
+    (value['reason'] === 'cap' || value['reason'] === 'notSelected')
   );
 }
 
@@ -133,7 +156,10 @@ export function isSeriesList(value: unknown): value is SeriesList {
     typeof value['flushMinutes'] === 'number' &&
     typeof value['startedAt'] === 'string' &&
     Array.isArray(value['series']) &&
-    value['series'].every(isSeriesInfo)
+    value['series'].every(isSeriesInfo) &&
+    (value['capacity'] === undefined || typeof value['capacity'] === 'number') &&
+    (value['bytesPerSeries'] === undefined || typeof value['bytesPerSeries'] === 'number') &&
+    (value['leftOut'] === undefined || (Array.isArray(value['leftOut']) && value['leftOut'].every(isLeftOut)))
   );
 }
 

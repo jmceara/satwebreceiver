@@ -38,7 +38,7 @@ const NON_NUMERIC_UNITS: [&str; 6] = ["text", "name", "state", "version", "resul
 
 /// The settings of the history (`monitoring.metricsHistory`), read again at every tick, so a
 /// change applies at once.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MetricsSettings {
     /// Whether the history is recorded.
     pub enabled: bool,
@@ -46,7 +46,49 @@ pub struct MetricsSettings {
     pub flush_interval: Duration,
     /// Days kept, 1 to 7.
     pub keep_days: u32,
+    /// The measurements chosen by the administrator: names, or prefixes that end with a point.
+    /// `None` keeps the first [`MAX_SERIES`] to appear.
+    pub series: Option<Arc<[String]>>,
 }
+
+/// Whether `choice` (a name, or a prefix that ends with a point) selects the measurement `name`.
+fn selects(choice: &str, name: &str) -> bool {
+    choice == name || (choice.ends_with('.') && name.starts_with(choice))
+}
+
+/// Why a measurement has no series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftOutReason {
+    /// The store has no place left.
+    Cap,
+    /// The administrator chose others.
+    NotSelected,
+}
+
+impl LeftOutReason {
+    /// Stable name used in the API.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Cap => "cap",
+            Self::NotSelected => "notSelected",
+        }
+    }
+}
+
+/// A numeric measurement that is not recorded in the history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeftOut {
+    /// The measurement name.
+    pub name: &'static str,
+    /// Its unit.
+    pub unit: &'static str,
+    /// Why it is left out.
+    pub reason: LeftOutReason,
+}
+
+/// Told when the set of the measurements left out changes, never at each sample.
+pub type LeftOutObserver = Arc<dyn Fn(&[LeftOut]) + Send + Sync>;
 
 impl MetricsSettings {
     /// The settings of the document values, with the bounds applied.
@@ -58,7 +100,15 @@ impl MetricsSettings {
                 u64::from(flush_minutes.clamp(MIN_FLUSH_MINUTES, MAX_FLUSH_MINUTES)) * 60,
             ),
             keep_days: keep_days.clamp(1, MAX_KEEP_DAYS),
+            series: None,
         }
+    }
+
+    /// The same with the measurements chosen by the administrator.
+    #[must_use]
+    pub fn with_series(mut self, series: Option<Vec<String>>) -> Self {
+        self.series = series.map(Into::into);
+        self
     }
 }
 
@@ -123,6 +173,8 @@ struct Inner {
     settings: SettingsSource,
     clock: Clock,
     dir: PathBuf,
+    left_out: Mutex<Vec<LeftOut>>,
+    observer: Option<LeftOutObserver>,
 }
 
 /// The history handle: cheap to clone, every clone is the same history.
@@ -146,6 +198,26 @@ impl MetricsHistory {
     /// until [`Self::restore`] and the first tick.
     #[must_use]
     pub fn new(dir: PathBuf, settings: SettingsSource, clock: Clock) -> Self {
+        Self::build(dir, settings, clock, None)
+    }
+
+    /// The same, telling `observer` which measurements are left out each time the set changes.
+    #[must_use]
+    pub fn with_observer(
+        dir: PathBuf,
+        settings: SettingsSource,
+        clock: Clock,
+        observer: LeftOutObserver,
+    ) -> Self {
+        Self::build(dir, settings, clock, Some(observer))
+    }
+
+    fn build(
+        dir: PathBuf,
+        settings: SettingsSource,
+        clock: Clock,
+        observer: Option<LeftOutObserver>,
+    ) -> Self {
         let now = clock();
         Self {
             inner: Arc::new(Inner {
@@ -154,6 +226,8 @@ impl MetricsHistory {
                 settings,
                 clock,
                 dir,
+                left_out: Mutex::new(Vec::new()),
+                observer,
             }),
         }
     }
@@ -202,10 +276,24 @@ impl MetricsHistory {
         // the ones the charts need are kept (the order of registration decides within each
         // group, and the sort is stable).
         readings.sort_by_key(|(spec, _, _)| !spec.history);
+        // With a choice of the administrator only the chosen ones are recorded; what the others
+        // already have stays until it ages out or a chosen one needs the place.
+        let selected = |name: &str| {
+            settings
+                .series
+                .as_ref()
+                .is_none_or(|choices| choices.iter().any(|choice| selects(choice, name)))
+        };
+        let known: Vec<(&'static str, &'static str)> = readings
+            .iter()
+            .map(|(spec, _, _)| (spec.name, spec.unit))
+            .collect();
+        readings.retain(|(spec, _, _)| selected(spec.name));
         let wanted: Vec<&str> = readings
             .iter()
-            .take_while(|(spec, _, _)| spec.history)
+            .filter(|(spec, _, _)| spec.history || settings.series.is_some())
             .map(|(spec, _, _)| spec.name)
+            .take(MAX_SERIES)
             .collect();
         let mut store = lock(&self.inner.store);
         store.make_room(&wanted);
@@ -223,11 +311,44 @@ impl MetricsHistory {
             }),
         );
         let started = store.started_at();
+        let left_out: Vec<LeftOut> = known
+            .into_iter()
+            .filter_map(|(name, unit)| {
+                let reason = if !selected(name) {
+                    LeftOutReason::NotSelected
+                } else if !store.has(name) {
+                    LeftOutReason::Cap
+                } else {
+                    return None;
+                };
+                Some(LeftOut { name, unit, reason })
+            })
+            .collect();
         drop(store);
+        self.note_left_out(&left_out);
         let since = lock(&self.inner.status).last_attempt.unwrap_or(started);
         if now.saturating_sub(since) >= settings.flush_interval.as_secs() {
             self.flush(now, false);
         }
+    }
+
+    fn note_left_out(&self, now: &[LeftOut]) {
+        {
+            let mut known = lock(&self.inner.left_out);
+            if known.as_slice() == now {
+                return;
+            }
+            now.clone_into(&mut known);
+        }
+        if let Some(observer) = &self.inner.observer {
+            observer(now);
+        }
+    }
+
+    /// The numeric measurements that are not recorded, with the reason.
+    #[must_use]
+    pub fn left_out(&self) -> Vec<LeftOut> {
+        lock(&self.inner.left_out).clone()
     }
 
     /// Writes what is closed and not written yet. With `closing`, the open steps are closed as
@@ -487,10 +608,68 @@ mod tests {
         monitor
     }
 
+    #[test]
+    fn a_choice_takes_the_places_first_and_the_rest_is_reported_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let choice: Arc<Mutex<Option<Vec<String>>>> = Arc::default();
+        let told: Arc<Mutex<Vec<Vec<LeftOut>>>> = Arc::default();
+        let (reader, teller) = (Arc::clone(&choice), Arc::clone(&told));
+        let history = MetricsHistory::with_observer(
+            dir.path().join("metrics"),
+            Arc::new(move || MetricsSettings::default().with_series(lock(&reader).clone())),
+            Arc::new(|| START),
+            Arc::new(move |names| lock(&teller).push(names.to_vec())),
+        );
+        let monitor = monitor();
+        monitor.register(Box::new(Many)).unwrap();
+        monitor.sample_group(IntervalGroup::Fast);
+        // Automatic: the cap leaves 26 of the 122 out, told once however many samples follow.
+        for step in 0..5 {
+            history.tick(&monitor, START + step * 5);
+        }
+        assert_eq!(lock(&told).len(), 1);
+        let out = history.left_out();
+        assert_eq!(out.len(), 122 - MAX_SERIES);
+        assert!(out.iter().all(|l| l.reason == LeftOutReason::Cap));
+        assert!(out.iter().any(|l| l.name == "many.m059" && l.unit == "u"));
+
+        // A choice at run time: one that was out, by name, and a prefix.
+        *lock(&choice) = Some(vec!["many.m059".into(), "test.".into(), "later.name".into()]);
+        history.tick(&monitor, START + 30);
+        history.tick(&monitor, START + 35);
+        assert_eq!(lock(&told).len(), 2);
+        let out = history.left_out();
+        assert_eq!(out.len(), 122 - 3);
+        assert!(out.iter().all(|l| l.reason == LeftOutReason::NotSelected));
+        assert!(out.iter().all(|l| l.name != "many.m059" && !l.name.starts_with("test.")));
+        // What is no longer chosen keeps its points; the memory never grows.
+        let names: Vec<String> = history.series().into_iter().map(|s| s.name).collect();
+        assert!(names.contains(&"many.m119".to_owned()));
+        assert_eq!(history.ring_bytes(), MAX_SERIES * crate::series::SERIES_BYTES);
+        let latest = |name: &str| {
+            history.query(&Query { names: &[name], from: START, to: START + 60, max_points: 720, compare: false })
+                .series[0].latest.map(|l| l.time)
+        };
+        assert_eq!(latest("many.m119"), Some(START + 20));
+        assert_eq!(latest("many.m059"), Some(START + 35));
+
+        // A prefix that selects more than the store holds: the cap decides again.
+        *lock(&choice) = Some(vec!["many.".into()]);
+        history.tick(&monitor, START + 40);
+        let out = history.left_out();
+        assert_eq!(out.iter().filter(|l| l.reason == LeftOutReason::Cap).count(), 120 - MAX_SERIES);
+        assert_eq!(out.iter().filter(|l| l.reason == LeftOutReason::NotSelected).count(), 2);
+        assert_eq!(history.ring_bytes(), MAX_SERIES * crate::series::SERIES_BYTES);
+        // Without a choice again the station decides, as before.
+        *lock(&choice) = None;
+        history.tick(&monitor, START + 45);
+        assert!(history.left_out().iter().all(|l| l.reason == LeftOutReason::Cap));
+    }
+
     fn history(dir: &std::path::Path, settings: MetricsSettings, clock: Arc<AtomicU64>) -> MetricsHistory {
         MetricsHistory::new(
             dir.to_path_buf(),
-            Arc::new(move || settings),
+            Arc::new(move || settings.clone()),
             Arc::new(move || clock.load(Ordering::SeqCst)),
         )
     }

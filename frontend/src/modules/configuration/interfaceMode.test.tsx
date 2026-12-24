@@ -127,6 +127,7 @@ function harness(validation?: ConfigValidation) {
   const api: ConfigurationApi = {
     getConfig: () => Promise.resolve(document()),
     getConfigSchema: () => Promise.resolve(SCHEMA),
+    getMetricsSeries: () => Promise.resolve({ enabled: true, keepDays: 7, flushMinutes: 10, startedAt: '2026-12-24T09:00:00Z', series: [] }),
     getRestartCapability: () => Promise.resolve({ available: false }),
     validateConfigSection: () => Promise.resolve(validation ?? { valid: true, issues: [] }),
     saveConfigSection: save,

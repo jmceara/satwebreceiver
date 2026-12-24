@@ -910,12 +910,14 @@ fn services(
                 .metrics_history
                 .clone();
             MetricsSettings::new(history.enabled, history.flush_minutes, history.keep_days)
+                .with_series(history.series)
         })
     };
-    let metrics_history = MetricsHistory::new(
+    let metrics_history = MetricsHistory::with_observer(
         paths.data_dir.join(METRICS_DIR),
         metrics_settings,
         swr_monitor::system_clock(),
+        Arc::new(log_left_out),
     );
     let recording_service = RecordingService::new(
         recordings.clone(),
@@ -1669,6 +1671,29 @@ fn forget_removed_instances(database: &swr_storage::db::Database) -> crate::inst
             );
         }
     })
+}
+
+/// One line each time the measurements without a history change (task 425), identifiers only.
+fn log_left_out(left_out: &[swr_monitor::LeftOut]) {
+    let names = |reason| {
+        left_out
+            .iter()
+            .filter(|entry| entry.reason == reason)
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>()
+    };
+    let cap = names(swr_monitor::LeftOutReason::Cap);
+    let not_selected = names(swr_monitor::LeftOutReason::NotSelected);
+    swr_logging::system!(
+        info,
+        "metrics history: {} measurements left out because it keeps at most {} [{}]; {} not \
+         selected in the configuration [{}]",
+        cap.len(),
+        swr_monitor::MAX_SERIES,
+        cap.join(", "),
+        not_selected.len(),
+        not_selected.join(", ")
+    );
 }
 
 #[cfg(test)]

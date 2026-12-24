@@ -1246,7 +1246,9 @@ Permission `monitor.view`. Source: the `MetricsHistory` of [swr-monitor.md](swr-
 given with `SystemContext::with_metrics`; without it both resources answer `501 api.not_implemented`.
 The live append of a chart uses the existing `monitor.snapshot` channel.
 
-`GET /api/v1/metrics/series` lists the series kept: `enabled`, `keepDays`, `flushMinutes`, `startedAt` (the `fine` tier holds nothing older) and `series`, each `{name, unit, kind, provenance, thresholds, oldest}`.
+`GET /api/v1/metrics/series` lists the series kept: `enabled`, `keepDays`, `flushMinutes`, `startedAt` (the `fine` tier holds nothing older) and `series`, each `{name, unit, kind, provenance, thresholds, oldest, kept}`.
+Task 425 added `capacity` (most series kept), `bytesPerSeries`, `kept` (`false` for a series no longer recorded that still has points) and `leftOut`: `[{name, unit, reason}]`, the numeric measurements that are not recorded,
+with `reason` `cap` (no place left) or `notSelected` (`monitoring.metricsHistory.series` chose others). The fields are additive.
 
 `GET /api/v1/metrics/history` answers the points of one to 24 series:
 

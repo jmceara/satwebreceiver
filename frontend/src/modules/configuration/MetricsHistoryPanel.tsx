@@ -7,6 +7,7 @@ import { FormGrid } from '../../components/FormGrid';
 import { Input } from '../../components/Input';
 import { Switch } from '../../components/Switch';
 import { useI18n } from '../../i18n/useI18n';
+import { MetricsSeriesChoice, type MetricsSeriesApi } from './MetricsSeriesChoice';
 import type { EntriesJson } from './sdrEntry';
 
 /** Limits of `monitoring.metricsHistory` (ADR-044 decision 5); the station checks them again. */
@@ -37,6 +38,7 @@ export function writeRate(flushMinutes: number): { readonly writesPerDay: number
 }
 
 interface MetricsHistoryPanelProps {
+  readonly api: MetricsSeriesApi;
   readonly value: EntriesJson;
   readonly onChange: (value: EntriesJson) => void;
   readonly error: string | undefined;
@@ -46,7 +48,7 @@ interface MetricsHistoryPanelProps {
  * The time series of the metrics (task 406): kept in memory, written to the SD card only after the interval chosen here,
  * and for the days chosen here. The numbers are held as typed; the form reads them when it saves.
  */
-export function MetricsHistoryPanel({ value, onChange, error }: MetricsHistoryPanelProps) {
+export function MetricsHistoryPanel({ api, value, onChange, error }: MetricsHistoryPanelProps) {
   const { t, formatNumber } = useI18n();
   const headingId = useId();
   const enabled = value['enabled'] !== false;
@@ -56,6 +58,12 @@ export function MetricsHistoryPanel({ value, onChange, error }: MetricsHistoryPa
   const keep = whole(keepText, MIN_KEEP_DAYS, MAX_KEEP_DAYS);
   const patch = (changes: Record<string, unknown>) => {
     onChange({ ...value, ...changes });
+  };
+  const series = Array.isArray(value['series']) ? value['series'].filter((name): name is string => typeof name === 'string') : undefined;
+  const chooseSeries = (names: readonly string[] | undefined) => {
+    // Without the key the station chooses.
+    const rest = Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'series')) as EntriesJson;
+    onChange(names === undefined ? rest : ({ ...rest, series: names }));
   };
   const rate = flush === null ? null : writeRate(flush);
   return (
@@ -116,6 +124,7 @@ export function MetricsHistoryPanel({ value, onChange, error }: MetricsHistoryPa
         </p>
       )}
       <p className="field-help">{t('metricsHistory.crash', { minutes: flush ?? DEFAULT_FLUSH_MINUTES })}</p>
+      <MetricsSeriesChoice api={api} value={series} onChange={chooseSeries} />
     </section>
   );
 }

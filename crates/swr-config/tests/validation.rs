@@ -3273,10 +3273,28 @@ fn the_metrics_history_options_have_defaults_limits_and_types() {
         (json!({ "keepDays": 8 }), "monitoring.metricsHistory.keepDays"),
         (json!({ "enabled": 1 }), "monitoring.metricsHistory.enabled"),
         (json!({ "interval": 5 }), "monitoring.metricsHistory.interval"),
+        (json!({ "series": [] }), "monitoring.metricsHistory.series"),
+        (json!({ "series": "cpu." }), "monitoring.metricsHistory.series"),
+        (json!({ "series": ["a", "a"] }), "monitoring.metricsHistory.series[1]"),
+        (json!({ "series": ["CPU"] }), "monitoring.metricsHistory.series[0]"),
+        (json!({ "series": ["."] }), "monitoring.metricsHistory.series[0]"),
+        (json!({ "series": ["a".repeat(65)] }), "monitoring.metricsHistory.series[0]"),
+        (
+            json!({ "series": (0..97).map(|n| format!("m{n}")).collect::<Vec<_>>() }),
+            "monitoring.metricsHistory.series",
+        ),
     ] {
         let report = report_of(&json!({ "monitoring": { "metricsHistory": value } }));
         let _ = code_at(&report, path);
     }
+    // Task 425: the choice of the series, absent by default and kept as written.
+    assert_eq!(partial.settings.monitoring.metrics_history.series, None);
+    let mut names: Vec<String> = (0..95).map(|n| format!("m{n}")).collect();
+    names.push("pipeline.".to_owned());
+    let chosen = validator()
+        .validate(&json!({ "monitoring": { "metricsHistory": { "series": names } } }))
+        .unwrap();
+    assert_eq!(chosen.settings.monitoring.metrics_history.series, Some(names));
     let report = report_of(&json!({ "monitoring": { "metricsHistory": [] } }));
     let _ = code_at(&report, "monitoring.metricsHistory");
 }

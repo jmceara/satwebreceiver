@@ -6506,7 +6506,21 @@
     "keepDaysHelp": "De {minimum} a {maximum}. Os arquivos mais antigos são apagados.",
     "invalid": "Use um número inteiro dentro dos limites.",
     "rate": "Calculado, para o maior número de séries que a estação mantém: cerca de {writes} gravações por dia e cerca de {megabytes} MB por dia, uma gravação a cada {minutes} minutos.",
-    "crash": "Uma queda ou falta de energia perde no máximo os últimos {minutes} minutos do histórico; parar a estação de forma ordenada não perde nada."
+    "crash": "Uma queda ou falta de energia perde no máximo os últimos {minutes} minutos do histórico; parar a estação de forma ordenada não perde nada.",
+    "choose": "Escolher as medições guardadas",
+    "chooseHelp": "Desligado, a estação guarda as primeiras {capacity} medições que aparecem. Ligado, guarda só as marcadas abaixo.",
+    "seriesUnavailable": "Não foi possível ler da estação a lista de medições.",
+    "leftOutCount": "Medições sem histórico: {count} (a estação tem memória para {capacity})",
+    "count": "{count} de no máximo {capacity} escolhidas.",
+    "countMemory": "{count} de no máximo {capacity} escolhidas: cerca de {megabytes} MB de memória.",
+    "overCap": "As que passam do limite ficam de fora: desmarque algumas.",
+    "chooseOne": "Escolha pelo menos uma medição, ou desligue a escolha.",
+    "notChosenHelp": "Os gráficos de uma medição não escolhida param aqui; os pontos que ela já tem ficam até vencerem. A escolha vale depois de Salvar, sem reiniciar.",
+    "kept": "guardada agora",
+    "leftOutCap": "de fora agora: sem lugar",
+    "leftOutChoice": "não escolhida",
+    "absent": "Não medidas agora",
+    "absentHelp": "guardada quando aparecer"
   },
   "publicGalleryAdmin": {
     "title": "Galeria pública",

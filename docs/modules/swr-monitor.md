@@ -143,7 +143,14 @@ HTTP resource is in [swr-api.md](swr-api.md#metrics-history-task-406).
 read): each one without a place replaces the last series that is not wanted, whose history leaves the memory and which counts as dropped (task 424). Today it gives `pipeline.snr_db`
 its place on a station that already had 96 series.
 
-**Not kept at 96 (about 67 measurements).** The ones that register after the cap: the rest of the GOES
+**Choice of the administrator (task 425).** `monitoring.metricsHistory.series` lists names, or prefixes that end with a point
+(`pipeline.`). With it, only the selected measurements are recorded and they take their places first; without it, the first 96 to appear are kept, the ones
+declared with a history before the others. It is read at every tick, so it applies without a restart. A series that is no longer selected keeps its points
+until they age out or a selected one needs its place; the memory never passes the budget. A selection wider than the cap is cut by the cap.
+`MetricsHistory::left_out` gives each numeric measurement that is not recorded with its reason (`cap`, `notSelected`), and the observer of
+`with_observer` is told once each time that set changes: the composition root writes one `System` log line with the names (this crate has no logging).
+
+**Not kept at 96 (about 67 measurements), without a choice.** The ones that register after the cap: the rest of the GOES
 HRIT counters (`files_decoded_only`, the DCS ones), `products.*`, `alerts.*`, `api.rate_limited.*` and
 the remaining `pipeline.*` items. The cap is a budget (12 MiB); raising it is a decision of ADR-044, not
 an option. The dashboards 409 and 410 that need one of these name it in their task. The

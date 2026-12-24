@@ -28,7 +28,7 @@ pub use general::{
 };
 pub use history::{History, HistoryPoint};
 pub use history_service::{
-    Clock, DEFAULT_FLUSH_MINUTES, FlushStatus, MAX_FLUSH_MINUTES, MAX_KEEP_DAYS,
+    Clock, DEFAULT_FLUSH_MINUTES, FlushStatus, LeftOut, LeftOutObserver, LeftOutReason, MAX_FLUSH_MINUTES, MAX_KEEP_DAYS,
     MIN_FLUSH_MINUTES, MetricsHistory, MetricsHistoryService, MetricsInfo, MetricsSettings,
     SettingsSource, system_clock,
 };

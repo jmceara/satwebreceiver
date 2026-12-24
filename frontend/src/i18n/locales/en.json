@@ -6506,7 +6506,21 @@
     "keepDaysHelp": "From {minimum} to {maximum}. Older files are deleted.",
     "invalid": "Use a whole number inside the limits.",
     "rate": "Calculated, for the most series the station keeps: about {writes} writes a day and about {megabytes} MB a day, one write every {minutes} minutes.",
-    "crash": "A crash or a power cut loses at most the last {minutes} minutes of the history; stopping the station in order loses none."
+    "crash": "A crash or a power cut loses at most the last {minutes} minutes of the history; stopping the station in order loses none.",
+    "choose": "Choose the measurements to keep",
+    "chooseHelp": "Off, the station keeps the first {capacity} measurements that appear. On, it keeps only the ones ticked below.",
+    "seriesUnavailable": "The list of measurements could not be read from the station.",
+    "leftOutCount": "Measurements without a history: {count} (the station has memory for {capacity})",
+    "count": "{count} of at most {capacity} chosen.",
+    "countMemory": "{count} of at most {capacity} chosen: about {megabytes} MB of memory.",
+    "overCap": "The ones above the limit are left out: untick some.",
+    "chooseOne": "Choose at least one measurement, or turn the choice off.",
+    "notChosenHelp": "Charts of a measurement that is not chosen stop here; the points it already has stay until they are too old. The choice applies after Save, without a restart.",
+    "kept": "kept now",
+    "leftOutCap": "left out now: no place",
+    "leftOutChoice": "not chosen",
+    "absent": "Not measured now",
+    "absentHelp": "kept when it appears"
   },
   "publicGalleryAdmin": {
     "title": "Public gallery",

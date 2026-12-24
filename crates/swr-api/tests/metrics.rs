@@ -152,9 +152,51 @@ async fn the_series_list_has_unit_kind_provenance_and_thresholds_and_no_texts() 
     assert_eq!(list[0]["thresholds"], json!({ "warning": 80.0, "error": 92.0 }));
     assert_eq!(list[1]["kind"], "counter");
     assert!(list[1]["thresholds"].is_null());
+    assert_eq!(body["capacity"], 96);
+    assert_eq!(body["bytesPerSeries"], 109_440);
+    assert!(list.iter().all(|entry| entry["kept"] == true));
+    assert_eq!(body["leftOut"], json!([]));
     let (status, body) = get(&app, "/api/v1/metrics/series?x=1").await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"]["code"], "metrics.invalid_query");
+}
+
+/// Task 425: a measurement the administrator did not choose is listed with its reason; the points
+/// it has stay listed until they age out.
+#[tokio::test]
+async fn the_series_list_says_what_is_left_out_and_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let chosen = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reader = Arc::clone(&chosen);
+    let history = MetricsHistory::new(
+        dir.path().join("metrics"),
+        Arc::new(move || {
+            let choice = reader
+                .load(Ordering::SeqCst)
+                .then(|| vec!["memory.".to_owned()]);
+            MetricsSettings::new(true, 5, 7).with_series(choice)
+        }),
+        Arc::new(|| START),
+    );
+    let monitor = Monitor::new(MonitorSettings::from_profile(platform().profile()));
+    monitor.register(Box::new(Source)).unwrap();
+    monitor.sample_group(IntervalGroup::Fast);
+    history.tick(&monitor, START);
+    chosen.store(true, Ordering::SeqCst);
+    history.tick(&monitor, START + 5);
+    let (status, body) = get(&app(Some(history)), "/api/v1/metrics/series").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["leftOut"],
+        json!([{ "name": "pipeline.packets_lost", "unit": "packets", "reason": "notSelected" }])
+    );
+    let kept: Vec<_> = body["series"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| (entry["name"].as_str().unwrap(), entry["kept"].as_bool().unwrap()))
+        .collect();
+    assert_eq!(kept, [("memory.used_percent", true), ("pipeline.packets_lost", false)]);
 }
 
 #[tokio::test]

@@ -677,6 +677,9 @@ period ([app.md](app.md#quality-history)). Additive: the schema version stays 1 
 keeps the object as it is (like the retention policies): it is changed in the file. Tests: `tests/validation.rs` (defaults, the limits and the type of each key, a partial object), `tests/loader.rs` and the unit tests of
 the module.
 
+`monitoring.metricsHistory.series` (task 425, `MetricsHistory::series`): optional, 1 to `MAX_METRICS_SERIES` (96) distinct names or prefixes that end with a point (`is_metrics_series`), absent by default and
+left out of the serialized document while absent. The other keys: [configuration.md](../operations/configuration.md).
+
 ## Alert options (task 311)
 
 `src/schema/alerts.rs` and `src/validation/alerts.rs`; operator reference

@@ -554,6 +554,12 @@ impl MetricsStore {
         &self.dropped
     }
 
+    /// Whether a series has a place.
+    #[must_use]
+    pub fn has(&self, name: &str) -> bool {
+        self.index.contains_key(name)
+    }
+
     pub(crate) fn note_lost_minutes(&mut self, count: u64) {
         self.lost_minutes += count;
     }
