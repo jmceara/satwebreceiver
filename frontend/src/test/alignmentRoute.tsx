@@ -4,6 +4,7 @@ import { createContext, useContext, useState, type ComponentProps } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router';
 
 import { AntennaAlignmentPage } from '../modules/antenna-alignment/AntennaAlignmentPage';
+import { InterfaceModeProvider, type InterfaceMode } from '../shared/interfaceMode';
 
 type PageProps = ComponentProps<typeof AntennaAlignmentPage>;
 
@@ -21,9 +22,13 @@ export const alignmentRouter: { current: Router | null } = { current: null };
 /**
  * The Antenna Alignment module at its route of the application, `/antenna-alignment/:tab?/:item?/:section?`
  * (ADR-038 Amendment 2), in a data router (the unsaved-changes prompt of the Satellite tab needs one). It
- * starts at `path`; new props reach the page without a new router. Any other address shows *Elsewhere*.
+ * starts at `path`, in the Advanced mode (every tab listed) unless told otherwise; new props reach the page without a new router. Any other address shows *Elsewhere*.
  */
-export function AlignmentInRoute({ path = '/antenna-alignment', ...props }: PageProps & { readonly path?: string }) {
+export function AlignmentInRoute({
+  path = '/antenna-alignment',
+  mode = 'advanced',
+  ...props
+}: PageProps & { readonly path?: string | undefined; readonly mode?: InterfaceMode }) {
   const [router] = useState(() => {
     const created = createMemoryRouter(
       [
@@ -36,8 +41,10 @@ export function AlignmentInRoute({ path = '/antenna-alignment', ...props }: Page
     return created;
   });
   return (
-    <PropsContext.Provider value={props}>
-      <RouterProvider router={router} />
-    </PropsContext.Provider>
+    <InterfaceModeProvider initialMode={mode}>
+      <PropsContext.Provider value={props}>
+        <RouterProvider router={router} />
+      </PropsContext.Provider>
+    </InterfaceModeProvider>
   );
 }

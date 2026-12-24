@@ -9,6 +9,7 @@ import { TabPanel } from '../../components/TabPanel';
 import { Tabs, type TabItem } from '../../components/Tabs';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { useInterfaceMode } from '../../shared/interfaceMode';
 import { AlignmentAssistant, type AssistantApi } from './AlignmentAssistant';
 import { AntennaPage } from './AntennaPage';
 import { OrbitPage, type OrbitApi } from './OrbitPage';
@@ -36,6 +37,13 @@ const TAB_ICONS = {
 
 /** The tabs after the Station, in menu order; the Orbit page is delivered (task 110), the Pointing page (task 113), the Passes page (task 208), the Phone page (task 259), the Signal page (task 114) and the Assistant (task 115). */
 const ORDER = ['antenna', 'satellite', 'orbit', 'pointing', 'passes', 'phone', 'signal', 'assistant'] as const;
+
+/**
+ * What the Simple mode offers (task 448): where the station is, the phone that points the antenna and the signal. The
+ * satellite is chosen with the reception. Any other tab opens from its address, or from a button of these
+ * three that needs it, and is then listed too, so the page never shows a tab that is not in the list.
+ */
+const SIMPLE_TABS: readonly string[] = ['station', 'phone', 'signal'];
 
 /** The base address of the module; the Station tab is at it, each other tab at `/antenna-alignment/<tab>` (task 341). */
 const BASE = '/antenna-alignment';
@@ -93,6 +101,7 @@ export function AntennaAlignmentPage({
   // Satellite tab is a collection and takes its item and section after it.
   const named = useParams<{ tab?: string }>().tab;
   const selected = tabOf(named) ?? 'station';
+  const { mode } = useInterfaceMode();
   /** Whether the Signal tab opens in the field mode (asked by the assistant on a phone). */
   const [signalField, setSignalField] = useState(false);
   /** Whether the full-screen Point view covers the module (task 334); the tab selected below returns when it is left. */
@@ -121,7 +130,7 @@ export function AntennaAlignmentPage({
       label: t(`antennaAlignment.tabs.${id}`),
       icon: TAB_ICONS[id],
     })),
-  ];
+  ].filter((item) => mode === 'advanced' || item.id === selected || SIMPLE_TABS.includes(item.id));
   if (pointField) {
     return (
       <PointField

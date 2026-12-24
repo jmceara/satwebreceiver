@@ -5,6 +5,9 @@ both the Simple and the Advanced mode, with every page: **Station**, **Antenna**
 **Phone**, **Signal** and the **Alignment assistant**. Each tab has its own web address (`/antenna-alignment/orbit`, the Station at
 `/antenna-alignment`), so a bookmark opens it and the browser's *back* button returns to the tab you were on.
 
+In the **Simple mode** the page has three tabs: *Station* (where you are), *Phone* (point the antenna) and *Signal* (fine adjustment). The other
+tabs described here are listed in the Advanced mode; a link or a button that needs one still opens it.
+
 ## Registering the station
 
 The pointing calculations need to know where the station is. Open the **Station** tab and fill in:
