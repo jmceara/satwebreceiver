@@ -65,8 +65,32 @@
   --radius-sm: 8px;
   --radius: 10px;
   --radius-lg: 16px;
+  --radius-card: 18px;
   --radius-pill: 999px;
 
+  /* The measures of the approved mockups that fall between the steps of the scale (dashboard and public gallery). */
+  --fit-3: 3px;
+  --fit-28: 28px;
+  --fit-34: 34px;
+  --fit-5: 5px;
+  --fit-6: 6px;
+  --fit-7: 7px;
+  --fit-9: 9px;
+  --fit-10: 10px;
+  --fit-11: 11px;
+  --fit-13: 13px;
+  --fit-14: 14px;
+  --fit-18: 18px;
+  --fit-22: 22px;
+  --fit-26: 26px;
+  --fit-30: 30px;
+  --radius-4: 4px;
+  --radius-6: 6px;
+  --radius-7: 7px;
+  --radius-9: 9px;
+  --radius-12: 12px;
+  --radius-14: 14px;
+  --radius-17: 17px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -81,8 +105,9 @@
   --font-body: "Manrope Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 
-  --rail-width: 252px;
-  --rail-width-collapsed: 72px;
+  --topbar-height: 60px;
+  --rail-width: 264px;
+  --rail-width-collapsed: 76px;
   /* Smallest touch target (task 225): applied to controls on touch screens and below 560 px (touch.css). */
   --touch-target: 44px;
 
@@ -98,6 +123,32 @@
   --spectrum-marker: var(--acc-attention);
   --spectrum-peak: var(--acc-attention);
   --signal-clip: var(--acc-error);
+
+  /* The shadow of the chosen button inside a track of buttons. */
+  --track-shadow: rgb(0 0 0 / .14);
+
+  /* The first two series of the dashboard charts, a pair that stays apart for every colour vision (mockup of style D, task 410). */
+  --series-1: #258CCD;
+  --series-2: #A9720A;
+
+  /* The story of the dashboard (task 410): dark in both themes, like the image areas; its values are the ones of the approved mockup. */
+  --story-bg: #04070D;
+  --story-clear: rgb(4 7 13 / 0);
+  --story-veil: rgb(4 7 13 / .72);
+  --story-border: #1B2536;
+  --story-text: #E8EBF1;
+  --story-strong: #FFFFFF;
+  --story-muted: #B9C1D3;
+  --story-faint: #A3ACC2;
+  --story-good: #7FE8B9;
+  --story-good-bg: rgb(62 207 142 / .15);
+  --story-warn: #F6C863;
+  --story-warn-bg: rgb(240 178 44 / .15);
+  --story-glass: rgb(255 255 255 / .1);
+  --story-glass-hover: rgb(255 255 255 / .2);
+  --story-glass-border: rgb(255 255 255 / .22);
+  --story-accent: #63A7DA;
+  --story-on-accent: #0A0D12;
 
   /* Areas of an image that were not received (task 094): a neutral fill and the line of its hatch. */
   --missing-fill: #CBD2DE;
@@ -119,7 +170,15 @@
    * since satellite pictures read best on black (approved mockup docs/frontend/mockups/public-gallery.html). The viewer maps
    * the interface tokens onto these, so the components inside it keep their own rules.
    */
+  /* The ramps that mark the kinds of product (public gallery). */
+  --ramp-composite: linear-gradient(90deg, #0b2446, #3e6a2e, #a8926a, #eef2f6);
+  --ramp-infrared: linear-gradient(90deg, #111111, #dddddd, #00aaff, #00dc5a, #ffec00, #ff4600);
+  --ramp-water-vapour: linear-gradient(90deg, #46260c, #ba7838, #ffffff, #6eb4f0, #1e46be);
+  --ramp-rain: linear-gradient(90deg, #333333, #006eff, #00cd5a, #ffe800, #ff5000, #cd00aa);
+  --ramp-grey: linear-gradient(90deg, #000000, #ffffff);
   --gallery-space: #000000;
+  --gallery-mark: #FFFFFF;
+  --gallery-star: rgb(255 255 255 / .5);
   --gallery-bg: #05070B;
   --gallery-surface: #12161F;
   --gallery-surface-2: #1B2130;
@@ -127,6 +186,7 @@
   --gallery-border: #262E3E;
   --gallery-text: #E8EBF1;
   --gallery-text-muted: #8B93A8;
+  --gallery-caption: #C9CFDB;
   --gallery-accent: #63A7DA;
   --gallery-on-accent: #0A0D12;
   --gallery-scrim: rgb(0 0 0 / .72);
@@ -166,7 +226,7 @@
   --border: #262E3E;
   --border-soft: #1A2030;
   --text: #E8EBF1;
-  --text-muted: #8B93A8;
+  --text-muted: #9BA3B7;
   --text-faint: #8189A0;
   --acc-info: #63A7DA;
   --acc-info-fg: #9CCBEE;
@@ -185,6 +245,8 @@
   --overlay: rgb(0 0 0 / .6);
   --shadow: 0 8px 24px -8px rgb(0 0 0 / .55), 0 2px 6px -2px rgb(0 0 0 / .4);
   --shadow-lg: 0 20px 48px -12px rgb(0 0 0 / .6), 0 8px 20px -6px rgb(0 0 0 / .45);
+  --series-1: #4A93CC;
+  --series-2: #B8861B;
   --missing-fill: #2C3548;
   --missing-line: #8B93A8;
 }

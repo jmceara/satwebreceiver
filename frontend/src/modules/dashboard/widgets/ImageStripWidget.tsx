@@ -1,82 +1,90 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Images } from 'lucide-react';
-import { useCallback, useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
-import { isProductsChanged } from '../../../api/guards';
-import { PRODUCTS_CHANNEL } from '../../../api/types';
-import { useRequest } from '../../../api/useRequest';
+import type { ProductItem } from '../../../api/types';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
-import { useUntitledName } from '../../../components/productType';
 import { ThumbnailImage } from '../../../components/ThumbnailCard';
 import { useI18n } from '../../../i18n/useI18n';
-import { useWidgetServices } from './services';
+import { WidgetHead } from '../../../shared/widgets/headSlots';
+import { usePageData } from '../data/PageData';
+import { useImageName, useNow, useShortTime } from './imageText';
+import { useNewestImages } from './newestImages';
 
 /** Images shown in the strip. */
 export const STRIP_IMAGES = 12;
-/** A burst of notices is read once, this long after the last one, milliseconds. */
-export const STRIP_RELOAD_MS = 2_000;
 
 /**
- * The latest images (task 409): real thumbnails of the newest indexed images, each a link to the viewer. The strip scrolls
- * sideways inside itself (the page never does) and is a focusable region, so the keyboard can reach every image.
+ * The latest images (task 409): real thumbnails of the newest indexed images. On a page with the story an image is a button that
+ * shows it there (the story has the way to the viewer); on any other page it is a link to the viewer. The strip scrolls
+ * sideways inside itself (the page never does); every image takes the focus, so the keyboard reaches all of them.
  */
 export default function ImageStripWidget() {
   const { t, formatDateTime } = useI18n();
-  const untitled = useUntitledName();
-  const { content } = useWidgetServices();
-  const { api, socket } = content;
-  const load = useCallback((signal: AbortSignal) => api.getProducts({ media: 'image', limit: STRIP_IMAGES, offset: 0 }, { signal }), [api]);
-  const request = useRequest(load);
-  const { reload } = request;
-  const timer = useRef<number | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = socket.subscribe(PRODUCTS_CHANNEL, isProductsChanged, {
-      onEvent: () => {
-        if (timer.current !== null) window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => {
-          timer.current = null;
-          reload();
-        }, STRIP_RELOAD_MS);
-      },
-    });
-    return () => {
-      unsubscribe();
-      if (timer.current !== null) window.clearTimeout(timer.current);
-    };
-  }, [socket, reload]);
-
-  if (request.data === null) {
-    return request.status === 'error' ? <ErrorBlock error={request.error} onRetry={request.reload} /> : <LoadingIndicator />;
-  }
-  const items = request.data.items;
+  const nameOf = useImageName();
+  const shortTime = useShortTime();
+  const now = useNow();
+  const { featured, setFeatured, hasStory } = usePageData();
+  const newest = useNewestImages(STRIP_IMAGES);
+  if (newest.status === 'error') return <ErrorBlock error={newest.error} onRetry={newest.reload} />;
+  if (newest.status === 'loading') return <LoadingIndicator />;
+  const { items } = newest;
+  const head = (
+    <WidgetHead place="extras">
+      <Link className="widget-link" to="/image-gallery">
+        {t('imageStrip.all')}
+      </Link>
+    </WidgetHead>
+  );
   if (items.length === 0) {
     return (
-      <EmptyState icon={Images} title={t('imageStrip.emptyTitle')}>
-        {t('imageStrip.emptyText')}
-      </EmptyState>
+      <>
+        {head}
+        <EmptyState icon={Images} title={t('imageStrip.emptyTitle')}>
+          {t('imageStrip.emptyText')}
+        </EmptyState>
+      </>
     );
   }
+  const card = (product: ProductItem) => (
+    <>
+      <ThumbnailImage product={product} />
+      <b>{nameOf(product)}</b>
+      <time dateTime={product.time} title={formatDateTime(new Date(product.time), 'utc')}>
+        {shortTime(product.time, now)}
+      </time>
+    </>
+  );
+  const chosen = featured?.id ?? items[0]?.id;
   return (
-    <div className="image-strip" role="region" aria-label={t('imageStrip.region')} tabIndex={0}>
-      <ul>
-        {items.map((product) => {
-          const name = product.channel === null ? untitled(product) : `${product.satellite ?? ''} ${t('gallery.channel', { channel: product.channel })}`.trim();
-          return (
-            <li key={product.id}>
+    <>
+      {head}
+      <ul className="image-strip" aria-label={t('imageStrip.region')}>
+        {items.map((product, index) => (
+          <li key={product.id}>
+            {hasStory ? (
+              <button
+                type="button"
+                className="image-strip-item"
+                aria-pressed={product.id === chosen}
+                onClick={() => {
+                  // The newest image follows what arrives; any other stays until another is picked.
+                  setFeatured(index === 0 ? null : product);
+                }}
+              >
+                {card(product)}
+              </button>
+            ) : (
               <Link className="image-strip-item" to={{ pathname: '/image-viewer', search: `?product=${encodeURIComponent(product.id)}` }}>
-                <ThumbnailImage product={product} />
-                <span className="image-strip-name">{name}</span>
-                <span className="image-strip-time">{formatDateTime(new Date(product.time), 'utc')}</span>
+                {card(product)}
               </Link>
-            </li>
-          );
-        })}
+            )}
+          </li>
+        ))}
       </ul>
-    </div>
+    </>
   );
 }

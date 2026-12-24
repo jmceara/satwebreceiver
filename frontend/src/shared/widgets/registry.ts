@@ -28,14 +28,20 @@ export function createRegistry(definitions: readonly WidgetDefinition<never>[]):
   return { definitions, get: (type) => byType.get(type) };
 }
 
+/** Six columns: a quarter or a half of the computer grid is half of the tablet, anything else its full width. */
+export function tabletWidth(w: number): number {
+  return w <= 3 || w === 6 ? 3 : 6;
+}
+
 /**
- * The size of a widget on each device class, from its size on the computer: the tablet has half the
- * columns (rounded up) and the phone one column with the height of the computer, or `phoneH` when the content stacks taller.
+ * The size of a widget on each device class, from its size on the computer: the tablet follows
+ * `tabletWidth` and the phone is one column. `h` is a minimum: a row grows with its content. `phoneH` and `tabletH` are
+ * the minimum rows of those classes when they differ from the computer.
  */
-export function sizesFor(w: number, h: number, minW: number, minH: number, phoneH = h): Record<DeviceClass, WidgetSize> {
+export function sizesFor(w: number, h: number, minW: number, minH: number, phoneH = h, tabletH = h): Record<DeviceClass, WidgetSize> {
   return {
     pc: { w, h, minW, minH },
-    tablet: { w: Math.ceil(w / 2), h, minW: Math.min(6, Math.ceil(minW / 2)), minH },
+    tablet: { w: tabletWidth(w), h: Math.min(12, Math.max(tabletH, minH)), minW: Math.min(6, Math.ceil(minW / 2)), minH },
     phone: { w: 1, h: Math.min(12, Math.max(phoneH, minH)), minW: 1, minH },
   };
 }

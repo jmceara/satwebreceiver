@@ -323,7 +323,7 @@ describe('Dashboard', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Informações gerais' })).toBeInTheDocument();
     expect(tile('Estado do sistema')).toHaveTextContent('Running');
     expect(screen.getByText('Tempo de atividade')).toBeInTheDocument();
-    expect(screen.getByText('Recursos do sistema')).toBeInTheDocument();
+    expect(screen.getByText('Saúde do computador')).toBeInTheDocument();
     expect(screen.queryByText('Not Implemented')).toBeNull();
   });
 

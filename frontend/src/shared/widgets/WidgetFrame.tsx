@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ArrowDown, ArrowUp, EyeOff, GripVertical, MoveDiagonal2, Settings2, Trash2 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { cx } from '../../components/cx';
 import { useI18n } from '../../i18n/useI18n';
+import { HeadSlotsContext } from './headSlots';
 import type { Place } from './types';
 
 /** What edit mode does with one widget. */
@@ -32,6 +33,7 @@ export function WidgetFrame({
   active,
   hintId,
   actions,
+  frame = 'titled',
   children,
 }: {
   readonly id: string;
@@ -43,6 +45,8 @@ export function WidgetFrame({
   readonly active: boolean;
   readonly hintId: string;
   readonly actions: FrameActions | null;
+  /** `bare`: the widget draws its own heading. */
+  readonly frame?: 'titled' | 'bare';
   readonly children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -50,6 +54,9 @@ export function WidgetFrame({
   const bodyRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
+  const [suffix, setSuffix] = useState<HTMLElement | null>(null);
+  const [extras, setExtras] = useState<HTMLElement | null>(null);
+  const slots = useMemo(() => ({ suffix, extras }), [suffix, extras]);
 
   // A box whose content is taller than it is scrolls, and a scrolling region must be reachable with the keyboard.
   useEffect(() => {
@@ -73,14 +80,14 @@ export function WidgetFrame({
   };
   return (
     <article
-      className={cx('widget', editing && 'editing', active && 'active')}
+      className={cx('widget', frame === 'bare' && 'bare', editing && 'editing', active && 'active')}
       style={style}
       aria-labelledby={titleId}
       data-widget-id={id}
       data-widget-type={type}
     >
-      <header className="widget-head">
-        {editing && actions !== null && (
+      {editing && actions !== null && (
+        <div className="widget-editrow">
           <button
             type="button"
             className="widget-handle"
@@ -104,11 +111,6 @@ export function WidgetFrame({
           >
             <Icon icon={GripVertical} />
           </button>
-        )}
-        <h2 className="widget-title" id={titleId}>
-          {title}
-        </h2>
-        {editing && actions !== null && (
           <div className="widget-tools" role="group" aria-label={t('widgets.frame.controls', { title })}>
             <IconButton
               label={t('widgets.frame.earlier', { title })}
@@ -136,7 +138,14 @@ export function WidgetFrame({
               <Icon icon={Trash2} />
             </IconButton>
           </div>
-        )}
+        </div>
+      )}
+      <header className={cx('widget-head', frame === 'bare' && 'visually-hidden')}>
+        <h2 className="widget-title" id={titleId}>
+          {title}
+        </h2>
+        <span className="widget-suffix" ref={setSuffix} />
+        <div className="widget-extras" ref={setExtras} inert={editing} />
       </header>
       <div
         ref={bodyRef}
@@ -145,7 +154,7 @@ export function WidgetFrame({
         {...(scrolls && !editing ? { tabIndex: 0, role: 'group', 'aria-labelledby': titleId } : {})}
       >
         <div ref={contentRef} className="widget-content">
-          {children}
+          <HeadSlotsContext.Provider value={slots}>{children}</HeadSlotsContext.Provider>
         </div>
       </div>
       {editing && actions !== null && (

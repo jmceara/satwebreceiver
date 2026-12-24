@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, u
 import type { ApiClient } from '../../../api/client';
 import { ApiClientError } from '../../../api/errors';
 import type { HistoryRange, SeriesHistory, SeriesInfo, SeriesList } from '../../../api/metricsHistory';
+import type { ProductItem } from '../../../api/types';
 import { useRequest } from '../../../api/useRequest';
 import type { ZoomWindow } from '../../../shared/charts/HistoryChart';
 import { SeriesChoicesContext, type SeriesChoices } from '../../../shared/widgets/seriesChoices';
@@ -35,9 +36,20 @@ interface PageData {
   readonly monitor: MonitorState;
   readonly catalogue: SeriesCatalogue;
   readonly store: HistoryStore;
-  /** The zoom shared by the charts of the page, used by the ones whose page option *synchronised zoom* is on. */
+  /** The zoom shared by the charts of the page, used unless the page option *synchronised zoom* is off. */
   readonly zoom: ZoomWindow | null;
-  readonly setZoom: (window: ZoomWindow | null) => void;
+  /** The range the zoom was made in: the charts read it while the zoom holds, so the window is inside what they show. */
+  readonly zoomRange: HistoryRange | null;
+  readonly setZoom: (window: ZoomWindow | null, range?: HistoryRange) => void;
+  /** The figures and charts of the page stand still; the subscription stays open. */
+  readonly paused: boolean;
+  readonly setPaused: (paused: boolean) => void;
+  /** The image the person picked in the strip for the story; `null`: the newest one. */
+  readonly featured: ProductItem | null;
+  readonly setFeatured: (product: ProductItem | null) => void;
+  /** The page has a story to show a picked image in. */
+  readonly hasStory: boolean;
+  readonly setHasStory: (present: boolean) => void;
 }
 
 const PageDataContext = createContext<PageData | null>(null);
@@ -54,25 +66,46 @@ function isNotImplemented(error: unknown): boolean {
 
 /** The page data service: one monitor subscription, one series list and one history store for the whole dashboard. */
 export function PageDataProvider({ services, children }: { readonly services: PageDataServices; readonly children: ReactNode }) {
-  const monitor = useMonitor(services.monitor);
+  const live = useMonitor(services.monitor);
+  const [frozen, setFrozen] = useState<MonitorState | null>(null);
+  const monitor = frozen ?? live;
+  const paused = frozen !== null;
+  const [featured, setFeatured] = useState<ProductItem | null>(null);
+  const [hasStory, setHasStory] = useState(false);
   const { api } = services;
   const loadSeries = useCallback((signal: AbortSignal) => api.getMetricsSeries({ signal }), [api]);
   const request = useRequest(loadSeries);
-  const [zoom, setZoom] = useState<ZoomWindow | null>(null);
+  const [zoomed, setZoomed] = useState<{ readonly window: ZoomWindow; readonly range: HistoryRange | null } | null>(null);
+  const setZoom = useCallback((window: ZoomWindow | null, range?: HistoryRange) => {
+    setZoomed(window === null ? null : { window, range: range ?? null });
+  }, []);
   const store = useMemo(
     () => new HistoryStore((query, signal) => api.getMetricsHistory(query, { signal })),
     [api],
   );
 
   useEffect(() => {
+    if (paused) return undefined;
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'hidden') store.refresh();
     }, HISTORY_REFRESH_MS);
     return () => {
       window.clearInterval(timer);
-      store.dispose();
     };
-  }, [store]);
+  }, [store, paused]);
+  useEffect(
+    () => () => {
+      store.dispose();
+    },
+    [store],
+  );
+  const setPaused = useCallback(
+    (next: boolean) => {
+      setFrozen(next ? live : null);
+      if (!next) store.refresh();
+    },
+    [live, store],
+  );
 
   const { reload } = request;
   const failed = request.status === 'error';
@@ -86,7 +119,23 @@ export function PageDataProvider({ services, children }: { readonly services: Pa
     return { status: 'ready', list: request.data, byName: new Map(request.data.series.map((entry) => [entry.name, entry])) };
   }, [failed, failure, request.data, reload]);
 
-  const value = useMemo<PageData>(() => ({ monitor, catalogue, store, zoom, setZoom }), [monitor, catalogue, store, zoom]);
+  const value = useMemo<PageData>(
+    () => ({
+      monitor,
+      catalogue,
+      store,
+      zoom: zoomed?.window ?? null,
+      zoomRange: zoomed?.range ?? null,
+      setZoom,
+      paused,
+      setPaused,
+      featured,
+      setFeatured,
+      hasStory,
+      setHasStory,
+    }),
+    [monitor, catalogue, store, zoomed, setZoom, paused, setPaused, featured, hasStory],
+  );
   const choices = useMemo<SeriesChoices>(
     () =>
       catalogue.status === 'ready'

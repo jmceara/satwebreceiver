@@ -24,7 +24,7 @@ contrast is verified, so no `--acc-error-solid` token exists).
 | `--border` | `#DDE2EB` | `#262E3E` | Borders |
 | `--border-soft` | `#E7EAF1` | `#1A2030` | Internal dividers |
 | `--text` | `#2A363B` | `#E8EBF1` | Main text |
-| `--text-muted` | `#5B6472` | `#8B93A8` | Supporting text |
+| `--text-muted` | `#5B6472` | `#9BA3B7` | Supporting text |
 | `--text-faint` | `#616A7B` | `#8189A0` | Subtle labels |
 
 Accents — one per semantic role. `-fg` variant for colored text; `-solid` for a background with
@@ -66,7 +66,8 @@ explicit unit.
   `--radius-lg` 16 px (cards, modals) · `--radius-pill` 999 px (badges, search).
 - Shadows: `--shadow` (cards) and `--shadow-lg` (modals, drawer, toasts).
 - Focus: `--focus-ring`, a double ring visible on any background. Never remove it.
-- Side menu: `--rail-width` 252 px; `--rail-width-collapsed` 72 px (icons only, added by task 021).
+- Measures of the approved mockups between the steps of the scale: `--fit-N` and `--radius-N` (N in px), used by the dashboard and the public gallery; `--radius-card` 18 px.
+- Side menu: `--rail-width` 264 px; `--rail-width-collapsed` 76 px (icons only, added by task 021).
 
 ## Themes
 

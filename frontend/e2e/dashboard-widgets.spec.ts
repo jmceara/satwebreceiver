@@ -169,6 +169,7 @@ test('a computer: drawn on twelve columns, edited with the keyboard, the mouse a
 
   // Resize with the corner and with the keys.
   const corner = page.locator('[data-resize="receiver"]');
+  await corner.scrollIntoViewIfNeeded();
   const cornerBox = await corner.boundingBox();
   if (cornerBox === null) throw new Error('no corner');
   const receiverBefore = await box(page, 'receiver');
@@ -259,12 +260,14 @@ test('a phone: one column, the order and the height can change, the page never s
   test.setTimeout(90_000);
   const { context, page } = await device(browser, 390, 844, true);
   await expect(page.locator('.widgets')).toHaveAttribute('data-device', 'phone');
-  await expect(page.locator('.widget-grid')).toHaveCSS('grid-template-columns', /^\d+(\.\d+)?px$/);
+  // Two columns for reading, so small cards pair; a widget that is not small takes both. Editing goes back to one column.
+  await expect(page.locator('.widget-grid')).toHaveCSS('grid-template-columns', /^(\d+(\.\d+)?px ?){2}$/);
   await noSidewaysScroll(page);
   await accessible(page, 'phone reading');
 
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   await expect(page.getByText(/On a phone the width is fixed/)).toBeVisible();
+  await expect(page.locator('.widget-grid')).toHaveCSS('grid-template-columns', /^\d+(\.\d+)?px$/);
   await noSidewaysScroll(page);
   await accessible(page, 'phone edit mode');
   const order = async () => page.evaluate(() => [...document.querySelectorAll('[data-widget-id]')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((element) => element.getAttribute('data-widget-id')));

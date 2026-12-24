@@ -8,21 +8,23 @@ real values only. What is not available yet is said to be unavailable; nothing i
 A person who has not chosen another style sees *Widgets and story*. It reads in the order of a story: what is happening now,
 what was received, how the station is doing.
 
-- **Header.** The station name, the state of the receiving pipelines in words (a pipeline in `Running`, `Warning` or `Error`, or that none is set up or
-  running; it says the pipeline runs, not that a signal is being received), the **time range** of the page (15 min, 1 h, 6 h, 24 h, 7 d), **Appearance**
-  and **Edit dashboard**. On a phone the range is one row that scrolls inside itself.
-- **Time range.** Every chart and number card of the page follows it, and it is kept in your layout. A chart also has its own range buttons: a choice
-  made there holds until you change the range of the page.
+- **Top of the page.** The station name, the **dashboard style** drop-down, **Appearance**, the **time range** of the page (15 min, 1 h, 6 h, 24 h, 7 d),
+  **Pause** and **Edit dashboard**.
+- **Dashboard style.** Choose another dashboard in the drop-down, without opening the settings; the choice is saved for you. A style marked *(coming soon)*
+  is not available yet and cannot be chosen.
+- **Pause** stops the figures and the charts where they are, so you can read them, and says since when. *Resume* goes back to the live values.
+- **Time range.** Every chart and number card of the page follows it, and it is kept in your layout. A chart also has its own range, under **More chart controls** (with the comparison and
+  the zoom): a choice made there holds until you change the range of the page.
 - **Appearance** chooses the dashboard style, the theme (light, dark, system) and the density. It is the same choice as *Configuration → General → My
   interface*, and each has *Use the station default*.
-- **Order.** The station story and the active alerts; the latest images (the newest ones, including the coloured composites of GOES-19, GOES-18 and the relayed
-  Himawari-9 when the station makes them); the reception timeline and the event log; four number cards (signal quality, images received, processing ratio,
-  packets lost); the signal chart with the computer's meters; the charts of packets and images.
+- **Order.** The station story with the newest image, and the health of the computer; four number cards (signal quality, images received, processing ratio,
+  packets lost); the reception timeline and the active notices; the signal chart and the quick actions; the latest images (including the coloured composites
+  when the station makes them); the chart of packets and the event log; and **All metrics**, closed until you open it.
 - **Presets.** *Owner* (default), *Operator* (signal, charts and the receiver) and *Minimal* (the story, the alerts and the timeline), in the picker of edit
   mode. A station default can be set in *Configuration → Interface*.
 - **What you choose in a chart is kept.** The type of a chart (line, area, bars, table) and the series you switch off in its legend are saved in your layout
   and follow you to another device. Edit mode saves with *Done*; a range, a chart type or a legend choice is saved at once.
-- **Computer, tablet and phone.** Twelve, six and one column. On a phone the order and the height change, the width is fixed. Everything works with the
+- **Computer, tablet and phone.** The page rearranges itself; on a phone the small cards stand two by two. On a phone the order and the height change, the width is fixed. Everything works with the
   keyboard and by touch.
 - **The blocks of the dashboard of before** (General information, System resources, SDR, Processing) are widgets: *Add widget* → *General information* and so on
   (*Table of values*, *Computer health*). Nothing was removed; the default layout simply does not repeat them.
@@ -143,12 +145,13 @@ is `Not Implemented`. A Bias-T state that was only commanded is marked as such. 
 | Widget | What it shows |
 |---|---|
 | Number card | One measurement with its unit, a small line of the last hours and how it changed. The card is coloured only for measurements that have limits (for example the processor), and the state is also written. |
-| Time-series chart | One or more measurements over time. Choose the range (15 minutes to 7 days), the type (line, area, bars or a table of the values), compare with the period before (not for 7 days), pause, zoom and reset. Click a name in the legend to hide a line. With the keyboard, focus the chart and use the left and right arrows to read the values one by one and `+` and `-` to zoom. A counter is drawn as how much it grew in each step. A gap in the line means nothing was recorded. Times are UTC. |
+| Time-series chart | One or more measurements over time. Choose the range (15 minutes to 7 days), the type (line, area, bars or a table of the values), compare with the period before (not for 7 days), zoom and reset. Click a name in the legend to hide a line. With the keyboard, focus the chart and use the left and right arrows to read the values one by one and `+` and `-` to zoom. A counter is drawn as how much it grew in each step. A gap in the line means nothing was recorded. Times are UTC. |
 | Gauge | One measurement on a dial with its limits. |
 | All metrics (Advanced mode) | Every measurement the station keeps, with search, sorting, trend, the lowest and highest value of the range and a *Pin* button that adds a number card of it to the dashboard. |
-| Station story | The newest image (only if you may see images), the state of each pipeline with its satellite, how long the station has been up, the images received and the signal quality (MER) the pipelines report. A figure without a source is **—**. |
-| Reception timeline | The images received in each hour of the last 24 (UTC), from the history. An hour without a count has no bar; it does not mean zero. |
-| Notices | The alerts that are active now, with their severity in words, and a link to all alerts (needs the alerts permission). |
+| Station story | The newest image (only if you may see images), what the reception is doing now, the satellite, the last image, the images received since the start, the signal quality (MER) and how long the station has been running, with *View image* and *Open gallery*. A figure without a source is **—**. |
+| Reception timeline | The images received in each hour of the last 24 (UTC), from the history. An hour without a count has no bar; it does not mean zero. Choose an hour to see it in the charts of the page. |
+| Notices | The alerts that are active now, with their severity in words, a link to where each is handled, a button to acknowledge it and a link to all alerts (needs the alerts permission). |
+| Quick actions | Links to the gallery, the receivers, the pipelines and the antenna, each with its state. |
 | Latest images | The newest images; each opens in the Image Viewer. |
 | Event log | Alerts and receptions in order of time, with their level. You see only what your permissions allow. |
 | Health summary | A score from 0 to 100 for the last hour, with the points each part takes (lost packets, lock, signal margin, synchronisation losses, the computer). **It is an estimate**, not a measurement: it raises no alert and controls nothing. With no running pipeline, or no data to count the losses, there is no score and the widget says why. |

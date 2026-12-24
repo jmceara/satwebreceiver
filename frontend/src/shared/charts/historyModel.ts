@@ -147,6 +147,13 @@ function formatDuration(seconds: number): string {
   return `${String(minutes)} min`;
 }
 
+const SCALED_UNITS: ReadonlySet<string> = new Set(['bytes', 's']);
+
+/** The unit to write where the title already names what is counted (`images`, `packets`): none, except the units the text scales. */
+export function countUnit(kind: SeriesHistory['kind'] | undefined, unit: string): string {
+  return kind === 'counter' && !SCALED_UNITS.has(unit) ? 'count' : unit;
+}
+
 /** The text of a value with its unit (sizes in binary units, uptime as a duration). */
 export function formatWithUnit(value: number | null, unit: string, formatNumber: FormatNumber): string {
   if (value === null || !Number.isFinite(value)) return '—';
@@ -177,19 +184,35 @@ export interface SparklineShape {
 const round = (value: number): number => Math.round(value * 100) / 100;
 
 /**
+ * The increases of a counter in at most `count` wide steps, for a line of a few pixels: the narrow steps of a slow counter are a
+ * comb of zeros and ones. A wide step with a gap inside it is a gap; the last one, still open, is left out.
+ */
+export function wideIncreases(points: readonly HistoryPoint[], count: number): readonly (number | null)[] {
+  const { values } = counterIncreases(points);
+  const size = Math.max(1, Math.ceil(values.length / count));
+  const wide: (number | null)[] = [];
+  // From the end, so every step but the oldest is whole; the oldest value has no value before it.
+  for (let end = values.length - 1; end > size; end -= size) {
+    const part = values.slice(end - size, end);
+    wide.unshift(part.some((value) => value === null) ? null : part.reduce<number>((sum, value) => sum + (value ?? 0), 0));
+  }
+  return wide;
+}
+
+/**
  * The path of a sparkline in a box. The vertical scale is the range of the values (a constant series is drawn as a
  * straight line in the middle); `null` values end a segment, so a gap is drawn as a gap.
  */
-export function sparklineShape(values: readonly (number | null)[], width: number, height: number, pad = 2): SparklineShape | null {
+export function sparklineShape(values: readonly (number | null)[], width: number, height: number, pad = 2, padX = pad): SparklineShape | null {
   const present = values.filter((value): value is number => value !== null);
   if (present.length === 0) return null;
   const min = Math.min(...present);
   const max = Math.max(...present);
   const span = max - min;
   const inner = Math.max(1, height - pad * 2);
-  const stepX = values.length > 1 ? (width - pad * 2) / (values.length - 1) : 0;
+  const stepX = values.length > 1 ? (width - padX * 2) / (values.length - 1) : 0;
   const point = (value: number, index: number) => ({
-    x: round(values.length > 1 ? pad + index * stepX : width / 2),
+    x: round(values.length > 1 ? padX + index * stepX : width / 2),
     y: round(span === 0 ? height / 2 : pad + inner - ((value - min) / span) * inner),
   });
   const paths: string[] = [];

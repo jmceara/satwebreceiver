@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Bell, BellRing } from 'lucide-react';
+import { Bell } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router';
 
@@ -53,16 +53,16 @@ function Indicator({ services }: { readonly services: AlertServices }) {
   return (
     <Link
       to="/alerts"
-      className={cx('alert-indicator', severity ?? 'none', unavailable && 'unavailable')}
+      className={cx('topbar-button alert-indicator', severity ?? 'none', unavailable && 'unavailable')}
       title={label}
     >
-      <Icon icon={severity === null ? Bell : BellRing} />
+      <Icon icon={Bell} />
       {count > 0 && (
         <span className="alert-indicator-count" aria-hidden="true">
           {formatNumber(count)}
         </span>
       )}
-      <span className="alert-indicator-text" role="status">
+      <span className="visually-hidden" role="status">
         {label}
       </span>
     </Link>

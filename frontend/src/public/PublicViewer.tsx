@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ChevronLeft, ChevronRight, Download, Info, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ArrowDownToLine, Info, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
@@ -17,6 +17,8 @@ import { ImageViewer } from '../components/ImageViewer';
 import { useViewTransform } from '../components/useViewTransform';
 import { ZoomControls } from '../components/ZoomControls';
 import { useI18n } from '../i18n/useI18n';
+import { lookOf, regionName, utcClock } from './naming';
+import { ProductRamp } from './ProductRamp';
 import { useRequest } from '../api/useRequest';
 import { MAP_LAYERS, type MapLayerId } from '../api/overlay';
 import { MapLinesCanvas } from '../modules/image-viewer/MapLinesCanvas';
@@ -26,7 +28,6 @@ import { PixelReadout } from '../modules/image-viewer/PixelReadout';
 import { createPointerStore } from '../modules/image-viewer/pointerStore';
 import { useMapOverlay } from '../modules/image-viewer/useMapOverlay';
 import type { PublicGalleryClient } from './PublicGalleryApp';
-import { utcClock } from './naming';
 
 interface PublicViewerProps {
   readonly api: Pick<PublicGalleryClient, 'getPublicTilesManifest' | 'getPublicOverlay' | 'getPublicPixel' | 'getPublicValues'>;
@@ -149,10 +150,11 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
   return (
     <div className="pg-viewer" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={dialog}>
       <header className="pg-viewer-top">
+        <ProductRamp look={lookOf(product.product)} className="pg-ramp-tall" />
         <div className="pg-viewer-title">
           <h2 id={titleId}>{title}</h2>
           <p>
-            {[(product.satellite ?? '').toUpperCase(), product.region ?? '', formatDateTime(Date.parse(product.time), 'utc')]
+            {[(product.satellite ?? '').toUpperCase(), product.region === null ? '' : regionName(product.region, t), formatDateTime(Date.parse(product.time), 'utc')]
               .filter((part) => part !== '')
               .join(' · ')}
           </p>
@@ -170,7 +172,7 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
             <span className="pg-label">{t('publicGallery.details')}</span>
           </button>
           <a className="pg-viewer-button" href={publicDownloadUrl(product.id)} download>
-            <Icon icon={Download} />
+            <Icon icon={ArrowDownToLine} />
             <span className="pg-label">{t('publicGallery.download')}</span>
           </a>
           <button
@@ -259,6 +261,7 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
         )}
         {details && (
           <aside className="pg-viewer-panel" aria-label={t('publicGallery.details')}>
+            <h3>{t('publicGallery.details')}</h3>
             <dl>
               <dt>{t('publicGallery.product')}</dt>
               <dd>{title}</dd>
@@ -267,7 +270,7 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
               {product.region !== null && (
                 <>
                   <dt>{t('publicGallery.region')}</dt>
-                  <dd>{product.region}</dd>
+                  <dd>{regionName(product.region, t)}</dd>
                 </>
               )}
               <dt>{t('publicGallery.time')}</dt>
@@ -282,7 +285,7 @@ export function PublicViewer({ api, fetcher, items, index, name, onIndex, onClos
               )}
             </dl>
             <a className="button button-primary pg-download" href={publicDownloadUrl(product.id)} download>
-              <Icon icon={Download} />
+              <Icon icon={ArrowDownToLine} />
               {t('publicGallery.downloadImage')}
             </a>
             <p className="pg-note">{t('publicGallery.downloadNote')}</p>

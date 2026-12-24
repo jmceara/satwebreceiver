@@ -20,7 +20,7 @@ routes, with a command palette, pins, recent pages, and tablet and phone navigat
 [dashboard-styles.md](dashboard-styles.md#menu-variants), [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#6-menu).
 
 From top to bottom: brand (application name and subtitle) · collapse button · top-level items ·
-collapsible groups · footer (account and sign out while someone is signed in, language, light/dark toggle, version).
+collapsible groups · footer (account and sign out while someone is signed in, language, version). The light/dark button is in the top bar.
 
 Rules:
 

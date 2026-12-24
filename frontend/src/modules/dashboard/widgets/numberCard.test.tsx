@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../../../api/errors';
@@ -18,7 +18,6 @@ describe('the number card', () => {
       snapshot: snapshot([measurement('pipeline.packets_received', 124)]),
     });
     renderWidget(card('pipeline.packets_received'), mocked);
-    expect(await screen.findByText('Packets received')).toBeInTheDocument();
     expect(await screen.findByText('124')).toBeInTheDocument();
     expect(await screen.findByText('+114 in 6 h')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /Packets received over 6 h/ })).toBeInTheDocument();
@@ -27,14 +26,16 @@ describe('the number card', () => {
     expect(mocked.queries[0]).toMatchObject({ names: ['pipeline.packets_received'], range: '6h', compare: true });
   });
 
-  it('shows a gauge measurement against the mean of the previous period', async () => {
+  it('shows the change of a gauge from the start of the range, in the colour of better or worse only where that is known', async () => {
     const mocked = transport({
-      data: { 'pipeline.mer_db': { values: [8, 9, 10], mean: 9, previous: [7, 7, 7] } },
+      data: { 'pipeline.mer_db': { values: [8, 9, 10], change: 2 } },
       snapshot: snapshot([measurement('pipeline.mer_db', 10, 'dB')]),
     });
-    renderWidget(card('pipeline.mer_db'), mocked);
-    expect(await screen.findByText('10 dB')).toBeInTheDocument();
-    expect(await screen.findByText('+2 dB against the previous 6 h')).toBeInTheDocument();
+    const { container } = renderWidget(card('pipeline.mer_db'), mocked);
+    expect(await screen.findByText('Up')).toBeInTheDocument();
+    expect(container.querySelector('.ncard-number')).toHaveTextContent('10 dB');
+    expect(container.querySelector('.ncard-delta')).toHaveTextContent('2 in 6 h');
+    expect(container.querySelector('.ncard-delta')).toHaveAttribute('data-tone', 'good');
   });
 
   it('colours the card only where the monitor defines a threshold, and says it in words', async () => {
@@ -48,19 +49,22 @@ describe('the number card', () => {
     unmount();
     const free = transport({ data: { 'pipeline.mer_db': { values: [1, 2, 3] } }, snapshot: snapshot([measurement('pipeline.mer_db', 3, 'dB')]) });
     const view = renderWidget(card('pipeline.mer_db'), free);
-    await screen.findByText('3 dB');
+    await screen.findByText('dB');
     expect(view.container.querySelector('.ncard')).toHaveAttribute('data-state', 'none');
     expect(screen.queryByText('Warning')).toBeNull();
   });
 
   it('follows the live snapshot', async () => {
     const mocked = transport({ data: { 'pipeline.mer_db': { values: [8, 9] } }, snapshot: snapshot([measurement('pipeline.mer_db', 9, 'dB')]) });
-    renderWidget(card('pipeline.mer_db'), mocked);
-    await screen.findByText('9 dB');
+    const { container } = renderWidget(card('pipeline.mer_db'), mocked);
+    await screen.findByText('dB');
+    expect(container.querySelector('.ncard-number')).toHaveTextContent('9 dB');
     act(() => {
       mocked.push(snapshot([measurement('pipeline.mer_db', 11.5, 'dB')], 2));
     });
-    expect(await screen.findByText('11.5 dB')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(container.querySelector('.ncard-number')).toHaveTextContent('11.5 dB');
+    });
   });
 
   it('says so, and draws no line, for a measurement without history', async () => {

@@ -145,6 +145,15 @@ export interface WidgetDefinition<O = WidgetOptions> {
   readonly descriptionKey: TranslationKey;
   /** A title of the instance that depends on its options (the group of a table); absent or `null`: `titleKey`. */
   readonly instanceTitle?: (options: WidgetOptions) => TranslationKey | null;
+  /** The title when the key of `instanceTitle` has no translation (a measurement the interface has no name for). */
+  readonly instanceName?: (options: WidgetOptions) => string;
+  /**
+   * `titled` (default): the box draws its title, with room beside it for what the widget adds (`headSlots.tsx`).
+   * `bare`: the widget draws its own heading and the title is only for assistive technology and edit mode.
+   */
+  readonly frame?: 'titled' | 'bare';
+  /** A small card: on a phone two of them in a row share the width. */
+  readonly small?: boolean;
   readonly category: WidgetCategory;
   readonly mode: InterfaceMode;
   readonly permission: Permission | null;
@@ -169,7 +178,7 @@ export interface DashboardStyleDefinition {
   readonly defaultDensity: 'comfortable' | 'compact';
   /** The page chrome the style draws around the grid (task 410); absent: the toolbar only. */
   readonly chrome?: {
-    /** The station name, the state of the reception and the choice of style, theme and density above the grid. */
+    /** The station name with the state of the reception, the choice of style, and the controls of the page in one row above the grid. */
     readonly story?: boolean;
     /** A range control in the toolbar that every chart and card of the page follows. */
     readonly range?: boolean;

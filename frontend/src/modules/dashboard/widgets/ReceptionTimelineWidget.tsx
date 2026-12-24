@@ -9,7 +9,8 @@ import { LoadingIndicator } from '../../../components/LoadingIndicator';
 import { useI18n } from '../../../i18n/useI18n';
 import { counterIncreases } from '../../../shared/charts/historyModel';
 import { ChartLine } from 'lucide-react';
-import { useHistory } from '../data/PageData';
+import { WidgetHead } from '../../../shared/widgets/headSlots';
+import { useHistory, usePageData } from '../data/PageData';
 import { HistoryGate } from './HistoryGate';
 
 /** The series the timeline counts: the images the pipelines reconstructed. */
@@ -20,15 +21,15 @@ const HOUR = 3600;
 export interface HourBucket {
   /** Start of the hour, Unix seconds (UTC). */
   readonly start: number;
-  /** Images counted in the hour; `null` when the history has no value for any step of it. */
+  /** What was counted in the hour; `null` when the history has no value for any step of it. */
   readonly images: number | null;
 }
 
 /**
- * The images received in each of the last 24 hours, from the increase of a counter in each step of the history. A step with
+ * The increase of a counter in each of the last 24 hours (the images received, the packets), from the increase of a counter in each step of the history. A step with
  * no value (a gap, or a restart of the counter) adds nothing; an hour with no step that has a value is `null`, never zero.
  */
-export function hourlyImages(points: readonly HistoryPoint[], now: number): readonly HourBucket[] {
+export function hourlyIncreases(points: readonly HistoryPoint[], now: number): readonly HourBucket[] {
   const increases = counterIncreases(points);
   const last = Math.floor(now / HOUR) * HOUR;
   const buckets: { start: number; images: number | null }[] = [];
@@ -42,16 +43,38 @@ export function hourlyImages(points: readonly HistoryPoint[], now: number): read
   return buckets;
 }
 
-const WIDTH = 480;
-const HEIGHT = 120;
-const BAR_GAP = 3;
+const LOST_SERIES = 'pipeline.packets_lost';
+const PACKETS_SERIES = 'pipeline.packets_received';
+const SERIES = [TIMELINE_SERIES, PACKETS_SERIES, LOST_SERIES];
+
+/** The share of the packets of each hour that arrived, in percent; `null` for an hour without both counts or without packets. */
+export function intactPercent(received: readonly HourBucket[], lost: readonly HourBucket[]): readonly (number | null)[] {
+  return received.map((bucket, index) => {
+    const good = bucket.images;
+    const bad = lost[index]?.images ?? null;
+    if (good === null || bad === null || good + bad <= 0) return null;
+    return (good / (good + bad)) * 100;
+  });
+}
+
+/** How strong the colour is, percent of the series colour over the surface: the ends of the scale the legend draws. */
+const PALE = 14;
+const STRONG = 62;
+const heat = (fraction: number) => ({ ['--heat' as string]: `${String(Math.round(PALE + (STRONG - PALE) * Math.min(1, Math.max(0, fraction))))}%` });
 
 function Timeline() {
   const { t, formatNumber } = useI18n();
-  const history = useHistory([TIMELINE_SERIES], '24h');
+  const { zoom, setZoom } = usePageData();
+  const history = useHistory(SERIES, '24h');
   const answer = history.series.get(TIMELINE_SERIES);
+  const packets = history.series.get(PACKETS_SERIES);
+  const lost = history.series.get(LOST_SERIES);
   const to = history.to;
-  const buckets = useMemo(() => (answer === undefined || to === null ? [] : hourlyImages(answer.points, to)), [answer, to]);
+  const buckets = useMemo(() => (answer === undefined || to === null ? [] : hourlyIncreases(answer.points, to)), [answer, to]);
+  const intact = useMemo(
+    () => (to === null || packets === undefined || lost === undefined ? [] : intactPercent(hourlyIncreases(packets.points, to), hourlyIncreases(lost.points, to))),
+    [packets, lost, to],
+  );
 
   if (history.status === 'error' && answer === undefined) return <ErrorBlock error={history.error} onRetry={history.retry} />;
   if (answer === undefined) return <LoadingIndicator />;
@@ -62,9 +85,7 @@ function Timeline() {
       </EmptyState>
     );
   }
-  const total = buckets.reduce((sum, bucket) => sum + (bucket.images ?? 0), 0);
-  const known = buckets.some((bucket) => bucket.images !== null);
-  if (!known) {
+  if (!buckets.some((bucket) => bucket.images !== null)) {
     return (
       <EmptyState icon={ChartLine} title={t('receptionTimeline.emptyTitle')}>
         {t('receptionTimeline.emptyText')}
@@ -72,63 +93,68 @@ function Timeline() {
     );
   }
   const peak = Math.max(1, ...buckets.map((bucket) => bucket.images ?? 0));
-  const slot = WIDTH / HOURS;
+  const shares = intact.filter((value): value is number => value !== null);
+  const low = shares.length === 0 ? 0 : Math.floor(Math.min(...shares));
+  const high = shares.length === 0 ? 100 : Math.ceil(Math.max(...shares));
   const hourOf = (start: number) => String(new Date(start * 1000).getUTCHours()).padStart(2, '0');
-  const summary = t('receptionTimeline.summary', { total: formatNumber(total), peak: formatNumber(peak) });
 
   return (
-    <div className="timeline">
-      <p className="timeline-summary">{summary}</p>
-      <svg className="timeline-chart" viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT + 18)}`} role="img" aria-label={summary}>
+    <>
+      <WidgetHead place="extras">
+        <span className="widget-hint">{t('receptionTimeline.hint')}</span>
+      </WidgetHead>
+      <div className="timeline" role="group" aria-label={t('receptionTimeline.tableCaption')}>
         {buckets.map((bucket, index) => {
-          const height = bucket.images === null ? 0 : Math.max(bucket.images === 0 ? 0 : 2, (bucket.images / peak) * HEIGHT);
+          const share = intact[index] ?? null;
+          const count = bucket.images === null ? '—' : formatNumber(bucket.images);
+          const on = zoom !== null && zoom[0] === bucket.start && zoom[1] === bucket.start + HOUR;
           return (
-            <g key={bucket.start}>
-              <rect
-                className="timeline-bar"
-                data-empty={bucket.images === null ? 'unknown' : bucket.images === 0 ? 'none' : 'images'}
-                x={index * slot + BAR_GAP / 2}
-                y={HEIGHT - height}
-                width={slot - BAR_GAP}
-                height={height}
-                rx={2}
-              >
-                <title>{t('receptionTimeline.hour', { hour: hourOf(bucket.start), images: bucket.images === null ? '—' : formatNumber(bucket.images) })}</title>
-              </rect>
-              {index % 6 === 0 && (
-                <text className="timeline-label" x={index * slot + slot / 2} y={HEIGHT + 14} textAnchor="middle">
-                  {hourOf(bucket.start)}
-                </text>
-              )}
-            </g>
+            <button
+              key={bucket.start}
+              type="button"
+              className="timeline-hour"
+              aria-pressed={on}
+              aria-label={t(share === null ? 'receptionTimeline.hour' : 'receptionTimeline.hourIntact', { hour: hourOf(bucket.start), images: count, share: share === null ? '' : formatNumber(Math.round(share)) })}
+              onClick={() => {
+                setZoom(on ? null : [bucket.start, bucket.start + HOUR], '24h');
+              }}
+            >
+              <span className="timeline-column">
+                <span
+                  className="timeline-bar"
+                  data-empty={bucket.images === null ? 'unknown' : bucket.images === 0 ? 'none' : 'images'}
+                  style={{ height: `${String(((bucket.images ?? 0) / peak) * 100)}%`, ...heat((bucket.images ?? 0) / peak) }}
+                >
+                  {count}
+                </span>
+              </span>
+              <span className="timeline-share" data-empty={share === null ? 'unknown' : 'share'} style={heat(share === null || high === low ? 1 : (share - low) / (high - low))}>
+                {share === null ? '—' : formatNumber(Math.round(share))}
+              </span>
+              <span className="timeline-label">{hourOf(bucket.start)}</span>
+            </button>
           );
         })}
-      </svg>
-      <p className="timeline-note">{t('receptionTimeline.note')}</p>
-      <table className="visually-hidden">
-        <caption>{t('receptionTimeline.tableCaption')}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('receptionTimeline.hourColumn')}</th>
-            <th scope="col">{t('receptionTimeline.imagesColumn')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {buckets.map((bucket) => (
-            <tr key={bucket.start}>
-              <th scope="row">{hourOf(bucket.start)}</th>
-              <td>{bucket.images === null ? '—' : formatNumber(bucket.images)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+      </div>
+      <p className="timeline-key">
+        <span>
+          {t('receptionTimeline.keyImages', { peak: formatNumber(peak) })} <i />
+        </span>
+        {shares.length > 0 && (
+          <span>
+            {t('receptionTimeline.keyIntact', { low: formatNumber(low), high: formatNumber(high) })} <i />
+          </span>
+        )}
+        <span>{t('receptionTimeline.keyHours')}</span>
+      </p>
+    </>
   );
 }
 
 /**
- * Images for each hour of the last 24 (task 410), from the history of the images the pipelines received. Hours are UTC. An hour the
- * station has no value for is drawn as no bar and listed as a dash, not as zero images.
+ * The last 24 hours, hour by hour (task 410, look of the approved mockup): the images received as bars and the share of the packets that
+ * arrived under each. Selecting an hour zooms the charts of the page to it. Hours are UTC. An hour the station has no value for is a
+ * dash, not zero images.
  */
 export default function ReceptionTimelineWidget() {
   return <HistoryGate>{() => <Timeline />}</HistoryGate>;

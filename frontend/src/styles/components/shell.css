@@ -14,6 +14,8 @@
   position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; min-width: 0;
 }
 .app-menu:focus { outline: none; }
+.app-menu > nav { min-height: 100%; display: flex; flex-direction: column; }
+.app-menu > nav > .rail { flex: 1; }
 .app-main { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; }
 .app-content {
   padding: var(--space-8) var(--space-10); display: flex; flex-direction: column;

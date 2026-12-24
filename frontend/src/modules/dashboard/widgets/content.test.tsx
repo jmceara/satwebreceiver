@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AlertRecord } from '../../../api/alerts';
 import type { ProductItem, Reception } from '../../../api/types';
+import { usePageData } from '../data/PageData';
 import EventLogWidget, { levelOfAlert, levelOfReception, mergeEntries, passes } from './EventLogWidget';
 import { expectAccessibleInBothThemesOf, renderWidget, transport } from './historyTesting';
 import ImageStripWidget from './ImageStripWidget';
@@ -22,17 +24,45 @@ const reception = (id: string, startedAt: string, endReason: Reception['endReaso
   ({ id, satellite: 'GOES-19', pipeline: 'p', startedAt, endReason, inProgress }) as Reception;
 
 describe('the image strip', () => {
-  it('shows real thumbnails of the newest images, each a link to the viewer', async () => {
+  it('shows real thumbnails of the newest images, each a link to the viewer on a page without the story', async () => {
     const getProducts = vi.fn(() => Promise.resolve({ items: [product('a1', '2026-12-24T10:00:00Z'), product('b2', '2026-12-24T09:00:00Z')], total: 2, offset: 0, limit: 12, nextCursor: null }));
     const mocked = transport({ content: { getProducts } });
     const { container } = renderWidget(<ImageStripWidget />, mocked);
-    const links = await screen.findAllByRole('link');
+    const strip = await screen.findByRole('list', { name: 'Latest images' });
+    const links = within(strip).getAllByRole('link');
     expect(links).toHaveLength(2);
     expect(links[0]).toHaveAttribute('href', '/image-viewer?product=a1');
     expect(container.querySelector('img')).toHaveAttribute('src', '/api/v1/products/a1/thumbnail');
     expect(getProducts).toHaveBeenCalledWith({ media: 'image', limit: 12, offset: 0 }, expect.anything());
-    expect(screen.getByRole('region', { name: 'Latest images' })).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('link', { name: 'See all' })).toHaveAttribute('href', '/image-gallery');
     await expectAccessibleInBothThemesOf(container);
+  });
+
+  it('puts the image it is asked for in the story of the page', async () => {
+    const items = [product('a1', '2026-12-24T10:00:00Z'), product('b2', '2026-12-24T09:00:00Z')];
+    const getProducts = vi.fn(() => Promise.resolve({ items, total: 2, offset: 0, limit: 12, nextCursor: null }));
+    function Story() {
+      const { featured, setHasStory } = usePageData();
+      useEffect(() => {
+        setHasStory(true);
+      }, [setHasStory]);
+      return <p data-testid="featured">{featured?.id ?? 'newest'}</p>;
+    }
+    renderWidget(
+      <>
+        <Story />
+        <ImageStripWidget />
+      </>,
+      transport({ content: { getProducts } }),
+    );
+    const strip = await screen.findByRole('list', { name: 'Latest images' });
+    const [first, second] = within(strip).getAllByRole('button') as [HTMLElement, HTMLElement];
+    expect(first).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(second);
+    expect(second).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('featured')).toHaveTextContent('b2');
+    fireEvent.click(first);
+    expect(screen.getByTestId('featured')).toHaveTextContent('newest');
   });
 
   it('says so when there are no images', async () => {
@@ -46,19 +76,27 @@ describe('the event log', () => {
   const sources = () => ({
     getAlerts: vi.fn(() => Promise.resolve({ items: [alert('1', 'critical', '2026-12-24T10:00:00Z'), alert('2', 'information', '2026-12-24T08:00:00Z')], total: 2, offset: 0, limit: 30, now: 'x' })),
     getReceptions: vi.fn(() => Promise.resolve({ items: [reception('r1', '2026-12-24T09:00:00Z', 'interrupted'), reception('r2', '2026-12-24T07:00:00Z', 'stopped')], total: 2, offset: 0, limit: 30, now: 'x' })),
+    getProducts: vi.fn(() => Promise.resolve({ items: [{ ...product('a1', '2026-12-24T09:30:00Z'), indexedAt: '2026-12-24T09:40:00Z' }], total: 1, offset: 0, limit: 30, nextCursor: null })),
   });
   const log = (level = 'all') => <EventLogWidget id="e" options={{ level }} deviceClass="pc" editing={false} />;
 
-  it('merges alerts and receptions, newest first, each with its level in words', async () => {
+  it('merges images, alerts and receptions, newest first, each with its level in words, and filters them by topic', async () => {
     const { container } = renderWidget(log(), transport({ content: sources() }));
     const list = await screen.findByRole('list', { name: 'Events' });
     const items = within(list).getAllByRole('listitem');
-    expect(items).toHaveLength(4);
+    expect(items).toHaveLength(5);
     expect(items[0]).toHaveTextContent('Error');
-    expect(items[0]).toHaveTextContent('Alert system.temperature, active');
-    expect(items[1]).toHaveTextContent('Warning');
-    expect(items[1]).toHaveTextContent('Reception of GOES-19 was interrupted');
+    expect(items[0]).toHaveTextContent(/active$/);
+    expect(items[1]).toHaveTextContent('Image received: GOES-19 Channel 13');
+    expect(items[2]).toHaveTextContent('Warning');
+    expect(items[2]).toHaveTextContent('Reception of GOES-19 was interrupted');
     await expectAccessibleInBothThemesOf(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Signal' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'System' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Images' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('filters by level', async () => {
@@ -83,7 +121,7 @@ describe('the event log', () => {
     view.unmount();
     renderWidget(
       log(),
-      transport({ content: { getAlerts: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 30, now: 'x' })), getReceptions: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 30, now: 'x' })) } }),
+      transport({ content: { getAlerts: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 30, now: 'x' })), getReceptions: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 30, now: 'x' })), getProducts: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 30, nextCursor: null })) } }),
     );
     expect(await screen.findByText('No events')).toBeInTheDocument();
   });
@@ -105,7 +143,7 @@ describe('the rules of the event log', () => {
     expect(passes('information', 'all')).toBe(true);
   });
   it('orders entries newest first', () => {
-    const entry = (id: string, time: string) => ({ id, time, level: 'information' as const, kind: 'alert' as const, text: id });
+    const entry = (id: string, time: string) => ({ id, time, level: 'information' as const, kind: 'alert' as const, topic: 'system' as const, text: id });
     expect(mergeEntries([[entry('a', '2026-01-01T00:00:00Z')], [entry('b', '2026-02-01T00:00:00Z')]]).map((item) => item.id)).toEqual(['b', 'a']);
   });
 });

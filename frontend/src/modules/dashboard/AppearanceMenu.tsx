@@ -26,6 +26,8 @@ function Menu() {
   return (
     <div className="appearance">
       <Button
+        aria-label={t('dashboardHeader.appearance')}
+        title={t('dashboardHeader.appearance')}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => {
@@ -33,7 +35,6 @@ function Menu() {
         }}
       >
         <Icon icon={Palette} />
-        {t('dashboardHeader.appearance')}
       </Button>
       {open && (
         <div id={panelId} className="appearance-panel" role="group" aria-label={t('dashboardHeader.appearance')}>

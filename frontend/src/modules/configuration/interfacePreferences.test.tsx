@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -97,7 +97,10 @@ describe('the interface choices of Configuration → General', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     // The sign-in was read: the document of the server is the base.
     await screen.findByText(/Saved on the station/);
-    await user.selectOptions(await screen.findByLabelText('Dashboard style'), 'mission-control');
+    // A style that this version does not draw is named, but cannot be chosen.
+    const style = await screen.findByLabelText('Dashboard style');
+    expect(within(style).getAllByRole('option', { name: /\(coming soon\)$/ }).every((option) => (option as HTMLOptionElement).disabled)).toBe(true);
+    await user.selectOptions(screen.getByLabelText('Density'), 'compact');
     expect(screen.getByText(/Saving on the station in a moment/)).toBeInTheDocument();
     // The change goes out 2 s later, is refused twice, and the person is asked.
     await vi.advanceTimersByTimeAsync(2100);
@@ -106,6 +109,6 @@ describe('the interface choices of Configuration → General', () => {
     await user.click(screen.getByRole('button', { name: 'Keep mine' }));
     await vi.advanceTimersByTimeAsync(10);
     expect(await screen.findByText(/Saved on the station/)).toBeInTheDocument();
-    expect(saves[2]).toMatchObject({ dashboardStyle: 'mission-control', menuVariant: 'signal' });
+    expect(saves[2]).toMatchObject({ density: 'compact', menuVariant: 'signal' });
   });
 });

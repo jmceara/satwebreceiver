@@ -109,16 +109,19 @@ describe('the widget grid', () => {
     expect(place('b')).toBe('7 / span 6 | 1 / span 4');
     expect(place('c')).toBe('1 / span 12 | 5 / span 3');
     expect(grid().style.gridTemplateColumns).toBe('repeat(12, minmax(0px, 1fr))');
-    expect(grid().style.gridAutoRows).toBe('44px');
+    expect(grid().style.gridAutoRows).toBe('minmax(42px, auto)');
     expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(3);
   });
 
-  it('is one column on a phone, in reading order, and six columns on a tablet', async () => {
+  it('is one widget per row on a phone, in reading order, one column while editing, and six columns on a tablet', async () => {
     setViewport(390, 844);
     const { unmount } = await mount();
     expect(document.querySelector('.widgets')).toHaveAttribute('data-device', 'phone');
-    expect(grid().style.gridTemplateColumns).toBe('repeat(1, minmax(0px, 1fr))');
+    expect(grid().style.gridTemplateColumns).toBe('repeat(2, minmax(0px, 1fr))');
+    expect(['a', 'b', 'c'].map((id) => place(id).split(' | ')[0])).toEqual(['1 / span 2', '1 / span 2', '1 / span 2']);
     expect(['a', 'b', 'c'].map((id) => place(id).split(' | ')[1])).toEqual(['1 / span 3', '4 / span 3', '7 / span 3']);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit dashboard' }));
+    expect(grid().style.gridTemplateColumns).toBe('repeat(1, minmax(0px, 1fr))');
     unmount();
     setViewport(820, 1180);
     await mount();
@@ -273,6 +276,22 @@ describe('edit mode', () => {
     fireEvent.pointerMove(corner, { pointerId: 8, pointerType: 'touch', clientX: 0, clientY: 0 });
     fireEvent.pointerUp(corner, { pointerId: 8, pointerType: 'touch' });
     expect(place('a')).toBe('1 / span 2 | 1 / span 2');
+  });
+
+  it('keeps the boxes in their order in the document while a pointer drags, so the handle keeps the pointer', async () => {
+    measureGrid();
+    await mount();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit dashboard' }));
+    const order = () => [...document.querySelectorAll('[data-widget-id]')].map((element) => element.getAttribute('data-widget-id'));
+    const before = order();
+    const handle = document.querySelector<HTMLElement>('[data-handle="a"]') as HTMLElement;
+    fireEvent.pointerDown(handle, { pointerId: 3, pointerType: 'mouse', clientX: 10, clientY: 10, button: 0 });
+    fireEvent.pointerMove(handle, { pointerId: 3, pointerType: 'mouse', clientX: 10, clientY: 900 });
+    expect(place('a')).not.toBe('1 / span 6 | 1 / span 4');
+    expect(order()).toEqual(before);
+    fireEvent.pointerUp(handle, { pointerId: 3, pointerType: 'mouse', clientX: 10, clientY: 900 });
+    // Dropped: the document follows the reading order again.
+    expect(order()).not.toEqual(before);
   });
 
   it('drags by the handle with a pointer and pushes the others down', async () => {

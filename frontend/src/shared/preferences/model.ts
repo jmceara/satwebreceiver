@@ -12,6 +12,17 @@ export const SCHEMA_VERSION = 1;
 export const DASHBOARD_STYLES = ['widgets-story', 'clean-analytics', 'mission-control', 'signal-chain'] as const;
 export type DashboardStyle = (typeof DASHBOARD_STYLES)[number];
 
+/**
+ * The styles this version draws. The others are named in the choosers, disabled and marked *coming soon*; a person or a station that
+ * chose one of them sees the built-in default until it exists. The task of each style adds it here (411, 412, 414).
+ */
+export const DRAWN_STYLES: ReadonlySet<DashboardStyle> = new Set(['widgets-story']);
+
+/** The style that is drawn for a choice. */
+export function drawnStyle(chosen: DashboardStyle): DashboardStyle {
+  return DRAWN_STYLES.has(chosen) ? chosen : 'widgets-story';
+}
+
 /** `system` follows the colour scheme of the browser. */
 export const THEME_CHOICES = ['light', 'dark', 'system'] as const;
 export type ThemeChoice = (typeof THEME_CHOICES)[number];

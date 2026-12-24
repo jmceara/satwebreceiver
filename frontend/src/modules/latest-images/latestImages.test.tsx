@@ -20,7 +20,8 @@ import {
 import { fakeSocketClient, TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import styles from '../../styles/components/latest-images.css?raw';
-import { ageMinutes, isStale, PREVIEW_RETRY_DELAY_MS, relativeParts } from './LatestImageCard';
+import { ageMinutes, relativeParts } from './age';
+import { isStale, PREVIEW_RETRY_DELAY_MS } from './LatestImageCard';
 import { LatestImagesPage } from './LatestImagesPage';
 import { AGE_REFRESH_MS, cardKey, MAX_LATEST_CARDS, type LatestImagesServices, withProduct } from './useLatestImages';
 

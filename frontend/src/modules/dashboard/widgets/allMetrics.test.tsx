@@ -26,15 +26,30 @@ const DATA = {
 const SNAPSHOT = snapshot([measurement('pipeline.mer_db', 10, 'dB'), measurement('cpu.usage_percent', 85, 'percent', { warning: 80, error: 90 })]);
 
 const table = () => <AllMetricsWidget />;
+/** The table is behind a closed row. */
+const open = async () => {
+  fireEvent.click(await screen.findByRole('button', { name: /^All metrics/ }));
+};
 
 beforeEach(() => {
   window.localStorage.clear();
 });
 
 describe('All metrics', () => {
+  it('is a closed row that says how many figures there are and asks for no history until it is opened', async () => {
+    const mocked = transport({ data: DATA, snapshot: SNAPSHOT });
+    renderWidget(table(), mocked);
+    const button = await screen.findByRole('button', { name: /^All metrics/ });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveTextContent('10 figures');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(mocked.queries).toHaveLength(0);
+  });
+
   it('lists every series the station keeps with the value now, the trend and the minimum and maximum of the range, in one batch', async () => {
     const mocked = transport({ data: DATA, snapshot: SNAPSHOT });
     renderWidget(table(), mocked);
+    await open();
     const rows = await screen.findAllByRole('row');
     expect(rows).toHaveLength(11);
     await waitFor(() => {
@@ -50,6 +65,7 @@ describe('All metrics', () => {
 
   it('marks a value over a threshold in words and leaves the others plain', async () => {
     renderWidget(table(), transport({ data: DATA, snapshot: SNAPSHOT }));
+    await open();
     const cpu = await screen.findByRole('row', { name: /Processor use/ });
     expect(within(cpu).getByText('Warning')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Signal quality/ })).queryByText('Warning')).toBeNull();
@@ -58,6 +74,7 @@ describe('All metrics', () => {
   it('searches by name and by label', async () => {
     const user = userEvent.setup();
     renderWidget(table(), transport({ data: DATA, snapshot: SNAPSHOT }));
+    await open();
     await screen.findAllByRole('row');
     await user.type(screen.getByRole('searchbox', { name: 'Search the measurements' }), 'packets');
     expect(screen.getAllByRole('row')).toHaveLength(3);
@@ -69,6 +86,7 @@ describe('All metrics', () => {
   it('sorts by a column and says which way', async () => {
     const user = userEvent.setup();
     renderWidget(table(), transport({ data: DATA, snapshot: SNAPSHOT }));
+    await open();
     await screen.findAllByRole('row');
     const header = screen.getByRole('columnheader', { name: 'Now' });
     await user.click(within(header).getByRole('button'));
@@ -82,6 +100,7 @@ describe('All metrics', () => {
 
   it('is accessible in both themes', async () => {
     const { container } = renderWidget(table(), transport({ data: DATA, snapshot: SNAPSHOT }));
+    await open();
     await screen.findAllByRole('row');
     await expectAccessibleInBothThemesOf(container);
   });
@@ -150,6 +169,7 @@ describe('pinning a measurement to the dashboard', () => {
         </MemoryRouter>
       </TestProviders>,
     );
+    await open();
     const pin = await screen.findByRole('button', { name: 'Pin Signal quality (MER) to the dashboard as a number card' });
     expect(pin).toHaveAttribute('aria-pressed', 'false');
     await user.click(pin);

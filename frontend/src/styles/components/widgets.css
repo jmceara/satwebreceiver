@@ -4,25 +4,41 @@
 .widgets { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .widgets-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); flex-wrap: wrap; }
 .widgets-toolbar-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.widgets-mode { margin: 0; margin-right: auto; font-weight: 600; }
+.widgets-mode { margin: 0; flex: 1 1 200px; font-weight: 600; }
+.widgets > .field-help { margin: 0 0 var(--space-3); }
+.widgets-editbar {
+  position: sticky; top: calc(var(--topbar-height) + 6px); z-index: 15; display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
+  margin-bottom: var(--space-4); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-14); background: var(--acc-info-solid); color: var(--on-accent); box-shadow: var(--shadow);
+}
+.widgets-editbar .button { min-height: 40px; border-color: transparent; background: var(--surface); color: var(--text); }
 .widgets .button { display: inline-flex; align-items: center; gap: var(--space-2); }
 
 .widget-grid { display: grid; min-width: 0; }
 .widget {
   position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); box-shadow: var(--shadow);
+  container: widget / inline-size;
 }
 .widget-head {
-  display: flex; align-items: center; gap: var(--space-2); flex: none; min-width: 0;
-  padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-soft);
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--fit-6) var(--fit-10); flex: none; min-width: 0; padding: var(--space-4) var(--fit-18) 0; margin-bottom: var(--fit-10);
 }
-.widget-title { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 700; font-family: var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widget-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); }
+.widget-suffix { flex: 1 1 auto; margin-left: calc(var(--fit-6) * -1); font: 700 13px/1.3 var(--font-body); color: var(--text-muted); }
+.widget-suffix:empty { margin: 0; }
+.widget-extras { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; min-width: 0; }
+.widget-extras:empty { display: none; }
+.widget-link { font-size: 13px; }
+.widget-hint { font-size: 13px; color: var(--text-muted); }
+.widget-title { min-width: 0; margin: 0; font: 600 16px/1.3 var(--font-display); overflow-wrap: anywhere; }
+/* The row grows with the content, so a box has no scroll of its own; only a table may move sideways inside it. */
+.widget-body { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 var(--fit-18) var(--space-4); }
+.widget[data-widget-type="metric-table"] > .widget-body { overflow-x: auto; }
+.widget-content { flex: 1; display: flex; flex-direction: column; }
 .widget-content > .loading-area { min-height: 0; }
 
 /* Edit mode */
-.widget.editing { border-style: dashed; border-color: var(--acc-info); }
-.widget.active { box-shadow: var(--shadow-lg); border-style: solid; z-index: 2; }
+.widget.editing { outline: 2px dashed color-mix(in srgb, var(--acc-info) 60%, transparent); outline-offset: 2px; }
+.widget-editrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-soft); border-radius: var(--radius-17) var(--radius-17) 0 0; background: var(--surface-2); color: var(--text); }
+.widget.active { box-shadow: var(--shadow-lg); outline-style: solid; z-index: 2; }
 .widget.editing .widget-body { opacity: .55; pointer-events: none; }
 .widget-handle, .widget-resize {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -34,7 +50,6 @@
 .widget-resize { position: absolute; right: var(--space-1); bottom: var(--space-1); cursor: nwse-resize; background: var(--surface); }
 .widget-tools { display: flex; align-items: center; gap: var(--space-1); flex: none; flex-wrap: wrap; justify-content: flex-end; }
 .widget-tools .icon-button { width: 32px; height: 32px; }
-.widget.editing .widget-head { flex-wrap: wrap; }
 
 .widget-failed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); color: var(--text); }
 .widget-failed p { margin: 0; }
@@ -58,8 +73,8 @@
   .widget-resize { right: 0; bottom: 0; }
 }
 @media (max-width: 767px) {
-  .widget-head { padding: var(--space-2) var(--space-3); }
-  .widget-body { padding: var(--space-3); }
+  .widget-head { padding: var(--fit-14) var(--fit-14) 0; }
+  .widget-body { padding: 0 var(--fit-14) var(--fit-14); }
   .widgets-toolbar-actions { width: 100%; }
   .widget-picker-item { flex-direction: column; align-items: stretch; }
 }
@@ -70,7 +85,6 @@
 
 /* Edit mode keeps the controls clear of the content: the corner has room, and on a narrow or touch screen the buttons go on their own row so the title is read. */
 .widget.editing .widget-body { padding-bottom: calc(var(--touch-target) + var(--space-2)); }
-.widget-title { flex: 1 1 6ch; }
 @media (max-width: 1099px), (pointer: coarse) {
   .widget.editing .widget-tools { flex: 1 0 100%; justify-content: flex-end; }
 }

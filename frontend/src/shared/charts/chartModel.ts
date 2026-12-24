@@ -7,11 +7,11 @@ import { alignPrevious, counterIncreases, valuesOf, type SeriesValues } from './
 /**
  * From the answers of the history to what the chart draws and what the table lists (task 409). One axis of times;
  * a counter is drawn as its increase in each step (calculated by the interface, a reset is a gap); the previous
- * period is moved onto the same axis and drawn dashed; the live value is appended to the open step.
+ * period is moved onto the same axis and drawn dashed; the live value is appended to the open step of a gauge.
  */
 
 /** Colours of the series, tokens of the theme; the legend also names each series, so colour is never the only difference. */
-export const SERIES_COLORS: readonly string[] = ['--acc-info', '--acc-success', '--acc-attention', '--acc-identity', '--acc-error'];
+export const SERIES_COLORS: readonly string[] = ['--series-1', '--series-2', '--acc-success', '--acc-identity', '--acc-error'];
 
 export interface ChartSource {
   readonly name: string;
@@ -40,7 +40,7 @@ export interface ChartModelInput {
   readonly hidden: ReadonlySet<string>;
   /** Written after the label of the previous period. */
   readonly previousLabel: string;
-  /** Written after the label of a counter. */
+  /** Written after the label of a counter; empty when the chart says it beside its title. */
   readonly increaseLabel: string;
 }
 
@@ -113,17 +113,16 @@ export function buildChartModel(input: ChartModelInput): ChartModel {
     const history = source.history;
     if (history === undefined) return;
     const counter = history.kind === 'counter';
-    const color = SERIES_COLORS[index % SERIES_COLORS.length] ?? '--acc-info';
-    const label = counter ? `${source.label} (${input.increaseLabel})` : source.label;
+    const color = SERIES_COLORS[index % SERIES_COLORS.length] ?? '--series-1';
+    const label = counter && input.increaseLabel !== '' ? `${source.label} (${input.increaseLabel})` : source.label;
     const scale = units.indexOf(source.unit) === 0 ? 'y' : 'y2';
     const values = onAxis(times, valuesFor(history, counter));
     const liveValue = live?.values.get(source.name) ?? null;
     if (liveValue !== null && (liveAppends || liveReplaces)) {
       const position = values.length - 1;
       if (counter) {
-        const last = [...history.points].reverse().find((point) => point[4] !== null)?.[4] ?? null;
-        const base = liveAppends ? last : (history.points.at(-2)?.[4] ?? null);
-        values[position] = base !== null && liveValue >= base ? liveValue - base : null;
+        // The step that is still open holds a part of its increase: drawn, it would be a fall that did not happen.
+        values[position] = null;
       } else {
         values[position] = liveValue;
       }

@@ -30,12 +30,13 @@ describe('the time-series chart', () => {
       expect(created.length).toBeGreaterThan(0);
     });
     const plot = created.at(-1) as FakePlot;
-    expect(plot.options.series.map((entry) => entry.label)).toEqual(['UTC', 'Packets received (increase per step)', 'Packets lost (increase per step)']);
+    expect(plot.options.series.map((entry) => entry.label)).toEqual(['UTC', 'Packets received', 'Packets lost']);
     expect(plot.data[1]).toEqual([null, 10, 15, 15]);
     expect(mocked.queries).toEqual([{ names: ['pipeline.packets_received', 'pipeline.packets_lost'], range: '6h', compare: true, maxPoints: 360 }]);
+    expect(screen.getByText('per min')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More chart controls' }));
     expect(screen.getByRole('group', { name: 'Time range' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '6 h' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /Pause/ })).toBeInTheDocument();
     expect(screen.getByText(/A counter is drawn as its increase/)).toBeInTheDocument();
   });
 
@@ -43,7 +44,7 @@ describe('the time-series chart', () => {
     const user = userEvent.setup();
     const mocked = transport({ data: DATA });
     renderWidget(chart(), mocked);
-    await screen.findByRole('button', { name: '1 h' });
+    await user.click(await screen.findByRole('button', { name: 'More chart controls' }));
     await user.click(screen.getByRole('button', { name: '1 h' }));
     await waitFor(() => {
       expect(mocked.queries.map((query) => query.range)).toEqual(['6h', '1h']);
@@ -60,6 +61,7 @@ describe('the time-series chart', () => {
   it('draws the previous period dashed when compare is on', async () => {
     const user = userEvent.setup();
     renderWidget(chart(), transport({ data: DATA }));
+    await user.click(await screen.findByRole('button', { name: 'More chart controls' }));
     await user.click(await screen.findByRole('switch', { name: 'Compare with the previous period' }));
     await waitFor(() => {
       const plot = created.at(-1) as FakePlot;
@@ -70,7 +72,7 @@ describe('the time-series chart', () => {
   it('switches a series off from the legend, keeping the legend as buttons', async () => {
     const user = userEvent.setup();
     renderWidget(chart(), transport({ data: DATA }));
-    const toggle = await screen.findByRole('button', { name: /^Packets lost \(increase per step\)/ });
+    const toggle = await screen.findByRole('button', { name: /^Packets lost/ });
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -84,31 +86,25 @@ describe('the time-series chart', () => {
     const { container } = renderWidget(chart(), transport({ data: DATA }));
     await screen.findByRole('group', { name: /use the arrow keys/ });
     expect(container.querySelector('.visually-hidden')?.textContent).toBeDefined();
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Chart type' }), 'table');
+    await user.click(within(screen.getByRole('group', { name: 'Chart type' })).getByRole('button', { name: 'Table of the values' }));
     const table = await screen.findByRole('table');
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(5);
     expect(within(rows[1] as HTMLElement).getAllByRole('cell')[0]).toHaveTextContent('15');
   });
 
-  it('pauses without losing what is shown, and reads the range again on resume', async () => {
-    const user = userEvent.setup();
-    const mocked = transport({ data: DATA, snapshot: snapshot([measurement('pipeline.packets_received', 60)]) });
+  it('leaves the open step of a counter out, so a part of an increase is not drawn as a fall', async () => {
+    const mocked = transport({ data: DATA, snapshot: snapshot([measurement('pipeline.packets_received', 52)]) });
     renderWidget(chart(), mocked);
-    await user.click(await screen.findByRole('button', { name: /Pause/ }));
-    expect(screen.getByText(/Paused: the chart no longer follows/)).toBeInTheDocument();
-    const before = mocked.queries.length;
-    await user.click(screen.getByRole('button', { name: /Resume/ }));
     await waitFor(() => {
-      expect(mocked.queries.length).toBe(before + 1);
+      expect((created.at(-1) as FakePlot | undefined)?.data[1]?.at(-1)).toBeNull();
     });
-    expect(screen.queryByText(/Paused: the chart/)).toBeNull();
   });
 
   it('opens the zoom window, zooms with the buttons and resets', async () => {
     const user = userEvent.setup();
     renderWidget(chart(), transport({ data: DATA }));
-    await user.click(await screen.findByRole('button', { name: 'Zoom' }));
+    await user.click(await screen.findByRole('button', { name: 'More chart controls' }));
     await user.click(screen.getByRole('button', { name: 'Zoom in' }));
     const reset = await screen.findByRole('button', { name: 'Reset zoom' });
     await waitFor(() => {
@@ -123,7 +119,7 @@ describe('the time-series chart', () => {
     const plot = await screen.findByRole('group', { name: /use the arrow keys/ });
     plot.focus();
     fireEvent.keyDown(plot, { key: 'ArrowLeft' });
-    expect(await screen.findByText(/Packets received \(increase per step\): 15/)).toBeInTheDocument();
+    expect(await screen.findByText(/Packets received: 15/)).toBeInTheDocument();
   });
 
   it('puts a second unit on its own axis', async () => {

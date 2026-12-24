@@ -14,6 +14,7 @@ import { Rail } from '../layout/Rail';
 import { RateLimitNotice } from '../layout/RateLimitNotice';
 import { SetupBanner } from '../layout/SetupBanner';
 import { Shell } from '../layout/Shell';
+import { ThemeButton } from '../layout/ThemeButton';
 import { DRAWER_QUERY, useMediaQuery } from '../layout/useMediaQuery';
 
 /** Product name: a proper noun, so it is not part of the translation catalog. */
@@ -57,8 +58,9 @@ export function AppLayout() {
       menuCollapsed={collapsed}
       topBarEnd={
         <>
-          <AlertIndicator />
           <ConnectionIndicator />
+          <AlertIndicator />
+          <ThemeButton />
         </>
       }
       menu={<Rail collapsed={collapsed} canCollapse={!drawer} onToggle={toggleCollapsed} />}

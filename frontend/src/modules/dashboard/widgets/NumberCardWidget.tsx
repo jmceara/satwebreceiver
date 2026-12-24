@@ -6,10 +6,11 @@ import { Badge } from '../../../components/Badge';
 import { Button } from '../../../components/Button';
 import { StaleMark } from '../../../components/Value';
 import { useI18n } from '../../../i18n/useI18n';
-import { counterIncreases, deltaOf, formatSigned, formatWithUnit, thresholdState, valuesOf, type Delta } from '../../../shared/charts/historyModel';
+import { wideIncreases, countUnit, deltaOf, formatSigned, formatWithUnit, thresholdState, valuesOf, type Delta } from '../../../shared/charts/historyModel';
 import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
 import { Sparkline } from '../../../shared/charts/Sparkline';
 import { DEFAULT_PAGE_RANGE, usePageSettings } from '../../../shared/widgets/pageSettings';
+import { WidgetHead } from '../../../shared/widgets/headSlots';
 import type { WidgetProps } from '../../../shared/widgets/types';
 import { useHistory, usePageData } from '../data/PageData';
 import { HistoryGate } from './HistoryGate';
@@ -33,16 +34,29 @@ export function useRangeText(): (range: HistoryRange) => string {
     );
 }
 
-function deltaText(delta: Delta, unit: string, range: string, formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string, t: ReturnType<typeof useI18n>['t']): string {
-  const amount = formatSigned(delta.amount, unit, formatNumber);
-  switch (delta.kind) {
-    case 'increase':
-      return t('cards.delta.increase', { amount, range });
-    case 'againstPrevious':
-      return t('cards.delta.previous', { amount, range });
-    case 'change':
-      return t('cards.delta.change', { amount, range });
-  }
+/** Steps of the sparkline of a counter. */
+const SPARK_STEPS = 24;
+
+/** Measurements where more is better: only these colour their change, any other is written in the neutral colour. */
+const MORE_IS_BETTER: ReadonlySet<string> = new Set(['pipeline.mer_db', 'pipeline.processing_ratio_percent', 'pipeline.signal_level_dbfs']);
+
+function DeltaLine({ name, delta, unit, range }: { readonly name: string; readonly delta: Delta; readonly unit: string; readonly range: string }) {
+  const { t, formatNumber } = useI18n();
+  const text = formatWithUnit(Math.abs(delta.amount), unit, formatNumber);
+  if (delta.amount === 0 || !/[1-9]/.test(text)) return <p className="ncard-delta">{t('cards.delta.none', { range })}</p>;
+  if (delta.kind === 'increase') return <p className="ncard-delta">{t('cards.delta.increase', { amount: formatSigned(delta.amount, unit, formatNumber), range })}</p>;
+  const up = delta.amount > 0;
+  return (
+    <p className="ncard-delta" data-tone={!MORE_IS_BETTER.has(name) ? undefined : up ? 'good' : 'bad'}>
+      <span aria-hidden="true">{up ? '▲' : '▼'}</span> <span className="visually-hidden">{t(up ? 'cards.delta.up' : 'cards.delta.down')}</span> {t('cards.delta.change', { amount: text, range })}
+    </p>
+  );
+}
+
+/** The number and its unit apart, so the unit is drawn smaller; a duration stays whole. */
+export function splitUnit(text: string, unit: string): readonly [string, string] {
+  const at = text.lastIndexOf(' ');
+  return at < 0 || unit === 's' ? [text, ''] : [text.slice(0, at), text.slice(at + 1)];
 }
 
 function Card({ name, info }: { readonly name: string; readonly info: SeriesInfo | undefined }) {
@@ -61,49 +75,56 @@ function Card({ name, info }: { readonly name: string; readonly info: SeriesInfo
   const state = thresholdState(value, thresholds);
   const stale = monitor.status === 'ready' && monitor.stale;
 
-  const values = answer === undefined ? null : answer.kind === 'counter' ? counterIncreases(answer.points).values : valuesOf(answer.points).values;
+  const values = answer === undefined ? null : answer.kind === 'counter' ? wideIncreases(answer.points, SPARK_STEPS) : valuesOf(answer.points).values;
   const hasLine = values !== null && values.some((entry) => entry !== null);
-  const delta = answer === undefined ? null : deltaOf(answer);
+  // The change from the start of the range: the previous period is in the charts (*Compare*).
+  const delta = answer === undefined ? null : deltaOf({ ...answer, previous: null });
 
   if (value === null && info === undefined) {
     return (
       <div className="ncard" data-state="none">
-        <p className="ncard-label">{label}</p>
         <p className="ncard-note">{t('cards.notKept')}</p>
       </div>
     );
   }
+  const kind = answer?.kind ?? undefined;
+  const [number, symbol] = splitUnit(formatWithUnit(value, countUnit(kind, unit), formatNumber), unit);
   return (
     <div className="ncard" data-state={state ?? 'none'}>
-      <p className="ncard-label">{label}</p>
       <p className="ncard-value">
-        <span className="ncard-number">{formatWithUnit(value, unit, formatNumber)}</span>
+        <span className="ncard-number">
+          {number}
+          {symbol !== '' && <small> {symbol}</small>}
+        </span>
         {stale && <StaleMark />}
         {(state === 'warning' || state === 'error') && <Badge tone={state === 'error' ? 'error' : 'attention'}>{t(state === 'error' ? 'cards.state.error' : 'cards.state.warning')}</Badge>}
       </p>
       {hasLine ? (
-        <Sparkline
-          values={values}
-          tone={state === 'warning' || state === 'error' ? state : undefined}
-          label={t('cards.sparkline', { name: label, range: rangeText(range), min: formatWithUnit(answer?.summary.min ?? null, unit, formatNumber), max: formatWithUnit(answer?.summary.max ?? null, unit, formatNumber) })}
-        />
+        <>
+          {delta !== null && <DeltaLine name={name} delta={delta} unit={unit === 'bytes' || unit === 's' ? unit : 'count'} range={rangeText(range)} />}
+          <Sparkline
+            values={values}
+            tone={state === 'warning' || state === 'error' ? state : undefined}
+            label={t('cards.sparkline', { name: label, range: rangeText(range), min: formatWithUnit(answer?.summary.min ?? null, unit, formatNumber), max: formatWithUnit(answer?.summary.max ?? null, unit, formatNumber) })}
+          />
+        </>
       ) : (
         <p className="ncard-note">{history.status === 'loading' || history.status === 'idle' ? t('cards.loading') : history.status === 'error' ? t('cards.historyError') : t('cards.noHistory')}</p>
       )}
-      {delta !== null && hasLine && <p className="ncard-delta">{deltaText(delta, unit, rangeText(range), formatNumber, t)}</p>}
       {history.status === 'error' && (
         <Button size="small" onClick={history.retry}>
           {t('widgets.state.retry')}
         </Button>
       )}
-      {info?.provenance !== undefined && info.provenance !== 'measured' && <p className="ncard-note">{t(`cards.provenance.${info.provenance === 'calculated' ? 'calculated' : info.provenance === 'estimate' ? 'estimate' : 'other'}`)}</p>}
+      {info?.provenance === 'estimate' && <WidgetHead place="suffix">({t('gauge.estimate')})</WidgetHead>}
+      {info?.provenance !== undefined && info.provenance !== 'measured' && <p className="visually-hidden">{t(`cards.provenance.${info.provenance === 'calculated' ? 'calculated' : info.provenance === 'estimate' ? 'estimate' : 'other'}`)}</p>}
     </div>
   );
 }
 
 /**
- * A number card (task 409): the value of a measurement with its unit, a sparkline over the range of the page and the change
- * against the start of the range or the previous period. Real points only; a measurement the station keeps no history of is
+ * A number card (task 409): the value of a measurement with its unit, the change from the start of the range of the page and a
+ * sparkline over it. The box names the measurement. Real points only; a measurement the station keeps no history of is
  * said so; a colour appears only where the monitor defines a threshold.
  */
 export default function NumberCardWidget({ options }: WidgetProps) {

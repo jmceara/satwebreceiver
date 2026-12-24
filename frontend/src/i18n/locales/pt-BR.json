@@ -13,7 +13,7 @@
     "openMenu": "Abrir menu",
     "closeMenu": "Fechar menu",
     "breadcrumb": "Trilha de navegação",
-    "subtitle": "Estação de satélites meteorológicos",
+    "subtitle": "Satélites meteorológicos",
     "collapseMenu": "Recolher menu",
     "expandMenu": "Expandir menu",
     "language": "Idioma",
@@ -235,7 +235,8 @@
       "text": "Suas escolhas e as salvas por outro dispositivo são diferentes. Mantenha as suas ou use as outras.",
       "keepMine": "Manter as minhas",
       "useOther": "Usar as outras"
-    }
+    },
+    "comingSoon": "{value} (em breve)"
   },
   "interfaceMode": {
     "switch": "Modo avançado",
@@ -3379,12 +3380,12 @@
     "addMissing": "Adicionar {count} regras padrão ausentes",
     "addMissingOne": "Adicionar 1 regra padrão ausente",
     "addMissingNone": "Nenhuma regra padrão está ausente: esta estação tem todas.",
-    "addMissingConfirm": "Adicionar as regras",
     "missingNoticeTitle": "Faltam regras automáticas padrão",
     "missingNotice_one": "Falta {count} regra automática padrão nesta estação, então as imagens que ela gera não são produzidas.",
     "missingNotice_other": "Faltam {count} regras automáticas padrão nesta estação, então as imagens que elas geram não são produzidas.",
     "missingNoticeHelp": "Adicionar regras padrão ausentes as coloca de volta com os ajustes padrão. As regras que você criou ou editou não são alteradas.",
     "missingNoPermission": "Faltam regras padrão, e apenas um usuário que pode processar imagens consegue adicioná-las.",
+    "addMissingConfirm": "Adicionar as regras",
     "addMissingTitle": "Adicionar as regras padrão ausentes?",
     "addMissingText": "Estas regras padrão não estão nesta estação e serão adicionadas com os ajustes padrão e o estado padrão (ligada ou desligada). Uma regra padrão que você apagou é restaurada. As regras que você criou ou editou não são alteradas nem removidas, a chave geral não muda e nada é reprocessado para os produtos já recebidos.",
     "addMissingDone": "Adicionadas: {names}.",
@@ -6179,7 +6180,7 @@
     "subtitle": "Galeria pública de imagens",
     "updated": "Atualizado {ago}",
     "eyebrow": "Mais recente · {satellite} · {region}",
-    "openViewer": "Abrir o visualizador",
+    "openViewer": "Abrir visualizador",
     "download": "Baixar",
     "clickToZoom": "Abrir e ampliar",
     "satellite": "Satélite",
@@ -6300,7 +6301,12 @@
       "conditionInvalid": "Preencha: um valor, até {max} valores numa lista, {min} caracteres ou mais num título, ou pelo menos um dia.",
       "showing": "Mostrando: {filter}",
       "addressIgnored": "O filtro do endereço não é válido e foi ignorado."
-    }
+    },
+    "fullDisk": "Disco completo",
+    "mesoscale": "Mesoescala {number}",
+    "channels": "Canais",
+    "footCredit": "Tabela de falsa cor: Harry Dove-Robinson (wx-star.com), distribuída com o Goestools.",
+    "footMap": "Dados de mapa: Natural Earth."
   },
   "watermarkAdmin": {
     "title": "Marca d'água",
@@ -7316,8 +7322,8 @@
         "description": "Um gráfico grande de um conjunto de medições no intervalo."
       },
       "receptionTimeline": {
-        "title": "Linha do tempo da recepção",
-        "description": "Imagens recebidas em cada hora das últimas 24."
+        "title": "Recepção nas últimas 24 horas",
+        "description": "Imagens recebidas e pacotes que chegaram em cada uma das últimas 24 horas."
       },
       "gauge": {
         "title": "Mostrador",
@@ -7344,7 +7350,7 @@
         "description": "Um grupo de medições em forma de tabela."
       },
       "allMetrics": {
-        "title": "Todas as medições",
+        "title": "Todas as medidas",
         "description": "Todas as medições, com busca, ordenação e tendência."
       },
       "imageStrip": {
@@ -7356,12 +7362,12 @@
         "description": "Alertas ativos e para onde ir."
       },
       "eventLog": {
-        "title": "Registro de eventos",
+        "title": "Eventos",
         "description": "Alertas, recepções e imagens em ordem de tempo."
       },
       "quickActions": {
-        "title": "Atalhos",
-        "description": "Links para as páginas mais usadas."
+        "title": "Ações rápidas",
+        "description": "As páginas que o operador mais usa, cada uma com seu estado."
       },
       "spectrum": {
         "title": "Espectro",
@@ -7417,7 +7423,6 @@
     },
     "pause": "Pausar",
     "resume": "Retomar",
-    "paused": "Pausado: o gráfico não acompanha mais os valores ao vivo. Retomar carrega o intervalo de novo.",
     "zoom": {
       "open": "Zoom",
       "in": "Aproximar",
@@ -7454,13 +7459,19 @@
       "title": "O histórico está desligado",
       "text": "A estação não guarda o histórico das suas medições: ele está desligado na configuração (monitoramento, histórico de métricas)."
     },
-    "keysLabel": "{title}: use as setas para percorrer o gráfico, mais e menos para aproximar"
+    "keysLabel": "{title}: use as setas para percorrer o gráfico, mais e menos para aproximar",
+    "more": "Mais controles do gráfico",
+    "perMinute": "por min",
+    "perMinutes": "a cada {step} min",
+    "perSeconds": "a cada {step} s"
   },
   "cards": {
     "delta": {
       "increase": "{amount} em {range}",
-      "previous": "{amount} em relação aos {range} anteriores",
-      "change": "{amount} em {range}"
+      "change": "{amount} em {range}",
+      "none": "Sem mudança em {range}",
+      "up": "Subiu",
+      "down": "Caiu"
     },
     "state": {
       "warning": "Aviso",
@@ -7482,7 +7493,10 @@
     "noScale": "A estação não informa uma escala para esta medição.",
     "scale": "Escala de {min} a {max}",
     "normal": "Normal",
-    "thresholds": "Aviso em {warning}, erro em {error}."
+    "thresholds": "Aviso em {warning}, erro em {error}.",
+    "high": "Alto",
+    "critical": "Crítico",
+    "estimate": "estimado"
   },
   "allMetrics": {
     "search": "Buscar as medições",
@@ -7502,12 +7516,15 @@
       "up": "Subindo",
       "down": "Caindo",
       "flat": "Estável"
-    }
+    },
+    "figures_one": "{count} medida",
+    "figures_other": "{count} medidas"
   },
   "imageStrip": {
     "emptyTitle": "Ainda não há imagens",
     "emptyText": "As últimas imagens aparecem aqui quando a estação tiver indexado alguma.",
-    "region": "Últimas imagens"
+    "region": "Últimas imagens",
+    "all": "Ver todas"
   },
   "eventLog": {
     "label": "Eventos",
@@ -7529,10 +7546,19 @@
       "error": "Erro"
     },
     "noAccessTitle": "Nada para mostrar",
-    "noAccessText": "Sua conta pode não ver alertas nem recepções.",
+    "noAccessText": "Sua conta não pode ver imagens, alertas nem recepções.",
     "emptyTitle": "Sem eventos",
-    "emptyText": "Nenhum alerta ou recepção foi registrado ainda.",
-    "emptyFiltered": "Nenhum evento tem este nível."
+    "emptyText": "Nenhuma imagem, alerta ou recepção foi registrada ainda.",
+    "emptyFiltered": "Nenhum evento tem este nível.",
+    "image": "Imagem recebida: {name}",
+    "topics": "Mostrar eventos sobre",
+    "topic": {
+      "all": "Todos",
+      "images": "Imagens",
+      "signal": "Sinal",
+      "system": "Sistema"
+    },
+    "emptyTopic": "Nenhum evento deste tipo nos registros mais recentes."
   },
   "health": {
     "noScore": "Sem nota",
@@ -7641,38 +7667,100 @@
     "emptyText": "A estação não fornece nenhuma das medições deste grupo."
   },
   "dashboardHeader": {
-    "appearance": "Aparência"
-  },
-  "receptionBanner": {
-    "none": "Nenhum pipeline de recepção está configurado nesta estação.",
-    "idle": "Nenhum pipeline está em execução agora."
+    "appearance": "Aparência",
+    "live": "Ao vivo, {time} UTC de {day}",
+    "paused": "Pausado às {time} UTC de {day}",
+    "lost": "Conexão perdida, últimos valores de {time} UTC de {day}",
+    "loading": "Lendo a estação…",
+    "noAnswer": "A estação não respondeu",
+    "zoomed": "Os gráficos mostram de {from} a {to} UTC"
   },
   "notices": {
     "label": "Alertas ativos",
-    "open": "Abrir os alertas",
-    "emptyTitle": "Nenhum alerta ativo",
-    "emptyText": "Nada precisa de atenção agora.",
-    "more": "Mais {count} ativos."
+    "open": "Todos os alertas",
+    "emptyTitle": "Nenhum alerta em espera",
+    "emptyText": "Um alerta ativo aparece aqui até alguém reconhecê-lo.",
+    "more": "Mais {count} ativos.",
+    "since": "Ativo desde {time}.",
+    "acknowledge": "Reconhecer: {title}",
+    "link": {
+      "antenna": "Verificar o alinhamento da antena",
+      "quality": "Ver a qualidade da recepção",
+      "pipelines": "Abrir os pipelines",
+      "receivers": "Abrir os receptores",
+      "images": "Ver as últimas imagens",
+      "retention": "Rever o que é mantido",
+      "system": "Abrir o monitor do sistema",
+      "configuration": "Abrir a configuração"
+    }
   },
   "receptionTimeline": {
     "emptyTitle": "Ainda não há contagem de imagens",
     "emptyText": "A estação ainda não tem a contagem de imagens das últimas 24 horas.",
-    "summary": "Imagens recebidas em cada hora das últimas 24 horas (UTC): {total} no total, no máximo {peak} em uma hora.",
     "hour": "{hour}:00 UTC: {images} imagens",
-    "note": "As horas são UTC. Uma hora sem barra não tem contagem; isso não significa zero imagens.",
     "tableCaption": "Imagens recebidas em cada hora das últimas 24 horas",
-    "hourColumn": "Hora (UTC)",
-    "imagesColumn": "Imagens"
+    "hint": "Selecione uma hora para ampliar os gráficos",
+    "hourIntact": "{hour}:00 UTC: {images} imagens, {share}% dos pacotes chegaram",
+    "keyImages": "Imagens por hora, 0 a {peak}",
+    "keyIntact": "Pacotes recebidos intactos, {low} a {high}%",
+    "keyHours": "Horas em UTC"
   },
   "stationStory": {
     "noImageTitle": "Ainda não há imagem",
     "noImageText": "A imagem mais recente aparece aqui quando a estação indexar uma.",
-    "openImage": "Abrir {name} no Image Viewer",
-    "latestImage": "Imagem mais recente, {time} UTC",
-    "noPipeline": "Nenhum pipeline de recepção está configurado.",
     "pipelines": "Pipelines de recepção",
     "more": "e mais {count}",
-    "up": "Estação ligada há",
-    "mer": "Qualidade do sinal (MER)"
+    "up": "Em operação há",
+    "mer": "MER",
+    "pill": {
+      "none": "Nenhuma recepção configurada",
+      "stopped": "Recepção parada",
+      "locked": "Travado em {satellite}",
+      "searching": "Aguardando o sinal",
+      "problem": "A recepção precisa de atenção"
+    },
+    "heading": {
+      "none": "Configure a recepção",
+      "stopped": "{satellite} não está sendo recebido",
+      "locked": "Recebendo {satellite}",
+      "searching": "Procurando {satellite}",
+      "problem": "Problema na recepção de {satellite}"
+    },
+    "lastImage": "Última imagem recebida",
+    "shown": "Na tela: {name}, {time}.",
+    "viewImage": "Ver imagem",
+    "openGallery": "Abrir galeria",
+    "imageError": "Não foi possível ler as imagens.",
+    "images": "Imagens nesta execução",
+    "merEstimated": "MER, estimada",
+    "viewNamed": "Ver imagem: {name}"
+  },
+  "computerHealth": {
+    "cpu": "CPU",
+    "memory": "Memória",
+    "temperature": "Temperatura",
+    "storage": "Armazenamento",
+    "free": "{size} livres",
+    "warnsAt": "Avisa em {value}",
+    "throttled": "Reduzido pelo calor agora"
+  },
+  "quickActions": {
+    "gallery": "Abrir a galeria",
+    "galleryText": "Todas as imagens guardadas",
+    "receivers": "Receptores",
+    "receiversText": "Dispositivos e seus ajustes",
+    "noReceiver": "Nenhum receptor encontrado",
+    "receiverConnected": "{name}, conectado",
+    "receiverMissing": "{name}, não conectado",
+    "receiverMore": "{first}, e mais {count}",
+    "pipelines": "Pipelines",
+    "pipelinesText": "O que a estação executa",
+    "noPipeline": "Nenhum configurado",
+    "pipelineRunning": "{name}, em execução",
+    "pipelineStopped": "{name}, parado",
+    "pipelineOther": "{name}, requer atenção",
+    "antenna": "Alinhar a antena",
+    "antennaText": "Apontamento e sinal",
+    "none": "Sua conta não tem páginas para abrir daqui."
   }
 }

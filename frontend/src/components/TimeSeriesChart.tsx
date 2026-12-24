@@ -56,7 +56,12 @@ interface TimeSeriesChartProps {
   /** Dragging a window on the plot asks for a zoom to it (the plot never zooms by itself, the page decides). */
   readonly onZoom?: ((window: readonly [number, number]) => void) | undefined;
   /** Index of the point the cursor is on, for a page that shows the values itself; `null` outside the plot. */
-  readonly onCursor?: ((index: number | null) => void) | undefined;
+  readonly onCursor?: ((index: number | null, left: number) => void) | undefined;
+  /**
+   * `plain` is the look of the dashboard: horizontal grid lines only, times as HH:MM, thicker lines and a dot on the last value.
+   * Default: the framed look of the quality and monitor screens.
+   */
+  readonly look?: 'framed' | 'plain' | undefined;
   /** Puts the cursor on this index (keyboard); `null` takes it away. */
   readonly cursorIndex?: number | null | undefined;
 }
@@ -106,7 +111,8 @@ interface BuildInput {
   readonly legend?: boolean | undefined;
   /** A window dragged on the plot (seconds since the epoch). */
   readonly onSelect?: ((window: readonly [number, number]) => void) | undefined;
-  readonly onCursor?: ((index: number | null) => void) | undefined;
+  readonly onCursor?: ((index: number | null, left: number) => void) | undefined;
+  readonly look?: 'framed' | 'plain' | undefined;
 }
 
 /** Draws a dashed vertical line at each marker inside the plotted range. */
@@ -130,13 +136,65 @@ function drawMarkers(plot: uPlot, markers: readonly number[], stroke: string): v
   ctx.restore();
 }
 
+const DAY_S = 86_400;
+const PLAIN_FONT = '12px "JetBrains Mono", ui-monospace, Consolas, monospace';
+
+/** The numbers of the axis in the language of the page (the browser may have another). */
+function plainNumbers(splits: readonly number[]): string[] {
+  const language = typeof document === 'undefined' ? '' : document.documentElement.lang;
+  const format = new Intl.NumberFormat(language === '' ? 'en' : language, { maximumFractionDigits: 6 });
+  return splits.map((value) => format.format(value));
+}
+
+/** `07:00`, or `24 Dec` in the language of the page when the ticks are days apart. */
+export function plainTicks(splits: readonly number[], step: number): string[] {
+  return splits.map((time) => {
+    const date = new Date(time * 1000);
+    if (step < DAY_S) return date.toISOString().slice(11, 16);
+    const language = typeof document === 'undefined' ? '' : document.documentElement.lang;
+    return new Intl.DateTimeFormat(language === '' ? 'en' : language, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(date);
+  });
+}
+
+/** A dot on the last value of each drawn line, with a ring in the colour of the surface. */
+function drawEnds(plot: uPlot, colors: readonly (string | null)[], ring: string): void {
+  const { ctx } = plot;
+  const times = plot.data[0];
+  colors.forEach((color, index) => {
+    const series = plot.series[index + 1];
+    const values = plot.data[index + 1];
+    if (color === null || series === undefined || series.show === false || values === undefined) return;
+    for (let at = values.length - 1; at >= 0; at -= 1) {
+      const value = values[at];
+      const time = times[at];
+      if (value === null || value === undefined || time === undefined) continue;
+      const max = plot.scales['x']?.max;
+      if (max !== undefined && time > max) continue;
+      const x = plot.valToPos(time, 'x', true);
+      const y = plot.valToPos(value, series.scale ?? 'y', true);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, y, 5 * uPlot.pxRatio, 0, 2 * Math.PI);
+      ctx.fillStyle = ring;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5 * uPlot.pxRatio, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+  });
+}
+
 function legendValue(unit: string) {
   return (_plot: uPlot, value: number | null): string =>
     value === null ? '—' : `${String(Math.round(value * 1000) / 1000)}${unit === '' ? '' : ` ${unit}`}`;
 }
 
 /** The options of the plot, pure: the colours come in through `color`. */
-export function buildOptions({ series, width, height, yRange, color, markers, legend = true, onSelect, onCursor }: BuildInput): uPlot.Options {
+export function buildOptions({ series, width, height, yRange, color, markers, legend = true, onSelect, onCursor, look = 'framed' }: BuildInput): uPlot.Options {
+  const plain = look === 'plain';
   const axisText = color('--text-muted');
   const grid = color('--border');
   const drawn: uPlot.Series[] = [{ label: 'UTC', value: (_plot, value) => formatUtc(value) }];
@@ -147,7 +205,7 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
     const base: uPlot.Series = {
       label: entry.label,
       stroke,
-      width: 1.5,
+      width: plain ? 2 : 1.5,
       value,
       spanGaps: false,
       points: { show: false },
@@ -194,10 +252,16 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
     },
     tzDate: (seconds) => uPlot.tzDate(new Date(seconds * 1000), 'Etc/UTC'),
     scales: { x: { time: true }, y: {} },
-    axes: [
-      { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, label: 'UTC', labelSize: 18, labelFont: '12px sans-serif' },
-      { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, size: 56 },
-    ],
+    axes: plain
+      ? [
+          { stroke: axisText, font: PLAIN_FONT, grid: { show: false }, ticks: { show: false }, size: 30, space: 90, values: (_plot, splits, _axis, _space, step) => plainTicks(splits, step) },
+          { stroke: axisText, font: PLAIN_FONT, grid: { stroke: color('--border-soft'), width: 1 }, ticks: { show: false }, size: 52, values: (_plot, splits) => plainNumbers(splits) },
+        ]
+      : [
+          { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, label: 'UTC', labelSize: 18, labelFont: '12px sans-serif' },
+          { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, size: 56 },
+        ],
+    ...(plain ? { padding: [10, 18, 0, 0] as [number, number, number, number] } : {}),
   };
   if (series.some((entry) => entry.scale === 'y2')) {
     options.scales = { ...options.scales, y2: {} };
@@ -205,7 +269,7 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
       ...(options.axes ?? []),
       // uPlot declares `Side` as a const enum, which cannot be used with isolated modules: 1 is the right side.
       // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment
-      { scale: 'y2', side: 1, stroke: axisText, grid: { show: false }, ticks: { stroke: grid, width: 1 }, size: 56 },
+      { scale: 'y2', side: 1, stroke: axisText, grid: { show: false }, ticks: plain ? { show: false } : { stroke: grid, width: 1 }, size: plain ? 52 : 56, ...(plain ? { font: PLAIN_FONT } : {}) },
     ];
   }
   const hooks: uPlot.Hooks.Arrays = {};
@@ -214,6 +278,17 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
     hooks.draw = [
       (plot) => {
         drawMarkers(plot, markers, stroke);
+      },
+    ];
+  }
+  if (plain) {
+    // A band takes three columns; the plain look draws lines, areas and bars, one column each.
+    const ends = series.map((entry) => (entry.kind === 'bars' || entry.dash === true ? null : color(entry.color)));
+    const ring = color('--surface');
+    hooks.draw = [
+      ...(hooks.draw ?? []),
+      (plot) => {
+        drawEnds(plot, ends, ring);
       },
     ];
   }
@@ -233,7 +308,8 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
     hooks.setCursor = [
       (plot) => {
         const { idx, left } = plot.cursor;
-        onCursor(left !== undefined && left >= 0 && idx !== null && idx !== undefined ? idx : null);
+        const inside = left !== undefined && left >= 0 && idx !== null && idx !== undefined;
+        onCursor(inside ? idx : null, inside ? left + plot.bbox.left / uPlot.pxRatio : 0);
       },
     ];
   }
@@ -272,6 +348,7 @@ export function TimeSeriesChart({
   onZoom,
   onCursor,
   cursorIndex,
+  look = 'framed',
 }: TimeSeriesChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
@@ -341,7 +418,8 @@ export function TimeSeriesChart({
         markers,
         legend,
         onSelect: handlers.current.onZoom === undefined ? undefined : (selected) => handlers.current.onZoom?.(selected),
-        onCursor: handlers.current.onCursor === undefined ? undefined : (index) => handlers.current.onCursor?.(index),
+        onCursor: handlers.current.onCursor === undefined ? undefined : (index, left) => handlers.current.onCursor?.(index, left),
+        look,
       }),
       latest.current as uPlot.AlignedData,
       element,
@@ -361,7 +439,7 @@ export function TimeSeriesChart({
       created.destroy();
       plot.current = null;
     };
-  }, [series, height, yRange, themeVersion, markers, legend, applyZoom, hasZoomHandler, hasCursorHandler]);
+  }, [series, height, yRange, themeVersion, markers, legend, look, applyZoom, hasZoomHandler, hasCursorHandler]);
 
   return (
     <div className="ts-chart" ref={host} role="group" aria-label={label} data-points={data[0]?.length ?? 0} data-markers={markers?.length ?? 0} />

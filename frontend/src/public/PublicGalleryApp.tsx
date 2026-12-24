@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Check, Download, ImageOff, Moon, Satellite, Sun, ZoomIn } from 'lucide-react';
+import { Check, ArrowDownToLine, ImageOff, Moon, Satellite, Search, Sun, ZoomIn } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ApiClient } from '../api/client';
@@ -23,7 +23,9 @@ import { Icon } from '../components/Icon';
 import { cx } from '../components/cx';
 import { useI18n } from '../i18n/useI18n';
 import { LANGUAGES, type Language } from '../i18n/language';
-import { ago, autoPeriod, isFullDisk, periodChoices, productName, selectorName, utcClock, utcDay } from './naming';
+import { ago, autoPeriod, isFullDisk, lookOf, periodChoices, productName, regionName, selectorName, shortName, utcClock, utcDay } from './naming';
+import { OrbitMark } from './OrbitMark';
+import { ProductRamp } from './ProductRamp';
 import { AnimationCard, PublicAnimations } from './PublicAnimations';
 import { isSearching, NO_SEARCH, PublicSearch, type AppliedSearch } from './PublicSearch';
 import { builderLimits, charCount, composeFilter, decodeFilter, encodeFilter, toApi, type Choices } from './searchTree';
@@ -114,8 +116,8 @@ function TopBar({ title, updated }: { readonly title: string; readonly updated: 
     <header className="pg-topbar">
       <div className="pg-wrap pg-topbar-in">
         <div className="pg-brand">
-          <span className="pg-brand-mark" aria-hidden="true">
-            <Icon icon={Satellite} />
+          <span className="pg-brand-mark">
+            <OrbitMark satellite />
           </span>
           <span className="pg-brand-text">
             <strong>{title}</strong>
@@ -428,9 +430,10 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
             <section className="pg-wrap pg-hero" aria-labelledby="pg-hero-title">
               <div>
                 <span className="pg-eyebrow">
+                  <ProductRamp look={lookOf(hero.product)} />
                   {t('publicGallery.eyebrow', {
                     satellite: (hero.satellite ?? '').toUpperCase(),
-                    region: hero.region ?? '',
+                    region: hero.region === null ? '' : regionName(hero.region, t),
                   })}
                 </span>
                 <h1 id="pg-hero-title">{name(hero)}</h1>
@@ -448,6 +451,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                 </p>
                 <div className="pg-hero-actions">
                   <Button
+                    variant="primary"
                     onClick={(event) => {
                       open([hero], 0, event.currentTarget);
                     }}
@@ -456,7 +460,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                     {t('publicGallery.openViewer')}
                   </Button>
                   <a className="button button-secondary" href={publicDownloadUrl(hero.id)} download>
-                    <Icon icon={Download} />
+                    <Icon icon={ArrowDownToLine} />
                     {t('publicGallery.download')}
                   </a>
                 </div>
@@ -471,11 +475,18 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                       <dd>{`${String(hero.widthPx)} × ${String(hero.heightPx)}`}</dd>
                     </div>
                   )}
-                  {hero.region !== null && (
+                  {hero.channel !== null && hero.channel !== '' ? (
                     <div>
-                      <dt>{t('publicGallery.region')}</dt>
-                      <dd>{hero.region}</dd>
+                      <dt>{t('publicGallery.channels')}</dt>
+                      <dd>{hero.channel.split(/\s*[+,]\s*/).join(' + ')}</dd>
                     </div>
+                  ) : (
+                    hero.region !== null && (
+                      <div>
+                        <dt>{t('publicGallery.region')}</dt>
+                        <dd>{regionName(hero.region, t)}</dd>
+                      </div>
+                    )
                   )}
                 </dl>
               </div>
@@ -491,7 +502,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                 >
                   <RetryImage src={publicPreviewUrl(hero.id)} alt="" />
                   <span className="pg-hero-hint" aria-hidden="true">
-                    <Icon icon={ZoomIn} />
+                    <Icon icon={Search} />
                     {t('publicGallery.clickToZoom')}
                   </span>
                 </button>
@@ -509,16 +520,19 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                   key={item.id}
                   type="button"
                   className="pg-card"
-                  aria-label={t('publicGallery.openImage', { product: name(item), time: utcClock(item.time, language) })}
                   onClick={(event) => {
                     open(latestItems, index, event.currentTarget);
                   }}
                 >
+                  <span className="pg-sr">{`${t('publicGallery.openImage', { product: name(item), time: utcClock(item.time, language) })}. `}</span>
                   <span className={cx('pg-thumb', isFullDisk(item.region) && 'is-disk')}>
                     <RetryImage src={publicThumbnailUrl(item.id)} alt="" />
                   </span>
                   <span className="pg-card-body">
-                    <span className="pg-card-name">{name(item)}</span>
+                    <span className="pg-card-name">
+                      <ProductRamp look={lookOf(item.product)} />
+                      <span>{name(item)}</span>
+                    </span>
                     <span className="pg-card-row">
                       <span className="pg-mono">{utcClock(item.time, language)}</span>
                       <span className="pg-muted">{ago(item.time, clock, t)}</span>
@@ -563,6 +577,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                 <Chip
                   key={selector.selector}
                   title={selectorName(selector, t)}
+                  ramp={<ProductRamp look={lookOf(selector.selector)} />}
                   pressed={!allChosen && chosen.includes(selector.selector)}
                   onClick={() => {
                     setChosen((list) =>
@@ -601,7 +616,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                   <option value="">{t('publicGallery.allRegions')}</option>
                   {regions.map((value) => (
                     <option key={value} value={value}>
-                      {value}
+                      {regionName(value, t)}
                     </option>
                   ))}
                 </select>
@@ -651,10 +666,15 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                     longitude: description.station.longitude.toFixed(1),
                   })}
             </p>
+            {description.products.some((selector) => selector.selector === 'rule:fc') && <p>{t('publicGallery.footCredit')}</p>}
+            <p>{t('publicGallery.footMap')}</p>
           </div>
           <div className="pg-foot-right">
             <p>{t('publicGallery.footTimes')}</p>
-            <p className="pg-powered">{t('publicGallery.footPowered')}</p>
+            <p className="pg-powered">
+              <OrbitMark />
+              {t('publicGallery.footPowered')}
+            </p>
           </div>
         </div>
       </footer>
@@ -698,16 +718,19 @@ function Chip({
   pressed,
   onClick,
   title,
+  ramp,
   children,
 }: {
   readonly pressed: boolean;
   readonly onClick: () => void;
   readonly title?: string;
+  readonly ramp?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
     <button type="button" className="pg-chip" aria-pressed={pressed} title={title} onClick={onClick}>
       {pressed && <Icon icon={Check} />}
+      {ramp}
       <span className="pg-chip-text">{children}</span>
     </button>
   );
@@ -757,18 +780,21 @@ function Grid({
         type="button"
         className="pg-tile"
         title={name(item)}
-        aria-label={t('publicGallery.openImage', { product: name(item), time: clock })}
         onClick={(event) => {
           onOpen(listing.items, index, event.currentTarget);
         }}
       >
+        <span className="pg-sr">{`${t('publicGallery.openImage', { product: name(item), time: clock })}. `}</span>
         <span className={cx('pg-thumb', isFullDisk(item.region) && 'is-disk')}>
           <RetryImage src={publicThumbnailUrl(item.id)} alt="" />
         </span>
-        <span className="pg-badge">{name(item)}</span>
+        <span className="pg-badge">
+          <ProductRamp look={lookOf(item.product)} className="pg-ramp-dot" />
+          <span>{shortName(item, name(item))}</span>
+        </span>
         <span className="pg-caption">
           <strong>{clock.replace(' UTC', '')}</strong>
-          <span>{item.status === 'incomplete' ? t('publicGallery.incomplete') : (item.region ?? '')}</span>
+          <span>{item.status === 'incomplete' ? t('publicGallery.incomplete') : item.region === null ? '' : regionName(item.region, t)}</span>
         </span>
       </button>,
     );

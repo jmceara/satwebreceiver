@@ -17,7 +17,7 @@ import {
 import { I18nProvider } from '../i18n/I18nProvider';
 import css from '../styles/components/public-gallery.css?raw';
 import { accessibilityViolations } from '../test/axe';
-import { ago, autoPeriod, isFullDisk, periodChoices } from './naming';
+import { ago, autoPeriod, isFullDisk, lookOf, periodChoices, regionName, shortName } from './naming';
 import { PublicGalleryApp, type PublicGalleryClient } from './PublicGalleryApp';
 
 const NOW = Date.parse('2026-11-23T15:00:00Z');
@@ -381,5 +381,39 @@ describe('the public gallery helpers', () => {
     expect(isFullDisk('Full Disk')).toBe(true);
     expect(isFullDisk('FD')).toBe(true);
     expect(isFullDisk('Mesoscale 1')).toBe(false);
+  });
+
+  it('marks a product by its kind and gives it a short code only when it has one', () => {
+    expect(['rule:fc', 'rule:ch13-enhanced', 'rule:ch09-enhanced', 'rule:l2-rrqpe', 'channel:13', 'title:EMWIN'].map(lookOf)).toEqual([
+      'composite',
+      'infrared',
+      'water-vapour',
+      'rain',
+      'grey',
+      'grey',
+    ]);
+    const code = (selector: string, satellite = 'goes-19') => shortName({ ...FC, product: selector, satellite }, 'Full name');
+    expect(['rule:fc', 'rule:ch13-enhanced', 'rule:l2-rrqpe', 'channel:02', 'channel:5', 'channel:09'].map((selector) => code(selector))).toEqual([
+      'FC',
+      'IR13',
+      'RRQPE',
+      'VIS02',
+      'NIR05',
+      'WV09',
+    ]);
+    expect(code('channel:3', 'meteor-m2-4')).toBe('CH3');
+    expect(code('rule:usrg-geocolor')).toBe('Full name');
+    expect(code('title:Chart')).toBe('Full name');
+  });
+
+  it('names the regions it knows and keeps the others', () => {
+    const t = ((key: string, values?: Readonly<Record<string, string | number>>) => `${key}:${String(values?.['number'] ?? '')}`) as never;
+    expect(['Full Disk', 'FD', 'M1', 'Mesoscale 2', 'Northern Hemisphere'].map((region) => regionName(region, t))).toEqual([
+      'publicGallery.fullDisk:',
+      'publicGallery.fullDisk:',
+      'publicGallery.mesoscale:1',
+      'publicGallery.mesoscale:2',
+      'Northern Hemisphere',
+    ]);
   });
 });

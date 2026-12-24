@@ -13,6 +13,7 @@ import { useUntitledName } from '../../components/productType';
 import { useI18n } from '../../i18n/useI18n';
 import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { type DescribedChannel, localized } from '../product-catalog/catalogSearch';
+import { ageMinutes, relativeParts } from './age';
 
 /** Wait before a preview that was not ready is asked for once more, in milliseconds. */
 export const PREVIEW_RETRY_DELAY_MS = 10_000;
@@ -29,21 +30,9 @@ const STATUS_TONE: Readonly<Record<ProductStatus, Tone | undefined>> = {
   reduced: 'attention',
 };
 
-/** The age of `time` at `now`, in whole minutes; never negative. */
-export function ageMinutes(time: string, now: number): number {
-  return Math.max(0, Math.floor((now - Date.parse(time)) / 60_000));
-}
-
 /** Whether an image of this age is stale for a product that repeats every `repeatMinutes` (`null`: never). */
 export function isStale(age: number, repeatMinutes: number | null): boolean {
   return repeatMinutes !== null && age > STALE_FACTOR * repeatMinutes;
-}
-
-/** The unit and size a relative age is told in. */
-export function relativeParts(age: number): { readonly value: number; readonly unit: 'minute' | 'hour' | 'day' } {
-  if (age < 60) return { value: age, unit: 'minute' };
-  if (age < 48 * 60) return { value: Math.floor(age / 60), unit: 'hour' };
-  return { value: Math.floor(age / (24 * 60)), unit: 'day' };
 }
 
 /**

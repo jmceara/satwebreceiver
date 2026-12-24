@@ -36,6 +36,8 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
 ## What a visitor sees
 
 - Under **All images**, the product chips wrap onto as many lines as they need; none is hidden or needs scrolling.
+- A small ramp of colours beside each name marks the kind of product (colour composite, infrared, water vapour, rain, grey for an image as received);
+  it is a mark, not the scale of the image.
 - The newest image of the first colour product, large, with its time in UTC, a button to open it and one
   to download it.
 - **Latest by product**: the newest image of each product you published.
@@ -52,7 +54,7 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
   size. Nothing of the animation file loads until the visitor presses play on the card; then it plays in the card (a GIF,
   or an MP4 with controls) and can be downloaded. A visitor who asked the browser for **less motion** gets no automatic
   playback: a video waits for its play button and a GIF for an explicit play.
-- The **viewer**: zoom with the wheel, a pinch or the `+`, `-` and `0` keys (the zoom tiles of the image
+- The **viewer**, with its tools under the image: zoom with the wheel, a pinch or the `+`, `-` and `0` keys (the zoom tiles of the image
   load as you go deeper), the previous and next images, the details (time in UTC and in the visitor's own
   time, size) and the download.
 - For an image with a known position on Earth: the **Borders**, **States** and **Grid** buttons in the viewer

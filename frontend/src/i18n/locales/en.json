@@ -13,7 +13,7 @@
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
     "breadcrumb": "Breadcrumb",
-    "subtitle": "Weather satellite station",
+    "subtitle": "Weather satellites",
     "collapseMenu": "Collapse menu",
     "expandMenu": "Expand menu",
     "language": "Language",
@@ -235,7 +235,8 @@
       "text": "Your choices and the ones saved from another device differ. Keep yours, or use the other ones.",
       "keepMine": "Keep mine",
       "useOther": "Use the other"
-    }
+    },
+    "comingSoon": "{value} (coming soon)"
   },
   "interfaceMode": {
     "switch": "Advanced mode",
@@ -3379,12 +3380,12 @@
     "addMissing": "Add {count} missing built-in rules",
     "addMissingOne": "Add 1 missing built-in rule",
     "addMissingNone": "No built-in rule is missing: this station has them all.",
-    "addMissingConfirm": "Add the rules",
     "missingNoticeTitle": "Built-in automatic rules are missing",
     "missingNotice_one": "{count} built-in automatic rule is missing on this station, so the images it makes are not produced.",
     "missingNotice_other": "{count} built-in automatic rules are missing on this station, so the images they make are not produced.",
     "missingNoticeHelp": "Add missing built-in rules puts them back with their default settings. The rules you created or edited are not changed.",
     "missingNoPermission": "The built-in rules are missing, and only a user who may process images can add them.",
+    "addMissingConfirm": "Add the rules",
     "addMissingTitle": "Add the missing built-in rules?",
     "addMissingText": "These built-in rules are not on this station and will be added with their default settings and their default on or off state. A built-in rule you deleted is restored. Rules you created or edited are not changed or removed, the master switch is not changed, and nothing is processed again for the products already received.",
     "addMissingDone": "Added: {names}.",
@@ -6179,7 +6180,7 @@
     "subtitle": "Public image gallery",
     "updated": "Updated {ago}",
     "eyebrow": "Latest · {satellite} · {region}",
-    "openViewer": "Open the viewer",
+    "openViewer": "Open viewer",
     "download": "Download",
     "clickToZoom": "Open and zoom",
     "satellite": "Satellite",
@@ -6300,7 +6301,12 @@
       "conditionInvalid": "Fill this in: a value, up to {max} values for a list, or {min} characters or more for a title, or at least one day.",
       "showing": "Showing: {filter}",
       "addressIgnored": "The filter in the address is not valid and was ignored."
-    }
+    },
+    "fullDisk": "Full disk",
+    "mesoscale": "Mesoscale {number}",
+    "channels": "Channels",
+    "footCredit": "False colour table: Harry Dove-Robinson (wx-star.com), as shipped with Goestools.",
+    "footMap": "Map data: Natural Earth."
   },
   "watermarkAdmin": {
     "title": "Watermark",
@@ -7316,8 +7322,8 @@
         "description": "A large chart of one set of measurements over the range."
       },
       "receptionTimeline": {
-        "title": "Reception timeline",
-        "description": "Images received in each hour of the last 24."
+        "title": "Reception in the last 24 hours",
+        "description": "Images received and packets that arrived in each of the last 24 hours."
       },
       "gauge": {
         "title": "Gauge",
@@ -7344,7 +7350,7 @@
         "description": "One group of measurements as a table."
       },
       "allMetrics": {
-        "title": "All measurements",
+        "title": "All metrics",
         "description": "Every measurement, with search, sort and trend."
       },
       "imageStrip": {
@@ -7356,12 +7362,12 @@
         "description": "Active alerts and where to go."
       },
       "eventLog": {
-        "title": "Event log",
+        "title": "Events",
         "description": "Alerts, receptions and images in order of time."
       },
       "quickActions": {
-        "title": "Quick links",
-        "description": "Links to the pages used most."
+        "title": "Quick actions",
+        "description": "The pages an operator goes to most, each with its state."
       },
       "spectrum": {
         "title": "Spectrum",
@@ -7417,7 +7423,6 @@
     },
     "pause": "Pause",
     "resume": "Resume",
-    "paused": "Paused: the chart no longer follows the live values. Resume loads the range again.",
     "zoom": {
       "open": "Zoom",
       "in": "Zoom in",
@@ -7454,13 +7459,19 @@
       "title": "The history is switched off",
       "text": "The station keeps no history of its measurements: it is switched off in the configuration (monitoring, metrics history)."
     },
-    "keysLabel": "{title}: use the arrow keys to move along the chart, plus and minus to zoom"
+    "keysLabel": "{title}: use the arrow keys to move along the chart, plus and minus to zoom",
+    "more": "More chart controls",
+    "perMinute": "per min",
+    "perMinutes": "per {step} min",
+    "perSeconds": "per {step} s"
   },
   "cards": {
     "delta": {
       "increase": "{amount} in {range}",
-      "previous": "{amount} against the previous {range}",
-      "change": "{amount} over {range}"
+      "change": "{amount} in {range}",
+      "none": "No change in {range}",
+      "up": "Up",
+      "down": "Down"
     },
     "state": {
       "warning": "Warning",
@@ -7482,7 +7493,10 @@
     "noScale": "The station gives no scale for this measurement.",
     "scale": "Scale {min} to {max}",
     "normal": "Normal",
-    "thresholds": "Warning at {warning}, error at {error}."
+    "thresholds": "Warning at {warning}, error at {error}.",
+    "high": "High",
+    "critical": "Critical",
+    "estimate": "estimated"
   },
   "allMetrics": {
     "search": "Search the measurements",
@@ -7502,12 +7516,15 @@
       "up": "Rising",
       "down": "Falling",
       "flat": "Steady"
-    }
+    },
+    "figures_one": "{count} figure",
+    "figures_other": "{count} figures"
   },
   "imageStrip": {
     "emptyTitle": "No images yet",
     "emptyText": "The latest images appear here when the station has indexed some.",
-    "region": "Latest images"
+    "region": "Latest images",
+    "all": "See all"
   },
   "eventLog": {
     "label": "Events",
@@ -7529,10 +7546,19 @@
       "error": "Error"
     },
     "noAccessTitle": "Nothing to show",
-    "noAccessText": "Your account may not see alerts or receptions.",
+    "noAccessText": "Your account may not see images, alerts or receptions.",
     "emptyTitle": "No events",
-    "emptyText": "No alert or reception was recorded yet.",
-    "emptyFiltered": "No event has this level."
+    "emptyText": "No image, alert or reception was recorded yet.",
+    "emptyFiltered": "No event has this level.",
+    "image": "Image received: {name}",
+    "topics": "Show events about",
+    "topic": {
+      "all": "All",
+      "images": "Images",
+      "signal": "Signal",
+      "system": "System"
+    },
+    "emptyTopic": "No event of this kind in the latest records."
   },
   "health": {
     "noScore": "No score",
@@ -7641,38 +7667,100 @@
     "emptyText": "The station provides none of the measurements of this group."
   },
   "dashboardHeader": {
-    "appearance": "Appearance"
-  },
-  "receptionBanner": {
-    "none": "No receiving pipeline is set up on this station.",
-    "idle": "No pipeline is running now."
+    "appearance": "Appearance",
+    "live": "Live, {time} UTC on {day}",
+    "paused": "Paused at {time} UTC on {day}",
+    "lost": "Connection lost, last values from {time} UTC on {day}",
+    "loading": "Reading the station…",
+    "noAnswer": "The station did not answer",
+    "zoomed": "The charts show {from} to {to} UTC"
   },
   "notices": {
     "label": "Active alerts",
-    "open": "Open the alerts",
-    "emptyTitle": "No active alerts",
-    "emptyText": "Nothing needs attention now.",
-    "more": "{count} more active."
+    "open": "All alerts",
+    "emptyTitle": "No alert is waiting",
+    "emptyText": "An active alert appears here until someone acknowledges it.",
+    "more": "{count} more active.",
+    "since": "Active since {time}.",
+    "acknowledge": "Acknowledge: {title}",
+    "link": {
+      "antenna": "Check the antenna alignment",
+      "quality": "See the reception quality",
+      "pipelines": "Open the pipelines",
+      "receivers": "Open the receivers",
+      "images": "See the latest images",
+      "retention": "Review what is kept",
+      "system": "Open the system monitor",
+      "configuration": "Open the configuration"
+    }
   },
   "receptionTimeline": {
     "emptyTitle": "No images counted yet",
     "emptyText": "The station has no count of images for the last 24 hours yet.",
-    "summary": "Images received in each hour of the last 24 hours (UTC): {total} in all, at most {peak} in one hour.",
     "hour": "{hour}:00 UTC: {images} images",
-    "note": "Hours are UTC. An hour with no bar has no count; it does not mean zero images.",
     "tableCaption": "Images received in each hour of the last 24 hours",
-    "hourColumn": "Hour (UTC)",
-    "imagesColumn": "Images"
+    "hint": "Select an hour to zoom the charts",
+    "hourIntact": "{hour}:00 UTC: {images} images, {share}% of the packets arrived",
+    "keyImages": "Images per hour, 0 to {peak}",
+    "keyIntact": "Packets received intact, {low} to {high}%",
+    "keyHours": "Hours in UTC"
   },
   "stationStory": {
     "noImageTitle": "No image yet",
     "noImageText": "The newest image appears here when the station has indexed one.",
-    "openImage": "Open {name} in the Image Viewer",
-    "latestImage": "Newest image, {time} UTC",
-    "noPipeline": "No receiving pipeline is set up.",
     "pipelines": "Receiving pipelines",
     "more": "and {count} more",
-    "up": "Station up for",
-    "mer": "Signal quality (MER)"
+    "up": "Running for",
+    "mer": "MER",
+    "pill": {
+      "none": "No reception set up",
+      "stopped": "Reception stopped",
+      "locked": "Locked to {satellite}",
+      "searching": "Waiting for the signal",
+      "problem": "Reception needs attention"
+    },
+    "heading": {
+      "none": "Set up the reception",
+      "stopped": "{satellite} is not being received",
+      "locked": "Receiving {satellite}",
+      "searching": "Listening for {satellite}",
+      "problem": "Trouble receiving {satellite}"
+    },
+    "lastImage": "Last image received",
+    "shown": "Shown: {name}, {time}.",
+    "viewImage": "View image",
+    "openGallery": "Open gallery",
+    "imageError": "The images could not be read.",
+    "images": "Images this run",
+    "merEstimated": "MER, estimated",
+    "viewNamed": "View image: {name}"
+  },
+  "computerHealth": {
+    "cpu": "CPU",
+    "memory": "Memory",
+    "temperature": "Temperature",
+    "storage": "Storage",
+    "free": "{size} free",
+    "warnsAt": "Warns at {value}",
+    "throttled": "Slowed down by heat now"
+  },
+  "quickActions": {
+    "gallery": "Open the gallery",
+    "galleryText": "Every stored image",
+    "receivers": "Receivers",
+    "receiversText": "Devices and their settings",
+    "noReceiver": "No receiver found",
+    "receiverConnected": "{name}, connected",
+    "receiverMissing": "{name}, not connected",
+    "receiverMore": "{first}, and {count} more",
+    "pipelines": "Pipelines",
+    "pipelinesText": "What the station runs",
+    "noPipeline": "None set up",
+    "pipelineRunning": "{name}, running",
+    "pipelineStopped": "{name}, stopped",
+    "pipelineOther": "{name}, needs attention",
+    "antenna": "Align the antenna",
+    "antennaText": "Pointing and signal",
+    "none": "Your account has no page to open from here."
   }
 }

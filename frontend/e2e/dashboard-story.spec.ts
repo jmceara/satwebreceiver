@@ -17,7 +17,107 @@ test.use({ serverTag: 'dashboard-story', serverConfig: { schemaVersion: 1, gener
 const PASSWORD = 'owner long password 1';
 
 /** The widgets of the owner preset, by the identifiers of the shipped layout. */
-const OWNER = ['story', 'notices', 'images', 'timeline', 'events', 'card-mer', 'card-images', 'card-ratio', 'card-lost', 'chart-signal', 'health', 'chart-packets', 'chart-images'];
+const OWNER = ['story', 'health', 'card-mer', 'card-images', 'card-ratio', 'card-lost', 'timeline', 'notices', 'chart-signal', 'actions', 'images', 'chart-packets', 'events', 'metrics'];
+
+type Row = readonly (readonly [id: string, width: number])[];
+
+/**
+ * The rows of the approved mockup (docs/frontend/mockups/dashboard-mockup-d.html) at the three sizes: which widgets stand side by
+ * side, the share of the width each takes and the height of the row in the mockup, in px (a row may be taller when its content is).
+ */
+const MOCKUP: Readonly<Record<'pc' | 'tablet' | 'phone', { readonly gap: number; readonly rows: readonly { readonly height: number; readonly cells: Row }[] }>> = {
+  pc: {
+    gap: 16,
+    rows: [
+      { height: 412, cells: [['story', 8 / 12], ['health', 4 / 12]] },
+      { height: 158, cells: [['card-mer', 3 / 12], ['card-images', 3 / 12], ['card-ratio', 3 / 12], ['card-lost', 3 / 12]] },
+      { height: 390, cells: [['timeline', 8 / 12], ['notices', 4 / 12]] },
+      { height: 354, cells: [['chart-signal', 8 / 12], ['actions', 4 / 12]] },
+      { height: 277, cells: [['images', 1]] },
+      { height: 368, cells: [['chart-packets', 6 / 12], ['events', 6 / 12]] },
+      { height: 62, cells: [['metrics', 1]] },
+    ],
+  },
+  tablet: {
+    gap: 16,
+    rows: [
+      { height: 412, cells: [['story', 1]] },
+      { height: 226, cells: [['health', 1]] },
+      { height: 158, cells: [['card-mer', 1 / 2], ['card-images', 1 / 2]] },
+      { height: 158, cells: [['card-ratio', 1 / 2], ['card-lost', 1 / 2]] },
+      { height: 286, cells: [['timeline', 1]] },
+      { height: 226, cells: [['notices', 1]] },
+      { height: 354, cells: [['chart-signal', 1]] },
+      { height: 189, cells: [['actions', 1]] },
+      { height: 277, cells: [['images', 1]] },
+      { height: 368, cells: [['chart-packets', 1 / 2], ['events', 1 / 2]] },
+      { height: 62, cells: [['metrics', 1]] },
+    ],
+  },
+  phone: {
+    gap: 12,
+    rows: [
+      // Without an image the story has no picture above its text.
+      { height: 340, cells: [['story', 1]] },
+      { height: 397, cells: [['health', 1]] },
+      { height: 146, cells: [['card-mer', 1 / 2], ['card-images', 1 / 2]] },
+      { height: 146, cells: [['card-ratio', 1 / 2], ['card-lost', 1 / 2]] },
+      { height: 270, cells: [['timeline', 1]] },
+      { height: 220, cells: [['notices', 1]] },
+      { height: 350, cells: [['chart-signal', 1]] },
+      { height: 317, cells: [['actions', 1]] },
+      { height: 270, cells: [['images', 1]] },
+      { height: 350, cells: [['chart-packets', 1]] },
+      { height: 270, cells: [['events', 1]] },
+      { height: 62, cells: [['metrics', 1]] },
+    ],
+  },
+};
+
+/** Fails when the page leaves the rows and the proportions of the mockup; the figures and the texts may differ. */
+async function likeTheMockup(page: Page, deviceClass: 'pc' | 'tablet' | 'phone') {
+  const { gap, rows } = MOCKUP[deviceClass];
+  const measured = await page.evaluate(() => {
+    const rect = (element: Element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return { x: left, y: top + window.scrollY, width, height };
+    };
+    const grid = document.querySelector('.widget-grid');
+    if (grid === null) throw new Error('no grid');
+    const first = document.querySelector('[data-widget-id="card-mer"]');
+    const style = first === null ? null : getComputedStyle(first);
+    return {
+      grid: rect(grid),
+      boxes: Object.fromEntries([...document.querySelectorAll<HTMLElement>('[data-widget-id]')].map((element) => [element.dataset['widgetId'] ?? '', rect(element)])),
+      radius: style?.borderTopLeftRadius,
+      shadow: style?.boxShadow,
+      scrolling: [...document.querySelectorAll<HTMLElement>('.widget-body')].filter((body) => /auto|scroll/.test(getComputedStyle(body).overflowY)).length,
+    };
+  });
+  expect(measured.radius).toBe('18px');
+  expect(measured.shadow).not.toBe('none');
+  expect(measured.scrolling, 'boxes with a scroll of their own').toBe(0);
+  let bottom: number | null = null;
+  for (const { height, cells } of rows) {
+    let x = measured.grid.x;
+    const name = cells.map(([id]) => id).join(' + ');
+    const top = measured.boxes[cells[0]?.[0] ?? '']?.y ?? Number.NaN;
+    if (bottom !== null) expect(Math.abs(top - bottom - gap), `${name}: gap above`).toBeLessThanOrEqual(6);
+    for (const [id, share] of cells) {
+      const box = measured.boxes[id];
+      if (box === undefined) throw new Error(`no ${id}`);
+      const width = (measured.grid.width + gap) * share - gap;
+      expect(Math.abs(box.x - x), `${id}: left edge`).toBeLessThanOrEqual(4);
+      expect(Math.abs(box.width - width), `${id}: width`).toBeLessThanOrEqual(4);
+      expect(Math.abs(box.y - top), `${id}: in the row of ${name}`).toBeLessThanOrEqual(2);
+      // Never flatter than the mockup, and no taller than a longer text or a touch target makes it.
+      expect(box.height, `${id}: height`).toBeGreaterThanOrEqual(height * 0.88);
+      expect(box.height, `${id}: height`).toBeLessThanOrEqual(height * 1.3 + 12);
+      x += width + gap;
+      bottom = Math.max(bottom ?? 0, box.y + box.height);
+    }
+  }
+}
 
 async function signIn(page: Page) {
   await page.goto('/');
@@ -78,7 +178,7 @@ test('creates the administrator', async ({ page }) => {
 for (const [name, width, height, touch, deviceClass, columns] of [
   ['a computer', 1440, 900, false, 'pc', 12],
   ['a tablet', 820, 1180, true, 'tablet', 6],
-  ['a phone', 390, 844, true, 'phone', 1],
+  ['a phone', 390, 844, true, 'phone', 2],
 ] as const) {
   test(`${name}: a new person sees style D with real data or standard states, in both themes, without sideways scroll`, async ({ browser }, testInfo) => {
     test.setTimeout(120_000);
@@ -94,10 +194,18 @@ for (const [name, width, height, touch, deviceClass, columns] of [
     await expect(page.getByRole('group', { name: 'Time range of the dashboard' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Appearance' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit dashboard' })).toBeVisible();
-    await expect(page.getByRole('status').filter({ hasText: /pipeline/i }).first()).toBeVisible();
-    await expect(widget(page, 'story')).toContainText('Station story');
+    await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+    // The choice of the style is in view without opening anything; the styles that do not exist yet cannot be chosen.
+    const style = page.getByRole('combobox', { name: 'Dashboard style' });
+    await expect(style).toBeVisible();
+    await expect(style).toHaveValue('widgets-story');
+    await expect(style.locator('option')).toHaveCount(4);
+    await expect(style.locator('option:disabled')).toHaveText([/coming soon/, /coming soon/, /coming soon/]);
+    await expect(page.getByText(/^Live, /)).toBeVisible();
+    await expect(widget(page, 'story')).toContainText('No reception set up');
     await expect(widget(page, 'card-mer')).toContainText('Signal quality (MER)');
     await noSidewaysScroll(page);
+    await likeTheMockup(page, deviceClass);
     await bothThemes(page, `${name} reading`);
     await page.screenshot({ path: testInfo.outputPath(`story-${deviceClass}.png`), fullPage: true });
     await context.close();
@@ -115,10 +223,11 @@ test('the page range is kept, the charts follow it and a chart saves its own typ
   const range = page.getByRole('group', { name: 'Time range of the dashboard' });
   await range.getByRole('button', { name: '24 h' }).click();
   await expect(range.getByRole('button', { name: '24 h' })).toHaveAttribute('aria-pressed', 'true');
+  await widget(page, 'chart-signal').getByRole('button', { name: 'More chart controls' }).click();
   await expect(widget(page, 'chart-signal').getByRole('button', { name: '24 h' })).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => requests.some((url) => url.includes('range=24h'))).toBe(true);
   // The chart type is the chart's own choice and is saved with the layout.
-  await widget(page, 'chart-signal').getByRole('combobox', { name: 'Chart type' }).selectOption('area');
+  await widget(page, 'chart-signal').getByRole('button', { name: 'Area', exact: true }).click();
   await expect
     .poll(async () => {
       const answer = await page.evaluate(async () => (await (await fetch('/api/v1/preferences/ui')).json()) as { preferences: unknown });
@@ -128,7 +237,7 @@ test('the page range is kept, the charts follow it and a chart saves its own typ
   await page.reload();
   await settled(page);
   await expect(page.getByRole('group', { name: 'Time range of the dashboard' }).getByRole('button', { name: '24 h' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(widget(page, 'chart-signal').getByRole('combobox', { name: 'Chart type' })).toHaveValue('area');
+  await expect(widget(page, 'chart-signal').getByRole('button', { name: 'Area', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await context.close();
 });
 

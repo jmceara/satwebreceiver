@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { ArrowDown, ArrowRight, ArrowUp, Pin, PinOff } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { ArrowDown, ArrowRight, ArrowUp, ChevronRight, Pin, PinOff } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 
 import type { SeriesHistory, SeriesInfo } from '../../../api/metricsHistory';
 import { EmptyState } from '../../../components/EmptyState';
@@ -229,8 +229,36 @@ function Table({ list }: { readonly list: readonly SeriesInfo[] }) {
 
 /**
  * *All metrics* (task 409): every series the station keeps, with its value now, the trend and the minimum and maximum of the
- * range of the page; searchable, sortable, and each row can be pinned to the dashboard as a number card.
+ * range of the page; searchable, sortable, and each row can be pinned to the dashboard as a number card. It is a closed row at
+ * the end of the page until the person opens it, and asks for no history before that.
  */
+function Disclosure({ list }: { readonly list: readonly SeriesInfo[] }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <div className="metrics-fold">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          <Icon icon={ChevronRight} />
+          <span className="metrics-fold-title">{t('widgets.types.allMetrics.title')}</span>
+          <span className="metrics-fold-count">{t('allMetrics.figures', { count: list.length })}</span>
+        </button>
+      </h3>
+      <div id={panelId} className="metrics-fold-panel" hidden={!open}>
+        {open && <Table list={list} />}
+      </div>
+    </div>
+  );
+}
+
 export default function AllMetricsWidget() {
-  return <HistoryGate>{(catalogue) => <Table list={catalogue.list.series} />}</HistoryGate>;
+  return <HistoryGate>{(catalogue) => <Disclosure list={catalogue.list.series} />}</HistoryGate>;
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { CircleUserRound, LogOut, MonitorX } from 'lucide-react';
+import { LogOut, MonitorX } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
@@ -55,9 +55,7 @@ export function AccountItem({ collapsed }: { readonly collapsed: boolean }) {
         className="account-row account-link"
         title={collapsed ? `${user.name} · ${role} · ${accountLabel}` : accountLabel}
       >
-        <span className="nav-icon accent-identity">
-          <Icon icon={CircleUserRound} />
-        </span>
+        <span className="account-avatar" aria-hidden="true">{user.name.slice(0, 1).toUpperCase()}</span>
         <span className="account-text hidden-in-collapsed">
           <span className="account-name">{user.name}</span>
           <span className="account-role">{role}</span>

@@ -5,12 +5,13 @@ import { lazy, Suspense, useCallback, useMemo } from 'react';
 import { api, socket } from '../../api';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
+import { drawnStyle } from '../../shared/preferences';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { useRequest } from '../../api/useRequest';
 import { useEffectiveDashboardStyle } from '../../shared/widgets/useDashboardStore';
 import type { ProcessingServices } from './ProcessingBlock';
 import { AppearanceMenu } from './AppearanceMenu';
-import { ReceptionBanner } from './ReceptionBanner';
+import { PauseButton, StationTitle, StyleChooser, ZoomNote } from './StoryBar';
 import { APPLICATION_RECOVERY, RecoveryNotice } from './RecoveryNotice';
 import type { SdrBlockServices } from './SdrBlock';
 import type { RecoveryApi } from '../../api/recovery';
@@ -19,7 +20,7 @@ import type { DashboardServices } from './useSystemOverview';
 import type { DashboardStyleDefinition } from '../../shared/widgets/types';
 import { WIDGET_REGISTRY } from './catalogue';
 import { DASHBOARD_STYLES_DATA } from './styles';
-import { PageDataProvider, type PageDataServices } from './data/PageData';
+import { PageDataProvider, usePageData, type PageDataServices } from './data/PageData';
 import { WidgetServicesContext, type ContentServices, type WidgetServices } from './widgets/services';
 
 /** The engine, with the edit mode and the picker, is a chunk of its own (ADR-044, budgets). */
@@ -29,6 +30,39 @@ const APPLICATION_SERVICES: DashboardServices = { api, socket };
 const APPLICATION_MONITOR: MonitorServices = { api, socket };
 const APPLICATION_SDR: SdrBlockServices = { api, socket };
 const APPLICATION_CONTENT: ContentServices = { api, socket };
+
+/** The engine with the row of the story above the grid: the station, the choice of style, the range, *Pause* and *Edit*. */
+function StoryEngine({ style, name }: { readonly style: DashboardStyleDefinition; readonly name: string | null }) {
+  const { setZoom } = usePageData();
+  const lead = (
+    <>
+      <StationTitle name={name} />
+      <StyleChooser drawn={style.id} />
+      <AppearanceMenu />
+    </>
+  );
+  return (
+    <Suspense
+      fallback={
+        <>
+          <div className="widgets-toolbar widgets-bar">{lead}</div>
+          <LoadingIndicator />
+        </>
+      }
+    >
+      <DashboardEngine
+        style={style}
+        registry={WIDGET_REGISTRY}
+        lead={lead}
+        controls={<PauseButton />}
+        note={<ZoomNote />}
+        onRange={() => {
+          setZoom(null);
+        }}
+      />
+    </Suspense>
+  );
+}
 
 /**
  * The Dashboard: the recovery notice of the station (while one is open) above the widget engine, which draws the
@@ -60,7 +94,7 @@ export function DashboardPage({
 }) {
   const { t } = useI18n();
   const styleId = useEffectiveDashboardStyle();
-  const style = styleOverride ?? DASHBOARD_STYLES_DATA[styleId] ?? DASHBOARD_STYLES_DATA['widgets-story'];
+  const style = styleOverride ?? DASHBOARD_STYLES_DATA[drawnStyle(styleId)] ?? DASHBOARD_STYLES_DATA['widgets-story'];
   const widgetServices = useMemo<WidgetServices>(
     () => ({ overview: services, monitor: monitorServices, sdr: sdrServices, processing: processingServices, content: contentServices }),
     [services, monitorServices, sdrServices, processingServices, contentServices],
@@ -73,16 +107,19 @@ export function DashboardPage({
 
   return (
     <>
-      <PageHeader title={t('modules.dashboard')} subtitle={story ? info.data?.name : undefined} actions={story ? <AppearanceMenu /> : undefined} />
-      <div className="dashboard">
+      {!story && <PageHeader title={t('modules.dashboard')} />}
+      <div className={story ? 'dashboard dashboard-story' : 'dashboard'}>
         <RecoveryNotice services={recoveryServices} />
-        {story && <ReceptionBanner services={processingServices.pipelines} />}
         {style !== undefined && (
           <WidgetServicesContext.Provider value={widgetServices}>
             <PageDataProvider services={dataServices}>
-              <Suspense fallback={<LoadingIndicator />}>
-                <DashboardEngine key={style.id} style={style} registry={WIDGET_REGISTRY} />
-              </Suspense>
+              {story ? (
+                <StoryEngine key={style.id} style={style} name={info.data?.name ?? null} />
+              ) : (
+                <Suspense fallback={<LoadingIndicator />}>
+                  <DashboardEngine key={style.id} style={style} registry={WIDGET_REGISTRY} />
+                </Suspense>
+              )}
             </PageDataProvider>
           </WidgetServicesContext.Provider>
         )}

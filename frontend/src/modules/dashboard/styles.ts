@@ -38,44 +38,49 @@ const STRIP: WidgetInstance = { id: 'images', type: 'image-strip', version: 1, o
 const TIMELINE: WidgetInstance = { id: 'timeline', type: 'reception-timeline', version: 1, options: {} };
 const EVENTS: WidgetInstance = { id: 'events', type: 'event-log', version: 1, options: {} };
 
+const ACTIONS: WidgetInstance = { id: 'actions', type: 'quick-actions', version: 1, options: {} };
+const METRICS: WidgetInstance = { id: 'metrics', type: 'all-metrics', version: 1, options: {} };
+
 /**
- * `widgets-story`, in the order of the story: what is happening now, what was received, how the station is doing
- * (docs/frontend/dashboard-styles.md#default-layouts). `quick-actions` waits for the pins of the new menu (task 415).
+ * `widgets-story`, in the order and the proportions of the approved mockup (docs/frontend/dashboard-styles.md#default-layouts). The
+ * heights are minimums: a row grows with its content.
  */
 const STORY_OWNER = page(
-  [STORY, 0, 0, 8, 6],
-  [NOTICES, 8, 0, 4, 6],
-  [STRIP, 0, 6, 12, 5],
-  [TIMELINE, 0, 11, 8, 4],
-  [EVENTS, 8, 11, 4, 4],
-  [card('card-mer', 'pipeline.mer_db'), 0, 15, 3, 3],
-  [card('card-images', 'pipeline.images_received'), 3, 15, 3, 3],
-  [card('card-ratio', 'pipeline.processing_ratio_percent'), 6, 15, 3, 3],
-  [card('card-lost', 'pipeline.packets_lost'), 9, 15, 3, 3],
-  [chart('chart-signal', 'signal'), 0, 18, 8, 8],
-  [HEALTH, 8, 18, 4, 8],
-  [chart('chart-packets', 'packets'), 0, 26, 6, 6],
-  [chart('chart-images', 'images'), 6, 26, 6, 6],
+  [STORY, 0, 0, 8, 7],
+  [HEALTH, 8, 0, 4, 7],
+  [card('card-mer', 'pipeline.mer_db'), 0, 7, 3, 3],
+  [card('card-images', 'pipeline.images_received'), 3, 7, 3, 3],
+  [card('card-ratio', 'pipeline.processing_ratio_percent'), 6, 7, 3, 3],
+  [card('card-lost', 'pipeline.packets_lost'), 9, 7, 3, 3],
+  [TIMELINE, 0, 10, 8, 7],
+  [NOTICES, 8, 10, 4, 7],
+  [chart('chart-signal', 'signal'), 0, 17, 8, 6],
+  [ACTIONS, 8, 17, 4, 6],
+  [STRIP, 0, 23, 12, 5],
+  [chart('chart-packets', 'packets'), 0, 28, 6, 6],
+  [EVENTS, 6, 28, 6, 6],
+  [METRICS, 0, 34, 12, 2],
 );
 const STORY_OPERATOR = page(
   [card('card-mer', 'pipeline.mer_db'), 0, 0, 3, 3],
   [card('card-level', 'pipeline.signal_level_dbfs'), 3, 0, 3, 3],
   [card('card-errors', 'pipeline.channel_error_rate_percent'), 6, 0, 3, 3],
   [card('card-carrier', 'pipeline.carrier_offset_hz'), 9, 0, 3, 3],
-  [chart('chart-signal', 'signal'), 0, 3, 8, 6],
-  [EVENTS, 8, 3, 4, 6],
-  [chart('chart-packets', 'packets'), 0, 9, 6, 6],
-  [chart('chart-level', 'level'), 6, 9, 6, 6],
-  [TIMELINE, 0, 15, 8, 4],
-  [NOTICES, 8, 15, 4, 4],
-  [card('card-rate', 'pipeline.input_samples_per_second'), 0, 19, 3, 3],
-  [card('card-decoding', 'pipeline.decoding_errors'), 3, 19, 3, 3],
-  [card('card-rs', 'pipeline.rs_octets_corrected'), 6, 19, 3, 3],
-  [card('card-frames', 'pipeline.frames_decoded'), 9, 19, 3, 3],
-  [RECEIVER, 0, 22, 6, 6],
-  [HEALTH, 6, 22, 6, 6],
+  [chart('chart-signal', 'signal'), 0, 3, 8, 8],
+  [EVENTS, 8, 3, 4, 8],
+  [chart('chart-packets', 'packets'), 0, 11, 6, 6],
+  [chart('chart-level', 'level'), 6, 11, 6, 6],
+  [TIMELINE, 0, 17, 8, 7],
+  [NOTICES, 8, 17, 4, 7],
+  [card('card-rate', 'pipeline.input_samples_per_second'), 0, 24, 3, 3],
+  [card('card-decoding', 'pipeline.decoding_errors'), 3, 24, 3, 3],
+  [card('card-rs', 'pipeline.rs_octets_corrected'), 6, 24, 3, 3],
+  [card('card-frames', 'pipeline.frames_decoded'), 9, 24, 3, 3],
+  [RECEIVER, 0, 27, 6, 6],
+  [HEALTH, 6, 27, 6, 6],
+  [METRICS, 0, 33, 12, 2],
 );
-const STORY_MINIMAL = page([STORY, 0, 0, 8, 6], [NOTICES, 8, 0, 4, 6], [TIMELINE, 0, 6, 12, 4]);
+const STORY_MINIMAL = page([STORY, 0, 0, 8, 7], [NOTICES, 8, 0, 4, 7], [TIMELINE, 0, 7, 12, 6]);
 
 const SINGLE_PAGE_PRESETS: Record<DashboardPreset, Record<string, PageLayout>> = {
   owner: { main: MAIN_OWNER },

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { PanelLeftClose, PanelLeftOpen, SatelliteDish } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 
 import { entriesOfGroup, GROUPS, MODULES, visibleModules } from '../app/modules';
 import { usePermissions } from '../app/permissions';
@@ -31,22 +31,17 @@ export function Rail({ collapsed, canCollapse, onToggle }: RailProps) {
   return (
     <div className="rail">
       <div className="rail-brand">
-        <span className="nav-icon accent-info">
-          <Icon icon={SatelliteDish} />
-        </span>
+        <img className="brand-mark" src="/icons/icon.svg" alt="" width={36} height={36} />
         <span className="brand-text">
           <span className="brand-name">{PRODUCT_NAME}</span>
           <span className="brand-subtitle">{t('layout.subtitle')}</span>
         </span>
-      </div>
-      {canCollapse && (
-        <button type="button" className="nav-link rail-toggle" onClick={onToggle} aria-expanded={!collapsed} title={label}>
-          <span className="nav-icon">
+        {canCollapse && (
+          <button type="button" className="rail-toggle" onClick={onToggle} aria-expanded={!collapsed} aria-label={label} title={label}>
             <Icon icon={collapsed ? PanelLeftOpen : PanelLeftClose} />
-          </span>
-          <span className="nav-label">{label}</span>
-        </button>
-      )}
+          </button>
+        )}
+      </div>
       <div className="nav-stack">
         {GROUPS.map((group) => {
           const entries = entriesOfGroup(visible, group.id);

@@ -157,6 +157,7 @@ for (const [name, width, height, touch, deviceClass] of [
     await expect(page.getByText('This widget stopped working')).toHaveCount(0);
     // The number card has a real value and the all-metrics table lists real series.
     await expect(widget(page, 'n1')).toContainText('Signal quality (MER)');
+    await widget(page, 'a1').getByRole('button', { name: /^All metrics/ }).click();
     await expect(widget(page, 'a1').getByRole('row').nth(1)).toBeVisible();
     // The health summary is labelled an estimate.
     await expect(widget(page, 'h1')).toContainText('Estimate');
@@ -172,6 +173,9 @@ test('the chart controls work with the mouse, the keyboard and touch', async ({ 
   const { context, page } = await device(browser, 1440, 900, false);
   await settled(page);
   const chart = widget(page, 't1');
+  const more = chart.getByRole('button', { name: 'More chart controls' });
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
   await expect(chart.getByRole('group', { name: 'Time range' })).toBeVisible();
   // Mouse: a range button asks the station for that range once.
   const requests: string[] = [];
@@ -185,15 +189,15 @@ test('the chart controls work with the mouse, the keyboard and touch', async ({ 
   await chart.getByRole('button', { name: '7 d' }).click();
   await expect(chart.getByRole('switch', { name: 'Compare with the previous period' })).toBeDisabled();
   await chart.getByRole('button', { name: '24 h' }).click();
-  // Pause and resume.
-  await chart.getByRole('button', { name: /Pause/ }).click();
-  await expect(chart.getByText(/Paused/)).toBeVisible();
-  await chart.getByRole('button', { name: /Resume/ }).click();
-  await expect(chart.getByText(/Paused: the chart/)).toHaveCount(0);
+  // Pause and resume: one button for the whole page.
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.getByText(/^Paused at/)).toBeVisible();
+  await page.getByRole('button', { name: 'Resume', exact: true }).click();
+  await expect(page.getByText(/^Live, /)).toBeVisible();
   // Table view: the same values for a screen reader and for the keyboard.
-  await chart.getByRole('combobox', { name: 'Chart type' }).selectOption('table');
+  await chart.getByRole('button', { name: 'Table of the values' }).click();
   await expect(chart.getByRole('table')).toBeVisible();
-  await chart.getByRole('combobox', { name: 'Chart type' }).selectOption('line');
+  await chart.getByRole('button', { name: 'Line', exact: true }).click();
   // Keyboard: the plot is focusable, arrows move the cursor and announce the values, plus and minus zoom.
   const plot = chart.getByRole('group', { name: /use the arrow keys/ });
   await plot.focus();
@@ -203,9 +207,6 @@ test('the chart controls work with the mouse, the keyboard and touch', async ({ 
   await expect(chart.getByRole('button', { name: 'Reset zoom' })).toBeVisible();
   await chart.getByRole('button', { name: 'Reset zoom' }).click();
   // Zoom panel with two sliders (the brush), usable by touch as well.
-  const zoomButton = chart.getByRole('button', { name: 'Zoom', exact: true });
-  if ((await zoomButton.getAttribute('aria-expanded')) !== 'true') await zoomButton.click();
-  await expect(zoomButton).toHaveAttribute('aria-expanded', 'true');
   await expect(chart.getByRole('slider').first()).toBeVisible();
   await accessible(page, 'chart controls');
   await context.close();
@@ -215,9 +216,9 @@ test('the chart controls work with the mouse, the keyboard and touch', async ({ 
   await settled(phone.page);
   const small = widget(phone.page, 't1');
   await small.scrollIntoViewIfNeeded();
+  await small.getByRole('button', { name: 'More chart controls' }).tap();
   await small.getByRole('button', { name: '1 h' }).tap();
   await expect(small.getByRole('button', { name: '1 h' })).toHaveAttribute('aria-pressed', 'true');
-  await small.getByRole('button', { name: 'Zoom', exact: true }).tap();
   await small.getByRole('button', { name: 'Zoom in' }).tap();
   await expect(small.getByRole('button', { name: 'Reset zoom' })).toBeVisible();
   for (const button of await small.getByRole('button').all()) {
@@ -232,6 +233,7 @@ test('the all-metrics table pins a measurement as a number card that persists', 
   const { context, page } = await device(browser, 1440, 900, false);
   await settled(page);
   const table = widget(page, 'a1');
+  await table.getByRole('button', { name: /^All metrics/ }).click();
   await table.getByRole('searchbox', { name: 'Search the measurements' }).fill('general.uptime');
   await table.getByRole('button', { name: /^Pin .* to the dashboard as a number card$/ }).first().click();
   await expect(table.getByRole('button', { name: /^Remove the number card of / }).first()).toHaveAttribute('aria-pressed', 'true');
@@ -290,6 +292,7 @@ test('the cost of the dashboard and of seven charts of seven days, measured in a
   for (let index = 0; index < SEVEN.length; index += 1) {
     const chart = widget(sevenPage, `c${String(index)}`);
     await chart.scrollIntoViewIfNeeded();
+    await chart.getByRole('button', { name: 'More chart controls' }).tap();
     await chart.getByRole('button', { name: '7 d' }).tap();
   }
   await expect(sevenPage.getByRole('button', { name: '7 d', pressed: true })).toHaveCount(7);

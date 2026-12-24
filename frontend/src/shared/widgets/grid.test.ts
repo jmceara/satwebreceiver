@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { appendItem, compact, deriveGrid, moveInOrder, moveItem, normalizeGrid, overlaps, packInOrder, removeItem, resizeItem } from './grid';
+import { appendItem, compact, deriveGrid, moveInOrder, moveItem, normalizeGrid, overlaps, packInOrder, pairSmall, removeItem, resizeItem } from './grid';
 import { sizesFor } from './registry';
 import type { Place } from './types';
 
@@ -99,10 +99,17 @@ describe('the grids of the other device classes follow the computer grid', () =>
   };
   const sizeOf = (id: string, target: 'tablet' | 'phone') => sizes[id as keyof typeof sizes][target];
 
-  it('halves the width for the tablet, rounded up and not below the minimum, in reading order', () => {
+  it('pairs the quarters and the halves on the tablet and gives any other width the whole row, in reading order', () => {
     const tablet = deriveGrid(pc, 'tablet', sizeOf);
-    expect(tablet).toEqual([p('a', 0, 0, 4, 6), p('b', 4, 0, 2, 6), p('c', 0, 6, 6, 4)]);
+    expect(tablet).toEqual([p('a', 0, 0, 6, 6), p('b', 0, 6, 6, 6), p('c', 0, 12, 6, 4)]);
     noOverlap(tablet);
+    const cards = [p('a', 0, 0, 3, 3), p('b', 3, 0, 3, 3), p('c', 6, 0, 6, 3)];
+    expect(deriveGrid(cards, 'tablet', () => ({ w: 3, h: 3, minW: 1, minH: 1 })).map((place) => [place.id, place.x, place.w])).toEqual([['a', 0, 3], ['b', 3, 3], ['c', 0, 3]]);
+  });
+
+  it('puts two small cards side by side on the phone, and a lone one over the whole row', () => {
+    const phone = [p('a', 0, 0, 1, 3), p('b', 0, 3, 1, 3), p('c', 0, 6, 1, 3), p('d', 0, 9, 1, 5)];
+    expect(pairSmall(phone, (id) => id !== 'd').map((place) => [place.id, place.half, place.y])).toEqual([['a', 1, 0], ['b', 2, 0], ['c', null, 3], ['d', null, 6]]);
   });
 
   it('is one column with the phone height of each widget for the phone', () => {

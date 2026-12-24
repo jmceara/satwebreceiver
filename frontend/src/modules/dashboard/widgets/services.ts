@@ -12,7 +12,7 @@ import type { DashboardServices } from '../useSystemOverview';
 
 /** What the image strip, the event log and the spectrum read: the indexed products, the alerts, the receptions, the receivers and the product notices. */
 export interface ContentServices {
-  readonly api: Pick<ApiClient, 'getProducts' | 'getAlerts' | 'getReceptions' | 'getSdrDevices' | 'rescanSdrDevices' | 'getSdrCapabilities' | 'probeSdrDevice'>;
+  readonly api: Pick<ApiClient, 'getProducts' | 'getAlerts' | 'acknowledgeAlert' | 'getReceptions' | 'getSdrDevices' | 'rescanSdrDevices' | 'getSdrCapabilities' | 'probeSdrDevice'>;
   readonly socket: Pick<SocketClient, 'subscribe' | 'subscribeSpectrum'>;
 }
 

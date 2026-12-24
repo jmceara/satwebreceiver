@@ -72,10 +72,16 @@ describe('the definition of the default style (widgets-story)', () => {
     const order = displayGrid(gridOf(pageOfPreset('owner'), 'pc', sizeOfPage(pageOfPreset('owner'))), new Set())
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .map((place) => pageOfPreset('owner').widgets.find((widget) => widget.id === place.id)?.type);
-    expect(order[0]).toBe('station-story');
-    expect(order.indexOf('image-strip')).toBeLessThan(order.indexOf('number-card'));
-    expect(order.indexOf('number-card')).toBeLessThan(order.indexOf('time-series'));
-    expect(order).toContain('computer-health');
+    // The order and the rows of the approved mockup.
+    expect(order).toEqual([
+      'station-story', 'computer-health',
+      'number-card', 'number-card', 'number-card', 'number-card',
+      'reception-timeline', 'notices',
+      'time-series', 'quick-actions',
+      'image-strip',
+      'time-series', 'event-log',
+      'all-metrics',
+    ]);
   });
 
   it('keeps the minimal preset to the story, the alerts and the timeline, and the operator preset to the signal', () => {
@@ -132,7 +138,7 @@ function setViewport(width: number, height = 900) {
 }
 
 async function openPage(options: { service?: PreferencesService; language?: 'en' | 'pt-BR'; granted?: readonly string[] } = {}) {
-  const mocked = transport({ content: { getProducts: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 1, nextCursor: null })), getAlerts: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 6, now: 'x' })), getReceptions: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 30, now: 'x' })) } });
+  const mocked = transport({ content: { getSdrDevices: vi.fn(() => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 5, devices: [], drivers: [] })), getProducts: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 1, nextCursor: null })), getAlerts: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 6, now: 'x' })), getReceptions: vi.fn(() => Promise.resolve({ items: [], total: 0, offset: 0, limit: 30, now: 'x' })) } });
   const pipelines = { api: { getPipelines: () => Promise.resolve({ instances: [] }) }, socket: { subscribe: () => () => undefined } };
   const page = (
     <DashboardPage
@@ -166,13 +172,52 @@ afterEach(() => {
 });
 
 describe('the default dashboard page', () => {
-  it('has the header with the station name, the state of the pipelines, the range, the appearance and Edit', async () => {
+  it('always shows the choice of the style, saves it for the person, and offers only the styles that exist', async () => {
     const service = new PreferencesService({ client: fakeClient() });
     await service.attach('ana');
     await openPage({ service });
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
-    expect(await screen.findByText((sample as SystemInfo).name)).toBeInTheDocument();
-    expect(await screen.findByText('No receiving pipeline is set up on this station.')).toBeInTheDocument();
+    const chooser = screen.getByRole('combobox', { name: 'Dashboard style' });
+    expect(chooser).toHaveValue('widgets-story');
+    const options = within(chooser).getAllByRole('option');
+    expect(options).toHaveLength(4);
+    expect(options.filter((option) => !(option as HTMLOptionElement).disabled).map((option) => (option as HTMLOptionElement).value)).toEqual(['widgets-story']);
+    expect(options.filter((option) => (option as HTMLOptionElement).disabled).every((option) => /\(coming soon\)$/.test(option.textContent))).toBe(true);
+    fireEvent.change(chooser, { target: { value: 'widgets-story' } });
+    expect(service.getSnapshot().document?.dashboardStyle ?? 'widgets-story').toBe('widgets-story');
+  });
+
+  it('draws the default style, and says so in the chooser, for a person who had chosen one that does not exist yet', async () => {
+    const service = new PreferencesService({ client: fakeClient({ ...DEFAULTS, dashboardStyle: 'mission-control' }) });
+    await service.attach('ana');
+    await openPage({ service });
+    expect(screen.getByRole('combobox', { name: 'Dashboard style' })).toHaveValue('widgets-story');
+    expect(document.querySelector('.dashboard-story')).not.toBeNull();
+  });
+
+  it('offers the pages an operator goes to most, each with its real state', async () => {
+    await openPage();
+    const actions = (await screen.findByRole('link', { name: /^Open the gallery/ })).closest('ul') as HTMLElement;
+    expect(within(actions).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(['/image-gallery', '/sdr-manager', '/pipeline-manager', '/antenna-alignment']);
+    expect(await within(actions).findByText('No receiver found')).toBeInTheDocument();
+    expect(within(actions).getByText('None set up')).toBeInTheDocument();
+  });
+
+  it('pauses and resumes the figures of the page', async () => {
+    await openPage();
+    expect(await screen.findByText(/^Live, /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(await screen.findByText(/^Paused at /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByText(/^Live, /)).toBeInTheDocument();
+  });
+
+  it('has the station name, the style, the range, Pause, the appearance and Edit above the grid', async () => {
+    const service = new PreferencesService({ client: fakeClient() });
+    await service.attach('ana');
+    await openPage({ service });
+    expect(await screen.findByRole('heading', { level: 1, name: new RegExp(`^Dashboard: ?${(sample as SystemInfo).name}$`) })).toBeInTheDocument();
+    expect(await screen.findByText('No reception set up')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Time range of the dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-expanded', 'false');
     expect(await screen.findByRole('heading', { level: 2, name: 'Station story' })).toBeInTheDocument();
@@ -188,7 +233,9 @@ describe('the default dashboard page', () => {
     await operator.attach('ana');
     await openPage({ service: operator });
     expect(screen.queryByRole('heading', { level: 2, name: 'Station story' })).toBeNull();
-    expect(await screen.findAllByRole('heading', { level: 2, name: 'Number card' })).not.toHaveLength(0);
+    // A card is titled by its measurement, never by the name of its type.
+    expect(await screen.findByRole('heading', { level: 2, name: 'Channel error rate' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Number card' })).toBeNull();
   });
 
   it.each([
@@ -200,13 +247,14 @@ describe('the default dashboard page', () => {
     await openPage();
     expect(document.querySelector('.widgets')).toHaveAttribute('data-device', deviceClass);
     const columns = getComputedStyleColumns();
-    expect(columns).toBe(COLUMNS[deviceClass]);
+    // A phone pairs the small cards: two columns on the screen, one in the saved layout.
+    expect(columns).toBe(deviceClass === 'phone' ? 2 : COLUMNS[deviceClass]);
   });
 
   it('writes its own text in Brazilian Portuguese', async () => {
     await openPage({ language: 'pt-BR' });
     expect(screen.getByRole('group', { name: 'Período do dashboard' })).toBeInTheDocument();
-    expect(await screen.findByText('Nenhum pipeline de recepção está configurado nesta estação.')).toBeInTheDocument();
+    expect(await screen.findByText('Nenhuma recepção configurada')).toBeInTheDocument();
   });
 
   it('changes the theme from the appearance menu through the same preference as Configuration', async () => {

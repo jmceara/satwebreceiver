@@ -15,6 +15,7 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react';
 
 import { HISTORY_RANGES } from '../../api/metricsHistory';
@@ -22,6 +23,7 @@ import { usePermissions } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
 import { Button } from '../../components/Button';
+import { cx } from '../../components/cx';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
 import { Tabs } from '../../components/Tabs';
@@ -30,6 +32,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { useInterfaceMode } from '../interfaceMode';
 import type { DashboardPreset } from '../preferences';
 import { useDeviceClass } from './deviceClass';
+import { pairSmall, type PairedPlace } from './grid';
 import {
   addInstance,
   displayGrid,
@@ -80,8 +83,8 @@ import {
   type WidgetOptions,
 } from './types';
 
-/** Row height and gap, in pixels, of each density (ADR-044 decision 2). */
-const METRICS = { comfortable: { row: 44, gap: 16 }, compact: { row: 40, gap: 12 } } as const;
+/** Smallest row height and gap, in pixels, of each density (ADR-044 decision 2): a row grows with its content, so no box scrolls inside. */
+const METRICS = { comfortable: { row: 42, gap: 16 }, compact: { row: 40, gap: 12 }, phone: { row: 40, gap: 12 } } as const;
 
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
@@ -154,8 +157,27 @@ function NavigationGuard() {
  * The widget engine (task 408): reads the layout of the person for a style, places the widgets on the grid of
  * the device class, and offers edit mode. A style is data; the content of a widget is its own component.
  */
-export function DashboardEngine({ style, registry }: { readonly style: DashboardStyleDefinition; readonly registry: WidgetRegistry }) {
-  const { t } = useI18n();
+export function DashboardEngine({
+  style,
+  registry,
+  lead,
+  controls,
+  tail,
+  note,
+  onRange,
+}: {
+  readonly style: DashboardStyleDefinition;
+  readonly registry: WidgetRegistry;
+  /** The row above the grid, for a style with the `story` chrome: the heading of the page, what follows the range, and the end. */
+  readonly lead?: ReactNode;
+  readonly controls?: ReactNode;
+  readonly tail?: ReactNode;
+  /** Between that row and the grid: the zoom that every chart of the page follows. */
+  readonly note?: ReactNode;
+  /** The person picked a range of the page. */
+  readonly onRange?: () => void;
+}) {
+  const { t, has } = useI18n();
   const deviceClass = useDeviceClass();
   const { mode } = useInterfaceMode();
   const permissions = usePermissions();
@@ -180,7 +202,7 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
   const focusAfter = useRef<string | null>(null);
 
   const editing = session !== null;
-  const metrics = METRICS[store.density ?? style.defaultDensity];
+  const metrics = deviceClass === 'phone' ? METRICS.phone : METRICS[store.density ?? style.defaultDensity];
   const live = useMemo(
     () => materialize(style, registry, store.stored, store.stationPreset),
     [style, registry, store.stored, store.stationPreset],
@@ -207,7 +229,14 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
   const shownPage = gesture?.preview ?? page;
   const places = displayGrid(gridOf(shownPage, deviceClass, sizeOf), ignored);
   const instances = new Map(page.widgets.map((widget) => [widget.id, widget]));
-  const rows = places.reduce((bottom, place) => Math.max(bottom, place.y + place.h), 0);
+  const paired = deviceClass === 'phone' && !editing;
+  const placed: readonly PairedPlace[] = paired
+    ? pairSmall(places, (id) => registry.get(instances.get(id)?.type ?? '')?.small === true)
+    : places.map((place) => ({ ...place, half: null }));
+  // While a pointer drags, the boxes keep their order in the document: a handle that is moved in it loses the pointer, and the drop.
+  const heldOrder = gesture?.via === 'pointer' ? gridOf(gesture.origin, deviceClass, sizeOf).map((place) => place.id) : null;
+  const drawn = heldOrder === null ? placed : [...placed].sort((a, b) => heldOrder.indexOf(a.id) - heldOrder.indexOf(b.id));
+  const rows = drawn.reduce((bottom, place) => Math.max(bottom, place.y + place.h), 0);
 
   function titleOf(id: string): string {
     const type = instances.get(id)?.type ?? '';
@@ -216,7 +245,9 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
 
   function titleFor(definition: WidgetDefinition<never> | undefined, options: WidgetOptions | undefined): string {
     if (definition === undefined) return '';
-    return t(definition.instanceTitle?.(options ?? {}) ?? definition.titleKey);
+    const key = definition.instanceTitle?.(options ?? {}) ?? null;
+    if (key === null) return t(definition.titleKey);
+    return has(key) ? t(key) : (definition.instanceName?.(options ?? {}) ?? t(definition.titleKey));
   }
 
   const announce = useCallback((text: string) => {
@@ -329,10 +360,13 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
 
   function geometry() {
     const element = gridRef.current;
-    const width = element?.getBoundingClientRect().width ?? 0;
+    const box = element?.getBoundingClientRect();
+    const width = box?.width ?? 0;
     const columns = COLUMNS[deviceClass];
     const cell = (width - metrics.gap * (columns - 1)) / columns;
-    return { strideX: cell + metrics.gap, strideY: metrics.row + metrics.gap };
+    // The rows grow with their content: a step of the pointer is the mean height of a row as it is drawn.
+    const height = box?.height ?? 0;
+    return { strideX: cell + metrics.gap, strideY: rows > 0 && height > 0 ? (height + metrics.gap) / rows : metrics.row + metrics.gap };
   }
 
   function onPointerDown(event: PointerEvent<HTMLElement>, id: string, kind: 'move' | 'resize') {
@@ -554,15 +588,16 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
             : t('widgets.status.local');
 
   const gridStyle = {
-    gridTemplateColumns: `repeat(${String(COLUMNS[deviceClass])}, minmax(0, 1fr))`,
-    gridAutoRows: `${String(metrics.row)}px`,
+    gridTemplateColumns: `repeat(${String(paired ? 2 : COLUMNS[deviceClass])}, minmax(0, 1fr))`,
+    gridAutoRows: `minmax(${String(metrics.row)}px, auto)`,
     gap: `${String(metrics.gap)}px`,
   };
 
   return (
     <div className={`widgets ${deviceClass}${editing ? ' is-editing' : ''}`} data-device={deviceClass}>
       {editing && inDataRouter && dirty && <NavigationGuard />}
-      <div className="widgets-toolbar">
+      <div className={cx('widgets-toolbar', style.chrome?.story === true && 'widgets-bar', editing && 'editing')}>
+        {lead}
         {!editing && style.chrome?.range === true && (
           <div className="hchart-ranges page-range" role="group" aria-label={t('widgets.range.label')}>
             {HISTORY_RANGES.map((value) => (
@@ -573,6 +608,7 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
                 aria-pressed={(page.settings?.range ?? DEFAULT_PAGE_RANGE) === value}
                 onClick={() => {
                   pageActions.setRange(value);
+                  onRange?.();
                 }}
               >
                 {t(RANGE_LABELS[value])}
@@ -580,14 +616,22 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
             ))}
           </div>
         )}
+        {!editing && controls}
         {!editing && (
-          <Button onClick={startEditing}>
+          <Button className="widgets-edit" onClick={startEditing}>
             <Icon icon={Pencil} />
             {t('widgets.edit.start')}
           </Button>
         )}
-        {session !== null && (
-          <>
+        {!editing && tail}
+        {showsStatus && !editing && (
+          <Badge tone={store.status === 'synced' ? 'success' : store.status === 'pending' ? 'info' : 'attention'} role="status">
+            {statusText}
+          </Badge>
+        )}
+      </div>
+      {session !== null && (
+          <div className="widgets-editbar">
             <p className="widgets-mode">{t('widgets.edit.mode', { device: t(`widgets.device.${deviceClass}`) })}</p>
             <div className="widgets-toolbar-actions">
               <Button
@@ -647,14 +691,9 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
                 {t('widgets.edit.done')}
               </Button>
             </div>
-          </>
-        )}
-        {showsStatus && !editing && (
-          <Badge tone={store.status === 'synced' ? 'success' : store.status === 'pending' ? 'info' : 'attention'} role="status">
-            {statusText}
-          </Badge>
-        )}
-      </div>
+          </div>
+      )}
+      {!editing && note}
       {store.conflict && (
         <Alert tone="attention" title={t('widgets.status.conflictTitle')}>
           <p>{t('widgets.status.conflictText')}</p>
@@ -707,7 +746,7 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
           ? { role: 'tabpanel', id: `${pagesId}-panel-${pageId}`, 'aria-labelledby': `${pagesId}-tab-${pageId}` }
           : {})}
       >
-        {places.map((place) => {
+        {drawn.map((place) => {
           const instance = instances.get(place.id);
           if (instance === undefined) return null;
           const definition = registry.get(instance.type);
@@ -720,7 +759,8 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
               id={place.id}
               type={instance.type}
               title={titleFor(definition, instance.options)}
-              place={place}
+              place={paired ? { ...place, x: place.half === 2 ? 1 : 0, w: place.half === null ? 2 : 1 } : place}
+              frame={definition.frame ?? 'titled'}
               editing={editing}
               active={gesture?.id === place.id}
               hintId={hintId}

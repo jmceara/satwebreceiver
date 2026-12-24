@@ -111,7 +111,7 @@ describe('tokens', () => {
         '--border': '#262E3E',
         '--border-soft': '#1A2030',
         '--text': '#E8EBF1',
-        '--text-muted': '#8B93A8',
+        '--text-muted': '#9BA3B7',
         '--text-faint': '#8189A0',
         '--acc-info': '#63A7DA',
         '--acc-info-fg': '#9CCBEE',
@@ -138,7 +138,7 @@ describe('tokens', () => {
     }
     expect(tokenValue('light', '--space-4')).toBe('16px');
     expect(tokenValue('light', '--radius-lg')).toBe('16px');
-    expect(tokenValue('light', '--rail-width')).toBe('252px');
+    expect(tokenValue('light', '--rail-width')).toBe('264px');
   });
 });
 

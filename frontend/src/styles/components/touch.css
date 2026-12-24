@@ -26,4 +26,9 @@
   /* The checkbox lists of the retention policies (tasks 257, 339): the label is the target the finger takes. */
   .kind-option { min-height: var(--touch-target); align-items: center; }
   .kind-option input { margin-top: 0; }
+  /* The dashboard (task 410): the mockup has 34 to 40 px; a finger gets 44. The negative margins keep the rows of the text where they are. */
+  .hchart-types button, .hchart-more, .event-topics button, .notices-dismiss, .hchart-range { min-width: var(--touch-target); min-height: var(--touch-target); }
+  .widget-link, .notices a { display: inline-flex; align-items: center; min-width: var(--touch-target); min-height: var(--touch-target); }
+  .widget-link { justify-content: flex-end; margin-block: calc(var(--space-3) * -1); }
+  .notices a { margin-block: calc(var(--fit-6) * -1); }
 }

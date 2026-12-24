@@ -11,7 +11,7 @@ import { usePageSettings } from '../../../shared/widgets/pageSettings';
 import type { WidgetProps } from '../../../shared/widgets/types';
 import { useHistory, usePageData } from '../data/PageData';
 import { HistoryGate } from './HistoryGate';
-import { DEFAULT_RANGE, liveValueOf } from './NumberCardWidget';
+import { DEFAULT_RANGE, liveValueOf, splitUnit } from './NumberCardWidget';
 
 /** A round number at or above `value`, for the end of a scale. */
 export function niceCeil(value: number): number {
@@ -50,7 +50,6 @@ function Body({ name, info }: { readonly name: string; readonly info: SeriesInfo
   if (info === undefined) {
     return (
       <div className="gauge-widget">
-        <p className="ncard-label">{label}</p>
         <p className="ncard-note">{t('cards.notKept')}</p>
       </div>
     );
@@ -58,9 +57,9 @@ function Body({ name, info }: { readonly name: string; readonly info: SeriesInfo
   const scale = scaleOf(info, answer, value);
   const state = thresholdState(value, info.thresholds);
   const text = formatWithUnit(value, info.unit, formatNumber);
+  const [number, symbol] = splitUnit(text, info.unit);
   return (
     <div className="gauge-widget" data-state={state ?? 'none'}>
-      <p className="ncard-label">{label}</p>
       {value === null ? (
         <p className="ncard-note">{t('gauge.noValue')}</p>
       ) : scale === null ? (
@@ -71,7 +70,7 @@ function Body({ name, info }: { readonly name: string; readonly info: SeriesInfo
           <p className="ncard-note">{t('gauge.noScale')}</p>
         </>
       ) : (
-        <Gauge value={value} min={scale[0]} max={scale[1]} state={state} label={label} valueText={text} marks={info.thresholds === null ? [] : [info.thresholds.warning, info.thresholds.error]} />
+        <Gauge value={value} min={scale[0]} max={scale[1]} state={state} label={label} valueText={number} unit={symbol} marks={info.thresholds === null ? [] : [info.thresholds.warning, info.thresholds.error]} />
       )}
       <p className="gauge-range">
         {scale === null ? null : t('gauge.scale', { min: formatWithUnit(scale[0], info.unit, formatNumber), max: formatWithUnit(scale[1], info.unit, formatNumber) })}
@@ -91,7 +90,7 @@ function Body({ name, info }: { readonly name: string; readonly info: SeriesInfo
   );
 }
 
-/** A gauge (task 409): one measurement on a half-circle scale taken from the station's own facts (percentage, thresholds, range). */
+/** A gauge (task 409): one measurement on a dial taken from the station's own facts (percentage, thresholds, range). */
 export default function GaugeWidget({ options }: WidgetProps) {
   const name = String(options['series'] ?? 'cpu.usage_percent');
   return <HistoryGate>{(catalogue) => <Body name={name} info={catalogue.byName.get(name)} />}</HistoryGate>;

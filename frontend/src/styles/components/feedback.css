@@ -41,6 +41,8 @@
 .connection.connected .icon { color: var(--acc-success-fg); }
 .connection.reconnecting .icon { color: var(--acc-attention-fg); }
 .connection.disconnected .icon { color: var(--acc-error-fg); }
+/* Connected is an icon (mockup of the dashboard); losing the connection is written, except on a phone. */
+.connection.connected .connection-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 560px) { .connection-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 
 /* Dashboard layout: the general information card, then the three blocks that are not available yet. */

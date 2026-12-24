@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Download, Play, X } from 'lucide-react';
+import { ArrowDownToLine, Play, X } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
 import type { ApiClient } from '../api/client';
@@ -14,7 +14,8 @@ import {
 import { useRequest } from '../api/useRequest';
 import { Icon } from '../components/Icon';
 import { useI18n } from '../i18n/useI18n';
-import { ago, utcClock } from './naming';
+import { ago, utcClock, lookOf } from './naming';
+import { ProductRamp } from './ProductRamp';
 
 /** Animations asked for at once: a line of a rule holds one or two, so a page is plenty. */
 const ANIMATION_LIMIT = 24;
@@ -103,7 +104,10 @@ export function AnimationCard({
         )}
       </div>
       <div className="pg-anim-body">
-        <span className="pg-card-name">{label}</span>
+        <span className="pg-card-name">
+          <ProductRamp look={lookOf(item.product)} />
+          <span>{label}</span>
+        </span>
         <span className="pg-card-row">
           <span className="pg-mono">{clock}</span>
           <span className="pg-muted">{ago(item.time, now, t)}</span>
@@ -111,7 +115,7 @@ export function AnimationCard({
         {facts.length > 0 && <span className="pg-muted pg-anim-facts">{facts.join(' · ')}</span>}
         <span className="pg-anim-actions">
           <a className="button button-secondary" href={publicDownloadUrl(item.id)} download>
-            <Icon icon={Download} />
+            <Icon icon={ArrowDownToLine} />
             {t('publicGallery.downloadAnimation')}
           </a>
           {opened && (

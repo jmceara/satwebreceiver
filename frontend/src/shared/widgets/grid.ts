@@ -112,8 +112,8 @@ export function packInOrder(items: readonly Pick<Place, 'id' | 'w' | 'h'>[], col
 }
 
 /**
- * The grid of a smaller class that follows the `pc` grid: tablet width is half (rounded up, not below
- * the minimum), packed in reading order; the phone is one column in reading order with the phone
+ * The grid of a smaller class that follows the `pc` grid: on the tablet a quarter or a half of the width becomes a
+ * half and anything else the full width (not below the minimum), packed in reading order with the tablet height; the phone is one column in reading order with the phone
  * default height of each widget.
  */
 export function deriveGrid(pc: readonly Place[], target: 'tablet' | 'phone', sizeOf: (id: string, target: 'tablet' | 'phone') => WidgetSize): Place[] {
@@ -127,11 +127,42 @@ export function deriveGrid(pc: readonly Place[], target: 'tablet' | 'phone', siz
   return packInOrder(
     order.map((place) => ({
       id: place.id,
-      w: Math.max(Math.min(sizeOf(place.id, 'tablet').minW, 6), Math.ceil(place.w / 2)),
-      h: place.h,
+      w: Math.max(Math.min(sizeOf(place.id, 'tablet').minW, 6), place.w <= 3 || place.w === 6 ? 3 : 6),
+      h: sizeOf(place.id, 'tablet').h,
     })),
     6,
   );
+}
+
+/** Where a widget is drawn on the two half columns of a phone. */
+export interface PairedPlace extends Place {
+  /** The pair shares one row: 1 on the left, 2 on the right; `null`: the full width. */
+  readonly half: 1 | 2 | null;
+}
+
+/**
+ * The one column of the phone with two consecutive small cards side by side. It changes only how the page is drawn: the
+ * stored grid keeps one column, and edit mode draws it as it is stored.
+ */
+export function pairSmall(places: readonly Place[], isSmall: (id: string) => boolean): PairedPlace[] {
+  const order = readingOrder(places);
+  const result: PairedPlace[] = [];
+  let y = 0;
+  for (let index = 0; index < order.length; index += 1) {
+    const place = order[index];
+    if (place === undefined) break;
+    const next = order[index + 1];
+    if (next !== undefined && isSmall(place.id) && isSmall(next.id)) {
+      const h = Math.max(place.h, next.h);
+      result.push({ ...place, y, h, half: 1 }, { ...next, y, h, half: 2 });
+      index += 1;
+      y += h;
+    } else {
+      result.push({ ...place, y, half: null });
+      y += place.h;
+    }
+  }
+  return result;
 }
 
 /** Moves a widget `delta` positions in reading order and packs the grid again in that order. */

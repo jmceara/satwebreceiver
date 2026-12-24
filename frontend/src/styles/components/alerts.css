@@ -1,15 +1,7 @@
 /* Alert indicator of the top bar and the alert list (task 316). Tokens only. */
-.alert-indicator { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; gap: var(--space-2); margin-right: var(--space-4); font-size: 13px; color: var(--text-muted); text-decoration: none; }
-.alert-indicator:hover { text-decoration: underline; }
-.alert-indicator .icon { width: 16px; height: 16px; }
-.alert-indicator.information .icon { color: var(--acc-info-fg); }
-.alert-indicator.warning .icon { color: var(--acc-attention-fg); }
-.alert-indicator.critical .icon { color: var(--acc-error-fg); }
-.alert-indicator.critical { color: var(--text); font-weight: 600; }
-/* The target is at least 24 x 24 CSS px at every width (WCAG 2.5.8) and the touch size where only the icon and the number show. */
-/* The text says the count; on a narrow screen only the number stays visible. */
-.alert-indicator-count { display: none; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); }
-@media (max-width: 560px) { .alert-indicator { min-width: var(--touch-target); min-height: var(--touch-target); margin-right: 0; } .alert-indicator-count { display: inline; } .alert-indicator-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+.alert-indicator-count { position: absolute; top: 3px; right: 1px; min-width: 20px; padding: 0 var(--fit-6); border-radius: var(--radius-pill); background: var(--acc-attention-solid); color: var(--on-accent); font: 700 12px/20px var(--font-body); text-align: center; font-variant-numeric: tabular-nums; }
+.alert-indicator.information .alert-indicator-count { background: var(--acc-info-solid); }
+.alert-indicator.critical .alert-indicator-count { background: var(--acc-error); }
 
 .alerts-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-bottom: var(--space-3); }
 .alerts-filter { display: flex; flex-direction: column; gap: var(--space-1); font-size: 13px; }

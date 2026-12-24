@@ -7,7 +7,7 @@ import { Button } from '../../components/Button';
 import { Select } from '../../components/Select';
 import { useI18n } from '../../i18n/useI18n';
 import type { TranslationKey } from '../../i18n/catalog';
-import { CHOICES, useOptionalPreferencesService, type ChoiceKey, type PreferencesStatus } from '../../shared/preferences';
+import { CHOICES, DRAWN_STYLES, type DashboardStyle, useOptionalPreferencesService, type ChoiceKey, type PreferencesStatus } from '../../shared/preferences';
 import { useUiPreferences } from '../../shared/preferences';
 
 const STATUS_KEY: Record<PreferencesStatus, TranslationKey> = {
@@ -74,8 +74,8 @@ export function ChoiceField({ choiceKey, help = true }: { readonly choiceKey: Ch
       >
         <option value="">{t('preferences.useStation', { value: nameOf(stationValue) })}</option>
         {CHOICES[choiceKey].map((value) => (
-          <option key={value} value={value}>
-            {nameOf(value)}
+          <option key={value} value={value} disabled={choiceKey === 'dashboardStyle' && !DRAWN_STYLES.has(value as DashboardStyle)}>
+            {choiceKey === 'dashboardStyle' && !DRAWN_STYLES.has(value as DashboardStyle) ? t('preferences.comingSoon', { value: nameOf(value) }) : nameOf(value)}
           </option>
         ))}
       </Select>

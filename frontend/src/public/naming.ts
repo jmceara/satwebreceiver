@@ -68,3 +68,55 @@ export function autoPeriod(choices: readonly number[], newest: number, now: numb
   const fits = choices.find((choice) => newest === 0 || newest >= now - choice * 86_400_000);
   return fits ?? choices[choices.length - 1] ?? 1;
 }
+
+/** The ramp a product is marked with: the colours of its kind, not a reading of its table. */
+export type ProductLook = 'composite' | 'infrared' | 'water-vapour' | 'rain' | 'grey';
+
+/** The band of a channel of the imagers of GOES-R and Himawari-8/9, which number their sixteen channels the same way. */
+function bandOf(channel: number): 'visible' | 'near-infrared' | 'water-vapour' | 'infrared' {
+  if (channel <= 3) return 'visible';
+  if (channel <= 6) return 'near-infrared';
+  return channel >= 8 && channel <= 10 ? 'water-vapour' : 'infrared';
+}
+
+function ruleChannel(rule: string): number | null {
+  const match = /^ch(\d{1,2})(?!\d)/.exec(rule);
+  const channel = match === null ? Number.NaN : Number(match[1]);
+  return channel >= 1 && channel <= 16 ? channel : null;
+}
+
+/** The look of a selector: a received channel is grey, a rule has the colours of what it makes. */
+export function lookOf(selector: string): ProductLook {
+  const parsed = parseSelector(selector);
+  if (parsed === null || parsed.kind === 'channel' || parsed.kind === 'title') return 'grey';
+  if (parsed.value.startsWith('l2-')) return 'rain';
+  const channel = ruleChannel(parsed.value);
+  if (channel === null) return 'composite';
+  const band = bandOf(channel);
+  return band === 'water-vapour' ? 'water-vapour' : band === 'infrared' ? 'infrared' : 'grey';
+}
+
+const BAND_CODES = { visible: 'VIS', 'near-infrared': 'NIR', 'water-vapour': 'WV', infrared: 'IR' } as const;
+
+/** The short code of a product on its tile, such as `IR13` or `FC`; the full name when it has none. */
+export function shortName(product: PublicProduct, name: string): string {
+  const parsed = parseSelector(product.product);
+  if (parsed === null) return name;
+  if (parsed.kind === 'channel') {
+    const channel = Number(parsed.value);
+    const known = /^(goes-1[6-9]|himawari-[89])$/i.test(product.satellite ?? '') && Number.isInteger(channel) && channel >= 1 && channel <= 16;
+    return known ? `${BAND_CODES[bandOf(channel)]}${String(channel).padStart(2, '0')}` : `CH${parsed.value}`;
+  }
+  if (parsed.kind !== 'rule') return name;
+  if (parsed.value === 'fc') return 'FC';
+  if (parsed.value.startsWith('l2-')) return parsed.value.slice(3).toUpperCase();
+  const channel = /^ch\d{1,2}-enhanced$/.test(parsed.value) ? ruleChannel(parsed.value) : null;
+  return channel === null ? name : `${BAND_CODES[bandOf(channel)]}${String(channel).padStart(2, '0')}`;
+}
+
+/** The name of a region in the language of the page; a region that is not known keeps its own name. */
+export function regionName(region: string, t: Translator['t']): string {
+  if (isFullDisk(region)) return t('publicGallery.fullDisk');
+  const meso = /^(?:m|meso(?:scale)?[\s_-]*)([12])$/i.exec(region.trim());
+  return meso === null ? region : t('publicGallery.mesoscale', { number: meso[1] ?? '' });
+}

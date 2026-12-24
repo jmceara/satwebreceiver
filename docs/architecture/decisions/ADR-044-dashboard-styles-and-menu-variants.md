@@ -80,13 +80,14 @@ above and [ui-preferences.example.json](../../frontend/schemas/ui-preferences.ex
 
 - One function, `deviceClass()`, decides the class for the engine and for the menu. ADR-038 `auto` and the
   *Classic* menu keep their own limit of 880 px.
-- A row is 44 px with a gap of 16 px (`comfortable`) or 40 px with 12 px (`compact`). `h` counts rows, 2 to 12.
+- A row is at least 42 px with a gap of 16 px (`comfortable`) or 40 px with 12 px (`compact`) and grows with its content, so a card has no scrollbar
+  (amended 2026-12-24; it was a fixed 44 px). `h` counts rows, 2 to 12.
 - **Instance and place are separate.** `widgets` holds each instance once with its options; `grids` holds its place
   per device class. An instance without a place in a grid is **hidden** on that class. *Hide* removes the place on
   the current class; *Remove* deletes the instance everywhere. The picker lists hidden instances first.
-- **Derived grids.** A grid that is `null` or absent follows the `pc` grid: tablet width = `max(min width,
-  ceil(w / 2))`, packed in reading order (`y`, then `x`); phone = one column in reading order with the phone default
-  height of the widget. The first edit on a class stores its own grid; *Reset* returns it to `null`. When `pc`
+- **Derived grids.** A grid that is `null` or absent follows the `pc` grid: tablet width = 3 for a width of up to 3 or of 6,
+  else 6 (amended 2026-12-24 to the mockup; it was half the width), packed in reading order (`y`, then `x`); phone = one column in reading order with the phone default
+  height of the widget; outside the edit mode two small cards in a row stand side by side. The first edit on a class stores its own grid; *Reset* returns it to `null`. When `pc`
   is `null` or absent, the default `pc` grid of the style is used; shipped layouts therefore have fixed instance identifiers,
   and instances added by a user get `u-<number>`.
 - **Adding** on one class appends the widget at the bottom of every stored grid.
@@ -360,6 +361,8 @@ This ADR prevails over the wording of the task files (AGENTS.md §3).
 Task 407 applied decision 4 as follows: the browser copy `swr.uiPreferences` is keyed by the user **name** (the session answer carries no identifier); a copy of another name is discarded when someone signs in, and a copy that belongs to nobody (choices made signed out) is laid over the server document of the first user who signs in. The five `interface.*` defaults are enumerations of the configuration (`swr-config`), so *Configuration → Interface* needs no screen of its own.
 
 Task 408 applied decisions 2 and 3 as follows: the engine, the registry and the edit mode are in `frontend/src/shared/widgets/` and the catalogue and the four style definitions in `frontend/src/modules/dashboard/`; `DashboardLayout` is read tolerantly (an unknown widget type, an unknown instance in a grid or a value out of range never fails the page: types are kept, the rest is repaired), a page the person never edited follows the shipped default, and an applied preset is stored as `preset`. A widget type can give its instance a title that depends on its options (`instanceTitle`). The `series` and `seriesList` option fields are text fields checked against `^[a-z][a-z0-9_.]{0,63}$` until task 409 offers a chooser from the series list. Until tasks 409 to 414 deliver their widgets, the shipped layouts of the four styles hold the blocks of the dashboard before this ADR as the first widgets (`metric-table`, `computer-health`) and every other type is registered as `notImplemented`. The engine and its edit mode load as one chunk of 7.2 kB compressed; the entry script grew about 15 kB compressed with tasks 407 and 408 together.
+
+Task 410 was corrected on 2026-12-24 at the owner's request: the default style follows its mockup in layout, proportions and colours, and the bar of the page always has a drop-down of the four styles; a style that is not drawn yet is shown as coming soon and cannot be chosen. A stored choice of such a style is kept and the default style is drawn. Details: [Style D](../../frontend/dashboard-styles.md#style-d-widgets-and-story-task-410).
 
 ## Values proposed for the owner's review
 

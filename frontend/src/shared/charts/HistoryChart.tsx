@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Pause, Play, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { RotateCcw, SlidersHorizontal, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { HISTORY_RANGES, type HistoryRange } from '../../api/metricsHistory';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
-import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
 import { formatUtc, TimeSeriesChart } from '../../components/TimeSeriesChart';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
+import { WidgetHead } from '../widgets/headSlots';
+import { ChartAreaIcon, ChartBarsIcon, ChartLineIcon, ChartTableIcon } from './chartIcons';
 import { factsOf, hasValues, type ChartModel, type ChartRow } from './chartModel';
 import { formatPlain, formatWithUnit } from './historyModel';
 
@@ -32,6 +33,8 @@ const VIEW_LABELS: Readonly<Record<ChartView, TranslationKey>> = {
   bars: 'charts.view.bars',
   table: 'charts.view.table',
 };
+
+const VIEW_ICONS: Readonly<Record<ChartView, LucideIcon>> = { line: ChartLineIcon, area: ChartAreaIcon, bars: ChartBarsIcon, table: ChartTableIcon };
 
 /** Pixels of the plot when the box has no height of its own (and in a test without layout). */
 const MIN_PLOT_HEIGHT = 140;
@@ -71,12 +74,15 @@ export interface HistoryChartProps {
   /** The range has a previous period to compare with (not 7 days). */
   readonly canCompare: boolean;
   readonly onCompare: (compare: boolean) => void;
-  readonly paused: boolean;
-  readonly onPaused: (paused: boolean) => void;
   readonly zoom: ZoomWindow | null;
   readonly onZoom: (zoom: ZoomWindow | null) => void;
   readonly onToggleSeries: (name: string) => void;
   readonly stepSeconds: number;
+  /** Whether the range, the comparison and the zoom are open; the owner keeps it, so it stays open while a new range loads. */
+  readonly moreOpen: boolean;
+  readonly onMoreOpen: (open: boolean) => void;
+  /** Already translated: what the numbers are, beside the title (`dB`, `per min`); empty for none. */
+  readonly unitText?: string;
   /** The history is being read again (a new range). */
   readonly loading: boolean;
 }
@@ -150,10 +156,13 @@ function lastOf(values: readonly (number | null)[]): number | null {
 
 function Legend({
   rows,
+  units,
   index,
   onToggle,
 }: {
   readonly rows: readonly ChartRow[];
+  /** Each value with its unit; false when the unit is written once beside the title. */
+  readonly units: boolean;
   readonly index: number | null;
   readonly onToggle: (name: string) => void;
 }) {
@@ -175,7 +184,7 @@ function Legend({
             >
               <span className="hchart-swatch" data-dash={row.previous} style={{ ['--swatch' as string]: `var(${row.color})` }} aria-hidden="true" />
               <span className="hchart-legend-label">{row.label}</span>
-              <span className="hchart-legend-value">{formatWithUnit(value, row.unit, formatNumber)}</span>
+              <span className="hchart-legend-value">{formatWithUnit(value, units ? row.unit : 'count', formatNumber)}</span>
             </button>
           </li>
         );
@@ -184,20 +193,41 @@ function Legend({
   );
 }
 
+/** The values under the pointer. The text for assistive technology is the read-out of the keyboard cursor and the table. */
+function Tooltip({ model, index, left }: { readonly model: ChartModel; readonly index: number; readonly left: number }) {
+  const { formatNumber } = useI18n();
+  const time = model.times[index];
+  if (time === undefined) return null;
+  return (
+    <div className="hchart-tip" aria-hidden="true" style={left > 260 ? { right: `calc(100% - ${String(Math.round(left - 14))}px)` } : { left: `${String(Math.round(left + 14))}px` }}>
+      <strong>{`${new Date(time * 1000).toISOString().slice(11, 16)} UTC`}</strong>
+      {model.rows
+        .filter((row) => !row.hidden)
+        .map((row) => (
+          <span key={row.key}>
+            <i className="hchart-swatch" data-dash={row.previous} style={{ ['--swatch' as string]: `var(${row.color})` }} />
+            {row.label}
+            <b>{formatWithUnit(row.values[index] ?? null, row.unit, formatNumber)}</b>
+          </span>
+        ))}
+    </div>
+  );
+}
+
 /**
- * The large time-series chart with its controls (task 409): range, type, legend toggles, zoom (drag, buttons and a
- * two-handle window that works by touch and keyboard), comparison with the previous period, pause, a table of the same
- * values and a text summary. It draws what `model` holds: real points, gaps as gaps.
+ * The large time-series chart with its controls (task 409): type and legend in view; the range of this chart alone, the
+ * comparison with the previous period and the zoom (buttons and a two-handle window that works by touch and keyboard; dragging
+ * on the plot zooms too) behind *More chart controls*; a table of the same values and a text summary. It draws what `model` holds: real points, gaps as gaps.
  */
 export function HistoryChart(props: HistoryChartProps) {
-  const { title, model, range, view, compare, canCompare, paused, zoom, stepSeconds, loading } = props;
+  const { title, model, range, view, compare, canCompare, zoom, stepSeconds, loading } = props;
   const { t, formatNumber } = useI18n();
   const [box, boxHeight] = useBoxHeight();
-  const [zoomOpen, setZoomOpen] = useState(false);
-  const [hover, setHover] = useState<number | null>(null);
+  const { moreOpen } = props;
+  const [hover, setHover] = useState<{ readonly index: number; readonly left: number } | null>(null);
   const [keyboard, setKeyboard] = useState<number | null>(null);
   const summaryId = useId();
-  const zoomId = useId();
+  const moreId = useId();
   const readoutId = useId();
 
   const first = model.times[0];
@@ -229,7 +259,7 @@ export function HistoryChart(props: HistoryChartProps) {
     )
     .join(' ');
 
-  const activeIndex = keyboard ?? hover;
+  const activeIndex = keyboard ?? hover?.index ?? null;
   const readout =
     keyboard === null || model.times[keyboard] === undefined
       ? ''
@@ -276,70 +306,65 @@ export function HistoryChart(props: HistoryChartProps) {
 
   return (
     <div className="hchart">
-      <div className="hchart-controls">
-        <RangeButtons range={range} onRange={props.onRange} />
-        <Select
-          aria-label={t('charts.view.label')}
-          value={view}
-          onChange={(event) => {
-            props.onView(event.target.value as ChartView);
-          }}
-        >
+      {props.unitText !== undefined && props.unitText !== '' && <WidgetHead place="suffix">{props.unitText}</WidgetHead>}
+      <WidgetHead place="extras">
+        <div className="hchart-types" role="group" aria-label={t('charts.view.label')}>
           {CHART_VIEWS.map((value) => (
-            <option key={value} value={value}>
-              {t(VIEW_LABELS[value])}
-            </option>
+            <button
+              key={value}
+              type="button"
+              aria-pressed={view === value}
+              aria-label={t(VIEW_LABELS[value])}
+              title={t(VIEW_LABELS[value])}
+              onClick={() => {
+                props.onView(value);
+              }}
+            >
+              <Icon icon={VIEW_ICONS[value]} />
+            </button>
           ))}
-        </Select>
-        <Switch
-          label={t('charts.compare.label')}
-          checked={compare && canCompare}
-          disabled={!canCompare}
-          help={canCompare ? undefined : t('charts.compare.unavailable')}
-          onChange={(event) => {
-            props.onCompare(event.target.checked);
-          }}
-        />
-        <Button
-          size="small"
-          aria-pressed={paused}
+        </div>
+        <button
+          type="button"
+          className="hchart-more"
+          aria-label={t('charts.more')}
+          title={t('charts.more')}
+          aria-expanded={moreOpen}
+          aria-controls={moreId}
           onClick={() => {
-            props.onPaused(!paused);
+            props.onMoreOpen(!moreOpen);
           }}
         >
-          <Icon icon={paused ? Play : Pause} />
-          {paused ? t('charts.resume') : t('charts.pause')}
-        </Button>
-        <Button
-          size="small"
-          aria-expanded={zoomOpen}
-          aria-controls={zoomId}
-          onClick={() => {
-            setZoomOpen(!zoomOpen);
-          }}
-        >
-          <Icon icon={ZoomIn} />
-          {t('charts.zoom.open')}
-        </Button>
-        {zoom !== null && (
-          <Button
-            size="small"
-            onClick={() => {
-              props.onZoom(null);
-            }}
-          >
-            <Icon icon={RotateCcw} />
-            {t('charts.zoom.reset')}
-          </Button>
+          <Icon icon={SlidersHorizontal} />
+        </button>
+      </WidgetHead>
+      <div id={moreId} className="hchart-zoom" hidden={!moreOpen}>
+        {moreOpen && (
+          <>
+            <RangeButtons range={range} onRange={props.onRange} />
+            <Switch
+              label={t('charts.compare.label')}
+              checked={compare && canCompare}
+              disabled={!canCompare}
+              help={canCompare ? undefined : t('charts.compare.unavailable')}
+              onChange={(event) => {
+                props.onCompare(event.target.checked);
+              }}
+            />
+            {zoom !== null && (
+              <Button
+                size="small"
+                onClick={() => {
+                  props.onZoom(null);
+                }}
+              >
+                <Icon icon={RotateCcw} />
+                {t('charts.zoom.reset')}
+              </Button>
+            )}
+          </>
         )}
-      </div>
-      {paused && (
-        <p className="hchart-note" role="status">
-          {t('charts.paused')}
-        </p>
-      )}
-      <div id={zoomId} className="hchart-zoom" hidden={!zoomOpen}>
-        {zoomOpen && bounds !== null && shown !== null && (
+        {moreOpen && bounds !== null && shown !== null && (
           <>
             <Button
               size="small"
@@ -390,10 +415,11 @@ export function HistoryChart(props: HistoryChartProps) {
               <output>{formatUtc(shown[1])}</output>
             </label>
             <p className="field-help">{t('charts.zoom.hint')}</p>
+            {model.rows.some((row) => row.counter) && <p className="field-help">{t('charts.counterNote')}</p>}
           </>
         )}
       </div>
-      {model.rows.length > 0 && data && <Legend rows={model.rows} index={view === 'table' ? null : activeIndex} onToggle={props.onToggleSeries} />}
+      {model.rows.length > 0 && data && <Legend rows={model.rows} units={props.unitText === undefined || props.unitText === ''} index={view === 'table' ? null : activeIndex} onToggle={props.onToggleSeries} />}
       <div ref={box} className="hchart-plot" aria-busy={loading}>
         {!data ? (
           <p className="hchart-empty">{t('charts.noValues')}</p>
@@ -413,9 +439,13 @@ export function HistoryChart(props: HistoryChartProps) {
               onZoom={(window) => {
                 setWindow(window[0], window[1]);
               }}
-              onCursor={setHover}
+              onCursor={(index, left) => {
+                setHover(index === null ? null : { index, left });
+              }}
+              look="plain"
               cursorIndex={keyboard}
             />
+            {keyboard === null && hover !== null && <Tooltip model={model} index={hover.index} left={hover.left} />}
           </div>
         )}
       </div>
@@ -427,7 +457,6 @@ export function HistoryChart(props: HistoryChartProps) {
       </p>
       {model.missing.length > 0 && <p className="hchart-note">{t('charts.missing', { names: model.missing.join(', ') })}</p>}
       {model.withoutAxis.length > 0 && <p className="hchart-note">{t('charts.withoutAxis', { names: model.withoutAxis.join(', ') })}</p>}
-      {model.rows.some((row) => row.counter) && <p className="hchart-note">{t('charts.counterNote')}</p>}
     </div>
   );
 }
