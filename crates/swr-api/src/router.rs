@@ -659,6 +659,21 @@ fn image_routes() -> Routes {
             P::ConfigView,
             watermark::logo,
         )
+        .get(
+            watermark::WATERMARK_STATUS_PATH,
+            P::ConfigView,
+            watermark::status,
+        )
+        .post(
+            watermark::WATERMARK_REGENERATE_PATH,
+            P::ConfigChange,
+            watermark::regenerate,
+        )
+        .post(
+            watermark::WATERMARK_CANCEL_PATH,
+            P::ConfigChange,
+            watermark::cancel,
+        )
         .get(ep::ENHANCED_PRODUCTS_PATH, P::ImagesView, ep::state)
         .put(
             ep::ENHANCED_PRODUCTS_ENABLED_PATH,

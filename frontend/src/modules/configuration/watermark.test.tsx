@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiClientError } from '../../api/errors';
 import type { ConfigField, ConfigSaved } from '../../api/types';
-import type { WatermarkApi, WatermarkPreview } from '../../api/watermark';
+import type { MarkingStatus, WatermarkApi, WatermarkPreview } from '../../api/watermark';
 import { accessibilityViolations } from '../../test/axe';
 import { TestProviders } from '../../test/providers';
 import { SectionForm, type FieldPanels, type SectionApi } from './SectionForm';
@@ -44,6 +44,23 @@ const FIELDS = [field('images.thumbnailSize', { type: 'integer' }), field('image
 
 const IMAGES = { thumbnailSize: 256, watermark: structuredClone(DEFAULT_WATERMARK) };
 
+const MARKING: MarkingStatus = {
+  scope: 'publicGallery',
+  galleryEnabled: true,
+  state: 'working',
+  reason: null,
+  ready: 12,
+  outOfDate: 5,
+  made: 12,
+  failed: 0,
+  unmarkable: 1,
+  dropped: 0,
+  cleaned: 0,
+  markedBytes: 3 * 1048576,
+  perMinute: 30,
+  lastError: null,
+};
+
 type Api = { [K in keyof WatermarkApi]: ReturnType<typeof vi.fn> & WatermarkApi[K] };
 
 function makeApi(overrides: Partial<WatermarkApi> = {}): Api {
@@ -51,6 +68,9 @@ function makeApi(overrides: Partial<WatermarkApi> = {}): Api {
     previewWatermark: vi.fn(() => Promise.resolve(PREVIEW)),
     uploadWatermarkLogo: vi.fn(() => Promise.resolve({ file: 'logo-0123456789abcdef.png', width: 40, height: 20 })),
     logoUrl: vi.fn((name: string) => `/api/v1/images/watermark/logo/${name}`),
+    markingStatus: vi.fn(() => Promise.resolve(MARKING)),
+    regenerateMarks: vi.fn(() => Promise.resolve(true)),
+    cancelMarking: vi.fn(() => Promise.resolve(true)),
     ...overrides,
   } as unknown as Api;
 }
@@ -371,5 +391,47 @@ describe('the editor controls of the panel', () => {
     fireEvent.click(screen.getByRole('button', { name: '16:9' }));
     expect(stageOf(frame).style.getPropertyValue('--wm-x')).toBe(before);
     expect((await saved(saveConfigSection))['placement']).toMatchObject({ x: 0.66, y: 0.91 });
+  });
+});
+
+describe('the marked copies of the public gallery (task 397)', () => {
+  it('shows what is ready and out of date, and asks to regenerate and to cancel', async () => {
+    const { api } = renderForm();
+    await settle();
+    const progress = await screen.findByRole('group', { name: 'Marked copies of the public gallery' });
+    expect(within(progress).getByText('Making the marked copies, newest first.')).toBeTruthy();
+    expect(within(progress).getByText('12 products have their marked copy.')).toBeTruthy();
+    expect(within(progress).getByText(/^5 out of date/)).toBeTruthy();
+    expect(within(progress).getByText(/^1 cannot be marked/)).toBeTruthy();
+    fireEvent.click(within(progress).getByRole('button', { name: 'Regenerate now' }));
+    await waitFor(() => {
+      expect(api.regenerateMarks).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(within(progress).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(api.cancelMarking).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('warns before a save makes the public gallery wait for the marked copies', async () => {
+    const api = makeApi({
+      markingStatus: vi.fn(() => Promise.resolve({ ...MARKING, scope: 'off', state: 'off' as const })),
+    });
+    renderForm({ api });
+    await settle();
+    expect(screen.queryByText(/Saving this makes the public gallery show a product only after/)).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /Public gallery only/ }));
+    await settle();
+    expect(screen.getByText(/Saving this makes the public gallery show a product only after/)).toBeTruthy();
+  });
+
+  it('cannot regenerate while nothing is asked for', async () => {
+    const api = makeApi({
+      markingStatus: vi.fn(() => Promise.resolve({ ...MARKING, scope: 'off', state: 'off' as const })),
+    });
+    renderForm({ api });
+    await settle();
+    const button = await screen.findByRole('button', { name: 'Regenerate now' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 });

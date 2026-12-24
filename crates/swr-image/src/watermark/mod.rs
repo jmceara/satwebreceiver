@@ -9,8 +9,12 @@
 //! own and is deleted when the product is removed or its image changes. [`marked_file`] is the one
 //! question a server has to ask: the marked file of the current watermark, or nothing.
 
+mod download;
 mod logo;
+mod mark_cache;
+mod marker;
 mod preview;
+mod views;
 
 use std::fs::File;
 use std::io::{Cursor, Read};
@@ -31,6 +35,15 @@ use swr_storage::{Area, cache};
 pub use logo::{
     LOGO_DIRECTORY, LogoError, MAX_LOGO_BYTES, MAX_STORED_LOGOS, decode_logo, prune_logos, store_logo,
 };
+pub use download::DownloadError;
+pub use mark_cache::MarkCache;
+pub(crate) use marker::Marking;
+pub use marker::{
+    DEFAULT_PER_MINUTE, MarkingPlan, MarkingSource, MarkingState, MarkingStatus, PublishedTest,
+    Swept, Wanted, sweep,
+};
+pub(crate) use views::{Views, resolve};
+pub use views::view_id;
 pub use preview::{MAX_PREVIEW_SIDE, MIN_PREVIEW_SIDE, Preview, SampleShape, render_preview};
 
 use crate::compaction::is_webp;
@@ -478,7 +491,7 @@ impl crate::ImageIndex {
         if product.entry.media != Media::Image {
             return Err(MarkError::NotAStillImage);
         }
-        apply_watermark(
+        let path = apply_watermark(
             Source {
                 path: &(self.shared.directories)(product.area).join(&product.path),
                 id: &product.entry.id,
@@ -488,7 +501,9 @@ impl crate::ImageIndex {
             &(self.shared.directories)(Area::Cache),
             mark,
             jpeg_quality,
-        )
+        )?;
+        self.shared.marking.note_ready(mark.hash(), &product.entry.id);
+        Ok(path)
     }
 }
 

@@ -210,13 +210,23 @@ pub(crate) async fn download_original(
 ) -> Result<Response, ApiFailure> {
     no_parameters(raw.as_deref())?;
     let product = find(&context, &id).await?;
+    let marked = crate::watermark::export_mark(&context)?;
     let services = services(&context)?.clone();
     let permit = permit(&services)?;
     let index = services.index.clone();
     let for_index = product.clone();
-    let opened = tokio::task::spawn_blocking(move || index.open_original(&for_index))
-        .await
-        .map_err(blocking_failed)?;
+    let opened = tokio::task::spawn_blocking(move || match marked {
+        // The scope covers the exports: the marked copy, never the original (task 397).
+        Some((mark, quality)) => match index.open_marked_original(&for_index, &mark, quality) {
+            Ok(export) => Ok(Ok(export)),
+            Err(swr_image::watermark::DownloadError::Open(error)) => Ok(Err(error)),
+            Err(swr_image::watermark::DownloadError::Mark(error)) => Err(error),
+        },
+        None => Ok(index.open_original(&for_index)),
+    })
+    .await
+    .map_err(blocking_failed)?
+    .map_err(|error| crate::watermark::download_failure(&error))?;
     let export =
         opened.map_err(|error| export_failure(error, &id, &image_export::label_of(&product)))?;
     respond(
@@ -265,15 +275,39 @@ pub(crate) async fn download_version(
                 .ok_or_else(no_version)?,
         )
     };
+    let marked = crate::watermark::export_mark(&context)?;
     let permit = permit(&services)?;
     let index = services.index.clone();
     let for_index = product.clone();
-    let opened = tokio::task::spawn_blocking(move || match reference {
-        Some(reference) => index.open_stored_version(&for_index, &reference),
-        None => index.open_display(&for_index),
+    let wanted = version.clone();
+    let opened = tokio::task::spawn_blocking(move || {
+        let Some((mark, quality)) = marked else {
+            return Ok(match reference {
+                Some(reference) => index.open_stored_version(&for_index, &reference),
+                None => index.open_display(&for_index),
+            });
+        };
+        // The scope covers the exports: the marked copy of the version, never the version (task 397).
+        let (source, label) = match &reference {
+            Some(reference) => (
+                index.version_path(reference.area, &reference.path),
+                format!("derived-{}", reference.product_type),
+            ),
+            None => (
+                swr_storage::cache::display_path(&index.cache_directory(), &for_index.entry.id, 0)
+                    .ok_or(swr_image::watermark::MarkError::Unreadable)?,
+                format!("derived-{}", image_export::DISPLAY_KIND),
+            ),
+        };
+        match index.open_marked_version(&for_index, &wanted, &source, &label, &mark, quality) {
+            Ok(export) => Ok(Ok(export)),
+            Err(swr_image::watermark::DownloadError::Open(error)) => Ok(Err(error)),
+            Err(swr_image::watermark::DownloadError::Mark(error)) => Err(error),
+        }
     })
     .await
-    .map_err(blocking_failed)?;
+    .map_err(blocking_failed)?
+    .map_err(|error| crate::watermark::download_failure(&error))?;
     let label = format!("derived:{version}");
     let export = opened.map_err(|error| export_failure(error, &id, &label))?;
     respond(

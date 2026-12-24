@@ -501,6 +501,7 @@ impl crate::ImageIndex {
     ) -> Result<PathBuf, MarkError> {
         let cache_directory = (self.shared.directories)(Area::Cache);
         if let Some(path) = marked_file(&cache_directory, &product.entry.id, mark) {
+            self.shared.marking.note_ready(mark.hash(), &product.entry.id);
             return Ok(path);
         }
         let format = product.entry.format.as_deref().unwrap_or_default();
@@ -538,6 +539,7 @@ impl crate::ImageIndex {
         }
         std::fs::rename(&partial.0, &target).map_err(|_| MarkError::Write)?;
         let _ = cache::remove_stale_marked(&cache_directory, &product.entry.id, Some(mark.hash()));
+        self.shared.marking.note_ready(mark.hash(), &product.entry.id);
         Ok(target)
     }
 }

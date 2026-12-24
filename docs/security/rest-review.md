@@ -195,6 +195,17 @@ oversized file is refused and no metadata, text chunk or address is kept. `{name
 form `logo-<16 hex digits>.png` before any path is built. The directory keeps at most 16 logos; an upload deletes the
 oldest ones that the configuration does not use. An upload is logged (`image`, `info`: name, size, files removed).
 
+Task 397 adds the progress of the marked files (`GET .../status`, `config.view`: counts and the state of the marking
+thread, no path and no identifier of a product) and two actions without a body (`POST .../regenerate` and `.../cancel`,
+`config.change`, answering `202`/`200` with `{accepted}`); neither takes a name or a path from the client. The public
+gallery and the downloads are the other side of the same work: with the scope on, `public_gallery.rs` resolves every
+product through one gate that returns only the marked file (or its tiles, thumbnail and preview made from it) or
+`404 public.not_found`; the marked file is a stand-in product registered in memory, so a client can neither name it nor
+reach the original through a public route, a cache key or a direct path. `download_original` and `download_version`
+serve the marked copy when the scope covers exports, and `503 image.watermark_unavailable` when the mark cannot be
+drawn: never the original. The security tests `crates/swr-api/tests/public_watermark.rs` walk every public route with
+the scope on, after the cache is deleted and while the marking thread runs.
+
 ### Enhancement, composition and tables
 
 `src/enhance.rs`, `src/compose.rs`, `src/composite.rs`, `src/enhanced_products.rs`, `src/image_tables.rs`,
@@ -402,6 +413,9 @@ Every route of the registry, with its access and section. Path parameters are op
 | `POST` | `/api/v1/images/watermark/preview` | `config.change` | `shape`, `width`, `watermark` | [Watermark editor](#watermark-editor) |
 | `POST` | `/api/v1/images/watermark/logo` | `config.change` | — | [Watermark editor](#watermark-editor) |
 | `GET` | `/api/v1/images/watermark/logo/{name}` | `config.view` | `name` | [Watermark editor](#watermark-editor) |
+| `GET` | `/api/v1/images/watermark/status` | `config.view` | — | [Watermark editor](#watermark-editor) |
+| `POST` | `/api/v1/images/watermark/regenerate` | `config.change` | — | [Watermark editor](#watermark-editor) |
+| `POST` | `/api/v1/images/watermark/cancel` | `config.change` | — | [Watermark editor](#watermark-editor) |
 | `GET` | `/api/v1/images/enhanced-products` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `PUT` | `/api/v1/images/enhanced-products/enabled` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |

@@ -929,7 +929,7 @@ serving rule are tasks 396 and 397.
   1280 px) through the same `Mark::overlay` and returns a PNG with the bounds of the mark; the facts are made up ("sample"). `prune_logos(directory,
   keep)` deletes the oldest logos beyond `MAX_STORED_LOGOS` (16), never one in `keep`.
 
-Tests: `src/watermark/tests.rs`, `src/tests/watermark.rs`. Not measured: the time and memory on a full disk image, and any Raspberry Pi.
+Tests: `src/watermark/tests.rs`, `src/tests/watermark.rs`. The serving rules, the views and the marking thread are in [Marked views and the marking thread](#marked-views-and-the-marking-thread-task-397); the cost on a full disk is measured there.
 
 ## Marked animations (task 395)
 
@@ -977,6 +977,49 @@ that cannot be made, a comparison animation and a contact sheet, marking an expo
 reading of `ffmpeg -i`; and, **ignored unless `SWR_TEST_FFMPEG` names a real `ffmpeg`**, a real MP4 decoded frame by frame with the mark in the
 rectangle and also marked again. The set passes on the PC (Windows, with the real `ffmpeg` 9.1 for the ignored one) and on the Pi 3 (Linux ARM64, `ffmpeg` 7.1: all
 11 tests; the stand-in encoder needs `rustc` on the `PATH`).
+
+## Marked views and the marking thread (task 397)
+
+`src/watermark/views.rs`, `marker.rs`, `mark_cache.rs`, `download.rs`
+([ADR-043](../architecture/decisions/ADR-043-watermark.md#serving-rules-marked-views-and-back-fill-task-397) has the decisions).
+
+- **Views.** `ImageIndex::marked_view(product, mark) -> Option<IndexedProduct>` is the stand-in product of a marked file (id
+  `view_id(id, hash)`, area `cache`, the marked file as path); `None` while the file does not exist, so the original is never an
+  answer. `watermark::resolve(shared, id)` looks a view up (registry of 512, rebuilt from `view.txt` in the rendition directory) and
+  then the database; the thumbnail workers and `rendition::image_product` use it, so previews, tiles and thumbnails of a view are made
+  from the marked file with the usual queues and the hash in the key.
+- **The marking thread** (`swr-image-marker`, started with the index). `ImageIndex::set_marking_source(source)` gives it the plan
+  (`Wanted::{Off, Unavailable(reason), On(MarkingPlan{mark, jpeg_quality, published, window_start, per_minute})}`), read at every step;
+  `app` builds it with `swr_api::marking_source`, which is `On` only when the scope covers the public gallery and the gallery is on, and
+  `published` is the gallery's own test. It reacts to `Indexed`/`Updated` events (queue of 64, drops counted as `MarkingDropped`), scans the
+  index newest first (at most 100 000 products) for published products without the file of the current mark, and makes them at most
+  `per_minute` (default 30) a minute. A change of the plan is seen as a new hash: the old files are out of date and are made again.
+  A product that cannot be marked is `unmarkable` (not retried until the next scan after a change), a transient failure is retried after five
+  minutes, a scan repeats every 30 minutes, and `sweep` (every 6 hours and after a pass) removes the files of other marks, of removed
+  products and dead views. An MP4 animation is marked with its first frame. `regenerate_marks`, `cancel_marking`, `marking_status`
+  (`MarkingStatus{state, hash, reason, ready, out_of_date, made, failed, unmarkable, dropped, cleaned, marked_bytes, per_minute,
+  last_error}`), `is_marked`, `marked_size` and `forget_marked` are the interface; events `MarkingFailed`, `MarkingDropped`,
+  `MarkingPass` are logged by `app`.
+- **Exports.** `open_marked_original` and `open_marked_version` (`download.rs`) make the marked copy of a stored original or version on
+  demand and return the open file, or `DownloadError::{Mark, Open}`.
+- **Tests:** `src/tests/marking.rs` (views and their renditions from the marked file, another mark another view, new and existing
+  products marked and regenerated on a change, resumption from the disk, unpublished ignored, cancel, one failure does not stop the pass,
+  off and unavailable, sweep) and the security tests of `swr-api` (`tests/public_watermark.rs`).
+- **Cost of marking a full-disk image** (5424 x 5424, 8-bit gray PNG, text mark, release build; the `measure_marking_a_full_disk`
+  test, `cargo test -p swr-image --release --lib measure_marking_a_full_disk -- --ignored --nocapture`; the source compresses to 180 KiB,
+  its samples are 29 MB):
+
+  | Machine | `mark_product`, three runs | Back-fill by the thread of three more images | Peak memory of the test process |
+  |---|---|---|---|
+  | PC (Intel Core i7-7700, Windows) | 0.64, 0.66, 0.60 s | 2.48 s (73 a minute) | 178 MiB (working set, six full disks stored and indexed included) |
+  | Raspberry Pi 3 (`pi-station-4`, 1 GB, Debian 13) | 3.87, 4.04, 3.63 s | 11.61 s (15.5 a minute) | 122 MiB before marking, 196 MiB after one, 224 MiB after the back-fill |
+
+  Marking one full disk adds about 75 MiB of peak memory on the Pi 3 (the decoded samples and the output buffer, one image at a time).
+  A Pi 3 makes about 15 full-disk copies a minute, below the 30 a minute ceiling: the ceiling is a limit, the speed is the CPU's, on one
+  low-priority thread. A station receives a full disk every 10 minutes, so the marking of the new products keeps up with a wide margin;
+  the back-fill of a 5 000-product history takes about 5.5 hours on a Pi 3 and 70 minutes on the PC, and the gallery shows each product
+  as it is made. Not measured: the Raspberry Pi 4, the MP4 first-frame path with a real `ffmpeg`, and the effect of the thread on
+  decoding while a pass runs on a station that is receiving.
 
 ## Colour images
 

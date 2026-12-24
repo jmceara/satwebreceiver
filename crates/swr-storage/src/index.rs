@@ -1587,6 +1587,32 @@ pub async fn neighbors(
         .await
 }
 
+/// [`list`] for a dedicated thread that may block (the marking of the public gallery walks the
+/// products in the window, task 397).
+///
+/// # Errors
+///
+/// The database error.
+pub fn list_blocking(database: &Database, q: &IndexQuery) -> Result<IndexPage, DbError> {
+    let (clause, params) = conditions(q);
+    let order = order_clause(q);
+    let limit = q.limit.clamp(1, MAX_PAGE);
+    let offset = q.offset;
+    database.read_blocking(move |session| {
+        let mut all = params.clone();
+        all.extend(page_params(limit, offset));
+        let rows = query(session, &format!("{SELECT}{clause}{order}{PAGE}"), &all)?;
+        Ok(IndexPage {
+            total: 0,
+            items: rows
+                .rows
+                .iter()
+                .filter_map(|row| IndexedProduct::from_row(row))
+                .collect(),
+        })
+    })
+}
+
 /// One page of the products that match `q`, with the total over every page. The order is total
 /// (the sort, then the time, then the identifier), so paging never repeats or skips a row.
 ///

@@ -17,6 +17,7 @@ pub use search::PUBLIC_GALLERY_SEARCH_PATH;
 pub(crate) use search::search;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use axum::extract::{Path, RawQuery, State};
@@ -25,6 +26,7 @@ use axum::response::Response;
 use serde::Serialize;
 use swr_config::{PublicGallery, PublicSelector};
 use swr_core::ErrorClass;
+use swr_image::watermark::{LOGO_DIRECTORY, Mark};
 use swr_storage::index::{
     self, IndexEntry, IndexQuery, IndexedProduct, Media, ReceptionStatus, Selector, SortKey,
 };
@@ -78,6 +80,10 @@ const MAX_LIMIT: u32 = 100;
 const MAX_OFFSET: u64 = 100_000;
 /// Most values of a repeated filter.
 const MAX_VALUES: usize = 32;
+/// Rows read at once when a listing skips the products that are not marked yet.
+const MAX_STEP: u32 = 200;
+/// Most rows a listing under a watermark reads.
+const SCAN_LIMIT: u64 = 100_000;
 
 // ---- the setting -------------------------------------------------------------------------------
 
@@ -89,6 +95,106 @@ struct Published {
     rule_names: BTreeMap<String, String>,
     /// The station coordinates, when registered.
     station: Option<(f64, f64)>,
+    /// What the pixels of the gallery must carry (task 397).
+    pixels: Pixels,
+}
+
+/// What a public route may do with the pixels of a product (task 397, ADR-043): the single rule
+/// every route that returns image data follows.
+#[derive(Clone)]
+enum Pixels {
+    /// No watermark covers the public gallery: the stored file, as before.
+    Original,
+    /// The watermark covers it: only the marked file of this mark, and the renditions made from it.
+    Marked(Arc<Mark>),
+    /// The watermark covers it but cannot be drawn (the logo is missing): nothing is served.
+    Closed,
+}
+
+impl Pixels {
+    /// The rule the settings give now. `Closed` while the mark cannot be built: it fails closed, the
+    /// original is never the answer.
+    fn of(context: &ApiContext, settings: &swr_config::Settings) -> Self {
+        let watermark = &settings.images.watermark;
+        if !watermark.scope.covers_public_gallery() {
+            return Self::Original;
+        }
+        let Ok(services) = services(context) else {
+            return Self::Closed;
+        };
+        let station = settings.antenna.station.name.as_deref().unwrap_or_default();
+        let logos = context
+            .storage()
+            .map(|storage| storage.data_dir.join(LOGO_DIRECTORY))
+            .unwrap_or_default();
+        services
+            .index
+            .mark_for(watermark, station, &logos)
+            .map_or(Self::Closed, Self::Marked)
+    }
+
+    /// Whether a visitor may be told that `product` exists: the marked file of the current mark is
+    /// there.
+    fn ready(&self, context: &ApiContext, product: &IndexedProduct) -> bool {
+        match self {
+            Self::Original => true,
+            Self::Closed => false,
+            Self::Marked(mark) => services(context).is_ok_and(|services| {
+                services.index.is_marked(&product.entry.id, mark)
+                    && (!needs_parent_frame(&product.entry)
+                        || product
+                            .parent_id
+                            .as_deref()
+                            .is_some_and(|parent| services.index.is_marked(parent, mark)))
+            }),
+        }
+    }
+}
+
+impl Pixels {
+    /// [`Pixels::ready`] and, for the products a page lists, the file itself: a set that remembers a
+    /// file the cache lost never lists a product that cannot be served.
+    fn listed(&self, context: &ApiContext, product: &IndexedProduct) -> bool {
+        if !self.ready(context, product) {
+            return false;
+        }
+        let Self::Marked(mark) = self else {
+            return true;
+        };
+        let Ok(services) = services(context) else {
+            return false;
+        };
+        let on_disk = services
+            .index
+            .marked_size(&product.entry.id, mark)
+            .is_some();
+        if !on_disk {
+            services.index.forget_marked(&product.entry.id);
+        }
+        on_disk
+    }
+}
+
+/// The product whose file a route may read for `product` (task 397): the product itself without a
+/// watermark, else its marked view, which is the marked file and nothing else. The one gate of the
+/// public pixels: no route opens `product` directly.
+fn gate(
+    context: &ApiContext,
+    pixels: &Pixels,
+    product: &IndexedProduct,
+) -> Result<IndexedProduct, ApiFailure> {
+    match pixels {
+        Pixels::Original => Ok(product.clone()),
+        Pixels::Closed => Err(not_found()),
+        Pixels::Marked(mark) => {
+            let index = &services(context)?.index;
+            index.marked_view(product, mark).ok_or_else(|| {
+                // The set said ready and the disk disagrees (the cache was emptied): not ready.
+                index.forget_marked(&product.entry.id);
+                not_found()
+            })
+        }
+    }
 }
 
 impl Published {
@@ -130,11 +236,13 @@ fn published(context: &ApiContext) -> Result<Published, ApiFailure> {
         .station
         .location()
         .map(|l| (l.latitude_deg, l.longitude_deg));
+    let pixels = Pixels::of(context, settings);
     Ok(Published {
         selectors: gallery.selectors(),
         gallery,
         rule_names,
         station,
+        pixels,
     })
 }
 
@@ -214,20 +322,81 @@ fn published_as<'a>(
     entry: &IndexEntry,
     now: SystemTime,
 ) -> Option<&'a PublicSelector> {
+    selected(
+        &published.selectors,
+        published.window_start(now),
+        entry,
+    )
+}
+
+/// The selector `entry` matches among `selectors`, when it is an image, is not still being received
+/// and is not older than `window_start`: the rule of what the gallery publishes.
+fn selected<'a>(
+    selectors: &'a [PublicSelector],
+    window_start: SystemTime,
+    entry: &IndexEntry,
+) -> Option<&'a PublicSelector> {
     if entry.media != Media::Image
         || entry.status == ReceptionStatus::InProgress
-        || entry.product_time < published.window_start(now)
+        || entry.product_time < window_start
     {
         return None;
     }
-    published.selectors.iter().find(|s| matches(s, entry))
+    selectors.iter().find(|s| matches(s, entry))
 }
 
-/// The published product `id`, or `404`.
-async fn find_published(
-    context: &ApiContext,
-    id: &str,
-) -> Result<(IndexedProduct, PublicSelector), ApiFailure> {
+/// What the marking thread reads to know what to make (task 397): while the scope covers the public
+/// gallery and the gallery is on, a plan with the mark of the settings and the very test of what the
+/// gallery publishes; `Off` otherwise; `Unavailable` when the mark cannot be drawn. `logos` is the
+/// directory of the stored logos.
+#[must_use]
+pub fn marking_source(
+    configuration: Arc<swr_config::ConfigManager>,
+    logos: std::path::PathBuf,
+) -> swr_image::watermark::MarkingSource {
+    use swr_image::watermark::{DEFAULT_PER_MINUTE, MarkCache, MarkingPlan, Wanted};
+    let marks = MarkCache::default();
+    Arc::new(move || {
+        let snapshot = configuration.snapshot();
+        let settings = snapshot.settings();
+        let gallery = &settings.images.public_gallery;
+        let watermark = &settings.images.watermark;
+        if !watermark.scope.covers_public_gallery() || !gallery.enabled {
+            return Wanted::Off;
+        }
+        let station = settings.antenna.station.name.as_deref().unwrap_or_default();
+        let mark = match marks.get(watermark, station, &logos) {
+            Ok(mark) => mark,
+            Err(error) => return Wanted::Unavailable(error.reason()),
+        };
+        let selectors = gallery.selectors();
+        let days = u64::from(gallery.max_age_days);
+        let window = move |now: SystemTime| {
+            now.checked_sub(Duration::from_secs(days * 86_400))
+                .unwrap_or(SystemTime::UNIX_EPOCH)
+        };
+        Wanted::On(MarkingPlan {
+            mark,
+            jpeg_quality: settings.images.jpeg_quality,
+            published: Arc::new(move |entry, now| {
+                selected(&selectors, window(now), entry).is_some()
+            }),
+            window_start: window(SystemTime::now()),
+            per_minute: DEFAULT_PER_MINUTE,
+        })
+    })
+}
+
+/// A published product and how its pixels may be served.
+struct Found {
+    product: IndexedProduct,
+    selector: PublicSelector,
+    pixels: Pixels,
+}
+
+/// The published product `id`, or `404`. Under a watermark a product whose marked file does not exist
+/// yet is not published: every route answers as for a missing product (task 397).
+async fn find_published(context: &ApiContext, id: &str) -> Result<Found, ApiFailure> {
     let published = published(context)?;
     if !is_valid_id(id) {
         return Err(not_found());
@@ -240,17 +409,21 @@ async fn find_published(
     let selector = published_as(&published, &product.entry, SystemTime::now())
         .cloned()
         .ok_or_else(not_found)?;
-    Ok((product, selector))
+    if !published.pixels.ready(context, &product) {
+        return Err(not_found());
+    }
+    Ok(Found {
+        product,
+        selector,
+        pixels: published.pixels,
+    })
 }
 
 /// The published image `id`, or `404`: an animation is not an image, so the routes of the pixels, the
 /// tiles and the map layers answer for it as for a missing product.
-async fn find_published_image(
-    context: &ApiContext,
-    id: &str,
-) -> Result<(IndexedProduct, PublicSelector), ApiFailure> {
+async fn find_published_image(context: &ApiContext, id: &str) -> Result<Found, ApiFailure> {
     let found = find_published(context, id).await?;
-    if is_animation(&found.0.entry) {
+    if is_animation(&found.product.entry) {
         return Err(not_found());
     }
     Ok(found)
@@ -355,6 +528,7 @@ async fn with_animation_facts(
     mut body: PublicProductBody,
     database: &swr_storage::db::Database,
     product: &IndexedProduct,
+    served_size: Option<u64>,
 ) -> PublicProductBody {
     if body.kind != "animation" {
         return body;
@@ -374,7 +548,7 @@ async fn with_animation_facts(
         frames.saturating_mul(1000) / fps.max(1) + number("dwell_last_ms").unwrap_or(0)
     });
     body.format.clone_from(&product.entry.format);
-    body.size_bytes = Some(product.size);
+    body.size_bytes = Some(served_size.unwrap_or(product.size));
     body
 }
 
@@ -494,6 +668,7 @@ fn published_query(
 
 /// The bodies of a page, each with the selector it matches.
 async fn bodies(
+    context: &ApiContext,
     published: &Published,
     database: &swr_storage::db::Database,
     items: &[IndexedProduct],
@@ -501,13 +676,86 @@ async fn bodies(
 ) -> Vec<PublicProductBody> {
     let mut out = Vec::with_capacity(items.len());
     for p in items {
-        if let Some(selector) = published_as(published, &p.entry, now) {
+        if let Some(selector) = published_as(published, &p.entry, now)
+            && published.pixels.listed(context, p)
+        {
             out.push(
-                with_animation_facts(PublicProductBody::of(&p.entry, selector), database, p).await,
+                with_animation_facts(
+                    PublicProductBody::of(&p.entry, selector),
+                    database,
+                    p,
+                    served_size(context, &published.pixels, p),
+                )
+                .await,
             );
         }
     }
     out
+}
+
+/// The size of the file a visitor gets for an animation: the marked file under a watermark.
+fn served_size(context: &ApiContext, pixels: &Pixels, product: &IndexedProduct) -> Option<u64> {
+    match pixels {
+        Pixels::Marked(mark) => services(context)
+            .ok()
+            .and_then(|services| services.index.marked_size(&product.entry.id, mark)),
+        _ => None,
+    }
+}
+
+/// One page of the products that match `query`, with the total over every page. Under a watermark
+/// only the products whose marked file exists count: the rest of the window is read in pages and
+/// skipped, so the total, the offset and the cursor all speak of what a visitor can see (task 397).
+/// `exact_total` false stops at the end of the page (the newest product of a selector needs no total).
+async fn visible_page(
+    context: &ApiContext,
+    published: &Published,
+    query: &IndexQuery,
+    exact_total: bool,
+) -> Result<index::IndexPage, ApiFailure> {
+    let services = services(context)?;
+    match &published.pixels {
+        Pixels::Original => {
+            return index::list(&services.database, query)
+                .await
+                .map_err(database_failure);
+        }
+        Pixels::Closed => {
+            return Ok(index::IndexPage {
+                total: 0,
+                items: Vec::new(),
+            });
+        }
+        Pixels::Marked(_) => {}
+    }
+    let (skip, take) = (query.offset, u64::from(query.limit));
+    let mut step = query.clone();
+    step.limit = MAX_STEP;
+    step.offset = 0;
+    let (mut ready, mut items) = (0_u64, Vec::new());
+    loop {
+        let page = index::list(&services.database, &step)
+            .await
+            .map_err(database_failure)?;
+        let read = u64::try_from(page.items.len()).unwrap_or(0);
+        for product in page.items {
+            if published.pixels.ready(context, &product) {
+                if ready >= skip && (items.len() as u64) < take {
+                    items.push(product);
+                }
+                ready += 1;
+            }
+        }
+        step.offset += read;
+        let done = read == 0 || step.offset >= page.total || step.offset >= SCAN_LIMIT;
+        if done || (!exact_total && items.len() as u64 >= take) {
+            break;
+        }
+    }
+    Ok(index::IndexPage {
+        total: ready,
+        items,
+    })
 }
 
 /// `GET /api/v1/public/gallery/products`: `product` (repeated, a published selector), `region`
@@ -606,14 +854,12 @@ pub(crate) async fn list(
     query.limit = limit;
     query.offset = offset;
     let services = services(&context)?;
-    let page = index::list(&services.database, &query)
-        .await
-        .map_err(database_failure)?;
+    let page = visible_page(&context, &published, &query, true).await?;
     let next = offset + u64::try_from(page.items.len()).unwrap_or(0);
     Ok(json_response(
         StatusCode::OK,
         &ListBody {
-            items: bodies(&published, &services.database, &page.items, now).await,
+            items: bodies(&context, &published, &services.database, &page.items, now).await,
             total: page.total,
             next_cursor: (next < page.total && !page.items.is_empty()).then(|| format!("o{next}")),
         },
@@ -638,10 +884,8 @@ pub(crate) async fn latest(
             continue;
         };
         query.limit = 1;
-        let page = index::list(&services.database, &query)
-            .await
-            .map_err(database_failure)?;
-        items.extend(bodies(&published, &services.database, &page.items, now).await);
+        let page = visible_page(&context, &published, &query, false).await?;
+        items.extend(bodies(&context, &published, &services.database, &page.items, now).await);
     }
     Ok(json_response(StatusCode::OK, &LatestBody { items }))
 }
@@ -651,11 +895,12 @@ pub(crate) async fn detail(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
 ) -> Result<Response, ApiFailure> {
-    let (product, selector) = find_published(&context, &id).await?;
+    let found = find_published(&context, &id).await?;
     let body = with_animation_facts(
-        PublicProductBody::of(&product.entry, &selector),
+        PublicProductBody::of(&found.product.entry, &found.selector),
         &services(&context)?.database,
-        &product,
+        &found.product,
+        served_size(&context, &found.pixels, &found.product),
     )
     .await;
     Ok(json_response(StatusCode::OK, &body))
@@ -695,19 +940,49 @@ fn frame_missing(failure: ApiFailure, product: &IndexedProduct) -> ApiFailure {
     }
 }
 
+/// An MP4 animation has no picture of its own: its card is the first frame, a product of its own.
+fn needs_parent_frame(entry: &IndexEntry) -> bool {
+    is_animation(entry) && entry.format.as_deref() != Some("gif")
+}
+
+/// The product whose marked file is the picture of the card of `product`: itself for an image and a
+/// GIF animation (the first frame of its marked file), the marked first frame for an MP4.
+async fn card_source(
+    context: &ApiContext,
+    product: &IndexedProduct,
+) -> Result<IndexedProduct, ApiFailure> {
+    if !needs_parent_frame(&product.entry) {
+        return Ok(product.clone());
+    }
+    let parent = product.parent_id.clone().ok_or_else(not_found)?;
+    index::get(&services(context)?.database, &parent)
+        .await
+        .map_err(database_failure)?
+        .ok_or_else(not_found)
+}
+
 /// `GET /api/v1/public/gallery/products/{id}/thumbnail`.
 pub(crate) async fn thumbnail(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    let (product, _) = find_published(&context, &id).await?;
-    // An animation has no thumbnail of its own (a GIF or an MP4 has none): the card shows the
-    // first frame, which is the product it is a derived version of.
-    let shown = still_of(&product)?;
-    products::thumbnail(State(context), Path(shown), headers)
-        .await
-        .map_err(|failure| frame_missing(failure, &product))
+    let found = find_published(&context, &id).await?;
+    if matches!(found.pixels, Pixels::Original) {
+        // An animation has no thumbnail of its own (a GIF or an MP4 has none): the card shows the
+        // first frame, which is the product it is a derived version of.
+        let shown = still_of(&found.product)?;
+        return products::thumbnail(State(context), Path(shown), headers)
+            .await
+            .map_err(|failure| frame_missing(failure, &found.product))
+            .map(shareable);
+    }
+    // The picture of a card is made from a marked file: the product's own (for a GIF animation its
+    // first frame) or the marked first frame of an MP4. Never the unmarked original.
+    let source = card_source(&context, &found.product).await?;
+    let view = gate(&context, &found.pixels, &source)?;
+    products::thumbnail_of(&context, &view, &headers)
+        .map_err(|failure| frame_missing(failure, &found.product))
         .map(shareable)
 }
 
@@ -717,12 +992,42 @@ pub(crate) async fn preview(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    let (product, _) = find_published(&context, &id).await?;
-    let shown = still_of(&product)?;
-    products::preview(State(context), Path(shown), headers)
-        .await
-        .map_err(|failure| frame_missing(failure, &product))
+    let found = find_published(&context, &id).await?;
+    if matches!(found.pixels, Pixels::Original) {
+        let shown = still_of(&found.product)?;
+        return products::preview(State(context), Path(shown), headers)
+            .await
+            .map_err(|failure| frame_missing(failure, &found.product))
+            .map(shareable);
+    }
+    // The picture of a card is made from a marked file: the product's own (for a GIF animation its
+    // first frame) or the marked first frame of an MP4. Never the unmarked original.
+    let source = card_source(&context, &found.product).await?;
+    let view = gate(&context, &found.pixels, &source)?;
+    products::preview_of(&context, &view, &headers)
+        .map_err(|failure| frame_missing(failure, &found.product))
         .map(shareable)
+}
+
+/// The image of `found` as a browser shows it: the stored file or its display rendition, or, under a
+/// watermark, the same made from the marked file.
+async fn image_of(
+    context: &ApiContext,
+    found: &Found,
+    raw: Option<&str>,
+    headers: &HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let side = products::max_side_of(raw)?;
+    let view = gate(context, &found.pixels, &found.product)?;
+    products::content_of(
+        context,
+        &view,
+        side,
+        headers,
+        !matches!(found.pixels, Pixels::Original),
+    )
+    .await
+    .map(shareable)
 }
 
 /// `GET /api/v1/public/gallery/products/{id}/image[?maxSide=…]`.
@@ -732,10 +1037,8 @@ pub(crate) async fn image(
     RawQuery(raw): RawQuery,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published_image(&context, &id).await?;
-    products::content(State(context), Path(id), RawQuery(raw), headers)
-        .await
-        .map(shareable)
+    let found = find_published_image(&context, &id).await?;
+    image_of(&context, &found, raw.as_deref(), &headers).await
 }
 
 /// `GET /api/v1/public/gallery/products/{id}/tiles`.
@@ -744,10 +1047,9 @@ pub(crate) async fn tiles(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published_image(&context, &id).await?;
-    products::tiles(State(context), Path(id), headers)
-        .await
-        .map(shareable)
+    let found = find_published_image(&context, &id).await?;
+    let view = gate(&context, &found.pixels, &found.product)?;
+    products::tiles_of(&context, &view, &headers).map(shareable)
 }
 
 /// `GET /api/v1/public/gallery/products/{id}/tiles/{z}/{x}/{y}`.
@@ -756,10 +1058,16 @@ pub(crate) async fn tile(
     Path((id, z, x, y)): Path<(String, String, String, String)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
-    find_published_image(&context, &id).await?;
-    products::tile(State(context), Path((id, z, x, y)), headers)
-        .await
-        .map(shareable)
+    let found = find_published_image(&context, &id).await?;
+    let view = gate(&context, &found.pixels, &found.product)?;
+    let (Some(z), Some(x), Some(y)) = (
+        products::tile_number(&z),
+        products::tile_number(&x),
+        products::tile_number(&y),
+    ) else {
+        return Err(ApiFailure::from(products::invalid_tile()));
+    };
+    products::tile_of(&context, &view, (z, x, y), &headers).map(shareable)
 }
 
 /// The private answer of a map or pixel route without what points at other products: a derived
@@ -808,8 +1116,8 @@ pub(crate) async fn values(
     RawQuery(raw): RawQuery,
 ) -> Result<Response, ApiFailure> {
     no_parameters(raw.as_deref())?;
-    let (product, _) = find_published_image(&context, &id).await?;
-    let body = products::public_values(services(&context)?, &product).await?;
+    let found = find_published_image(&context, &id).await?;
+    let body = products::public_values(services(&context)?, &found.product).await?;
     Ok(json_response(StatusCode::OK, &body))
 }
 
@@ -865,11 +1173,15 @@ fn download_name(entry: &IndexEntry, extension: &str) -> String {
 /// is written in the history of the product: a visitor's download is not an operator's export.
 async fn animation_file(
     context: ApiContext,
+    pixels: &Pixels,
     product: &IndexedProduct,
     method: Method,
     headers: HeaderMap,
     attachment: bool,
 ) -> Result<Response, ApiFailure> {
+    // The file of an animation under a watermark is its marked copy (task 397).
+    let view = gate(&context, pixels, product)?;
+    let product = &view;
     let services = services(&context)?.clone();
     let permit = crate::export::permit(&services)?;
     let index = services.index.clone();
@@ -910,11 +1222,11 @@ pub(crate) async fn animation(
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     no_parameters(raw.as_deref())?;
-    let (product, _) = find_published(&context, &id).await?;
-    if !is_animation(&product.entry) {
+    let found = find_published(&context, &id).await?;
+    if !is_animation(&found.product.entry) {
         return Err(not_found());
     }
-    animation_file(context, &product, method, headers, false).await
+    animation_file(context, &found.pixels, &found.product, method, headers, false).await
 }
 
 /// `GET /api/v1/public/gallery/products/{id}/download`: the image of `…/image` (the stored file
@@ -929,13 +1241,12 @@ pub(crate) async fn download(
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     no_parameters(raw.as_deref())?;
-    let (product, _) = find_published(&context, &id).await?;
+    let found = find_published(&context, &id).await?;
+    let product = &found.product;
     if is_animation(&product.entry) {
-        return animation_file(context, &product, method, headers, true).await;
+        return animation_file(context, &found.pixels, product, method, headers, true).await;
     }
-    let mut response = products::content(State(context), Path(id), RawQuery(None), headers)
-        .await
-        .map(shareable)?;
+    let mut response = image_of(&context, &found, None, &headers).await?;
     let extension = match response
         .headers()
         .get(header::CONTENT_TYPE)

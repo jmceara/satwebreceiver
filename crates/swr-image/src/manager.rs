@@ -88,6 +88,28 @@ pub enum IndexEvent {
         /// How many since the last notice.
         count: u64,
     },
+    /// A marked file could not be made (task 397); the product is not shown in the public gallery
+    /// until it is.
+    MarkingFailed {
+        /// The product identifier.
+        id: String,
+        /// Why (a stable text).
+        reason: &'static str,
+    },
+    /// Products the marking queue did not take; the next pass finds them (task 397).
+    MarkingDropped {
+        /// How many.
+        count: u64,
+    },
+    /// A pass of the marking ended (task 397).
+    MarkingPass {
+        /// Files made since the thread started.
+        made: u64,
+        /// Products that failed and are tried again.
+        failed: u64,
+        /// Products that cannot be marked.
+        unmarkable: u64,
+    },
     /// Re-indexing began.
     ReindexStarted,
     /// Re-indexing ended (or was cancelled).
@@ -155,6 +177,10 @@ pub(crate) struct Shared {
     pub(crate) enhancer: crate::enhance::Enhancer,
     pub(crate) animations: crate::animation::Exports,
     pub(crate) reindex: Mutex<Option<Reindex>>,
+    /// The marked views of the products the public gallery serves (task 397).
+    pub(crate) views: crate::watermark::Views,
+    /// The state of the marking thread (task 397).
+    pub(crate) marking: crate::watermark::Marking,
     stopped: AtomicBool,
 }
 
@@ -212,6 +238,8 @@ impl ImageIndex {
                 enhancer: crate::enhance::Enhancer::default(),
                 animations: crate::animation::Exports::default(),
                 reindex: Mutex::new(None),
+                views: crate::watermark::Views::default(),
+                marking: crate::watermark::Marking::default(),
                 stopped: AtomicBool::new(false),
             }),
         };
@@ -270,6 +298,9 @@ impl ImageIndex {
                 },
             )
             .map_err(|e| e.to_string())?;
+        lock(&index.shared.thumbnail_workers).push(handle);
+        // The marking of the public gallery (task 397): idle until a source says what to make.
+        let handle = index.start_marker()?;
         lock(&index.shared.thumbnail_workers).push(handle);
         Ok(index)
     }

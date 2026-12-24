@@ -21,10 +21,10 @@ use serde::Serialize;
 use serde_json::Value;
 use swr_config::PublicSelector;
 use swr_core::{ErrorClass, FieldError};
-use swr_storage::index::{self, IndexFilter, IndexLeaf};
+use swr_storage::index::{IndexFilter, IndexLeaf};
 
-use super::{bodies, index_selector, published, published_query};
-use crate::products::{database_failure, services, time_of};
+use super::{bodies, index_selector, published, published_query, visible_page};
+use crate::products::{services, time_of};
 use crate::response::{ApiFailure, json_response};
 use crate::system::ApiContext;
 
@@ -417,22 +417,24 @@ pub(crate) async fn search(
     query.limit = search.limit;
     query.offset = search.offset;
     let services = services(&context)?;
-    let page = tokio::time::timeout(QUERY_TIMEOUT, index::list(&services.database, &query))
-        .await
-        .map_err(|_| {
-            ApiFailure::from(swr_core::Error::new(
-                "public",
-                "public.search_timeout",
-                ErrorClass::TemporarilyUnavailable,
-                "The search took too long; narrow it and try again.",
-            ))
-        })?
-        .map_err(database_failure)?;
+    let page = tokio::time::timeout(
+        QUERY_TIMEOUT,
+        visible_page(&context, &published, &query, true),
+    )
+    .await
+    .map_err(|_| {
+        ApiFailure::from(swr_core::Error::new(
+            "public",
+            "public.search_timeout",
+            ErrorClass::TemporarilyUnavailable,
+            "The search took too long; narrow it and try again.",
+        ))
+    })??;
     let next = search.offset + u64::try_from(page.items.len()).unwrap_or(0);
     Ok(json_response(
         StatusCode::OK,
         &SearchBody {
-            items: bodies(&published, &services.database, &page.items, now).await,
+            items: bodies(&context, &published, &services.database, &page.items, now).await,
             total: page.total,
             page: search.page,
             page_size: search.page_size,

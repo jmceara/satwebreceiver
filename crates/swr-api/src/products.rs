@@ -2271,12 +2271,22 @@ pub(crate) async fn thumbnail(
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     let product = find(&context, &id).await?;
-    let services = services(&context)?;
-    match services.index.thumbnail(&product) {
+    thumbnail_of(&context, &product, &headers)
+}
+
+/// The thumbnail of `product`, which is the product itself or, for the public gallery under a
+/// watermark, its marked view (task 397).
+pub(crate) fn thumbnail_of(
+    context: &ApiContext,
+    product: &IndexedProduct,
+    headers: &HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let services = services(context)?;
+    match services.index.thumbnail(product) {
         ThumbnailLookup::Ready { png, size } => {
-            let etag = format!("\"{}-{size}\"", checksum_tag(&product));
+            let etag = format!("\"{}-{size}\"", checksum_tag(product));
             Ok(validated(
-                &headers,
+                headers,
                 &etag,
                 THUMBNAIL_MAX_AGE,
                 "image/png",
@@ -2337,7 +2347,7 @@ fn no_rendition<T>(lookup: RenditionLookup<T>) -> Result<T, ApiFailure> {
     Err(ApiFailure::from(error))
 }
 
-fn invalid_tile() -> swr_core::Error {
+pub(crate) fn invalid_tile() -> swr_core::Error {
     swr_core::Error::new(
         "image",
         "image.invalid_tile",
@@ -2347,7 +2357,7 @@ fn invalid_tile() -> swr_core::Error {
 }
 
 /// A tile number of a path: decimal digits only, within `u32`.
-fn tile_number(text: &str) -> Option<u32> {
+pub(crate) fn tile_number(text: &str) -> Option<u32> {
     (!text.is_empty() && text.len() <= 10 && text.bytes().all(|b| b.is_ascii_digit()))
         .then(|| text.parse().ok())
         .flatten()
@@ -2362,17 +2372,26 @@ pub(crate) async fn preview(
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     let product = find(&context, &id).await?;
-    let services = services(&context)?;
-    let preview = no_rendition(services.index.preview(&product))?;
+    preview_of(&context, &product, &headers)
+}
+
+/// The preview of `product` or of its marked view (task 397).
+pub(crate) fn preview_of(
+    context: &ApiContext,
+    product: &IndexedProduct,
+    headers: &HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let services = services(context)?;
+    let preview = no_rendition(services.index.preview(product))?;
     let etag = format!(
         "\"{}-preview-{}-q{}\"",
-        checksum_tag(&product),
+        checksum_tag(product),
         preview.max_side,
         preview.quality
     );
     let content_type = preview.content_type();
     Ok(validated(
-        &headers,
+        headers,
         &etag,
         RENDITION_MAX_AGE,
         content_type,
@@ -2382,7 +2401,7 @@ pub(crate) async fn preview(
 
 /// The `maxSide` of an image content request: absent, or one of [`DISPLAY_SIDES`]. Nothing else is a
 /// parameter of the resource.
-fn max_side_of(raw: Option<&str>) -> Result<Option<u32>, ApiFailure> {
+pub(crate) fn max_side_of(raw: Option<&str>) -> Result<Option<u32>, ApiFailure> {
     let mut side = None;
     for (name, value) in parameters(raw)? {
         if name != "maxSide" {
@@ -2426,10 +2445,27 @@ pub(crate) async fn content(
 ) -> Result<Response, ApiFailure> {
     let side = max_side_of(query.as_deref())?;
     let product = find(&context, &id).await?;
-    let services = services(&context)?;
-    let fields = swr_storage::metadata::list(&services.database, &id)
-        .await
-        .map_err(database_failure)?;
+    content_of(&context, &product, side, &headers, false).await
+}
+
+/// The content of `product`, or of its marked view when `marked` (task 397: the public gallery under a
+/// watermark). A marked view is a complete image whose missing lines are already transparent, so its
+/// coverage is never asked for.
+pub(crate) async fn content_of(
+    context: &ApiContext,
+    product: &IndexedProduct,
+    side: Option<u32>,
+    headers: &HeaderMap,
+    marked: bool,
+) -> Result<Response, ApiFailure> {
+    let services = services(context)?;
+    let fields = if marked {
+        Vec::new()
+    } else {
+        swr_storage::metadata::list(&services.database, &product.entry.id)
+            .await
+            .map_err(database_failure)?
+    };
     let found = Coverage::of(&product.entry, &fields);
     let Some(plan) = ContentPlan::of_covered(&product.entry, side, &found) else {
         return Err(ApiFailure::from(swr_core::Error::new(
@@ -2439,10 +2475,10 @@ pub(crate) async fn content(
             "This product is not an image.",
         )));
     };
-    let planned = format!("\"{}-{}\"", checksum_tag(&product), plan.tag());
-    if etag_matches(&headers, &planned) {
+    let planned = format!("\"{}-{}\"", checksum_tag(product), plan.tag());
+    if etag_matches(headers, &planned) {
         return Ok(validated(
-            &headers,
+            headers,
             &planned,
             RENDITION_MAX_AGE,
             "image/png",
@@ -2458,14 +2494,14 @@ pub(crate) async fn content(
     let variant = found.variant;
     let etag = format!(
         "\"{}-{}\"",
-        checksum_tag(&product),
+        checksum_tag(product),
         match variant {
             swr_image::Variant::Original => "original".to_owned(),
             swr_image::Variant::Display | swr_image::Variant::Partial => plan.tag(),
         }
     );
     let mut response = validated(
-        &headers,
+        headers,
         &etag,
         RENDITION_MAX_AGE,
         found.content_type,
@@ -2487,16 +2523,25 @@ pub(crate) async fn tiles(
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     let product = find(&context, &id).await?;
-    let services = services(&context)?;
-    let manifest = no_rendition(services.index.tiles_manifest(&product))?;
+    tiles_of(&context, &product, &headers)
+}
+
+/// The manifest of the tiles of `product` or of its marked view (task 397).
+pub(crate) fn tiles_of(
+    context: &ApiContext,
+    product: &IndexedProduct,
+    headers: &HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let services = services(context)?;
+    let manifest = no_rendition(services.index.tiles_manifest(product))?;
     let etag = format!(
         "\"{}-tiles-{}-q{}\"",
-        checksum_tag(&product),
+        checksum_tag(product),
         manifest.tile_size,
         manifest.quality
     );
     Ok(validated(
-        &headers,
+        headers,
         &etag,
         RENDITION_MAX_AGE,
         "application/json",
@@ -2516,17 +2561,27 @@ pub(crate) async fn tile(
         return Err(ApiFailure::from(invalid_tile()));
     };
     let product = find(&context, &id).await?;
-    let services = services(&context)?;
-    let tile = no_rendition(services.index.tile(&product, z, x, y))?;
+    tile_of(&context, &product, (z, x, y), &headers)
+}
+
+/// One tile of `product` or of its marked view (task 397).
+pub(crate) fn tile_of(
+    context: &ApiContext,
+    product: &IndexedProduct,
+    (z, x, y): (u32, u32, u32),
+    headers: &HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let services = services(context)?;
+    let tile = no_rendition(services.index.tile(product, z, x, y))?;
     let etag = format!(
         "\"{}-tile-{}-q{}-{z}-{x}-{y}\"",
-        checksum_tag(&product),
+        checksum_tag(product),
         tile.manifest.tile_size,
         tile.manifest.quality
     );
     let content_type = tile.content_type();
     Ok(validated(
-        &headers,
+        headers,
         &etag,
         RENDITION_MAX_AGE,
         content_type,
@@ -2555,6 +2610,8 @@ struct StatusBody {
     failed: u64,
     dropped: u64,
     thumbnails: ThumbnailsBody,
+    /// The marked files of the public gallery (task 397).
+    watermark: crate::watermark::MarkingBody,
 }
 
 #[derive(Debug, Serialize)]
@@ -2597,6 +2654,7 @@ pub(crate) async fn status(State(context): State<ApiContext>) -> Result<Response
                     queued: made.queued,
                 }
             },
+            watermark: crate::watermark::MarkingBody::of(services.index.marking_status()),
         },
     ))
 }

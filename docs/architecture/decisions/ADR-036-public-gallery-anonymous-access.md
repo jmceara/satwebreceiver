@@ -92,7 +92,8 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
 10. **Watermark** (task 394, 2026-12-23, [ADR-043](ADR-043-watermark.md)). When the scope of
    `images.watermark` covers the public gallery, the routes that carry pixels serve only the marked
    file and what is made from it. A product without one answers `404 public.not_found` and is not
-   listed. The rule is applied by task 397; until then the setting changes nothing here.
+   listed. The rule is applied by task 397 through one gate in `public_gallery.rs`: a product whose
+   marked file is not ready answers the same `404` on every route and is left out of lists, search and `latest`.
 
 ## Consequences
 

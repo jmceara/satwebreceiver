@@ -56,6 +56,12 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
   shows the value under the pointer (for example the temperature in kelvin and °C); for the false colour image,
   the value of the infrared channel it was made from. The reception data of the station is never public.
 
+**With a watermark** that covers the public gallery ([Watermark](watermark.md)), a visitor receives only the marked copy of every
+image and animation: the thumbnail, the preview, the zoom tiles, the viewer, the download and the animation are all made from the
+marked file, and the original never leaves the station through a public address. A product whose marked copy is not made yet
+is not shown at all (it is left out of the lists and the search, and its address answers "not found") until the copy exists.
+After you change the mark, the gallery shows each product again as its new copy is made, newest first.
+
 A visitor reaches nothing else: no menu, no settings, no reception data. While the gallery is off, every
 public address answers "not found".
 

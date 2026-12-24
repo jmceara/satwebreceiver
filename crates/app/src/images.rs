@@ -224,6 +224,12 @@ pub fn start(
             // of MP4 is in the log from the start; a change of the path is probed when asked.
             let animation_configuration = Arc::clone(configuration);
             let marks = AnimationMarks::default();
+            // The marked files of the public gallery (task 397): made by a low-priority thread when
+            // the scope covers the gallery, never by a request.
+            index.set_marking_source(swr_api::marking_source(
+                Arc::clone(configuration),
+                logos.clone(),
+            ));
             index.set_animation_settings(Arc::new(move || {
                 animation_settings(&animation_configuration, total_memory_bytes, &marks, &logos)
             }));
@@ -418,6 +424,28 @@ pub fn describe(event: &IndexEvent) -> Option<(bool, String)> {
         IndexEvent::RenditionFailed { kind, reason, .. } => Some((
             true,
             format!("the {kind} of an image could not be made ({reason})"),
+        )),
+        IndexEvent::MarkingFailed { reason, .. } => Some((
+            true,
+            format!(
+                "a marked file could not be made ({reason}); the product is not shown in the public gallery until it is"
+            ),
+        )),
+        IndexEvent::MarkingDropped { count } => Some((
+            true,
+            format!(
+                "{count} products were not queued for marking; the next pass finds them"
+            ),
+        )),
+        IndexEvent::MarkingPass {
+            made,
+            failed,
+            unmarkable,
+        } => Some((
+            *failed > 0,
+            format!(
+                "a marking pass ended: {made} marked files made since start, {failed} to retry, {unmarkable} that cannot be marked"
+            ),
         )),
         IndexEvent::Indexed { .. } | IndexEvent::Updated { .. } | IndexEvent::Removed { .. } => {
             None

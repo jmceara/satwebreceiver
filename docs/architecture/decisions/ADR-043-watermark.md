@@ -120,7 +120,36 @@ Decisions of the encoders, made while the animation jobs got their second output
   then the panel reports the missing file and the engine fails closed. Pinned by a test in `swr-config`.
 - **Editor geometry** is in fractions of the image, with snapping to the safe margin and the centre, one scale factor when the shape is
   locked, and the same operations by keyboard; the stage never changes the settings by itself.
-- **Not delivered here:** regenerating existing copies after a settings change (task 397), and a sample taken from a real image.
+- **Not delivered here:** a sample taken from a real image (the regeneration of the copies is task 397, below).
+
+## Serving rules, marked views and back-fill (task 397)
+
+- **One gate.** `public_gallery.rs` resolves every public request to `Pixels::{Original, Marked, Closed}` from the configuration. Under
+  `Marked`, `find_published` answers `404 public.not_found` for a product whose marked file of the current mark is not ready, on **every**
+  route (image, thumbnail, preview, tiles, download, animation, overlay, values, pixel, detail), and lists, search and `latest` leave it
+  out; their `total`, offsets and cursors speak of the visible products only. The bodies are checked against the disk once more when
+  built, and an animation's `sizeBytes` is the size of the marked file. Under `Original` the earlier code paths are unchanged.
+- **Marked views.** A marked file is served through a stand-in product, a view: id `sha256("marked-view:{id}:{hash}")` (32 hex),
+  area `cache`, the marked file as path, a checksum made from the hash and the original's. The view is registered in memory (LRU of
+  512, rebuilt from a `view.txt` note beside the file) and resolved before the database by the thumbnail and rendition workers, so the
+  existing queues, `503 Retry-After`, tile pyramid and ETags work unchanged from the marked file, and the mark's hash is in every cache
+  key: a changed mark can never be answered with an old file, and no route can name the original through a view.
+- **The marking thread.** One low-priority thread in `swr-image` (`marker.rs`), started with the index, makes the marked files: new
+  products through a bounded queue of 64 (a full queue drops and counts; the next scan finds them), existing ones by a scan
+  newest first, at most `per_minute` (30) a minute, cancellable, idempotent and resumed from the disk. It never runs in the reception
+  path or under any lock the receiver takes. The plan is read from the configuration at every step, so a changed mark, scope or
+  gallery selection starts a new pass: every copy of the old hash is out of date and is made again; `out of date` counts them.
+  A product that cannot be marked is `unmarkable` (kept out of the gallery, reported); a transient failure is tried again after five
+  minutes; a full scan repeats every 30 minutes and a sweep every 6 hours removes the files of an old hash, of removed products
+  and dead views. An MP4 animation is marked together with its first frame, which is its card.
+- **Animations** wait for the export job's own marked copy (5 s, then 30 s) before the thread makes it.
+- **Exports.** With a scope that covers exports, the download of an original and of a stored or display version serves the marked
+  copy (made on demand); when the mark cannot be drawn the answer is `503 image.watermark_unavailable`, never the original.
+- **Interface.** `GET /api/v1/images/watermark/status` and `POST .../regenerate` and `.../cancel` (`config.view`, `config.change`,
+  `config.change`); the panel shows the state, the ready and out-of-date counts, and warns that saving a scope that covers the
+  public gallery empties it until the copies exist. The products status carries the same counts as `watermark`.
+- **Storage.** The marked copies are in the cache area and are counted in `markedBytes`; they are not reception data and are
+  never kept by the retention of the originals.
 
 ## Alternatives considered
 

@@ -6292,7 +6292,30 @@
     "logoTooLarge": "O arquivo tem mais de 2 MiB.",
     "logoType": "Escolha uma imagem PNG, JPEG ou WebP.",
     "logoFailed": "Não foi possível enviar o logotipo.",
-    "regenerate": "Salvar uma marca diferente não altera as cópias já feitas: elas mantêm o aspecto anterior. Regenerá-las ainda não está disponível.",
+    "marking": {
+      "legend": "Cópias marcadas da galeria pública",
+      "loading": "Lendo o andamento...",
+      "unreadable": "Não foi possível ler o andamento.",
+      "state": {
+        "off": "Nada é feito com antecedência: a marca d'água não cobre a galeria pública, ou a galeria está desligada.",
+        "unavailable": "A marca não pode ser desenhada, então a galeria pública não mostra nada. Envie o logo de novo ou mude o modo.",
+        "scanning": "Procurando os produtos que precisam de uma cópia marcada...",
+        "working": "Fazendo as cópias marcadas, das mais novas para as mais antigas.",
+        "idle": "Todo produto publicado tem a cópia marcada da marca salva.",
+        "cancelled": "Parado. Use Regenerar agora para continuar."
+      },
+      "ready": "{count} produtos têm a sua cópia marcada.",
+      "outOfDate": "{count} desatualizados: esperando uma cópia da marca salva, ou que falharam e serão tentados de novo.",
+      "unmarkable": "{count} não podem ser marcados (uma imagem que não decodifica, uma animação danificada) e ficam fora da galeria.",
+      "dropped": "{count} produtos não couberam na fila; a próxima varredura os encontra.",
+      "size": "As cópias marcadas ocupam {megabytes} MiB.",
+      "lastError": "Último problema: {reason}.",
+      "help": "As cópias são feitas um produto por vez, no máximo {rate} por minuto, por uma tarefa de baixa prioridade que nunca atrasa a recepção. Os produtos novos são marcados assim que chegam. Mudar a marca nas configurações deixa todas as cópias desatualizadas; até que um produto tenha a nova cópia, a galeria pública não o mostra.",
+      "galleryOff": "A galeria pública está desligada, então nada é feito com antecedência. Ligá-la inicia as cópias.",
+      "regenerate": "Regenerar agora",
+      "cancel": "Cancelar",
+      "transition": "Salvar isto faz a galeria pública mostrar um produto só depois que a sua cópia marcada existir. Até que as cópias sejam feitas (o andamento está abaixo) a galeria fica vazia ou parcial; os originais nunca aparecem no lugar delas."
+    },
     "anchor": {
       "topLeft": "Superior esquerdo",
       "top": "Superior",

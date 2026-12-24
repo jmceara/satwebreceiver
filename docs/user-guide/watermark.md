@@ -49,8 +49,20 @@ Choose the shape of the sample (1:1 for a full disc, 16:9 or 4:3) to see how the
 
 ## When the settings change
 
-Saving a different mark does not change the copies already made: they keep the earlier look until they are made again. The
-screen says so; regenerating the old copies belongs to the serving rules of the public gallery and is not part of this screen.
+Saving a different mark makes every copy already made **out of date**: the station makes them again in the background, newest
+first, one product at a time and at most 30 a minute, with a low priority that never delays reception. Products received later
+are marked as they arrive. The block **Marked copies of the public gallery**, at the end of the panel, shows the state, how many
+products have the copy of the saved mark and how many are out of date, what could not be marked, the space the copies take, and has
+**Regenerate now** and **Cancel**. The numbers are those of the saved settings: change the mark, press **Save**, then watch them.
+
+While the scope covers the public gallery, a product is shown there only when its copy of the saved mark exists. Turning the
+scope on, or saving a different mark, therefore makes the gallery empty or partial until the copies are made; the original is never
+shown in the meantime. The panel warns you before you save such a change. A product that cannot be marked (a picture that cannot
+be decoded, a damaged animation) is counted and stays out of the gallery.
+
+With a scope that covers downloads and exports, the download of an image and of a stored version is the marked copy, made when it
+is asked; if the mark cannot be drawn the download is refused instead of giving the original.
+
 While an animation is exported under a watermark, the job shows a second stage (the copy with the mark); if that copy fails,
 the animation is stored without a mark and the job says so, and the public gallery does not show it until it is marked.
 

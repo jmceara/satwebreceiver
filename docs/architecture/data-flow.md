@@ -160,6 +160,15 @@ the device worker from the counters of the queues, never on the acquisition thre
   worker (`Acquisition` category). Counters for task 066: each subscriber's `QueueStats`, `skipped`,
   `load_percent` and the device's `processing_load` in the acquisition status.
 
+## Marking of images for the public gallery
+
+Task 397 ([ADR-043](decisions/ADR-043-watermark.md#serving-rules-marked-views-and-back-fill-task-397)). Downstream of reception and
+never in its path: the products of the stored area are the input; one low-priority thread of `swr-image` (the marking thread)
+reads them after they are indexed, through a bounded queue of 64 that drops and counts when full, plus a scan newest first at
+most 30 a minute for those that exist, and writes the marked copies to the cache area. It takes no lock the receiver takes, stops
+on a cancel after the product it is making and resumes from the files on the disk; a full queue or a slow disk delays only the
+marked copies (the public gallery shows a product when its copy is ready), never a sample, a decoder or a product write.
+
 ## Required metrics
 
 Buffer Overruns, Buffer Underruns, Sample Loss, Processing Latency, Throughput, CPU Utilization and

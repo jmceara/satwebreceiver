@@ -30,7 +30,7 @@ use std::time::{Duration, Instant, SystemTime};
 use swr_core::StopToken;
 use swr_storage::Area;
 use swr_storage::cache;
-use swr_storage::index::{self, IndexedProduct, Media};
+use swr_storage::index::{IndexedProduct, Media};
 
 use crate::IndexEvent;
 use crate::coverage::{Coverage, RowMask};
@@ -531,10 +531,8 @@ pub(crate) fn row_mask_of(shared: &Shared, product: &IndexedProduct) -> RowMask 
 
 /// The image product `id`, when it is one.
 fn image_product(shared: &Shared, id: &str) -> Option<IndexedProduct> {
-    index::get_blocking(&shared.database, id)
-        .ok()
-        .flatten()
-        .filter(|product| product.entry.media == Media::Image)
+    // A marked view of a public product (task 397) before the index row of an original.
+    crate::watermark::resolve(shared, id).filter(|product| product.entry.media == Media::Image)
 }
 
 /// Makes the preview of product `id`: the image reduced so that its longest side is the setting

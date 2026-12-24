@@ -10,6 +10,7 @@ import {
   MAX_LOGO_SIDE,
   WATERMARK_SHAPES,
   watermarkApi,
+  type MarkingStatus,
   type WatermarkApi,
   type WatermarkShape,
 } from '../../api/watermark';
@@ -981,7 +982,155 @@ export function WatermarkPanel({ api = APPLICATION_WATERMARK, value, onChange, e
         </FormGrid>
       </fieldset>
 
-      <p className="field-help">{t('watermarkAdmin.regenerate')}</p>
+      <MarkingProgress api={api} scope={scope} />
     </section>
+  );
+}
+
+/** How often the progress of the marked files is read while the panel is open, in milliseconds. */
+const MARKING_POLL_MS = 3000;
+
+const SCOPES_WITH_GALLERY: readonly string[] = ['publicGallery', 'all'];
+
+interface MarkingProgressProps {
+  readonly api: WatermarkPanelApi;
+  /** The scope the form holds now, saved or not. */
+  readonly scope: string;
+}
+
+/**
+ * The marked files of the public gallery (task 397): how many products have the copy of the saved mark, how many are out
+ * of date, what the thread is doing, with the buttons to make them now or stop. The numbers are those of the saved
+ * configuration: a change in the form applies when the page is saved, so the panel warns first.
+ */
+function MarkingProgress({ api, scope }: MarkingProgressProps) {
+  const { t, formatNumber } = useI18n();
+  const [status, setStatus] = useState<MarkingStatus | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+
+  const { markingStatus, regenerateMarks, cancelMarking } = api;
+
+  useEffect(() => {
+    if (markingStatus === undefined) {
+      return undefined;
+    }
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+    const look = () => {
+      markingStatus({ signal: controller.signal })
+        .then((next) => {
+          if (alive) {
+            setStatus(next);
+            setProblem(null);
+          }
+        })
+        .catch((cause: unknown) => {
+          if (alive && !controller.signal.aborted) {
+            setProblem(isApiClientError(cause) ? cause.message : t('watermarkAdmin.marking.unreadable'));
+          }
+        })
+        .finally(() => {
+          if (alive) {
+            timer = setTimeout(look, MARKING_POLL_MS);
+          }
+        });
+    };
+    look();
+    return () => {
+      alive = false;
+      controller.abort();
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    };
+  }, [markingStatus, t]);
+
+  const ask = useCallback(
+    (action: 'regenerate' | 'cancel') => {
+      if (markingStatus === undefined || regenerateMarks === undefined || cancelMarking === undefined) {
+        return;
+      }
+      setAsking(true);
+      const done = action === 'regenerate' ? regenerateMarks() : cancelMarking();
+      done
+        .then(() => markingStatus())
+        .then(setStatus)
+        .catch((cause: unknown) => {
+          setProblem(isApiClientError(cause) ? cause.message : t('watermarkAdmin.marking.unreadable'));
+        })
+        .finally(() => {
+          setAsking(false);
+        });
+    },
+    [markingStatus, regenerateMarks, cancelMarking, t],
+  );
+
+  if (markingStatus === undefined) {
+    return null;
+  }
+  const coversNow = SCOPES_WITH_GALLERY.includes(scope);
+  const coveredBefore = status !== null && SCOPES_WITH_GALLERY.includes(status.scope);
+  const running = status !== null && (status.state === 'scanning' || status.state === 'working');
+
+  return (
+    <fieldset className="watermark-marking" aria-live="polite">
+      <legend>{t('watermarkAdmin.marking.legend')}</legend>
+      {coversNow && !coveredBefore && <Alert tone="attention">{t('watermarkAdmin.marking.transition')}</Alert>}
+      {problem !== null && <Alert tone="error">{problem}</Alert>}
+      {status === null && problem === null && <p className="field-help">{t('watermarkAdmin.marking.loading')}</p>}
+      {status !== null && (
+        <>
+          <p>
+            <strong>{t(`watermarkAdmin.marking.state.${status.state}`)}</strong>
+            {status.reason !== null && <> — {status.reason}</>}
+          </p>
+          {status.state !== 'off' && status.state !== 'unavailable' && (
+            <ul className="watermark-marking-counts">
+              <li>{t('watermarkAdmin.marking.ready', { count: formatNumber(status.ready) })}</li>
+              <li>{t('watermarkAdmin.marking.outOfDate', { count: formatNumber(status.outOfDate) })}</li>
+              {status.unmarkable > 0 && (
+                <li>{t('watermarkAdmin.marking.unmarkable', { count: formatNumber(status.unmarkable) })}</li>
+              )}
+              {status.dropped > 0 && (
+                <li>{t('watermarkAdmin.marking.dropped', { count: formatNumber(status.dropped) })}</li>
+              )}
+              <li>{t('watermarkAdmin.marking.size', { megabytes: formatNumber(Math.round(status.markedBytes / 1048576)) })}</li>
+            </ul>
+          )}
+          {status.lastError !== null && (
+            <p className="field-help">{t('watermarkAdmin.marking.lastError', { reason: status.lastError })}</p>
+          )}
+          <p className="field-help">
+            {status.state === 'off' && !status.galleryEnabled && coveredBefore
+              ? t('watermarkAdmin.marking.galleryOff')
+              : t('watermarkAdmin.marking.help', { rate: formatNumber(status.perMinute) })}
+          </p>
+          <div className="watermark-marking-actions">
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={asking || status.state === 'off' || status.state === 'unavailable'}
+              onClick={() => {
+                ask('regenerate');
+              }}
+            >
+              {t('watermarkAdmin.marking.regenerate')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="small"
+              disabled={asking || !running}
+              onClick={() => {
+                ask('cancel');
+              }}
+            >
+              {t('watermarkAdmin.marking.cancel')}
+            </Button>
+          </div>
+        </>
+      )}
+    </fieldset>
   );
 }

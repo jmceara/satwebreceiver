@@ -576,7 +576,7 @@ fn panels_of(station: &Station) -> Panels {
 fn a_comparison_animation_and_a_contact_sheet_get_the_same_treatment() {
     let station = station();
     let mark = mark_of(&station, |settings| {
-        settings.placement.y = swr_config::Real(0.0)
+        settings.placement.y = swr_config::Real(0.0);
     });
     use_settings(&station, Watermarking::On(mark.clone()), "", 200 << 20);
     let panels = panels_of(&station);
@@ -667,7 +667,7 @@ fn an_exported_gif_is_marked_again_by_decoding_it_and_a_file_that_cannot_be_deco
     );
     // A cancelled marking leaves nothing.
     let another = mark_of(&station, |settings| {
-        settings.text.content = "OTHER".to_owned()
+        settings.text.content = "OTHER".to_owned();
     });
     let stop = Arc::new(AtomicBool::new(true));
     assert_eq!(
@@ -687,7 +687,7 @@ fn an_exported_gif_is_marked_again_by_decoding_it_and_a_file_that_cannot_be_deco
     std::fs::set_permissions(&file, permissions).unwrap();
     std::fs::write(&file, [b"GIF89a".as_slice(), &[7; 64]].concat()).unwrap();
     let broken = mark_of(&station, |settings| {
-        settings.text.content = "BROKEN".to_owned()
+        settings.text.content = "BROKEN".to_owned();
     });
     let refused = station
         .index
@@ -782,7 +782,7 @@ fn a_real_mp4_shows_the_mark_on_every_frame_and_the_original_does_not() {
     }
     // The exported file marked again by decoding it (a second lossy generation) shows the mark too.
     let again = mark_of(&station, |settings| {
-        settings.text.content = "AGAIN".to_owned()
+        settings.text.content = "AGAIN".to_owned();
     });
     let idle = Arc::new(AtomicBool::new(false));
     let remade = station

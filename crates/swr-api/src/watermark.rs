@@ -327,3 +327,151 @@ pub(crate) async fn logo(
     );
     Ok(response)
 }
+
+/// The mark a download carries (task 397, ADR-043): `Some` when the scope covers the exports, with the
+/// JPEG quality of the marked copies. A mark that cannot be drawn (the logo is missing) refuses the
+/// download: the original is not given in its place.
+pub(crate) fn export_mark(
+    context: &ApiContext,
+) -> Result<Option<(std::sync::Arc<Mark>, u8)>, ApiFailure> {
+    let Some(manager) = context.config().manager.as_ref() else {
+        return Ok(None);
+    };
+    let snapshot = manager.snapshot();
+    let settings = snapshot.settings();
+    if !settings.images.watermark.scope.covers_exports() {
+        return Ok(None);
+    }
+    let station = settings.antenna.station.name.as_deref().unwrap_or_default();
+    let directory = logos(context).unwrap_or_default();
+    let index = &crate::products::services(context)?.index;
+    index
+        .mark_for(&settings.images.watermark, station, &directory)
+        .map(|mark| Some((mark, settings.images.jpeg_quality)))
+        .map_err(|error| download_failure(&error))
+}
+
+/// The refusal of a download whose marked copy cannot be made.
+pub(crate) fn download_failure(error: &MarkError) -> ApiFailure {
+    ApiFailure::from(swr_core::Error::new(
+        "image",
+        "image.watermark_unavailable",
+        swr_core::ErrorClass::TemporarilyUnavailable,
+        match error {
+            MarkError::Logo(_) => "The watermark logo is missing: the marked copy cannot be made.",
+            _ => "The marked copy of this image cannot be made.",
+        },
+    ))
+}
+
+// ---- the marked files: progress, regeneration, cancel (task 397) ---------------------------------
+
+/// The progress of the marked files the public gallery serves.
+pub const WATERMARK_STATUS_PATH: &str = "/api/v1/images/watermark/status";
+/// Asks for a pass that makes the marked files that are missing or out of date.
+pub const WATERMARK_REGENERATE_PATH: &str = "/api/v1/images/watermark/regenerate";
+/// Cancels the pass that runs.
+pub const WATERMARK_CANCEL_PATH: &str = "/api/v1/images/watermark/cancel";
+
+/// What the marking thread did, as the panel and the system status show it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MarkingBody {
+    /// `off`, `unavailable`, `scanning`, `working`, `idle` or `cancelled`.
+    state: &'static str,
+    hash: Option<String>,
+    reason: Option<String>,
+    /// Published products that have the marked file of the current mark.
+    ready: u64,
+    /// Published products that do not, yet.
+    out_of_date: u64,
+    made: u64,
+    failed: u64,
+    unmarkable: u64,
+    dropped: u64,
+    cleaned: u64,
+    marked_bytes: u64,
+    per_minute: u32,
+    last_error: Option<String>,
+}
+
+impl MarkingBody {
+    pub(crate) fn of(status: swr_image::watermark::MarkingStatus) -> Self {
+        Self {
+            state: status.state.name(),
+            hash: status.hash,
+            reason: status.reason,
+            ready: status.ready,
+            out_of_date: status.out_of_date,
+            made: status.made,
+            failed: status.failed,
+            unmarkable: status.unmarkable,
+            dropped: status.dropped,
+            cleaned: status.cleaned,
+            marked_bytes: status.marked_bytes,
+            per_minute: status.per_minute,
+            last_error: status.last_error,
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusBody {
+    /// The scope as the configuration says it now.
+    scope: &'static str,
+    /// Whether the public gallery is on: nothing is made in advance while it is off.
+    gallery_enabled: bool,
+    #[serde(flatten)]
+    marking: MarkingBody,
+}
+
+/// `GET /api/v1/images/watermark/status`.
+pub(crate) async fn status(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+    let manager = manager(&context)?;
+    let snapshot = manager.snapshot();
+    let settings = snapshot.settings();
+    let index = &crate::products::services(&context)?.index;
+    Ok(json_response(
+        StatusCode::OK,
+        &StatusBody {
+            scope: match settings.images.watermark.scope {
+                swr_config::WatermarkScope::Off => "off",
+                swr_config::WatermarkScope::PublicGallery => "publicGallery",
+                swr_config::WatermarkScope::Exports => "exports",
+                swr_config::WatermarkScope::All => "all",
+            },
+            gallery_enabled: settings.images.public_gallery.enabled,
+            marking: MarkingBody::of(index.marking_status()),
+        },
+    ))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AskedBody {
+    /// Whether there was something to ask: a pass was running or one can start.
+    accepted: bool,
+}
+
+/// `POST /api/v1/images/watermark/regenerate`: a pass now, also after a cancel.
+pub(crate) async fn regenerate(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+    let index = &crate::products::services(&context)?.index;
+    Ok(json_response(
+        StatusCode::ACCEPTED,
+        &AskedBody {
+            accepted: index.regenerate_marks(),
+        },
+    ))
+}
+
+/// `POST /api/v1/images/watermark/cancel`: stops the pass after the product it is making.
+pub(crate) async fn cancel(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+    let index = &crate::products::services(&context)?.index;
+    Ok(json_response(
+        StatusCode::OK,
+        &AskedBody {
+            accepted: index.cancel_marking(),
+        },
+    ))
+}

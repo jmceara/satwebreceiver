@@ -159,7 +159,7 @@ Field lists are in [swr-api.md](../modules/swr-api.md#external-api-task-364).
 | `POST /api/v1/auth/setup` | Creates the first administrator while none exists; from loopback or with the one-time setup code |
 | `POST /api/v1/auth/sign-in` | Creates the session |
 | `POST /api/v1/auth/sign-out` | Ends the session of the request's own cookie |
-| `GET /api/v1/public/gallery`, `/latest`, `/products`, `/products/{id}` and its `/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}`, `/overlay`, `/pixel`, `/values`, `/download`, `/animation`, and `POST /api/v1/public/gallery/search` (task 393: a bounded composite filter over the published set only; the same `404` while the gallery is off, `heavy` rate class) | The public gallery ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), task 274): read-only, `404 public.not_found` while `images.publicGallery.enabled` is off, and only the products the administrator selected; everything else answers the same `404` |
+| `GET /api/v1/public/gallery`, `/latest`, `/products`, `/products/{id}` and its `/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}`, `/overlay`, `/pixel`, `/values`, `/download`, `/animation`, and `POST /api/v1/public/gallery/search` (task 393: a bounded composite filter over the published set only; the same `404` while the gallery is off, `heavy` rate class) | The public gallery ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), task 274): read-only, `404 public.not_found` while `images.publicGallery.enabled` is off, and only the products the administrator selected; everything else answers the same `404`. While a watermark covers the public gallery (task 397) the gate adds a rule: a product whose marked file of the current mark is not ready is the same `404` on every route and is left out of every listing, search and `latest`; the original file is never a source of any public answer |
 
 ## Channels
 
@@ -342,6 +342,9 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `POST` | `/api/v1/images/watermark/preview` | `config.change` |
 | `POST` | `/api/v1/images/watermark/logo` | `config.change` |
 | `GET` | `/api/v1/images/watermark/logo/{name}` | `config.view` |
+| `GET` | `/api/v1/images/watermark/status` | `config.view` |
+| `POST` | `/api/v1/images/watermark/regenerate` | `config.change` |
+| `POST` | `/api/v1/images/watermark/cancel` | `config.change` |
 | `GET` | `/api/v1/images/enhanced-products` | `images.view` |
 | `PUT` | `/api/v1/images/enhanced-products/enabled` | `images.process` |
 | `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` |

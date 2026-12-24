@@ -35,6 +35,7 @@ mod composite;
 mod edit_recipe;
 mod enhance;
 mod inherited;
+mod marking;
 mod metadata_history;
 mod navigation;
 mod overlay;

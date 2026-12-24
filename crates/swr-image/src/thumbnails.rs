@@ -21,7 +21,7 @@ use std::time::Duration;
 use swr_core::StopToken;
 use swr_storage::Area;
 use swr_storage::cache;
-use swr_storage::index::{self, IndexedProduct, Media};
+use swr_storage::index::{IndexedProduct, Media};
 
 use crate::IndexEvent;
 use crate::manager::Shared;
@@ -268,7 +268,7 @@ fn fail(shared: &Shared, id: &str, reason: &'static str) {
 }
 
 fn make_one(shared: &Shared, id: &str) {
-    let Ok(Some(product)) = index::get_blocking(&shared.database, id) else {
+    let Some(product) = crate::watermark::resolve(shared, id) else {
         return;
     };
     if product.entry.media != Media::Image {

@@ -6292,7 +6292,30 @@
     "logoTooLarge": "The file is larger than 2 MiB.",
     "logoType": "Choose a PNG, a JPEG or a WebP picture.",
     "logoFailed": "The logo could not be uploaded.",
-    "regenerate": "Saving a different mark does not change the copies already made: they keep the earlier look. Regenerating them is not available yet.",
+    "marking": {
+      "legend": "Marked copies of the public gallery",
+      "loading": "Reading the progress...",
+      "unreadable": "The progress could not be read.",
+      "state": {
+        "off": "Nothing is made in advance: the watermark does not cover the public gallery, or the gallery is off.",
+        "unavailable": "The mark cannot be drawn, so the public gallery shows nothing. Upload the logo again or change the mode.",
+        "scanning": "Looking for the products that need a marked copy...",
+        "working": "Making the marked copies, newest first.",
+        "idle": "Every published product has the marked copy of the saved mark.",
+        "cancelled": "Stopped. Press Regenerate now to continue."
+      },
+      "ready": "{count} products have their marked copy.",
+      "outOfDate": "{count} out of date: waiting for a copy of the saved mark, or failed and tried again.",
+      "unmarkable": "{count} cannot be marked (an image that cannot be decoded, a damaged animation) and stay out of the gallery.",
+      "dropped": "{count} products did not fit in the queue; the next pass finds them.",
+      "size": "The marked copies take {megabytes} MiB.",
+      "lastError": "Last problem: {reason}.",
+      "help": "The copies are made one product at a time, at most {rate} a minute, by a low-priority thread that never delays reception. New products are marked as they arrive. A change of the mark in the settings makes every copy out of date; until a product has its new copy the public gallery does not show it.",
+      "galleryOff": "The public gallery is off, so nothing is made in advance. Turning it on starts the copies.",
+      "regenerate": "Regenerate now",
+      "cancel": "Cancel",
+      "transition": "Saving this makes the public gallery show a product only after its marked copy exists. Until the copies are made (the progress is below) the gallery is empty or partial; the originals are never shown in their place."
+    },
     "anchor": {
       "topLeft": "Top left",
       "top": "Top",
