@@ -63,7 +63,9 @@ async function open(h: ReturnType<typeof harness>) {
       <Tables2dSection services={h.services} />
     </TestProviders>,
   );
-  await waitFor(() => expect(h.list).toHaveBeenCalled());
+  await waitFor(() => {
+    expect(h.list).toHaveBeenCalled();
+  });
   await settle();
   return view;
 }
@@ -107,9 +109,9 @@ describe('the two-dimensional tables', () => {
     await user.upload(screen.getByLabelText(/^Row curve/), png('c.png'));
     await user.click(submit());
     // Reading a file is asynchronous work of the browser: wait for the call, never for a number of ticks.
-    await waitFor(() =>
-      expect(h.importTable).toHaveBeenCalledWith({ id: 'my-table', title: 'My table', tablePngBase64: 'AQID', curvePngBase64: 'AQID' }),
-    );
+    await waitFor(() => {
+      expect(h.importTable).toHaveBeenCalledWith({ id: 'my-table', title: 'My table', tablePngBase64: 'AQID', curvePngBase64: 'AQID' });
+    });
     expect(await screen.findByText('Imported the table My table.')).toBeInTheDocument();
     expect(screen.getAllByText('My table').length).toBeGreaterThan(0);
   });
@@ -193,6 +195,8 @@ describe('the two-dimensional tables', () => {
     await user.click(screen.getByRole('button', { name: 'Delete the table My table' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('This table no longer exists.')).toBeInTheDocument();
-    await waitFor(() => expect(h.list.mock.calls.length).toBeGreaterThan(1));
+    await waitFor(() => {
+      expect(h.list.mock.calls.length).toBeGreaterThan(1);
+    });
   });
 });

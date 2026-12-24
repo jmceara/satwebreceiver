@@ -40,6 +40,8 @@ export default defineConfig(({ mode }) => ({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // A hang bound above the 30 s of the testing-library waits (src/test/setup.ts), never what makes a test pass.
+    testTimeout: 60_000,
     // Tests read the stylesheets as text (`?raw`) to check tokens; by default Vitest empties CSS files.
     css: { include: [/\.css\?raw$/] },
   },

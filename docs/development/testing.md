@@ -270,6 +270,7 @@ What the rounds found, as rules for new tests:
 - **Do not let a warning condition of the product enter an order test.** The history of transitions in
   `states.rs` is checked with the no-input and drop thresholds out of reach; the lock condition is the
   only one wanted.
+- **The frontend waits are hang bounds, not times.** `waitFor` and `findBy*` default to 1 s, which a saturated machine passes while a file read or a timer is still on its way (`tables2d.test.tsx` flaked on it twice); `src/test/setup.ts` sets 30 s and Vitest's test timeout is 60 s, so a test asserts a condition and never races the clock.
 - **A limit that is wide enough on an idle machine is not a limit.** The scan time limit of the discovery
   test is three seconds, wide enough for the fast driver's thread to answer on a saturated machine.
 - **A lowered-priority thread can wait very long.** The IQ writer runs at a lowered priority; `stop`

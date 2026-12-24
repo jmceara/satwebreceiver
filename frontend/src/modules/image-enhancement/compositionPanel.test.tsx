@@ -538,12 +538,15 @@ describe('the steps of a composition', () => {
       expect(screen.getAllByRole('img').some((img) => img.getAttribute('alt')?.startsWith('Preview of the RGB composition'))).toBe(true);
     });
     await user.click(within(role('finish')).getByRole('button', { name: /Adjust the final steps/ }));
-    const before = h.previews().length;
     const box = within(role('finish')).getByRole('textbox', { name: /Gamma/ });
     await user.clear(box);
     await user.type(box, '99');
+    expect(await screen.findByText(/A value is not valid yet, so the preview is not updated/)).toBeInTheDocument();
+    // A request that left before the value became invalid is counted already (it is made after the debounce, and the
+    // invalid state cancels the pending one): count from here, never from before the typing, on a saturated machine
+    // the request of the example may still be on its way when the typing starts.
+    const before = h.previews().length;
     await settle();
-    expect(screen.getByText(/A value is not valid yet, so the preview is not updated/)).toBeInTheDocument();
     expect(h.previews().length).toBe(before);
     expect(screen.getAllByRole('img').some((img) => img.getAttribute('alt')?.startsWith('Preview of the RGB composition'))).toBe(true);
     expect(screen.getByRole('button', { name: 'Save composition' })).toBeDisabled();

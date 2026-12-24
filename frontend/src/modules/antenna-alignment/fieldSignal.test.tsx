@@ -874,14 +874,14 @@ describe('the full-screen Signal view (task 335)', () => {
       () => {
         expect(screen.getByTestId('field-minute')).toHaveAttribute('data-readings', '60');
       },
-      { timeout: 10_000 },
+      { timeout: 45_000 },
     );
     expect(screen.getByRole('img', { name: 'Quality over the last minute' })).toBeInTheDocument();
     // Never stored: nothing of the line reaches the browser storage.
     expect(store.mock.calls.filter(([key]) => /minute|reading|history/i.test(key))).toEqual([]);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.getByTestId('field-minute')).toHaveAttribute('data-readings', '60');
-  }, 15_000);
+  }, 60_000);
 
   it('says there are no readings in the last minute before the first one', async () => {
     render(page(harness()));
