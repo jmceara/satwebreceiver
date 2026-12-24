@@ -904,3 +904,243 @@ fn a_channel_or_a_rule_never_publishes_an_animation_and_the_gallery_off_hides_th
     });
     station.stop();
 }
+
+// ---- the search (task 393) ---------------------------------------------------------------------
+
+const SEARCH_PATH: &str = "/api/v1/public/gallery/search";
+
+async fn post_with(
+    app: &Router,
+    content_type: &str,
+    body: Vec<u8>,
+) -> (StatusCode, Value, axum::http::HeaderMap) {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(SEARCH_PATH)
+        .header(header::HOST, "localhost:8787")
+        .header(header::ORIGIN, "http://localhost:8787")
+        .header(header::CONTENT_TYPE, content_type)
+        .body(Body::from(body))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let (status, headers) = (response.status(), response.headers().clone());
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        headers,
+    )
+}
+
+async fn search(app: &Router, body: &Value) -> (StatusCode, Value) {
+    let (status, body, _) =
+        post_with(app, "application/json", body.to_string().into_bytes()).await;
+    (status, body)
+}
+
+fn search_gallery(enabled: bool) -> Arc<ConfigManager> {
+    Arc::new(ConfigManager::new(
+        gallery(
+            enabled,
+            &["rule:false-colour-fc", "channel:C13", "animation:fc-anim"],
+        ),
+        EventBus::new(),
+    ))
+}
+
+#[test]
+#[allow(clippy::too_many_lines, reason = "one tour of the search")]
+fn a_search_combines_conditions_and_never_leaves_the_published_set() {
+    let mut station = station();
+    add_animations(&mut station);
+    run(async {
+        let app = station.app(&search_gallery(true));
+        let published = [station.id("fc"), station.id("c13"), station.id("auto")];
+
+        // Nothing asked: the whole published set, newest first (never the old, the growing, the
+        // manual or the other rule's animation).
+        let (status, body) = search(&app, &json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&body), published);
+        assert_eq!(body["total"], 3);
+        let item = &body["items"][0];
+        for private in ["reception", "plugin", "checksum", "path", "indexedAt"] {
+            assert!(item.get(private).is_none(), "{private} is not public");
+        }
+
+        // An OR of everything that could match still stays inside the published set.
+        let everything = json!({"filter": {"op": "or", "children": [
+            {"field": "satellite", "operator": "eq", "value": "goes-19"},
+            {"field": "channel", "operator": "in", "value": ["C13"]},
+            {"field": "region", "operator": "eq", "value": "Full Disk"},
+            {"field": "kind", "operator": "in", "value": ["image", "animation"]},
+            {"field": "time", "operator": "between", "value": ["2000-01-01T00:00:00Z", null]},
+        ]}});
+        let (status, body) = search(&app, &everything).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(ids(&body), published);
+
+        // The rule of an unpublished animation, and a time before the window, find nothing more.
+        let (_, body) = search(
+            &app,
+            &json!({"filter": {"op": "or", "children": [
+                {"field": "rule", "operator": "eq", "value": "other-anim"},
+                {"field": "time", "operator": "between", "value": [null, "2000-01-01T00:00:00Z"]},
+            ]}}),
+        )
+        .await;
+        assert!(ids(&body).is_empty());
+
+        // Kinds, products and nested groups.
+        let kind = |k: &str| json!({"filter": {"field": "kind", "operator": "eq", "value": k}});
+        assert_eq!(ids(&search(&app, &kind("animation")).await.1), [station.id("auto")]);
+        assert_eq!(
+            ids(&search(&app, &kind("image")).await.1),
+            [station.id("fc"), station.id("c13")]
+        );
+        let (_, body) = search(
+            &app,
+            &json!({"sort": "oldest", "filter": {"op": "and", "children": [
+                {"field": "channel", "operator": "eq", "value": "C13"},
+                {"op": "or", "children": [
+                    {"field": "kind", "operator": "eq", "value": "animation"},
+                    {"field": "product", "operator": "eq", "value": "channel:C13"},
+                ]},
+            ]}}),
+        )
+        .await;
+        assert_eq!(ids(&body), [station.id("auto"), station.id("c13")]);
+
+        // A product that is not published is not a value a visitor can name.
+        let (status, body) = search(
+            &app,
+            &json!({"filter": {"field": "product", "operator": "eq", "value": "rule:other-anim"}}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(body["error"]["code"], "public.invalid_search");
+
+        // Pages: one per page, a total and the next page while there is one.
+        let (_, body) = search(&app, &json!({"pageSize": 2})).await;
+        assert_eq!((ids(&body).len(), body["nextPage"].clone()), (2, json!(2)));
+        let (_, body) = search(&app, &json!({"pageSize": 2, "page": 2})).await;
+        assert_eq!(ids(&body), [station.id("auto")]);
+        assert!(body["nextPage"].is_null());
+        assert_eq!(body["total"], 3);
+    });
+    station.stop();
+}
+
+#[test]
+fn a_search_value_is_always_literal() {
+    let mut station = station();
+    add_animations(&mut station);
+    run(async {
+        let app = station.app(&search_gallery(true));
+        for value in [
+            "C13' OR '1'='1",
+            "C13\"; DROP TABLE product_index; --",
+            "%",
+            "_",
+            "C1_",
+            "\\",
+            "日本語🛰️é",
+        ] {
+            let (status, body) = search(
+                &app,
+                &json!({"filter": {"field": "channel", "operator": "eq", "value": value}}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{value}");
+            assert!(ids(&body).is_empty(), "{value} matched something");
+            let (status, body) = search(
+                &app,
+                &json!({"filter": {"field": "title", "operator": "contains", "value": format!("{value}{value}")}}),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{value}");
+            assert!(ids(&body).is_empty(), "{value} matched a title");
+        }
+        // The index is intact after all that.
+        let (_, body) = search(&app, &json!({})).await;
+        assert_eq!(body["total"], 3);
+    });
+    station.stop();
+}
+
+#[test]
+fn a_bad_search_is_one_generic_400_and_the_gallery_off_hides_the_endpoint() {
+    let station = station();
+    run(async {
+        let app = station.app(&search_gallery(true));
+        let deep = json!({"op": "and", "children": [{"op": "or", "children": [
+            {"op": "and", "children": [{"op": "or", "children": []}]}]}]});
+        for (body, path) in [
+            (json!({"filter": deep}), "filter.children[0].children[0].children[0]"),
+            (json!({"filter": {"field": "path", "operator": "eq", "value": "x"}}), "filter.field"),
+            (json!({"filter": {"field": "title", "operator": "contains", "value": "a"}}), "filter.value"),
+            (json!({"filter": {"field": "channel", "operator": "in", "value": []}}), "filter.value"),
+            (json!({"pageSize": 61}), "pageSize"),
+            (json!({"sort": "relevance"}), "sort"),
+        ] {
+            let (status, answer) = search(&app, &body).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+            assert_eq!(answer["error"]["code"], "public.invalid_search", "{body}");
+            assert_eq!(answer["error"]["fields"][0]["field"], path, "{body}");
+        }
+        let (status, answer) = search(&app, &json!({"pageSize": 60, "page": 18})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(answer["error"]["code"], "public.search_too_deep");
+        // Malformed, oversize and wrong type.
+        let (status, answer, _) =
+            post_with(&app, "application/json", b"{\"filter\": ".to_vec()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(answer["error"]["code"], "public.invalid_search");
+        assert_eq!(answer["error"]["fields"][0]["field"], "body");
+        let big = json!({"filter": {"field": "title", "operator": "contains", "value": "x".repeat(9000)}});
+        let (status, _) = search(&app, &big).await;
+        assert!(status == StatusCode::BAD_REQUEST || status == StatusCode::PAYLOAD_TOO_LARGE);
+        let (status, _, _) = post_with(&app, "text/plain", b"{}".to_vec()).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        // The description names the allow-list and the bounds.
+        let (_, described, _) = get(&app, PUBLIC_GALLERY_PATH).await;
+        assert_eq!(described["search"]["limits"]["maxConditions"], 12);
+        assert_eq!(described["search"]["fields"][0]["field"], "kind");
+        // Off: the same 404 as every other public route.
+        let off = station.app(&search_gallery(false));
+        let (status, answer) = search(&off, &json!({})).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(answer["error"]["code"], "public.not_found");
+    });
+    station.stop();
+}
+
+#[test]
+fn the_search_is_rate_limited_per_client_with_a_wait() {
+    let station = station();
+    run(async {
+        let limits = RateLimits {
+            enabled: true,
+            classes: [ClassLimit {
+                per_minute: 1,
+                burst: 2,
+            }; 6],
+            max_keys: 1_024,
+        };
+        let app = router(
+            context(&search_gallery(true))
+                .with_images(station.index.clone(), station.database.clone())
+                .with_rate_limits(limits),
+        );
+        assert_eq!(search(&app, &json!({})).await.0, StatusCode::OK);
+        assert_eq!(search(&app, &json!({})).await.0, StatusCode::OK);
+        let (status, body, headers) =
+            post_with(&app, "application/json", b"{}".to_vec()).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(body["error"]["code"], "api.rate_limited");
+        assert!(headers.contains_key(header::RETRY_AFTER));
+    });
+    station.stop();
+}

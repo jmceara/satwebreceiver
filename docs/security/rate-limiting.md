@@ -34,7 +34,7 @@ routes.
 | `static` | Files of the interface (every path outside `/api/`) | as `read` | as `read` |
 | `read` | `GET` of the API | 1800/min | 1200/min |
 | `write` | `POST`, `PUT`, `DELETE` of the API; undeclared API paths | 300/min | 180/min |
-| `heavy` | Re-index start, enhanced-product backfill, product and version downloads (the public gallery download included, task 274), animation and composition exports, retention preview and run, log export and diagnostic bundle | 30/min | 12/min |
+| `heavy` | Re-index start, enhanced-product backfill, product and version downloads (the public gallery download included, task 274), the public gallery search (task 393), animation and composition exports, retention preview and run, log export and diagnostic bundle | 30/min | 12/min |
 | `auth` | Sign-in, first access, password change (own and reset by an administrator), sign-out, sign-out everywhere | 30/min | 30/min |
 | `websocket` | WebSocket upgrade attempts (one per page load) | 120/min | 120/min |
 

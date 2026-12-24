@@ -89,6 +89,7 @@ their callers.
 Task 021. Components in `src/layout/`, routes in `src/app/`; layout rules in
 [../frontend/navigation.md](../frontend/navigation.md#layout).
 
+- **Public gallery search** (task 393): `src/public/PublicSearch.tsx` (search box and filter builder), `src/public/searchTree.ts` (the tree, its checks, the summary line and the address form) and `searchPublicGallery` in `src/api/publicGallery.ts`. A smaller builder than the private text search (`modules/text-search`) on purpose: sharing it would pull the authenticated client into the public bundle. The page ANDs its own conditions (text, chips, region, period) around the visitor's tree, so the builder offers at most the server depth minus one and the server conditions minus four.
 - **Public gallery** (task 274): `src/main.tsx` renders the path `/public` (and below it) with its own root,
   `src/public/PublicRoot.tsx`, loaded as a separate chunk: the language provider and `PublicGalleryApp` only — no
   session, WebSocket, menu or error reporting. It talks only to `/api/v1/public/gallery` (`src/api/publicGallery.ts`)

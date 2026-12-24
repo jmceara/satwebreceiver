@@ -57,7 +57,24 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
    2026-12-23): a visitor plays and downloads a published animation file (`/animation`, `/download`,
    one byte range, no history entry, no checksum header); the pixel, tile, map and value routes answer
    `404` for an animation, and the picture of its card is the first frame. Creating, queuing or
-   cancelling an animation export stays private, always.
+   cancelling an animation export stays private, always. Amendment (task 393, 2026-12-23): a visitor
+   searches the published images and animations with a composite filter, `POST
+   /api/v1/public/gallery/search`. A `POST` was chosen over a `GET` with an encoded filter because the
+   body is bounded (8 KiB) and a filter does not end up in access logs, caches or the address of a
+   shared proxy; the page keeps its own compact copy in its address for sharing. The body is a tree of
+   `and`/`or` groups (depth at most 3) over at most 12 conditions of an allow-list of fields that the
+   public listing already shows: type (`image`, `animation`), published product, satellite, channel,
+   region, rule, time (a range) and title (`contains`, two characters or more, a literal: `%`, `_` and
+   `\` match themselves, ASCII case-insensitive). Operators depend on the type: `eq` and `in` (at most 20
+   values) for enumerations, `between` for time, `contains` for the title; no regular expression, no
+   wildcard, no free SQL, and every value is a bound parameter. The filter is ANDed with the published
+   set of decision 3 (selectors, completion, age window), so no condition reaches an unpublished
+   product, and the answer is the same minimal body as the list. Pages are at most 60, newest or oldest
+   first, and at most 1000 results are reachable (`400 public.search_too_deep`); every other refusal is
+   one generic `400 public.invalid_search` naming the path of the offending node; a query over five
+   seconds answers `503 public.search_timeout`. The route is `public` and uses the `heavy` rate class
+   (30/min on a computer or a Pi 4/5, 12/min on a Pi 3, keyed by client address before any database work, with
+   `Retry-After`): it was not measured on a Raspberry Pi 3, which the task records as pending.
 7. **Rate limiting.** Public requests go through the same limiter, keyed by the client address
    before any database or image work: reads in the `read` class, the download and the animation file in `heavy`. Behind a
    proxy that is not in `network.trustedProxies` every visitor shares the proxy's allowance, which

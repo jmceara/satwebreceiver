@@ -28,6 +28,33 @@ export interface PublicSelector {
   readonly name?: string | undefined;
 }
 
+/** One field of the public search and the operators it takes (task 393). */
+export interface PublicSearchField {
+  readonly field: string;
+  readonly operators: readonly string[];
+  /** The values of an enumeration (`kind`); absent for free text. */
+  readonly values?: readonly string[] | undefined;
+}
+
+/** The bounds the server enforces on a search. */
+export interface PublicSearchLimits {
+  readonly maxDepth: number;
+  readonly maxConditions: number;
+  readonly maxInValues: number;
+  readonly maxPageSize: number;
+  readonly defaultPageSize: number;
+  readonly maxResults: number;
+  readonly minContainsChars: number;
+  readonly maxValueBytes: number;
+  readonly maxBodyBytes: number;
+}
+
+/** What a visitor can search by: the allow-list and the bounds, served in the description. */
+export interface PublicSearchCatalog {
+  readonly fields: readonly PublicSearchField[];
+  readonly limits: PublicSearchLimits;
+}
+
 /** `GET /api/v1/public/gallery`. */
 export interface PublicGallery {
   /** `null` for the default title. */
@@ -36,6 +63,42 @@ export interface PublicGallery {
   readonly products: readonly PublicSelector[];
   /** Rounded to 0.1°; `null` unless the administrator allows it. */
   readonly station: { readonly latitude: number; readonly longitude: number } | null;
+  /** The public search (task 393); absent from a server that has none. */
+  readonly search?: PublicSearchCatalog | undefined;
+}
+
+/** A condition of a search: a field, an operator and a value (text, list of text, or a pair of times). */
+export interface PublicSearchCondition {
+  readonly field: string;
+  readonly operator: string;
+  readonly value: string | readonly string[] | readonly (string | null)[];
+}
+
+/** A group of a search: `and` or `or` over conditions and groups. */
+export interface PublicSearchGroup {
+  readonly op: 'and' | 'or';
+  readonly children: readonly PublicSearchNode[];
+}
+
+export type PublicSearchNode = PublicSearchCondition | PublicSearchGroup;
+
+/** `POST /api/v1/public/gallery/search`. */
+export interface PublicSearchRequest {
+  readonly filter?: PublicSearchNode | undefined;
+  readonly sort?: 'newest' | 'oldest' | undefined;
+  /** From 1. */
+  readonly page?: number | undefined;
+  readonly pageSize?: number | undefined;
+}
+
+/** The answer of the search. */
+export interface PublicSearchResult {
+  readonly items: readonly PublicProduct[];
+  /** Every match, as the server counts them (a search reaches at most `limits.maxResults`). */
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly nextPage: number | null;
 }
 
 /** One published product image. */
@@ -82,6 +145,11 @@ export interface PublicLatest {
   readonly items: readonly PublicProduct[];
 }
 
+/** The address of the search (task 393). */
+export const PUBLIC_SEARCH_PATH = `${PUBLIC_GALLERY_PATH}/search`;
+/** The code of a search the server refuses as not valid (`fields[0].field` is the path of the node). */
+export const PUBLIC_INVALID_SEARCH_CODE = 'public.invalid_search';
+
 /** The filters of the list. */
 export interface PublicProductQuery {
   readonly products?: readonly string[] | undefined;
@@ -117,10 +185,29 @@ function isSelector(value: unknown): value is PublicSelector {
   );
 }
 
+function isSearchCatalog(value: unknown): value is PublicSearchCatalog {
+  if (!isRecord(value) || !Array.isArray(value['fields']) || !isRecord(value['limits'])) return false;
+  const limits = value['limits'];
+  return (
+    value['fields'].every(
+      (f: unknown) =>
+        isRecord(f) &&
+        typeof f['field'] === 'string' &&
+        Array.isArray(f['operators']) &&
+        f['operators'].every((o: unknown) => typeof o === 'string') &&
+        (f['values'] === undefined || (Array.isArray(f['values']) && f['values'].every((v: unknown) => typeof v === 'string'))),
+    ) &&
+    ['maxDepth', 'maxConditions', 'maxInValues', 'maxPageSize', 'defaultPageSize', 'maxResults', 'minContainsChars', 'maxValueBytes', 'maxBodyBytes'].every(
+      (key) => typeof limits[key] === 'number',
+    )
+  );
+}
+
 export function isPublicGallery(value: unknown): value is PublicGallery {
   if (!isRecord(value)) return false;
   const station = value['station'];
   return (
+    (value['search'] === undefined || isSearchCatalog(value['search'])) &&
     isTextOrNull(value['title']) &&
     typeof value['maxAgeDays'] === 'number' &&
     Array.isArray(value['products']) &&
@@ -159,6 +246,18 @@ export function isPublicProductList(value: unknown): value is PublicProductList 
     value['items'].every(isPublicProduct) &&
     typeof value['total'] === 'number' &&
     isTextOrNull(value['nextCursor'])
+  );
+}
+
+export function isPublicSearchResult(value: unknown): value is PublicSearchResult {
+  return (
+    isRecord(value) &&
+    Array.isArray(value['items']) &&
+    value['items'].every(isPublicProduct) &&
+    typeof value['total'] === 'number' &&
+    typeof value['page'] === 'number' &&
+    typeof value['pageSize'] === 'number' &&
+    (value['nextPage'] === null || typeof value['nextPage'] === 'number')
   );
 }
 

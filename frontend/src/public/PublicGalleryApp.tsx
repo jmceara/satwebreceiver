@@ -12,6 +12,9 @@ import {
   publicPreviewUrl,
   publicThumbnailUrl,
   type PublicProduct,
+  type PublicSearchCatalog,
+  type PublicSearchNode,
+  type PublicSearchRequest,
 } from '../api/publicGallery';
 import { useRequest } from '../api/useRequest';
 import { currentTheme, setTheme, type Theme } from '../app/theme';
@@ -21,12 +24,14 @@ import { cx } from '../components/cx';
 import { useI18n } from '../i18n/useI18n';
 import { LANGUAGES, type Language } from '../i18n/language';
 import { ago, autoPeriod, isFullDisk, periodChoices, productName, selectorName, utcClock, utcDay } from './naming';
-import { PublicAnimations } from './PublicAnimations';
+import { AnimationCard, PublicAnimations } from './PublicAnimations';
+import { isSearching, NO_SEARCH, PublicSearch, type AppliedSearch } from './PublicSearch';
+import { builderLimits, charCount, composeFilter, decodeFilter, encodeFilter, toApi, type Choices } from './searchTree';
 import { PublicViewer } from './PublicViewer';
 
 export type PublicGalleryClient = Pick<
   ApiClient,
-  'getPublicGallery' | 'getPublicLatest' | 'getPublicProducts' | 'getPublicTilesManifest' | 'getPublicOverlay' | 'getPublicPixel' | 'getPublicValues'
+  'getPublicGallery' | 'getPublicLatest' | 'getPublicProducts' | 'searchPublicGallery' | 'getPublicTilesManifest' | 'getPublicOverlay' | 'getPublicPixel' | 'getPublicValues'
 >;
 
 /** Images asked for at once; "Load more" asks for the next ones. */
@@ -176,6 +181,94 @@ function listQuery(products: readonly string[], region: string, days: number, no
   };
 }
 
+/** The search of the filters: the page's own conditions and the visitor's, all ANDed (task 393). */
+function searchRequest(
+  applied: AppliedSearch,
+  catalog: PublicSearchCatalog,
+  choices: Choices,
+  products: readonly string[],
+  region: string,
+  days: number,
+  now: number,
+  page: number,
+): PublicSearchRequest {
+  const limits = builderLimits(catalog.limits);
+  const extras: PublicSearchNode[] = [];
+  const text = applied.text.trim();
+  if (text !== '') extras.push({ field: 'title', operator: 'contains', value: text });
+  if (products.length === 1) extras.push({ field: 'product', operator: 'eq', value: products[0] ?? '' });
+  if (products.length > 1) {
+    const chunks: PublicSearchNode[] = [];
+    for (let at = 0; at < products.length; at += catalog.limits.maxInValues) {
+      chunks.push({ field: 'product', operator: 'in', value: products.slice(at, at + catalog.limits.maxInValues) });
+    }
+    extras.push(chunks.length === 1 && chunks[0] !== undefined ? chunks[0] : { op: 'or', children: chunks });
+  }
+  if (region !== '') extras.push({ field: 'region', operator: 'eq', value: region });
+  extras.push({ field: 'time', operator: 'between', value: [new Date(now - days * 86_400_000).toISOString(), null] });
+  const filter = composeFilter(toApi(applied.tree, choices, limits), extras);
+  return { filter, sort: 'newest', page, pageSize: catalog.limits.defaultPageSize };
+}
+
+/** What the address held when the page opened: the search to apply, and whether something in it was not valid. */
+function readAddress(catalog: PublicSearchCatalog, choices: Choices): { readonly applied: AppliedSearch; readonly ignored: boolean } {
+  const parameters = new URLSearchParams(window.location.search);
+  const text = (parameters.get('q') ?? '').trim();
+  const encoded = parameters.get('f');
+  const tree = encoded === null ? null : decodeFilter(encoded, catalog, choices, builderLimits(catalog.limits));
+  const textFits = text === '' || (charCount(text) >= catalog.limits.minContainsChars && text.length <= catalog.limits.maxValueBytes);
+  return {
+    applied: { text: textFits ? text : '', tree: tree ?? NO_SEARCH.tree },
+    ignored: (encoded !== null && tree === null) || !textFits,
+  };
+}
+
+/** The address parameters of the search: the text (`q`) and the filter (`f`). */
+function writeAddress(applied: AppliedSearch, catalog: PublicSearchCatalog, choices: Choices) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('q');
+  url.searchParams.delete('f');
+  const text = applied.text.trim();
+  if (text !== '') url.searchParams.set('q', text);
+  const tree = toApi(applied.tree, choices, builderLimits(catalog.limits));
+  if (tree !== null) url.searchParams.set('f', encodeFilter(tree));
+  window.history.replaceState(window.history.state, '', url);
+}
+
+interface Ask {
+  readonly applied: AppliedSearch;
+  /** Set while a search is on; the plain list otherwise. */
+  readonly catalog: PublicSearchCatalog | null;
+  readonly choices: Choices;
+  readonly chosen: readonly string[];
+  readonly onlyImages: readonly string[];
+  readonly region: string;
+  readonly days: number;
+  readonly now: number;
+}
+
+interface Answer {
+  readonly items: readonly PublicProduct[];
+  readonly total: number;
+  readonly cursor: string | null;
+}
+
+/** One page of the grid: the search when there is one, the plain list otherwise. A cursor `pN` is a page of the search. */
+async function fetchListing(api: PublicGalleryClient, ask: Ask, cursor: string | null, signal?: AbortSignal): Promise<Answer> {
+  const options = signal === undefined ? undefined : { signal };
+  if (ask.catalog !== null) {
+    const page = cursor === null ? 1 : Number(cursor.slice(1));
+    const found = await api.searchPublicGallery(
+      searchRequest(ask.applied, ask.catalog, ask.choices, ask.chosen, ask.region, ask.days, ask.now, page),
+      options,
+    );
+    return { items: found.items, total: found.total, cursor: found.nextPage === null ? null : `p${String(found.nextPage)}` };
+  }
+  const query = listQuery(ask.chosen.length > 0 ? ask.chosen : ask.onlyImages, ask.region, ask.days, ask.now);
+  const found = await api.getPublicProducts(cursor === null ? query : { ...query, cursor }, options);
+  return { items: found.items, total: found.total, cursor: found.nextCursor };
+}
+
 const EMPTY_LISTING: Listing = { of: null, items: [], total: 0, cursor: null, status: 'loading' };
 
 /**
@@ -195,6 +288,8 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
   // `null` until the visitor picks a period: the shortest one that holds the newest image.
   const [pickedDays, setDays] = useState<number | null>(null);
   const [region, setRegion] = useState('');
+  // `null` until the visitor searches: then what the address held when the page opened is applied.
+  const [picked, setApplied] = useState<AppliedSearch | null>(null);
   const [loaded, setListing] = useState<Listing>(EMPTY_LISTING);
   const [viewer, setViewer] = useState<{ readonly items: readonly PublicProduct[]; readonly index: number } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -220,25 +315,43 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     [description],
   );
   const hasImages = imageSelectors.length > 0;
+  const catalog = description?.search;
+  const searchChoices = useMemo<Choices>(() => {
+    const kinds = catalog?.fields.find((f) => f.field === 'kind')?.values ?? ['image', 'animation'];
+    const selectors = (description?.products ?? []).map((p) => p.selector);
+    return (field) => (field === 'kind' ? kinds : field === 'product' ? selectors : undefined);
+  }, [catalog, description]);
+  const fromAddress = useMemo(() => (catalog === undefined ? null : readAddress(catalog, searchChoices)), [catalog, searchChoices]);
+  const applied = picked ?? fromAddress?.applied ?? NO_SEARCH;
+  const addressNotice = picked === null && fromAddress?.ignored === true ? t('publicGallery.search.addressIgnored') : null;
+  const searchActive = catalog !== undefined && hasImages && isSearching(applied);
+  const searchKey = searchActive ? JSON.stringify([applied.text, applied.tree]) : '';
   // With animations published "all" must still mean the images, so they are named; otherwise the list takes none.
   const onlyImages = useMemo(() => (animationSelectors.length > 0 ? imageSelectors : []), [animationSelectors, imageSelectors]);
   const latestReady = latest.status !== 'loading';
   const newestTime = (latest.data?.items ?? []).filter((item) => !isAnimation(item)).reduce((best, item) => Math.max(best, Date.parse(item.time)), 0);
   const choices = periodChoices(description?.maxAgeDays ?? 1);
   const days = pickedDays ?? autoPeriod(choices, newestTime, clock);
+  // The applied search is kept in the address so it can be shared.
+  useEffect(() => {
+    if (catalog === undefined) return;
+    writeAddress(applied, catalog, searchChoices);
+  }, [applied, catalog, searchChoices]);
+
   useEffect(() => {
     document.title = description?.title ?? t('publicGallery.defaultTitle');
   }, [description, t]);
 
   // The first page of the grid, again whenever a filter changes.
-  const queryKey = JSON.stringify([chosen, region, days]);
+  const queryKey = JSON.stringify([chosen, region, days, searchKey]);
   useEffect(() => {
     if (description === null || !latestReady) return undefined;
     const controller = new AbortController();
-    const key = JSON.stringify([chosen, region, days]);
-    api.getPublicProducts(listQuery(chosen.length > 0 ? chosen : onlyImages, region, days, now()), { signal: controller.signal }).then(
+    const key = JSON.stringify([chosen, region, days, searchKey]);
+    const ask: Ask = { applied, catalog: searchActive ? catalog : null, choices: searchChoices, chosen, onlyImages, region, days, now: now() };
+    fetchListing(api, ask, null, controller.signal).then(
       (page) => {
-        setListing({ of: key, items: page.items, total: page.total, cursor: page.nextCursor, status: 'ready' });
+        setListing({ of: key, items: page.items, total: page.total, cursor: page.cursor, status: 'ready' });
       },
       () => {
         if (!controller.signal.aborted) setListing({ ...EMPTY_LISTING, of: key, status: 'error' });
@@ -247,7 +360,9 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     return () => {
       controller.abort();
     };
-  }, [api, chosen, onlyImages, region, days, now, description, latestReady]);
+  // `applied` is read through `searchKey`, which changes with it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, chosen, onlyImages, region, days, now, description, latestReady, searchKey, searchActive, catalog, searchChoices]);
 
   const listing = loaded.of === queryKey ? loaded : EMPTY_LISTING;
 
@@ -255,13 +370,14 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     const { cursor } = listing;
     if (cursor === null) return;
     setListing((current) => ({ ...current, status: 'loading' }));
-    api.getPublicProducts({ ...listQuery(chosen.length > 0 ? chosen : onlyImages, region, days, now()), cursor }).then(
+    const ask: Ask = { applied, catalog: searchActive ? catalog : null, choices: searchChoices, chosen, onlyImages, region, days, now: now() };
+    fetchListing(api, ask, cursor).then(
       (page) => {
         setListing((current) => ({
           of: current.of,
           items: [...current.items, ...page.items],
           total: page.total,
-          cursor: page.nextCursor,
+          cursor: page.cursor,
           status: 'ready',
         }));
       },
@@ -293,6 +409,9 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     setViewer({ items, index });
   };
   const allChosen = chosen.length === 0;
+  // A search also finds animations: they are cards that play in the page, not tiles for the viewer.
+  const imageResults = listing.items.filter((item) => !isAnimation(item));
+  const animationResults = listing.items.filter(isAnimation);
   const animations = (
     <PublicAnimations api={api} gallery={description} selectors={animationSelectors} name={name} now={clock} />
   );
@@ -421,6 +540,15 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
             text={t('publicGallery.allText', { count: description.maxAgeDays })}
             aside={listing.status === 'ready' ? t('publicGallery.count', { count: listing.total }) : null}
           />
+          {catalog !== undefined && (
+            <PublicSearch
+              catalog={catalog}
+              products={description.products}
+              applied={applied}
+              notice={addressNotice}
+              onApply={setApplied}
+            />
+          )}
           <div className={imageProducts.length > 8 ? 'pg-filters pg-filters-tall' : 'pg-filters'}>
             <div className="pg-chips" role="group" aria-label={t('publicGallery.productTypes')}>
               <Chip
@@ -480,13 +608,22 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
               )}
             </div>
           </div>
+          {!(listing.status === 'ready' && imageResults.length === 0 && animationResults.length > 0) && (
           <Grid
-            listing={listing}
-            empty={latestItems.length === 0 && allChosen ? t('publicGallery.nothingYet') : t('publicGallery.noMatch')}
+            listing={{ ...listing, items: imageResults }}
+            empty={latestItems.length === 0 && allChosen && !searchActive ? t('publicGallery.nothingYet') : t('publicGallery.noMatch')}
             onOpen={open}
             name={name}
             now={clock}
           />
+          )}
+          {animationResults.length > 0 && (
+            <div className="pg-anims pg-anims-results">
+              {animationResults.map((item) => (
+                <AnimationCard key={item.id} item={item} label={name(item)} now={clock} />
+              ))}
+            </div>
+          )}
           {listing.cursor !== null && (
             <div className="pg-more">
               <Button variant="secondary" disabled={listing.status === 'loading'} onClick={loadMore}>

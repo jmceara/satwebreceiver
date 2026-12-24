@@ -11,6 +11,11 @@
 //! the station position only rounded and when the administrator allows it. Images answer
 //! `Cache-Control: public, max-age=300`; the listings keep the default `no-store`.
 
+mod search;
+
+pub use search::PUBLIC_GALLERY_SEARCH_PATH;
+pub(crate) use search::search;
+
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
@@ -340,6 +345,8 @@ struct GalleryBody {
     products: Vec<SelectorBody>,
     /// Rounded to 0.1°; `null` unless the administrator allows it and the station is registered.
     station: Option<StationBody>,
+    /// What a search can ask (task 393): the allow-list of fields and the bounds.
+    search: serde_json::Value,
 }
 
 /// What an animation tells of itself: its frames, its length and its file, read from the metadata
@@ -451,6 +458,7 @@ pub(crate) async fn describe(
             max_age_days: published.gallery.max_age_days,
             products,
             station,
+            search: search::catalog(),
         },
     ))
 }

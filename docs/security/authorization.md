@@ -159,7 +159,7 @@ Field lists are in [swr-api.md](../modules/swr-api.md#external-api-task-364).
 | `POST /api/v1/auth/setup` | Creates the first administrator while none exists; from loopback or with the one-time setup code |
 | `POST /api/v1/auth/sign-in` | Creates the session |
 | `POST /api/v1/auth/sign-out` | Ends the session of the request's own cookie |
-| `GET /api/v1/public/gallery`, `/latest`, `/products`, `/products/{id}` and its `/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}`, `/overlay`, `/pixel`, `/values`, `/download`, `/animation` | The public gallery ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), task 274): read-only, `404 public.not_found` while `images.publicGallery.enabled` is off, and only the products the administrator selected; everything else answers the same `404` |
+| `GET /api/v1/public/gallery`, `/latest`, `/products`, `/products/{id}` and its `/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}`, `/overlay`, `/pixel`, `/values`, `/download`, `/animation`, and `POST /api/v1/public/gallery/search` (task 393: a bounded composite filter over the published set only; the same `404` while the gallery is off, `heavy` rate class) | The public gallery ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md), task 274): read-only, `404 public.not_found` while `images.publicGallery.enabled` is off, and only the products the administrator selected; everything else answers the same `404` |
 
 ## Channels
 
@@ -417,4 +417,5 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/public/gallery/products/{id}/values` | `public` |
 | `GET` | `/api/v1/public/gallery/products/{id}/download` | `public` |
 | `GET` | `/api/v1/public/gallery/products/{id}/animation` | `public` |
+| `POST` | `/api/v1/public/gallery/search` | `public` |
 | `GET` | `/api/v1/ws` | `authenticated` |

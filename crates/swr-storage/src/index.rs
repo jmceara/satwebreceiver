@@ -316,6 +316,9 @@ impl GroupKey {
     }
 }
 
+mod filter;
+pub use filter::{IndexFilter, IndexLeaf};
+
 /// One kind of product a restricted listing may hold (task 274): every field that is set must
 /// match. A listing with selectors holds the products that match any of them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -352,6 +355,8 @@ pub struct IndexQuery {
     pub rule: Vec<String>,
     /// Matches one of these selectors (task 274); empty: no restriction.
     pub selection: Vec<Selector>,
+    /// A composite filter, combined with every other criterion by `AND` (task 393).
+    pub filter: Option<IndexFilter>,
     /// Media equals.
     pub media: Option<Media>,
     /// Received by this reception (task 170).
@@ -387,6 +392,7 @@ impl Default for IndexQuery {
             status: Vec::new(),
             rule: Vec::new(),
             selection: Vec::new(),
+            filter: None,
             media: None,
             reception: None,
             from: None,
@@ -1044,6 +1050,9 @@ fn conditions_without(q: &IndexQuery, skip: Option<Criterion>) -> (String, Vec<D
     }
     if !q.selection.is_empty() {
         selection_clause(&q.selection, &mut clauses, &mut params);
+    }
+    if let Some(filter) = &q.filter {
+        clauses.push(filter.render(&mut params));
     }
     if let Some(media) = q.media {
         clauses.push("i.media = ?".to_owned());

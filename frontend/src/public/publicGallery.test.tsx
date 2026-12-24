@@ -57,6 +57,7 @@ function client(overrides: Partial<PublicGalleryClient> = {}): PublicGalleryClie
     getPublicGallery: vi.fn(() => Promise.resolve(GALLERY)),
     getPublicLatest: vi.fn(() => Promise.resolve({ items: [FC, IR] })),
     getPublicProducts: vi.fn(() => Promise.resolve({ items: [FC, IR], total: 2, nextCursor: null })),
+    searchPublicGallery: vi.fn(() => Promise.reject(new Error('not used'))),
     getPublicTilesManifest: vi.fn(() => Promise.reject(new Error('not used'))),
     getPublicOverlay: vi.fn(() => Promise.reject(new Error('not used'))),
     getPublicPixel: vi.fn(() => Promise.reject(new Error('not used'))),

@@ -883,6 +883,7 @@ any other identifier, valid or not, answers the same `404`. The listing goes thr
 | `GET /api/v1/public/gallery` | `{title, maxAgeDays, products: [{selector, kind, value, name?}], station: {latitude, longitude} \| null}`; `station` rounded to 0.1° and only with `showStationLocation` |
 | `GET /api/v1/public/gallery/latest` | `{items}`: the newest product of each selector, in the order of the configuration |
 | `GET /api/v1/public/gallery/products` | `{items, total, nextCursor}`; `product` (repeated), `region` (repeated), `from` (narrows the window only), `to`, `limit` 1–100 (48), `cursor` |
+| `POST /api/v1/public/gallery/search` | Task 393: `{filter?, sort?: newest\|oldest, page?, pageSize?}` (at most 8 KiB, `application/json`) → `{items, total, page, pageSize, nextPage}`; class `heavy`. `public_gallery/search.rs`: one validator (allow-list of fields, operators by type, depth ≤ 3, ≤ 12 conditions, ≤ 20 values per `in`, page ≤ 60, ≤ 1000 reachable) builds an `index::IndexFilter` that `IndexQuery` ANDs with the published-set conditions; any failure is `400 public.invalid_search` with the path of the node, a page past 1000 is `400 public.search_too_deep`, a query over 5 s is `503 public.search_timeout`. The description (`GET /api/v1/public/gallery`) serves the catalog and bounds as `search` |
 | `GET /api/v1/public/gallery/products/{id}` | One product |
 | `…/{id}/thumbnail`, `/preview`, `/image`, `/tiles`, `/tiles/{z}/{x}/{y}` | The private handlers after the check; `Cache-Control: public, max-age=300` |
 | `…/{id}/overlay`, `/pixel` | The private handlers (`overlay.rs`, `products.rs`) after the check, same query and answer, class `read`, `no-store`, minus `navigationFrom` and `source` (a derived image names the sources it inherits from, which may not be published); never a station marker or reception data (task 300) |
@@ -894,7 +895,7 @@ A product body has `id`, `product` (the selector it matches), `satellite`, `chan
 `time`, `widthPx`, `heightPx`, `kind` (`image` or `animation`) — never the reception, plugin, checksum, path or metadata.
 An animation adds `format`, `frameCount`, `durationMs` and `sizeBytes`, read from the metadata its export wrote; its
 `/thumbnail` and `/preview` are those of its first frame (its parent), and `/image`, `/tiles`, `/overlay`, `/pixel` and
-`/values` answer `404 public.not_found` for it. Tests: `tests/public_gallery.rs`.
+`/values` answer `404 public.not_found` for it. Tests: `tests/public_gallery.rs` (the search: isolation of the published set under an `OR` of everything, injection, bounds, off, rate limit) and the unit tests of `search.rs` (bounds at the limit and one over, a deterministic random-tree run).
 
 ### Reception history
 

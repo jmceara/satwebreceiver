@@ -464,4 +464,5 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/public/gallery/products/{id}/values` | `public` | `id` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/public/gallery/products/{id}/download` | `public` | `id` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/public/gallery/products/{id}/animation` | `public` | `id` | [Public gallery](#public-gallery) |
+| `POST` | `/api/v1/public/gallery/search` | `public` | body: `filter`, `sort`, `page`, `pageSize` | [Public gallery](#public-gallery) |
 | `GET` | `/api/v1/ws` | `authenticated` | — | [WebSocket handshake](#websocket-handshake) |

@@ -36,6 +36,13 @@ The panel shows the address of the page, `https://<your station>/public`, and a 
 - **Latest by product**: the newest image of each product you published.
 - **All images**: every published image of the period, grouped by day, with filters by product, period and
   region and a **Load more** button.
+- **Search and filters**, above the product chips: a search box over the titles and a **Filters** button that opens a
+  builder. A visitor adds conditions (type, product, satellite, channel, region, rule, time, title), groups them with
+  **All of these (AND)** or **Any of these (OR)** and can nest one group inside another. A line under the box reads the
+  filter back in words. The chips, the period and the region still work and are combined with the search. The filter
+  is kept in the address of the page, so a search can be shared; an address filter that is not valid is ignored with a
+  notice. A search covers the published images **and animations** only, shows at most 1000 results, and a visitor who
+  searches too fast is asked to wait.
 - **Animations** (when you published any): a card for each, with the first frame, how long it runs, its frames and its
   size. Nothing of the animation file loads until the visitor presses play on the card; then it plays in the card (a GIF,
   or an MP4 with controls) and can be downloaded. A visitor who asked the browser for **less motion** gets no automatic

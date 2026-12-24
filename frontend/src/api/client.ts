@@ -29,7 +29,11 @@ import {
   isPublicGallery,
   isPublicLatest,
   isPublicProductList,
+  isPublicSearchResult,
   isPublicValues,
+  PUBLIC_SEARCH_PATH,
+  type PublicSearchRequest,
+  type PublicSearchResult,
   publicProductQuery,
   publicOverlayUrl,
   publicPixelUrl,
@@ -425,6 +429,11 @@ export interface ApiClient {
     query: PublicProductQuery,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<PublicProductList>;
+  /** `POST /api/v1/public/gallery/search` (task 393): the published images and animations that match a composite filter. */
+  searchPublicGallery: (
+    request: PublicSearchRequest,
+    options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
+  ) => Promise<PublicSearchResult>;
   /** `GET /api/v1/public/gallery/products/{id}/tiles`: the manifest of the zoom tiles of a published image. */
   getPublicTilesManifest: (
     id: string,
@@ -955,6 +964,8 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       const text = publicProductQuery(query);
       return request(`${PUBLIC_GALLERY_PATH}/products${text === '' ? '' : `?${text}`}`, isPublicProductList, requestOptions);
     },
+    searchPublicGallery: (body, requestOptions) =>
+      request(PUBLIC_SEARCH_PATH, isPublicSearchResult, { ...requestOptions, method: 'POST', body }),
     getPublicTilesManifest: (id, requestOptions) => request(publicTilesManifestUrl(id), isTilesManifest, requestOptions),
     getPublicOverlay: (id, layers, gridStep, requestOptions) =>
       request(publicOverlayUrl(id, layers, gridStep), isMapOverlay, requestOptions),

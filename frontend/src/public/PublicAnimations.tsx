@@ -36,7 +36,7 @@ function megabytes(bytes: number): string {
  * until the visitor opens the card; then the file plays in the card (a video with controls, or the GIF) and can be
  * downloaded. With reduced motion a video does not start by itself and a GIF waits for an explicit play.
  */
-function AnimationCard({
+export function AnimationCard({
   item,
   label,
   now,
