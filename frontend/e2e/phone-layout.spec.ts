@@ -27,6 +27,9 @@ test.describe.configure({ timeout: 60_000 });
 const TABS = ['antenna', 'satellite', 'orbit', 'pointing', 'passes', 'phone', 'signal', 'assistant'];
 const SECTIONS = ['reception', 'interface', 'network', 'sdr', 'processing', 'storage', 'images', 'monitoring', 'logging', 'security', 'orbit'];
 
+/** The Simple mode in its own frame (task 439); the Advanced mode does not have them. */
+const SIMPLE_SCREENS = ['/simple', '/simple/antenna', '/simple/settings'];
+
 const routes = [
   ...MODULES.map((module) => module.path),
   ...TABS.map((tab) => `/antenna-alignment/${tab}`),
@@ -84,7 +87,7 @@ test.beforeEach(async ({ browser, request, server }) => {
 for (const mode of ['simple', 'advanced']) {
   for (const language of ['en', 'pt-BR']) {
     test.describe(`${mode}, ${language}`, () => {
-      for (const route of routes) {
+      for (const route of mode === 'simple' ? [...routes, ...SIMPLE_SCREENS] : routes) {
         test(`${route} has no text over another and nothing past the side`, async ({ page }) => {
           await page.addInitScript(
             ([chosenMode, chosenLanguage]) => {

@@ -35,6 +35,8 @@ Rules:
    mode lists all of them. An advanced module keeps its route: its address opens it under the
    *Advanced screen* banner, with a button that turns the Advanced mode on
    ([simple-forms.md](simple-forms.md), [ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md)).
+   The Simple mode of ADR-046, with its own frame and no menu, opens from `/simple` until task 445 turns it on
+   ([simple-app.md](simple-app.md)).
 
 ## Groups and modules
 

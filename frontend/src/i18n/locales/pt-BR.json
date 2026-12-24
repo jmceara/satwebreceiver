@@ -8118,5 +8118,195 @@
       "colours": "As cores são o tamanho e o sinal dessa diferença, não uma temperatura: o meio da escala quer dizer que as duas imagens concordam.",
       "use": "Procurar poeira, cinza vulcânica e ar úmido perto do solo, que uma imagem só esconde. É um indício a investigar, não uma medida."
     }
+  },
+  "simpleApp": {
+    "main": "Principal",
+    "images": "Imagens",
+    "antenna": "Antena",
+    "settings": "Ajustes",
+    "change": "Mudar",
+    "saved": "Salvo",
+    "saving": "Salvando…",
+    "loading": "Carregando…",
+    "tryAgain": "Tentar de novo",
+    "signal": {
+      "checking": "Verificando",
+      "good": "Sinal bom",
+      "weak": "Sinal fraco",
+      "none": "Sem sinal",
+      "unplugged": "Receptor desconectado",
+      "unreachable": "Estação não responde"
+    },
+    "later": {
+      "title": "Esta tela ainda não está pronta.",
+      "images": "Até lá, as imagens que já chegaram estão na galeria.",
+      "imagesLink": "Abrir a galeria",
+      "antenna": "Até lá, a antena é apontada na tela de alinhamento atual.",
+      "antennaLink": "Abrir o alinhamento"
+    },
+    "failure": {
+      "title": "Não foi salvo",
+      "changed": "Algo foi mudado em outra tela enquanto isso. Feche, confira os valores e tente de novo.",
+      "refused": "A estação não aceitou a mudança. Nada se perdeu; tente de novo.",
+      "noAnswer": "A estação não respondeu. Confira se ela está ligada e tente de novo."
+    },
+    "viewer": {
+      "title": "Só um administrador muda a estação",
+      "text": "O idioma, o tema e o modo avançado, aqui embaixo, são escolha sua."
+    },
+    "several": {
+      "title": "Esta estação tem mais de uma recepção",
+      "text": "Elas foram criadas no modo avançado, e o satélite e o receptor são mudados lá."
+    },
+    "station": "Minha estação",
+    "place": {
+      "title": "Localização",
+      "none": "Não informada",
+      "text": "{latitude}° {northSouth}, {longitude}° {eastWest}",
+      "north": "N",
+      "south": "S",
+      "east": "L",
+      "west": "O",
+      "locate": "Usar a localização deste aparelho",
+      "asking": "Procurando a localização",
+      "refusedTitle": "O navegador não informou onde você está",
+      "refusedText": "Sem problema: digite as coordenadas do seu lugar.",
+      "enough": "Não precisa ser exato: alguns quilômetros não mudam nada.",
+      "latitude": "Ou digite a latitude",
+      "longitude": "E a longitude",
+      "help": "Qualquer mapa da internet mostra esses dois números. Sul e oeste levam o sinal de menos. Exemplo: -23,55 e -46,63.",
+      "use": "Usar este lugar"
+    },
+    "satellite": {
+      "title": "Satélite",
+      "notChosen": "Não escolhido",
+      "value": "{name}",
+      "valueBest": "{name}, o melhor para a sua localização",
+      "best": "Melhor para a sua localização",
+      "highest": "É o que fica mais alto no céu daí, então o sinal chega melhor.",
+      "only": "É o único que dá para receber daí, e fica sempre no mesmo lugar do céu.",
+      "shows": {
+        "goes-19": "Mostra as Américas e o Atlântico.",
+        "goes-18": "Mostra o Pacífico e o oeste das Américas. Usa o mesmo sinal do GOES-19, mas ainda não foi testado com uma antena apontada direto para ele."
+      },
+      "low": "Fica baixo no céu: precisa de horizonte livre.",
+      "noPlaceTitle": "Ainda não sabemos onde você está",
+      "noPlaceText": "Por isso não dá para dizer qual é o melhor para você.",
+      "setPlace": "Informar a localização",
+      "noneTitle": "Nenhum satélite que o aplicativo recebe hoje aparece no seu céu",
+      "noneText": "Os dois satélites prontos para uso não alcançam o seu lugar. Confira se a localização está certa.",
+      "checkPlace": "Conferir a localização",
+      "canReceive": "Satélites que dá para receber",
+      "also": "Também dá para receber daí",
+      "depends": "Depende de onde você está",
+      "cannotTitle": "Estes não dá para escolher agora",
+      "himawari": "Himawari",
+      "himawariThrough": "pelo JCSAT-2B",
+      "why": {
+        "notTransmitting": "Não está transmitindo",
+        "belowHorizon": "Não visível da sua localização",
+        "onHorizon": "Não visível da sua localização",
+        "testingPasses": "Ainda em teste neste aplicativo",
+        "testingLargeDish": "Ainda em teste neste aplicativo",
+        "testing": "Ainda em teste neste aplicativo"
+      },
+      "because": {
+        "notTransmitting": "É um satélite reserva, guardado no espaço.",
+        "belowHorizon": "A própria Terra fica na frente dele.",
+        "onHorizon": "Fica colado no horizonte, baixo demais para receber.",
+        "testingPasses": "Passa só algumas vezes por dia e precisa de outro tipo de antena.",
+        "testingLargeDish": "Mostra a Ásia e a Oceania. Precisa de uma antena grande, de 1,8 metro ou mais.",
+        "testing": "O modo avançado deixa experimentar."
+      },
+      "pointAgainTitle": "A antena precisa ser apontada de novo",
+      "pointAgainText": "Cada satélite fica em um lugar diferente do céu.",
+      "change": "Trocar e apontar a antena",
+      "keep": "Manter este satélite",
+      "use": "Usar este satélite"
+    },
+    "receiver": {
+      "title": "Receptor",
+      "simulated": "{name} (simulado)",
+      "notChosen": "Não escolhido",
+      "unplugged": "Desconectado",
+      "valueWorking": "{name}, funcionando",
+      "valueStopped": "{name}, parado",
+      "valueUnplugged": "{name}, desconectado",
+      "noneTitle": "Nenhum receptor encontrado",
+      "noneText": "O receptor é a pecinha USB onde entra o cabo da antena.",
+      "step1": "Tire o receptor da USB e coloque de novo.",
+      "step2": "Use uma entrada USB do próprio computador, sem extensão.",
+      "step3": "Espere uns 10 segundos. Ele aparece aqui sozinho.",
+      "searchAgain": "Procurar de novo",
+      "searching": "Procurando…",
+      "foundReady": "Encontrado e pronto",
+      "ready": "Pronto para usar",
+      "busy": "Em uso por outro programa",
+      "busyHelp": "Feche o outro programa que usa o receptor e procure de novo.",
+      "otherReception": "Em uso por outra recepção desta estação",
+      "otherReceptionHelp": "Essa recepção foi criada no modo avançado, e é mudada lá.",
+      "failed": "Encontrado, mas não responde",
+      "failedHelp": "Tire o receptor da USB, coloque de novo e procure outra vez.",
+      "foundTwo": "Encontramos dois. Qual está ligado na antena?",
+      "foundMany": "Encontramos {number}. Qual está ligado na antena?",
+      "use": "Usar este receptor",
+      "satelliteFirstTitle": "Escolha primeiro o satélite",
+      "satelliteFirstText": "O receptor é preparado para o satélite que você escolher.",
+      "chooseSatellite": "Escolher o satélite",
+      "refusal": {
+        "cannotReceiveTitle": "Este receptor não consegue receber este satélite",
+        "cannotReceiveText": "Ele não alcança o que o satélite envia, ou os ajustes dele no modo avançado não servem. Tente outro receptor.",
+        "noAnswerTitle": "O receptor não responde",
+        "noAnswerText": "Tire da USB, coloque de novo e tente mais uma vez."
+      }
+    },
+    "bias": {
+      "title": "Energia pelo cabo da antena (Bias-T)",
+      "help": "Só para quem tem um amplificador na antena que recebe energia pelo cabo.",
+      "noReceiver": "Escolha primeiro o receptor.",
+      "unsupported": "O seu receptor não tem esta função.",
+      "on": "Ligada",
+      "off": "Desligada",
+      "confirmTitle": "Ligar a energia pelo cabo?",
+      "dangerTitle": "Isso manda eletricidade pelo cabo da antena",
+      "dangerText": "Se não houver um amplificador que precise dela, o equipamento pode estragar.",
+      "manual": "Ligue somente se o amplificador da sua antena recebe energia pelo cabo. O manual dele fala em “Bias-T” ou “alimentação pelo cabo”.",
+      "leaveOff": "Deixar desligada",
+      "turnOn": "Tenho o amplificador, ligar"
+    },
+    "space": {
+      "title": "Espaço para as imagens",
+      "plenty": "Tem bastante espaço",
+      "almostFull": "Quase cheio",
+      "unknown": "A estação não informou quanto espaço resta",
+      "deleted": "As imagens antigas são apagadas sozinhas.",
+      "notDeleted": "As imagens antigas não são apagadas.",
+      "left": "Restam cerca de {size} GB."
+    },
+    "keep": {
+      "title": "Guardar as imagens por",
+      "time": "Tempo",
+      "always": "Sempre, nada é apagado",
+      "days_one": "{count} dia",
+      "days_other": "{count} dias",
+      "week": "1 semana",
+      "month": "1 mês",
+      "size": "Ocupa cerca de {size} GB",
+      "warning": "As mais antigas são apagadas para sempre. Baixe antes as que você quer guardar."
+    },
+    "appearance": "Aparência",
+    "theme": "Tema",
+    "portuguese": "Português",
+    "english": "English",
+    "advanced": {
+      "section": "Para quem quer mais",
+      "title": "Modo avançado",
+      "help": "Mostra todas as telas, medidas e opções.",
+      "off": "Desligado",
+      "confirmTitle": "Ligar o modo avançado?",
+      "confirmText": "Aparecem todas as telas do aplicativo, com termos técnicos e muitas opções. Nada do que você configurou muda, e dá para voltar ao modo simples quando quiser.",
+      "stay": "Ficar no modo simples",
+      "turnOn": "Ligar o modo avançado"
+    }
   }
 }
