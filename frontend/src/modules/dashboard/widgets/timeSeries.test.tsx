@@ -97,7 +97,7 @@ describe('the time-series chart', () => {
     const mocked = transport({ data: DATA, snapshot: snapshot([measurement('pipeline.packets_received', 52)]) });
     renderWidget(chart(), mocked);
     await waitFor(() => {
-      expect((created.at(-1) as FakePlot | undefined)?.data[1]?.at(-1)).toBeNull();
+      expect((created.at(-1))?.data[1]?.at(-1)).toBeNull();
     });
   });
 

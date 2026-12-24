@@ -74,14 +74,14 @@ export function recipeBody(draft: Draft, operations: readonly OperationInfo[], f
     return chain.length === 0 ? { channel } : { channel, chain };
   };
   const finish = chainBody(draft.finish, operations);
-  const lookup = draft.merge !== undefined;
+  const lookup = draft.merge !== undefined && draft.merge.kind !== 'difference';
   const name = draft.name.trim();
   const description = draft.description.trim();
   return {
     schema: 1,
     name: name === '' ? fallbackName : name,
     ...(description === '' ? {} : { description }),
-    // A lookup reads two sources: `blue` is not read and repeats the channel of `green`.
+    // A lookup reads two sources: `blue` is not read and repeats the channel of `green`. A difference reads all three.
     roles: { red: role('red'), green: role('green'), blue: lookup ? { channel: draft.roles.green.channel } : role('blue') },
     ...(draft.merge === undefined ? {} : { merge: draft.merge }),
     ...(finish.length === 0 ? {} : { finish }),

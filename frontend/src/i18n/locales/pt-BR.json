@@ -4523,6 +4523,10 @@
         "day-rocket-plume": {
           "title": "Pluma de foguete de dia",
           "note": "Exemplo, não é um produto calibrado. Realce visual segundo a predefinição Day Rocket Plume do SatDump: canal 07 de 273 K a 338 K como vermelho, canal 08 de 233 K a 253 K como verde e canal 02 como azul, com os ajustes feitos em kelvin pela função de dados da imagem. Precisa dos canais 2, 7 e 8 de uma mesma varredura."
+        },
+        "nighttime-microphysics": {
+          "title": "Microfísica noturna",
+          "note": "Exemplo, não é um produto calibrado. Realce visual segundo a predefinição Nighttime Microphysics do SatDump, feito com diferenças de canais em kelvin pela função de dados da imagem: vermelho é o canal 15 menos o canal 13 (-6,7 a +2,6 K), verde é o canal 13 menos o canal 07 (-3,1 a +5,2 K) e azul é o canal 13 (243,55 a 292,65 K). Feito para a noite, quando o canal 07 não tem luz solar refletida. Precisa dos canais 15, 13 e 7 de uma mesma varredura, cada um com a sua escala."
         }
       },
       "roles": {

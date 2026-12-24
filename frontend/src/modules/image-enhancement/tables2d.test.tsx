@@ -113,7 +113,8 @@ describe('the two-dimensional tables', () => {
       expect(h.importTable).toHaveBeenCalledWith({ id: 'my-table', title: 'My table', tablePngBase64: 'AQID', curvePngBase64: 'AQID' });
     });
     expect(await screen.findByText('Imported the table My table.')).toBeInTheDocument();
-    expect(screen.getAllByText('My table').length).toBeGreaterThan(0);
+    // The list is asked for again after the import: its answer comes later than the message.
+    expect(await screen.findByText('My table')).toBeInTheDocument();
   });
 
   it('refuses an identifier that is not lower case letters, digits and single dashes, before sending', async () => {

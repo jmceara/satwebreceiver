@@ -256,6 +256,20 @@ describe('a two-dimensional lookup recipe (task 105)', () => {
     expect(recipeBody(draft, OPERATIONS).merge).toEqual(merge);
   });
 
+  it('keeps the three channels of a recipe of differences (task 437)', () => {
+    const merge = {
+      kind: 'difference' as const,
+      terms: {
+        red: { plus: 'red' as const, minus: 'green' as const, from: -6700, to: 2600 },
+        green: { plus: 'green' as const, minus: 'blue' as const, from: -3100, to: 5200 },
+        blue: { plus: 'green' as const, from: 243550, to: 292650 },
+      },
+    };
+    const roles = { red: { channel: '15' }, green: { channel: '13' }, blue: { channel: '7' } };
+    const { draft } = draftFromRecipe({ ...lookup, roles, merge }, { kind: 'custom' }, OPERATIONS, 1);
+    expect(recipeBody(draft, OPERATIONS)).toMatchObject({ roles, merge });
+  });
+
   it('offers the stretch in physical units to a role, never after the merge', () => {
     expect(ROLE_OPERATIONS).toContain('stretch');
     expect(FINISH_OPERATIONS).not.toContain('stretch');

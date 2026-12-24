@@ -97,14 +97,24 @@ async function box(page: Page, id: string) {
   return found;
 }
 
+/** The columns and rows a widget takes on the grid: the height in pixels follows its content, so a wider box may be drawn lower. */
+async function cells(page: Page, id: string) {
+  return widget(page, id).evaluate((element) => {
+    const { gridColumnEnd, gridRowEnd } = getComputedStyle(element);
+    return { columns: Number(gridColumnEnd.replace('span ', '')), rows: Number(gridRowEnd.replace('span ', '')) };
+  });
+}
+
 async function noSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
 async function accessible(page: Page, name: string) {
+  // A colour that is still changing (120 ms after a change of theme) is measured half way: the changes that end are let end first.
+  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((one) => one.effect?.getComputedTiming().iterations !== Infinity).map((one) => one.finished)));
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations.map((violation) => `${violation.id}: ${violation.help}`), name).toEqual([]);
+  expect(results.violations.flatMap((violation) => violation.nodes.map((node) => `${violation.id}: ${node.target.join(' ')}: ${node.failureSummary ?? violation.help}`)), name).toEqual([]);
 }
 
 async function touchDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
@@ -236,11 +246,12 @@ test('a tablet: six columns, touch drag and resize', async ({ browser }) => {
   await accessible(page, 'tablet edit mode');
 
   const corner = await page.locator('[data-resize="general"]').boundingBox();
-  const sizeBefore = await box(page, 'general');
+  const sizeBefore = await cells(page, 'general');
   if (corner === null) throw new Error('no corner');
   await touchDrag(page, { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 }, { x: corner.x + corner.width / 2 + 140, y: corner.y + corner.height / 2 + 70 });
-  const sizeAfter = await box(page, 'general');
-  expect(sizeAfter.width + sizeAfter.height).toBeGreaterThan(sizeBefore.width + sizeBefore.height);
+  const sizeAfter = await cells(page, 'general');
+  expect(sizeAfter.columns).toBeGreaterThan(sizeBefore.columns);
+  expect(sizeAfter.rows).toBeGreaterThan(sizeBefore.rows);
 
   const handle = await page.locator('[data-handle="health"]').boundingBox();
   const healthBefore = await box(page, 'health');
@@ -275,11 +286,11 @@ test('a phone: one column, the order and the height can change, the page never s
   await widget(page, first ?? '').getByRole('button', { name: /^Move .* later$/ }).click();
   expect((await order())[1]).toBe(first);
   const target = (await order())[0] ?? '';
-  const heightBefore = (await box(page, target)).height;
+  const rowsBefore = (await cells(page, target)).rows;
   await page.locator(`[data-resize="${target}"]`).focus();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  expect((await box(page, target)).height).toBeGreaterThan(heightBefore);
+  expect((await cells(page, target)).rows).toBeGreaterThan(rowsBefore);
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible({ timeout: 15_000 });
   const answer = await stored(page);

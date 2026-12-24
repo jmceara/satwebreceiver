@@ -39,7 +39,7 @@ export interface Recipe {
   readonly name: string;
   readonly description?: string | undefined;
   readonly roles: Readonly<Record<Role, RecipeRole>>;
-  /** How the sources become the picture: absent for RGB, or a two-dimensional lookup (red = rows, green = columns; blue repeats green and is not read). */
+  /** How the sources become the picture: absent for RGB, a two-dimensional lookup (red = rows, green = columns; blue repeats green and is not read) or differences of the three sources. */
   readonly merge?: RecipeMerge | undefined;
   /** Applied after the merge, to the three colour channels. */
   readonly finish?: readonly RecipeStep[] | undefined;
@@ -57,7 +57,7 @@ export interface RecipeFusion {
  * A two-dimensional lookup merge (the false colour of Goestools), or the same with the land in the colour of the season
  * (`geocolor`, task 381). The editor keeps the merge of the recipe it loaded and does not change it.
  */
-export interface RecipeMerge {
+export interface LookupMerge {
   readonly kind: 'lookup2d' | 'geocolor';
   /** A built-in or imported table. */
   readonly table: string;
@@ -70,6 +70,23 @@ export interface RecipeMerge {
   /** `geocolor`: the infrared colours over it, when there are any. */
   readonly fusion?: RecipeFusion | null | undefined;
 }
+
+/** A colour of a `difference` merge: `plus - minus`, stretched from `from` to `to` (thousandths of the unit of the sources). */
+export interface DifferenceTerm {
+  readonly plus: Role;
+  /** Absent or null: the source `plus` alone. */
+  readonly minus?: Role | null | undefined;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Each colour is a difference of two sources in their physical unit (task 253). The three roles are read and carry no chain. */
+export interface DifferenceMerge {
+  readonly kind: 'difference';
+  readonly terms: Readonly<Record<Role, DifferenceTerm>>;
+}
+
+export type RecipeMerge = LookupMerge | DifferenceMerge;
 
 /** A built-in recipe: always an example, never a calibrated product. */
 export interface ExampleRecipe {
@@ -207,6 +224,7 @@ function isObject(value: unknown): value is Json {
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
 const isCountOrNull = (value: unknown): value is number | null => value === null || isCount(value);
 const isTextOrNull = (value: unknown): value is string | null => value === null || isText(value);
 
@@ -236,7 +254,23 @@ function isRecipeFusion(value: unknown): value is RecipeFusion {
   return isObject(value) && isOptional(value['gradient'], isText) && isOptional(value['colours'], isText) && isOptional(value['strength'], isCount);
 }
 
-function isRecipeMerge(value: unknown): value is RecipeMerge {
+function isDifferenceTerm(value: unknown): value is DifferenceTerm {
+  return (
+    isObject(value) &&
+    isRole(value['plus']) &&
+    (value['minus'] === undefined || value['minus'] === null || isRole(value['minus'])) &&
+    isInteger(value['from']) &&
+    isInteger(value['to'])
+  );
+}
+
+function isDifferenceMerge(value: unknown): value is DifferenceMerge {
+  if (!isObject(value) || value['kind'] !== 'difference') return false;
+  const terms = value['terms'];
+  return isObject(terms) && ROLES.every((role) => isDifferenceTerm(terms[role]));
+}
+
+function isLookupMerge(value: unknown): value is LookupMerge {
   return (
     isObject(value) &&
     (value['kind'] === 'lookup2d' || value['kind'] === 'geocolor') &&
@@ -246,6 +280,10 @@ function isRecipeMerge(value: unknown): value is RecipeMerge {
     isOptional(value['strength'], isCount) &&
     (value['fusion'] === undefined || value['fusion'] === null || isRecipeFusion(value['fusion']))
   );
+}
+
+function isRecipeMerge(value: unknown): value is RecipeMerge {
+  return isLookupMerge(value) || isDifferenceMerge(value);
 }
 
 export function isRecipe(value: unknown): value is Recipe {
@@ -340,8 +378,6 @@ function isScanProduct(value: unknown): value is ScanProduct {
 function isReason(value: unknown): value is Reason {
   return isObject(value) && isText(value['code']) && isText(value['message']);
 }
-
-const isInteger = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value);
 
 function isSibling(value: unknown): value is ScanSibling {
   return (

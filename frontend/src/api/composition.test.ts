@@ -66,6 +66,26 @@ describe('the guards of the composition resources', () => {
     ]);
   });
 
+  it('read a recipe of differences of channels, and refuse a malformed one (task 437)', () => {
+    // As the server writes the built-in recipe `nighttime-microphysics`: the blue term has no `minus`.
+    const terms = {
+      red: { plus: 'red', minus: 'green', from: -6700, to: 2600 },
+      green: { plus: 'green', minus: 'blue', from: -3100, to: 5200 },
+      blue: { plus: 'green', from: 243550, to: 292650 },
+    };
+    const microphysics = { ...recipe(), merge: { kind: 'difference', terms } };
+    expect(isRecipe(microphysics)).toBe(true);
+    // One refused recipe refuses the whole catalog, and with it the screen.
+    expect(isCompositionCatalog({ ...catalog(), examples: [EXAMPLE, { ...EXAMPLE, id: 'nighttime-microphysics', recipe: microphysics }] })).toBe(true);
+    const withRed = (red: unknown) => ({ ...recipe(), merge: { kind: 'difference', terms: { ...terms, red } } });
+    expect(isRecipe(withRed({ ...terms.red, minus: null }))).toBe(true);
+    expect(isRecipe(withRed({ ...terms.red, minus: 'alpha' }))).toBe(false);
+    expect(isRecipe(withRed({ ...terms.red, from: 0.5 }))).toBe(false);
+    expect(isRecipe(withRed(undefined))).toBe(false);
+    expect(isRecipe({ ...recipe(), merge: { kind: 'difference' } })).toBe(false);
+    expect(isRecipe({ ...recipe(), merge: { kind: 'other', table: 'wxstar' } })).toBe(false);
+  });
+
   it('refuse a recipe that is not schema 1, has no role or has a step without an identifier', () => {
     const geocolor = { kind: 'geocolor', table: 'usradioguy', curve: null, strength: 100 };
     expect(isRecipe({ ...recipe(), merge: geocolor })).toBe(true);

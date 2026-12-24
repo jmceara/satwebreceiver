@@ -4523,6 +4523,10 @@
         "day-rocket-plume": {
           "title": "Day rocket plume",
           "note": "Example, not a calibrated product. Visual enhancement after the Day Rocket Plume preset of SatDump: channel 07 from 273 K to 338 K as red, channel 08 from 233 K to 253 K as green and channel 02 as blue, the stretches made in kelvin through the image data function. Needs channels 2, 7 and 8 of one scan."
+        },
+        "nighttime-microphysics": {
+          "title": "Nighttime microphysics",
+          "note": "Example, not a calibrated product. Visual enhancement after the Nighttime Microphysics preset of SatDump, made from differences of channels in kelvin through the image data function: red is channel 15 minus channel 13 (-6.7 to +2.6 K), green is channel 13 minus channel 07 (-3.1 to +5.2 K) and blue is channel 13 (243.55 to 292.65 K). Meant for the night, when channel 07 has no reflected sunlight. Needs channels 15, 13 and 7 of one scan, each with its scale."
         }
       },
       "roles": {
