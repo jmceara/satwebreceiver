@@ -1102,7 +1102,9 @@
     "notStoredHelp": "Files the station dropped on purpose because their kind is not kept (Configuration → Storage). Not a failure.",
     "imagesDiscardedIncomplete": "Incomplete images discarded",
     "imagesDiscardedIncompleteHelp": "Images that arrived with segments or lines missing and were discarded because Keep only complete images is on (Configuration → Images). Not a failure and not a loss.",
-    "vcdusSkipped": "Frames not reassembled (images only)"
+    "vcdusSkipped": "Frames not reassembled (images only)",
+    "lossesTitle": "Losses",
+    "diskTitle": "Space used"
   },
   "meter": {
     "warning": "warning level reached",
@@ -7295,7 +7297,11 @@
         "onPurpose": "On purpose",
         "warning": "Warnings and errors",
         "error": "Errors only"
-      }
+      },
+      "seriesNotKept": "{name} (not kept by this station)",
+      "seriesSearch": "Search the measurements",
+      "seriesCount": "{count} of {max} chosen",
+      "seriesNoMatch": "No measurement matches the search."
     },
     "types": {
       "stationStory": {
@@ -7386,5 +7392,250 @@
       "processing": "Processing",
       "system": "System"
     }
+  },
+  "charts": {
+    "range": {
+      "label": "Time range",
+      "m15": "15 min",
+      "h1": "1 h",
+      "h6": "6 h",
+      "h24": "24 h",
+      "d7": "7 d"
+    },
+    "view": {
+      "label": "Chart type",
+      "line": "Line",
+      "area": "Area",
+      "bars": "Bars",
+      "table": "Table of the values"
+    },
+    "compare": {
+      "label": "Compare with the previous period",
+      "unavailable": "Not available for 7 days: the station keeps 7 days, so there is no earlier period to compare with."
+    },
+    "pause": "Pause",
+    "resume": "Resume",
+    "paused": "Paused: the chart no longer follows the live values. Resume loads the range again.",
+    "zoom": {
+      "open": "Zoom",
+      "in": "Zoom in",
+      "out": "Zoom out",
+      "reset": "Reset zoom",
+      "from": "Window start",
+      "to": "Window end",
+      "hint": "You can also drag on the chart to zoom to a window, or press + and - while the chart has the focus."
+    },
+    "legend": {
+      "label": "Series",
+      "toggle": "Show or hide {name}"
+    },
+    "table": {
+      "region": "Values of {title}",
+      "caption": "Values of {title}, newest first",
+      "time": "Time"
+    },
+    "summary": {
+      "series": "{label}: now {latest}, minimum {min}, mean {mean}, maximum {max}.",
+      "text": "{title}. {summary}"
+    },
+    "cursor": "{time}. {values}",
+    "noValues": "No values were recorded in this range yet.",
+    "missing": "The station keeps no history of: {names}.",
+    "withoutAxis": "Not drawn, a chart has room for two units: {names}.",
+    "counterNote": "A counter is drawn as its increase in each step, calculated here; a restart of the counter is a gap.",
+    "previous": "previous period",
+    "increase": "increase per step",
+    "title": "Chart",
+    "chooseTitle": "No series chosen",
+    "chooseText": "Choose the series of this chart in the options of the widget.",
+    "disabled": {
+      "title": "The history is switched off",
+      "text": "The station keeps no history of its measurements: it is switched off in the configuration (monitoring, metrics history)."
+    },
+    "keysLabel": "{title}: use the arrow keys to move along the chart, plus and minus to zoom"
+  },
+  "cards": {
+    "delta": {
+      "increase": "{amount} in {range}",
+      "previous": "{amount} against the previous {range}",
+      "change": "{amount} over {range}"
+    },
+    "state": {
+      "warning": "Warning",
+      "error": "Error"
+    },
+    "sparkline": "{name} over {range}: from {min} to {max}",
+    "notKept": "The station keeps no history of this measurement.",
+    "loading": "Reading the history…",
+    "historyError": "The history could not be read.",
+    "noHistory": "No history yet.",
+    "provenance": {
+      "calculated": "Calculated, not measured directly.",
+      "estimate": "Estimate.",
+      "other": "Source not stated."
+    }
+  },
+  "gauge": {
+    "noValue": "No value now.",
+    "noScale": "The station gives no scale for this measurement.",
+    "scale": "Scale {min} to {max}",
+    "normal": "Normal",
+    "thresholds": "Warning at {warning}, error at {error}."
+  },
+  "allMetrics": {
+    "search": "Search the measurements",
+    "count": "{shown} of {total} measurements, range {range}",
+    "noMatch": "No measurement matches the search.",
+    "region": "All metrics",
+    "caption": "Every measurement the station keeps, with the minimum and the maximum of the last {range}",
+    "pin": "Pin",
+    "pinNamed": "Pin {name} to the dashboard as a number card",
+    "unpinNamed": "Remove the number card of {name}",
+    "name": "Measurement",
+    "value": "Now",
+    "min": "Minimum",
+    "max": "Maximum",
+    "trend": {
+      "label": "Trend",
+      "up": "Rising",
+      "down": "Falling",
+      "flat": "Steady"
+    }
+  },
+  "imageStrip": {
+    "emptyTitle": "No images yet",
+    "emptyText": "The latest images appear here when the station has indexed some.",
+    "region": "Latest images"
+  },
+  "eventLog": {
+    "label": "Events",
+    "alert": "Alert {source}, {state}",
+    "state": {
+      "active": "active",
+      "resolved": "resolved",
+      "withdrawn": "withdrawn"
+    },
+    "receptionOpen": "Reception of {satellite} in progress",
+    "receptionEnd": {
+      "stopped": "Reception of {satellite} ended",
+      "error": "Reception of {satellite} ended with an error",
+      "interrupted": "Reception of {satellite} was interrupted"
+    },
+    "level": {
+      "information": "Information",
+      "warning": "Warning",
+      "error": "Error"
+    },
+    "noAccessTitle": "Nothing to show",
+    "noAccessText": "Your account may not see alerts or receptions.",
+    "emptyTitle": "No events",
+    "emptyText": "No alert or reception was recorded yet.",
+    "emptyFiltered": "No event has this level."
+  },
+  "health": {
+    "noScore": "No score",
+    "estimate": "Estimate",
+    "band": {
+      "good": "Good",
+      "fair": "Fair",
+      "poor": "Poor"
+    },
+    "loading": "Reading the last hour…",
+    "basis": "An estimate from the last hour, not a measurement.",
+    "reason": {
+      "noPipeline": "No score: no pipeline is running.",
+      "noLoss": "No score: no packets were received in the last hour, so the loss is not known.",
+      "noLock": "No score: the lock of the demodulator has no data."
+    },
+    "allPipelines": "{count} pipelines are running: the score is for all of them together.",
+    "explain": "How is this calculated?",
+    "parts": "Parts of the estimate",
+    "part": {
+      "loss": "Packet loss",
+      "lock": "Lock",
+      "margin": "Signal margin",
+      "sync": "Synchronisation",
+      "computer": "Computer"
+    },
+    "notCounted": "not counted",
+    "fine": "no points taken",
+    "takes": "takes {points} points",
+    "noThreshold": "no threshold",
+    "state": {
+      "ok": "normal",
+      "warning": "warning",
+      "error": "error"
+    },
+    "formula": "Score = 100 minus the points taken by each part, never below 0. Points are rounded for each part and the parts add up to the score shown.",
+    "formulaBands": "Good from {good}, fair from {fair}, poor below.",
+    "how": {
+      "loss": "Packet loss: 1.2 points for each percent of packets lost in the last hour, up to 40.",
+      "lock": "Lock: up to 20 points, in proportion to the part of the last hour in which the demodulator was not locked.",
+      "margin": "Signal margin: 2.2 points for each dB the mean MER is below {reference} dB, up to 20. The reference is for GOES HRIT, the only pipeline that publishes the MER; without a MER the part is not counted.",
+      "sync": "Synchronisation: 1.6 points for each loss of frame synchronisation in the last hour, up to 10.",
+      "computer": "Computer: 4 points for each warning and 10 for each error of the processor, memory, temperature and storage, up to 10.",
+      "notCounted": "A part without data takes no points and is listed as not counted. Without a running pipeline, or without data for the loss and the lock, there is no score.",
+      "noAction": "The estimate raises no alert and controls nothing."
+    }
+  },
+  "spectrumWidget": {
+    "noneTitle": "No receiver is open",
+    "noneText": "This widget shows the spectrum of a receiver that is already open. It never connects or tunes a receiver.",
+    "open": "Open the Spectrum Analyzer"
+  },
+  "metrics": {
+    "label": {
+      "cpu_usage_percent": "Processor use",
+      "cpu_process_percent": "Processor use by the application",
+      "memory_used_percent": "Memory use",
+      "memory_used_bytes": "Memory used",
+      "memory_available_bytes": "Memory available",
+      "memory_process_bytes": "Memory of the application",
+      "memory_total_bytes": "Total memory",
+      "temperature_cpu_celsius": "Processor temperature",
+      "storage_volume0_used_percent": "Storage use, volume 1",
+      "storage_volume1_used_percent": "Storage use, volume 2",
+      "storage_volume2_used_percent": "Storage use, volume 3",
+      "storage_volume3_used_percent": "Storage use, volume 4",
+      "database_size": "Database size",
+      "database_latency_ms": "Database latency",
+      "general_uptime": "Uptime",
+      "reception_samples_per_second": "Samples per second",
+      "reception_sample_loss": "Sample loss",
+      "reception_buffer_overruns": "Buffer overruns",
+      "reception_buffer_underruns": "Buffer underruns",
+      "reception_processing_queue_percent": "Processing queue",
+      "reception_pool_in_use_percent": "Buffer pool in use",
+      "reception_recording_latency_ms": "Recording latency",
+      "reception_devices_streaming": "Receivers streaming",
+      "pipeline_input_samples_per_second": "Pipeline input rate",
+      "pipeline_processing_ratio_percent": "Processing ratio",
+      "pipeline_latency_ms": "Pipeline latency",
+      "pipeline_data_errors": "Data errors",
+      "pipeline_packets_received": "Packets received",
+      "pipeline_packets_lost": "Packets lost",
+      "pipeline_decoding_errors": "Decoding errors",
+      "pipeline_files_reconstructed": "Files reconstructed",
+      "pipeline_images_received": "Images received",
+      "pipeline_frames_synchronized": "Frames synchronised",
+      "pipeline_sync_losses": "Synchronisation losses",
+      "pipeline_sync_slips": "Synchronisation slips",
+      "pipeline_markers_with_errors": "Markers with errors",
+      "pipeline_signal_level_dbfs": "Signal level",
+      "pipeline_carrier_offset_hz": "Carrier offset",
+      "pipeline_channel_error_rate_percent": "Channel error rate",
+      "pipeline_frames_decoded": "Frames decoded",
+      "pipeline_rs_octets_corrected": "Octets corrected",
+      "pipeline_products_stored": "Products stored",
+      "pipeline_mer_db": "Signal quality (MER)",
+      "pipeline_locked": "Demodulator locked",
+      "pipeline_running": "Pipelines running",
+      "pipeline_recoveries": "Recoveries"
+    }
+  },
+  "groupTable": {
+    "caption": "Measurements of this group",
+    "emptyTitle": "No measurements",
+    "emptyText": "The station provides none of the measurements of this group."
   }
 }

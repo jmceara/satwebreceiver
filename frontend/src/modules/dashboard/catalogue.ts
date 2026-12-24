@@ -12,7 +12,8 @@ import type { ComponentType } from 'react';
  * docs/frontend/dashboard-styles.md#widget-catalogue). Task 408 delivers the engine and registers every type with
  * its sizes, options and permission; the content of a type arrives with the task that owns it (409 to 414) and until
  * then the type is `notImplemented` and shows the standard state. `metric-table` (the groups of the dashboard of before)
- * and `computer-health` already draw real data.
+ * and `computer-health` draw real data; task 409 added the number card, the time-series chart, the gauge, *All metrics*, the image
+ * strip, the event log, the health summary and the spectrum.
  */
 
 type Component = ComponentType<WidgetProps<never>>;
@@ -57,29 +58,38 @@ const GROUP_TITLES: Readonly<Record<string, TranslationKey>> = {
   resources: 'dashboard.resourcesTitle',
   receiver: 'dashboard.sdrTitle',
   processing: 'dashboard.processingTitle',
+  losses: 'dashboard.lossesTitle',
+  disk: 'dashboard.diskTitle',
 };
-
-const SERIES: OptionField = { kind: 'series', key: 'series', labelKey: 'widgets.options.series', default: 'pipeline.mer_db' };
 
 const CHARTS = ['signal', 'packets', 'images', 'host', 'temperature', 'storage', 'level', 'carrier', 'channel-errors', 'corrections', 'frames', 'ratio', 'custom'];
 
+/** The title of a chart is the name of the chart choice, so a page of three charts has three titles. */
+const CHART_TITLES: Readonly<Record<string, TranslationKey>> = Object.fromEntries(
+  CHARTS.filter((chart) => chart !== 'custom').map((chart) => [chart, `widgets.options.choice.${chart.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())}` as TranslationKey]),
+);
+
+const SERIES: OptionField = { kind: 'series', key: 'series', labelKey: 'widgets.options.series', default: 'pipeline.mer_db' };
+
+
 const SPECS: readonly Spec[] = [
   { type: 'station-story', name: 'stationStory', category: 'status', permission: null, size: [8, 6, 4, 5], sources: ['products.indexed', 'pipelines.state', 'system.status'], multiple: false },
-  { type: 'number-card', name: 'numberCard', category: 'status', permission: 'monitor.view', size: [3, 3, 2, 2], options: [SERIES], sources: ['monitor.snapshot', 'metrics.history'], multiple: true },
+  { type: 'number-card', name: 'numberCard', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [SERIES], sources: ['monitor.snapshot', 'metrics.history'], multiple: true, availability: 'available', load: () => import('./widgets/NumberCardWidget') },
   {
-    type: 'time-series', name: 'timeSeries', category: 'charts', permission: 'monitor.view', size: [8, 6, 4, 4],
+    type: 'time-series', name: 'timeSeries', category: 'charts', permission: 'monitor.view', size: [8, 8, 4, 6],
     options: [
       choice('chart', CHARTS, 'signal'),
       choice('kind', ['line', 'area', 'bars', 'table'], 'line'),
       { kind: 'seriesList', key: 'series', labelKey: 'widgets.options.series', max: 8, default: [] },
       { kind: 'seriesList', key: 'hiddenSeries', labelKey: 'widgets.options.hiddenSeries', max: 8, default: [] },
     ],
-    sources: ['metrics.history', 'monitor.snapshot'], multiple: true,
+    instanceTitle: (options) => CHART_TITLES[String(options['chart'])] ?? null,
+    sources: ['metrics.history', 'monitor.snapshot'], multiple: true, phoneH: 11, availability: 'available', load: () => import('./widgets/TimeSeriesWidget'),
   },
   { type: 'reception-timeline', name: 'receptionTimeline', category: 'images', permission: 'images.view', size: [8, 4, 4, 3], sources: ['metrics.history'], multiple: false },
-  { type: 'gauge', name: 'gauge', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [SERIES], sources: ['monitor.snapshot'], multiple: true },
+  { type: 'gauge', name: 'gauge', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [{ ...SERIES, default: 'cpu.usage_percent' }], sources: ['monitor.snapshot', 'metrics.history'], multiple: true, availability: 'available', load: () => import('./widgets/GaugeWidget') },
   { type: 'computer-health', name: 'computerHealth', category: 'system', permission: 'monitor.view', size: [6, 6, 3, 4], sources: ['monitor.snapshot'], multiple: false, phoneH: 11, instanceTitle: () => 'dashboard.resourcesTitle', availability: 'available', load: () => import('./widgets/ComputerHealthWidget') },
-  { type: 'health-summary', name: 'healthSummary', category: 'status', permission: 'monitor.view', size: [12, 5, 4, 4], sources: ['metrics.history', 'monitor.snapshot'], multiple: false },
+  { type: 'health-summary', name: 'healthSummary', category: 'status', permission: 'monitor.view', size: [12, 5, 4, 4], sources: ['metrics.history', 'monitor.snapshot'], multiple: false, phoneH: 10, availability: 'available', load: () => import('./widgets/HealthSummaryWidget') },
   { type: 'pipeline-steps', name: 'pipelineSteps', category: 'signal', mode: 'advanced', permission: 'pipelines.view', size: [12, 4, 6, 3], sources: ['pipelines.state'], multiple: false },
   { type: 'status-strip', name: 'statusStrip', category: 'status', permission: null, size: [12, 2, 6, 2], sources: ['system.status', 'pipelines.state', 'alerts.events'], multiple: false },
   {
@@ -89,17 +99,17 @@ const SPECS: readonly Spec[] = [
     sources: ['monitor.snapshot', 'sdr.status', 'system.info'], multiple: true, phoneH: 10, availability: 'available',
     load: () => import('./widgets/MetricTableWidget'),
   },
-  { type: 'all-metrics', name: 'allMetrics', category: 'system', mode: 'advanced', permission: 'monitor.view', size: [12, 8, 6, 5], sources: ['monitor.snapshot', 'metrics.history'], multiple: false },
-  { type: 'image-strip', name: 'imageStrip', category: 'images', permission: 'images.view', size: [12, 4, 4, 3], sources: ['products.index'], multiple: false },
+  { type: 'all-metrics', name: 'allMetrics', category: 'system', mode: 'advanced', permission: 'monitor.view', size: [12, 8, 6, 5], sources: ['monitor.snapshot', 'metrics.history'], multiple: false, phoneH: 12, availability: 'available', load: () => import('./widgets/AllMetricsWidget') },
+  { type: 'image-strip', name: 'imageStrip', category: 'images', permission: 'images.view', size: [12, 5, 4, 4], sources: ['products.index', 'products.indexed'], multiple: false, availability: 'available', load: () => import('./widgets/ImageStripWidget') },
   { type: 'notices', name: 'notices', category: 'events', permission: 'alerts.view', size: [4, 6, 3, 3], sources: ['alerts.events'], multiple: false },
   {
     type: 'event-log', name: 'eventLog', category: 'events', permission: null, size: [6, 6, 3, 4],
-    options: [choice('level', ['all', 'warning', 'error'], 'all')], sources: ['alerts.events', 'receptions.history', 'products.indexed'], multiple: false,
+    options: [choice('level', ['all', 'warning', 'error'], 'all')], sources: ['alerts.events', 'receptions.history'], multiple: false, availability: 'available', load: () => import('./widgets/EventLogWidget'),
   },
   { type: 'quick-actions', name: 'quickActions', category: 'status', permission: null, size: [4, 4, 2, 2], sources: ['preferences'], multiple: false },
   {
     type: 'spectrum', name: 'spectrum', category: 'signal', mode: 'advanced', permission: 'spectrum.view', size: [8, 8, 4, 6],
-    options: [choice('view', ['trace', 'trace-waterfall', 'peak-hold'], 'trace-waterfall')], sources: ['spectrum.frames'], multiple: false,
+    options: [choice('view', ['trace', 'trace-waterfall', 'peak-hold'], 'trace-waterfall')], sources: ['spectrum.frames', 'sdr.devices'], multiple: false, availability: 'available', load: () => import('./widgets/SpectrumWidget'),
   },
   {
     type: 'constellation', name: 'constellation', category: 'signal', mode: 'advanced', permission: 'pipelines.view', size: [4, 8, 3, 5],

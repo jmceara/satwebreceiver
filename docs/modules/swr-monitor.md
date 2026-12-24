@@ -126,6 +126,8 @@ points `[time, min, mean, max, last]`, the summary (`min`, `mean`, `max`, `chang
 of the increases), the latest value and, with `compare=previous`, the same of the preceding period. The
 HTTP resource is in [swr-api.md](swr-api.md#metrics-history-task-406).
 
+**Consumers (task 409).** The base widgets of the dashboard read the list (`GET /api/v1/metrics/series`) once for the page and ask the history of every widget in one batched request for each range (up to 24 names, 360 points, `compare=previous` except for 7 d); they draw the series the station really keeps and show the standard states for `501`, for `enabled: false` and for a name that is not in the list ([dashboard-styles.md](../frontend/dashboard-styles.md#base-widgets-task-409)).
+
 **Series kept by a real station (debug build of 2026-12-24, 96 of 163 numeric measurements;**
 `*` is a counter**).**
 

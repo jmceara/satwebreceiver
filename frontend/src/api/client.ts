@@ -19,6 +19,16 @@ import {
 } from './alerts';
 import { ApiClientError, CLIENT_ERROR_CODES } from './errors';
 import { logsQueryString } from './logs';
+import {
+  historyQueryString,
+  isHistoryAnswer,
+  isSeriesList,
+  METRICS_HISTORY_PATH,
+  METRICS_SERIES_PATH,
+  type HistoryAnswer,
+  type HistoryQuery,
+  type SeriesList,
+} from './metricsHistory';
 import { isMapOverlay, type MapLayerId, type MapOverlay } from './overlay';
 import {
   PUBLIC_GALLERY_PATH,
@@ -374,6 +384,10 @@ export interface ApiClient {
   getMonitorSnapshot: (
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<MonitorSnapshot>;
+  /** `GET /api/v1/metrics/series` (task 406): the series the station keeps, with unit, kind and thresholds. */
+  getMetricsSeries: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SeriesList>;
+  /** `GET /api/v1/metrics/history` (task 406): the points of 1 to 24 series for a range. */
+  getMetricsHistory: (query: HistoryQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<HistoryAnswer>;
   /** `GET /api/v1/config`. */
   getConfig: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<ConfigDocument>;
   /** `GET /api/v1/config/schema`. */
@@ -1212,6 +1226,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       }),
     getMonitorSnapshot: (requestOptions) =>
       request('/api/v1/monitor/snapshot', isMonitorSnapshot, requestOptions),
+    getMetricsSeries: (requestOptions) => request(METRICS_SERIES_PATH, isSeriesList, requestOptions),
+    getMetricsHistory: (query, requestOptions) =>
+      request(`${METRICS_HISTORY_PATH}${historyQueryString(query)}`, isHistoryAnswer, requestOptions),
     getLogs: (query, requestOptions) =>
       request(`/api/v1/logs${logsQueryString(query)}`, isLogsPage, requestOptions),
     getAlerts: (query, requestOptions) =>

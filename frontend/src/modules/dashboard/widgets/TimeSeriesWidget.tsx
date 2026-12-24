@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { useCallback, useMemo, useState } from 'react';
+
+import { canCompare, RANGE_SECONDS, type HistoryRange } from '../../../api/metricsHistory';
+import { EmptyState } from '../../../components/EmptyState';
+import { LoadingIndicator } from '../../../components/LoadingIndicator';
+import { ErrorBlock } from '../../../components/ErrorBlock';
+import { ChartLine } from 'lucide-react';
+import { useI18n } from '../../../i18n/useI18n';
+import { buildChartModel, type ChartSource, type LivePoint } from '../../../shared/charts/chartModel';
+import { HistoryChart, CHART_VIEWS, type ChartView, type ZoomWindow } from '../../../shared/charts/HistoryChart';
+import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
+import { usePageSettings } from '../../../shared/widgets/pageSettings';
+import type { WidgetProps } from '../../../shared/widgets/types';
+import { useHistory, usePageData, type HistoryOf } from '../data/PageData';
+import { HistoryGate, type ReadyCatalogue } from './HistoryGate';
+import { DEFAULT_RANGE, liveValueOf } from './NumberCardWidget';
+
+/** The series of each chart choice (the names of the monitor; a name the station does not keep is said so on the chart). */
+export const CHART_PRESETS: Readonly<Record<string, readonly string[]>> = {
+  signal: ['pipeline.mer_db'],
+  packets: ['pipeline.packets_received', 'pipeline.packets_lost'],
+  images: ['pipeline.images_received', 'pipeline.files_reconstructed'],
+  host: ['cpu.usage_percent', 'memory.used_percent'],
+  temperature: ['temperature.cpu_celsius'],
+  storage: ['storage.volume0_used_percent'],
+  level: ['pipeline.signal_level_dbfs'],
+  carrier: ['pipeline.carrier_offset_hz'],
+  'channel-errors': ['pipeline.channel_error_rate_percent'],
+  corrections: ['pipeline.rs_octets_corrected'],
+  frames: ['pipeline.frames_synchronized', 'pipeline.frames_decoded'],
+  ratio: ['pipeline.processing_ratio_percent'],
+};
+
+export function seriesOf(options: WidgetProps['options']): readonly string[] {
+  const chart = String(options['chart'] ?? 'signal');
+  if (chart === 'custom') {
+    const own = options['series'];
+    return Array.isArray(own) ? (own as readonly string[]) : [];
+  }
+  return CHART_PRESETS[chart] ?? [];
+}
+
+function viewOf(value: unknown): ChartView {
+  return CHART_VIEWS.find((view) => view === value) ?? 'line';
+}
+
+function Chart({ names, options, catalogue }: { readonly names: readonly string[]; readonly options: WidgetProps['options']; readonly catalogue: ReadyCatalogue }) {
+  const { t } = useI18n();
+  const labelOf = useSeriesLabel();
+  const settings = usePageSettings();
+  const { monitor, zoom: sharedZoom, setZoom: setSharedZoom } = usePageData();
+  const [range, setRange] = useState<HistoryRange>(settings.range ?? DEFAULT_RANGE);
+  const [compare, setCompare] = useState(settings.compare ?? false);
+  const [view, setView] = useState<ChartView>(viewOf(options['kind']));
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(Array.isArray(options['hiddenSeries']) ? options['hiddenSeries'] : []));
+  const [ownZoom, setOwnZoom] = useState<ZoomWindow | null>(null);
+  const [frozen, setFrozen] = useState<{ readonly history: HistoryOf; readonly live: LivePoint | null } | null>(null);
+
+  const kept = useMemo(() => names.filter((name) => catalogue.byName.has(name)), [names, catalogue]);
+  const history = useHistory(kept, range);
+
+  const live = useMemo<LivePoint | null>(() => {
+    if (monitor.status !== 'ready' || monitor.stale) return null;
+    return {
+      time: Math.floor(Date.parse(monitor.snapshot.time) / 1000),
+      values: new Map(kept.map((name) => [name, liveValueOf(monitor.measurement(name))])),
+    };
+    // The snapshot changes with every sample; the measurement lookup is a function of it.
+  }, [monitor, kept]);
+
+  const paused = frozen !== null;
+  const shown = frozen?.history ?? history;
+  const shownLive = frozen === null ? live : frozen.live;
+  const synced = settings.syncZoom === true;
+  const zoom = synced ? sharedZoom : ownZoom;
+
+  const sources = useMemo<readonly ChartSource[]>(
+    () =>
+      names.map((name) => {
+        const info = catalogue.byName.get(name);
+        const answer = shown.series.get(name);
+        return { name, label: labelOf(name), unit: info?.unit ?? answer?.unit ?? '', kind: info?.kind ?? null, history: answer };
+      }),
+    [names, catalogue, shown.series, labelOf],
+  );
+
+  const stepSeconds = shown.stepSeconds ?? 60;
+  const model = useMemo(
+    () =>
+      buildChartModel({
+        sources,
+        kind: view === 'area' || view === 'bars' ? view : 'line',
+        compare: compare && canCompare(range),
+        rangeSeconds: RANGE_SECONDS[range],
+        stepSeconds,
+        live: shownLive,
+        hidden,
+        previousLabel: t('charts.previous'),
+        increaseLabel: t('charts.increase'),
+      }),
+    [sources, view, compare, range, stepSeconds, shownLive, hidden, t],
+  );
+
+  const setZoom = useCallback(
+    (next: ZoomWindow | null) => {
+      if (synced) setSharedZoom(next);
+      else setOwnZoom(next);
+    },
+    [synced, setSharedZoom],
+  );
+
+  const title = names.length === 1 ? labelOf(names[0] ?? '') : t('charts.title');
+
+  if (shown.status === 'error' && shown.series.size === 0) return <ErrorBlock error={shown.error} onRetry={history.retry} />;
+  if ((shown.status === 'loading' || shown.status === 'idle') && shown.series.size === 0 && kept.length > 0) return <LoadingIndicator />;
+
+  return (
+    <HistoryChart
+      title={title}
+      model={model}
+      range={range}
+      onRange={(next) => {
+        setRange(next);
+        setOwnZoom(null);
+        setSharedZoom(null);
+        setFrozen(null);
+      }}
+      view={view}
+      onView={setView}
+      compare={compare}
+      canCompare={canCompare(range)}
+      onCompare={setCompare}
+      paused={paused}
+      onPaused={(next) => {
+        if (next) setFrozen({ history, live });
+        else {
+          setFrozen(null);
+          history.retry();
+        }
+      }}
+      zoom={zoom}
+      onZoom={setZoom}
+      onToggleSeries={(name) => {
+        setHidden((current) => {
+          const next = new Set(current);
+          if (!next.delete(name)) next.add(name);
+          return next;
+        });
+      }}
+      stepSeconds={stepSeconds}
+      loading={shown.status === 'loading'}
+    />
+  );
+}
+
+/**
+ * The large time-series chart of the dashboard (task 409): a preset of series or the ones chosen in the options, over a range,
+ * with the controls of `HistoryChart`. The history comes from the page store; the live value of the monitor is appended to the
+ * open step; *Pause* freezes what is shown without closing the subscription of the page.
+ */
+export default function TimeSeriesWidget({ options }: WidgetProps) {
+  const { t } = useI18n();
+  const names = useMemo(() => seriesOf(options), [options]);
+  return (
+    <HistoryGate>
+      {(catalogue) =>
+        names.length === 0 ? (
+          <EmptyState icon={ChartLine} title={t('charts.chooseTitle')}>
+            {t('charts.chooseText')}
+          </EmptyState>
+        ) : (
+          <Chart names={names} options={options} catalogue={catalogue} />
+        )
+      }
+    </HistoryGate>
+  );
+}

@@ -795,6 +795,16 @@ generic: the Reception Quality screen is its first user and the System Monitor (
 - **Tests.** `uplot` needs a canvas and `matchMedia`: component tests mock `uplot` and assert the options and the data passed; the real drawing is checked by
   `frontend/e2e/reception-quality.spec.ts`. The wrapper sets `data-points` (the number of points) for that test.
 
+## History widgets and charts (task 409)
+
+`shared/charts/` holds the pure model and the parts the base widgets of the dashboard share; the widgets are in `modules/dashboard/widgets/` ([dashboard-styles.md](dashboard-styles.md#base-widgets-task-409)).
+
+- **`historyModel.ts`** (no React): the increases of a counter (a drop is a reset and a gap), the previous period moved onto the axis of the current one, the delta, the state against ascending or descending thresholds, the text of a value with its unit, and `sparklineShape` (segments split at gaps, a lone point as a dot, a constant series as a straight line).
+- **`chartModel.ts`**: from the history of several series to the data of the plot, the rows of the table and the notes (`missing`, `withoutAxis`): at most two units (axes `y` and `y2`), the previous period dashed, the live value appended to the open step.
+- **`Sparkline`** and **`Gauge`**: SVG, no library; the sparkline is `role="img"` with a text, the gauge `role="meter"` with `aria-valuetext`. Colours come from tokens.
+- **`HistoryChart`**: a controlled component (range, view, compare, pause, zoom, hidden series and the data are props) over `components/TimeSeriesChart`. It adds the legend as toggle buttons that show the values, the zoom panel (buttons and two range sliders as a brush, which work by touch and keyboard), a keyboard cursor on the focusable plot, a text summary and a live readout, and the table view. `TimeSeriesChart` gained the kinds `area` and `bars`, the `y2` axis, dashed and hidden series, `zoom`/`onZoom`, `cursorIndex`/`onCursor` and a `legend` switch; callers must still keep `series` stable.
+- **Tests.** `uplot` is mocked in component tests (jsdom has no canvas and no `matchMedia`); a test that loads the whole catalogue installs a `matchMedia` first (`dashboard.test.tsx`).
+
 ## Widget engine (task 408)
 
 `shared/widgets/` draws the dashboard from a registry of widget types and the layout of the person; the parts, edit mode, keyboard and touch behaviour and the tests are in

@@ -2,10 +2,13 @@
 
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** How a series is drawn: a line, a stepped line (a state) or a band (minimum to maximum around the mean). */
-export type ChartSeriesKind = 'line' | 'step' | 'band';
+/**
+ * How a series is drawn: a line, a stepped line (a state), a band (minimum to maximum around the mean), an area
+ * (a line with the surface under it filled) or bars (task 409).
+ */
+export type ChartSeriesKind = 'line' | 'step' | 'band' | 'area' | 'bars';
 
 export interface ChartSeries {
   /** Stable name of the series (the measurement it shows). */
@@ -17,6 +20,12 @@ export interface ChartSeries {
   /** Name of a custom property of `tokens.css` (`--acc-info`): the colour follows the theme. */
   readonly color: string;
   readonly kind: ChartSeriesKind;
+  /** Drawn dashed: the previous period of a comparison (task 409). Colour alone never tells two series apart. */
+  readonly dash?: boolean | undefined;
+  /** Switched off by the legend: kept in the data, not drawn. */
+  readonly hidden?: boolean | undefined;
+  /** The vertical scale: `y` (default, left axis) or `y2` (right axis, for a second unit). */
+  readonly scale?: 'y' | 'y2' | undefined;
 }
 
 /**
@@ -40,6 +49,16 @@ interface TimeSeriesChartProps {
    * change). The page lists them in text as well; the line alone carries no information.
    */
   readonly markers?: readonly number[] | undefined;
+  /** The plot's own legend (live values below the plot); a page that draws its own legend turns it off. Default on. */
+  readonly legend?: boolean | undefined;
+  /** The window to show, seconds since the epoch (a zoom); `null` or absent shows all the data. */
+  readonly zoom?: readonly [number, number] | null | undefined;
+  /** Dragging a window on the plot asks for a zoom to it (the plot never zooms by itself, the page decides). */
+  readonly onZoom?: ((window: readonly [number, number]) => void) | undefined;
+  /** Index of the point the cursor is on, for a page that shows the values itself; `null` outside the plot. */
+  readonly onCursor?: ((index: number | null) => void) | undefined;
+  /** Puts the cursor on this index (keyboard); `null` takes it away. */
+  readonly cursorIndex?: number | null | undefined;
 }
 
 /** A single point has no width: its axis shows a minute around it instead of years. */
@@ -84,6 +103,10 @@ interface BuildInput {
   readonly color: (token: string) => string;
   /** Instants to mark, seconds since the epoch. */
   readonly markers?: readonly number[] | undefined;
+  readonly legend?: boolean | undefined;
+  /** A window dragged on the plot (seconds since the epoch). */
+  readonly onSelect?: ((window: readonly [number, number]) => void) | undefined;
+  readonly onCursor?: ((index: number | null) => void) | undefined;
 }
 
 /** Draws a dashed vertical line at each marker inside the plotted range. */
@@ -113,7 +136,7 @@ function legendValue(unit: string) {
 }
 
 /** The options of the plot, pure: the colours come in through `color`. */
-export function buildOptions({ series, width, height, yRange, color, markers }: BuildInput): uPlot.Options {
+export function buildOptions({ series, width, height, yRange, color, markers, legend = true, onSelect, onCursor }: BuildInput): uPlot.Options {
   const axisText = color('--text-muted');
   const grid = color('--border');
   const drawn: uPlot.Series[] = [{ label: 'UTC', value: (_plot, value) => formatUtc(value) }];
@@ -121,14 +144,37 @@ export function buildOptions({ series, width, height, yRange, color, markers }: 
   for (const entry of series) {
     const stroke = color(entry.color);
     const value = legendValue(entry.unit);
-    const base: uPlot.Series = { label: entry.label, stroke, width: 1.5, value, spanGaps: false, points: { show: false } };
-    if (entry.kind === 'step') {
+    const base: uPlot.Series = {
+      label: entry.label,
+      stroke,
+      width: 1.5,
+      value,
+      spanGaps: false,
+      points: { show: false },
+      ...(entry.hidden === true ? { show: false } : {}),
+      ...(entry.dash === true ? { dash: [6, 4] } : {}),
+      ...(entry.scale === 'y2' ? { scale: 'y2' } : {}),
+    };
+    if (entry.kind === 'area') {
+      drawn.push({ ...base, fill: withAlpha(stroke, BAND_ALPHA) });
+    } else if (entry.kind === 'bars') {
+      const bars = uPlot.paths.bars;
+      drawn.push({ ...base, fill: withAlpha(stroke, 0.5), width: 1, ...(bars === undefined ? {} : { paths: bars({ size: [0.8, 40] }) }) });
+    } else if (entry.kind === 'step') {
       const stepped = uPlot.paths.stepped;
       drawn.push(stepped === undefined ? base : { ...base, paths: stepped({ align: 1 }) });
     } else if (entry.kind === 'band') {
       drawn.push(base);
       // Minimum and maximum: no line of their own, only the filled band between them.
-      const edge: uPlot.Series = { stroke, width: 0, value, spanGaps: false, points: { show: false } };
+      const edge: uPlot.Series = {
+        stroke,
+        width: 0,
+        value,
+        spanGaps: false,
+        points: { show: false },
+        ...(entry.hidden === true ? { show: false } : {}),
+        ...(entry.scale === 'y2' ? { scale: 'y2' } : {}),
+      };
       const low = drawn.length;
       drawn.push({ ...edge, label: `${entry.label} (min)` }, { ...edge, label: `${entry.label} (max)` });
       bands.push({ series: [low + 1, low], fill: withAlpha(stroke, BAND_ALPHA) });
@@ -141,8 +187,11 @@ export function buildOptions({ series, width, height, yRange, color, markers }: 
     height,
     series: drawn,
     bands,
-    legend: { live: true },
-    cursor: { drag: { x: false, y: false, setScale: false }, points: { show: false } },
+    legend: legend ? { live: true } : { show: false },
+    cursor: {
+      drag: { x: onSelect !== undefined, y: false, setScale: false },
+      points: { show: false },
+    },
     tzDate: (seconds) => uPlot.tzDate(new Date(seconds * 1000), 'Etc/UTC'),
     scales: { x: { time: true }, y: {} },
     axes: [
@@ -150,19 +199,49 @@ export function buildOptions({ series, width, height, yRange, color, markers }: 
       { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, size: 56 },
     ],
   };
+  if (series.some((entry) => entry.scale === 'y2')) {
+    options.scales = { ...options.scales, y2: {} };
+    options.axes = [
+      ...(options.axes ?? []),
+      // uPlot declares `Side` as a const enum, which cannot be used with isolated modules: 1 is the right side.
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-assignment
+      { scale: 'y2', side: 1, stroke: axisText, grid: { show: false }, ticks: { stroke: grid, width: 1 }, size: 56 },
+    ];
+  }
+  const hooks: uPlot.Hooks.Arrays = {};
   if (markers !== undefined && markers.length > 0) {
     const stroke = color('--acc-attention');
-    options.hooks = {
-      draw: [
-        (plot) => {
-          drawMarkers(plot, markers, stroke);
-        },
-      ],
-    };
+    hooks.draw = [
+      (plot) => {
+        drawMarkers(plot, markers, stroke);
+      },
+    ];
   }
+  if (onSelect !== undefined) {
+    hooks.setSelect = [
+      (plot) => {
+        const { left, width } = plot.select;
+        if (width < 4) return;
+        const from = plot.posToVal(left, 'x');
+        const to = plot.posToVal(left + width, 'x');
+        plot.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false);
+        if (Number.isFinite(from) && Number.isFinite(to) && to > from) onSelect([from, to]);
+      },
+    ];
+  }
+  if (onCursor !== undefined) {
+    hooks.setCursor = [
+      (plot) => {
+        const { idx, left } = plot.cursor;
+        onCursor(left !== undefined && left >= 0 && idx !== null && idx !== undefined ? idx : null);
+      },
+    ];
+  }
+  if (Object.keys(hooks).length > 0) options.hooks = hooks;
   if (yRange !== undefined && (yRange[0] !== null || yRange[1] !== null)) {
     const [low, high] = yRange;
     options.scales = {
+      ...options.scales,
       x: { time: true },
       y: {
         range: (_plot, dataMin, dataMax) => {
@@ -181,19 +260,62 @@ export function buildOptions({ series, width, height, yRange, color, markers }: 
  * The legend sits below the plot and wraps, so it never overflows a narrow screen; touching the plot
  * moves the cursor and shows the values of that instant in the legend.
  */
-export function TimeSeriesChart({ series, data, height = DEFAULT_CHART_HEIGHT, yRange, label, markers }: TimeSeriesChartProps) {
+export function TimeSeriesChart({
+  series,
+  data,
+  height = DEFAULT_CHART_HEIGHT,
+  yRange,
+  label,
+  markers,
+  legend = true,
+  zoom = null,
+  onZoom,
+  onCursor,
+  cursorIndex,
+}: TimeSeriesChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const latest = useRef<ChartData>(data);
+  const zoomRef = useRef(zoom);
+  // The page's handlers are read at the moment they are called, so a new function never rebuilds the plot.
+  const handlers = useRef({ onZoom, onCursor });
   const [themeVersion, setThemeVersion] = useState(0);
+  const hasZoomHandler = onZoom !== undefined;
+  const hasCursorHandler = onCursor !== undefined;
+
+  useEffect(() => {
+    handlers.current = { onZoom, onCursor };
+  });
+
+  /** Shows the window of the zoom, or all the data when there is none. */
+  const applyZoom = useCallback((target: uPlot, values: ChartData, window: readonly [number, number] | null) => {
+    if (window !== null) target.setScale('x', { min: window[0], max: window[1] });
+    else fitSinglePoint(target, values);
+  }, []);
 
   useEffect(() => {
     latest.current = data;
     if (plot.current !== null) {
-      plot.current.setData(data as uPlot.AlignedData);
-      fitSinglePoint(plot.current, data);
+      plot.current.setData(data as uPlot.AlignedData, zoomRef.current === null);
+      applyZoom(plot.current, data, zoomRef.current);
     }
-  }, [data]);
+  }, [data, applyZoom]);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+    if (plot.current === null) return;
+    if (zoom === null) plot.current.setData(latest.current as uPlot.AlignedData, true);
+    applyZoom(plot.current, latest.current, zoom);
+  }, [zoom, applyZoom]);
+
+  useEffect(() => {
+    const target = plot.current;
+    const times = latest.current[0];
+    if (target === null || cursorIndex === undefined) return;
+    const time = cursorIndex === null ? undefined : times?.[cursorIndex];
+    if (time === undefined || time === null) target.setCursor({ left: -10, top: -10 });
+    else target.setCursor({ left: target.valToPos(time, 'x'), top: 10 });
+  }, [cursorIndex]);
 
   // The theme is the `data-theme` attribute of the page (app/theme.ts): a change rebuilds the colours.
   useEffect(() => {
@@ -210,12 +332,22 @@ export function TimeSeriesChart({ series, data, height = DEFAULT_CHART_HEIGHT, y
     const element = host.current;
     if (element === null) return undefined;
     const created = new uPlot(
-      buildOptions({ series, width: element.clientWidth || FALLBACK_WIDTH, height, yRange, color: readToken, markers }),
+      buildOptions({
+        series,
+        width: element.clientWidth || FALLBACK_WIDTH,
+        height,
+        yRange,
+        color: readToken,
+        markers,
+        legend,
+        onSelect: handlers.current.onZoom === undefined ? undefined : (selected) => handlers.current.onZoom?.(selected),
+        onCursor: handlers.current.onCursor === undefined ? undefined : (index) => handlers.current.onCursor?.(index),
+      }),
       latest.current as uPlot.AlignedData,
       element,
     );
     plot.current = created;
-    fitSinglePoint(created, latest.current);
+    applyZoom(created, latest.current, zoomRef.current);
     const observer =
       typeof ResizeObserver === 'undefined'
         ? null
@@ -229,7 +361,7 @@ export function TimeSeriesChart({ series, data, height = DEFAULT_CHART_HEIGHT, y
       created.destroy();
       plot.current = null;
     };
-  }, [series, height, yRange, themeVersion, markers]);
+  }, [series, height, yRange, themeVersion, markers, legend, applyZoom, hasZoomHandler, hasCursorHandler]);
 
   return (
     <div className="ts-chart" ref={host} role="group" aria-label={label} data-points={data[0]?.length ?? 0} data-markers={markers?.length ?? 0} />

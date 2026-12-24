@@ -1102,7 +1102,9 @@
     "notStoredHelp": "Arquivos que a estação descartou de propósito porque o tipo não é mantido (Configuração → Armazenamento). Não é uma falha.",
     "imagesDiscardedIncomplete": "Imagens incompletas descartadas",
     "imagesDiscardedIncompleteHelp": "Imagens que chegaram com segmentos ou linhas faltando e foram descartadas porque Manter apenas imagens completas está ligada (Configuração → Imagens). Não é uma falha nem uma perda.",
-    "vcdusSkipped": "Quadros não remontados (apenas imagens)"
+    "vcdusSkipped": "Quadros não remontados (apenas imagens)",
+    "lossesTitle": "Perdas",
+    "diskTitle": "Espaço usado"
   },
   "meter": {
     "warning": "nível de aviso atingido",
@@ -7295,7 +7297,11 @@
         "onPurpose": "De propósito",
         "warning": "Avisos e erros",
         "error": "Só erros"
-      }
+      },
+      "seriesNotKept": "{name} (esta estação não guarda)",
+      "seriesSearch": "Buscar as medições",
+      "seriesCount": "{count} de {max} escolhidas",
+      "seriesNoMatch": "Nenhuma medição corresponde à busca."
     },
     "types": {
       "stationStory": {
@@ -7386,5 +7392,250 @@
       "processing": "Processamento",
       "system": "Sistema"
     }
+  },
+  "charts": {
+    "range": {
+      "label": "Intervalo de tempo",
+      "m15": "15 min",
+      "h1": "1 h",
+      "h6": "6 h",
+      "h24": "24 h",
+      "d7": "7 d"
+    },
+    "view": {
+      "label": "Tipo de gráfico",
+      "line": "Linha",
+      "area": "Área",
+      "bars": "Barras",
+      "table": "Tabela dos valores"
+    },
+    "compare": {
+      "label": "Comparar com o período anterior",
+      "unavailable": "Indisponível para 7 dias: a estação guarda 7 dias, então não há período anterior para comparar."
+    },
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "paused": "Pausado: o gráfico não acompanha mais os valores ao vivo. Retomar carrega o intervalo de novo.",
+    "zoom": {
+      "open": "Zoom",
+      "in": "Aproximar",
+      "out": "Afastar",
+      "reset": "Restaurar o zoom",
+      "from": "Início da janela",
+      "to": "Fim da janela",
+      "hint": "Você também pode arrastar sobre o gráfico para aproximar uma janela, ou apertar + e - com o foco no gráfico."
+    },
+    "legend": {
+      "label": "Séries",
+      "toggle": "Mostrar ou ocultar {name}"
+    },
+    "table": {
+      "region": "Valores de {title}",
+      "caption": "Valores de {title}, do mais recente ao mais antigo",
+      "time": "Hora"
+    },
+    "summary": {
+      "series": "{label}: agora {latest}, mínimo {min}, média {mean}, máximo {max}.",
+      "text": "{title}. {summary}"
+    },
+    "cursor": "{time}. {values}",
+    "noValues": "Ainda não há valores registrados neste intervalo.",
+    "missing": "A estação não guarda histórico de: {names}.",
+    "withoutAxis": "Não desenhadas, um gráfico tem espaço para duas unidades: {names}.",
+    "counterNote": "Um contador é desenhado como o seu aumento em cada passo, calculado aqui; o reinício do contador é uma lacuna.",
+    "previous": "período anterior",
+    "increase": "aumento por passo",
+    "title": "Gráfico",
+    "chooseTitle": "Nenhuma série escolhida",
+    "chooseText": "Escolha as séries deste gráfico nas opções do widget.",
+    "disabled": {
+      "title": "O histórico está desligado",
+      "text": "A estação não guarda o histórico das suas medições: ele está desligado na configuração (monitoramento, histórico de métricas)."
+    },
+    "keysLabel": "{title}: use as setas para percorrer o gráfico, mais e menos para aproximar"
+  },
+  "cards": {
+    "delta": {
+      "increase": "{amount} em {range}",
+      "previous": "{amount} em relação aos {range} anteriores",
+      "change": "{amount} em {range}"
+    },
+    "state": {
+      "warning": "Aviso",
+      "error": "Erro"
+    },
+    "sparkline": "{name} em {range}: de {min} a {max}",
+    "notKept": "A estação não guarda histórico desta medição.",
+    "loading": "Lendo o histórico…",
+    "historyError": "Não foi possível ler o histórico.",
+    "noHistory": "Ainda sem histórico.",
+    "provenance": {
+      "calculated": "Calculado, não medido diretamente.",
+      "estimate": "Estimativa.",
+      "other": "Origem não informada."
+    }
+  },
+  "gauge": {
+    "noValue": "Sem valor agora.",
+    "noScale": "A estação não informa uma escala para esta medição.",
+    "scale": "Escala de {min} a {max}",
+    "normal": "Normal",
+    "thresholds": "Aviso em {warning}, erro em {error}."
+  },
+  "allMetrics": {
+    "search": "Buscar as medições",
+    "count": "{shown} de {total} medições, intervalo {range}",
+    "noMatch": "Nenhuma medição corresponde à busca.",
+    "region": "Todas as métricas",
+    "caption": "Todas as medições que a estação guarda, com o mínimo e o máximo das últimas {range}",
+    "pin": "Fixar",
+    "pinNamed": "Fixar {name} no painel como cartão numérico",
+    "unpinNamed": "Remover o cartão numérico de {name}",
+    "name": "Medição",
+    "value": "Agora",
+    "min": "Mínimo",
+    "max": "Máximo",
+    "trend": {
+      "label": "Tendência",
+      "up": "Subindo",
+      "down": "Caindo",
+      "flat": "Estável"
+    }
+  },
+  "imageStrip": {
+    "emptyTitle": "Ainda não há imagens",
+    "emptyText": "As últimas imagens aparecem aqui quando a estação tiver indexado alguma.",
+    "region": "Últimas imagens"
+  },
+  "eventLog": {
+    "label": "Eventos",
+    "alert": "Alerta {source}, {state}",
+    "state": {
+      "active": "ativo",
+      "resolved": "resolvido",
+      "withdrawn": "retirado"
+    },
+    "receptionOpen": "Recepção de {satellite} em andamento",
+    "receptionEnd": {
+      "stopped": "Recepção de {satellite} encerrada",
+      "error": "Recepção de {satellite} encerrada com erro",
+      "interrupted": "Recepção de {satellite} interrompida"
+    },
+    "level": {
+      "information": "Informação",
+      "warning": "Aviso",
+      "error": "Erro"
+    },
+    "noAccessTitle": "Nada para mostrar",
+    "noAccessText": "Sua conta pode não ver alertas nem recepções.",
+    "emptyTitle": "Sem eventos",
+    "emptyText": "Nenhum alerta ou recepção foi registrado ainda.",
+    "emptyFiltered": "Nenhum evento tem este nível."
+  },
+  "health": {
+    "noScore": "Sem nota",
+    "estimate": "Estimativa",
+    "band": {
+      "good": "Boa",
+      "fair": "Regular",
+      "poor": "Ruim"
+    },
+    "loading": "Lendo a última hora…",
+    "basis": "Uma estimativa da última hora, não uma medição.",
+    "reason": {
+      "noPipeline": "Sem nota: nenhum pipeline está em execução.",
+      "noLoss": "Sem nota: nenhum pacote foi recebido na última hora, então a perda não é conhecida.",
+      "noLock": "Sem nota: o travamento do demodulador não tem dados."
+    },
+    "allPipelines": "{count} pipelines estão em execução: a nota vale para todos juntos.",
+    "explain": "Como é calculado?",
+    "parts": "Partes da estimativa",
+    "part": {
+      "loss": "Perda de pacotes",
+      "lock": "Travamento",
+      "margin": "Margem do sinal",
+      "sync": "Sincronização",
+      "computer": "Computador"
+    },
+    "notCounted": "não contada",
+    "fine": "nenhum ponto descontado",
+    "takes": "desconta {points} pontos",
+    "noThreshold": "sem limite",
+    "state": {
+      "ok": "normal",
+      "warning": "aviso",
+      "error": "erro"
+    },
+    "formula": "Nota = 100 menos os pontos descontados por cada parte, nunca abaixo de 0. Os pontos são arredondados em cada parte e as partes somam a nota mostrada.",
+    "formulaBands": "Boa a partir de {good}, regular a partir de {fair}, ruim abaixo disso.",
+    "how": {
+      "loss": "Perda de pacotes: 1,2 ponto para cada por cento de pacotes perdidos na última hora, até 40.",
+      "lock": "Travamento: até 20 pontos, em proporção à parte da última hora em que o demodulador não esteve travado.",
+      "margin": "Margem do sinal: 2,2 pontos para cada dB que o MER médio fica abaixo de {reference} dB, até 20. A referência é a do GOES HRIT, o único pipeline que publica o MER; sem MER a parte não é contada.",
+      "sync": "Sincronização: 1,6 ponto para cada perda de sincronismo de quadro na última hora, até 10.",
+      "computer": "Computador: 4 pontos para cada aviso e 10 para cada erro do processador, da memória, da temperatura e do armazenamento, até 10.",
+      "notCounted": "Uma parte sem dados não desconta pontos e aparece como não contada. Sem um pipeline em execução, ou sem dados de perda e de travamento, não há nota.",
+      "noAction": "A estimativa não gera alerta e não controla nada."
+    }
+  },
+  "spectrumWidget": {
+    "noneTitle": "Nenhum receptor está aberto",
+    "noneText": "Este widget mostra o espectro de um receptor que já está aberto. Ele nunca conecta nem sintoniza um receptor.",
+    "open": "Abrir o Analisador de Espectro"
+  },
+  "metrics": {
+    "label": {
+      "cpu_usage_percent": "Uso do processador",
+      "cpu_process_percent": "Uso do processador pelo aplicativo",
+      "memory_used_percent": "Uso da memória",
+      "memory_used_bytes": "Memória em uso",
+      "memory_available_bytes": "Memória disponível",
+      "memory_process_bytes": "Memória do aplicativo",
+      "memory_total_bytes": "Memória total",
+      "temperature_cpu_celsius": "Temperatura do processador",
+      "storage_volume0_used_percent": "Uso do armazenamento, volume 1",
+      "storage_volume1_used_percent": "Uso do armazenamento, volume 2",
+      "storage_volume2_used_percent": "Uso do armazenamento, volume 3",
+      "storage_volume3_used_percent": "Uso do armazenamento, volume 4",
+      "database_size": "Tamanho do banco de dados",
+      "database_latency_ms": "Latência do banco de dados",
+      "general_uptime": "Tempo ligado",
+      "reception_samples_per_second": "Amostras por segundo",
+      "reception_sample_loss": "Perda de amostras",
+      "reception_buffer_overruns": "Estouros de buffer",
+      "reception_buffer_underruns": "Esvaziamentos de buffer",
+      "reception_processing_queue_percent": "Fila de processamento",
+      "reception_pool_in_use_percent": "Reserva de buffers em uso",
+      "reception_recording_latency_ms": "Latência da gravação",
+      "reception_devices_streaming": "Receptores transmitindo",
+      "pipeline_input_samples_per_second": "Taxa de entrada do pipeline",
+      "pipeline_processing_ratio_percent": "Razão de processamento",
+      "pipeline_latency_ms": "Latência do pipeline",
+      "pipeline_data_errors": "Erros de dados",
+      "pipeline_packets_received": "Pacotes recebidos",
+      "pipeline_packets_lost": "Pacotes perdidos",
+      "pipeline_decoding_errors": "Erros de decodificação",
+      "pipeline_files_reconstructed": "Arquivos reconstruídos",
+      "pipeline_images_received": "Imagens recebidas",
+      "pipeline_frames_synchronized": "Quadros sincronizados",
+      "pipeline_sync_losses": "Perdas de sincronismo",
+      "pipeline_sync_slips": "Deslizes de sincronismo",
+      "pipeline_markers_with_errors": "Marcadores com erros",
+      "pipeline_signal_level_dbfs": "Nível do sinal",
+      "pipeline_carrier_offset_hz": "Desvio da portadora",
+      "pipeline_channel_error_rate_percent": "Taxa de erro do canal",
+      "pipeline_frames_decoded": "Quadros decodificados",
+      "pipeline_rs_octets_corrected": "Octetos corrigidos",
+      "pipeline_products_stored": "Produtos armazenados",
+      "pipeline_mer_db": "Qualidade do sinal (MER)",
+      "pipeline_locked": "Demodulador travado",
+      "pipeline_running": "Pipelines em execução",
+      "pipeline_recoveries": "Recuperações"
+    }
+  },
+  "groupTable": {
+    "caption": "Medições deste grupo",
+    "emptyTitle": "Nenhuma medição",
+    "emptyText": "A estação não fornece nenhuma das medições deste grupo."
   }
 }

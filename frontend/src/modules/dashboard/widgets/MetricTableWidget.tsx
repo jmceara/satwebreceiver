@@ -3,6 +3,7 @@
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
 import type { WidgetProps } from '../../../shared/widgets/types';
+import { isSnapshotGroup, SnapshotGroupTable } from './SnapshotGroupTable';
 import { StandardState } from '../../../shared/widgets/WidgetBody';
 import { GeneralInformation } from '../GeneralInformation';
 import { ProcessingBlock } from '../ProcessingBlock';
@@ -20,11 +21,12 @@ function General() {
 
 /**
  * One group of values. The groups `general`, `receiver` and `processing` are the blocks of the dashboard of
- * before ADR-044; the others have no data source drawn yet (task 409) and say so.
+ * before ADR-044; `resources`, `losses` and `disk` are read from the live snapshot of the monitor (task 409).
  */
 export default function MetricTableWidget({ options }: WidgetProps) {
   const services = useWidgetServices();
-  switch (options['group']) {
+  const group = options['group'];
+  switch (group) {
     case 'general':
       return <General />;
     case 'receiver':
@@ -32,6 +34,6 @@ export default function MetricTableWidget({ options }: WidgetProps) {
     case 'processing':
       return <ProcessingBlock services={services.processing} />;
     default:
-      return <StandardState state="notImplemented" />;
+      return isSnapshotGroup(group) ? <SnapshotGroupTable group={group} /> : <StandardState state="notImplemented" />;
   }
 }

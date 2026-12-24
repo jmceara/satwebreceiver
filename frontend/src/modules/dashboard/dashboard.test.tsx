@@ -16,6 +16,7 @@ import { SYSTEM_STATUS_CHANNEL } from '../../api/types';
 import type { SocketSubscriber } from '../../api/socket';
 import { CATALOGS } from '../../i18n/catalog';
 import { fakeSocketClient, TestProviders, type FakeSocketClient } from '../../test/providers';
+import { installMatchMedia } from '../../test/matchMedia';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { WIDGET_REGISTRY } from './catalogue';
 import { DashboardPage } from './DashboardPage';
@@ -117,6 +118,10 @@ const settle = () =>
   });
 
 beforeAll(async () => {
+  // The chart code reads the screen resolution when it is loaded; jsdom has no `matchMedia`.
+  installMatchMedia();
+  const media = window.matchMedia.bind(window);
+  vi.stubGlobal('matchMedia', (query: string) => media(query));
   // The dynamic import of a widget needs real file access, which the fake timers of the tests below do not hold back.
   await import('../../shared/widgets/DashboardEngine');
   await Promise.all(

@@ -148,7 +148,7 @@ describe('TimeSeriesChart life cycle', () => {
     const next = [[1], [1], [0], [2], [0], [5]];
     rerender(<TimeSeriesChart series={SERIES} data={next} label="Chart" />);
     expect(created).toHaveLength(1);
-    expect(created[0]?.setData).toHaveBeenLastCalledWith(next);
+    expect(created[0]?.setData).toHaveBeenLastCalledWith(next, true);
   });
 
   it('gives a single point an axis of a minute around it', () => {

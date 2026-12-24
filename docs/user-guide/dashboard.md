@@ -112,6 +112,24 @@ and the SNR of the band selected in the Spectrum Analyzer. Both are calculated f
 measured by the receiver, and say so; with no band selected they are "—". The RSSI has no source yet and
 is `Not Implemented`. A Bias-T state that was only commanded is marked as such. A link opens the SDR Manager.
 
+## Widgets you can add (task 409)
+
+*Edit dashboard → Add widget* offers these widgets. Each shows what the station has measured, or says why it cannot.
+
+| Widget | What it shows |
+|---|---|
+| Number card | One measurement with its unit, a small line of the last hours and how it changed. The card is coloured only for measurements that have limits (for example the processor), and the state is also written. |
+| Time-series chart | One or more measurements over time. Choose the range (15 minutes to 7 days), the type (line, area, bars or a table of the values), compare with the period before (not for 7 days), pause, zoom and reset. Click a name in the legend to hide a line. With the keyboard, focus the chart and use the left and right arrows to read the values one by one and `+` and `-` to zoom. A counter is drawn as how much it grew in each step. A gap in the line means nothing was recorded. Times are UTC. |
+| Gauge | One measurement on a dial with its limits. |
+| All metrics (Advanced mode) | Every measurement the station keeps, with search, sorting, trend, the lowest and highest value of the range and a *Pin* button that adds a number card of it to the dashboard. |
+| Latest images | The newest images; each opens in the Image Viewer. |
+| Event log | Alerts and receptions in order of time, with their level. You see only what your permissions allow. |
+| Health summary | A score from 0 to 100 for the last hour, with the points each part takes (lost packets, lock, signal margin, synchronisation losses, the computer). **It is an estimate**, not a measurement: it raises no alert and controls nothing. With no running pipeline, or no data to count the losses, there is no score and the widget says why. |
+| Spectrum (Advanced mode) | The spectrum of a receiver that is already open. It never opens or tunes a receiver; with none open it links to the Spectrum Analyzer. |
+
+In the options of a widget, a measurement is chosen from the list the station really keeps. A measurement the station keeps no history of is not offered.
+If the station has history switched off (*Configuration*), the chart widgets say so instead of drawing.
+
 ## Information that is not available yet
 
 No block of the dashboard is in the `Not Implemented` state any more; a single value without a source

@@ -61,6 +61,8 @@ import {
 } from './registry';
 import { applyEdit, beginSession, isDirty, redo, undo, type EditSession } from './session';
 import { useDashboardStore } from './useDashboardStore';
+import { PageActionsContext, type PageActions } from './pageActions';
+import { PageSettingsContext } from './pageSettings';
 import { WidgetBody } from './WidgetBody';
 import { WidgetFrame, type FrameActions } from './WidgetFrame';
 import {
@@ -69,6 +71,7 @@ import {
   type DashboardStyleDefinition,
   type DeviceClass,
   type PageLayout,
+  type PageSettings,
   type Place,
   type WidgetDefinition,
   type WidgetOptions,
@@ -97,6 +100,9 @@ interface Gesture {
 }
 
 type Confirmation = { readonly kind: 'preset'; readonly preset: DashboardPreset } | { readonly kind: 'reset' } | { readonly kind: 'device' } | { readonly kind: 'discard' };
+
+const NO_SETTINGS: PageSettings = {};
+const EMPTY_PAGE: PageLayout = { widgets: [], grids: { pc: [] } };
 
 function withPage(layout: DashboardLayout, pageId: string, page: PageLayout): DashboardLayout {
   return { ...layout, pages: { ...layout.pages, [pageId]: page } };
@@ -169,7 +175,7 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
     [style, registry, store.stored, store.stationPreset],
   );
   const layout = session?.draft ?? live;
-  const page = layout.pages[pageId] ?? { widgets: [], grids: { pc: [] } };
+  const page = layout.pages[pageId] ?? EMPTY_PAGE;
 
   const sizeOf = useMemo<SizeOfInstance>(() => {
     const types = new Map(page.widgets.map((widget) => [widget.id, widget.type]));
@@ -425,6 +431,39 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
     setPicker(false);
   }
 
+  /** Pinning from a widget saves the layout at once (edit mode has its own draft and its own Done). */
+  const pinnedSeries = useMemo(
+    () => new Set(page.widgets.filter((widget) => widget.type === 'number-card').map((widget) => String(widget.options?.['series'] ?? ''))),
+    [page.widgets],
+  );
+  const pageActions = useMemo<PageActions>(() => {
+    async function saveWith(change: (current: PageLayout) => PageLayout) {
+      const next = withPage(live, pageId, change(live.pages[pageId] ?? page));
+      await store.save(toStored(style, registry, next, store.stationPreset));
+    }
+    return {
+      pinnedSeries,
+      pinSeries: (series) => {
+        const definition = registry.get('number-card');
+        if (definition === undefined || pinnedSeries.has(series)) return;
+        void saveWith((current) => {
+          const instance = {
+            id: nextInstanceId(current),
+            type: 'number-card',
+            version: definition.version,
+            options: { ...defaultOptions(definition), series },
+          };
+          const sizes: SizeOfInstance = (target, cls) => (target === instance.id ? definition.sizes[cls] : (registry.get(current.widgets.find((widget) => widget.id === target)?.type ?? '')?.sizes ?? UNKNOWN_SIZE)[cls]);
+          return addInstance(current, instance, sizes);
+        });
+      },
+      unpinSeries: (series) => {
+        const found = page.widgets.find((widget) => widget.type === 'number-card' && widget.options?.['series'] === series);
+        if (found !== undefined) void saveWith((current) => removeInstance(current, found.id));
+      },
+    };
+  }, [live, page, pageId, pinnedSeries, registry, store, style]);
+
   useEffect(() => {
     const target = focusAfter.current;
     if (target === null) return;
@@ -613,6 +652,8 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
           onSelect={setPageId}
         />
       )}
+      <PageSettingsContext.Provider value={page.settings ?? NO_SETTINGS}>
+      <PageActionsContext.Provider value={editing ? null : pageActions}>
       <div
         ref={gridRef}
         className="widget-grid"
@@ -650,6 +691,8 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
           );
         })}
       </div>
+      </PageActionsContext.Provider>
+      </PageSettingsContext.Provider>
       <div role="status" aria-live="polite" className="visually-hidden widgets-live">
         {announcement}
       </div>
