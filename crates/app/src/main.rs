@@ -72,6 +72,10 @@ mod build_counter;
 mod build_revision;
 
 #[cfg(test)]
+#[path = "../build_support/version_resource.rs"]
+mod build_version_resource;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use exit::ExitStatus;
