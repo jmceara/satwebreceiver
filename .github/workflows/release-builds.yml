@@ -42,3 +42,27 @@ jobs:
           name: linux-x86_64
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
+
+  linux-arm64:
+    name: Linux ARM64 (cross)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - run: scripts/build-linux.sh --arch arm64
+        env:
+          SWR_BUILD_WORK: ${{ runner.temp }}/work
+          SWR_OUT_DIR: ${{ runner.temp }}/out
+      - name: Smoke test in emulation
+        run: |
+          artifact=$(ls "$RUNNER_TEMP"/out/*-linux-arm64.tar.gz | grep -v library-sources)
+          for image in debian:bullseye-slim debian:trixie-slim; do
+            scripts/smoke-test-linux.sh "$artifact" --image "$image" --platform linux/arm64
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-arm64
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error

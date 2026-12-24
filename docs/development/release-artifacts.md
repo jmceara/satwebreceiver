@@ -60,6 +60,20 @@ machine itself. It verifies the checksum, that the three libraries are loaded fr
 the API, and, with a temporary data directory, connects the simulated receiver, records a few seconds
 from it (samples must flow) and stops the program cleanly.
 
+## Linux ARM64
+
+```bash
+scripts/build-linux.sh --arch arm64     # on the same x86_64 host: cross compiled
+scripts/smoke-test-linux.sh <artifact.tar.gz> --image debian:bullseye-slim --platform linux/arm64
+```
+
+One artifact for the Raspberry Pi 3 and 4 with a 64-bit system (the Raspberry Pi 5 is expected to run
+it; not tested). Same builder image (with the `arm64` packages and cross compiler of Debian 11), same
+features, contents and glibc baseline as x86_64. CPU baseline: plain ARMv8-A, the default of the
+target and of the cross compiler, which the Cortex-A53 runs; no `-C target-cpu`, and the NEON kernels
+of `swr-dsp` are part of the baseline, so there is no run-time dispatch to add. Emulated smoke test:
+`qemu-user` through Docker (`--platform linux/arm64`).
+
 ## CI
 
 `.github/workflows/release-builds.yml` (manual dispatch or a `v*` tag) runs the same scripts and

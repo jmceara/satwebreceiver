@@ -7,8 +7,8 @@ SatWebReceiver with a supported receiver and antenna, recorded with equipment, p
 enough. Receivers have their own record in [../hardware/](../hardware/INDEX.md).
 
 **Platforms of the release archives.** Linux x86_64: the archive starts, serves the interface and streams from
-the simulated receiver on clean Debian 11, Ubuntu 22.04 and Debian 13 containers (task 136). No reception
-with a real receiver was tested with the archive.
+the simulated receiver on clean Debian 11, Ubuntu 22.04 and Debian 13 containers (task 136). Linux ARM64: the same checks on emulated Debian 11 and 13 and on a Raspberry Pi 3 (task 138). No reception
+with a real receiver was tested with either archive.
 
 **Platforms.** Raspberry Pi 5: expected to run (same 64-bit ARM build as the Raspberry Pi 3 and 4) but **not
 tested**; no board is available for tests.

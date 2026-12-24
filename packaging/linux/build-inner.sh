@@ -17,6 +17,15 @@ mkdir -p "$HOME" "$CARGO_HOME" "$native/src" "$prefix/lib"
 gcc=gcc
 strip=strip
 readelf=readelf
+host_flags=()
+if [ "$SWR_TARGET" = aarch64-unknown-linux-gnu ]; then
+    # Cross build: the compiler default is plain ARMv8-A, which the Cortex-A53 of the Pi 3 runs.
+    gcc=aarch64-linux-gnu-gcc
+    strip=aarch64-linux-gnu-strip
+    readelf=aarch64-linux-gnu-readelf
+    host_flags=(--host=aarch64-linux-gnu)
+    export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=$gcc CC_aarch64_unknown_linux_gnu=$gcc
+fi
 
 unpack() { # <archive> <directory>
     mkdir -p "$native/src/$2"
@@ -27,21 +36,21 @@ unpack() { # <archive> <directory>
 unpack libusb.tar.bz2 libusb
 (
     cd "$native/src/libusb"
-    ./configure --quiet --prefix="$prefix" --disable-static
+    ./configure --quiet "${host_flags[@]}" --prefix="$prefix" --disable-static
     make --quiet -j "$jobs"
     make --quiet install
 )
 
-# The two driver libraries look for libusb next to themselves ($ORIGIN).
+# The two driver libraries look for libusb next to themselves ($ORIGIN). rtl-sdr names libusb
+# without a directory (-lusb-1.0), hence the -L: a cross linker does not read LIBRARY_PATH.
 cmake_flags=(
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_C_COMPILER="$gcc"
     -DCMAKE_SKIP_RPATH=ON
-    '-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-rpath,$ORIGIN'
+    '-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-rpath,$ORIGIN -L'"$prefix/lib"
 )
+[ ${#host_flags[@]} -eq 0 ] || cmake_flags+=(-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64)
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
-# rtl-sdr names libusb without a directory (-lusb-1.0): tell the linker where the built one is.
-export LIBRARY_PATH="$prefix/lib"
 
 unpack airspy.tar.gz airspy
 cmake -S "$native/src/airspy" -B "$native/build-airspy" "${cmake_flags[@]}" \

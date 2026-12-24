@@ -131,6 +131,8 @@ compiling on another platform does not count. Platform detection has its own rea
 recorded in [../hardware/platform-detection.md](../hardware/platform-detection.md). A detection run is
 not a support declaration.
 
+The downloadable ARM64 archive (one for Raspberry Pi 3 and 4) is smoke-tested on a Raspberry Pi 3
+([release-artifacts.md](../development/release-artifacts.md#linux-arm64), task 138).
 Linux ARM64 is validated natively for the software (builds, level 1 suite, driver features) on a
 Raspberry Pi 4 ([../hardware/platform-linux-arm64.md](../hardware/platform-linux-arm64.md), task 126);
 that is not a declaration of reception on any board, which tasks 127 and 128 make (Raspberry Pi 5: not tested).

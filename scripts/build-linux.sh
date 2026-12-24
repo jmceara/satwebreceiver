@@ -3,8 +3,9 @@
 #
 # One command for the Linux release artifact (docs/development/build.md#linux-release-artifacts):
 #
-#     scripts/build-linux.sh
+#     scripts/build-linux.sh [--arch x86_64|arm64]
 #
+# arm64 is cross compiled on the same x86_64 host (Raspberry Pi 3 and 4, Cortex-A53 baseline).
 # Needs git, curl, sha256sum, tar and Docker on a Linux x86_64 host; no Rust or Node on the host.
 # It builds what is committed (git archive of SWR_BUILD_COMMIT, default HEAD), never the working
 # tree. Environment:
@@ -17,8 +18,18 @@
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-target=x86_64-unknown-linux-gnu
 arch=x86_64
+while [ $# -gt 0 ]; do
+    case $1 in
+        --arch) arch=${2:?--arch needs x86_64 or arm64}; shift 2 ;;
+        *) echo "build-linux.sh: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+case $arch in
+    x86_64) target=x86_64-unknown-linux-gnu ;;
+    arm64 | aarch64) arch=arm64; target=aarch64-unknown-linux-gnu ;;
+    *) echo "build-linux.sh: unsupported architecture: $arch" >&2; exit 2 ;;
+esac
 glibc_max=2.31
 node_image=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 
