@@ -206,26 +206,26 @@ describe('the interface mode on the reception setup', () => {
       await open();
       // SDR is listed in both modes (task 269); its editor is advanced.
       await press('SDR');
-      expect(screen.getByText(MOVED)).toBeInTheDocument();
+      expect(screen.queryByText(MOVED)).toBeNull();
       await press('General');
       fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
       await settle();
       expect(screen.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
       await press('SDR');
-      expect(screen.getByText(MOVED)).toBeInTheDocument();
+      expect(screen.queryByText(MOVED)).toBeNull();
     } finally {
       getItem.mockRestore();
       setItem.mockRestore();
     }
   });
 
-  it('opens the simple setup from New reception, and lists SDR and Pipelines in both modes', async () => {
+  it('opens the simple setup from New reception, and lists SDR in both modes, and no Pipelines', async () => {
     await open({}, { initialSection: 'pipelines', newReception: true });
     // "New reception" of the Pipeline Manager opens the simple setup.
     expect(screen.getByRole('heading', { name: '1. Receiver' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reception' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'SDR' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pipelines' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pipelines' })).toBeNull();
     // The Reception section has no mode switch: the only one is in the Interface section.
     expect(screen.queryByRole('switch', { name: 'Advanced mode' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Advanced' })).toBeNull();
@@ -234,7 +234,7 @@ describe('the interface mode on the reception setup', () => {
     await settle();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
     expect(screen.getByRole('button', { name: 'SDR' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pipelines' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pipelines' })).toBeNull();
     // The Advanced mode shows everything: the simple setup stays listed.
     expect(screen.getByRole('button', { name: 'Reception' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
@@ -245,8 +245,8 @@ describe('the interface mode on the reception setup', () => {
 
   it('opens a deep link to SDR in the Simple mode with its options named, and shows the editor in the Advanced mode', async () => {
     await open({}, { initialSection: 'sdr' });
-    // The receiver editors moved to Receivers: both modes show the sentence and the link; the Simple mode also says what it hides.
-    expect(screen.getByText(MOVED)).toBeInTheDocument();
+    // The receiver editors are in Receivers: no sentence stands in their place; the Simple mode says what it hides.
+    expect(screen.queryByText(MOVED)).toBeNull();
     expect(screen.getByText(/more options of this section are shown in the Advanced mode/)).toBeInTheDocument();
     expect(screen.queryByText('Advanced screen')).toBeNull();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBeNull();
@@ -255,7 +255,7 @@ describe('the interface mode on the reception setup', () => {
     await settle();
     await press('SDR');
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
-    expect(screen.getByText(MOVED)).toBeInTheDocument();
+    expect(screen.queryByText(MOVED)).toBeNull();
   });
 });
 
@@ -339,10 +339,9 @@ describe('the simple flow', () => {
     await press('General');
     fireEvent.click(screen.getByRole('switch', { name: 'Advanced mode' }));
     await settle();
-    await press('Pipelines');
-    expect(screen.getByRole('link', { name: 'Open the Pipeline Manager' })).toHaveAttribute('href', '/pipeline-manager');
+    expect(screen.queryByRole('button', { name: 'Pipelines' })).toBeNull();
     await press('SDR');
-    expect(screen.getByText(MOVED)).toBeInTheDocument();
+    expect(screen.queryByText(MOVED)).toBeNull();
   });
 
   it('saves the folder first, derives the Airspy settings and powers the cable only after the warning is confirmed', async () => {

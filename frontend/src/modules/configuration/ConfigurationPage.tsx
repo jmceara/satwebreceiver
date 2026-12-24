@@ -28,6 +28,7 @@ import {
   AdvancedScreenBanner,
   fieldShown,
   sectionShown,
+  UNLISTED_SECTIONS,
   useInterfaceMode,
 } from '../../shared/interfaceMode';
 import type { EnhancedProductsApi } from '../../api/enhancedProducts';
@@ -36,6 +37,7 @@ import { EnhancedProductsPanel } from './EnhancedProductsPanel';
 import { InterfacePreferencesPicker } from './InterfacePreferencesPicker';
 import { LayoutStylePicker } from './LayoutStylePicker';
 import { MetricsHistoryPanel } from './MetricsHistoryPanel';
+import { MissingBuiltInRules } from './MissingBuiltInRules';
 import { PublicGalleryPanel } from './PublicGalleryPanel';
 import { WatermarkPanel, type WatermarkPanelApi } from './WatermarkPanel';
 import { ActionsHostContext } from './actionsHost';
@@ -46,9 +48,6 @@ import { SimpleRetentionPanel } from './SimpleRetentionPanel';
 import { RECEPTION_SECTION } from './receptionMode';
 import { SectionForm, type FieldPanels, type SectionApi } from './SectionForm';
 import { SimpleReceptionSetup, type SimpleSetupApi } from './SimpleReceptionSetup';
-
-/** The alert rules (task 311): stored and checked, but nothing evaluates them and there is no editor before task 317. */
-const ALERTS_SECTION = 'alerts';
 
 /** `storage.keepOnlyImages` in the settings the page holds (task 255). */
 function keepsOnlyImages(settings: Record<string, unknown>): boolean {
@@ -104,7 +103,8 @@ export function ConfigurationPage({
   const { mode, setMode } = useInterfaceMode();
   const [chosen, setCurrent] = useState<string | null>(() => {
     if (initialSection === undefined) return null;
-    return newReception && initialSection === 'pipelines' && mode === 'simple' ? RECEPTION_SECTION : initialSection;
+    if (newReception && initialSection === 'pipelines' && mode === 'simple') return RECEPTION_SECTION;
+    return UNLISTED_SECTIONS.includes(initialSection) ? null : initialSection;
   });
   const [saved, setSaved] = useState<{ readonly document: ConfigDocument; readonly of: ConfigDocument } | null>(null);
   const [conflict, setConflict] = useState(false);
@@ -142,7 +142,9 @@ export function ConfigurationPage({
   const { fields: allFields } = schema.data;
   // The simple setup is listed before the SDR section; each section is listed when the mode shows
   // it, and the open one always is.
-  const candidates = sections.flatMap((section) => (section === 'sdr' ? [RECEPTION_SECTION, section] : [section]));
+  const candidates = sections
+    .filter((section) => !UNLISTED_SECTIONS.includes(section))
+    .flatMap((section) => (section === 'sdr' ? [RECEPTION_SECTION, section] : [section]));
   const listed = candidates.filter((section) => sectionShown(mode, section));
   const current = chosen ?? listed[0] ?? 'general';
   const visibleSections = candidates.filter((section) => sectionShown(mode, section) || section === current);
@@ -275,7 +277,7 @@ export function ConfigurationPage({
                 <LayoutStylePicker />
               </AdvancedOnly>
             )}
-            {mode === 'simple' && (current === 'pipelines' || current === 'sdr') && (
+            {mode === 'simple' && current === 'sdr' && (
               <Alert tone="info" title={t('interfaceMode.receptionGuideTitle')}>
                 <p>{t('interfaceMode.receptionGuideText')}</p>
                 <Button
@@ -303,10 +305,11 @@ export function ConfigurationPage({
                 }}
                 onOpenAdvanced={(section) => {
                   setMode('advanced');
-                  setCurrent(section);
+                  // The receptions are edited in the Pipeline Manager: the link of the row opens it.
+                  if (!UNLISTED_SECTIONS.includes(section)) setCurrent(section);
                 }}
               />
-            ) : fields.length === 0 || current === ALERTS_SECTION ? (
+            ) : fields.length === 0 ? (
               <div className="dashboard-block">
                 <StateBadge state="Not Implemented" />
                 <p>{t('configuration.noOptions')}</p>
@@ -342,6 +345,7 @@ export function ConfigurationPage({
               </AdvancedOnly>
             )}
             {current === 'storage' && <BackupPanel api={backups} />}
+            {current === 'images' && <MissingBuiltInRules api={enhancedProducts} />}
             {current === 'images' && (
               <AdvancedOnly panel="enhancedProducts">
                 <EnhancedProductsPanel api={enhancedProducts} />

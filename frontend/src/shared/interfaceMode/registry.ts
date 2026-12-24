@@ -73,6 +73,13 @@ export const SECTION_MODES: Readonly<Record<ConfigSectionId, InterfaceMode>> = {
   plugins: 'simple',
 };
 
+/**
+ * Sections of the server schema the Configuration page does not list: their options are edited in a screen of their
+ * own, so a section here would hold only a sentence and a link. `pipelines` (the receptions: Pipeline Manager) and
+ * `alerts` (the rules, noise and channels: Alerts). They keep their mode and option entries, which describe the schema.
+ */
+export const UNLISTED_SECTIONS: readonly string[] = ['pipelines', 'alerts'];
+
 type OptionsOf<S extends keyof Catalog['configLabel']> = keyof Catalog['configLabel'][S] & string;
 
 /**

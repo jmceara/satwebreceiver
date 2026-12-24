@@ -168,7 +168,7 @@ is held by `useBlocker` and the dialog *Leave without saving?* asks first (*Stay
 | Receivers (SDR Manager) | local receivers, remote sources, configured receivers not detected, raw IQ files | Overview, Settings, Controls, Capabilities, History | the editors of Configuration → SDR, which keeps a link |
 | Satellite Manager | satellite profiles | Overview (verified values with source and date), Transmissions, Receptions | — |
 | Plugin Manager | compiled protocol plugins | Overview, Capabilities, Settings, Pipeline | — |
-| Pipeline Manager | pipeline instances | Overview (with the flow), Settings (reception group first, then one group per stage), Stages, History | the editor of Configuration → Pipelines, which keeps a link |
+| Pipeline Manager | pipeline instances | Overview (with the flow), Settings (reception group first, then one group per stage), Stages, History | the editor that was in Configuration → Pipelines, which no longer lists it |
 | Administration (users) | users of the station | Overview, Role, Sessions | the *Users* and *Sessions* tabs of Administration (task 333) |
 | Retention Policies | retention policies | Overview, Settings, Runs | the policy editor of Configuration → Storage, which keeps a link (task 339) |
 | Enhanced Product Rules | rules of the automatic enhanced products | Overview, Settings, Preview (Advanced) | the rules of the *Enhanced products* panel of Configuration → Images, which keeps a link (task 340) |
@@ -258,8 +258,10 @@ needed*. Actions: *Start* (disabled while it runs), *Stop*, *Restart* (for an in
 - **Stages**: name and version (or *not built yet*), kind and state, from `GET /api/v1/pipelines/{name}`.
 - **History**: the state changes of the run, newest first, with their reason.
 
-**Configuration → Pipelines (task 330)** edits no reception: one sentence and a link to the Pipeline Manager stand where the editor
-was, and the section has no *Save* (`instances` is its only option). `/configuration?section=pipelines&new=reception` redirects to
+**Configuration has no Pipelines section (task 330; owner correction 2026-12-24).** The receptions are edited only in the Pipeline
+Manager; the section, which held one sentence and a link, is not listed (`UNLISTED_SECTIONS` in `shared/interfaceMode/registry.ts`,
+with `alerts`, whose rules, noise and channels are edited in Alerts), and an old `?section=pipelines` address opens the first
+section. `/configuration?section=pipelines&new=reception` redirects to
 `/pipeline-manager?new=reception` in the Advanced mode and keeps opening the simple *Reception* setup in the Simple mode; *Open in
 advanced mode* of a reception in the simple setup links to `/pipeline-manager/<name>/settings`.
 

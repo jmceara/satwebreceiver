@@ -327,22 +327,24 @@ describe('the response guards', () => {
 });
 
 describe('the Configuration page', () => {
-  it('lists the fifteen sections and the simple setup, and shows Not Implemented for those without options', async () => {
+  it('lists the fourteen sections and the simple setup, and shows Not Implemented for those without options', async () => {
     await open(harness());
     const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
     // The Advanced mode shows everything, the simple Reception setup included.
-    expect(within(nav).getAllByRole('button')).toHaveLength(16);
+    expect(within(nav).getAllByRole('button')).toHaveLength(14);
     await go('SDR');
     expect(screen.getByText('Not Implemented')).toBeInTheDocument();
     expect(screen.getByText('This section has no editable option in this version.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 
-  it('shows the alerts section as Not Implemented although the server describes its options', async () => {
+  it('does not list Pipelines and Alerts: the receptions and the alerts are edited in their own screens (owner correction 2026-12-24)', async () => {
     await open(harness());
-    await go('Alerts');
-    expect(screen.getByText('Not Implemented')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
+    expect(within(nav).queryByRole('button', { name: 'Pipelines' })).toBeNull();
+    expect(within(nav).queryByRole('button', { name: 'Alerts' })).toBeNull();
+    expect(within(nav).getByRole('button', { name: 'Satellite support' })).toBeInTheDocument();
+    expect(within(nav).queryByRole('button', { name: 'Plugins' })).toBeNull();
   });
 
   it('generates a control for each kind of field, with the unit, range, default and flags', async () => {

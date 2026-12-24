@@ -21,6 +21,7 @@ export {
   RECEIVER_SETTING_MODES,
   panelShown,
   SECTION_MODES,
+  UNLISTED_SECTIONS,
   sectionMode,
   sectionShown,
   type ConfigSectionId,

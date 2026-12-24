@@ -1196,20 +1196,16 @@
       "sdr": "SDR",
       "satellites": "Satélites",
       "antenna": "Antena",
-      "pipelines": "Pipelines",
       "processing": "Processamento",
       "storage": "Armazenamento",
       "database": "Banco de dados",
       "images": "Imagens",
       "monitoring": "Monitoramento",
-      "alerts": "Alertas",
-      "plugins": "Plugins"
+      "plugins": "Suporte a satélites"
     },
     "noOptions": "Esta seção não tem opção editável nesta versão.",
     "save": "Salvar",
     "itemSaving": "Salvando…",
-    "receiversMoved": "Os receptores, as fontes remotas e os arquivos IQ brutos não são mais editados aqui: cada um tem suas configurações no SDR Manager.",
-    "receiversMovedLink": "Abrir o SDR Manager",
     "receivers": {
       "title": "Receptores",
       "intro": "Todos os receptores que a estação pode usar: os conectados a este computador e os servidos pela rede. Configurar ou Editar abre as configurações em uma janela; cada alteração é salva ali.",
@@ -1547,9 +1543,7 @@
       "testReceiver": "Receptor: {receiver} (série: {serial}).",
       "testFailed": "Não foi possível alcançar o servidor",
       "full": "No máximo {maximum} fontes."
-    },
-    "pipelinesMoved": "As recepções não são mais editadas aqui: cada uma tem suas configurações no Pipeline Manager, onde Nova recepção adiciona uma.",
-    "pipelinesMovedLink": "Abrir o Pipeline Manager"
+    }
   },
   "configLabel": {
     "general": {
@@ -3386,6 +3380,11 @@
     "addMissingOne": "Adicionar 1 regra padrão ausente",
     "addMissingNone": "Nenhuma regra padrão está ausente: esta estação tem todas.",
     "addMissingConfirm": "Adicionar as regras",
+    "missingNoticeTitle": "Faltam regras automáticas padrão",
+    "missingNotice_one": "Falta {count} regra automática padrão nesta estação, então as imagens que ela gera não são produzidas.",
+    "missingNotice_other": "Faltam {count} regras automáticas padrão nesta estação, então as imagens que elas geram não são produzidas.",
+    "missingNoticeHelp": "Adicionar regras padrão ausentes as coloca de volta com os ajustes padrão. As regras que você criou ou editou não são alteradas.",
+    "missingNoPermission": "Faltam regras padrão, e apenas um usuário que pode processar imagens consegue adicioná-las.",
     "addMissingTitle": "Adicionar as regras padrão ausentes?",
     "addMissingText": "Estas regras padrão não estão nesta estação e serão adicionadas com os ajustes padrão e o estado padrão (ligada ou desligada). Uma regra padrão que você apagou é restaurada. As regras que você criou ou editou não são alteradas nem removidas, a chave geral não muda e nada é reprocessado para os produtos já recebidos.",
     "addMissingDone": "Adicionadas: {names}.",

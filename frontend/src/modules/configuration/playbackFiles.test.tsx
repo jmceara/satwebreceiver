@@ -138,10 +138,10 @@ describe('the playback files model', () => {
 });
 
 describe('Configuration → SDR (task 328)', () => {
-  it('has no receiver, remote source or raw IQ file editor, and links to the SDR Manager', async () => {
+  it('has no receiver, remote source or raw IQ file editor, and no sentence that only points to the SDR Manager', async () => {
     await open({ stored: STORED });
-    expect(screen.getByText(/each one has its settings in the SDR Manager/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the SDR Manager' })).toHaveAttribute('href', '/sdr-manager');
+    expect(screen.queryByText(/not edited here any more/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open the SDR Manager' })).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add a file' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add a remote receiver' })).toBeNull();

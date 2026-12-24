@@ -58,9 +58,10 @@ full screen, like an app, during the alignment.
 7. **No nested panels.** A style draws one surface; the detail body never draws a card inside a card.
    States keep the standard names, and a state differs in shape as well as colour.
 8. **One place per subject.** When a Configuration section edits the same records as a module, the
-   module's collection screen is the one place to edit them and the section shows a link to it:
-   Configuration → SDR goes to Receivers (SDR Manager), Configuration → Pipelines goes to Pipeline
-   Manager. The configuration file, its schema and the REST API do not change.
+   module's collection screen is the one place to edit them: Configuration → SDR no longer edits
+   receivers (Receivers, SDR Manager), and the Pipelines section is not listed (Pipeline Manager); a
+   section left with only a sentence and a link is removed, not kept as a signpost (owner correction
+   2026-12-24). The configuration file, its schema and the REST API do not change.
 9. **Full-screen field modes on the phone.** The phone alignment (*Point*: compass and tilt) and the
    field signal mode (*Signal*) open from one button in a full-screen view without the application
    menu and header: the Fullscreen API where the browser offers it, otherwise a fixed view that covers

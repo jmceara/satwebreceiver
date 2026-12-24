@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useState, type ReactNode, type SubmitEvent } from 'react';
-import { Link, useInRouterContext } from 'react-router';
 
 import type { ApiClient } from '../../api/client';
 import { isApiClientError } from '../../api/errors';
@@ -227,8 +226,8 @@ export function SectionForm({
     }
   };
 
-  // The receivers, remote sources and raw IQ files of the SDR section are edited in Receivers
-  // (task 328); one sentence with a link stands in the place of the first of them the mode shows.
+  // The receivers, remote sources and raw IQ files of the SDR section are edited in Receivers (task 328): nothing
+  // stands in their place but a problem the server still reports, shown at the first of them the mode shows.
   const visible = (field: ConfigField) => shown === undefined || shown(field.key) || errors[field.key] !== undefined;
   const devicesField = fields.find((field) => editorOf(field) === 'sdrDevices');
   const remoteField = fields.find((field) => editorOf(field) === 'remoteSources');
@@ -301,13 +300,12 @@ export function SectionForm({
         );
       case 'sdrDevices':
       case 'remoteSources':
-        return <ReceiversMoved problem={errors[field.key]?.field} />;
       case 'playbackFiles':
         // Edited in Receivers, with the receivers (task 328); the document keeps the files as they are.
         return null;
       case 'pipelineInstances':
         // Edited in the Pipeline Manager (task 330); the document keeps the instances as they are.
-        return <PipelinesMoved problem={errors[field.key]?.field} />;
+        return null;
       case 'publicGallery':
       case 'watermark':
       case 'metricsHistory':
@@ -428,9 +426,11 @@ export function SectionForm({
           }
           if (editorOf(field) === 'sdrDevices' || editorOf(field) === 'remoteSources') {
             if (field.key !== receiversAt) return null;
+            const problem = errors[field.key]?.field;
+            if (problem === undefined) return null;
             return (
               <div key="receivers" className="field field-full">
-                {control(field, `config-${field.key}`, { id: `config-${field.key}`, 'aria-describedby': undefined, 'aria-invalid': undefined, required: undefined })}
+                <p className="field-error">{problem}</p>
               </div>
             );
           }
@@ -550,40 +550,5 @@ function ResetButton({ field, onReset }: { readonly field: ConfigField; readonly
     <Button type="button" variant="ghost" size="small" onClick={onReset} aria-label={t('configuration.resetField', { name: t(label(field)) })}>
       {t('configuration.reset')}
     </Button>
-  );
-}
-
-/** What stands where the receiver editors were (task 328): where they are now, and a problem the server still reports. */
-function ReceiversMoved({ problem }: { readonly problem: string | undefined }) {
-  const { t } = useI18n();
-  // The page is always inside the router of the application; a plain address serves where it is shown alone.
-  const routed = useInRouterContext();
-  return (
-    <div className="receivers-moved">
-      <p>
-        {t('configuration.receiversMoved')}{' '}
-        {routed ? <Link to="/sdr-manager">{t('configuration.receiversMovedLink')}</Link> : <a href="/sdr-manager">{t('configuration.receiversMovedLink')}</a>}
-      </p>
-      {problem !== undefined && <p className="field-error">{problem}</p>}
-    </div>
-  );
-}
-
-/** What stands where the reception editor was (task 330): where the receptions are edited now, and a problem the server still reports. */
-function PipelinesMoved({ problem }: { readonly problem: string | undefined }) {
-  const { t } = useI18n();
-  const routed = useInRouterContext();
-  return (
-    <div className="receivers-moved">
-      <p>
-        {t('configuration.pipelinesMoved')}{' '}
-        {routed ? (
-          <Link to="/pipeline-manager">{t('configuration.pipelinesMovedLink')}</Link>
-        ) : (
-          <a href="/pipeline-manager">{t('configuration.pipelinesMovedLink')}</a>
-        )}
-      </p>
-      {problem !== undefined && <p className="field-error">{problem}</p>}
-    </div>
   );
 }

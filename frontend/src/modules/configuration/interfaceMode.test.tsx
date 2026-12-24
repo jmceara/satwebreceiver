@@ -204,14 +204,12 @@ describe('the Configuration page in the Simple mode', () => {
       'SDR',
       'Satellites',
       'Antenna',
-      'Pipelines',
       'Processing',
       'Storage',
       'Database',
       'Images',
       'Monitoring',
-      'Alerts',
-      'Plugins',
+      'Satellite support',
     ]);
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     const toggle = screen.getByRole('switch', { name: 'Advanced mode' });
@@ -354,11 +352,9 @@ describe('the Configuration page in the Simple mode', () => {
     });
   });
 
-  it('points Pipelines and SDR to the Reception setup, which the button opens (task 293)', async () => {
+  it('points SDR to the Reception setup, which the button opens (task 293)', async () => {
     const h = harness();
     await open(h);
-    await go('Pipelines');
-    expect(screen.getByText('Set up your reception here')).toBeInTheDocument();
     await go('SDR');
     expect(screen.getByText('Set up your reception here')).toBeInTheDocument();
     await go('Open the Reception setup');
@@ -370,7 +366,7 @@ describe('the Configuration page in the Simple mode', () => {
   it('says how many options a section whose options are all advanced has, never an empty page (task 269)', async () => {
     const h = harness();
     await open(h);
-    await go('Plugins');
+    await go('Satellite support');
     expect(screen.getByText('1 more option of this section is shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(screen.queryByText(/Advanced screen/)).toBeNull();
@@ -385,7 +381,7 @@ describe('the Configuration page in the Advanced mode', () => {
     await settle();
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('advanced');
     expect(screen.getByRole('radiogroup', { name: 'Layout of list screens' })).toBeInTheDocument();
-    expect(sections()).toHaveLength(16);
+    expect(sections()).toHaveLength(14);
     await go('Network');
     expect(screen.getByRole('textbox', { name: /Certificate file/ })).toBeInTheDocument();
     expect(screen.queryByText(/more options? of this section/)).toBeNull();

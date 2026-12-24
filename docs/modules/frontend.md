@@ -386,7 +386,7 @@ Network, Processing and Satellites sections in both themes) over the shared samp
 
 **Since task 330** the receptions are edited in the Pipeline Manager, a collection screen
 ([layout styles](../frontend/layout-styles.md#pipeline-manager-task-330)): `PipelineInstancesEditor` was removed, its dialog is
-`ReceptionDialog` (*New reception* and *Duplicate*), and Configuration → Pipelines shows one sentence with a link. The paragraph
+`ReceptionDialog` (*New reception* and *Duplicate*), and Configuration no longer lists a Pipelines section (owner correction 2026-12-24). The paragraph
 below describes the form, which is unchanged.
 
 **Since task 339** the retention policies are the module *Retention Policies* (`src/modules/retention-policies/`:

@@ -20,7 +20,7 @@ const sections = (page: Page) => page.getByRole('navigation', { name: 'Configura
 test('a fresh browser opens in the Simple mode, and the switch in Configuration → General survives a reload', async ({ page }) => {
   await page.goto('/configuration');
   await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
-  await expect(sections(page)).toHaveText(['General', 'Network', 'Interface', 'Security', 'Reception', 'SDR', 'Satellites', 'Antenna', 'Pipelines', 'Processing', 'Storage', 'Database', 'Images', 'Monitoring', 'Plugins']);
+  await expect(sections(page)).toHaveText(['General', 'Network', 'Interface', 'Security', 'Reception', 'SDR', 'Satellites', 'Antenna', 'Processing', 'Storage', 'Database', 'Images', 'Monitoring', 'Satellite support']);
   await expect(menu(page).getByRole('link', { name: 'Spectrum Analyzer' })).toHaveCount(0);
   // Task 263: the Reception group holds Antenna Alignment only in the Simple mode.
   await menu(page).getByRole('button', { name: 'Reception' }).click();
@@ -38,12 +38,12 @@ test('a fresh browser opens in the Simple mode, and the switch in Configuration 
   await toggleMode(page);
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
   // The menu is the same in both modes (task 269).
-  await expect(sections(page)).toHaveCount(15);
+  await expect(sections(page)).toHaveCount(14);
   await expect(menu(page).getByRole('button', { name: 'Reception' })).toBeVisible();
 
   await page.reload();
   // The Advanced mode opens the page on its first section, General; the choice is kept.
-  await expect(sections(page)).toHaveCount(15);
+  await expect(sections(page)).toHaveCount(14);
   await page.getByRole('button', { name: 'General', exact: true }).click();
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
   expect(await page.evaluate(() => window.localStorage.getItem('swr.interfaceMode'))).toBe('advanced');
@@ -51,7 +51,7 @@ test('a fresh browser opens in the Simple mode, and the switch in Configuration 
   await toggleMode(page);
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).not.toBeChecked();
   await page.reload();
-  await expect(sections(page)).toHaveText(['General', 'Network', 'Interface', 'Security', 'Reception', 'SDR', 'Satellites', 'Antenna', 'Pipelines', 'Processing', 'Storage', 'Database', 'Images', 'Monitoring', 'Plugins']);
+  await expect(sections(page)).toHaveText(['General', 'Network', 'Interface', 'Security', 'Reception', 'SDR', 'Satellites', 'Antenna', 'Processing', 'Storage', 'Database', 'Images', 'Monitoring', 'Satellite support']);
 });
 
 test('a browser that chose the advanced reception setup of task 234 keeps the Advanced mode', async ({ page }) => {
@@ -128,3 +128,24 @@ for (const mode of ['simple', 'advanced'] as const) {
     }
   });
 }
+
+test('the Configuration navigation lists no section that only points elsewhere, at three widths (owner correction 2026-12-24)', async ({ page }) => {
+  for (const mode of ['simple', 'advanced']) {
+    await page.addInitScript((chosenMode) => {
+      window.localStorage.setItem('swr.interfaceMode', chosenMode);
+    }, mode);
+    for (const [width, height] of [[1440, 900], [820, 1100], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      // The old addresses of the removed sections open the first section, not an empty page.
+      for (const old of ['pipelines', 'alerts']) {
+        await page.goto(`/configuration?section=${old}`);
+        await expect(page.getByRole('heading', { level: 2, name: 'General' })).toBeVisible();
+        await expect(sections(page).filter({ hasText: /^(Pipelines|Alerts|Plugins)$/ })).toHaveCount(0);
+        await expect(page.getByText(/not edited here any more/)).toHaveCount(0);
+      }
+      await page.screenshot({ path: `test-results/config-nav-${mode}-${String(width)}.png` });
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations, `${mode} ${String(width)}`).toEqual([]);
+    }
+  }
+});

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import schemaSample from '../../../../tests/data/api/config-schema.json';
@@ -200,11 +200,13 @@ describe('the pipeline instances model', () => {
   });
 });
 
-describe('Configuration → Pipelines (task 330)', () => {
-  it('edits no reception: one sentence links to the Pipeline Manager, with no Save', async () => {
+describe('Configuration and the receptions (task 330, owner correction 2026-12-24)', () => {
+  it('has no Pipelines section: a link to it opens the first section, with no sentence that points elsewhere', async () => {
     await open({ stored: STORED, instances: [running('main', 'Running')] });
-    expect(screen.getByText(/The receptions are not edited here any more/u)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the Pipeline Manager' })).toHaveAttribute('href', '/pipeline-manager');
+    const nav = screen.getByRole('navigation', { name: 'Configuration sections' });
+    expect(within(nav).queryByRole('button', { name: 'Pipelines' })).toBeNull();
+    expect(screen.queryByText(/not edited here any more/u)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open the Pipeline Manager' })).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByRole('button', { name: /reception/iu })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();

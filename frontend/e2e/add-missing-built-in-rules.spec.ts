@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import AxeBuilder from '@axe-core/playwright';
+
 import { expect, test } from './fixtures';
 
 /**
@@ -40,6 +42,29 @@ interface Rule {
   name: string;
   enabled: boolean;
 }
+
+test('Configuration → Images shows the missing built-in rules and the action, in both modes and at three widths', async ({ page, request }) => {
+  const before = (await (await request.get('/api/v1/images/enhanced-products')).json()) as { missingBuiltIn: unknown[] };
+  const missing = before.missingBuiltIn.length;
+  expect(missing).toBeGreaterThanOrEqual(19);
+  for (const mode of ['simple', 'advanced']) {
+    await page.addInitScript((value) => {
+      window.localStorage.setItem('swr.interfaceMode', value);
+    }, mode);
+    for (const [width, height] of [[1440, 900], [820, 1100], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/configuration?section=images');
+      const notice = page.getByTestId('missing-built-in-notice');
+      await expect(notice).toContainText(`${String(missing)} built-in automatic rules are missing`);
+      const button = page.getByRole('button', { name: `Add ${String(missing)} missing built-in rules` });
+      await expect(button).toBeVisible();
+      await button.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-results/config-images-${mode}-${String(width)}.png` });
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations, `${mode} ${String(width)}`).toEqual([]);
+    }
+  }
+});
 
 test('adds only the missing built-ins, lists them first and keeps the owner rules', async ({ page, request }) => {
   const before = (await (await request.get('/api/v1/images/enhanced-products')).json()) as {

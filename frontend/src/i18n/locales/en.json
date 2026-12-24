@@ -1196,20 +1196,16 @@
       "sdr": "SDR",
       "satellites": "Satellites",
       "antenna": "Antenna",
-      "pipelines": "Pipelines",
       "processing": "Processing",
       "storage": "Storage",
       "database": "Database",
       "images": "Images",
       "monitoring": "Monitoring",
-      "alerts": "Alerts",
-      "plugins": "Plugins"
+      "plugins": "Satellite support"
     },
     "noOptions": "This section has no editable option in this version.",
     "save": "Save",
     "itemSaving": "Saving…",
-    "receiversMoved": "The receivers, the remote sources and the raw IQ files are not edited here any more: each one has its settings in the SDR Manager.",
-    "receiversMovedLink": "Open the SDR Manager",
     "receivers": {
       "title": "Receivers",
       "intro": "Every receiver the station can use: the ones plugged into this computer and the ones served over the network. Configure or Edit opens its settings in a window; each change is saved from there.",
@@ -1547,9 +1543,7 @@
       "testReceiver": "Receiver: {receiver} (serial: {serial}).",
       "testFailed": "The server could not be reached",
       "full": "At most {maximum} sources."
-    },
-    "pipelinesMoved": "The receptions are not edited here any more: each one has its settings in the Pipeline Manager, where New reception adds one.",
-    "pipelinesMovedLink": "Open the Pipeline Manager"
+    }
   },
   "configLabel": {
     "general": {
@@ -3386,6 +3380,11 @@
     "addMissingOne": "Add 1 missing built-in rule",
     "addMissingNone": "No built-in rule is missing: this station has them all.",
     "addMissingConfirm": "Add the rules",
+    "missingNoticeTitle": "Built-in automatic rules are missing",
+    "missingNotice_one": "{count} built-in automatic rule is missing on this station, so the images it makes are not produced.",
+    "missingNotice_other": "{count} built-in automatic rules are missing on this station, so the images they make are not produced.",
+    "missingNoticeHelp": "Add missing built-in rules puts them back with their default settings. The rules you created or edited are not changed.",
+    "missingNoPermission": "The built-in rules are missing, and only a user who may process images can add them.",
     "addMissingTitle": "Add the missing built-in rules?",
     "addMissingText": "These built-in rules are not on this station and will be added with their default settings and their default on or off state. A built-in rule you deleted is restored. Rules you created or edited are not changed or removed, the master switch is not changed, and nothing is processed again for the products already received.",
     "addMissingDone": "Added: {names}.",

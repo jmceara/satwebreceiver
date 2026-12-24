@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import schemaSample from '../../../../tests/data/api/config-schema.json';
 import { CATALOGS } from '../../i18n/catalog';
-import { FIELD_MODES, fieldMode, fieldShown, PANEL_MODES, SECTION_MODES, sectionMode, sectionShown } from './registry';
+import { FIELD_MODES, fieldMode, fieldShown, PANEL_MODES, SECTION_MODES, sectionMode, sectionShown, UNLISTED_SECTIONS } from './registry';
 
 /** The sections and options the server describes (`tests/data/api/config-schema.json`, checked by its contract test). */
 const SECTIONS: readonly string[] = schemaSample.sections;
@@ -38,10 +38,14 @@ describe('the mode registry', () => {
     }
   });
 
-  it('names every section in both languages', () => {
-    for (const section of Object.keys(SECTION_MODES)) {
+  it('names every listed section in both languages, and none of the sections the page does not list', () => {
+    for (const section of Object.keys(SECTION_MODES).filter((name) => !UNLISTED_SECTIONS.includes(name))) {
       expect(CATALOGS.en.has(`configuration.section.${section}`), section).toBe(true);
       expect(CATALOGS['pt-BR'].has(`configuration.section.${section}`), section).toBe(true);
+    }
+    for (const section of UNLISTED_SECTIONS) {
+      expect(Object.hasOwn(SECTION_MODES, section), section).toBe(true);
+      expect(CATALOGS.en.has(`configuration.section.${section}`), section).toBe(false);
     }
   });
 

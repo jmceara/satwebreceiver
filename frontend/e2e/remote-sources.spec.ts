@@ -64,9 +64,10 @@ test('adds, tests and connects a remote source, then follows the server through 
   const fake = new FakeRtlTcp();
   await fake.start();
   try {
-    // Configuration → SDR sends the administrator to the Receivers screen (task 328).
+    // The receivers are edited in the SDR Manager (task 328); Configuration → SDR has no sentence that only points there.
     await page.goto('/configuration?section=sdr');
-    await page.getByRole('link', { name: 'Open the SDR Manager' }).click();
+    await expect(page.getByRole('link', { name: 'Open the SDR Manager' })).toHaveCount(0);
+    await page.goto('/sdr-manager');
     await expect(page).toHaveURL(/\/sdr-manager$/);
     // The receiver is added in its own dialog (task 295, ADR-035), saved from there.
     await page.getByRole('button', { name: 'Add a remote receiver' }).click();
