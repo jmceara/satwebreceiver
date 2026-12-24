@@ -30,21 +30,121 @@ const MAX_FRAME_BYTES: usize = 8 * 1024 * 1024;
 const CELL_BYTES: usize = 20;
 const SECONDS_PER_DAY: u64 = 86_400;
 
-/// CRC-32 (IEEE) of `data`.
-#[must_use]
-pub fn crc32(data: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
-    for byte in data {
-        crc ^= u32::from(*byte);
-        for _ in 0..8 {
+/// The CRC of each byte value, so a month of segments is checked a byte at a time, not a bit.
+const CRC_TABLE: [u32; 256] = {
+    let mut table = [0_u32; 256];
+    let mut index = 0;
+    while index < 256 {
+        // The index is below 256: nothing is cut.
+        #[allow(clippy::cast_possible_truncation)]
+        let mut crc = index as u32;
+        let mut bit = 0;
+        while bit < 8 {
             crc = if crc & 1 == 1 {
                 (crc >> 1) ^ 0xEDB8_8320
             } else {
                 crc >> 1
             };
+            bit += 1;
         }
+        table[index] = crc;
+        index += 1;
+    }
+    table
+};
+
+/// CRC-32 (IEEE) of `data`.
+#[must_use]
+pub fn crc32(data: &[u8]) -> u32 {
+    let mut crc = u32::MAX;
+    for byte in data {
+        let index = (crc ^ u32::from(*byte)) & 0xFF;
+        crc = (crc >> 8) ^ CRC_TABLE[index as usize];
     }
     !crc
+}
+
+/// The frame of `data`: length, version and CRC before it. `None` for more than 4 GiB.
+pub(crate) fn seal_frame(version: u8, data: &[u8]) -> Option<Vec<u8>> {
+    let mut frame = Vec::with_capacity(HEADER_BYTES + data.len());
+    frame.extend_from_slice(&u32::try_from(data.len()).ok()?.to_le_bytes());
+    frame.push(version);
+    frame.extend_from_slice(&crc32(data).to_le_bytes());
+    frame.extend_from_slice(data);
+    Some(frame)
+}
+
+/// What the reading of the bytes of a segment found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Walk {
+    /// Frames accepted.
+    pub(crate) frames: usize,
+    /// Bytes up to the end of the last frame accepted.
+    pub(crate) valid: usize,
+    /// The reading stopped at a whole frame of another format version: nothing is damaged.
+    pub(crate) foreign: bool,
+}
+
+/// Gives the data of each frame of `bytes` to `accept`, until the first frame that is cut, fails
+/// its CRC, has another version or is refused.
+pub(crate) fn walk_frames(bytes: &[u8], version: u8, mut accept: impl FnMut(&[u8]) -> bool) -> Walk {
+    let mut walk = Walk::default();
+    while let Some(header) = bytes.get(walk.valid..walk.valid + HEADER_BYTES) {
+        let length = u32::from_le_bytes([header[0], header[1], header[2], header[3]]) as usize;
+        let crc = u32::from_le_bytes([header[5], header[6], header[7], header[8]]);
+        if length > MAX_FRAME_BYTES {
+            break;
+        }
+        let start = walk.valid + HEADER_BYTES;
+        let Some(data) = bytes.get(start..start + length) else {
+            break;
+        };
+        if crc32(data) != crc {
+            break;
+        }
+        if header[4] != version {
+            // A block of zeros left by a power cut passes the CRC of no data: it is damage.
+            walk.foreign = length > 0;
+            break;
+        }
+        if !accept(data) {
+            break;
+        }
+        walk.frames += 1;
+        walk.valid = start + length;
+    }
+    walk
+}
+
+/// Cuts a damaged end off a segment that may still grow (the file of today or of yesterday): a
+/// frame appended after a damaged one would never be read again. Other files stay as they are.
+pub(crate) fn trim_damaged(path: &Path, day: u64, now: u64, length: usize, walk: Walk) {
+    if walk.valid < length && !walk.foreign && (day + 2) * SECONDS_PER_DAY > now {
+        // A failure leaves the file as it was: the history after the damage is not read.
+        let _ = OpenOptions::new()
+            .write(true)
+            .open(path)
+            .and_then(|file| file.set_len(walk.valid as u64));
+    }
+}
+
+/// Appends a frame to a segment and syncs it. A write that fails is cut off again, so the frames
+/// of a later write are not hidden behind half a frame.
+pub(crate) fn append_frame(path: &Path, frame: &[u8]) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o640);
+    }
+    let mut file = options.open(path)?;
+    let before = file.metadata()?.len();
+    let written = file.write_all(frame).and_then(|()| file.sync_data());
+    if written.is_err() {
+        let _ = file.set_len(before);
+    }
+    written
 }
 
 /// What one flush writes: the frames of the days it touches and what they cover.
@@ -169,12 +269,7 @@ impl MetricsStore {
             push_cells(&mut data, minute_cells.as_deref(), name, minute_count);
             push_cells(&mut data, five_cells.as_deref(), name, five_count);
         }
-        let mut frame = Vec::with_capacity(HEADER_BYTES + data.len());
-        frame.extend_from_slice(&u32::try_from(data.len()).ok()?.to_le_bytes());
-        frame.push(FORMAT_VERSION);
-        frame.extend_from_slice(&crc32(&data).to_le_bytes());
-        frame.extend_from_slice(&data);
-        Some(frame)
+        seal_frame(FORMAT_VERSION, &data)
     }
 
     /// Applies the data of one frame to the store, skipping cells older than the rings hold or
@@ -287,28 +382,28 @@ fn read_header(reader: &mut Reader<'_>) -> Option<FrameHeader> {
     })
 }
 
-struct Reader<'a> {
-    data: &'a [u8],
-    at: usize,
+pub(crate) struct Reader<'a> {
+    pub(crate) data: &'a [u8],
+    pub(crate) at: usize,
 }
 
 impl<'a> Reader<'a> {
-    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+    pub(crate) fn take(&mut self, count: usize) -> Option<&'a [u8]> {
         let end = self.at.checked_add(count)?;
         let slice = self.data.get(self.at..end)?;
         self.at = end;
         Some(slice)
     }
 
-    fn u8(&mut self) -> Option<u8> {
+    pub(crate) fn u8(&mut self) -> Option<u8> {
         self.take(1).map(|b| b[0])
     }
 
-    fn u16(&mut self) -> Option<u16> {
+    pub(crate) fn u16(&mut self) -> Option<u16> {
         Some(u16::from_le_bytes(self.take(2)?.try_into().ok()?))
     }
 
-    fn u32(&mut self) -> Option<u32> {
+    pub(crate) fn u32(&mut self) -> Option<u32> {
         Some(u32::from_le_bytes(self.take(4)?.try_into().ok()?))
     }
 
@@ -342,14 +437,23 @@ impl<'a> Reader<'a> {
 /// Path of the segment of a UTC day (days since the epoch).
 #[must_use]
 pub fn segment_path(dir: &Path, day: u64) -> PathBuf {
-    let (year, month, date) = civil_from_days(day);
-    dir.join(format!("{year:04}{month:02}{date:02}.{SEGMENT_EXTENSION}"))
+    dated_path(dir, day, SEGMENT_EXTENSION)
 }
 
-/// The day number (since the epoch) of a segment file name, `None` for any other name.
-#[must_use]
-pub fn day_of_file_name(name: &str) -> Option<u64> {
-    let stem = name.strip_suffix(&format!(".{SEGMENT_EXTENSION}"))?;
+/// Path of the file of a UTC day with an extension.
+pub(crate) fn dated_path(dir: &Path, day: u64, extension: &str) -> PathBuf {
+    let (year, month, date) = civil_from_days(day);
+    dir.join(format!("{year:04}{month:02}{date:02}.{extension}"))
+}
+
+#[cfg(test)]
+fn day_of_file_name(name: &str) -> Option<u64> {
+    day_of_dated_name(name, SEGMENT_EXTENSION)
+}
+
+/// The day number (since the epoch) of the name of a file of a day, `None` for any other name.
+fn day_of_dated_name(name: &str, extension: &str) -> Option<u64> {
+    let stem = name.strip_suffix(extension)?.strip_suffix('.')?;
     if stem.len() != 8 || !stem.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -417,17 +521,7 @@ pub fn ensure_dir(dir: &Path) -> io::Result<()> {
 pub fn write_batch(dir: &Path, batch: &FlushBatch) -> io::Result<()> {
     ensure_dir(dir)?;
     for (day, frame) in &batch.frames {
-        let path = segment_path(dir, *day);
-        let mut options = OpenOptions::new();
-        options.create(true).append(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o640);
-        }
-        let mut file = options.open(&path)?;
-        file.write_all(frame)?;
-        file.sync_data()?;
+        append_frame(&segment_path(dir, *day), frame)?;
     }
     Ok(())
 }
@@ -465,42 +559,24 @@ pub fn restore(store: &mut MetricsStore, dir: &Path, now: u64, keep_days: u32) -
             continue;
         }
         report.files += 1;
-        let (frames, clean) = apply_file(store, &bytes, now, keep_after);
-        report.frames += frames;
-        if !clean {
+        let walk = walk_frames(&bytes, FORMAT_VERSION, |data| {
+            store.apply_frame(data, now, keep_after)
+        });
+        report.frames += walk.frames;
+        if walk.valid < bytes.len() {
             report.damaged_files += 1;
+            trim_damaged(&path, day, now, bytes.len(), walk);
         }
     }
     report
 }
 
-/// Applies the frames of one file's bytes; returns the count and whether the file ended cleanly.
-fn apply_file(store: &mut MetricsStore, bytes: &[u8], now: u64, keep_after: u64) -> (usize, bool) {
-    let mut at = 0;
-    let mut frames = 0;
-    while at < bytes.len() {
-        let Some(header) = bytes.get(at..at + HEADER_BYTES) else {
-            return (frames, false);
-        };
-        let length = u32::from_le_bytes([header[0], header[1], header[2], header[3]]) as usize;
-        let version = header[4];
-        let crc = u32::from_le_bytes([header[5], header[6], header[7], header[8]]);
-        if version != FORMAT_VERSION || length > MAX_FRAME_BYTES {
-            return (frames, false);
-        }
-        let Some(data) = bytes.get(at + HEADER_BYTES..at + HEADER_BYTES + length) else {
-            return (frames, false);
-        };
-        if crc32(data) != crc || !store.apply_frame(data, now, keep_after) {
-            return (frames, false);
-        }
-        frames += 1;
-        at += HEADER_BYTES + length;
-    }
-    (frames, true)
+fn segment_files(dir: &Path) -> Vec<(u64, PathBuf)> {
+    dated_files(dir, SEGMENT_EXTENSION)
 }
 
-fn segment_files(dir: &Path) -> Vec<(u64, PathBuf)> {
+/// The files of a UTC day with an extension, in no order.
+pub(crate) fn dated_files(dir: &Path, extension: &str) -> Vec<(u64, PathBuf)> {
     let Ok(entries) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -508,7 +584,7 @@ fn segment_files(dir: &Path) -> Vec<(u64, PathBuf)> {
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name();
-            let day = day_of_file_name(name.to_str()?)?;
+            let day = day_of_dated_name(name.to_str()?, extension)?;
             Some((day, entry.path()))
         })
         .collect()
@@ -629,7 +705,8 @@ mod tests {
         store.commit_flush(&second);
         let bytes = fs::read(segment_path(dir.path(), DAY)).unwrap();
         let mut scratch = MetricsStore::new(START);
-        let (frames, clean) = apply_file(&mut scratch, &bytes, START + 2_400, 0);
+        let walk = walk_frames(&bytes, FORMAT_VERSION, |data| scratch.apply_frame(data, START + 2_400, 0));
+        let (frames, clean) = (walk.frames, walk.valid == bytes.len());
         assert!(clean);
         assert_eq!(frames, 2);
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
@@ -672,6 +749,49 @@ mod tests {
         assert!(restored.cells(Tier::Minute, step, step)[0].1[0].is_some());
         let late = (START + 1_700) / 60;
         assert!(restored.cells(Tier::Minute, late, late).is_empty());
+    }
+
+    #[test]
+    fn what_is_written_after_a_cut_frame_is_read_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = MetricsStore::new(START);
+        fill(&mut store, START, START + 900);
+        let first = plan(&mut store, START + 900).unwrap();
+        write_batch(dir.path(), &first).unwrap();
+        // A power cut in the middle of the second write.
+        let path = segment_path(dir.path(), DAY);
+        let whole = fs::read(&path).unwrap();
+        for tail in [whole[..whole.len() / 2].to_vec(), vec![0; 4_096], vec![0; 5]] {
+            let mut bytes = whole.clone();
+            bytes.extend_from_slice(&tail);
+            fs::write(&path, &bytes).unwrap();
+
+            let mut second = MetricsStore::new(START + 1_000);
+            assert_eq!(restore(&mut second, dir.path(), START + 1_000, 7).damaged_files, 1);
+            fill(&mut second, START + 1_020, START + 1_900);
+            let batch = plan(&mut second, START + 1_900).unwrap();
+            write_batch(dir.path(), &batch).unwrap();
+
+            let mut third = MetricsStore::new(START + 1_900);
+            let report = restore(&mut third, dir.path(), START + 1_900, 7);
+            assert_eq!((report.frames, report.damaged_files), (2, 0));
+            let late = (START + 1_500) / 60;
+            assert!(!third.cells(Tier::Minute, late, late).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_file_of_a_later_format_or_of_an_old_day_is_left_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = segment_path(dir.path(), DAY);
+        let later = seal_frame(99, b"data of a later version").unwrap();
+        fs::write(&path, &later).unwrap();
+        let mut store = MetricsStore::new(START);
+        restore(&mut store, dir.path(), START, 7);
+        assert_eq!(fs::read(&path).unwrap(), later);
+        fs::write(&path, [1, 2, 3]).unwrap();
+        restore(&mut store, dir.path(), START + 3 * 86_400, 7);
+        assert_eq!(fs::read(&path).unwrap(), [1, 2, 3]);
     }
 
     #[test]

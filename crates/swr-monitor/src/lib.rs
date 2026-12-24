@@ -14,6 +14,7 @@ mod general;
 mod history;
 mod history_service;
 mod monitor;
+mod quality;
 mod segment;
 mod series;
 mod service;
@@ -30,6 +31,9 @@ pub use history_service::{
     Clock, DEFAULT_FLUSH_MINUTES, FlushStatus, MAX_FLUSH_MINUTES, MAX_KEEP_DAYS,
     MIN_FLUSH_MINUTES, MetricsHistory, MetricsHistoryService, MetricsInfo, MetricsSettings,
     SettingsSource, system_clock,
+};
+pub use quality::{
+    MAX_PENDING_MINUTES, QUALITY_EXTENSION, QualityMinute, QualityName, QualityPoint, QualityStore,
 };
 pub use segment::{
     FORMAT_VERSION, FlushBatch, METRICS_DIR, RestoreReport, SEGMENT_EXTENSION, crc32,

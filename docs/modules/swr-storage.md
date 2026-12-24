@@ -293,6 +293,9 @@ it: [swr-api.md](swr-api.md#reception-history). Tests: `tests/setting_changes.rs
 
 ## Quality history
 
+**Since task 423 nothing is written here**: the minutes live in the [quality store of swr-monitor](swr-monitor.md#minutes-of-the-quality-history-task-423). The tables stay as they are (no schema change), are read
+for the rows of earlier versions and empty themselves as `keepDays` passes; `insert_minutes_blocking` is used only by the tests.
+
 Migration 9, `0009_quality_history.sql` (task 226; PostgreSQL and MariaDB scripts come with tasks 235 and 236 and must pass the same repository tests; the SQLite script is `WITHOUT ROWID`, an engine detail the other scripts replace with their own primary key).
 `src/quality.rs`, table `quality_minute(name, minute, min, max, mean, last, samples, unavailable, PRIMARY KEY (name, minute))`: one row for each measurement name and
 UTC minute (`minute` is whole minutes since the Unix epoch). `samples` is how many values were folded and `unavailable` how many samples had no value; a minute in which every sample was
@@ -307,7 +310,7 @@ of the bucket** (`NULL` when that minute had no value) and the sums of `samples`
 `delete_before_blocking(cutoff)` deletes the minutes before the cutoff in transactions of six hours of minutes each and then forgets the names whose newest minute is older.
 
 This is **operational history, not received products**: it is not in the backup set ([app.md](app.md#quality-history)); the logical export covers every table. Measured size: [storage.md](../operations/storage.md#reception-quality-history).
-Who writes it: the recorder of the composition root ([app.md](app.md#quality-history)); who reads it: [swr-api.md](swr-api.md#reception-quality-history).
+Who prunes it: the recorder of the composition root ([app.md](app.md#quality-history)); who reads it: [swr-api.md](swr-api.md#reception-quality-history).
 
 ## Alert history
 

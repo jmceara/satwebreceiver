@@ -205,7 +205,10 @@ impl Station {
         .with_images(index.clone(), database.clone())
         .with_receptions(database.clone(), EventBus::new())
         .with_alerts(database.clone(), EventBus::<AlertEvent>::new())
-        .with_quality(database.clone());
+        .with_quality(
+            database.clone(),
+            swr_monitor::QualityStore::new(dir.path().join("metrics")),
+        );
         Self {
             app: router(context),
             index,

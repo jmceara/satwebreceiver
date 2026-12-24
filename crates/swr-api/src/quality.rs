@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The reception quality history resources (task 226): the measurement names the history holds
-//! and the per-minute series of some of them, downsampled on the server so a chart of minutes or
+//! The reception quality history resources (tasks 226 and 423): the measurement names the history
+//! holds and the per-minute series of some of them, downsampled on the server so a chart of minutes or
 //! of weeks never receives more than `maxPoints` points of each series.
 //!
 //! Times are UTC with an explicit zone (`Z`). A value the measurement did not have in a minute
@@ -9,6 +9,9 @@
 //! series, and the name of a measurement no longer published is listed with `current: false`.
 //! Every query parameter has an explicit type and limit; an unknown, malformed or repeated one is
 //! refused with the standard error format.
+//!
+//! The minutes come from the quality store of `swr-monitor`. The rows that were written in the
+//! database before task 423 are joined to them until they expire.
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -17,9 +20,10 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
 use swr_core::ErrorClass;
+use swr_monitor::{QualityName, QualityPoint, QualityStore};
 use swr_storage::db::Database;
 use swr_storage::layout::parse_utc_timestamp;
-use swr_storage::quality::{self, MAX_NAME_BYTES, SeriesPoint};
+use swr_storage::quality::{self, MAX_NAME_BYTES};
 
 use crate::error::ApiError;
 use crate::products::database_failure;
@@ -45,7 +49,104 @@ const DEFAULT_RANGE: Duration = Duration::from_hours(1);
 /// The history, for the resources.
 #[derive(Clone)]
 pub(crate) struct QualityServices {
+    /// The rows written before task 423.
     pub(crate) database: Database,
+    /// The minutes.
+    pub(crate) store: QualityStore,
+}
+
+/// The points of the names of a request, in the order asked.
+pub(crate) struct FoundSeries {
+    /// Minutes of each point.
+    pub(crate) bucket_minutes: u32,
+    pub(crate) series: Vec<(String, Vec<QualityPoint>)>,
+}
+
+/// Joins two lists of points of the same buckets, both oldest first; `later` is the newer source.
+fn join_points(older: Vec<QualityPoint>, later: Vec<QualityPoint>) -> Vec<QualityPoint> {
+    if older.is_empty() {
+        return later;
+    }
+    let mut points = older;
+    points.extend(later);
+    // Stable: of the same bucket, the point of the older source stays first.
+    points.sort_by_key(|point| point.minute);
+    points.dedup_by(|next, kept| {
+        let same = next.minute == kept.minute;
+        if same {
+            kept.join(next);
+        }
+        same
+    });
+    points
+}
+
+impl QualityServices {
+    /// The names of the history, sorted, with their newest minute.
+    pub(crate) async fn names(&self) -> Result<Vec<QualityName>, ApiFailure> {
+        let mut names = self.store.names();
+        for old in quality::names(&self.database)
+            .await
+            .map_err(database_failure)?
+        {
+            match names.binary_search_by(|known| known.name.cmp(&old.name)) {
+                Ok(at) => names[at].last_minute = names[at].last_minute.max(old.last_minute),
+                Err(at) => names.insert(
+                    at,
+                    QualityName {
+                        name: old.name,
+                        last_minute: old.last_minute,
+                    },
+                ),
+            }
+        }
+        Ok(names)
+    }
+
+    /// The points of a request.
+    pub(crate) async fn find(&self, request: SeriesRequest) -> Result<FoundSeries, ApiFailure> {
+        let SeriesRequest {
+            names,
+            from_minute,
+            to_minute,
+            max_points,
+        } = request;
+        let old = quality::query_series(&self.database, &names, from_minute, to_minute, max_points)
+            .await
+            .map_err(database_failure)?;
+        let bucket_minutes = old.bucket_minutes;
+        let store = self.store.clone();
+        let minutes = tokio::task::spawn_blocking(move || {
+            store.query(&names, from_minute, to_minute, bucket_minutes)
+        })
+        .await
+        .map_err(|_| ApiFailure::api(ApiError::Internal))?;
+        let series = old
+            .series
+            .into_iter()
+            .zip(minutes)
+            .map(|(old, minutes)| {
+                let older = old
+                    .points
+                    .iter()
+                    .map(|point| QualityPoint {
+                        minute: point.minute,
+                        min: point.min,
+                        mean: point.mean,
+                        max: point.max,
+                        last: point.last,
+                        samples: point.samples,
+                        unavailable: point.unavailable,
+                    })
+                    .collect();
+                (old.name, join_points(older, minutes))
+            })
+            .collect();
+        Ok(FoundSeries {
+            bucket_minutes,
+            series,
+        })
+    }
 }
 
 pub(crate) fn services(context: &ApiContext) -> Result<&QualityServices, ApiFailure> {
@@ -146,9 +247,7 @@ pub(crate) async fn measurements(
             "A parameter of the query is not known.",
         )]));
     }
-    let stored = quality::names(&services.database)
-        .await
-        .map_err(database_failure)?;
+    let stored = services.names().await?;
     let snapshot = context.monitor().snapshot();
     let measurements = stored
         .into_iter()
@@ -308,8 +407,8 @@ struct PointBody(
     u64,
 );
 
-impl From<&SeriesPoint> for PointBody {
-    fn from(point: &SeriesPoint) -> Self {
+impl From<&QualityPoint> for PointBody {
+    fn from(point: &QualityPoint) -> Self {
         Self(
             format_time(minute_time(point.minute)),
             point.min,
@@ -338,15 +437,7 @@ pub(crate) async fn series(
     let services = services(&context)?;
     let keep_days = settings(&context).keep_days;
     let request = parse_series(raw.as_deref(), SystemTime::now(), keep_days).map_err(invalid)?;
-    let found = quality::query_series(
-        &services.database,
-        &request.names,
-        request.from_minute,
-        request.to_minute,
-        request.max_points,
-    )
-    .await
-    .map_err(database_failure)?;
+    let found = services.find(request).await?;
     let snapshot = context.monitor().snapshot();
     Ok(json_response(
         StatusCode::OK,
@@ -355,14 +446,14 @@ pub(crate) async fn series(
             series: found
                 .series
                 .into_iter()
-                .map(|series| SeriesBody {
+                .map(|(name, points)| SeriesBody {
                     unit: snapshot
                         .measurements
                         .iter()
-                        .find(|m| m.name == series.name)
+                        .find(|m| m.name == name)
                         .map(|m| m.unit),
-                    points: series.points.iter().map(PointBody::from).collect(),
-                    name: series.name,
+                    points: points.iter().map(PointBody::from).collect(),
+                    name,
                 })
                 .collect(),
         },
@@ -384,6 +475,27 @@ mod tests {
             .iter()
             .map(|(field, _, _)| (*field).to_owned())
             .collect()
+    }
+
+    #[test]
+    fn the_old_rows_and_the_minutes_join_in_order_and_share_a_bucket() {
+        let point = |minute, value: f64, samples| QualityPoint {
+            minute,
+            min: Some(value),
+            mean: Some(value),
+            max: Some(value),
+            last: Some(value),
+            samples,
+            unavailable: 1,
+        };
+        let old = vec![point(0, 1.0, 10), point(10, 2.0, 30)];
+        let new = vec![point(10, 6.0, 10), point(20, 9.0, 10)];
+        let joined = join_points(old, new.clone());
+        assert_eq!(joined.iter().map(|p| p.minute).collect::<Vec<_>>(), [0, 10, 20]);
+        assert_eq!((joined[1].min, joined[1].max), (Some(2.0), Some(6.0)));
+        assert_eq!((joined[1].mean, joined[1].last), (Some(3.0), Some(6.0)));
+        assert_eq!((joined[1].samples, joined[1].unavailable), (40, 2));
+        assert_eq!(join_points(Vec::new(), new.clone()), new);
     }
 
     #[test]

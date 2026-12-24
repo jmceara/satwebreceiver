@@ -24,8 +24,8 @@ use swr_core::{
     ProfileOverrides, StandardState, ThreadManager,
 };
 use swr_monitor::{
-    IntervalGroup, MeasurementSource, MeasurementSpec, Monitor, MonitorSettings, Reading,
-    SourceFailure, Value as MonitorValue,
+    IntervalGroup, MeasurementSource, MeasurementSpec, Monitor, MonitorSettings, QualityMinute,
+    QualityPoint, QualityStore, Reading, SourceFailure, Value as MonitorValue,
 };
 use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::quality::{MinuteAggregate, insert_minutes_blocking};
@@ -87,15 +87,31 @@ fn base_context() -> ApiContext {
     )
 }
 
-fn row(name: &str, minute: i64, value: f64, samples: u64) -> MinuteAggregate {
+fn row(name: &'static str, minute: i64, value: f64, samples: u64) -> QualityMinute {
+    QualityMinute {
+        name,
+        point: QualityPoint {
+            minute,
+            min: Some(value - 1.0),
+            max: Some(value + 1.0),
+            mean: Some(value),
+            last: Some(value + 0.5),
+            samples,
+            unavailable: 0,
+        },
+    }
+}
+
+/// A row as task 226 wrote it in the database.
+fn old_row(name: &str, minute: i64, value: f64) -> MinuteAggregate {
     MinuteAggregate {
         name: name.to_owned(),
         minute,
-        min: Some(value - 1.0),
-        max: Some(value + 1.0),
+        min: Some(value),
+        max: Some(value),
         mean: Some(value),
-        last: Some(value + 0.5),
-        samples,
+        last: Some(value),
+        samples: 60,
         unavailable: 0,
     }
 }
@@ -146,6 +162,7 @@ fn rfc3339(minute: i64) -> String {
 struct Fixture {
     app: Router,
     database: Database,
+    store: QualityStore,
     now: i64,
     _dir: tempfile::TempDir,
 }
@@ -164,35 +181,41 @@ fn fixture() -> Fixture {
     let monitor = Monitor::new(MonitorSettings::from_profile(platform().profile()));
     monitor.register(Box::new(Published)).unwrap();
     monitor.sample_group(IntervalGroup::Fast);
+    let store = QualityStore::new(dir.path().join("metrics"));
     let context = base_context()
         .with_monitor(monitor)
-        .with_quality(database.clone());
+        .with_quality(database.clone(), store.clone());
     let now = now_minute();
     // Two hours of minutes of a published measurement, and the minutes of one no longer published.
-    let mut rows = Vec::new();
+    // The first half is on the disk, the rest in memory.
     for m in 0..120 {
-        rows.push(row(
+        if m == 60 {
+            store.flush().unwrap();
+        }
+        store.push(vec![row(
             "reception.sample_loss",
             now - 120 + m,
             f64::from(i32::try_from(m).unwrap()),
             60,
-        ));
+        )]);
     }
-    rows.push(row("pipeline.old_measurement", now - 10, 5.0, 60));
-    rows.push(MinuteAggregate {
-        name: "pipeline.frames_decoded".to_owned(),
-        minute: now - 5,
-        min: None,
-        max: None,
-        mean: None,
-        last: None,
-        samples: 0,
-        unavailable: 60,
-    });
-    insert_minutes_blocking(&database, rows).unwrap();
+    store.push(vec![row("pipeline.old_measurement", now - 10, 5.0, 60)]);
+    store.push(vec![QualityMinute {
+        name: "pipeline.frames_decoded",
+        point: QualityPoint {
+            minute: now - 5,
+            min: None,
+            max: None,
+            mean: None,
+            last: None,
+            samples: 0,
+            unavailable: 60,
+        },
+    }]);
     Fixture {
         app: router(context),
         database,
+        store,
         now,
         _dir: dir,
     }
@@ -268,6 +291,50 @@ async fn a_series_is_returned_with_its_points_and_null_for_a_minute_without_a_va
 }
 
 #[tokio::test]
+async fn the_rows_written_in_the_database_before_the_store_are_still_served() {
+    let f = fixture();
+    let mut old: Vec<_> = (0..30)
+        .map(|m| old_row("reception.sample_loss", f.now - 150 + m, 7.0))
+        .collect();
+    old.push(old_row("pipeline.before", f.now - 140, 3.0));
+    insert_minutes_blocking(&f.database, old).unwrap();
+    let (_, body) = get(&f.app, QUALITY_MEASUREMENTS_PATH).await;
+    let list = body["measurements"].as_array().unwrap();
+    let found: Vec<_> = list.iter().map(|m| m["name"].as_str().unwrap()).collect();
+    assert_eq!(
+        found,
+        [
+            "pipeline.before",
+            "pipeline.frames_decoded",
+            "pipeline.old_measurement",
+            "reception.sample_loss"
+        ]
+    );
+    let (from, to) = (rfc3339(f.now - 150), rfc3339(f.now));
+    for (max_points, expected) in [(720, 150), (15, 15), (10, 10)] {
+        let (status, body) = get(
+            &f.app,
+            &format!(
+                "{QUALITY_SERIES_PATH}?names=reception.sample_loss&from={from}&to={to}&maxPoints={max_points}"
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let points = body["series"][0]["points"].as_array().unwrap();
+        assert_eq!(points.len(), expected);
+        assert_eq!(points[0][2], 7.0);
+        let samples: u64 = points.iter().map(|p| p[5].as_u64().unwrap()).sum();
+        assert_eq!(samples, 150 * 60);
+        assert!(
+            points
+                .windows(2)
+                .all(|w| w[0][0].as_str().unwrap() < w[1][0].as_str().unwrap())
+        );
+    }
+    assert!(f.database.shutdown(std::time::Duration::from_secs(5)));
+}
+
+#[tokio::test]
 async fn a_long_range_is_downsampled_to_at_most_max_points() {
     let f = fixture();
     // The default range is the last hour: 60 minutes in 720 points are not aggregated.
@@ -279,17 +346,16 @@ async fn a_long_range_is_downsampled_to_at_most_max_points() {
     assert_eq!(body["bucketMinutes"], 1);
     // Thirty days of minutes in at most 720, 100 and 10 points.
     let minutes = 30 * 24 * 60;
-    let mut rows = Vec::new();
     for m in 0..minutes {
-        rows.push(row(
+        f.store.push(vec![row(
             "pipeline.long",
             f.now - minutes + m,
             f64::from(i32::try_from(m % 10).unwrap()),
             60,
-        ));
-    }
-    for chunk in rows.chunks(10_000) {
-        insert_minutes_blocking(&f.database, chunk.to_vec()).unwrap();
+        )]);
+        if m % 1_000 == 999 {
+            f.store.flush().unwrap();
+        }
     }
     let from = rfc3339(f.now - minutes);
     let to = rfc3339(f.now);

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The reception quality history recorder (task 226): the folding of the snapshots of the monitor
-//! into per-minute aggregates (exact minimum, maximum, mean, last value, samples and unavailable
-//! samples; a flag as 0 or 1; the prefix filter; a sample never folded twice), the minute
-//! boundary, the bounded queue with a blocked writer (minutes dropped and counted, no unbounded
-//! growth), the writer over the real database, the daily deletion by `keepDays`, the turning off
+//! The reception quality history recorder (tasks 226 and 423): the folding of the snapshots of
+//! the monitor into per-minute aggregates (exact minimum, maximum, mean, last value, samples and
+//! unavailable samples; a flag as 0 or 1; the prefix filter; a sample never folded twice), the
+//! minute boundary, memory first (nothing on the disk before the interval, no row in the
+//! database), a disk that refuses, the daily deletion by `keepDays`, the restart, the turning off
 //! of the history, and the counters as monitor measurements. No hardware.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
@@ -13,21 +13,27 @@
 #[allow(dead_code)]
 mod quality_history;
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use swr_core::{DegradationLevel, EventBus, StandardState, StopToken, ThreadManager};
+use swr_core::{
+    DegradationLevel, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
+    ProfileOverrides, Service, ShutdownSignal, StandardState, StopToken, ThreadManager,
+};
 use swr_monitor::{
-    MeasurementSnapshot, MeasurementSource, Provenance, Snapshot, Value as MonitorValue,
+    IntervalGroup, MAX_PENDING_MINUTES, MeasurementSnapshot, MeasurementSource, MeasurementSpec,
+    Monitor, MonitorSettings, Provenance, QualityMinute, QualityStore, Reading, Snapshot,
+    SourceFailure, Value as MonitorValue,
 };
 use swr_storage::db::{Database, DatabaseOptions};
-use swr_storage::quality::{self, MinuteAggregate};
+use swr_storage::quality::{delete_before_blocking, names};
 
 use quality_history::{
-    DROPPED_MINUTES, DatabaseSink, Folder, MinuteQueue, QUEUE_CAPACITY, QualityHistorySource,
-    ROWS_WRITTEN, Recorder, Schedule, SettingsSource, Sink, SinkError, Status, WRITE_MS, minute_of,
-    run_writer,
+    DROPPED_MINUTES, Folder, PruneOldRows, QualityHistoryService, QualityHistorySource,
+    ROWS_WRITTEN, Recorder, RecorderSettings, Schedule, SettingsSource, Status, WRITE_MS, flush,
+    minute_of, run_writer,
 };
 
 /// A minute well inside the epoch, on a minute boundary: 2023-11-14T22:13:00Z.
@@ -71,12 +77,31 @@ fn number(v: f64) -> Option<MonitorValue> {
 }
 
 fn settings(enabled: bool, prefixes: &[&str], keep_days: u32) -> SettingsSource {
-    let value = swr_config::QualityHistory {
-        enabled,
-        prefixes: prefixes.iter().map(|p| (*p).to_owned()).collect(),
-        keep_days,
+    let value = RecorderSettings {
+        history: swr_config::QualityHistory {
+            enabled,
+            prefixes: prefixes.iter().map(|p| (*p).to_owned()).collect(),
+            keep_days,
+        },
+        flush_interval: Duration::from_mins(10),
     };
     Arc::new(move || value.clone())
+}
+
+fn no_old_rows() -> PruneOldRows {
+    Box::new(|_| 0)
+}
+
+/// A schedule that looks at the clock often and deletes nothing during the test.
+fn quick() -> Schedule {
+    Schedule {
+        wait: Duration::from_millis(5),
+        ..Schedule::default()
+    }
+}
+
+fn files(dir: &Path) -> usize {
+    std::fs::read_dir(dir).map_or(0, Iterator::count)
 }
 
 #[test]
@@ -120,7 +145,7 @@ fn three_minutes_fold_into_exact_aggregates() {
         "one finished minute at each boundary and the one flushed"
     );
 
-    let m = |rows: &[MinuteAggregate], name: &str| rows.iter().find(|r| r.name == name).cloned();
+    let m = |rows: &[QualityMinute], name: &str| rows.iter().find(|r| r.name == name).map(|r| r.point);
     // Minute 0.
     let level = m(&finished[0], "pipeline.level").unwrap();
     assert_eq!(level.minute, minute_of(at(0)));
@@ -206,7 +231,8 @@ fn a_sample_is_folded_once_and_the_prefixes_can_change() {
     let loss = rows
         .iter()
         .find(|r| r.name == "reception.sample_loss")
-        .unwrap();
+        .unwrap()
+        .point;
     assert_eq!(
         (loss.samples, loss.mean, loss.last),
         (2, Some(6.0), Some(7.0))
@@ -224,59 +250,6 @@ fn a_sample_is_folded_once_and_the_prefixes_can_change() {
     assert!(folder.flush().is_empty());
 }
 
-/// A sink that blocks until released, and keeps what it was given.
-struct BlockedSink {
-    gate: Mutex<bool>,
-    open: Condvar,
-    entered: AtomicBool,
-    written: Mutex<Vec<Vec<MinuteAggregate>>>,
-}
-
-impl BlockedSink {
-    fn new() -> Self {
-        Self {
-            gate: Mutex::new(false),
-            open: Condvar::new(),
-            entered: AtomicBool::new(false),
-            written: Mutex::new(Vec::new()),
-        }
-    }
-
-    fn release(&self) {
-        *self.gate.lock().unwrap() = true;
-        self.open.notify_all();
-    }
-}
-
-impl Sink for BlockedSink {
-    fn write(&self, rows: Vec<MinuteAggregate>) -> Result<(), SinkError> {
-        self.entered.store(true, Ordering::SeqCst);
-        let mut open = self.gate.lock().unwrap();
-        while !*open {
-            open = self.open.wait(open).unwrap();
-        }
-        self.written.lock().unwrap().push(rows);
-        Ok(())
-    }
-
-    fn prune(&self, _cutoff_minute: i64) -> Result<u64, SinkError> {
-        Ok(0)
-    }
-}
-
-fn one_row(minute: i64) -> Vec<MinuteAggregate> {
-    vec![MinuteAggregate {
-        name: "pipeline.x".to_owned(),
-        minute,
-        min: Some(1.0),
-        max: Some(1.0),
-        mean: Some(1.0),
-        last: Some(1.0),
-        samples: 1,
-        unavailable: 0,
-    }]
-}
-
 fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while !done() {
@@ -285,214 +258,10 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-#[test]
-fn a_blocked_writer_drops_the_oldest_minutes_and_counts_them_without_growing() {
-    let status = Arc::new(Status::default());
-    let queue = Arc::new(MinuteQueue::new(QUEUE_CAPACITY, Arc::clone(&status)));
-    let sink = Arc::new(BlockedSink::new());
-    let stop = StopToken::default();
-    let writer = {
-        let (queue, sink, status, stop) = (
-            Arc::clone(&queue),
-            Arc::clone(&sink),
-            Arc::clone(&status),
-            stop.clone(),
-        );
-        let settings = settings(true, &["pipeline."], 30);
-        std::thread::spawn(move || {
-            run_writer(
-                &queue,
-                sink.as_ref(),
-                &status,
-                &settings,
-                Schedule::default(),
-                &stop,
-            );
-        })
-    };
-    // The writer takes the first minute and blocks inside the sink.
-    queue.push(one_row(0));
-    wait_until("the writer to block", || {
-        sink.entered.load(Ordering::SeqCst)
-    });
-    // 25 more minutes arrive while it is blocked: the queue keeps the newest ten.
-    for minute in 1..=25 {
-        queue.push(one_row(minute));
-        assert!(
-            queue.len() <= QUEUE_CAPACITY,
-            "the queue never grows beyond its capacity"
-        );
-    }
-    assert_eq!(queue.len(), QUEUE_CAPACITY);
-    assert_eq!(status.dropped_minutes.load(Ordering::Relaxed), 15);
-    // Released, it writes the one in hand and the ten that wait, oldest first.
-    sink.release();
-    queue.close();
-    writer.join().unwrap();
-    let written = sink.written.lock().unwrap();
-    let minutes: Vec<i64> = written.iter().map(|rows| rows[0].minute).collect();
-    let mut expected = vec![0];
-    expected.extend(16..=25);
-    assert_eq!(minutes, expected);
-    assert_eq!(status.rows_written.load(Ordering::Relaxed), 11);
-    assert!(status.write_ms.load(Ordering::Relaxed) != Status::NO_WRITE);
-    assert!(queue.is_empty());
-}
-
-/// A sink that refuses the first writes, then accepts.
-struct FlakySink {
-    refusals: AtomicU64,
-    written: Mutex<Vec<i64>>,
-    pruned: Mutex<Vec<i64>>,
-}
-
-impl Sink for FlakySink {
-    fn write(&self, rows: Vec<MinuteAggregate>) -> Result<(), SinkError> {
-        if self.refusals.load(Ordering::SeqCst) > 0 {
-            self.refusals.fetch_sub(1, Ordering::SeqCst);
-            return Err(SinkError::Retry);
-        }
-        self.written.lock().unwrap().push(rows[0].minute);
-        Ok(())
-    }
-
-    fn prune(&self, cutoff_minute: i64) -> Result<u64, SinkError> {
-        self.pruned.lock().unwrap().push(cutoff_minute);
-        Ok(0)
-    }
-}
-
-#[test]
-fn a_minute_the_store_refused_is_kept_for_the_next_attempt_and_never_lost_silently() {
-    let status = Arc::new(Status::default());
-    let queue = MinuteQueue::new(3, Arc::clone(&status));
-    // The writer holds a refused minute: it goes back in front when there is room.
-    queue.push(one_row(1));
-    queue.push(one_row(2));
-    // (restore is private to the writer; the behaviour is seen through the writer below.)
-    let sink = FlakySink {
-        refusals: AtomicU64::new(1),
-        written: Mutex::new(Vec::new()),
-        pruned: Mutex::new(Vec::new()),
-    };
-    let stop = StopToken::default();
-    let settings = settings(true, &["pipeline."], 30);
-    // Stop at once: the retry pause returns, so the refused minute is not written in this run.
-    stop.stop();
-    queue.close();
-    run_writer(
-        &queue,
-        &sink,
-        &status,
-        &settings,
-        Schedule::default(),
-        &stop,
-    );
-    assert_eq!(status.failed_writes.load(Ordering::Relaxed), 1);
-    assert!(sink.written.lock().unwrap().is_empty());
-    // Not stopped: the refused minute is retried after the pause and written before the next.
-    let stop = StopToken::default();
-    let queue = Arc::new(MinuteQueue::new(3, Arc::clone(&status)));
-    queue.push(one_row(10));
-    queue.push(one_row(11));
-    queue.close();
-    let sink = Arc::new(FlakySink {
-        refusals: AtomicU64::new(1),
-        written: Mutex::new(Vec::new()),
-        pruned: Mutex::new(Vec::new()),
-    });
-    let quick = Schedule {
-        retry_pause: Duration::from_millis(10),
-        ..Schedule::default()
-    };
-    run_writer(&queue, sink.as_ref(), &status, &settings, quick, &stop);
-    assert_eq!(*sink.written.lock().unwrap(), [10, 11]);
-    assert_eq!(status.failed_writes.load(Ordering::Relaxed), 2);
-    assert_eq!(status.dropped_minutes.load(Ordering::Relaxed), 0);
-}
-
-#[test]
-fn the_writer_deletes_the_minutes_older_than_keep_days_on_its_schedule() {
-    let status = Arc::new(Status::default());
-    let queue = Arc::new(MinuteQueue::new(QUEUE_CAPACITY, Arc::clone(&status)));
-    let sink = Arc::new(FlakySink {
-        refusals: AtomicU64::new(0),
-        written: Mutex::new(Vec::new()),
-        pruned: Mutex::new(Vec::new()),
-    });
-    let stop = StopToken::default();
-    let before = minute_of(SystemTime::now());
-    let handle = {
-        let (queue, sink, status, stop) = (
-            Arc::clone(&queue),
-            Arc::clone(&sink),
-            Arc::clone(&status),
-            stop.clone(),
-        );
-        let settings = settings(true, &["pipeline."], 7);
-        std::thread::spawn(move || {
-            run_writer(
-                &queue,
-                sink.as_ref(),
-                &status,
-                &settings,
-                Schedule {
-                    first_prune: Duration::ZERO,
-                    prune_interval: Duration::from_millis(100),
-                    ..Schedule::default()
-                },
-                &stop,
-            );
-        })
-    };
-    wait_until("two deletions", || sink.pruned.lock().unwrap().len() >= 2);
-    stop.stop();
-    handle.join().unwrap();
-    let after = minute_of(SystemTime::now());
-    for cutoff in sink.pruned.lock().unwrap().iter() {
-        let kept = 7 * 24 * 60;
-        assert!((before - kept..=after - kept).contains(cutoff), "{cutoff}");
-    }
-}
-
-#[test]
-fn the_recorder_writes_five_minutes_to_the_database_and_the_series_reads_them_back() {
-    let dir = tempfile::tempdir().unwrap();
-    let threads = ThreadManager::new();
-    let database = Database::open_config(
-        &swr_config::Database::default(),
-        dir.path(),
-        DatabaseOptions::default(),
-        &threads,
-        EventBus::new(),
-    );
-    assert_eq!(database.state(), StandardState::Running);
-    let status = Arc::new(Status::default());
-    let queue = Arc::new(MinuteQueue::new(QUEUE_CAPACITY, Arc::clone(&status)));
-    let settings = settings(true, &["pipeline.", "reception."], 30);
-    let stop = StopToken::default();
-    let writer = {
-        let (queue, status, stop, settings) = (
-            Arc::clone(&queue),
-            Arc::clone(&status),
-            stop.clone(),
-            Arc::clone(&settings),
-        );
-        let sink = DatabaseSink::new(database.clone());
-        std::thread::spawn(move || {
-            run_writer(
-                &queue,
-                &sink,
-                &status,
-                &settings,
-                Schedule::default(),
-                &stop,
-            );
-        })
-    };
-    let mut recorder = Recorder::new(Arc::clone(&queue), settings);
-    // Five minutes at one sample every 10 seconds: the value of the minute m is m * 10 + (0..5).
-    for second in (0..300).step_by(10) {
+/// Records `minutes` minutes at one sample every 10 seconds; the value of the minute `m` goes
+/// from `m * 10` to `m * 10 + 5`.
+fn record(recorder: &mut Recorder, minutes: u64) {
+    for second in (0..minutes * 60).step_by(10) {
         let minute = second / 60;
         let value = f64::from(u32::try_from(minute * 10 + (second % 60) / 10).unwrap());
         recorder.step(
@@ -507,71 +276,254 @@ fn the_recorder_writes_five_minutes_to_the_database_and_the_series_reads_them_ba
             at(second),
         );
     }
+}
+
+#[test]
+fn the_minutes_stay_in_memory_until_the_interval_and_a_restart_reads_them_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let metrics = dir.path().join("metrics");
+    let store = QualityStore::new(metrics.clone());
+    let status = Arc::new(Status::default());
+    let interval = Arc::new(Mutex::new(Duration::from_hours(1)));
+    let source: SettingsSource = {
+        let (base, interval) = (
+            settings(true, &["pipeline.", "reception."], 30),
+            Arc::clone(&interval),
+        );
+        Arc::new(move || RecorderSettings {
+            flush_interval: *interval.lock().unwrap(),
+            ..base()
+        })
+    };
+    let stop = StopToken::default();
+    let writer = {
+        let (store, status, source, stop) = (
+            store.clone(),
+            Arc::clone(&status),
+            Arc::clone(&source),
+            stop.clone(),
+        );
+        std::thread::spawn(move || {
+            run_writer(&store, &no_old_rows(), &status, &source, quick(), &stop);
+        })
+    };
+    let mut recorder = Recorder::new(store.clone(), Arc::clone(&status), source);
+    record(&mut recorder, 5);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(files(&metrics), 0, "memory first");
+    assert_eq!(store.pending_minutes(), 4, "the fifth minute is open");
+    // The interval passes: one write with everything that waits.
+    *interval.lock().unwrap() = Duration::ZERO;
+    wait_until("the write", || store.pending_minutes() == 0);
+    wait_until("the count", || status.rows_written.load(Ordering::Relaxed) == 8);
+    *interval.lock().unwrap() = Duration::from_hours(1);
+    // An orderly stop writes the minute in progress.
     recorder.finish();
+    stop.stop();
     writer.join().unwrap();
-    assert_eq!(status.dropped_minutes.load(Ordering::Relaxed), 0);
     assert_eq!(status.rows_written.load(Ordering::Relaxed), 10);
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .build()
-        .unwrap();
+    assert_eq!(status.dropped_minutes.load(Ordering::Relaxed), 0);
+    assert_eq!(status.failed_writes.load(Ordering::Relaxed), 0);
+
+    let restarted = QualityStore::new(metrics);
+    restarted.open(BASE + 600);
     let from = minute_of(at(0));
-    let result = rt
-        .block_on(quality::query_series(
-            &database,
-            &[
-                "pipeline.frames_decoded".to_owned(),
-                "cpu.usage_percent".to_owned(),
-            ],
-            from,
-            from + 5,
-            720,
-        ))
-        .unwrap();
-    let frames = &result.series[0].points;
-    assert_eq!(frames.len(), 5);
-    for (index, point) in frames.iter().enumerate() {
+    let found = restarted.query(
+        &[
+            "pipeline.frames_decoded".to_owned(),
+            "cpu.usage_percent".to_owned(),
+        ],
+        from,
+        from + 5,
+        1,
+    );
+    assert_eq!(found[0].len(), 5);
+    for (index, point) in found[0].iter().enumerate() {
         let base = f64::from(u32::try_from(index).unwrap() * 10);
         assert_eq!(point.minute, from + i64::try_from(index).unwrap());
         assert_eq!(
-            (point.min, point.max, point.last),
-            (Some(base), Some(base + 5.0), Some(base + 5.0))
+            (point.min, point.mean, point.max, point.last),
+            (Some(base), Some(base + 2.5), Some(base + 5.0), Some(base + 5.0))
         );
-        assert_eq!(point.mean, Some(base + 2.5));
         assert_eq!((point.samples, point.unavailable), (6, 0));
     }
-    assert!(
-        result.series[1].points.is_empty(),
-        "the other prefixes are not recorded"
+    assert!(found[1].is_empty(), "the other prefixes are not recorded");
+}
+
+#[test]
+fn a_disk_that_refuses_keeps_the_minutes_and_the_oldest_beyond_the_bound_are_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocked = dir.path().join("metrics");
+    std::fs::write(&blocked, b"not a directory").unwrap();
+    let store = QualityStore::new(blocked.clone());
+    let status = Arc::new(Status::default());
+    let mut recorder = Recorder::new(
+        store.clone(),
+        Arc::clone(&status),
+        settings(true, &["pipeline."], 30),
     );
+    for minute in 0..u64::try_from(MAX_PENDING_MINUTES).unwrap() + 16 {
+        let second = minute * 60;
+        recorder.step(
+            &snapshot(second, vec![measurement("pipeline.x", number(1.0), second)]),
+            at(second),
+        );
+    }
+    flush(&store, &status);
+    assert_eq!(store.pending_minutes(), MAX_PENDING_MINUTES);
+    assert_eq!(status.dropped_minutes.load(Ordering::Relaxed), 15);
+    assert_eq!(status.failed_writes.load(Ordering::Relaxed), 1);
+    assert_eq!(status.write_ms.load(Ordering::Relaxed), Status::NO_WRITE);
+    std::fs::remove_file(&blocked).unwrap();
+    flush(&store, &status);
+    assert_eq!(store.pending_minutes(), 0);
+    assert_eq!(
+        status.rows_written.load(Ordering::Relaxed),
+        MAX_PENDING_MINUTES as u64
+    );
+}
+
+#[test]
+fn the_writer_deletes_the_minutes_older_than_keep_days_on_its_schedule() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = QualityStore::new(dir.path().to_path_buf());
+    // A minute of 2023 is far older than seven days.
+    let mut recorder = Recorder::new(
+        store.clone(),
+        Arc::new(Status::default()),
+        settings(true, &["pipeline."], 7),
+    );
+    record(&mut recorder, 1);
+    recorder.finish();
+    store.flush().unwrap();
+    assert_eq!(files(dir.path()), 1);
+    let cutoffs = Arc::new(Mutex::new(Vec::new()));
+    let stop = StopToken::default();
+    let before = minute_of(SystemTime::now());
+    let handle = {
+        let (store, cutoffs, stop) = (store.clone(), Arc::clone(&cutoffs), stop.clone());
+        std::thread::spawn(move || {
+            let old_rows: PruneOldRows = Box::new(move |cutoff| {
+                cutoffs.lock().unwrap().push(cutoff);
+                0
+            });
+            run_writer(
+                &store,
+                &old_rows,
+                &Status::default(),
+                &settings(true, &["pipeline."], 7),
+                Schedule {
+                    first_prune: Duration::ZERO,
+                    prune_interval: Duration::from_millis(50),
+                    wait: Duration::from_millis(5),
+                },
+                &stop,
+            );
+        })
+    };
+    wait_until("two deletions", || cutoffs.lock().unwrap().len() >= 2);
+    stop.stop();
+    handle.join().unwrap();
+    let after = minute_of(SystemTime::now());
+    for cutoff in cutoffs.lock().unwrap().iter() {
+        let kept = 7 * 24 * 60;
+        assert!((before - kept..=after - kept).contains(cutoff), "{cutoff}");
+    }
+    assert_eq!(files(dir.path()), 0);
+    assert!(store.names().is_empty());
+}
+
+/// A measurement of the reception, for the service.
+struct Level;
+
+impl MeasurementSource for Level {
+    fn id(&self) -> &'static str {
+        "level"
+    }
+
+    fn group(&self) -> IntervalGroup {
+        IntervalGroup::Fast
+    }
+
+    fn specs(&self) -> Vec<MeasurementSpec> {
+        vec![MeasurementSpec::new("pipeline.level", "dB", true)]
+    }
+
+    fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
+        Ok(vec![Reading::measured("pipeline.level", MonitorValue::Number(6.0))])
+    }
+}
+
+#[test]
+fn the_service_writes_the_open_minute_when_it_stops_and_no_row_in_the_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let threads = ThreadManager::new();
+    let database = Database::open_config(
+        &swr_config::Database::default(),
+        dir.path(),
+        DatabaseOptions::default(),
+        &threads,
+        EventBus::new(),
+    );
+    assert_eq!(database.state(), StandardState::Running);
+    let platform = Platform::from_description(
+        PlatformDescription::from_identification(
+            PlatformInfo::new(None, None, "x86_64", None),
+            OsFamily::Linux,
+        ),
+        &ProfileOverrides::new(),
+    );
+    let monitor = Monitor::new(MonitorSettings::from_profile(platform.profile()));
+    monitor.register(Box::new(Level)).unwrap();
+    monitor.sample_group(IntervalGroup::Fast);
+    let store = QualityStore::new(dir.path().join("metrics"));
+    let status = Arc::new(Status::default());
+    let old_rows = database.clone();
+    let mut service = QualityHistoryService::new(
+        monitor,
+        store.clone(),
+        Box::new(move |cutoff| delete_before_blocking(&old_rows, cutoff).unwrap_or(0)),
+        settings(true, &["pipeline."], 30),
+        Arc::clone(&status),
+        &threads,
+    );
+    service.start(ShutdownSignal::new()).unwrap();
+    // The recorder folds the sample at its first period, before its first wait.
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(files(&dir.path().join("metrics")), 0);
+    service.stop();
+    assert_eq!(status.rows_written.load(Ordering::Relaxed), 1);
+    assert_eq!(store.pending_minutes(), 0);
+    assert_eq!(store.names()[0].name, "pipeline.level");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    assert!(rt.block_on(names(&database)).unwrap().is_empty());
     assert!(database.shutdown(Duration::from_secs(5)));
 }
 
 #[test]
 fn turning_the_history_off_writes_the_minute_in_progress_and_records_nothing_more() {
-    let status = Arc::new(Status::default());
-    let queue = Arc::new(MinuteQueue::new(QUEUE_CAPACITY, Arc::clone(&status)));
+    let dir = tempfile::tempdir().unwrap();
+    let store = QualityStore::new(dir.path().to_path_buf());
     let enabled = Arc::new(AtomicBool::new(true));
     let source: SettingsSource = {
         let enabled = Arc::clone(&enabled);
-        Arc::new(move || swr_config::QualityHistory {
-            enabled: enabled.load(Ordering::SeqCst),
-            prefixes: vec!["pipeline.".to_owned()],
-            keep_days: 30,
-        })
+        Arc::new(move || settings(enabled.load(Ordering::SeqCst), &["pipeline."], 30)())
     };
-    let mut recorder = Recorder::new(Arc::clone(&queue), source);
+    let mut recorder = Recorder::new(store.clone(), Arc::new(Status::default()), source);
     recorder.step(
         &snapshot(0, vec![measurement("pipeline.a", number(1.0), 0)]),
         at(0),
     );
-    assert!(queue.is_empty());
+    assert_eq!(store.pending_minutes(), 0);
     enabled.store(false, Ordering::SeqCst);
     recorder.step(
         &snapshot(10, vec![measurement("pipeline.a", number(2.0), 10)]),
         at(10),
     );
     assert_eq!(
-        queue.len(),
+        store.pending_minutes(),
         1,
         "the minute in progress was pushed when the history was turned off"
     );
@@ -582,7 +534,7 @@ fn turning_the_history_off_writes_the_minute_in_progress_and_records_nothing_mor
             at(second),
         );
     }
-    assert_eq!(queue.len(), 1);
+    assert_eq!(store.pending_minutes(), 1);
     // On again: recording resumes with the next minute.
     enabled.store(true, Ordering::SeqCst);
     recorder.step(
@@ -593,7 +545,7 @@ fn turning_the_history_off_writes_the_minute_in_progress_and_records_nothing_mor
         &snapshot(310, vec![measurement("pipeline.a", number(5.0), 310)]),
         at(310),
     );
-    assert_eq!(queue.len(), 2);
+    assert_eq!(store.pending_minutes(), 2);
 }
 
 #[test]
