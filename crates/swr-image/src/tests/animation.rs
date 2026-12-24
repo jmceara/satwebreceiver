@@ -652,3 +652,137 @@ fn the_progress_of_a_job_is_published_on_the_event_bus() {
     assert_eq!(seen.last().map(|(state, _)| *state), Some(State::Done));
     station.stop();
 }
+
+/// Peak resident memory of the process in KiB (Linux), 0 elsewhere.
+fn peak_kib() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|text| {
+            text.lines().find_map(|line| {
+                line.strip_prefix("VmHWM:")?
+                    .split_whitespace()
+                    .next()?
+                    .parse()
+                    .ok()
+            })
+        })
+        .unwrap_or(0)
+}
+
+/// Not a test of behaviour (task 400): the cost of the default animation of the built-in rules (24
+/// frames, 768 px, GIF, 500 ms a frame) with the receive side stood in for by busy threads that do
+/// receiver-like arithmetic (a complex multiply-accumulate filter over a buffer) at normal priority.
+/// For each load level it prints the encode time and how much the busy threads' throughput fell while
+/// the encode ran (1.00 = reception did not notice it). Run in release mode on the machine to measure:
+/// `cargo test -p swr-image --release --lib measure_the_default_animation -- --ignored --nocapture`.
+/// `SWR_MEASURE_BUSY` (comma list of thread counts) replaces the default levels.
+#[test]
+#[ignore = "a measurement, not a check: prints times"]
+#[allow(clippy::cast_precision_loss)]
+fn measure_the_default_animation_under_a_busy_receiver() {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::time::Instant;
+
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let levels: Vec<usize> = std::env::var("SWR_MEASURE_BUSY").map_or_else(
+        |_| vec![0, cores.saturating_sub(1), cores],
+        |text| text.split(',').filter_map(|v| v.trim().parse().ok()).collect(),
+    );
+    let station = station();
+    let frames: Vec<IndexedProduct> = (0..24)
+        .map(|n| {
+            let mut product = image(
+                &format!("d{n}.png"),
+                n as u64 * 10,
+                "C13",
+                "Full Disk",
+                "complete",
+            );
+            product.bytes = crate::thumbnail::tests::encode_colour_test_png(
+                1024,
+                768,
+                3,
+                |x, y| {
+                    let at = |v: usize| u8::try_from(v % 256).unwrap();
+                    [at(x / 4 + n * 3), at(y / 3 + n), at((x ^ y) / 3), 255]
+                },
+                |_| 0,
+            );
+            product.record = product
+                .record
+                .replace("image.columns=8", "image.columns=1024")
+                .replace("image.lines=8", "image.lines=768");
+            index_one(&station, product)
+        })
+        .collect();
+    for product in &frames {
+        wait("the preview", || {
+            matches!(
+                station.index.preview(product),
+                crate::RenditionLookup::Ready(_)
+            )
+        });
+    }
+    let mut asked = request(&frames, output(Format::Gif));
+    asked.output.max_side = 768;
+    asked.output.fps = 2;
+    for busy in levels {
+        let stop = Arc::new(AtomicBool::new(false));
+        let work = Arc::new(AtomicU64::new(0));
+        let threads: Vec<_> = (0..busy)
+            .map(|_| {
+                let (stop, work) = (Arc::clone(&stop), Arc::clone(&work));
+                std::thread::spawn(move || {
+                    let taps: Vec<(f32, f32)> =
+                        (0..64).map(|k| (k as f32 * 0.01, 1.0 - k as f32 * 0.01)).collect();
+                    let input: Vec<(f32, f32)> =
+                        (0..4096).map(|k| ((k % 17) as f32, (k % 5) as f32)).collect();
+                    let mut sink = 0.0_f32;
+                    while !stop.load(Ordering::Relaxed) {
+                        let mut acc = (0.0_f32, 0.0_f32);
+                        for window in input.windows(64).step_by(8) {
+                            for (a, b) in window.iter().zip(&taps) {
+                                acc.0 += a.0 * b.0 - a.1 * b.1;
+                                acc.1 += a.0 * b.1 + a.1 * b.0;
+                            }
+                        }
+                        sink += acc.0 + acc.1;
+                        work.fetch_add(1, Ordering::Relaxed);
+                    }
+                    std::hint::black_box(sink)
+                })
+            })
+            .collect();
+        // The rate of the busy threads alone, then during the encodes.
+        let rate = |since: u64, from: Instant| {
+            (work.load(Ordering::Relaxed) - since) as f64 / from.elapsed().as_secs_f64().max(1e-9)
+        };
+        let alone = if busy == 0 {
+            0.0
+        } else {
+            let (before, start) = (work.load(Ordering::Relaxed), Instant::now());
+            std::thread::sleep(Duration::from_secs(3));
+            rate(before, start)
+        };
+        let mut seconds = Vec::new();
+        let (before, start) = (work.load(Ordering::Relaxed), Instant::now());
+        for _ in 0..3 {
+            let began = Instant::now();
+            let view = run(&station, asked.clone());
+            assert_eq!(view.state, State::Done, "{view:?}");
+            seconds.push(began.elapsed().as_secs_f64());
+        }
+        let during = rate(before, start);
+        stop.store(true, Ordering::Relaxed);
+        for thread in threads {
+            thread.join().unwrap();
+        }
+        let mean = seconds.iter().sum::<f64>() / seconds.len() as f64;
+        let ratio = if busy == 0 { 1.0 } else { during / alone };
+        eprintln!(
+            "MEASURE default animation 24 frames 768px gif: busy threads {busy} of {cores} cores, encode {mean:.2} s (runs {seconds:.2?}), busy throughput during the encode {ratio:.2} of alone, peak memory {} KiB",
+            peak_kib()
+        );
+    }
+    station.stop();
+}

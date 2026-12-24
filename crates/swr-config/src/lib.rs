@@ -119,8 +119,8 @@ pub use schema::{
     MAX_RULE_ANIMATION_FRAME_MS, MAX_RULE_ANIMATION_FRAMES, MAX_RULE_NAME_BYTES, MAX_RULE_STEPS,
     MAX_RULE_WAIT_MINUTES, MAX_SELECTOR_BYTES, MAX_SELECTOR_VALUES, MIN_RULE_ANIMATION_FRAME_MS,
     MIN_RULE_ANIMATION_FRAMES, MIN_RULE_WAIT_MINUTES, OVERLAY_COLOURS, OVERLAY_KEYS, RULE_KEYS,
-    RuleKind, RuleOverlay, RuleRecipe, default_rules, default_rules_following,
-    missing_default_rules,
+    RuleKind, RuleOverlay, RuleRecipe, animation_upgradable_rules, built_in_animation_keys,
+    default_rules, default_rules_following, missing_default_rules, BUILT_IN_RULE_ANIMATION_FRAMES,
 };
 pub use schema::{
     DEFAULT_SESSION_IDLE_MINUTES, DEFAULT_SESSION_LIFETIME_DAYS, MAX_SESSION_IDLE_MINUTES,

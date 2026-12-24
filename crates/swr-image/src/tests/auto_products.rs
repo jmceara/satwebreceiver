@@ -905,6 +905,137 @@ fn measure_the_automatic_false_colour() {
     auto.stop();
 }
 
+/// The built-in rule of channel 13 as the runner reads it, without the overlay (the test images have no
+/// navigation).
+fn built_in_ch13() -> Rule {
+    let mut value = swr_config::default_rules()["ch13-enhanced"].to_value();
+    value["overlay"] = Value::Null;
+    Rule::from_value("ch13-enhanced", &value).unwrap()
+}
+
+#[test]
+fn a_built_in_rule_makes_its_animation_by_default_inside_the_bounds_of_task_392() {
+    let rule = built_in_ch13();
+    let spec = rule.animation.expect("the built-in rule asks for an animation");
+    assert_eq!(spec.frames, 24);
+    assert_eq!(spec.frame_ms, 500);
+    let auto = Auto::new(settings(vec![rule]));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
+    wait("the first output is stored", || auto.status().done == 1);
+    Auto::settle();
+    assert!(animations(&auto).is_empty(), "one frame is no animation");
+    auto.offer(vec![scan_image("13", "FD", 600, "complete", true)]);
+    wait("the animation is stored", || !animations(&auto).is_empty());
+    let made = animations(&auto);
+    assert_eq!(made.len(), 1);
+    assert_eq!(made[0].entry.format.as_deref(), Some("gif"));
+    assert_eq!(made[0].entry.rule.as_deref(), Some("ch13-enhanced"));
+    assert!(made[0].entry.width.unwrap() <= 768 && made[0].entry.height.unwrap() <= 768);
+    // At most one animation per line inside the interval, and at most one kept.
+    auto.offer(vec![scan_image("13", "FD", 1200, "complete", true)]);
+    wait("the third output is stored", || auto.status().done == 3);
+    Auto::settle();
+    assert_eq!(animations(&auto).len(), 1);
+    auto.stop();
+}
+
+#[test]
+fn the_animation_a_built_in_rule_makes_by_default_gets_its_marked_copy_when_the_scope_covers_the_gallery()
+ {
+    use crate::animation::{Settings, Watermarking};
+    use crate::watermark::Mark;
+
+    let auto = Auto::new(settings(vec![built_in_ch13()]));
+    let mut watermark = swr_config::Watermark {
+        scope: swr_config::WatermarkScope::PublicGallery,
+        ..swr_config::Watermark::default()
+    };
+    watermark.text.content = "SKY".to_owned();
+    let mark = Arc::new(Mark::new(&watermark, "Station", auto.station.dir.path()).unwrap());
+    let shared = Arc::clone(&mark);
+    auto.station
+        .index
+        .set_animation_settings(Arc::new(move || Settings {
+            watermark: Watermarking::On(Arc::clone(&shared)),
+            ..Settings::default()
+        }));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
+    wait("the first output is stored", || auto.status().done == 1);
+    auto.offer(vec![scan_image("13", "FD", 600, "complete", true)]);
+    wait("the animation is stored", || !animations(&auto).is_empty());
+    let id = animations(&auto)[0].entry.id.clone();
+    let cache = auto.station.dir.path().join("cache");
+    wait("the marked copy is made", || {
+        swr_storage::cache::marked_path(&cache, &id, mark.hash(), "gif")
+            .is_some_and(|path| path.is_file())
+    });
+    auto.stop();
+}
+
+#[test]
+fn a_full_animation_queue_skips_the_animation_and_reception_never_waits() {
+    use crate::animation::mp4::fake::Fake;
+    use crate::animation::{Request, Series, Settings, State, SubmitError};
+    use swr_image_proc::animation::{Format, Output};
+
+    let auto = Auto::new(settings(vec![built_in_ch13()]));
+    let fake = Fake::new("hang");
+    let path = fake.path();
+    auto.station
+        .index
+        .set_animation_settings(Arc::new(move || Settings {
+            ffmpeg_path: path.clone(),
+            ..Settings::default()
+        }));
+    auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
+    wait("the first output is stored", || auto.status().done == 1);
+    let frames: Vec<String> = auto.station.all().into_iter().map(|p| p.entry.id).collect();
+    let asked = Request {
+        series: Series {
+            satellite: "goes-19".to_owned(),
+            product_type: "image-abi".to_owned(),
+            channel: Some("C13".to_owned()),
+            region: Some("Full Disk".to_owned()),
+            rule: None,
+            from: std::time::UNIX_EPOCH,
+            to: std::time::SystemTime::now() + Duration::from_hours(24),
+        },
+        frames,
+        output: Output {
+            format: Format::Mp4,
+            fps: 5,
+            max_side: 256,
+            dwell_last_ms: 500,
+        },
+        automatic: false,
+    };
+    // One job runs (the encoder hangs), the queue behind it is filled, the next one is refused.
+    let running = auto.station.index.animation_submit(asked.clone()).unwrap();
+    wait("the first job runs", || {
+        auto.station.index.animation_job(&running.id).unwrap().state == State::Running
+    });
+    let queued: Vec<_> = (0..crate::animation::MAX_QUEUED)
+        .map(|_| auto.station.index.animation_submit(asked.clone()).unwrap())
+        .collect();
+    assert_eq!(
+        auto.station.index.animation_submit(asked.clone()).unwrap_err(),
+        SubmitError::Busy
+    );
+
+    // The second output arrives: it is made at once, the animation is skipped and nothing waits.
+    let started = Instant::now();
+    auto.offer(vec![scan_image("13", "FD", 600, "complete", true)]);
+    wait("the second output is stored", || auto.status().done == 2);
+    assert!(started.elapsed() < Duration::from_secs(20));
+    Auto::settle();
+    assert!(animations(&auto).is_empty());
+
+    for job in queued.iter().chain([&running]) {
+        let _ = auto.station.index.animation_cancel(&job.id);
+    }
+    auto.stop();
+}
+
 // ---- the USRadioguy tables (task 380) ----
 
 /// The default rules of task 380 as the runner reads them, without the overlay (the test images have no

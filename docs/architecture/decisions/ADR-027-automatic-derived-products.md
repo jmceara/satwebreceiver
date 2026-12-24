@@ -47,6 +47,8 @@ reception.
   stays limited to received originals: a derived PNG is not compacted. A re-indexing never rebuilds a
   derived version (it walks the products area), so the rule of a row is never lost by it.
 
+**Amendment (task 400).** The animation of task 392 is on in every built-in rule (24 frames of 500 ms) and the action of task 398 gives it to the rules it adds or restores and, when the owner agrees in the same confirmation, to the saved built-ins that are unedited and have none (`?enableAnimation=true`); a saved entry without the keys is still read as no animation and an edited rule keeps its own values. The bounds of task 392 are unchanged; the cost on a Raspberry Pi 3 is measured in [swr-image.md](../../modules/swr-image.md).
+
 **Amendment (task 398).** A station that already saved `images.enhancementRules` keeps its rules, so built-in rules added later never reach it by themselves. The owner decided the remedy is an explicit action, not an automatic merge: `POST /api/v1/images/enhanced-products/add-missing` adds the built-in rules whose identifier is not saved (a deleted built-in counts as missing), with the built-in's own settings and `enabled`, and never changes, removes or back-fills anything else.
 
 ## Consequences

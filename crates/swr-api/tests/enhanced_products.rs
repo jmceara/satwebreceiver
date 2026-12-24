@@ -502,6 +502,95 @@ async fn the_missing_built_in_rules_are_added_without_touching_the_owners_rules(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn add_missing_gives_the_animation_to_added_rules_and_to_unedited_old_ones_only_when_asked() {
+    let station = station();
+    let rules_now = |station: &Station| {
+        station
+            .manager
+            .snapshot()
+            .settings()
+            .images
+            .enhancement_rules
+            .clone()
+    };
+    // An old station: every built-in saved without the animation (as before task 400).
+    for (id, rule) in swr_config::default_rules() {
+        let mut value = rule.to_value();
+        let map = value.as_object_mut().unwrap();
+        map.remove("animationFrames");
+        map.remove("animationFrameMs");
+        let (status, _) = station
+            .json(Method::PUT, &format!("{STATE}/rules/{id}"), Some(value))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{id}");
+    }
+    // The owner edited channel 13 (renamed) and switched the animation of channel 14 on with 6 frames.
+    let mut edited = rules_now(&station)["ch13-enhanced"].to_value();
+    edited["name"] = json!("My channel 13");
+    station
+        .json(Method::PUT, &format!("{STATE}/rules/ch13-enhanced"), Some(edited))
+        .await;
+    let mut own = rules_now(&station)["ch14-enhanced"].to_value();
+    own["animationFrames"] = json!(6);
+    station
+        .json(Method::PUT, &format!("{STATE}/rules/ch14-enhanced"), Some(own))
+        .await;
+    // One built-in deleted: it comes back with the animation whatever the choice.
+    let (status, _) = station
+        .json(Method::DELETE, &format!("{STATE}/rules/fc"), None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, state) = station.json(Method::GET, STATE, None).await;
+    assert_eq!(state["animationUpgradable"].as_array().unwrap().len(), 17);
+
+    // Without the choice: only the missing rule is added, with the animation; the others are untouched.
+    let before = rules_now(&station);
+    let (status, body) = station
+        .json(Method::POST, &format!("{STATE}/add-missing"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["added"].as_array().unwrap().len(), 1);
+    assert_eq!(body["animated"].as_array().unwrap().len(), 0);
+    let after = rules_now(&station);
+    assert_eq!(after["fc"].animation_frames, 24);
+    for (id, rule) in &before {
+        assert_eq!(&after[id], rule, "{id}");
+    }
+    assert_eq!(after["ch07-enhanced"].animation_frames, 0);
+
+    // With the choice: the 17 unedited ones get the animation; the edited and the owner's own stay.
+    let (status, body) = station
+        .json(
+            Method::POST,
+            &format!("{STATE}/add-missing?enableAnimation=true"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["added"].as_array().unwrap().len(), 0);
+    assert_eq!(body["animated"].as_array().unwrap().len(), 17);
+    assert_eq!(body["state"]["animationUpgradable"].as_array().unwrap().len(), 0);
+    let after = rules_now(&station);
+    assert_eq!(after["ch07-enhanced"].animation_frames, 24);
+    assert_eq!(after["ch07-enhanced"].animation_frame_ms, 500);
+    assert_eq!(after["ch13-enhanced"].animation_frames, 0);
+    assert_eq!(after["ch13-enhanced"].name, "My channel 13");
+    assert_eq!(after["ch14-enhanced"].animation_frames, 6);
+    // A second call changes nothing and writes nothing.
+    let revision = station.manager.snapshot().revision();
+    let (_, body) = station
+        .json(
+            Method::POST,
+            &format!("{STATE}/add-missing?enableAnimation=true"),
+            None,
+        )
+        .await;
+    assert_eq!(body["animated"].as_array().unwrap().len(), 0);
+    assert_eq!(station.manager.snapshot().revision(), revision);
+    station.stop();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rule_is_previewed_on_the_most_recent_product_it_selects() {
     let station = station();
     // The products are of 2023: the preview looks seven days back from now, so it names one.

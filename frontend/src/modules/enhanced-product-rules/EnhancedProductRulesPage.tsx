@@ -93,6 +93,8 @@ export function EnhancedProductRulesPage({
   const [removing, setRemoving] = useState<RuleView | null>(null);
   const [resetting, setResetting] = useState(false);
   const [adding, setAdding] = useState(false);
+  // The choice of the dialog of the action: also give the animation to the unedited built-in rules (task 400).
+  const [alsoAnimate, setAlsoAnimate] = useState(true);
   const [busy, setBusy] = useState(false);
   const [backfill, setBackfill] = useState<BackfillRange | null>(null);
   const [counted, setCounted] = useState<BackfillCount | null>(null);
@@ -287,14 +289,11 @@ export function EnhancedProductRulesPage({
   const addMissing = async () => {
     setAdding(false);
     try {
-      const result = await api.addMissing();
-      toasts.notify({
-        role: 'success',
-        message:
-          result.added.length === 0
-            ? t('enhancedProducts.addMissingNothing')
-            : t('enhancedProducts.addMissingDone', { names: result.added.map((rule) => rule.name).join(', ') }),
-      });
+      const result = await api.addMissing(alsoAnimate && (data?.animationUpgradable.length ?? 0) > 0);
+      const parts: string[] = [];
+      if (result.added.length > 0) parts.push(t('enhancedProducts.addMissingDone', { names: result.added.map((rule) => rule.name).join(', ') }));
+      if (result.animated.length > 0) parts.push(t('enhancedProducts.animationDone', { count: result.animated.length }));
+      toasts.notify({ role: 'success', message: parts.length === 0 ? t('enhancedProducts.addMissingNothing') : parts.join(' ') });
       reload();
     } catch (error) {
       fail(error);
@@ -557,7 +556,7 @@ export function EnhancedProductRulesPage({
       <p role="status" data-testid="enhanced-products-state">
         <Badge tone={data.enabled ? 'success' : undefined}>{data.enabled ? t('enhancedProducts.badgeOn') : t('enhancedProducts.badgeOff')}</Badge>{' '}
         {data.enabled
-          ? t('enhancedProducts.on', { count: formatNumber(data.rules.filter((rule) => rule.enabled && rule.problem === null).length) })
+          ? t('enhancedProducts.on', { count: data.rules.filter((rule) => rule.enabled && rule.problem === null).length })
           : t('enhancedProductRules.off')}{' '}
         <Link to="/configuration?section=images">{t('enhancedProductRules.masterLink')}</Link>
       </p>
@@ -574,17 +573,22 @@ export function EnhancedProductRulesPage({
           </Button>
           <Button
             variant="secondary"
-            disabled={data.missingBuiltIn.length === 0}
+            disabled={data.missingBuiltIn.length === 0 && data.animationUpgradable.length === 0}
             onClick={() => {
+              setAlsoAnimate(true);
               setAdding(true);
             }}
           >
-            {data.missingBuiltIn.length === 1
-              ? t('enhancedProducts.addMissingOne')
-              : t('enhancedProducts.addMissing', { count: formatNumber(data.missingBuiltIn.length) })}
+            {data.missingBuiltIn.length === 0 && data.animationUpgradable.length > 0
+              ? t('enhancedProducts.animationOnly', { count: data.animationUpgradable.length })
+              : data.missingBuiltIn.length === 1
+                ? t('enhancedProducts.addMissingOne')
+                : t('enhancedProducts.addMissing', { count: formatNumber(data.missingBuiltIn.length) })}
           </Button>
-          {data.missingBuiltIn.length === 0 && <span className="field-help">{t('enhancedProducts.addMissingNone')}</span>}
-          {atLimit && <span className="field-help">{t('enhancedProductRules.atLimit', { count: formatNumber(data.maxRules) })}</span>}
+          {data.missingBuiltIn.length === 0 && data.animationUpgradable.length === 0 && (
+            <span className="field-help">{t('enhancedProducts.addMissingNone')}</span>
+          )}
+          {atLimit && <span className="field-help">{t('enhancedProductRules.atLimit', { count: data.maxRules })}</span>}
         </div>
       ) : advanced ? null : (
         <p className="field-help">{t('enhancedProducts.advancedHint')}</p>
@@ -670,18 +674,43 @@ export function EnhancedProductRulesPage({
       />
       <ConfirmDialog
         open={adding}
-        title={t('enhancedProducts.addMissingTitle')}
+        title={data.missingBuiltIn.length === 0 ? t('enhancedProducts.animationTitle') : t('enhancedProducts.addMissingTitle')}
         message={
           <>
-            <p>{t('enhancedProducts.addMissingText')}</p>
-            <ul data-testid="add-missing-names">
-              {data.missingBuiltIn.map((rule) => (
-                <li key={rule.id}>{rule.name}</li>
-              ))}
-            </ul>
+            {data.missingBuiltIn.length > 0 && (
+              <>
+                <p>{t('enhancedProducts.addMissingText')}</p>
+                <ul data-testid="add-missing-names">
+                  {data.missingBuiltIn.map((rule) => (
+                    <li key={rule.id}>{rule.name}</li>
+                  ))}
+                </ul>
+                <p>{t('enhancedProducts.addMissingAnimation')}</p>
+              </>
+            )}
+            {data.animationUpgradable.length > 0 && (
+              <>
+                <label className="kind-option">
+                  <input
+                    type="checkbox"
+                    checked={alsoAnimate}
+                    onChange={(event) => {
+                      setAlsoAnimate(event.target.checked);
+                    }}
+                  />
+                  <span>{t('enhancedProducts.animationAlso', { count: data.animationUpgradable.length })}</span>
+                </label>
+                <p className="field-help">{t('enhancedProducts.animationHelp')}</p>
+                <ul data-testid="animation-upgradable-names">
+                  {data.animationUpgradable.map((rule) => (
+                    <li key={rule.id}>{rule.name}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </>
         }
-        confirmLabel={t('enhancedProducts.addMissingConfirm')}
+        confirmLabel={data.missingBuiltIn.length === 0 ? t('enhancedProducts.animationConfirm') : t('enhancedProducts.addMissingConfirm')}
         cancelLabel={t('common.cancel')}
         closeLabel={t('common.close')}
         onCancel={() => {

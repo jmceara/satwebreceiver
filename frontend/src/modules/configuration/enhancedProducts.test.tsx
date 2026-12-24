@@ -16,7 +16,7 @@ import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { EnhancedProductRulesPage } from '../enhanced-product-rules/EnhancedProductRulesPage';
 import { utcOf } from '../enhanced-product-rules/ruleModel';
-import { services, stateOf, tables } from '../enhanced-product-rules/rulesFakes';
+import { rule, services, stateOf, tables } from '../enhanced-product-rules/rulesFakes';
 import { EnhancedProductsPanel } from './EnhancedProductsPanel';
 
 function wrap(ui: ReactElement, mode: InterfaceMode = 'simple', language?: 'en' | 'pt-BR') {
@@ -232,6 +232,58 @@ describe('the rules of the enhanced products (the former panel, on the screen of
       await settle();
       expect(api.addMissing).toHaveBeenCalledTimes(1);
       expect(await screen.findByText('Added: False colour (USRadioguy), Channel 02 USRadioguy.')).toBeInTheDocument();
+    });
+
+    describe('the animation of the built-in rules (task 400)', () => {
+      const OLD = [
+        { id: 'ch07-enhanced', name: 'Channel 07 enhanced', enabled: true },
+        { id: 'ch08-enhanced', name: 'Channel 08 enhanced', enabled: true },
+      ];
+
+      it('offers the animation of the unedited built-in rules in the same confirmation, on by default, and reports it', async () => {
+        const api = services(stateOf({ missingBuiltIn: MISSING.slice(0, 1), animationUpgradable: OLD }));
+        await show(api, { mode: 'advanced' });
+        fireEvent.click(screen.getByRole('button', { name: 'Add 1 missing built-in rule' }));
+        await settle();
+        const dialog = screen.getByRole('dialog');
+        expect(dialog.textContent).toContain('The rules added make an animation');
+        expect(within(dialog).getByRole('checkbox', { name: 'Also turn on the animation of 2 unedited built-in rules' })).toBeChecked();
+        expect(within(dialog).getByTestId('animation-upgradable-names').textContent).toBe('Channel 07 enhancedChannel 08 enhanced');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Add the rules' }));
+        await settle();
+        expect(api.addMissing).toHaveBeenCalledWith(true);
+        expect(await screen.findByText(/Added: False colour \(USRadioguy\)\. The animation is on for 2 built-in rules\./)).toBeInTheDocument();
+      });
+
+      it('leaves the existing rules alone when the box is cleared', async () => {
+        const api = services(stateOf({ missingBuiltIn: MISSING.slice(0, 1), animationUpgradable: OLD }));
+        await show(api, { mode: 'advanced' });
+        fireEvent.click(screen.getByRole('button', { name: 'Add 1 missing built-in rule' }));
+        await settle();
+        const dialog = screen.getByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('checkbox'));
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Add the rules' }));
+        await settle();
+        expect(api.addMissing).toHaveBeenCalledWith(false);
+      });
+
+      it('is its own action when nothing is missing, with a singular text for one rule', async () => {
+        const api = services(stateOf({ animationUpgradable: OLD.slice(0, 1) }));
+        await show(api, { mode: 'advanced' });
+        const button = screen.getByRole('button', { name: 'Turn on the animation of 1 built-in rule' });
+        expect(button).toBeEnabled();
+        fireEvent.click(button);
+        await settle();
+        fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Turn on the animation' }));
+        await settle();
+        expect(api.addMissing).toHaveBeenCalledWith(true);
+        expect(await screen.findByText('The animation is on for 1 built-in rule.')).toBeInTheDocument();
+      });
+    });
+
+    it('says one rule, not 1 rules, in the line under the title', async () => {
+      await show(services(stateOf({ rules: [rule('fc')] })), { mode: 'advanced' });
+      expect(screen.getByText('1 rule makes its products as images arrive.')).toBeInTheDocument();
     });
 
     it('is disabled with a note when none is missing, and says so in Portuguese', async () => {

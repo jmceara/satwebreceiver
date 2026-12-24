@@ -76,7 +76,7 @@ export function EnhancedProductsPanel({ api = APPLICATION_PRODUCTS }: { readonly
           <p role="status" data-testid="enhanced-products-state">
             <Badge tone={data.enabled ? 'success' : undefined}>{data.enabled ? t('enhancedProducts.badgeOn') : t('enhancedProducts.badgeOff')}</Badge>{' '}
             {data.enabled
-              ? t('enhancedProducts.on', { count: formatNumber(data.rules.filter((rule) => rule.enabled && rule.problem === null).length) })
+              ? t('enhancedProducts.on', { count: data.rules.filter((rule) => rule.enabled && rule.problem === null).length })
               : t('enhancedProducts.off')}
           </p>
           <Alert tone="info">{t('enhancedProducts.notMeasurement')}</Alert>
@@ -103,7 +103,7 @@ export function EnhancedProductsPanel({ api = APPLICATION_PRODUCTS }: { readonly
 
           <h4>{t('enhancedProducts.rules')}</h4>
           <p data-testid="enhanced-products-moved">
-            {t('enhancedProductRules.moved', { count: formatNumber(data.rules.length) })} {link(RULES_PATH, t('enhancedProductRules.movedLink'))}
+            {t('enhancedProductRules.moved', { count: data.rules.length })} {link(RULES_PATH, t('enhancedProductRules.movedLink'))}
           </p>
           <p>{link(ENHANCEMENT_PATH, t('enhancedProducts.manual'))}</p>
         </>

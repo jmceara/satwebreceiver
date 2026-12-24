@@ -257,11 +257,29 @@ fn missing_of(saved: &[&str]) -> Vec<MissingBody> {
         .collect()
 }
 
+/// The saved built-ins that are unedited and have no animation, as the action of task 400 offers it.
+fn upgradable_of(rules: &Map<String, Value>) -> Vec<MissingBody> {
+    let built_in = swr_config::default_rules();
+    swr_config::animation_upgradable_rules(rules)
+        .into_iter()
+        .filter_map(|id| {
+            let rule = built_in.get(&id)?;
+            Some(MissingBody {
+                name: rule.name.clone(),
+                enabled: rule.enabled,
+                id,
+            })
+        })
+        .collect()
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AddedBody {
     /// The rules the action added, in identifier order (empty when none was missing).
     added: Vec<MissingBody>,
+    /// The unedited built-in rules the action gave the animation (task 400; empty unless asked).
+    animated: Vec<MissingBody>,
     state: StateBody,
 }
 
@@ -277,6 +295,9 @@ struct StateBody {
     rules: Vec<RuleBody>,
     /// The built-in rules not saved on this station, by identifier (task 398; additive).
     missing_built_in: Vec<MissingBody>,
+    /// The unedited built-in rules saved without the animation, which the action can give it (task 400;
+    /// additive).
+    animation_upgradable: Vec<MissingBody>,
     compositions: Vec<RecipeBody>,
     composites: Vec<RecipeBody>,
     /// Limits the screen shows.
@@ -324,6 +345,13 @@ fn state_body(manager: &ConfigManager, runner: Option<&AutoProducts>) -> StateBo
                 .keys()
                 .map(String::as_str)
                 .collect::<Vec<_>>(),
+        ),
+        animation_upgradable: upgradable_of(
+            &images
+                .enhancement_rules
+                .iter()
+                .map(|(id, rule)| (id.clone(), rule.to_value()))
+                .collect(),
         ),
         compositions: swr_image_proc::compose::examples()
             .into_iter()
@@ -488,11 +516,23 @@ pub(crate) async fn reset(State(context): State<ApiContext>) -> Result<Response,
 
 /// `POST /api/v1/images/enhanced-products/add-missing`: adds the built-in rules whose identifier the
 /// station does not have (one that the owner deleted counts as missing), each with the built-in's own
-/// settings and `enabled`. A saved rule is never changed or removed, the master switch is left as it is
-/// and nothing is back-filled. With none missing nothing is written (the revision stays).
-pub(crate) async fn add_missing(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+/// settings (the animation included, task 400) and `enabled`. A saved rule is never changed or removed,
+/// the master switch is left as it is and nothing is back-filled. With none missing nothing is written
+/// (the revision stays).
+///
+/// With `?enableAnimation=true` the built-in animation is also given to the saved built-in rules that
+/// are still unedited and have none (`animationUpgradable` in the state); a rule the owner edited in any
+/// other way is left as it is. Both happen in one change of the configuration.
+pub(crate) async fn add_missing(
+    State(context): State<ApiContext>,
+    RawQuery(query): RawQuery,
+) -> Result<Response, ApiFailure> {
     let manager = manager(&context)?;
+    let enable_animation = query
+        .as_deref()
+        .is_some_and(|q| q.split('&').any(|pair| pair == "enableAnimation=true"));
     let mut added = Vec::new();
+    let mut animated = Vec::new();
     change_images(manager, |images| {
         let max = swr_config::MAX_ENHANCEMENT_RULES;
         let rules = rules_of(images)?;
@@ -504,6 +544,17 @@ pub(crate) async fn add_missing(State(context): State<ApiContext>) -> Result<Res
                 ErrorClass::ResourceLimitExceeded,
                 format!("The missing rules do not fit: at most {max} rules."),
             )));
+        }
+        if enable_animation {
+            animated = upgradable_of(rules);
+            for rule in &animated {
+                let (frames, frame_ms) = swr_config::built_in_animation_keys(&rule.id)
+                    .ok_or_else(rule_not_found)?;
+                if let Some(entry) = rules.get_mut(&rule.id).and_then(Value::as_object_mut) {
+                    entry.insert("animationFrames".to_owned(), Value::from(frames));
+                    entry.insert("animationFrameMs".to_owned(), Value::from(frame_ms));
+                }
+            }
         }
         for (id, rule) in missing {
             added.push(MissingBody {
@@ -519,6 +570,7 @@ pub(crate) async fn add_missing(State(context): State<ApiContext>) -> Result<Res
         StatusCode::OK,
         &AddedBody {
             added,
+            animated,
             state: state_body(manager, context.enhanced_products()),
         },
     ))

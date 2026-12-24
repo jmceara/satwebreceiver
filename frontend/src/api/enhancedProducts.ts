@@ -109,6 +109,8 @@ export interface MissingRule {
 /** `POST /api/v1/images/enhanced-products/add-missing`: what was added and the new state. */
 export interface AddedRules {
   readonly added: readonly MissingRule[];
+  /** The unedited built-in rules that were given the animation (task 400; empty unless asked). */
+  readonly animated: readonly MissingRule[];
   readonly state: EnhancedProductsState;
 }
 
@@ -121,6 +123,8 @@ export interface EnhancedProductsState {
   readonly rules: readonly RuleView[];
   /** The built-in rules this station does not have, by identifier (task 398). */
   readonly missingBuiltIn: readonly MissingRule[];
+  /** The unedited built-in rules saved without the animation, which the action can give it (task 400). */
+  readonly animationUpgradable: readonly MissingRule[];
   readonly compositions: readonly BuiltInRecipe[];
   readonly composites: readonly BuiltInRecipe[];
   readonly maxRules: number;
@@ -218,6 +222,8 @@ export function isEnhancedProductsState(value: unknown): value is EnhancedProduc
     value['rules'].every(isRuleView) &&
     Array.isArray(value['missingBuiltIn']) &&
     value['missingBuiltIn'].every(isMissingRule) &&
+    Array.isArray(value['animationUpgradable']) &&
+    value['animationUpgradable'].every(isMissingRule) &&
     Array.isArray(value['compositions']) &&
     value['compositions'].every(isBuiltIn) &&
     Array.isArray(value['composites']) &&
@@ -228,7 +234,14 @@ export function isEnhancedProductsState(value: unknown): value is EnhancedProduc
 }
 
 function isAddedRules(value: unknown): value is AddedRules {
-  return isObject(value) && Array.isArray(value['added']) && value['added'].every(isMissingRule) && isEnhancedProductsState(value['state']);
+  return (
+    isObject(value) &&
+    Array.isArray(value['added']) &&
+    value['added'].every(isMissingRule) &&
+    Array.isArray(value['animated']) &&
+    value['animated'].every(isMissingRule) &&
+    isEnhancedProductsState(value['state'])
+  );
 }
 
 function isBackfillCount(value: unknown): value is BackfillCount {
@@ -264,7 +277,8 @@ export interface EnhancedProductsApi {
   saveRule: (id: string, rule: RuleDefinition) => Promise<RuleView>;
   removeRule: (id: string) => Promise<null>;
   reset: () => Promise<EnhancedProductsState>;
-  addMissing: () => Promise<AddedRules>;
+  /** `enableAnimation` also gives the built-in animation to the unedited built-in rules that have none. */
+  addMissing: (enableAnimation?: boolean) => Promise<AddedRules>;
   preview: (rule: RuleDefinition, maxSide: number, signal: AbortSignal) => Promise<PreviewResult>;
   countBackfill: (id: string, from: string, to: string) => Promise<BackfillCount>;
   startBackfill: (id: string, from: string, to: string) => Promise<BackfillState>;
@@ -287,7 +301,8 @@ export function enhancedProductsApi(
     saveRule: (id, rule) => request(rulePath(id), isRuleView, { method: 'PUT', body: rule }),
     removeRule: (id) => request(rulePath(id), isNothing, { method: 'DELETE' }),
     reset: () => request(`${ENHANCED_PRODUCTS_BASE}/reset`, isEnhancedProductsState, { method: 'POST', body: {} }),
-    addMissing: () => request(`${ENHANCED_PRODUCTS_BASE}/add-missing`, isAddedRules, { method: 'POST', body: {} }),
+    addMissing: (enableAnimation = false) =>
+      request(`${ENHANCED_PRODUCTS_BASE}/add-missing${enableAnimation ? '?enableAnimation=true' : ''}`, isAddedRules, { method: 'POST', body: {} }),
     preview: (rule, maxSide, signal) => postPicture(`${ENHANCED_PRODUCTS_BASE}/preview`, { rule, maxSide }, signal, fetcher),
     countBackfill: (id, from, to) =>
       request(

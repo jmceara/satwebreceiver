@@ -35,7 +35,11 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
    newest frames of a product line). Only an animation made by a rule carries the rule on its row,
    so an animation a person exported is never published, and the selectors `rule:`, `channel:` and
    `title:` never publish an animation: an animation is chosen on its own. The age window applies to
-   the time of its first frame.
+   the time of its first frame. Amendment (task 400, 2026-12-24): the animation is on in every built-in
+   rule, and a new installation (no saved `images.publicGallery`) has the **Animations** group selected
+   (one `animation:<rule>` selector for each built-in rule), the gallery itself staying off. A saved
+   section is never changed by loading; a station set up earlier gets the animations through the
+   *Add missing built-in rules* action of task 398.
 4. **Minimal bodies.** Public answers carry the identifier, satellite, channel, region, rule, title,
    product time, size and the selector a product matches — never the reception, the plugin, the
    checksum, file paths, metadata fields, history or anything about the station. Fields are published

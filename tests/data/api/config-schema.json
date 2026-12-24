@@ -1504,6 +1504,8 @@
       "affectsReception": false,
       "default": {
         "ch02-usradioguy": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [
             "2"
           ],
@@ -1539,6 +1541,8 @@
           "waitMinutes": 5
         },
         "ch07-enhanced": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [
             "7"
           ],
@@ -1573,6 +1577,8 @@
           "waitMinutes": 5
         },
         "ch08-enhanced": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [
             "8"
           ],
@@ -1607,6 +1613,8 @@
           "waitMinutes": 5
         },
         "ch09-enhanced": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [
             "9"
           ],
@@ -1641,6 +1649,8 @@
           "waitMinutes": 5
         },
         "ch13-enhanced": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [
             "13"
           ],
@@ -1675,6 +1685,8 @@
           "waitMinutes": 5
         },
         "ch14-enhanced": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [
             "14"
           ],
@@ -1709,6 +1721,8 @@
           "waitMinutes": 5
         },
         "ch15-enhanced": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [
             "15"
           ],
@@ -1743,6 +1757,8 @@
           "waitMinutes": 5
         },
         "fc": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "false-colour",
@@ -1768,6 +1784,8 @@
           "waitMinutes": 5
         },
         "fc-himawari9": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "false-colour",
@@ -1793,6 +1811,8 @@
           "waitMinutes": 5
         },
         "fc-himawari9-night": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "false-colour",
@@ -1818,6 +1838,8 @@
           "waitMinutes": 5
         },
         "fc-usradioguy": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "false-colour",
@@ -1844,6 +1866,8 @@
           "waitMinutes": 5
         },
         "fc-usradioguy-natural": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "false-colour",
@@ -1870,6 +1894,8 @@
           "waitMinutes": 5
         },
         "fc-usradioguy-night": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "false-colour",
@@ -1896,6 +1922,8 @@
           "waitMinutes": 5
         },
         "l2-acha": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "enhanced",
@@ -1930,6 +1958,8 @@
           "waitMinutes": 5
         },
         "l2-acht": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "enhanced",
@@ -1964,6 +1994,8 @@
           "waitMinutes": 5
         },
         "l2-dsi": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "enhanced",
@@ -1998,6 +2030,8 @@
           "waitMinutes": 5
         },
         "l2-lst": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "enhanced",
@@ -2032,6 +2066,8 @@
           "waitMinutes": 5
         },
         "l2-rrqpe": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "enhanced",
@@ -2066,6 +2102,8 @@
           "waitMinutes": 5
         },
         "l2-sst": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "enhanced",
@@ -2100,6 +2138,8 @@
           "waitMinutes": 5
         },
         "l2-tpw": {
+          "animationFrameMs": 500,
+          "animationFrames": 24,
           "channels": [],
           "enabled": true,
           "kind": "enhanced",
@@ -2207,7 +2247,28 @@
       "default": {
         "enabled": false,
         "maxAgeDays": 7,
-        "products": [],
+        "products": [
+          "animation:ch02-usradioguy",
+          "animation:ch07-enhanced",
+          "animation:ch08-enhanced",
+          "animation:ch09-enhanced",
+          "animation:ch13-enhanced",
+          "animation:ch14-enhanced",
+          "animation:ch15-enhanced",
+          "animation:fc",
+          "animation:fc-himawari9",
+          "animation:fc-himawari9-night",
+          "animation:fc-usradioguy",
+          "animation:fc-usradioguy-natural",
+          "animation:fc-usradioguy-night",
+          "animation:l2-acha",
+          "animation:l2-acht",
+          "animation:l2-dsi",
+          "animation:l2-lst",
+          "animation:l2-rrqpe",
+          "animation:l2-sst",
+          "animation:l2-tpw"
+        ],
         "showStationLocation": false,
         "title": ""
       },

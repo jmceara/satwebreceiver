@@ -103,22 +103,40 @@ impl PublicGallery {
 }
 
 impl Default for PublicGallery {
+    /// Off, with the **Animations** group selected (task 400): one `animation:<rule>` selector for each
+    /// built-in rule that makes an animation, so the animations are published as soon as the gallery is
+    /// turned on. This is the section of an installation that never saved one; a saved section is read
+    /// as it is (see [`public_gallery_from_value`]).
     fn default() -> Self {
         Self {
             enabled: false,
             title: String::new(),
-            products: Vec::new(),
+            products: default_animation_selectors(),
             max_age_days: DEFAULT_PUBLIC_GALLERY_MAX_AGE_DAYS,
             show_station_location: false,
         }
     }
 }
 
+/// The `animation:<rule>` selectors of the built-in rules that make an animation, in identifier order.
+fn default_animation_selectors() -> Vec<String> {
+    super::enhancement::default_rules()
+        .into_iter()
+        .filter(|(_, rule)| rule.animation_frames >= super::enhancement::MIN_RULE_ANIMATION_FRAMES)
+        .map(|(id, _)| PublicSelector::Animation(id).key())
+        .collect()
+}
+
 /// The `publicGallery` object of a document that passed the field rules: a missing key takes its
 /// default. `None` when a value cannot be read (the caller treats it as an error).
 pub(crate) fn public_gallery_from_value(value: &Value) -> Option<PublicGallery> {
     let object = value.as_object()?;
-    let mut gallery = PublicGallery::default();
+    // A saved section lists what it publishes: a missing `products` key is an empty list, never the
+    // default selection of a new installation.
+    let mut gallery = PublicGallery {
+        products: Vec::new(),
+        ..PublicGallery::default()
+    };
     if let Some(enabled) = object.get("enabled") {
         gallery.enabled = enabled.as_bool()?;
     }
@@ -146,17 +164,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_default_is_off_with_nothing_published() {
-        assert_eq!(
-            serde_json::to_value(PublicGallery::default()).unwrap(),
-            serde_json::json!({
-                "enabled": false,
-                "title": "",
-                "products": [],
-                "maxAgeDays": 7,
-                "showStationLocation": false
-            })
-        );
+    fn the_default_is_off_with_the_animations_group_selected() {
+        let default = serde_json::to_value(PublicGallery::default()).unwrap();
+        assert_eq!(default["enabled"], false);
+        assert_eq!(default["maxAgeDays"], 7);
+        assert_eq!(default["showStationLocation"], false);
+        // One animation selector for each built-in rule, nothing else (task 400).
+        let rules = crate::schema::default_rules();
+        let expected: Vec<String> = rules.keys().map(|id| format!("animation:{id}")).collect();
+        assert_eq!(default["products"], serde_json::json!(expected));
+        assert!(expected.len() <= MAX_PUBLIC_GALLERY_PRODUCTS);
+        assert_eq!(PublicGallery::default().selectors().len(), expected.len());
+    }
+
+    #[test]
+    fn a_saved_section_is_read_as_saved_and_never_gets_the_default_selection() {
+        let no_products = serde_json::json!({"enabled": true});
+        assert!(public_gallery_from_value(&no_products).unwrap().products.is_empty());
+        let chosen = serde_json::json!({"enabled": true, "products": ["rule:fc"]});
+        assert_eq!(public_gallery_from_value(&chosen).unwrap().products, ["rule:fc"]);
+        let emptied = serde_json::json!({"products": []});
+        assert!(public_gallery_from_value(&emptied).unwrap().products.is_empty());
+    }
+
+    #[test]
+    fn the_age_window_is_inside_its_limits() {
         assert!(
             (MIN_PUBLIC_GALLERY_MAX_AGE_DAYS..=MAX_PUBLIC_GALLERY_MAX_AGE_DAYS)
                 .contains(&DEFAULT_PUBLIC_GALLERY_MAX_AGE_DAYS)

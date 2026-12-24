@@ -1591,6 +1591,17 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
         watermark,
         serde_json::to_value(swr_config::Watermark::default()).unwrap()
     );
+    // A new installation has the Animations group of the public gallery selected (task 400).
+    let products = images["publicGallery"]
+        .as_object_mut()
+        .unwrap()
+        .remove("products")
+        .unwrap();
+    let expected: Vec<String> = swr_config::default_rules()
+        .keys()
+        .map(|id| format!("animation:{id}"))
+        .collect();
+    assert_eq!(products, json!(expected));
     assert_eq!(
         images,
         json!({
@@ -1602,7 +1613,7 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
             "discardIncomplete": false, "minimumCompletePercent": 100,
             "enhancedProducts": false,
             "publicGallery": {
-                "enabled": false, "title": "", "products": [], "maxAgeDays": 7,
+                "enabled": false, "title": "", "maxAgeDays": 7,
                 "showStationLocation": false
             }
         })

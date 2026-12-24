@@ -97,6 +97,7 @@ const PRODUCTS_STATE: EnhancedProductsState = {
   composites: [],
   maxRules: 32,
   missingBuiltIn: [],
+  animationUpgradable: [],
   maxBackfillDays: 31,
 };
 
@@ -106,7 +107,7 @@ const PRODUCTS: EnhancedProductsApi = {
   saveRule: () => Promise.reject(new Error('not used')),
   removeRule: () => Promise.resolve(null),
   reset: () => Promise.resolve(PRODUCTS_STATE),
-  addMissing: () => Promise.resolve({ added: [], state: PRODUCTS_STATE }),
+  addMissing: () => Promise.resolve({ added: [], animated: [], state: PRODUCTS_STATE }),
   preview: () => Promise.reject(new Error('not used')),
   countBackfill: () => Promise.resolve({ count: 0, truncated: false }),
   startBackfill: () => Promise.reject(new Error('not used')),

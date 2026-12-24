@@ -202,6 +202,14 @@ mod tests {
             .and_then(|map| map.remove("enhancementRules"))
             .unwrap();
         assert_eq!(rules, serde_json::to_value(default_rules()).unwrap());
+        let gallery = written
+            .as_object_mut()
+            .and_then(|map| map.get_mut("publicGallery"))
+            .and_then(|gallery| gallery.as_object_mut())
+            .and_then(|gallery| gallery.remove("products"))
+            .unwrap();
+        // The Animations group of the public gallery is selected by default (task 400).
+        assert_eq!(gallery.as_array().unwrap().len(), 20);
         let watermark = written
             .as_object_mut()
             .and_then(|map| map.remove("watermark"));
@@ -229,7 +237,6 @@ mod tests {
                 "publicGallery": {
                     "enabled": false,
                     "title": "",
-                    "products": [],
                     "maxAgeDays": 7,
                     "showStationLocation": false
                 }

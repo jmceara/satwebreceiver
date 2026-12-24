@@ -50,8 +50,12 @@ pub const DEFAULT_RULE_WAIT_MINUTES: u32 = 5;
 pub const MIN_RULE_WAIT_MINUTES: u32 = 1;
 /// Most accepted minutes.
 pub const MAX_RULE_WAIT_MINUTES: u32 = 60;
-/// Frames of the animation of a rule: 0 makes none (the default, task 392).
+/// Frames of the animation of a rule when its entry has no `animationFrames` key: 0 makes none (task
+/// 392). A saved rule without the key stays without an animation; the built-in rules carry
+/// [`BUILT_IN_RULE_ANIMATION_FRAMES`] explicitly (task 400).
 pub const DEFAULT_RULE_ANIMATION_FRAMES: u32 = 0;
+/// Frames of the animation every built-in rule makes (task 400), within the limits below.
+pub const BUILT_IN_RULE_ANIMATION_FRAMES: u32 = 24;
 /// Fewest frames of the animation of a rule, when it makes one.
 pub const MIN_RULE_ANIMATION_FRAMES: u32 = 2;
 /// Most frames of the animation of a rule.
@@ -467,7 +471,7 @@ pub fn default_rules() -> BTreeMap<String, EnhancementRule> {
         overlay: Some(overlay("white")),
         legend: false,
         wait_minutes: DEFAULT_RULE_WAIT_MINUTES,
-        animation_frames: DEFAULT_RULE_ANIMATION_FRAMES,
+        animation_frames: BUILT_IN_RULE_ANIMATION_FRAMES,
         animation_frame_ms: DEFAULT_RULE_ANIMATION_FRAME_MS,
         description: None,
     };
@@ -539,6 +543,39 @@ pub fn missing_default_rules<'a>(
         rules.remove(id);
     }
     rules
+}
+
+/// The saved built-in rules that are still the built-in as it was before task 400 (identical to it
+/// except for having no animation), by id (task 400): the ones the **Add missing built-in rules** action
+/// offers to give the built-in animation. A rule the owner edited in any other way (name, selectors,
+/// recipe, overlay, on/off state, wait) is never in the answer; a rule with an animation is not either.
+/// An unedited rule on which the owner switched the animation off cannot be told from one that never
+/// had it, so it is offered too (the owner confirms; the confirmation says so).
+#[must_use]
+pub fn animation_upgradable_rules(saved: &Map<String, Value>) -> Vec<String> {
+    let built_in = default_rules();
+    saved
+        .iter()
+        .filter_map(|(id, value)| {
+            let wanted = built_in.get(id)?;
+            let rule = rule_from_value(value.as_object()?)?;
+            let before = EnhancementRule {
+                animation_frames: DEFAULT_RULE_ANIMATION_FRAMES,
+                animation_frame_ms: rule.animation_frame_ms,
+                ..wanted.clone()
+            };
+            (rule.animation_frames == DEFAULT_RULE_ANIMATION_FRAMES && rule == before)
+                .then(|| id.clone())
+        })
+        .collect()
+}
+
+/// The animation settings a built-in rule carries, as the keys of its saved entry (task 400).
+#[must_use]
+pub fn built_in_animation_keys(id: &str) -> Option<(u32, u32)> {
+    default_rules()
+        .get(id)
+        .map(|rule| (rule.animation_frames, rule.animation_frame_ms))
 }
 
 /// The default rules of task 380 (the `USRadioguy` tables), which the easy mode never made.
@@ -614,6 +651,71 @@ mod tests {
         assert_eq!(rules["l2-acht"].products, ["ACHT"]);
         assert_eq!(rules["l2-sst"].overlay.as_ref().unwrap().colour, "black");
         assert!(rules.values().all(|rule| rule.enabled));
+    }
+
+    #[test]
+    fn every_built_in_rule_makes_the_animation_within_the_limits_of_task_392() {
+        let rules = default_rules();
+        for (id, rule) in &rules {
+            assert_eq!(rule.animation_frames, BUILT_IN_RULE_ANIMATION_FRAMES, "{id}");
+            assert!(
+                (MIN_RULE_ANIMATION_FRAMES..=MAX_RULE_ANIMATION_FRAMES)
+                    .contains(&rule.animation_frames),
+                "{id}"
+            );
+            assert_eq!(rule.animation_frame_ms, DEFAULT_RULE_ANIMATION_FRAME_MS, "{id}");
+            let value = rule.to_value();
+            assert_eq!(value["animationFrames"], 24, "{id}");
+            assert_eq!(value["animationFrameMs"], 500, "{id}");
+        }
+        // A saved entry without the keys is read as before: no animation (nothing changes silently).
+        let mut old = rules["fc"].to_value();
+        let map = old.as_object_mut().unwrap();
+        map.remove("animationFrames");
+        map.remove("animationFrameMs");
+        let read = rule_from_value(old.as_object().unwrap()).unwrap();
+        assert_eq!(read.animation_frames, DEFAULT_RULE_ANIMATION_FRAMES);
+    }
+
+    #[test]
+    fn the_missing_rules_and_the_restored_ones_carry_the_animation() {
+        let missing = missing_default_rules(["fc"]);
+        assert!(!missing.contains_key("fc"));
+        assert!(missing.values().all(|rule| rule.animation_frames == 24));
+    }
+
+    fn saved_without_animation() -> Map<String, Value> {
+        let mut saved = Map::new();
+        for (id, rule) in default_rules() {
+            let mut value = rule.to_value();
+            let map = value.as_object_mut().unwrap();
+            map.remove("animationFrames");
+            map.remove("animationFrameMs");
+            saved.insert(id, value);
+        }
+        saved
+    }
+
+    #[test]
+    fn only_unedited_built_in_rules_without_the_animation_are_offered_it() {
+        let mut saved = saved_without_animation();
+        assert_eq!(animation_upgradable_rules(&saved).len(), 20);
+        // Edited: another recipe, switched off, renamed, another region.
+        saved.get_mut("fc").unwrap()["enabled"] = json!(false);
+        saved.get_mut("ch13-enhanced").unwrap()["name"] = json!("My channel 13");
+        saved.get_mut("ch14-enhanced").unwrap()["regions"] = json!(["M1"]);
+        // Already animated (the owner's own value, 6 frames): left alone.
+        saved.get_mut("ch15-enhanced").unwrap()["animationFrames"] = json!(6);
+        // The owner's own rule is not a built-in.
+        let own = saved["ch08-enhanced"].clone();
+        saved.insert("own-rule".to_owned(), own);
+        let offered = animation_upgradable_rules(&saved);
+        assert_eq!(offered.len(), 16);
+        for id in ["fc", "ch13-enhanced", "ch14-enhanced", "ch15-enhanced", "own-rule"] {
+            assert!(!offered.contains(&id.to_owned()), "{id}");
+        }
+        assert_eq!(built_in_animation_keys("fc"), Some((24, 500)));
+        assert_eq!(built_in_animation_keys("own-rule"), None);
     }
 
     #[test]

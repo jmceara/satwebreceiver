@@ -19,6 +19,11 @@ security rules: [ADR-036](../architecture/decisions/ADR-036-public-gallery-anony
      [Enhanced Product Rules](enhanced-products.md#animations)). Only an animation a rule makes by itself
      is ever published; an animation you export by hand ([image-animation.md](image-animation.md)) never is.
 
+   On a **new installation** (one that never saved the public gallery) the **Animations** group is already selected, so the
+   animations are published as soon as you switch the gallery on; clear the group to publish none. A station that saved the
+   gallery keeps its choice. Rules make animations by default since task 400; a station set up earlier gets them through
+   **Add missing built-in rules** ([enhanced-products.md](enhanced-products.md#rules-added-after-your-station-was-set-up)).
+
    Each group has a **Select all** / **Unselect all** button that chooses or clears only that group.
 4. Optionally write a **Page title** (the station name is never published), choose the **Days of images
    shown** (1 to 365, 7 by default) and whether to **Show the approximate station location** (rounded to

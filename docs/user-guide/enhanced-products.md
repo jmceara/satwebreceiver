@@ -54,13 +54,23 @@ cannot be coloured by a gradient in kelvin: it is counted as failed and nothing 
 
 ## Animations
 
-A rule can also make an **animation** of its own outputs, for the [public gallery](public-gallery.md) or for you. It is **off by
-default**. In the **Animation** group of a rule (or in the *New rule* dialog) set **Animation frames** to a number from 2 to 48 and the
+A rule can also make an **animation** of its own outputs, for the [public gallery](public-gallery.md) or for you. It is **on by
+default in every built-in rule** (24 frames of 500 milliseconds; task 400) and **off in a rule you create** until you set it. In the
+**Animation** group of a rule (or in the *New rule* dialog) set **Animation frames** to a number from 2 to 48 (0 turns it off) and the
 **Time of a frame** (100 to 2000 milliseconds, 500 by default). After each new output of the rule the station makes an animated GIF of
 the newest outputs of the same product line (satellite, region and channel), through the same low-priority queue as the animation
 export, so reception is never delayed; when that queue is full the animation is skipped and made after a later output. A line gets at
 most one animation every 15 minutes and keeps its newest one: the ones made before are removed. The animation is listed under the rule
 in the Image Gallery as an *animation*; one you export yourself is never listed under a rule.
+
+**What it costs.** An animation is a GIF encode of up to 24 frames, 768 pixels at most, on one thread of the lowest priority, one
+at a time, so reception, storage and the rest of the processing come first. Measured with synthetic frames (1024 x 768 sources, no watermark)
+and a busy receiver stood in for by arithmetic threads: **0.5 s** on a PC with 8 cores, **2.9 s** on a Raspberry Pi 3 B+ with the
+receiver idle, **3.4 to 3.5 s** with one or two cores busy and **3.9 to 4.9 s** with three of four busy; with all four cores kept busy the
+encode is held back (5 to 19 s) rather than slow the receiver. The memory is about 30 MiB. With the watermark on, the marked copy
+roughly doubles the time (see [the watermark](watermark.md)). The bounds do not change: one animation per product line every
+15 minutes, a bounded queue that skips the animation when full, reception never waits. To stop it, set **Animation frames** to 0 in
+the rule, or clear **Animations** in the public gallery.
 
 ## Editing rules (Advanced mode)
 
@@ -90,6 +100,12 @@ the station has them all. It asks first and lists the names. Then:
 - Each added rule comes with the built-in's own settings and its own on or off state (the built-in rules decide which start on), and nothing is
   processed again for the images already received: use [Back-fill](#back-fill) on a rule if you want that.
 - The result message names what was added. Running it again adds nothing.
+- **Animation (task 400).** Every rule the action adds or restores comes with the animation on (24 frames); the confirmation says so. The
+  confirmation also offers, with its own count and a box that is ticked, to **turn on the animation of the unedited built-in rules**: the
+  saved built-in rules that are still exactly as they were shipped and have no animation. A rule you edited in any other way (name,
+  images it reads, recipe, layers, wait, on or off) keeps its own settings. A rule that is unedited but on which you had set the animation
+  to 0 cannot be told from one that never had it, so it is offered too; untick the box to leave it. When only that part applies the button
+  reads *Turn on the animation of N built-in rules*. The master switch is not changed.
 
 ## Back-fill
 

@@ -807,7 +807,7 @@ regard to case); for a chain rule the channel (`same_channel`: `07` is `7`) and 
   synthetic records only. **Not measured** on a Raspberry Pi or Linux; the master switch is off by default on every profile.
 
 **Animation of a rule (task 392).** Before this task the only producer of an `animation` product was the export a person starts (task 222,
-`POST /api/v1/animations/exports`); no rule made one. A rule with `animationFrames` of 2 or more (`Rule::animation`, off by default) makes,
+`POST /api/v1/animations/exports`); no rule made one. A rule with `animationFrames` of 2 or more (`Rule::animation`; on in every built-in rule since task 400, 24 frames of 500 ms, off when a saved rule has no key) makes,
 in `Runner::made` after each new output, the animated GIF of the newest N outputs of that output's line (satellite, region, channel) through
 `ImageIndex::animation_submit` with `Request::automatic = true`: the bounded export queue of task 222 (a full queue skips it, nothing waits),
 at most once per line every `ANIMATION_INTERVAL` (15 minutes, in memory), 768 pixels at most (the preview side when smaller), `1000 / frameMs`
@@ -816,6 +816,33 @@ frames per second, the size limit of the export (`images.animationMaxExportMib`)
 ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md)). When a new one is asked for, the older animations of the
 line but the newest are deleted (`processing_delete`). The frames come from `swr_storage::index::series_blocking`. Tests in
 `src/tests/auto_products.rs` (made once from synthetic outputs, listed under the rule, off by default).
+
+**On by default (task 400).** The built-in rules carry `animationFrames` 24 and `animationFrameMs` 500 (`swr-config`). The bounds are those above and
+unchanged: at most one animation per line every 15 minutes, 768 px at most, the bounded export queue (`MAX_QUEUED` waiting, one more is refused
+with `SubmitError::Busy` and the animation is skipped without being recorded, so a later output asks again), one low-priority thread, reception never
+waits. Tests in `src/tests/auto_products.rs`: a default rule makes its GIF once inside the interval and within 768 px; with the encoder held and the
+queue full the animation is skipped, the outputs go on being made and nothing waits; under a watermark scope that covers the gallery the animation a default
+rule makes has its marked copy (`marked-<hash>.gif`, the original stays unmarked).
+
+**Cost of the default animation (task 400, measured).** `measure_the_default_animation_under_a_busy_receiver` (`src/tests/animation.rs`, `--release`,
+`--ignored`) builds 24 colour frames of 1024 x 768 with their previews and encodes the GIF at 768 px, 2 frames a second, without a watermark, three times
+per load level, while *busy threads* (a complex multiply-accumulate filter, normal priority) stand in for the receiver; it prints the encode time and how
+much the busy threads' throughput fell while the encode ran. Source frames of a real full disk are larger, but the encode reads the preview renditions
+(2048 px at most), so only their decoding is larger.
+
+| Machine | Busy threads | Encode (mean of 3) | Busy throughput during the encode | Peak memory |
+|---|---|---|---|---|
+| PC, 8 logical cores (Windows) | 0 / 7 / 8 | 0.50 s / 1.33 s / 1.36 s | 1.00 / 0.93 / 0.95 | not read on Windows |
+| Raspberry Pi 3 B+ (4 cores, `pi-station-4`, a flight tracker using about a third of a core) | 0 | 2.92 s | 1.00 | 29 MiB |
+| | 1 | 3.39 s | 0.99 | 28 MiB |
+| | 2 | 3.52 s | 0.98 | 28 MiB |
+| | 3 | 3.9 s, 4.9 s, 4.7 s (three series) | 0.82, 0.93, 0.93 | 28 to 30 MiB |
+| | 4 | 12.1 s mean (5.5, 11.4, 19.3 s: held back) | 0.94 | 30 MiB |
+
+The budget of task 389 (encode under 120 s on the Pi 3, reception not
+slowed) holds on these figures: the worst case measured is 19 s with every core busy, and a receiver on one or two cores is slowed by 1 to 2 % (inside the noise of
+the runs). The 0.82 of one series with three busy threads was not reproduced in the two repeats (0.93 both). What these figures are **not**: a real reception (the
+board has no antenna; the receiver is stood in for by arithmetic, not by the decoder), the Pi 4 and the 5 000-file and watermark parts, which stay in task 389.
 
 Tests: `src/rules.rs` (a chain rule with its finish in one chain; the false colour needs channels 2 and 13 with its finish apart; an unknown
 operation, recipe or parameter refused with its member; the selection lists; every default rule of the configuration prepares) and

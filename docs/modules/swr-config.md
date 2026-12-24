@@ -563,7 +563,7 @@ Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products
   | `overlay` | `null` or `{"borders", "states", "grid": bool, "colour": "white" | "black" | "gray"}` |
   | `legend` | `bool`, default `false`: the legend and caption band of task 248 |
   | `waitMinutes` | `u32`, 1 to 60, default `DEFAULT_RULE_WAIT_MINUTES` = 5: the wait of a rule of several channels |
-  | `animationFrames` | `u32`, `0` (default: none) or 2 to 48 (task 392): after each new output the station makes an animated GIF of the newest outputs of the same product line; `1` is refused. Written to the file only when above 0 |
+  | `animationFrames` | `u32`, `0` (none) or 2 to 48 (task 392): after each new output the station makes an animated GIF of the newest outputs of the same product line; `1` is refused. Written to the file only when above 0. A saved entry without the key is read as 0 (`DEFAULT_RULE_ANIMATION_FRAMES`, nothing changes silently on a saved station); the built-in rules carry `BUILT_IN_RULE_ANIMATION_FRAMES` = 24 explicitly (task 400, every one of the 20) |
   | `animationFrameMs` | `u32`, 100 to 2000, default 500 (task 392): the time one frame of that animation is shown |
   | `description` | Optional text, at most 200 bytes |
 
@@ -579,7 +579,11 @@ Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products
   `fc-usradioguy`, `fc-usradioguy-night`, `fc-usradioguy-natural` and `ch02-usradioguy` (a `lut` step with the preset
   `usradioguy-ch02`, channel 2) for `goes-19` and `goes-18`, and `fc-himawari9` and `fc-himawari9-night` for `himawari-9`; they are enabled,
   and the easy mode leaves them off and on their own regions (`default_rules_following`). A station whose file already holds
-  `enhancementRules` keeps its rules: the new ones come with *Add missing built-in rules* (task 398; `missing_default_rules(saved_ids)` returns the default rules whose id is not saved, exactly as `default_rules()` defines them, so a later task changes how an added rule looks in this one function), or with *Reset to the defaults* (which removes its own rules), or are added by hand.
+  `enhancementRules` keeps its rules: the new ones come with *Add missing built-in rules* (task 398; `missing_default_rules(saved_ids)` returns the default rules whose id is not saved, exactly as `default_rules()` defines them, so a later task changes how an added rule looks in this one function; since task 400 they carry `animationFrames` 24 and `animationFrameMs` 500), `animation_upgradable_rules(saved)` lists the saved built-ins that are identical to the shipped rule except for having no animation (the ones the action may give it, only when asked, with `built_in_animation_keys(id)`), or with *Reset to the defaults* (which removes its own rules), or are added by hand.
+- **Public gallery default (task 400).** `PublicGallery::default()` (a station that never saved `images.publicGallery`) is off, with
+  `products` = one `animation:<id>` selector for each built-in rule that makes an animation (today all 20, inside the 32 the gallery may
+  publish), so the **Animations** group is selected. A saved section is read as saved (`public_gallery_from_value` starts from an empty
+  list: a saved section without `products` publishes nothing, never the default selection).
 - **Following the easy mode.** A file without `enhancementRules` gets `Images::following_rules()`: the defaults, unless `colourFalseColour`
   or `colourInfrared` is on; then the false colour rule is enabled as `colourFalseColour` was, on the regions that were on, with
   `colourWaitMinutes` as its wait, the six infrared rules as `colourInfrared` was, and the Level 2+ rules off (the easy mode never made
