@@ -53,7 +53,7 @@ test('the easy mode of the file is migrated to the master switch and the default
   };
   expect(state.enabled).toBe(true);
   expect(state.running).toBe(true);
-  expect(state.rules).toHaveLength(20);
+  expect(state.rules).toHaveLength(24);
   const fc = state.rules.find((rule) => rule.id === 'fc');
   expect(fc).toMatchObject({ enabled: true, regions: ['FD', 'M1'], waitMinutes: 3, problem: null });
   expect(state.rules.find((rule) => rule.id === 'ch13-enhanced')?.enabled).toBe(false);
@@ -78,7 +78,7 @@ test('a new installation has the Animations group of the public gallery selected
   };
   const gallery = stored.settings.images.publicGallery;
   expect(gallery.enabled).toBe(false);
-  expect(gallery.products).toHaveLength(20);
+  expect(gallery.products).toHaveLength(24);
   expect(gallery.products.every((selector) => selector.startsWith('animation:'))).toBe(true);
   expect(gallery.products).toContain('animation:fc');
 });
@@ -87,8 +87,8 @@ test('Configuration shows the Animations group of the public gallery selected on
   await page.goto('/configuration?section=images');
   const group = page.getByRole('group', { name: 'Animations' });
   await group.scrollIntoViewIfNeeded();
-  await expect(group.getByRole('checkbox')).toHaveCount(20);
-  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(20);
+  await expect(group.getByRole('checkbox')).toHaveCount(24);
+  await expect(group.getByRole('checkbox', { checked: true })).toHaveCount(24);
   await page.screenshot({ path: 'test-results/animations-default.png' });
 });
 
@@ -98,7 +98,7 @@ test('Configuration shows the state and the counters and points to the rules scr
   await expect(page.getByRole('switch', { name: 'False colour images (easy mode)' })).toHaveCount(0);
   await expect(page.getByTestId('enhanced-products-state')).toContainText('1 rule makes its products');
   await expect(page.getByTestId('enhanced-products-counters')).toBeVisible();
-  await expect(page.getByTestId('enhanced-products-moved')).toContainText('The 20 rules are not edited here any more');
+  await expect(page.getByTestId('enhanced-products-moved')).toContainText('The 24 rules are not edited here any more');
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0);
 });
 

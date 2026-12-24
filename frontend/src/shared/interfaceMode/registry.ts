@@ -49,29 +49,9 @@ export const MODULE_MODES = {
 
 export type ModuleId = keyof typeof MODULE_MODES;
 
-/** Configuration sections: those of the server schema and `reception`, the simple setup. */
-export type ConfigSectionId = keyof Catalog['configuration']['section'];
-
-export const SECTION_MODES: Readonly<Record<ConfigSectionId, InterfaceMode>> = {
-  // Every section is listed in both modes (task 269): the mode changes the options inside a section,
-  // never the menu. The Simple mode lists `reception` too, the simple setup of task 234.
-  general: 'simple',
-  network: 'simple',
-  interface: 'simple',
-  security: 'simple',
-  reception: 'simple',
-  sdr: 'simple',
-  satellites: 'simple',
-  antenna: 'simple',
-  pipelines: 'simple',
-  processing: 'simple',
-  storage: 'simple',
-  database: 'simple',
-  images: 'simple',
-  monitoring: 'simple',
-  alerts: 'simple',
-  plugins: 'simple',
-};
+/** The sections of the server schema (those the Configuration page names, and the two edited in screens of their own, see
+ * `UNLISTED_SECTIONS`) and `reception`, the simple setup. */
+export type ConfigSectionId = keyof Catalog['configuration']['section'] | 'pipelines' | 'alerts';
 
 /**
  * Sections of the server schema the Configuration page does not list: their options are edited in a screen of their
@@ -84,8 +64,8 @@ type OptionsOf<S extends keyof Catalog['configLabel']> = keyof Catalog['configLa
 
 /**
  * The options of each section the server describes. An option the server sends that is not listed
- * here is treated as advanced (the registry test catches it). A section whose options are all
- * advanced shows the hint with their count in the Simple mode.
+ * here is treated as advanced (the registry test catches it). A section with no simple option and no
+ * simple panel is not listed in the Simple mode (`SECTION_MODES`).
  */
 export const FIELD_MODES: {
   readonly general: Readonly<Record<OptionsOf<'general'>, InterfaceMode>>;
@@ -276,6 +256,58 @@ export const PANEL_MODES = {
 } as const satisfies Record<string, InterfaceMode>;
 
 export type PanelId = keyof typeof PANEL_MODES;
+
+/** The Configuration section each panel is in; the panels of other screens are not listed. */
+export const PANEL_SECTIONS: Readonly<Partial<Record<PanelId, ConfigSectionId>>> = {
+  interfaceMode: 'general',
+  layoutStyle: 'general',
+  retention: 'storage',
+  retentionSimple: 'storage',
+  metricsHistory: 'monitoring',
+  enhancedProducts: 'images',
+  publicGallery: 'images',
+  watermark: 'images',
+};
+
+/** Simple when the section has a simple option or a simple panel; the simple setup (`reception`) is one as a whole. */
+function derivedMode(section: ConfigSectionId): InterfaceMode {
+  if (section === 'reception') return 'simple';
+  const options: Readonly<Record<string, InterfaceMode>> = FIELD_MODES[section];
+  const panels = (Object.keys(PANEL_SECTIONS) as PanelId[]).filter((panel) => PANEL_SECTIONS[panel] === section);
+  const simple = Object.values(options).includes('simple') || panels.some((panel) => PANEL_MODES[panel] === 'simple');
+  return simple ? 'simple' : 'advanced';
+}
+
+const sectionEntry = (section: ConfigSectionId) => [section, derivedMode(section)] as const;
+
+/** Every section, so that one added to the catalog without an entry here does not compile. */
+const SECTION_IDS: Readonly<Record<ConfigSectionId, true>> = {
+  general: true,
+  network: true,
+  interface: true,
+  security: true,
+  reception: true,
+  sdr: true,
+  satellites: true,
+  antenna: true,
+  pipelines: true,
+  processing: true,
+  storage: true,
+  database: true,
+  images: true,
+  monitoring: true,
+  alerts: true,
+  plugins: true,
+};
+
+/**
+ * The mode of each section, derived from its options and panels (owner correction 2026-12-24): the Simple mode
+ * does not list a section where it would only say how many options the Advanced mode has. Its address still
+ * opens it, under the *Advanced screen* banner, and the open section is always listed.
+ */
+export const SECTION_MODES = Object.fromEntries(
+  (Object.keys(SECTION_IDS) as ConfigSectionId[]).map(sectionEntry),
+) as Readonly<Record<ConfigSectionId, InterfaceMode>>;
 
 /**
  * The settings of one receiver in the Receivers screen (task 327, ADR-038 decision 6): the fields of

@@ -54,11 +54,17 @@ in the menu.
 
 ### Configuration sections
 
-The menu of the Configuration page is the same in both modes (task 269): every section is listed, in the
-same order. The mode changes only the options shown inside a section: the Simple mode shows the essential
-ones and says how many more the Advanced mode has; a section whose options are all advanced shows that
-sentence alone (never an empty page, and no *Save* button). `SECTION_MODES` therefore has no advanced
-section; the *Advanced screen* banner stays for the modules and for deep links to advanced-only panels.
+The Simple mode lists a section when it has a simple option or a simple panel (and the *Reception* setup); the
+Advanced mode lists every section, in the same order (owner correction 2026-12-24,
+[ADR-026](../architecture/decisions/ADR-026-global-interface-mode.md), revising task 269). The rule is derived:
+`SECTION_MODES` comes from `FIELD_MODES`, `PANEL_SECTIONS` and `PANEL_MODES`, so a new panel inside a section is
+added to `PANEL_SECTIONS`. Today the Simple mode does not list *Processing*, *Database*, *Monitoring* and *Satellite
+support*; *General* stays for the mode switch. Inside a listed section, the Simple mode shows the essential options
+and says how many more the Advanced mode has.
+
+The address of a section the Simple mode does not list (`/configuration?section=database`) opens it under the
+*Advanced screen* banner with all its options and panels, and it is listed while it is open; the same happens when the
+mode changes to Simple with such a section open, so a problem reported by the server stays on screen.
 
 The Simple mode opens the Configuration page on its first section, General.
 

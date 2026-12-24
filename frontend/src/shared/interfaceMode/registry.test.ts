@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import schemaSample from '../../../../tests/data/api/config-schema.json';
 import { CATALOGS } from '../../i18n/catalog';
-import { FIELD_MODES, fieldMode, fieldShown, PANEL_MODES, SECTION_MODES, sectionMode, sectionShown, UNLISTED_SECTIONS } from './registry';
+import { FIELD_MODES, fieldMode, fieldShown, PANEL_MODES, PANEL_SECTIONS, SECTION_MODES, sectionMode, sectionShown, UNLISTED_SECTIONS } from './registry';
 
 /** The sections and options the server describes (`tests/data/api/config-schema.json`, checked by its contract test). */
 const SECTIONS: readonly string[] = schemaSample.sections;
@@ -19,10 +19,21 @@ describe('the mode registry', () => {
     expect(Object.keys(SECTION_MODES).sort()).toEqual([...SECTIONS, 'reception'].sort());
   });
 
-  it('lists every section in the Simple mode, the menu being the same in both modes (task 269)', () => {
-    for (const section of Object.keys(SECTION_MODES)) {
-      expect(sectionShown('simple', section), section).toBe(true);
-      expect(sectionShown('advanced', section), section).toBe(true);
+  it('lists in the Simple mode only the sections with a simple option or panel, and every one in the Advanced', () => {
+    const hidden = Object.keys(SECTION_MODES).filter((section) => !sectionShown('simple', section));
+    // Pipelines and Alerts are listed in no mode (UNLISTED_SECTIONS).
+    expect(hidden.sort()).toEqual(['alerts', 'database', 'monitoring', 'pipelines', 'plugins', 'processing']);
+    for (const section of Object.keys(SECTION_MODES)) expect(sectionShown('advanced', section), section).toBe(true);
+  });
+
+  it('derives the mode of a section from its options and panels', () => {
+    const listed = FIELD_MODES as Readonly<Record<string, Readonly<Record<string, string>>>>;
+    for (const section of Object.keys(SECTION_MODES).filter((name) => name !== 'reception')) {
+      const panels = Object.entries(PANEL_SECTIONS).filter(([, of]) => of === section);
+      const simple =
+        Object.values(listed[section] ?? {}).includes('simple') ||
+        panels.some(([panel]) => PANEL_MODES[panel as keyof typeof PANEL_MODES] === 'simple');
+      expect(sectionMode(section), section).toBe(simple ? 'simple' : 'advanced');
     }
   });
 
@@ -50,7 +61,9 @@ describe('the mode registry', () => {
   });
 
   it('classifies the sections and options as recorded in docs/frontend/simple-forms.md', () => {
-    expect(Object.values(SECTION_MODES).every((mode) => mode === 'simple')).toBe(true);
+    // General has no simple option: its panel, the mode switch, keeps it listed.
+    expect(sectionMode('general')).toBe('simple');
+    expect(sectionMode('network')).toBe('simple');
     expect(Object.keys(FIELD_MODES).sort()).toEqual([...SECTIONS].sort());
     // Network: what a station behind a reverse proxy needs is simple, the TLS tuning is advanced.
     const simpleNetwork = Object.entries(FIELD_MODES.network).filter(([, mode]) => mode === 'simple').map(([option]) => option);

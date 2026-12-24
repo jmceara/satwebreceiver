@@ -90,3 +90,17 @@ Decision of the project owner, who reviewed the mockups of the new menu (ADR-044
   in the Simple mode. The banner on an advanced screen stays a pointer, not a switch.
 - This replaces the sentence "the only switch is in *Configuration → General*" for the menu only; every other place
   that is not the menu or *General* keeps the single-switch rule. Applied by tasks 415 and 416.
+
+## Amendment 2026-12-24 — the Simple mode does not list a section with advanced options only
+
+Decision of the project owner (Processing, Monitoring and Database were named). It revises the task 269 addendum
+(*every section in both modes*):
+
+- A Configuration section is listed in the Simple mode when it has a simple option or a simple panel; the simple
+  *Reception* setup is simple as a whole. A section that would only say how many options the Advanced mode adds is not
+  listed. The rule is derived in the registry (`SECTION_MODES` from `FIELD_MODES`, `PANEL_SECTIONS` and `PANEL_MODES`),
+  not written as a list of names. Today it hides Processing, Database, Monitoring and Satellite support; Network stays.
+- Nothing is removed: the address of such a section (`?section=database`) opens it in the Simple mode under the
+  *Advanced screen* banner, with all its options and panels, and it is listed while it is open. So it stays on screen,
+  with any problem the server reported, when the mode changes to Simple.
+- The Advanced mode is unchanged.

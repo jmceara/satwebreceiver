@@ -164,11 +164,12 @@ export function ConfigurationPage({
       </AdvancedOnly>
     ),
     // The metrics history (task 406): when it reaches the SD card and how long it is kept.
-    'monitoring.metricsHistory': ({ value, onChange, error }) => (
-      <AdvancedOnly panel="metricsHistory">
-        <MetricsHistoryPanel value={value} onChange={onChange} error={error} />
-      </AdvancedOnly>
-    ),
+    // Monitoring is an advanced section: opened from its address in the Simple mode, it shows its panel
+    // under the banner like every advanced screen.
+    'monitoring.metricsHistory': ({ value, onChange, error }) => {
+      const panel = <MetricsHistoryPanel value={value} onChange={onChange} error={error} />;
+      return currentShown ? <AdvancedOnly panel="metricsHistory">{panel}</AdvancedOnly> : panel;
+    },
   };
   // In a section of the Simple mode, its advanced options are kept and saved but not shown.
   const hiddenFields = currentShown

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +9,7 @@ import schemaSample from '../../../../tests/data/api/config-schema.json';
 import type { RetentionApi } from '../../api/retention';
 import { isConfigSchema } from '../../api/guards';
 import type { ConfigDocument, ConfigValidation } from '../../api/types';
-import { INTERFACE_MODE_KEY, type InterfaceMode } from '../../shared/interfaceMode';
+import { INTERFACE_MODE_KEY, useInterfaceMode, type InterfaceMode } from '../../shared/interfaceMode';
 import { TestProviders } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import type { EnhancedProductsApi, EnhancedProductsState } from '../../api/enhancedProducts';
@@ -62,6 +63,10 @@ function document(): ConfigDocument {
       network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, trustedProxies: [] },
       interface: { language: 'en' },
       plugins: { goesHritStoreLritFiles: false },
+      // Every option of the section at its default, so that the page's Save reaches the server's check.
+      database: Object.fromEntries(
+        SCHEMA.fields.filter((field) => field.key.startsWith('database.')).map((field) => [field.key.slice('database.'.length), field.default]),
+      ),
       storage: { productsDir: 'products', minFreeMib: 512, retentionPolicies: RETENTION_POLICIES, retentionIntervalMinutes: 60, ...KEPT, backupIntervalHours: 24, backupKeep: 7, ...BULLETINS },
       images: {
         thumbnailSize: 256,
@@ -161,9 +166,25 @@ type Harness = ReturnType<typeof harness>;
 
 const NO_SOCKET = { subscribe: () => () => undefined };
 
-function page(h: Harness, props: { initialSection?: string; mode?: InterfaceMode } = {}) {
+/** Changes the mode from outside the page, as the switch of the menu does. */
+function SimpleModeButton() {
+  const { setMode } = useInterfaceMode();
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setMode('simple');
+      }}
+    >
+      choose simple
+    </button>
+  );
+}
+
+function page(h: Harness, props: { initialSection?: string; mode?: InterfaceMode } = {}, extra?: ReactNode) {
   return (
     <TestProviders mode={props.mode}>
+      {extra}
       <MemoryRouter>
         <ConfigurationPage api={h.api} socket={NO_SOCKET} retention={h.retention} enhancedProducts={PRODUCTS} initialSection={props.initialSection} />
       </MemoryRouter>
@@ -192,9 +213,9 @@ const sections = () =>
     .map((button) => button.textContent);
 
 describe('the Configuration page in the Simple mode', () => {
-  it('lists every section and opens on General, which holds the only switch of the mode', async () => {
+  it('lists the sections with something simple and opens on General, which holds the only switch of the mode', async () => {
     await open(harness());
-    // The menu is the same in both modes (task 269); only the options inside a section differ.
+    // Processing, Database, Monitoring and Satellite support have advanced options only (owner correction 2026-12-24).
     expect(sections()).toEqual([
       'General',
       'Network',
@@ -204,12 +225,8 @@ describe('the Configuration page in the Simple mode', () => {
       'SDR',
       'Satellites',
       'Antenna',
-      'Processing',
       'Storage',
-      'Database',
       'Images',
-      'Monitoring',
-      'Satellite support',
     ]);
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     const toggle = screen.getByRole('switch', { name: 'Advanced mode' });
@@ -363,13 +380,54 @@ describe('the Configuration page in the Simple mode', () => {
     expect(screen.queryByText('Set up your reception here')).toBeNull();
   });
 
-  it('says how many options a section whose options are all advanced has, never an empty page (task 269)', async () => {
-    const h = harness();
-    await open(h);
-    await go('Satellite support');
-    expect(screen.getByText('1 more option of this section is shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    expect(screen.queryByText(/Advanced screen/)).toBeNull();
+  it.each([
+    ['processing', 'Processing'],
+    ['database', 'Database'],
+    ['monitoring', 'Monitoring'],
+    ['plugins', 'Satellite support'],
+  ])('opens %s from its address under the banner, listed while it is open', async (id, name) => {
+    await open(harness(), { initialSection: id });
+    expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    expect(screen.getByText('Advanced screen')).toBeInTheDocument();
+    expect(sections()).toContain(name);
+    expect(screen.queryByText(/more options? of this section/)).toBeNull();
+    await go('Network');
+    expect(sections()).not.toContain(name);
+  });
+
+  it('shows the options of an advanced section opened from its address, and keeps a problem of the server visible', async () => {
+    const h = harness({
+      valid: false,
+      issues: [{ path: 'database.host', code: 'config.invalid', params: {}, severity: 'error' }],
+    });
+    await open(h, { initialSection: 'database' });
+    await go('Save');
+    await settle();
+    expect(screen.getByRole('textbox', { name: /Server host/ })).toHaveAttribute('aria-invalid', 'true');
+    expect(sections()).toContain('Database');
+    expect(h.save).not.toHaveBeenCalled();
+  });
+
+  it('shows the Metrics history panel of Monitoring opened from its address', async () => {
+    await open(harness(), { initialSection: 'monitoring' });
+    expect(screen.getByRole('region', { name: 'Metrics history' })).toBeInTheDocument();
+  });
+
+  it('keeps the open section and its problem on screen when the mode changes to Simple', async () => {
+    const h = harness({
+      valid: false,
+      issues: [{ path: 'database.host', code: 'config.invalid', params: {}, severity: 'error' }],
+    });
+    render(page(h, { initialSection: 'database', mode: 'advanced' }, <SimpleModeButton />));
+    await settle();
+    await go('Save');
+    await settle();
+    await go('choose simple');
+    expect(screen.getByRole('heading', { name: 'Database' })).toBeInTheDocument();
+    expect(screen.getByText('Advanced screen')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Server host/ })).toHaveAttribute('aria-invalid', 'true');
+    expect(sections()).toContain('Database');
+    expect(sections()).not.toContain('Satellite support');
   });
 });
 
