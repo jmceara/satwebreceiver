@@ -2558,7 +2558,7 @@ fn the_public_gallery_is_checked_and_read() {
         code_at(&report, "images.publicGallery.products[3]"),
         issue_code::INVALID_TYPE
     );
-    let many: Vec<String> = (0..33).map(|n| format!("channel:C{n}")).collect();
+    let many: Vec<String> = (0..=swr_config::MAX_PUBLIC_GALLERY_PRODUCTS).map(|n| format!("channel:C{n}")).collect();
     let report = report_of(&json!({ "images": { "publicGallery": { "products": many } } }));
     assert_eq!(
         code_at(&report, "images.publicGallery.products"),
