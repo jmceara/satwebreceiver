@@ -1169,7 +1169,7 @@ fn a_stopped_index_answers_stopped_to_a_composition() {
     let station = station();
     let products = index_all(&station, &scan());
     let index = station.index.clone();
-    assert!(index.shutdown_within(PATIENCE));
+    assert!(index.shutdown_within(hang_bound()));
     assert_eq!(
         index
             .compose_preview(&trio(&products), &parse(&standard()), 512)

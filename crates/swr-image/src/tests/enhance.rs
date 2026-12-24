@@ -404,7 +404,7 @@ fn the_queue_is_bounded_and_a_stopped_index_answers_stopped() {
     let station = station();
     let product = index_one(&station, real("a.png", 0, 8, 8));
     let index = station.index.clone();
-    assert!(index.shutdown_within(PATIENCE));
+    assert!(index.shutdown_within(hang_bound()));
     assert_eq!(
         index.enhance_preview(&product, &chain(&json!([{"id": "invert"}])), 512),
         Err(EnhanceError::Stopped)

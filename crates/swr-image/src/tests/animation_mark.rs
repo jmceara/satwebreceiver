@@ -22,6 +22,9 @@ use crate::watermark::{Mark, MarkError};
 
 const WIDTH: u32 = 160;
 const HEIGHT: u32 = 120;
+/// The size of the large frames, where the palette samples every few pixels of the picture.
+const BIG_WIDTH: u32 = 256;
+const BIG_HEIGHT: u32 = 192;
 /// Where the mark is: the lower right of the frame (`placement` of [`watermark`]).
 const REGION_TOP: usize = 84;
 const REGION_LEFT: usize = 80;
@@ -87,6 +90,25 @@ fn colourful(name: &str, minute: u64, shift: usize) -> StoredProduct {
                 at(x * y / 7 + shift),
                 255,
             ]
+        },
+        |_| 0,
+    );
+    product
+}
+
+/// A frame of pseudo-random colours: every colour cell of the palette histogram is about as full as
+/// any other, so the 256 entries are spread over the whole range and none is free for a mark.
+fn noise(name: &str, minute: u64, shift: usize) -> StoredProduct {
+    let mut product = image(name, minute, "C13", "Full Disk", "complete");
+    product.bytes = encode_colour_test_png(
+        BIG_WIDTH,
+        BIG_HEIGHT,
+        3,
+        |x, y| {
+            let mut v = ((y * BIG_WIDTH as usize + x) as u64 + shift as u64 * 7919).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            v ^= v >> 29;
+            v = v.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            [0_u32, 16, 32].map(|shift| ((v >> (8 + shift)) & 0xff) as u8).into_iter().chain([255]).collect::<Vec<u8>>().try_into().unwrap()
         },
         |_| 0,
     );
@@ -307,16 +329,39 @@ fn distance(table: &[u8], index: u8, expected: &[u8]) -> u64 {
         .unwrap()
 }
 
-#[test]
-fn the_palette_of_a_colour_gif_keeps_the_colours_of_a_semi_transparent_mark() {
+/// What one colour animation with a semi-transparent orange mark shows in the rectangle of the mark.
+struct PaletteCase {
+    /// Mean error in the rectangle with the palette of the marked copy.
+    with_mark: u64,
+    /// Mean error with the palette of the original (that never saw the mark).
+    without_mark: u64,
+    /// Mean error of the picture alone with the palette of the original.
+    baseline: u64,
+    /// Global palette of the original and of the marked copy.
+    plain_table: Vec<u8>,
+    table: Vec<u8>,
+    /// Mean error with the palette of the marked copy at the pixels where the mark shows its own
+    /// colour (within 3 of it in every channel), and how many there are.
+    glyph_error: u64,
+    glyph_pixels: u64,
+}
+
+/// Makes the animation of three colourful frames under `change` of the mark and measures the
+/// colours of the mark rectangle in the original and in the marked copy.
+fn palette_case(
+    frame: fn(&str, u64, usize) -> StoredProduct,
+    (frame_w, frame_h): (u32, u32),
+    change: impl FnOnce(&mut swr_config::Watermark),
+) -> PaletteCase {
     let station = station();
     let mark = mark_of(&station, |settings| {
         settings.text.opacity = swr_config::Real(0.5);
         settings.text.colour = "#ff3000".to_owned();
+        change(settings);
     });
     use_settings(&station, Watermarking::On(mark.clone()), "", 200 << 20);
     let products: Vec<IndexedProduct> = (0..3)
-        .map(|n| index_one(&station, colourful(&format!("c{n}.png"), n as u64 * 10, n)))
+        .map(|n| index_one(&station, frame(&format!("c{n}.png"), n as u64 * 10, n)))
         .collect();
     let view = run(&station, Work::Series(request(&products, Format::Gif)));
     assert_eq!(view.state, State::Done, "{view:?}");
@@ -325,7 +370,6 @@ fn the_palette_of_a_colour_gif_keeps_the_colours_of_a_semi_transparent_mark() {
     let (plain_table, plain, _) = decoded(&derived_file(&station, &id));
     let copy = marked_copy(&station, &id, &mark, "gif").unwrap();
     let (table, marked, _) = decoded(&std::fs::read(copy).unwrap());
-    assert!(table.len() <= 768 && table.len() > 3 * 32);
     // What the frames should show: the preview with the mark blended in exactly.
     let facts = mark.facts_of(
         Some("goes-19"),
@@ -334,9 +378,10 @@ fn the_palette_of_a_colour_gif_keeps_the_colours_of_a_semi_transparent_mark() {
         Some("Full Disk"),
         UNIX_EPOCH,
     );
-    let overlay = mark.overlay(&facts, WIDTH, HEIGHT).unwrap();
+    let overlay = mark.overlay(&facts, frame_w, frame_h).unwrap();
     let (left, top, w, h) = overlay.bounds();
     let (mut with_mark, mut without_mark, mut baseline, mut pixels) = (0_u64, 0_u64, 0_u64, 0_u64);
+    let (mut glyph_error, mut glyph_pixels) = (0_u64, 0_u64);
     for (n, product) in products.iter().enumerate() {
         wait("the preview", || {
             matches!(
@@ -352,28 +397,164 @@ fn the_palette_of_a_colour_gif_keeps_the_colours_of_a_semi_transparent_mark() {
         overlay.blend(&mut shown, 3, 255).unwrap();
         for y in top as usize..(top + h) as usize {
             for x in left as usize..(left + w) as usize {
-                let at = y * WIDTH as usize + x;
+                let at = y * frame_w as usize + x;
                 let expected = &shown[at * 3..at * 3 + 3];
                 with_mark += distance(&table, marked[n].1[at], expected);
                 without_mark += distance(&plain_table, plain[n].1[at], expected);
                 baseline += distance(&plain_table, plain[n].1[at], &unmarked[at * 3..at * 3 + 3]);
                 pixels += 1;
+                if expected.iter().zip([0xff, 0x30, 0x00]).all(|(a, b)| a.abs_diff(b) <= 3) {
+                    glyph_error += distance(&table, marked[n].1[at], expected);
+                    glyph_pixels += 1;
+                }
             }
         }
     }
     let (with_mark, without_mark, baseline) =
         (with_mark / pixels, without_mark / pixels, baseline / pixels);
+    station.stop();
+    PaletteCase {
+        with_mark,
+        without_mark,
+        baseline,
+        plain_table,
+        table,
+        glyph_error: glyph_error.checked_div(glyph_pixels).unwrap_or(u64::MAX),
+        glyph_pixels,
+    }
+}
+
+/// How many entries of a palette are far from gray (the greatest channel difference is over 40).
+fn colourful_entries(table: &[u8]) -> usize {
+    table
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|c| c.iter().max().unwrap() - c.iter().min().unwrap() > 40)
+        .count()
+}
+
+#[test]
+fn the_palette_of_a_colour_gif_keeps_the_colours_of_a_semi_transparent_mark() {
+    let case = palette_case(colourful, (WIDTH, HEIGHT), |_| {});
     eprintln!(
-        "mean error in the mark rectangle: {with_mark} with its palette, {without_mark} with the original palette, {baseline} for the picture alone"
+        "mean error in the mark rectangle: {} with its palette, {} with the original palette, {} for the picture alone",
+        case.with_mark, case.without_mark, case.baseline
     );
+    assert!(case.table.len() <= 768 && case.table.len() > 3 * 32);
+    // A colour frame is never given a gray palette, in the original or in the marked copy.
+    assert!(
+        colourful_entries(&case.plain_table) > 64,
+        "gray palette: {} colourful entries in the original",
+        colourful_entries(&case.plain_table)
+    );
+    assert!(colourful_entries(&case.table) > 64);
     // The picture itself costs `baseline` in a 256-colour palette; the mark may add little to it,
     // and the palette that never saw the mark does far worse.
-    assert!(with_mark <= baseline + 4, "{with_mark} over {baseline}");
     assert!(
-        with_mark < without_mark,
-        "{with_mark} against {without_mark}"
+        case.with_mark <= case.baseline + 4,
+        "{} over {}",
+        case.with_mark,
+        case.baseline
+    );
+    assert!(
+        case.with_mark < case.without_mark,
+        "{} against {}",
+        case.with_mark,
+        case.without_mark
+    );
+}
+
+/// A small mark over frames whose colours fill the palette: the picture is sampled every few
+/// pixels but the rectangle of the mark is counted once more in full, so the colour the mark
+/// shows still has an entry of its own. Without that weight the error at the pixels of the mark
+/// was 14 (14 against 3 measured, with a 256 x 192 frame and a mark of 20 % by 10 %).
+#[test]
+fn a_small_mark_over_frames_that_fill_the_palette_keeps_its_exact_colour() {
+    let case = palette_case(noise, (BIG_WIDTH, BIG_HEIGHT), |settings| {
+        settings.text.opacity = swr_config::Real(1.0);
+        settings.placement.width = swr_config::Real(0.2);
+        settings.placement.height = swr_config::Real(0.1);
+    });
+    assert!(case.glyph_pixels > 100, "{} pixels", case.glyph_pixels);
+    assert!(
+        case.glyph_error <= 6,
+        "mean error {} over {} pixels of the mark",
+        case.glyph_error,
+        case.glyph_pixels
+    );
+}
+
+/// The same small mark on a GIF exported before the watermark was on (marked again by decoding
+/// it): the rectangle of the mark is counted once more in the new palette, so the colour the mark
+/// shows keeps an entry of its own although the picture uses the whole palette.
+#[test]
+fn a_small_mark_on_an_exported_gif_keeps_its_exact_colour_in_the_new_palette() {
+    let station = station();
+    let products: Vec<IndexedProduct> = (0..3)
+        .map(|n| index_one(&station, noise(&format!("n{n}.png"), n as u64 * 10, n)))
+        .collect();
+    use_settings(&station, Watermarking::Off, "", 200 << 20);
+    let view = run(&station, Work::Series(request(&products, Format::Gif)));
+    assert_eq!(view.state, State::Done, "{view:?}");
+    let id = view.product_id.unwrap();
+    let product = index::get_blocking(&station.database, &id)
+        .unwrap()
+        .unwrap();
+    let mark = mark_of(&station, |settings| {
+        settings.text.opacity = swr_config::Real(1.0);
+        settings.text.colour = "#ff3000".to_owned();
+        settings.placement.width = swr_config::Real(0.2);
+        settings.placement.height = swr_config::Real(0.1);
+    });
+    let (plain_table, plain, (frame_w, frame_h)) = decoded(&derived_file(&station, &id));
+    let copy = station
+        .index
+        .mark_animation(&product, &mark, &Arc::new(AtomicBool::new(false)))
+        .unwrap();
+    let (table, marked, _) = decoded(&std::fs::read(copy).unwrap());
+    let facts = mark.facts_of(
+        Some("goes-19"),
+        "animation",
+        Some("C13"),
+        Some("Full Disk"),
+        UNIX_EPOCH,
+    );
+    let overlay = mark
+        .overlay(&facts, u32::from(frame_w), u32::from(frame_h))
+        .unwrap();
+    let (left, top, w, h) = overlay.bounds();
+    let (mut error, mut pixels) = (0_u64, 0_u64);
+    for (n, (_, indices)) in plain.iter().enumerate() {
+        let mut shown: Vec<u8> = indices
+            .iter()
+            .flat_map(|i| table_colour(&plain_table, *i))
+            .collect();
+        overlay.blend(&mut shown, 3, 255).unwrap();
+        for y in top as usize..(top + h) as usize {
+            for x in left as usize..(left + w) as usize {
+                let at = y * usize::from(frame_w) + x;
+                let expected = &shown[at * 3..at * 3 + 3];
+                if expected.iter().zip([0xff, 0x30, 0x00]).all(|(a, b)| a.abs_diff(b) <= 3) {
+                    error += distance(&table, marked[n].1[at], expected);
+                    pixels += 1;
+                }
+            }
+        }
+    }
+    assert!(pixels > 100, "{pixels} pixels");
+    // 3 measured; without the extra weight of the rectangle the error was 19.
+    assert!(
+        error / pixels <= 6,
+        "mean error {} over {pixels} pixels of the mark",
+        error / pixels
     );
     station.stop();
+}
+
+fn table_colour(table: &[u8], index: u8) -> [u8; 3] {
+    let at = usize::from(index) * 3;
+    [table[at], table[at + 1], table[at + 2]]
 }
 
 #[test]

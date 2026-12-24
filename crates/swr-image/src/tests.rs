@@ -49,6 +49,20 @@ const BASE_TIME: u64 = 1_700_000_000;
 /// holds, so this is never what makes a test pass. A saturated machine runs the animation work of
 /// a whole library run at a lowered priority, which took up to a minute for one test (task 402).
 const PATIENCE: Duration = Duration::from_secs(240);
+/// The environment variable that lowers the hang bound for a mutation check (task 434): a test that
+/// fails by a broken behaviour then reports in seconds instead of waiting for [`PATIENCE`]. Unset,
+/// the bound is [`PATIENCE`], so a loaded run keeps a bound no run reaches.
+const HANG_BOUND_ENV: &str = "SWR_TEST_HANG_BOUND_SECS";
+
+/// The hang bound of the waits and of the shutdown of the tests: [`PATIENCE`], or the seconds in
+/// `SWR_TEST_HANG_BOUND_SECS` when that is set to a positive number.
+fn hang_bound() -> Duration {
+    std::env::var(HANG_BOUND_ENV)
+        .ok()
+        .and_then(|text| text.trim().parse::<u64>().ok())
+        .filter(|seconds| *seconds > 0)
+        .map_or(PATIENCE, Duration::from_secs)
+}
 /// The thumbnail size of the tests.
 const THUMBNAIL_SIZE: u32 = 16;
 
@@ -70,8 +84,13 @@ fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
-fn wait(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + PATIENCE;
+fn wait(what: &str, done: impl FnMut() -> bool) {
+    wait_within(hang_bound(), what, done);
+}
+
+/// [`wait`] with the hang bound a test chooses.
+fn wait_within(bound: Duration, what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + bound;
     while !done() {
         assert!(Instant::now() < deadline, "timed out: {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -179,7 +198,7 @@ impl Station {
     }
 
     fn stop(self) {
-        assert!(self.index.shutdown_within(PATIENCE));
+        assert!(self.index.shutdown_within(hang_bound()));
         let _ = self.store.shutdown(Duration::from_secs(5));
         let _ = self.database.shutdown(Duration::from_secs(5));
         let _ = self.threads.shutdown(Duration::from_secs(5));
@@ -1053,7 +1072,7 @@ fn a_directory_that_cannot_be_read_never_empties_the_index() {
         Some("image.products_directory_unreadable")
     );
     assert_eq!(comparable(&station.all()), before);
-    assert!(index.shutdown_within(PATIENCE));
+    assert!(index.shutdown_within(hang_bound()));
     station.stop();
 }
 
@@ -1107,7 +1126,7 @@ fn indexing_never_fails_the_store_and_a_stopped_index_reports_it() {
     let station = station();
     station.offer(image("a.png", 0, "C13", "Full Disk", "complete"));
     station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
-    assert!(station.index.shutdown_within(PATIENCE));
+    assert!(station.index.shutdown_within(hang_bound()));
     assert_eq!(station.index.state(), StandardState::Stopped);
     assert_eq!(
         station.index.reindex().unwrap_err(),

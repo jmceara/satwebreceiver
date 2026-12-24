@@ -250,6 +250,10 @@ What the rounds found, as rules for new tests:
 - **Shut a threaded component down with the test deadline.** A worker in the middle of a job at lowered priority ends
   when the job does, which took over a minute on a saturated machine: the tests use `shutdown_within(PATIENCE)` (a hang
   bound of 240 s, never what makes a test pass), not the product's 5 s join deadline.
+- **The hang bound can be lowered for a mutation check.** In `swr-image` the waits and the shutdown of the tests use `hang_bound()`
+  (`src/tests.rs`): `PATIENCE` (240 s) unless the environment variable `SWR_TEST_HANG_BOUND_SECS` holds a positive number of
+  seconds. A check that breaks the code on purpose runs with, for example, `SWR_TEST_HANG_BOUND_SECS=10`, so a test that waits for
+  what the broken code never makes fails in about 10 s; a normal run, loaded or not, keeps the 240 s bound (task 434).
 - **A rate is a relation to the producer's counters.** The spectrum test compares frames published with samples delivered
   (never more than one frame per stride of samples, plus one frame for each block the tap lost, because the tap restarts its
   window at a lost block and the first frame after a restart needs only the FFT size; a lower bound that allows for the lost

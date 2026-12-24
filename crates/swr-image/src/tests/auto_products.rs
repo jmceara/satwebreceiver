@@ -236,7 +236,7 @@ impl Auto {
     }
 
     fn stop(self) {
-        assert!(self.runner.shutdown_within(PATIENCE));
+        assert!(self.runner.shutdown_within(hang_bound()));
         self.station.stop();
     }
 }
