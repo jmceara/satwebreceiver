@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
+#[path = "build_support/revision.rs"]
+mod revision;
+
 use counter::Source;
 
 fn main() {
@@ -22,6 +25,7 @@ fn main() {
     println!("cargo:rerun-if-changed=build_support/always-rerun");
     println!("cargo:rerun-if-env-changed=SWR_BUILD_NUMBER");
     println!("cargo:rerun-if-env-changed=SWR_BUILD_NUMBER_FREEZE");
+    println!("cargo:rerun-if-env-changed=SWR_BUILD_COMMIT");
 
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let root = manifest.join("..").join("..");
@@ -54,8 +58,19 @@ fn main() {
     }
 }
 
-/// Short commit hash with `-dirty` when the tree has changes; `unknown` outside a Git checkout.
+/// Short commit hash with `-dirty` when the tree has changes; the `SWR_BUILD_COMMIT` variable wins
+/// when valid; `unknown` without either source.
 fn revision(root: &Path) -> String {
+    let variable = env::var("SWR_BUILD_COMMIT").ok();
+    let (text, warning) = revision::resolve(variable.as_deref(), git_revision(root));
+    if let Some(message) = warning {
+        println!("cargo:warning={message}");
+    }
+    text
+}
+
+/// Short commit hash and whether the tree has changes; `None` outside a Git checkout.
+fn git_revision(root: &Path) -> Option<(String, bool)> {
     let git = |args: &[&str]| {
         Command::new("git")
             .args(args)
@@ -65,13 +80,9 @@ fn revision(root: &Path) -> String {
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     };
-    let Some(hash) = git(&["rev-parse", "--short=7", "HEAD"]).filter(|h| !h.is_empty()) else {
-        return "unknown".to_owned();
-    };
-    match git(&["status", "--porcelain"]) {
-        Some(status) if !status.is_empty() => format!("{hash}-dirty"),
-        _ => hash,
-    }
+    let hash = git(&["rev-parse", "--short=7", "HEAD"]).filter(|h| !h.is_empty())?;
+    let dirty = git(&["status", "--porcelain"]).is_some_and(|status| !status.is_empty());
+    Some((hash, dirty))
 }
 
 /// Stable machine identifier, hashed by the caller; `None` when the platform offers none.

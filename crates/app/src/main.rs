@@ -65,6 +65,10 @@ fn main() -> ExitCode {
 mod build_counter;
 
 #[cfg(test)]
+#[path = "../build_support/revision.rs"]
+mod build_revision;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use exit::ExitStatus;

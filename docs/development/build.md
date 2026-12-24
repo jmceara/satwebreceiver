@@ -134,10 +134,15 @@ produces it on every compilation of the application crate:
    the number is `0`, kind `local`.
 
 The binary also carries the short commit hash (`-dirty` when the tree has changes, `unknown` outside a
-Git checkout) and, for local builds, a host tag: `h` plus five hex digits of a hash of the machine
+Git checkout without `SWR_BUILD_COMMIT`) and, for local builds, a host tag: `h` plus five hex digits of a hash of the machine
 identifier (Windows `MachineGuid`, Linux `/etc/machine-id`). Host name and user name are never used, and
 no timestamp is embedded. `--version` prints, for example,
 `SatWebReceiver 0.1.0.137 (a1b2c3d-dirty, local h3f9a2)`; the startup log line carries the same data.
+
+`SWR_BUILD_COMMIT` (7 to 40 hexadecimal digits, shortened to 7) supplies the commit id when there is no `.git`, as in a
+build from `git archive` or a cross build on another host, and wins over Git when both exist; an invalid value
+is ignored with a build warning. Pass it as `SWR_BUILD_COMMIT=$(git rev-parse HEAD)` taken before exporting
+the archive. It is not a secret and appears in `--version`.
 
 Every `cargo build`, `cargo test`, `cargo clippy` or `cargo run` that recompiles the application crate
 advances the local number; that is intended. To avoid advancing it from an editor, set
