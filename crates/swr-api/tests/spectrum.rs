@@ -506,19 +506,61 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     assert_eq!(subscribed["channel"], "spectrum.frames");
     let binary_id = u16::try_from(subscribed["binaryId"].as_u64().unwrap()).unwrap();
 
-    // The first frames arrive; measure the rate over the next two seconds.
+    // The rate is a relation to what the producer counted, never a count of frames in a time: the
+    // tap makes one frame per `stride` samples (the sample rate over the frames per second), so
+    // the frames it published against the samples the device delivered say the rate at any speed
+    // of the machine. The wait below is on a count; the deadline only bounds a hang.
+    let samples_of = || rig.connections.acquisition(&id).unwrap().stream.samples;
     let first = decode_message(&next_binary(&mut ws).await).unwrap();
     assert_eq!(first.0.binary_id, binary_id);
-    let started = Instant::now();
+    let before = rig.spectrum.status(id.as_str());
+    let (samples_before, published_before) = (samples_of(), before.frames_published);
+    let deadline = Instant::now() + Duration::from_secs(90);
     let mut frames = Vec::new();
-    while started.elapsed() < Duration::from_secs(2) {
+    while frames.len() < 40 {
+        assert!(
+            Instant::now() < deadline,
+            "{} frames before the deadline",
+            frames.len()
+        );
         frames.push(decode_message(&next_binary(&mut ws).await).unwrap());
     }
-    let count = frames.len();
+    let stride = 250_000_u64 / 20;
+    // Never faster than configured: a frame needs its `stride` samples, so from the start of the
+    // tap the frames published are at most the samples the device delivered over the stride, plus
+    // the first. A lost block makes the tap restart its window, whose first frame needs only the
+    // FFT size, so each lost block can add one frame. The frames and the lost blocks are counted
+    // before the samples are read, so a block in flight only makes the bound looser, never false.
+    // (A count over a stretch would be false on a loaded machine: the tap may hold queued blocks
+    // when the stretch starts.)
+    let spectrum = rig.spectrum.status(id.as_str());
+    let (published, restarts) = (spectrum.frames_published, spectrum.blocks_lost);
+    let samples = samples_of();
     assert!(
-        (28..=44).contains(&count),
-        "20 frames per second for 2 s, got {count}"
+        published >= 40 && published <= samples / stride + 1 + restarts,
+        "{published} frames from {samples} samples and {restarts} lost blocks: faster than 20 frames per second of 250 kS/s"
     );
+    // Not slower either: once the tap has caught up with the samples counted after the first
+    // frame, it has published one frame per stride of them, give or take the frame in progress and
+    // the blocks it lost (each lost block is a stretch of samples without frames).
+    let status = rig.connections.acquisition(&id).unwrap();
+    let block_samples = status.stream.samples / status.stream.blocks.max(1) + 1;
+    let wanted = samples.saturating_sub(samples_before) / stride;
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        let spectrum = rig.spectrum.status(id.as_str());
+        let lost_frames = spectrum.blocks_lost * (block_samples / stride + 1);
+        if spectrum.frames_published - published_before + lost_frames + 2 >= wanted {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{} frames published since {published_before}, {wanted} wanted for {} samples",
+            spectrum.frames_published,
+            samples - samples_before
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     for (header, frame) in &frames {
         assert_eq!(
             (header.version, header.kind, header.binary_id),
@@ -567,21 +609,51 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     )
     .await;
     assert_eq!(subscribed["type"], "subscribed");
-    let started = Instant::now();
-    let mut slow = 0;
-    while started.elapsed() < Duration::from_secs(2) {
-        let (_, frame) = decode_message(&next_binary(&mut other).await).unwrap();
+    // The lower rate is the gap between the frames the client was sent, which the dispatcher
+    // takes from the producer's own frame instants: never under 0.9 of 200 ms, however late the
+    // machine delivers them. Eight frames are waited for by count; the frames the limit held back
+    // are counted by the dispatcher, and the full-rate client was sent more than the slow one.
+    let limited_before = rig
+        .context
+        .hub()
+        .spectrum_stats()
+        .unwrap()
+        .frames_rate_limited;
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let mut slow_times = Vec::new();
+    while slow_times.len() < 8 {
+        assert!(
+            Instant::now() < deadline,
+            "{} slow frames before the deadline",
+            slow_times.len()
+        );
+        let (header, frame) = decode_message(&next_binary(&mut other).await).unwrap();
         assert_eq!(frame.bins.len(), 1024);
-        slow += 1;
+        slow_times.push(header.time_ms);
         // Keep the first client reading as well.
         while tokio::time::timeout(Duration::from_millis(1), ws.next())
             .await
             .is_ok()
         {}
     }
+    for pair in slow_times.windows(2) {
+        // The frame instant and its wall-clock time are taken microseconds apart.
+        assert!(
+            pair[1] - pair[0] >= 175,
+            "frames of a 5 per second client {} ms apart",
+            pair[1] - pair[0]
+        );
+    }
+    let limited = rig
+        .context
+        .hub()
+        .spectrum_stats()
+        .unwrap()
+        .frames_rate_limited
+        - limited_before;
     assert!(
-        (6..=11).contains(&slow),
-        "5 frames per second for 2 s, got {slow}"
+        limited > 0,
+        "a 5 per second client of a 20 per second tap had no frame held back"
     );
     let (_, body) = call(&app, Method::GET, &path(&id), None).await;
     assert_eq!(body["status"]["consumers"], 2);

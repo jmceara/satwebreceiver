@@ -164,6 +164,11 @@ impl Thumbnails {
         Some(job)
     }
 
+    /// Nothing is waiting and no worker is in the middle of a job.
+    pub(crate) fn is_idle(&self) -> bool {
+        lock(&self.queue).is_empty() && lock(&self.active).is_empty()
+    }
+
     fn finish(&self, job: &Job) {
         lock(&self.active).retain(|active| active != job);
     }
@@ -221,6 +226,13 @@ impl crate::ImageIndex {
     #[must_use]
     pub fn thumbnail_size(&self) -> u32 {
         self.shared.thumbnails.size()
+    }
+
+    /// Whether the thumbnail and rendition workers have nothing queued and nothing in hand: what
+    /// they write is complete, so a test can touch the cache without racing them.
+    #[must_use]
+    pub fn renditions_idle(&self) -> bool {
+        self.shared.thumbnails.is_idle()
     }
 
     /// What the thumbnail worker counted.

@@ -93,6 +93,8 @@ Task: NNN
 - One commit covers one subject. Refactoring is not mixed with features.
 - The text describes the technical change only. No references to automated tools, no co-authorship
   lines or tool-generated signatures (section 7 of `AGENTS.md`).
+- Line endings: text files are LF in the index and in the working copy (`.gitattributes` `* text=auto eol=lf`,
+  `.editorconfig`); a file saved as CRLF is normalised, in a commit of its own with no content change.
 - Never commit secrets, local configuration files, databases or IQ recordings.
 
 ## Branches

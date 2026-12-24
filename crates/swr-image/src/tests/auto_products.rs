@@ -141,15 +141,21 @@ impl Auto {
         *self.settings.lock().unwrap() = settings;
     }
 
-    /// Offers the products and waits until all of them are indexed.
+    /// Offers the products and waits until all of them are indexed and announced by the index, so
+    /// that a later [`Auto::settle`] covers them.
     fn offer(&self, products: Vec<StoredProduct>) {
         let before = self.station.all().len();
+        let announced = self.station.index.events().published();
         let count = products.len();
         for product in products {
             self.station.offer(product);
         }
         wait("the products are indexed", || {
             self.station.all().len() >= before + count
+        });
+        // The row is visible before the notice is published: wait for the notice too.
+        wait("the index announced the products", || {
+            self.station.index.events().published() >= announced + count as u64
         });
     }
 
@@ -169,7 +175,8 @@ impl Auto {
             .unwrap()
     }
 
-    /// Changes the row of `id` and changes it back: two update events of a complete image.
+    /// Changes the row of `id` and changes it back: two update events of a complete image. The
+    /// notices are published before the call returns.
     fn touch(&self, id: &str) {
         assert!(
             self.station
@@ -193,13 +200,42 @@ impl Auto {
         out
     }
 
-    /// Lets the runner see what is queued, so that "nothing happened" is a finding and not a race.
-    fn settle() {
-        std::thread::sleep(Duration::from_millis(1_200));
+    /// Waits until the runner is caught up: it has taken and handled every notice the index
+    /// published, and every animation job it asked for has ended (the animation it made announces
+    /// itself, and the runner takes that notice too). Then "nothing happened" is a finding and not
+    /// a race, at any speed of the machine; the deadline only bounds a hang.
+    fn settle(&self) {
+        self.settle_with(true);
+    }
+
+    /// [`Auto::settle`] for a test whose animation jobs are held on purpose: only the notices.
+    fn settle_notices(&self) {
+        self.settle_with(false);
+    }
+
+    fn settle_with(&self, jobs: bool) {
+        let index = &self.station.index;
+        wait("the runner is caught up and the animation jobs ended", || {
+            // Notices first, then the jobs: a job that ended has published its product.
+            let published = index.events().published();
+            let caught_up = self.runner.events_taken() >= published;
+            let jobs_ended = !jobs
+                || (1_u64..)
+                    .map_while(|n| index.animation_job(&n.to_string()))
+                    .all(|job| {
+                        matches!(
+                            job.state,
+                            crate::animation::State::Done
+                                | crate::animation::State::Failed
+                                | crate::animation::State::Cancelled
+                        ) && job.marked != crate::animation::Marked::Encoding
+                    });
+            caught_up && jobs_ended && index.events().published() == published
+        });
     }
 
     fn stop(self) {
-        assert!(self.runner.shutdown());
+        assert!(self.runner.shutdown_within(PATIENCE));
         self.station.stop();
     }
 }
@@ -213,7 +249,7 @@ fn the_false_colour_appears_by_itself_when_the_second_channel_completes_in_eithe
     for order in [["13", "2"], ["2", "13"]] {
         let auto = Auto::new(settings(vec![fc_rule()]));
         auto.offer(vec![scan_image(order[0], "FD", 0, "complete", false)]);
-        Auto::settle();
+        auto.settle();
         assert!(
             auto.enhanced().is_empty(),
             "one channel makes nothing ({order:?})"
@@ -292,7 +328,7 @@ fn an_incomplete_original_does_not_trigger_and_completing_it_does() {
         scan_image("13", "FD", 0, "incomplete", false),
         scan_image("2", "FD", 10, "complete", false),
     ]);
-    Auto::settle();
+    auto.settle();
     assert!(auto.enhanced().is_empty());
     assert_eq!(auto.status().done, 0);
     let id = auto.original_named("c13-FD-0-incomplete.png").entry.id;
@@ -315,7 +351,7 @@ fn another_region_or_a_scan_more_than_the_tolerance_apart_is_not_combined() {
         scan_image("2", "M1", 5, "complete", false),
         scan_image("2", "FD", 120, "complete", false),
     ]);
-    Auto::settle();
+    auto.settle();
     assert!(auto.enhanced().is_empty());
     assert_eq!(auto.status().done, 0);
     // Three scans wait, each for its own channel.
@@ -367,7 +403,7 @@ fn a_region_a_rule_or_the_master_switch_that_is_off_produces_nothing() {
         scan_image("13", "FD", 0, "complete", false),
         scan_image("2", "FD", 10, "complete", false),
     ]);
-    Auto::settle();
+    auto.settle();
     assert!(auto.enhanced().is_empty());
     assert_eq!(auto.status(), ProductStatus::default());
     auto.stop();
@@ -386,7 +422,7 @@ fn a_region_a_rule_or_the_master_switch_that_is_off_produces_nothing() {
             scan_image("13", "FD", 0, "complete", true),
             scan_image("2", "FD", 10, "complete", false),
         ]);
-        Auto::settle();
+        auto.settle();
         assert!(auto.enhanced().is_empty());
         assert_eq!(auto.status(), ProductStatus::default());
         auto.stop();
@@ -411,7 +447,7 @@ fn disabling_a_rule_stops_its_outputs_and_the_others_go_on() {
     wait("the enabled rule made its output", || {
         auto.status().done == 3
     });
-    Auto::settle();
+    auto.settle();
     assert_eq!(auto.status().done, 3);
     let by_rule = |rule: &str| {
         auto.enhanced()
@@ -458,7 +494,7 @@ fn the_infrared_gradient_is_stored_for_one_calibrated_channel_and_fails_without_
     );
     // A channel the rule does not select (channel 3 here) is no job at all.
     auto.offer(vec![scan_image("3", "FD", 0, "complete", false)]);
-    Auto::settle();
+    auto.settle();
     let status = auto.status();
     assert_eq!((status.done, status.failed), (1, 1));
     auto.stop();
@@ -474,7 +510,7 @@ fn a_level_2_rule_selects_by_its_product_code() {
     let auto = Auto::new(settings(vec![acht]));
     auto.offer(vec![level2("ACHT", 0), level2("TPW", 0)]);
     wait("the ACHT product is made", || auto.status().done == 1);
-    Auto::settle();
+    auto.settle();
     let made = auto.enhanced();
     assert_eq!(made.len(), 1);
     assert_eq!(made[0].entry.channel, None);
@@ -547,7 +583,7 @@ fn a_rule_that_cannot_run_is_reported_once_and_never_run() {
         scan_image("13", "FD", 900, "complete", false),
     ]);
     wait("the valid rule ran twice", || auto.status().done == 2);
-    Auto::settle();
+    auto.settle();
     let invalid: Vec<String> = auto
         .drain()
         .into_iter()
@@ -588,7 +624,7 @@ fn a_backfill_counts_makes_and_reports_its_progress() {
         scan_image("13", "FD", 1_800, "incomplete", false),
         scan_image("7", "FD", 0, "complete", false),
     ]);
-    Auto::settle();
+    auto.settle();
     assert!(auto.enhanced().is_empty());
     let from = UNIX_EPOCH + Duration::from_secs(BASE_TIME - 60);
     let to = UNIX_EPOCH + Duration::from_secs(BASE_TIME + 3_600);
@@ -926,7 +962,7 @@ fn a_built_in_rule_makes_its_animation_by_default_inside_the_bounds_of_task_392(
     let auto = Auto::new(settings(vec![rule]));
     auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
     wait("the first output is stored", || auto.status().done == 1);
-    Auto::settle();
+    auto.settle();
     assert!(animations(&auto).is_empty(), "one frame is no animation");
     auto.offer(vec![scan_image("13", "FD", 600, "complete", true)]);
     wait("the animation is stored", || !animations(&auto).is_empty());
@@ -938,7 +974,7 @@ fn a_built_in_rule_makes_its_animation_by_default_inside_the_bounds_of_task_392(
     // At most one animation per line inside the interval, and at most one kept.
     auto.offer(vec![scan_image("13", "FD", 1200, "complete", true)]);
     wait("the third output is stored", || auto.status().done == 3);
-    Auto::settle();
+    auto.settle();
     assert_eq!(animations(&auto).len(), 1);
     auto.stop();
 }
@@ -1031,7 +1067,7 @@ fn a_full_animation_queue_skips_the_animation_and_reception_never_waits() {
     auto.offer(vec![scan_image("13", "FD", 600, "complete", true)]);
     wait("the second output is stored", || auto.status().done == 2);
     assert!(started.elapsed() < Duration::from_secs(20));
-    Auto::settle();
+    auto.settle_notices();
     assert!(animations(&auto).is_empty());
 
     for job in queued.iter().chain([&running]) {
@@ -1126,7 +1162,7 @@ fn a_himawari_scan_gets_only_the_himawari_tables_and_a_goes_scan_none_of_them() 
         scan_image("13", "FD", 0, "complete", false),
         scan_image("2", "FD", 10, "complete", false),
     ]);
-    Auto::settle();
+    auto.settle();
     assert!(auto.enhanced().is_empty());
     assert_eq!(auto.status(), ProductStatus::default());
     auto.stop();
@@ -1145,7 +1181,7 @@ fn the_usradioguy_rules_take_the_full_disk_only_and_a_rule_that_is_off_makes_not
         scan_image("13", "M1", 0, "complete", false),
         scan_image("2", "M1", 10, "complete", false),
     ]);
-    Auto::settle();
+    auto.settle();
     assert!(
         auto.enhanced().is_empty(),
         "the default regions are FD only"
@@ -1212,7 +1248,7 @@ fn a_rule_with_an_animation_makes_the_gif_of_its_newest_outputs_once_and_listed_
     let auto = Auto::new(settings(vec![animated_rule(Some(2))]));
     auto.offer(vec![scan_image("13", "FD", 0, "complete", true)]);
     wait("the first output is stored", || auto.status().done == 1);
-    Auto::settle();
+    auto.settle();
     assert!(animations(&auto).is_empty(), "one frame is no animation");
 
     auto.offer(vec![scan_image("13", "FD", 600, "complete", true)]);
@@ -1239,7 +1275,7 @@ fn a_rule_with_an_animation_makes_the_gif_of_its_newest_outputs_once_and_listed_
     // A third output inside the interval asks for nothing more: a line has one animation at a time.
     auto.offer(vec![scan_image("13", "FD", 1200, "complete", true)]);
     wait("the third output is stored", || auto.status().done == 3);
-    Auto::settle();
+    auto.settle();
     assert_eq!(animations(&auto).len(), 1);
     auto.stop();
 }
@@ -1255,7 +1291,7 @@ fn a_rule_without_an_animation_makes_none_and_the_default_is_off() {
         scan_image("13", "FD", 600, "complete", true),
     ]);
     wait("both outputs are stored", || auto.status().done == 2);
-    Auto::settle();
+    auto.settle();
     assert!(animations(&auto).is_empty());
     auto.stop();
 }

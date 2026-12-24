@@ -249,6 +249,9 @@ struct Counters {
     given_up: AtomicU64,
     failed: AtomicU64,
     dropped: AtomicU64,
+    /// Index notices the thread has taken from its queue and handled (those lost to a full queue
+    /// included): the runner is caught up with the index when this reaches what the index published.
+    taken: AtomicU64,
 }
 
 /// What the thread and the handles share.
@@ -353,6 +356,15 @@ impl AutoProducts {
             failed: c.failed.load(Ordering::Relaxed),
             dropped: c.dropped.load(Ordering::Relaxed),
         }
+    }
+
+    /// Index notices the runner has taken and handled, those it lost to a full queue included. When
+    /// it reaches `ImageIndex::events().published()` the runner has seen everything the index
+    /// announced, so "nothing was made" is a finding and not a race (the tests wait on it, never on
+    /// a time).
+    #[must_use]
+    pub fn events_taken(&self) -> u64 {
+        self.state.counters.taken.load(Ordering::Acquire)
     }
 
     /// What each rule did, by identifier.
@@ -460,12 +472,19 @@ impl AutoProducts {
     /// Stops the thread and waits up to a deadline; whether it ended.
     #[must_use = "tells whether the thread ended in time"]
     pub fn shutdown(&self) -> bool {
+        self.shutdown_within(JOIN_DEADLINE)
+    }
+
+    /// [`AutoProducts::shutdown`] with the wait bounded by `deadline` (the tests bound a hang with
+    /// a long one: the thread ends when the job it is in the middle of does).
+    #[must_use = "tells whether the thread ended in time"]
+    pub fn shutdown_within(&self, deadline: Duration) -> bool {
         self.state.stopped.store(true, Ordering::Release);
         self.state.cancel.store(true, Ordering::Release);
         let handle = lock(&self.handle).take();
         handle.is_none_or(|handle| {
             handle.stop();
-            handle.join_timeout(JOIN_DEADLINE).is_some()
+            handle.join_timeout(deadline).is_some()
         })
     }
 }
@@ -625,6 +644,11 @@ impl Runner {
                 if let IndexEvent::Indexed { id } | IndexEvent::Updated { id } = &delivery.event {
                     self.on_product(id);
                 }
+                // After the work, so that a reader who sees the count also sees its effects.
+                self.state
+                    .counters
+                    .taken
+                    .fetch_add(1 + delivery.dropped, Ordering::Release);
                 if stop.is_stopped() {
                     return;
                 }

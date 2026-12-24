@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -63,6 +63,7 @@ async function open(h: ReturnType<typeof harness>) {
       <Tables2dSection services={h.services} />
     </TestProviders>,
   );
+  await waitFor(() => expect(h.list).toHaveBeenCalled());
   await settle();
   return view;
 }
@@ -105,8 +106,10 @@ describe('the two-dimensional tables', () => {
     await user.upload(screen.getByLabelText(/^Table \(PNG/), png('t.png'));
     await user.upload(screen.getByLabelText(/^Row curve/), png('c.png'));
     await user.click(submit());
-    await settle();
-    expect(h.importTable).toHaveBeenCalledWith({ id: 'my-table', title: 'My table', tablePngBase64: 'AQID', curvePngBase64: 'AQID' });
+    // Reading a file is asynchronous work of the browser: wait for the call, never for a number of ticks.
+    await waitFor(() =>
+      expect(h.importTable).toHaveBeenCalledWith({ id: 'my-table', title: 'My table', tablePngBase64: 'AQID', curvePngBase64: 'AQID' }),
+    );
     expect(await screen.findByText('Imported the table My table.')).toBeInTheDocument();
     expect(screen.getAllByText('My table').length).toBeGreaterThan(0);
   });
@@ -148,8 +151,7 @@ describe('the two-dimensional tables', () => {
     await user.type(screen.getByLabelText(/^Name/), 'X');
     await user.upload(screen.getByLabelText(/^Table \(PNG/), png('t.png'));
     await user.click(submit());
-    await settle();
-    expect(screen.getByText('The table was not imported.')).toBeInTheDocument();
+    expect(await screen.findByText('The table was not imported.')).toBeInTheDocument();
     expect(screen.getByText('The table could not be read.')).toBeInTheDocument();
     expect(screen.getByText(/A table is 256 x 256 pixels and a curve 256 x 1\./)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Identifier/)).toHaveValue('x');
@@ -164,12 +166,10 @@ describe('the two-dimensional tables', () => {
     await user.type(screen.getByLabelText(/^Name/), 'X');
     await user.upload(screen.getByLabelText(/^Table \(PNG/), png('t.png'));
     await user.click(submit());
-    await settle();
-    expect(screen.getByText('A table with this name already exists. Choose another name.')).toBeInTheDocument();
+    expect(await screen.findByText('A table with this name already exists. Choose another name.')).toBeInTheDocument();
     h.importTable.mockRejectedValueOnce(new ApiClientError({ kind: 'api', code: 'image.table_library_full', message: 'm', status: 409 }));
     await user.click(submit());
-    await settle();
-    expect(screen.getByText('The most 2-D tables are already kept. Delete one first.')).toBeInTheDocument();
+    expect(await screen.findByText('The most 2-D tables are already kept. Delete one first.')).toBeInTheDocument();
   });
 
   it('asks before removing a table and then removes it', async () => {
@@ -181,9 +181,8 @@ describe('the two-dimensional tables', () => {
     expect(h.deleteTable).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Delete the table My table' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await settle();
+    expect(await screen.findByText('No 2-D table was imported yet.')).toBeInTheDocument();
     expect(h.deleteTable).toHaveBeenCalledWith('mine');
-    expect(screen.getByText('No 2-D table was imported yet.')).toBeInTheDocument();
   });
 
   it('says a table is gone when the server no longer has it and refreshes the list', async () => {
@@ -193,8 +192,7 @@ describe('the two-dimensional tables', () => {
     await open(h);
     await user.click(screen.getByRole('button', { name: 'Delete the table My table' }));
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    await settle();
-    expect(screen.getByText('This table no longer exists.')).toBeInTheDocument();
-    expect(h.list.mock.calls.length).toBeGreaterThan(1);
+    expect(await screen.findByText('This table no longer exists.')).toBeInTheDocument();
+    await waitFor(() => expect(h.list.mock.calls.length).toBeGreaterThan(1));
   });
 });

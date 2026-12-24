@@ -45,7 +45,10 @@ mod watermark;
 
 /// 2023-11-14T22:13:20Z.
 const BASE_TIME: u64 = 1_700_000_000;
-const PATIENCE: Duration = Duration::from_secs(30);
+/// The deadline that bounds a hang of a `wait`: every wait is on a condition and returns when it
+/// holds, so this is never what makes a test pass. A saturated machine runs the animation work of
+/// a whole library run at a lowered priority, which took up to a minute for one test (task 402).
+const PATIENCE: Duration = Duration::from_secs(240);
 /// The thumbnail size of the tests.
 const THUMBNAIL_SIZE: u32 = 16;
 
@@ -176,7 +179,7 @@ impl Station {
     }
 
     fn stop(self) {
-        assert!(self.index.shutdown());
+        assert!(self.index.shutdown_within(PATIENCE));
         let _ = self.store.shutdown(Duration::from_secs(5));
         let _ = self.database.shutdown(Duration::from_secs(5));
         let _ = self.threads.shutdown(Duration::from_secs(5));
@@ -1050,7 +1053,7 @@ fn a_directory_that_cannot_be_read_never_empties_the_index() {
         Some("image.products_directory_unreadable")
     );
     assert_eq!(comparable(&station.all()), before);
-    assert!(index.shutdown());
+    assert!(index.shutdown_within(PATIENCE));
     station.stop();
 }
 
@@ -1104,7 +1107,7 @@ fn indexing_never_fails_the_store_and_a_stopped_index_reports_it() {
     let station = station();
     station.offer(image("a.png", 0, "C13", "Full Disk", "complete"));
     station.expect("indexed", |e| matches!(e, IndexEvent::Indexed { .. }));
-    assert!(station.index.shutdown());
+    assert!(station.index.shutdown_within(PATIENCE));
     assert_eq!(station.index.state(), StandardState::Stopped);
     assert_eq!(
         station.index.reindex().unwrap_err(),
@@ -1214,6 +1217,7 @@ fn an_image_gets_its_thumbnail_in_the_cache_and_the_original_is_not_touched() {
         station.index.rendition_status().previews >= 1
     });
     // The cache is regenerable: deleting it loses nothing, the next request makes it again.
+    wait("the workers are idle", || station.index.renditions_idle());
     std::fs::remove_dir_all(station.dir.path().join("cache")).unwrap();
     assert_eq!(station.index.thumbnail(&product), ThumbnailLookup::Pending);
     let (again, _) = wait_for_thumbnail(&station, &product);
@@ -1344,6 +1348,9 @@ fn a_displayable_original_is_served_as_stored_and_a_deeper_one_gets_a_display_re
     assert!(station.index.rendition_status().displays >= 1);
     // The cache is regenerable and the originals were never touched.
     assert_eq!(files_of(&station.root), originals);
+    // The workers write into the cache (the thumbnail and the preview of both products): wait
+    // until they hold nothing before the directory is removed under them.
+    wait("the workers are idle", || station.index.renditions_idle());
     std::fs::remove_dir_all(station.dir.path().join("cache")).unwrap();
     assert!(matches!(
         station.index.content(&product, plan),

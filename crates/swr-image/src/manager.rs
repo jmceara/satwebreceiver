@@ -404,12 +404,19 @@ impl ImageIndex {
     /// they all ended.
     #[must_use = "tells whether the threads ended in time"]
     pub fn shutdown(&self) -> bool {
+        self.shutdown_within(JOIN_DEADLINE)
+    }
+
+    /// [`ImageIndex::shutdown`] with the wait of each thread bounded by `deadline` (the tests bound
+    /// a hang with a long one: a thread in the middle of a job ends when the job does).
+    #[must_use = "tells whether the threads ended in time"]
+    pub fn shutdown_within(&self, deadline: Duration) -> bool {
         self.shared.stopped.store(true, Ordering::Release);
         self.shared.enhancer.stop();
         self.shared.animations.stop();
         let mut ended = true;
         if let Some(job) = lock(&self.shared.reindex).as_ref() {
-            ended &= job.stop(JOIN_DEADLINE);
+            ended &= job.stop(deadline);
         }
         let mut handles: Vec<ThreadHandle> = lock(&self.shared.worker).take().into_iter().collect();
         handles.append(&mut lock(&self.shared.thumbnail_workers));
@@ -418,7 +425,7 @@ impl ImageIndex {
             handle.stop();
         }
         for handle in handles {
-            ended &= handle.join_timeout(JOIN_DEADLINE).is_some();
+            ended &= handle.join_timeout(deadline).is_some();
         }
         ended
     }

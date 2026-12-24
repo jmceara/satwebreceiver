@@ -244,6 +244,17 @@ What the rounds found, as rules for new tests:
 - **Wait for a condition, never for a time, and for a count the machine can reach.** A test that sleeps
   600 ms and then expects 100 offers of a 1 ms feeder measures the scheduler. Wait until the count is
   reached (`Feeding::wait_offers` in `swr-pipeline/tests/errors.rs`).
+- **"Nothing happened" is proved by the runner's settled signal, never by a sleep.** The auto-products runner counts
+  the index notices it has taken (`AutoProducts::events_taken`); the test waits until that equals what the index published
+  and every animation job ended (`Auto::settle` in `swr-image/src/tests/auto_products.rs`), then asserts the absence.
+- **Shut a threaded component down with the test deadline.** A worker in the middle of a job at lowered priority ends
+  when the job does, which took over a minute on a saturated machine: the tests use `shutdown_within(PATIENCE)` (a hang
+  bound of 240 s, never what makes a test pass), not the product's 5 s join deadline.
+- **A rate is a relation to the producer's counters.** The spectrum test compares frames published with samples delivered
+  (never more than one frame per stride of samples, plus one frame for each block the tap lost, because the tap restarts its
+  window at a lost block and the first frame after a restart needs only the FFT size; a lower bound that allows for the lost
+  blocks) and the client's rate limit with the dispatcher's own frame instants and its
+  rate-limited counter, never frames counted in a number of seconds.
 - **Serialize tests that run threaded pipelines in one binary** (`support::serial()`). A pipeline hands
   each unit from thread to thread; on a saturated machine every handoff waits for the scheduler, and
   several pipelines at once, each with its feeder and supervisor, slow each other by far more than their
