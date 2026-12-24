@@ -395,6 +395,113 @@ async fn a_rule_is_saved_refused_removed_and_reset() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_missing_built_in_rules_are_added_without_touching_the_owners_rules() {
+    let station = station();
+    let rules_now = |station: &Station| {
+        station
+            .manager
+            .snapshot()
+            .settings()
+            .images
+            .enhancement_rules
+            .clone()
+    };
+    // Nothing is missing: nothing is written and the revision stays.
+    let revision = station.manager.snapshot().revision();
+    let (status, body) = station
+        .json(Method::POST, &format!("{STATE}/add-missing"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["added"].as_array().unwrap().len(), 0);
+    assert_eq!(body["state"]["missingBuiltIn"].as_array().unwrap().len(), 0);
+    assert_eq!(station.manager.snapshot().revision(), revision);
+
+    // An old station: two built-ins deleted (one of them edited before), one edited, one of its own.
+    let mut edited = serde_json::to_value(rules_now(&station)["ch13-enhanced"].to_value()).unwrap();
+    edited["name"] = json!("My channel 13");
+    edited["enabled"] = json!(false);
+    let (status, _) = station
+        .json(
+            Method::PUT,
+            &format!("{STATE}/rules/ch13-enhanced"),
+            Some(edited.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = station
+        .json(
+            Method::PUT,
+            &format!("{STATE}/rules/inverted"),
+            Some(invert_rule()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let defaults = swr_config::default_rules();
+    for id in ["fc", "ch02-usradioguy"] {
+        let (status, _) = station
+            .json(Method::DELETE, &format!("{STATE}/rules/{id}"), None)
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let (_, state) = station.json(Method::GET, STATE, None).await;
+    let listed: Vec<&str> = state["missingBuiltIn"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, ["ch02-usradioguy", "fc"]);
+    let master = station
+        .manager
+        .snapshot()
+        .settings()
+        .images
+        .enhanced_products;
+    let before = rules_now(&station);
+
+    let (status, body) = station
+        .json(Method::POST, &format!("{STATE}/add-missing"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let added: Vec<&str> = body["added"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(added, ["ch02-usradioguy", "fc"]);
+    assert_eq!(body["state"]["missingBuiltIn"].as_array().unwrap().len(), 0);
+    let after = rules_now(&station);
+    // The built-ins come back with their own settings and default enabled.
+    for id in added {
+        assert_eq!(after[id], defaults[id], "{id}");
+    }
+    // What the owner has is untouched.
+    assert_eq!(after.len(), before.len() + 2);
+    for (id, rule) in &before {
+        assert_eq!(&after[id], rule, "{id}");
+    }
+    assert_eq!(after["ch13-enhanced"].name, "My channel 13");
+    assert!(!after["ch13-enhanced"].enabled);
+    assert!(after.contains_key("inverted"));
+    assert_eq!(
+        station
+            .manager
+            .snapshot()
+            .settings()
+            .images
+            .enhanced_products,
+        master
+    );
+    // A second call finds nothing to add.
+    let (_, body) = station
+        .json(Method::POST, &format!("{STATE}/add-missing"), None)
+        .await;
+    assert_eq!(body["added"].as_array().unwrap().len(), 0);
+    station.stop();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rule_is_previewed_on_the_most_recent_product_it_selects() {
     let station = station();
     // The products are of 2023: the preview looks seven days back from now, so it names one.

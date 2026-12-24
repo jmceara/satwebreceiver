@@ -41,6 +41,8 @@ pub const ENHANCED_PRODUCTS_ENABLED_PATH: &str = "/api/v1/images/enhanced-produc
 pub const ENHANCED_PRODUCTS_RULE_PATH: &str = "/api/v1/images/enhanced-products/rules/{id}";
 /// Path of the reset of the rules to the defaults.
 pub const ENHANCED_PRODUCTS_RESET_PATH: &str = "/api/v1/images/enhanced-products/reset";
+/// Path of the action that adds the built-in rules the station does not have (task 398).
+pub const ENHANCED_PRODUCTS_ADD_MISSING_PATH: &str = "/api/v1/images/enhanced-products/add-missing";
 /// Path of the preview of a rule on a recent product.
 pub const ENHANCED_PRODUCTS_PREVIEW_PATH: &str = "/api/v1/images/enhanced-products/preview";
 /// Path of the back-fill of a rule (`GET` counts, `POST` starts).
@@ -234,6 +236,35 @@ struct RecipeBody {
     credit: Option<&'static str>,
 }
 
+/// A built-in rule the station does not have (task 398).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MissingBody {
+    id: String,
+    name: String,
+    /// Whether the built-in is on by default; a restored or added rule gets this.
+    enabled: bool,
+}
+
+fn missing_of(saved: &[&str]) -> Vec<MissingBody> {
+    swr_config::missing_default_rules(saved.iter().copied())
+        .into_iter()
+        .map(|(id, rule)| MissingBody {
+            id,
+            name: rule.name,
+            enabled: rule.enabled,
+        })
+        .collect()
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AddedBody {
+    /// The rules the action added, in identifier order (empty when none was missing).
+    added: Vec<MissingBody>,
+    state: StateBody,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StateBody {
@@ -244,6 +275,8 @@ struct StateBody {
     counters: Option<CountersBody>,
     backfill: Option<BackfillBody>,
     rules: Vec<RuleBody>,
+    /// The built-in rules not saved on this station, by identifier (task 398; additive).
+    missing_built_in: Vec<MissingBody>,
     compositions: Vec<RecipeBody>,
     composites: Vec<RecipeBody>,
     /// Limits the screen shows.
@@ -285,6 +318,13 @@ fn state_body(manager: &ConfigManager, runner: Option<&AutoProducts>) -> StateBo
             .iter()
             .map(|(id, rule)| rule_body(id, rule.to_value(), runner))
             .collect(),
+        missing_built_in: missing_of(
+            &images
+                .enhancement_rules
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+        ),
         compositions: swr_image_proc::compose::examples()
             .into_iter()
             .map(|e| RecipeBody {
@@ -443,6 +483,44 @@ pub(crate) async fn reset(State(context): State<ApiContext>) -> Result<Response,
     Ok(json_response(
         StatusCode::OK,
         &state_body(manager, context.enhanced_products()),
+    ))
+}
+
+/// `POST /api/v1/images/enhanced-products/add-missing`: adds the built-in rules whose identifier the
+/// station does not have (one that the owner deleted counts as missing), each with the built-in's own
+/// settings and `enabled`. A saved rule is never changed or removed, the master switch is left as it is
+/// and nothing is back-filled. With none missing nothing is written (the revision stays).
+pub(crate) async fn add_missing(State(context): State<ApiContext>) -> Result<Response, ApiFailure> {
+    let manager = manager(&context)?;
+    let mut added = Vec::new();
+    change_images(manager, |images| {
+        let max = swr_config::MAX_ENHANCEMENT_RULES;
+        let rules = rules_of(images)?;
+        let saved: Vec<String> = rules.keys().cloned().collect();
+        let missing = swr_config::missing_default_rules(saved.iter().map(String::as_str));
+        if rules.len() + missing.len() > max {
+            return Err(ApiFailure::from(failure(
+                "image.invalid_rule",
+                ErrorClass::ResourceLimitExceeded,
+                format!("The missing rules do not fit: at most {max} rules."),
+            )));
+        }
+        for (id, rule) in missing {
+            added.push(MissingBody {
+                id: id.clone(),
+                name: rule.name.clone(),
+                enabled: rule.enabled,
+            });
+            rules.insert(id, rule.to_value());
+        }
+        Ok(())
+    })?;
+    Ok(json_response(
+        StatusCode::OK,
+        &AddedBody {
+            added,
+            state: state_body(manager, context.enhanced_products()),
+        },
     ))
 }
 

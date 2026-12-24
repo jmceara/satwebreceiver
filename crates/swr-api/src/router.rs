@@ -696,6 +696,11 @@ fn image_routes() -> Routes {
             ep::reset,
         )
         .post(
+            ep::ENHANCED_PRODUCTS_ADD_MISSING_PATH,
+            P::ImagesProcess,
+            ep::add_missing,
+        )
+        .post(
             ep::ENHANCED_PRODUCTS_PREVIEW_PATH,
             P::ImagesProcess,
             ep::preview,

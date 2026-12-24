@@ -350,6 +350,7 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` |
 | `DELETE` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` |
 | `POST` | `/api/v1/images/enhanced-products/reset` | `images.process` |
+| `POST` | `/api/v1/images/enhanced-products/add-missing` | `images.process` |
 | `POST` | `/api/v1/images/enhanced-products/preview` | `images.process` |
 | `GET` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.view` |
 | `POST` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.process` |

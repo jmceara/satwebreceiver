@@ -526,6 +526,21 @@ pub fn default_rules() -> BTreeMap<String, EnhancementRule> {
     rules
 }
 
+/// The built-in rules a station does not have, by id (task 398): the default rules whose id is not in
+/// `saved`. A rule the owner deleted counts as missing; a rule the owner edited is never in the answer
+/// because its id is present. Each comes with the built-in's own `enabled` and settings. This is the
+/// single place that decides what a missing built-in looks like when it is added.
+#[must_use]
+pub fn missing_default_rules<'a>(
+    saved: impl IntoIterator<Item = &'a str>,
+) -> BTreeMap<String, EnhancementRule> {
+    let mut rules = default_rules();
+    for id in saved {
+        rules.remove(id);
+    }
+    rules
+}
+
 /// The default rules of task 380 (the `USRadioguy` tables), which the easy mode never made.
 const USRADIOGUY_RULES: [&str; 6] = [
     "fc-usradioguy",
@@ -631,6 +646,17 @@ mod tests {
         );
         assert_eq!(rules["ch02-usradioguy"].channels, ["2"]);
         assert!(rules.len() <= MAX_ENHANCEMENT_RULES);
+    }
+
+    #[test]
+    fn the_missing_built_in_rules_are_the_default_ids_the_station_lacks() {
+        let all = default_rules();
+        assert!(missing_default_rules(all.keys().map(String::as_str)).is_empty());
+        let missing = missing_default_rules(["fc", "own-rule", "ch13-enhanced"]);
+        assert_eq!(missing.len(), all.len() - 2);
+        assert!(!missing.contains_key("fc") && !missing.contains_key("own-rule"));
+        assert_eq!(missing["ch07-enhanced"], all["ch07-enhanced"]);
+        assert_eq!(missing_default_rules([]).len(), all.len());
     }
 
     #[test]

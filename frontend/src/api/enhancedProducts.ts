@@ -99,6 +99,19 @@ export interface BuiltInRecipe {
   readonly credit: string | null;
 }
 
+/** A built-in rule the station does not have; `enabled` is the built-in's default state. */
+export interface MissingRule {
+  readonly id: string;
+  readonly name: string;
+  readonly enabled: boolean;
+}
+
+/** `POST /api/v1/images/enhanced-products/add-missing`: what was added and the new state. */
+export interface AddedRules {
+  readonly added: readonly MissingRule[];
+  readonly state: EnhancedProductsState;
+}
+
 /** `GET /api/v1/images/enhanced-products`. */
 export interface EnhancedProductsState {
   readonly enabled: boolean;
@@ -106,6 +119,8 @@ export interface EnhancedProductsState {
   readonly counters: ProductCounters | null;
   readonly backfill: BackfillState | null;
   readonly rules: readonly RuleView[];
+  /** The built-in rules this station does not have, by identifier (task 398). */
+  readonly missingBuiltIn: readonly MissingRule[];
   readonly compositions: readonly BuiltInRecipe[];
   readonly composites: readonly BuiltInRecipe[];
   readonly maxRules: number;
@@ -189,6 +204,9 @@ function isBuiltIn(value: unknown): value is BuiltInRecipe {
   return isObject(value) && isText(value['id']) && isText(value['title']) && isText(value['note']) && isTexts(value['requires']) && isTextOrNull(value['credit']);
 }
 
+const isMissingRule = (value: unknown): value is MissingRule =>
+  isObject(value) && isText(value['id']) && isText(value['name']) && typeof value['enabled'] === 'boolean';
+
 export function isEnhancedProductsState(value: unknown): value is EnhancedProductsState {
   return (
     isObject(value) &&
@@ -198,6 +216,8 @@ export function isEnhancedProductsState(value: unknown): value is EnhancedProduc
     (value['backfill'] === null || isBackfillState(value['backfill'])) &&
     Array.isArray(value['rules']) &&
     value['rules'].every(isRuleView) &&
+    Array.isArray(value['missingBuiltIn']) &&
+    value['missingBuiltIn'].every(isMissingRule) &&
     Array.isArray(value['compositions']) &&
     value['compositions'].every(isBuiltIn) &&
     Array.isArray(value['composites']) &&
@@ -205,6 +225,10 @@ export function isEnhancedProductsState(value: unknown): value is EnhancedProduc
     isCount(value['maxRules']) &&
     isCount(value['maxBackfillDays'])
   );
+}
+
+function isAddedRules(value: unknown): value is AddedRules {
+  return isObject(value) && Array.isArray(value['added']) && value['added'].every(isMissingRule) && isEnhancedProductsState(value['state']);
 }
 
 function isBackfillCount(value: unknown): value is BackfillCount {
@@ -240,6 +264,7 @@ export interface EnhancedProductsApi {
   saveRule: (id: string, rule: RuleDefinition) => Promise<RuleView>;
   removeRule: (id: string) => Promise<null>;
   reset: () => Promise<EnhancedProductsState>;
+  addMissing: () => Promise<AddedRules>;
   preview: (rule: RuleDefinition, maxSide: number, signal: AbortSignal) => Promise<PreviewResult>;
   countBackfill: (id: string, from: string, to: string) => Promise<BackfillCount>;
   startBackfill: (id: string, from: string, to: string) => Promise<BackfillState>;
@@ -262,6 +287,7 @@ export function enhancedProductsApi(
     saveRule: (id, rule) => request(rulePath(id), isRuleView, { method: 'PUT', body: rule }),
     removeRule: (id) => request(rulePath(id), isNothing, { method: 'DELETE' }),
     reset: () => request(`${ENHANCED_PRODUCTS_BASE}/reset`, isEnhancedProductsState, { method: 'POST', body: {} }),
+    addMissing: () => request(`${ENHANCED_PRODUCTS_BASE}/add-missing`, isAddedRules, { method: 'POST', body: {} }),
     preview: (rule, maxSide, signal) => postPicture(`${ENHANCED_PRODUCTS_BASE}/preview`, { rule, maxSide }, signal, fetcher),
     countBackfill: (id, from, to) =>
       request(

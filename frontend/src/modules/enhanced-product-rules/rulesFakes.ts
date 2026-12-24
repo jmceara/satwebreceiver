@@ -49,6 +49,7 @@ export function stateOf(change: Partial<EnhancedProductsState> = {}): EnhancedPr
     ],
     composites: [{ id: 'fc-ir-cold-tops-blend', title: 'Cold tops over FC', note: 'Visual', requires: ['2', '13'], credit: null }],
     maxRules: 32,
+    missingBuiltIn: [],
     maxBackfillDays: 31,
     ...change,
   };
@@ -79,6 +80,7 @@ export function services(state: EnhancedProductsState = stateOf()) {
     saveRule: vi.fn((id: string, definition: RuleDefinition) => Promise.resolve({ ...rule(id), ...definition })),
     removeRule: vi.fn(() => Promise.resolve(null)),
     reset: vi.fn(() => Promise.resolve(state)),
+    addMissing: vi.fn(() => Promise.resolve({ added: state.missingBuiltIn, state: { ...state, missingBuiltIn: [] } })),
     preview: vi.fn(() =>
       Promise.resolve({
         ok: false as const,

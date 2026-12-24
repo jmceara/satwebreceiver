@@ -37,8 +37,9 @@ of 2-D tables of Image Enhancement. They are on by default (when the master swit
 switched off like any rule. The night table is the day table with the cloud tops of the night side kept visible, and works by day too;
 the natural table is experimental. Their colours are visual enhancements; those of Himawari-9 were calibrated by the authors on the
 images relayed through GOES-West, so a HimawariCast image, whose samples have another scale, may come out with wrong colours.
-A station that already saved its rules does not get the new ones by itself: **Reset to the defaults** adds them (and removes rules you
-made), or create them by hand with **New rule**. An upgraded station that used the old switches keeps these rules off.
+A station that already saved its rules does not get the new ones by itself: use **Add missing built-in rules** (see
+[below](#rules-added-after-your-station-was-set-up)), or **Reset to the defaults** (which removes rules you made), or create them by
+hand with **New rule**. An upgraded station that used the old switches keeps these rules off.
 
 The **Enhanced Product Rules** screen lists every rule with what it makes, what it takes, its state, what it made since the application
 started and when it last made something; it is drawn in the layout style chosen in Configuration → General
@@ -77,6 +78,18 @@ Turn on **Advanced mode** (Configuration → General) to edit the rules in the s
   the products already made are kept).
 - A changed rule applies to the next image that arrives. When it makes a product again from an image it already used, the new product
   **replaces** the one it made before.
+
+## Rules added after your station was set up
+
+A station keeps the rules it saved; built-in rules added in a later version do not appear by themselves. In the **Advanced mode**, **Add missing
+built-in rules** (above the list, next to *Reset to the defaults*) adds them. The button shows how many are missing and is off, with a note, when
+the station has them all. It asks first and lists the names. Then:
+
+- A rule is *missing* only by its identifier. A built-in rule you **deleted** is missing too and is **restored**.
+- A rule you created or edited is **never changed or removed**, and the master switch is left as it is.
+- Each added rule comes with the built-in's own settings and its own on or off state (the built-in rules decide which start on), and nothing is
+  processed again for the images already received: use [Back-fill](#back-fill) on a rule if you want that.
+- The result message names what was added. Running it again adds nothing.
 
 ## Back-fill
 

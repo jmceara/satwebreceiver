@@ -213,6 +213,50 @@ describe('the rules of the enhanced products (the former panel, on the screen of
     expect(api.reset).toHaveBeenCalled();
   });
 
+  describe('the Add missing built-in rules action (task 398)', () => {
+    const MISSING = [
+      { id: 'fc-usradioguy', name: 'False colour (USRadioguy)', enabled: false },
+      { id: 'ch02-usradioguy', name: 'Channel 02 USRadioguy', enabled: true },
+    ];
+
+    it('shows the count, lists the names in the confirmation and reports what was added', async () => {
+      const api = services(stateOf({ missingBuiltIn: MISSING }));
+      await show(api, { mode: 'advanced' });
+      fireEvent.click(screen.getByRole('button', { name: 'Add 2 missing built-in rules' }));
+      await settle();
+      expect(api.addMissing).not.toHaveBeenCalled();
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByTestId('add-missing-names').textContent).toBe('False colour (USRadioguy)Channel 02 USRadioguy');
+      expect(dialog.textContent).toContain('A built-in rule you deleted is restored');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Add the rules' }));
+      await settle();
+      expect(api.addMissing).toHaveBeenCalledTimes(1);
+      expect(await screen.findByText('Added: False colour (USRadioguy), Channel 02 USRadioguy.')).toBeInTheDocument();
+    });
+
+    it('is disabled with a note when none is missing, and says so in Portuguese', async () => {
+      await show(services(), { mode: 'advanced' });
+      expect(screen.getByRole('button', { name: 'Add 0 missing built-in rules' })).toBeDisabled();
+      expect(screen.getByText('No built-in rule is missing: this station has them all.')).toBeInTheDocument();
+    });
+
+    it('speaks Brazilian Portuguese and shows the failure of the server', async () => {
+      const api = services(stateOf({ missingBuiltIn: MISSING.slice(0, 1) }));
+      api.addMissing.mockRejectedValueOnce(new ApiClientError({ kind: 'api', code: 'image.invalid_rule', message: 'There are already 32 rules.', status: 400 }));
+      await show(api, { mode: 'advanced', language: 'pt-BR' });
+      fireEvent.click(screen.getByRole('button', { name: 'Adicionar 1 regra padrão ausente' }));
+      await settle();
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Adicionar as regras' }));
+      await settle();
+      expect(await screen.findByText('There are already 32 rules.')).toBeInTheDocument();
+    });
+
+    it('is not offered in the Simple mode', async () => {
+      await show(services(stateOf({ missingBuiltIn: MISSING })), { mode: 'simple' });
+      expect(screen.queryByRole('button', { name: /missing built-in/ })).toBeNull();
+    });
+  });
+
   it('removes a rule after a confirmation and opens the list', async () => {
     const api = services();
     const { router } = await show(api, { mode: 'advanced', path: '/enhanced-product-rules/fc' });

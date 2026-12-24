@@ -421,6 +421,7 @@ Every route of the registry, with its access and section. Path parameters are op
 | `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `DELETE` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `POST` | `/api/v1/images/enhanced-products/reset` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
+| `POST` | `/api/v1/images/enhanced-products/add-missing` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `POST` | `/api/v1/images/enhanced-products/preview` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `GET` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.view` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `POST` | `/api/v1/images/enhanced-products/rules/{id}/backfill` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |

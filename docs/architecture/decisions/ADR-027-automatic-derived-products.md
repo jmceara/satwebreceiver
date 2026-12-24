@@ -47,6 +47,8 @@ reception.
   stays limited to received originals: a derived PNG is not compacted. A re-indexing never rebuilds a
   derived version (it walks the products area), so the rule of a row is never lost by it.
 
+**Amendment (task 398).** A station that already saved `images.enhancementRules` keeps its rules, so built-in rules added later never reach it by themselves. The owner decided the remedy is an explicit action, not an automatic merge: `POST /api/v1/images/enhanced-products/add-missing` adds the built-in rules whose identifier is not saved (a deleted built-in counts as missing), with the built-in's own settings and `enabled`, and never changes, removes or back-fills anything else.
+
 ## Consequences
 
 - The colour products of a Goestools station are made without the operator choosing a channel, a

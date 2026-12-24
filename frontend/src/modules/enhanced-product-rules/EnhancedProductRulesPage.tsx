@@ -92,6 +92,7 @@ export function EnhancedProductRulesPage({
   const [previewing, setPreviewing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<RuleView | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [backfill, setBackfill] = useState<BackfillRange | null>(null);
   const [counted, setCounted] = useState<BackfillCount | null>(null);
@@ -277,6 +278,23 @@ export function EnhancedProductRulesPage({
     try {
       await api.reset();
       toasts.notify({ role: 'success', message: t('enhancedProducts.resetDone') });
+      reload();
+    } catch (error) {
+      fail(error);
+    }
+  };
+
+  const addMissing = async () => {
+    setAdding(false);
+    try {
+      const result = await api.addMissing();
+      toasts.notify({
+        role: 'success',
+        message:
+          result.added.length === 0
+            ? t('enhancedProducts.addMissingNothing')
+            : t('enhancedProducts.addMissingDone', { names: result.added.map((rule) => rule.name).join(', ') }),
+      });
       reload();
     } catch (error) {
       fail(error);
@@ -554,6 +572,18 @@ export function EnhancedProductRulesPage({
           >
             {t('enhancedProducts.reset')}
           </Button>
+          <Button
+            variant="secondary"
+            disabled={data.missingBuiltIn.length === 0}
+            onClick={() => {
+              setAdding(true);
+            }}
+          >
+            {data.missingBuiltIn.length === 1
+              ? t('enhancedProducts.addMissingOne')
+              : t('enhancedProducts.addMissing', { count: formatNumber(data.missingBuiltIn.length) })}
+          </Button>
+          {data.missingBuiltIn.length === 0 && <span className="field-help">{t('enhancedProducts.addMissingNone')}</span>}
           {atLimit && <span className="field-help">{t('enhancedProductRules.atLimit', { count: formatNumber(data.maxRules) })}</span>}
         </div>
       ) : advanced ? null : (
@@ -637,6 +667,27 @@ export function EnhancedProductRulesPage({
           setRemoving(null);
         }}
         onConfirm={() => void remove()}
+      />
+      <ConfirmDialog
+        open={adding}
+        title={t('enhancedProducts.addMissingTitle')}
+        message={
+          <>
+            <p>{t('enhancedProducts.addMissingText')}</p>
+            <ul data-testid="add-missing-names">
+              {data.missingBuiltIn.map((rule) => (
+                <li key={rule.id}>{rule.name}</li>
+              ))}
+            </ul>
+          </>
+        }
+        confirmLabel={t('enhancedProducts.addMissingConfirm')}
+        cancelLabel={t('common.cancel')}
+        closeLabel={t('common.close')}
+        onCancel={() => {
+          setAdding(false);
+        }}
+        onConfirm={() => void addMissing()}
       />
       <ConfirmDialog
         open={resetting}

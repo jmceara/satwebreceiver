@@ -579,7 +579,7 @@ Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products
   `fc-usradioguy`, `fc-usradioguy-night`, `fc-usradioguy-natural` and `ch02-usradioguy` (a `lut` step with the preset
   `usradioguy-ch02`, channel 2) for `goes-19` and `goes-18`, and `fc-himawari9` and `fc-himawari9-night` for `himawari-9`; they are enabled,
   and the easy mode leaves them off and on their own regions (`default_rules_following`). A station whose file already holds
-  `enhancementRules` keeps its rules: the new ones come with *Reset to the defaults* (which removes its own rules) or are added by hand.
+  `enhancementRules` keeps its rules: the new ones come with *Add missing built-in rules* (task 398; `missing_default_rules(saved_ids)` returns the default rules whose id is not saved, exactly as `default_rules()` defines them, so a later task changes how an added rule looks in this one function), or with *Reset to the defaults* (which removes its own rules), or are added by hand.
 - **Following the easy mode.** A file without `enhancementRules` gets `Images::following_rules()`: the defaults, unless `colourFalseColour`
   or `colourInfrared` is on; then the false colour rule is enabled as `colourFalseColour` was, on the regions that were on, with
   `colourWaitMinutes` as its wait, the six infrared rules as `colourInfrared` was, and the Level 2+ rules off (the easy mode never made

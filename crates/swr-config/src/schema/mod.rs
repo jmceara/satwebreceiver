@@ -71,6 +71,7 @@ pub use enhancement::{
     MAX_RULE_WAIT_MINUTES, MAX_SELECTOR_BYTES, MAX_SELECTOR_VALUES, MIN_RULE_ANIMATION_FRAME_MS,
     MIN_RULE_ANIMATION_FRAMES, MIN_RULE_WAIT_MINUTES, OVERLAY_COLOURS, OVERLAY_KEYS, RULE_KEYS,
     RuleKind, RuleOverlay, RuleRecipe, default_rules, default_rules_following,
+    missing_default_rules,
 };
 pub use general::{
     DEFAULT_DATA_DIR, General, LogLevel, MAX_CRASH_LOOP_LIMIT, MAX_CRASH_LOOP_WINDOW_MINUTES,
