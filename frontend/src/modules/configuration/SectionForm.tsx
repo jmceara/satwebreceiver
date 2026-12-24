@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { CircleAlert } from 'lucide-react';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 
 import type { ApiClient } from '../../api/client';
@@ -8,8 +9,10 @@ import type { ConfigField, ConfigSaved } from '../../api/types';
 import { Alert } from '../../components/Alert';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { cx } from '../../components/cx';
 import { Field, type FieldControlProps } from '../../components/Field';
 import { FormGrid } from '../../components/FormGrid';
+import { Icon } from '../../components/Icon';
 import { Input } from '../../components/Input';
 import { Select } from '../../components/Select';
 import { Switch } from '../../components/Switch';
@@ -75,6 +78,9 @@ export interface FieldPanelProps {
 }
 
 export type FieldPanels = Readonly<Record<string, (props: FieldPanelProps) => ReactNode>>;
+
+/** The receivers, remote sources and raw IQ files, which the Receivers screen edits. */
+const isReceiverField = (field: ConfigField) => ['sdrDevices', 'remoteSources', 'playbackFiles'].includes(editorOf(field));
 
 const label = (field: ConfigField) => `configLabel.${field.key}` as TranslationKey;
 
@@ -188,6 +194,11 @@ export function SectionForm({
       }
       const place = locateProblem(problem.path, fields, drafts);
       if (place === null) {
+        other.push(problem.message);
+        continue;
+      }
+      // A field the form keeps without drawing has no place for its problem: it is said above the form.
+      if (fields.some((field) => field.key === place.field && keptHidden(field))) {
         other.push(problem.message);
         continue;
       }
@@ -388,7 +399,7 @@ export function SectionForm({
       <FormGrid>
         {fields.map((field) => {
           // The retention policies are edited by their panel; the form keeps them as they are.
-          if (keptHidden(field) || editorOf(field) === 'playbackFiles') return null;
+          if (keptHidden(field)) return null;
           if (editorOf(field) === 'publicGallery' || editorOf(field) === 'watermark' || editorOf(field) === 'metricsHistory') {
             const panel = panels?.[field.key];
             const draft = drafts[field.key];
@@ -421,16 +432,27 @@ export function SectionForm({
                   setDraft(key, value);
                 }}
                 imagesOnly={drafts[KEEP_ONLY_IMAGES_KEY] === true}
+                errorOf={(key) => errors[key]?.field}
               />
             );
           }
-          if (editorOf(field) === 'sdrDevices' || editorOf(field) === 'remoteSources') {
+          if (isReceiverField(field)) {
             if (field.key !== receiversAt) return null;
-            const problem = errors[field.key]?.field;
-            if (problem === undefined) return null;
+            // The problems of all three, with those inside their entries, stand at the one place.
+            const problems = fields.filter(isReceiverField).flatMap((receiver) => {
+              const found = errors[receiver.key];
+              if (found?.field === undefined) return [];
+              return [{ key: receiver.key, text: [found.field, ...Object.values(found.details ?? {})].join(' ') }];
+            });
+            if (problems.length === 0) return null;
             return (
               <div key="receivers" className="field field-full">
-                <p className="field-error">{problem}</p>
+                {problems.map((problem) => (
+                  <p key={problem.key} className="field-error">
+                    <Icon icon={CircleAlert} />
+                    {problem.text}
+                  </p>
+                ))}
               </div>
             );
           }
@@ -451,10 +473,11 @@ export function SectionForm({
           if (field.kind.type === 'boolean') {
             const draft = drafts[field.key] === true;
             return (
-              <div key={field.key} className="field field-full">
+              <div key={field.key} className={cx('field', 'field-full', errors[field.key] !== undefined && 'has-error')}>
                 <Switch
                   label={t(label(field))}
                   help={help}
+                  error={errors[field.key]?.field}
                   checked={draft}
                   onChange={(event) => {
                     setDraft(field.key, event.target.checked);

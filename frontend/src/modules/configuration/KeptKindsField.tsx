@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useId } from 'react';
+import { CircleAlert } from 'lucide-react';
+import { Fragment, useId } from 'react';
 
 import type { ConfigField } from '../../api/types';
+import { Icon } from '../../components/Icon';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 
@@ -32,13 +34,15 @@ interface KeptKindsFieldProps {
   readonly onChange: (key: string, value: boolean) => void;
   /** `storage.keepOnlyImages` is on in the form: the list says so and cannot be changed. */
   readonly imagesOnly: boolean;
+  /** The problem of one kind, shown under its checkbox. */
+  readonly errorOf: (key: string) => string | undefined;
 }
 
 /**
  * The list of the kinds stored: satellite images always (shown checked, not removable), then a
  * checkbox per kind. Each checkbox edits one boolean option of the section, saved with it.
  */
-export function KeptKindsField({ fields, checked, onChange, imagesOnly }: KeptKindsFieldProps) {
+export function KeptKindsField({ fields, checked, onChange, imagesOnly, errorOf }: KeptKindsFieldProps) {
   const { t } = useI18n();
   const helpId = useId();
   return (
@@ -51,22 +55,36 @@ export function KeptKindsField({ fields, checked, onChange, imagesOnly }: KeptKi
         <input type="checkbox" checked disabled />
         <span>{t('configuration.keptKinds.images')}</span>
       </label>
-      {fields.map((field) => (
-        <label key={field.key} className="kind-option">
-          <input
-            type="checkbox"
-            checked={!imagesOnly && checked(field.key)}
-            disabled={imagesOnly}
-            onChange={(event) => {
-              onChange(field.key, event.target.checked);
-            }}
-          />
-          <span>
-            {t(`configLabel.${field.key}` as TranslationKey)}
-            <span className="field-help kind-help">{t(field.descriptionKey as TranslationKey)}</span>
-          </span>
-        </label>
-      ))}
+      {fields.map((field) => {
+        const error = errorOf(field.key);
+        const errorId = `${helpId}-${field.key}`;
+        return (
+          <Fragment key={field.key}>
+            <label className="kind-option">
+              <input
+                type="checkbox"
+                checked={!imagesOnly && checked(field.key)}
+                disabled={imagesOnly}
+                aria-invalid={error !== undefined ? true : undefined}
+                aria-describedby={error !== undefined ? errorId : undefined}
+                onChange={(event) => {
+                  onChange(field.key, event.target.checked);
+                }}
+              />
+              <span>
+                {t(`configLabel.${field.key}` as TranslationKey)}
+                <span className="field-help kind-help">{t(field.descriptionKey as TranslationKey)}</span>
+              </span>
+            </label>
+            {error !== undefined && (
+              <p className="field-error" id={errorId}>
+                <Icon icon={CircleAlert} />
+                {error}
+              </p>
+            )}
+          </Fragment>
+        );
+      })}
     </fieldset>
   );
 }
