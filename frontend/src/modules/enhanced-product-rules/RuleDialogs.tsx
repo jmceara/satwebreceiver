@@ -175,6 +175,11 @@ export function NewRuleDialog({
                 <Field label={t('enhancedProducts.form.wait')} help={t('enhancedProducts.form.waitHelp')} error={errors['waitMinutes']}>
                   {(control) => <Input {...control} inputMode="numeric" value={form.waitMinutes} onChange={(event) => { onChange({ waitMinutes: event.target.value }); }} />}
                 </Field>
+                {form.recipeType === 'composition' && (
+                  <Field label={t('enhancedProducts.form.neighbour')} help={t('enhancedProducts.form.neighbourHelp')} error={errors['neighbourMinutes']}>
+                    {(control) => <Input {...control} inputMode="numeric" value={form.neighbourMinutes} onChange={(event) => { onChange({ neighbourMinutes: event.target.value }); }} />}
+                  </Field>
+                )}
               </>
             )}
             <Field label={t('enhancedProducts.form.animationFrames')} help={t('enhancedProducts.form.animationFramesHelp')} error={errors['animationFrames']}>

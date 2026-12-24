@@ -678,26 +678,7 @@ pub(crate) async fn preview(
         Work::Chain(chain) => index
             .enhance_preview(&product, chain, side)
             .map_err(|error| enhance_failure(error, &id)),
-        Work::Composition(recipe) => {
-            let resolved = index
-                .resolve_recipe(recipe, &product)
-                .map_err(database_failure)?;
-            let mut found: Vec<IndexedProduct> = Vec::new();
-            for item in resolved {
-                match item.resolution {
-                    swr_image::enhance::compose::Resolution::Found { product, .. } => {
-                        found.push(product);
-                    }
-                    _ => return Err(missing_channel(&item.channel)),
-                }
-            }
-            let [red, green, blue]: [IndexedProduct; 3] =
-                found.try_into().map_err(|_| missing_channel("?"))?;
-            let sources = swr_image::enhance::compose::Sources { red, green, blue };
-            index
-                .compose_preview(&sources, recipe, side)
-                .map_err(|_| missing_channel("?"))
-        }
+        Work::Composition(recipe) => composition_preview(&index, &prepared, recipe, &product, side),
         Work::Composite(recipe) => {
             let resolved = index
                 .resolve_composite(recipe, &product)
@@ -726,6 +707,45 @@ pub(crate) async fn preview(
             .insert(axum::http::HeaderName::from_static("x-product-id"), value);
     }
     Ok(response)
+}
+
+/// The composition of a rule on the scan of `product`; when a channel of the scan is missing and the rule accepts
+/// the neighbouring scan (task 446), with the closest one, as the runner does after the wait.
+fn composition_preview(
+    index: &ImageIndex,
+    prepared: &Prepared,
+    recipe: &swr_image_proc::compose::Recipe,
+    product: &IndexedProduct,
+    side: u32,
+) -> Result<swr_image::EnhancedPreview, ApiFailure> {
+    use swr_image::enhance::compose::{Resolution, Sources};
+
+    let resolved = index
+        .resolve_recipe(recipe, product)
+        .map_err(database_failure)?;
+    let mut found: Vec<IndexedProduct> = Vec::new();
+    let mut missing = None;
+    for item in resolved {
+        match item.resolution {
+            Resolution::Found { product, .. } => found.push(product),
+            _ => missing = missing.or(Some(item.channel)),
+        }
+    }
+    let mut output = swr_image::Output::default();
+    let sources = match (<[IndexedProduct; 3]>::try_from(found), prepared.rule.neighbour) {
+        (Ok([red, green, blue]), _) => Sources { red, green, blue },
+        (Err(_), Some(tolerance)) => {
+            output.neighbour = Some(tolerance);
+            index
+                .resolve_neighbours(recipe, product, tolerance)
+                .map_err(database_failure)?
+                .ok_or_else(|| missing_channel(missing.as_deref().unwrap_or("?")))?
+        }
+        (Err(_), None) => return Err(missing_channel(missing.as_deref().unwrap_or("?"))),
+    };
+    index
+        .compose_preview_with(&sources, recipe, side, &output)
+        .map_err(|_| missing_channel("?"))
 }
 
 fn missing_channel(channel: &str) -> ApiFailure {

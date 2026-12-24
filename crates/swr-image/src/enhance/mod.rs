@@ -216,9 +216,19 @@ pub struct Output {
     pub post: Option<Chain>,
     /// The rule that makes the version.
     pub rule: Option<RuleTag>,
+    /// How far apart the scan times of the sources may be when the rule accepts the neighbouring scan (task
+    /// 446); `None`: the sources are of one scan.
+    pub neighbour: Option<Duration>,
 }
 
 impl Output {
+    /// How far apart the scan times of the sources may be, in seconds.
+    pub(crate) fn tolerance_seconds(&self) -> i64 {
+        self.neighbour
+            .and_then(|d| i64::try_from(d.as_secs()).ok())
+            .unwrap_or(swr_image_proc::compose::SCAN_TOLERANCE_SECONDS)
+    }
+
     /// The digest of the version with the post chain in it, so another overlay is another file.
     pub(crate) fn digest(&self, digest: String) -> String {
         match &self.post {
@@ -904,6 +914,7 @@ impl crate::ImageIndex {
         let output = Output {
             post: None,
             rule: rule.cloned(),
+            neighbour: None,
         };
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(SAVE_WAIT, move |shared, working| {

@@ -67,6 +67,7 @@ fn output(post: &Value) -> Output {
     Output {
         post: post_chain(post).unwrap(),
         rule: None,
+        neighbour: None,
     }
 }
 

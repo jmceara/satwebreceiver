@@ -244,7 +244,8 @@ with `usradioguy-day-night`, none. GeoFusion keeps the day table.
 **Scans that do not match.** The relay often sends channels 2 and 13 of full disks 10 minutes apart, and the tolerance of a scan is 60 s, so 7 of 19
 half hours of 2026-12-24 made no composite. Measured on channel 13 at 16:00 and 16:30 UTC (68 blocks of 256 x 256 px, phase correlation, divided by three): in 10 minutes the
 clouds move 0 px in the median, 3 px at the 90th percentile and 7 px at the 99th, of 5 424. **Decision:** 10 minutes are acceptable for the full disk GeoColor, a
-picture and not a measurement; the application of it, without two pictures for one half hour, is task 446.
+picture and not a measurement. Since task 446 `usrg-geocolor` applies it (`neighbourMinutes`, [enhanced products](../modules/swr-image.md)): after the wait, with the
+closest scan of the missing channel. The composition an operator makes by hand keeps 60 s.
 
 **Cost, measured on 2026-12-24.** The whole rule (reading and decoding the two sources, compositing, borders, PNG, storing) on the real
 GOES-19 full disk of 2026-12-23 16:30 UTC, 5 424 x 5 424, release build, one job at a time, lowest priority (`nice` 19; *Idle* on Windows), in a

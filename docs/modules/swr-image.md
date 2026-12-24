@@ -770,8 +770,14 @@ regard to case); for a chain rule the channel (`same_channel`: `07` is `7`) and 
   missing or incomplete puts the scan in a **waiting table** (at most `MAX_WAITING` = 32 scans, one entry per rule, satellite, region and scan
   within the tolerance, each with the wait of its rule, 1 to 60 minutes); the arrival or completion of the channel is another event. A scan
   whose deadline passes is **given up** (`ProductEvent::GivenUp` names the rule, the channel and the wait). Another satellite or a scan too far
-  apart is `NotCombined`, never stored. With every source found, `compose_save_with` / `composite_save_with` store it with the finish and the
+  apart is `NotCombined`, never stored; the neighbouring scan below is the exception a rule asks for. With every source found, `compose_save_with` / `composite_save_with` store it with the finish and the
   tag.
+- **The neighbouring scan** (task 446, `Rule::neighbour`, `neighbourMinutes` of a composition; the built-in `usrg-geocolor` has 10). When the wait of a scan
+  ends without the channel, `ImageIndex::resolve_neighbours` takes the red source of the scan (or the closest one) and, for each other role, the
+  complete original closest in time to it, up to the minutes of the rule and the 60 s of one scan more (the clocks of two disks are not exactly 10 minutes apart). The exact scan is
+  always preferred: it is made at once, a red source that has a version or still waits is left alone, and an exact channel that arrives later **replaces** the
+  version. So there is one picture per red source, with its time; `enhance.scan_time.<role>` and `enhance.tolerance_seconds` record the difference. Nothing found: given
+  up as before. A back-fill and the preview of the rule do the same without the wait.
 - **USRG GeoColor and GeoFusion** (task 381, the four `usrg-*` rules) are compositions like any other here: the sources carry the georeference of their
   own record and the engine gets the time of the red source, so a relayed satellite uses its own view. An image without navigation is a `Failed` with that reason. Tests: both products once per scan with their links and credit, a missing channel, no navigation, GOES-18 and a synthetic Himawari-9 with the land of their own view; `measure_geocolor_on_a_full_disk` (ignored) gives the time and the memory.
 - **Idempotent; a changed rule replaces.** The same rule on the same sources is the same file (its name is a digest of the work, the finish
@@ -851,7 +857,7 @@ Tests: `src/rules.rs` (a chain rule with its finish in one chain; the false colo
 operation, recipe or parameter refused with its member; the selection lists; every default rule of the configuration prepares) and
 `src/tests/auto_products.rs` through the real store, database, index and workers (the false colour in either order, linked to its three
 parents, labelled with its rule; a repeated event already stored; an incomplete original then completed; another region or a scan 120 s
-apart not combined; a scan given up with the reason; a region, a rule or the master switch off; disabling a rule stops its outputs; the
+apart not combined; the neighbouring disk 604 s apart, the exact one preferred, the late one replacing, 20 minutes, a channel that never came and a rule without the setting; a scan given up with the reason; a region, a rule or the master switch off; disabling a rule stops its outputs; the
 infrared gradient stored and failing without a calibration; a Level 2+ rule by its product code; a changed rule replaces its output; a
 rule that cannot run reported once; a back-fill counted, run and refused; each rule a product line of its own in the latest images, the
 series, the list filter and the facet; the borders burned into a chain and a composition output; a full queue dropping the job).

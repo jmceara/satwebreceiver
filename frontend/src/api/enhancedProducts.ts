@@ -41,6 +41,8 @@ export interface RuleDefinition {
   readonly overlay: RuleOverlay | null;
   readonly legend: boolean;
   readonly waitMinutes: number;
+  /** Task 446: how many minutes apart the scan of another channel may be after the wait (1 to 15); absent or 0: one scan only. */
+  readonly neighbourMinutes?: number | undefined;
   /** Task 392: the frames of the animation of the newest outputs of a product line (2 to 48); absent or 0: none. */
   readonly animationFrames?: number | undefined;
   /** Task 392: how long one frame of that animation is shown, in milliseconds (100 to 2000). */
@@ -181,6 +183,7 @@ export function isRuleView(value: unknown): value is RuleView {
     isOverlay(value['overlay']) &&
     typeof value['legend'] === 'boolean' &&
     isCount(value['waitMinutes']) &&
+    (value['neighbourMinutes'] === undefined || isCount(value['neighbourMinutes'])) &&
     (value['animationFrames'] === undefined || isCount(value['animationFrames'])) &&
     (value['animationFrameMs'] === undefined || isCount(value['animationFrameMs'])) &&
     (value['problem'] === null || (isObject(value['problem']) && isText(value['problem']['field']) && isText(value['problem']['reason']))) &&
@@ -264,6 +267,7 @@ export function definitionOf(rule: RuleView): RuleDefinition {
     overlay: rule.overlay,
     legend: rule.legend,
     waitMinutes: rule.waitMinutes,
+    ...(rule.neighbourMinutes !== undefined && { neighbourMinutes: rule.neighbourMinutes }),
     ...(rule.animationFrames !== undefined && { animationFrames: rule.animationFrames }),
     ...(rule.animationFrameMs !== undefined && { animationFrameMs: rule.animationFrameMs }),
     ...(rule.description !== undefined && { description: rule.description }),

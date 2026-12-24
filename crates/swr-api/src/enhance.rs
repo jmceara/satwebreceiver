@@ -76,7 +76,11 @@ pub(crate) fn post_output(
         return Ok(swr_image::Output::default());
     };
     match swr_image::post_chain(value) {
-        Ok(post) => Ok(swr_image::Output { post, rule: None }),
+        Ok(post) => Ok(swr_image::Output {
+            post,
+            rule: None,
+            neighbour: None,
+        }),
         Err(swr_image::PostError::Chain(error)) => Err(chain_failure_at(&error, "post")),
         Err(swr_image::PostError::NotAllowed { step }) => Err(ApiFailure::from(
             failure(

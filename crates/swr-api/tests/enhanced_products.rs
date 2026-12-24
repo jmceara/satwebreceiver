@@ -631,6 +631,45 @@ async fn a_rule_is_previewed_on_the_most_recent_product_it_selects() {
     station.stop();
 }
 
+/// Task 446: the preview shows what the rule will make, with the neighbouring scan only when it accepts it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_composition_is_previewed_with_the_neighbouring_scan_when_the_rule_accepts_it() {
+    let station = station();
+    station.offer(original("13", 0));
+    station.offer(original("2", 604));
+    wait("the originals are indexed", || station.originals() >= 2);
+    let id = station
+        .index
+        .originals_in_range(
+            UNIX_EPOCH + Duration::from_secs(BASE + 300),
+            UNIX_EPOCH + Duration::from_secs(BASE + 900),
+            None,
+            10,
+        )
+        .unwrap()[0]
+        .entry
+        .id
+        .clone();
+    for (minutes, expected) in [
+        (0, StatusCode::CONFLICT),
+        (5, StatusCode::CONFLICT),
+        (10, StatusCode::OK),
+    ] {
+        let rule = json!({"name": "Colour", "enabled": true, "kind": "false-colour",
+            "recipe": {"type": "composition", "example": "false-colour-fc"},
+            "neighbourMinutes": minutes});
+        let response = station
+            .send(
+                Method::POST,
+                &format!("{STATE}/preview"),
+                Some(json!({"rule": rule, "productId": id, "maxSide": 128})),
+            )
+            .await;
+        assert_eq!(response.status(), expected, "{minutes} minutes");
+    }
+    station.stop();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_backfill_is_counted_run_and_its_outputs_listed_with_their_rule() {
     let station = station();

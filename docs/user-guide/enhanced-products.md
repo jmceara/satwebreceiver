@@ -61,6 +61,11 @@ A rule of **several channels** (the false colour) waits for the other channels o
 (5 minutes by default) the scan is **given up** and the panel and the log say which channel was missing. A channel with no calibration
 cannot be coloured by a gradient in kelvin: it is counted as failed and nothing is invented.
 
+GOES often relays the visible and the infrared channels of full disks taken **10 minutes apart**. *Minutes the scan of another channel may be
+apart* (Settings of the rule, a composition only) lets the rule use the closest scan when the wait is over; the built-in GOES GeoColor uses 10
+minutes, every other rule 0. The picture has the time of its first channel, and its metadata say when each one was taken. If the right channel arrives
+later, the picture is made again with it. A rule saved before this setting existed keeps 0: change it in its Settings, or restore the built-in rules.
+
 ## Animations
 
 A rule can also make an **animation** of its own outputs, for the [public gallery](public-gallery.md) or for you. It is **on by

@@ -486,6 +486,7 @@ export function EnhancedProductRulesPage({
       { id: 'layers', label: t('enhancedProducts.form.overlay'), value: layersText(rule) },
       { id: 'legend', label: t('enhancedProducts.form.legend'), value: rule.legend ? t('enhancedProducts.ruleOn') : t('enhancedProducts.ruleOff') },
       ...(rule.recipe.type !== 'chain' ? [{ id: 'wait', label: t('enhancedProducts.form.wait'), value: formatNumber(rule.waitMinutes) }] : []),
+      ...(rule.recipe.type === 'composition' ? [{ id: 'neighbour', label: t('enhancedProducts.form.neighbour'), value: formatNumber(rule.neighbourMinutes ?? 0) }] : []),
       { id: 'made', label: t('enhancedProductRules.made'), value: madeText(rule) },
       { id: 'lastMade', label: t('enhancedProductRules.lastMade'), value: lastMadeText(rule) },
       ...(rule.status?.lastError != null ? [{ id: 'lastError', label: t('enhancedProductRules.lastError'), value: rule.status.lastError }] : []),
