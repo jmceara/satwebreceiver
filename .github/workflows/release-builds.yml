@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Release artifacts (docs/development/build.md#release-artifacts). Started by hand or by a version
+# tag; it publishes nothing, the files stay as workflow artifacts. Publishing is task 174.
+# The same scripts build the artifacts on a developer computer.
+
+name: Release builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: Build number (ADR-012). Empty uses the workflow run number.
+        required: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  SWR_BUILD_NUMBER: ${{ inputs.build_number || github.run_number }}
+
+jobs:
+  linux-x86_64:
+    name: Linux x86_64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/build-linux.sh
+        env:
+          SWR_BUILD_WORK: ${{ runner.temp }}/work
+          SWR_OUT_DIR: ${{ runner.temp }}/out
+      - name: Smoke test on clean systems
+        run: |
+          artifact=$(ls "$RUNNER_TEMP"/out/*-linux-x86_64.tar.gz | grep -v library-sources)
+          for image in debian:bullseye-slim ubuntu:22.04 debian:trixie-slim; do
+            scripts/smoke-test-linux.sh "$artifact" --image "$image"
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: linux-x86_64
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error

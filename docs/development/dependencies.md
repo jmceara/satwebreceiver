@@ -392,6 +392,14 @@ the description of the external API is one JSON file written by hand and checked
 
 None was built or run here. Revisit if the external API grows beyond what a person can review in one file.
 
+## Release build environment
+
+The release archives build the native libraries from pinned sources (libusb 1.0.29, libairspy of
+`airspyone_host` 1.0.10, librtlsdr of `rtl-sdr-blog` 1.4.0) in Debian 11 with Rust 1.100.0 and the
+interface in `node:24`; versions, digests and checksums are in `scripts/build-linux.sh` and
+`packaging/linux/builder.Dockerfile` ([release-artifacts.md](release-artifacts.md)). Changing one of
+them is a dependency update.
+
 ## Audit and maintenance
 
 Audit jobs, triage, ignore and update policies, abandoned-dependency criteria (current status: none) and

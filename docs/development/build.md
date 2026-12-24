@@ -42,6 +42,11 @@ cd .. && cargo build --release --locked  # embeds it
 - The binary and the interface report the same version: the workspace version is the single source,
   `frontend/package.json` mirrors it, and a test fails when they differ.
 
+## Release artifacts
+
+The downloadable archives are built by `scripts/build-linux.sh`; see
+[release-artifacts.md](release-artifacts.md).
+
 ## Profiles
 
 Defined in the root `Cargo.toml`. Panic strategy is `unwind` in both: a failure in a later stage must

@@ -11,7 +11,7 @@ set -euo pipefail
 src=/work/src
 native=/work/native
 prefix=$native/prefix
-jobs=$(nproc)
+jobs=${CARGO_BUILD_JOBS:-$(nproc)}
 export HOME=/tmp/home CARGO_HOME=/work/cargo-home CARGO_TARGET_DIR=/work/target
 mkdir -p "$HOME" "$CARGO_HOME" "$native/src" "$prefix/lib"
 gcc=gcc
@@ -40,6 +40,8 @@ cmake_flags=(
     '-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-rpath,$ORIGIN'
 )
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
+# rtl-sdr names libusb without a directory (-lusb-1.0): tell the linker where the built one is.
+export LIBRARY_PATH="$prefix/lib"
 
 unpack airspy.tar.gz airspy
 cmake -S "$native/src/airspy" -B "$native/build-airspy" "${cmake_flags[@]}" \
@@ -121,6 +123,6 @@ features=default,$features
 glibc_required=$highest
 glibc_minimum_supported=$SWR_GLIBC_MAX
 needed=$(tr '\n' ' ' <<< "$needed")
-$(cd /work/sources && sha256sum -- * | sed 's/^/source_sha256=/')
+$(cd /work/sources && sha256sum -- libusb.tar.bz2 airspy.tar.gz rtlsdr.tar.gz | sed 's/^/source_sha256=/')
 EOF
 echo "build-inner.sh: assembled $stage (highest glibc symbol $highest)"

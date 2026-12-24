@@ -12,6 +12,7 @@
 #                       Under WSL pass the number allocated on the Windows side.
 #     SWR_BUILD_COMMIT  commit to build; default HEAD.
 #     SWR_BUILD_WORK    work directory (caches, temporary files); default ~/.cache/satwebreceiver-release
+#     CARGO_BUILD_JOBS  parallel compile jobs; default: every core.
 #     SWR_OUT_DIR       where the artifacts are written; default $SWR_BUILD_WORK/out
 set -euo pipefail
 
@@ -82,8 +83,8 @@ docker run --rm --user "$user" -e HOME=/tmp -e npm_config_cache=/work/npm -e npm
 docker build -q -t swr-release-builder -f "$repo/packaging/linux/builder.Dockerfile" "$repo/packaging/linux" >/dev/null
 
 docker run --rm --user "$user" \
-    -e SWR_BUILD_NUMBER="$SWR_BUILD_NUMBER" -e SWR_BUILD_COMMIT="$commit" -e SWR_COMMIT_DATE="$commit_date" \
-    -e SWR_NAME="$name" -e SWR_TARGET="$target" -e SWR_GLIBC_MAX="$glibc_max" -e CI="${CI:-}" \
+    -e SWR_BUILD_NUMBER="$SWR_BUILD_NUMBER" -e SWR_BUILD_COMMIT="$commit" -e SWR_COMMIT_DATE="$commit_date" -e SOURCE_DATE_EPOCH="$commit_time" \
+    -e SWR_NAME="$name" -e SWR_TARGET="$target" -e SWR_GLIBC_MAX="$glibc_max" -e CI="${CI:-}" ${CARGO_BUILD_JOBS:+-e CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS"} \
     -v "$work/src:/work/src" -v "$work/sources:/work/sources:ro" -v "$work/cargo-home:/work/cargo-home" \
     -v "$work/target-$arch:/work/target" -v "$work/native-$arch:/work/native" -v "$work/stage-$arch:/work/stage" \
     -v "$work/web-licenses:/work/web-licenses:ro" -v "$repo/packaging/linux:/work/packaging:ro" \
