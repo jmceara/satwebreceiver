@@ -39,6 +39,8 @@ library, so no sysroot is needed. With `driver-airspy` or `driver-rtlsdr` the cr
 libraries (`SWR_<LIB>_LIB_DIR`, [../modules/swr-sdr-hal.md](../modules/swr-sdr-hal.md#linking-policy))
 and was **not executed**: the driver features were built and tested natively.
 
+Task 399 (2026-12-24) did execute it for the release binary of the Pi 4: `SWR_AIRSPY_LIB_DIR` and `SWR_RTLSDR_LIB_DIR` named a directory holding the board's own `libairspy.so.0` and `librtlsdr.so.0` (copied with `scp`, plus `libairspy.so`/`librtlsdr.so` links), and `-Wl,--allow-shlib-undefined` covered libusb. A build host with a newer glibc than the board (WSL Ubuntu 2.43 against Debian 13 2.41) produces a binary that needs `log10f@GLIBC_2.43`; a linker wrapper named `*-gcc` that appends an object defining `log10f` (`(float)log10((double)x)`) removes the requirement. Check with `readelf --dyn-syms` that no symbol needs a glibc newer than the board's before copying.
+
 ### SDR driver features
 
 | Feature | Library | Native build and tests |
