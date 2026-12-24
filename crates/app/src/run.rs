@@ -1051,6 +1051,10 @@ fn services(
     let alert_events = alerts.events();
     let alert_delivery = alerts.delivery();
     services.push(Box::new(alerts));
+    // The interface preferences of a user who no longer exists (task 407, ADR-044 decision 4).
+    if let Some(auth) = auth.clone() {
+        crate::preferences_sweep::spawn(runtime, auth, database.clone());
+    }
     services.extend(api_server(
         plan,
         platform,
@@ -1473,6 +1477,7 @@ fn api_server(
         .with_alert_delivery(Arc::new(alert_delivery))
         .with_receptions(reception_database, reception_events)
         .with_alignment(resources.quality.clone())
+        .with_ui_preferences(resources.quality.clone())
         // An outbound request (task 110): used only while
         // `antenna.orbitalData.enabled` is on, which it is not by default.
         .with_orbital(

@@ -179,6 +179,64 @@
     "inUse": "Este navegador usa: {style}.",
     "inUseAutomatic": "Este navegador usa: {style} (automática)."
   },
+  "preferences": {
+    "title": "Minha interface",
+    "help": "Suas escolhas para esta conta. Depois de entrar, elas acompanham você em todos os dispositivos; onde você não escolheu, vale o padrão da estação. Um administrador define os padrões da estação em Interface.",
+    "useStation": "Usar o padrão da estação ({value})",
+    "dashboardStyle": {
+      "label": "Estilo do painel",
+      "help": "A aparência do painel. Cada estilo guarda o seu próprio layout.",
+      "value": {
+        "widgets-story": "Widgets e história",
+        "clean-analytics": "Análise limpa",
+        "mission-control": "Controle de missão",
+        "signal-chain": "Cadeia de sinal"
+      }
+    },
+    "theme": {
+      "label": "Tema",
+      "help": "Claro, escuro, ou o esquema de cores deste dispositivo.",
+      "value": {
+        "light": "Claro",
+        "dark": "Escuro",
+        "system": "Seguir este dispositivo"
+      }
+    },
+    "density": {
+      "label": "Densidade",
+      "help": "Quanto cabe no painel. Vale a densidade do próprio estilo, a menos que você escolha uma.",
+      "value": {
+        "style": "A densidade do estilo",
+        "comfortable": "Confortável",
+        "compact": "Compacta"
+      }
+    },
+    "menuVariant": {
+      "label": "Menu",
+      "help": "Como o menu é organizado. Clássico é o menu como era antes dos novos.",
+      "value": {
+        "story": "História",
+        "analytics": "Análise",
+        "mission": "Missão",
+        "signal": "Sinal",
+        "classic": "Clássico"
+      }
+    },
+    "status": {
+      "local": "Guardado somente neste navegador: ninguém entrou, ou a estação não guarda escolhas por conta.",
+      "synced": "Salvo na estação; acompanha você nos outros dispositivos.",
+      "pending": "Salvando na estação em instantes.",
+      "offline": "Não foi possível falar com a estação. As escolhas ficam neste navegador e são enviadas quando ela responder.",
+      "rejected": "A estação recusou as escolhas. Elas ficam somente neste navegador.",
+      "conflict": "Alterado em outro dispositivo. Escolha qual manter."
+    },
+    "conflict": {
+      "title": "Alterado em outro dispositivo",
+      "text": "Suas escolhas e as salvas por outro dispositivo são diferentes. Mantenha as suas ou use as outras.",
+      "keepMine": "Manter as minhas",
+      "useOther": "Usar as outras"
+    }
+  },
   "interfaceMode": {
     "switch": "Modo avançado",
     "help": "Desligado, as telas mostram o que você precisa para receber e ver imagens de satélite. Ligado, mostra todas as configurações, editores e ferramentas. Trocar o modo não altera nenhuma configuração.",
@@ -1500,7 +1558,12 @@
       "crashLoopWindowMinutes": "Janela dos desligamentos inesperados"
     },
     "interface": {
-      "language": "Idioma da interface"
+      "language": "Idioma da interface",
+      "dashboardStyle": "Estilo do painel (padrão da estação)",
+      "dashboardPreset": "Preset de layout do painel (padrão da estação)",
+      "theme": "Tema (padrão da estação)",
+      "density": "Densidade (padrão da estação)",
+      "menuVariant": "Variante do menu (padrão da estação)"
     },
     "sdr": {
       "scanIntervalSeconds": "Intervalo de busca de dispositivos",
@@ -1621,7 +1684,12 @@
       "crashLoopWindowMinutes": "O período em que os desligamentos inesperados são contados, em minutos. Lido na inicialização."
     },
     "interface": {
-      "language": "Idioma da interface web, guardado no servidor para todos os navegadores."
+      "language": "Idioma da interface web, guardado no servidor para todos os navegadores.",
+      "dashboardStyle": "Estilo de painel que uma conta usa quando seu dono não escolheu: widgets-story, clean-analytics, mission-control ou signal-chain. Cada pessoa pode escolher o seu em Geral. Aplicado na hora.",
+      "dashboardPreset": "Qual layout padrão de um estilo de painel vale para uma conta que nunca o editou: owner, operator ou minimal. Aplicado na hora.",
+      "theme": "Tema que uma conta usa quando seu dono não escolheu: light, dark ou system (o esquema de cores do dispositivo). Aplicado na hora.",
+      "density": "Densidade que uma conta usa quando seu dono não escolheu: style (a densidade do estilo do painel), comfortable ou compact. Aplicado na hora.",
+      "menuVariant": "Menu que uma conta usa quando seu dono não escolheu: story, analytics, mission, signal ou classic (o menu como era antes). Aplicado na hora."
     },
     "sdr": {
       "scanIntervalSeconds": "Com que frequência os receptores são procurados para detectar dispositivos conectados e removidos, em segundos.",
@@ -6396,6 +6464,19 @@
     "selectAllOf": "Selecionar tudo de {group}",
     "unselectAllOf": "Desmarcar tudo de {group}"
   },
+  "metricsHistory": {
+    "title": "Histórico das métricas",
+    "intro": "A estação mantém os gráficos das suas medições (processador, memória, sinal, pacotes, imagens e as demais) na memória e só os grava no diretório de dados, que no Raspberry Pi é o cartão SD, depois do intervalo abaixo e quando para de forma ordenada.",
+    "enabled": "Manter o histórico das métricas",
+    "enabledHelp": "Desligado, nada é amostrado nem gravado e os gráficos ficam sem histórico.",
+    "flushMinutes": "Minutos entre duas gravações no disco",
+    "flushMinutesHelp": "De {minimum} a {maximum}. Um intervalo maior grava menos vezes no cartão.",
+    "keepDays": "Dias mantidos",
+    "keepDaysHelp": "De {minimum} a {maximum}. Os arquivos mais antigos são apagados.",
+    "invalid": "Use um número inteiro dentro dos limites.",
+    "rate": "Calculado, para o maior número de séries que a estação mantém: cerca de {writes} gravações por dia e cerca de {megabytes} MB por dia, uma gravação a cada {minutes} minutos.",
+    "crash": "Uma queda ou falta de energia perde no máximo os últimos {minutes} minutos do histórico; parar a estação de forma ordenada não perde nada."
+  },
   "publicGalleryAdmin": {
     "title": "Galeria pública",
     "intro": "Compartilha as imagens que você escolher numa página que qualquer pessoa abre sem conta. Só os produtos marcados abaixo aparecem: nada mais da estação pode ser acessado por ela. Desligada por padrão.",
@@ -6464,19 +6545,6 @@
     "previewNote": "O que a regra salva produz de uma imagem recente que ela seleciona, com no máximo 512 pixels no lado maior. Nada é armazenado.",
     "viewOnly": "Alterar uma regra exige a permissão de processar imagens.",
     "emptyTitle": "Nenhuma regra",
-  "metricsHistory": {
-    "title": "Histórico das métricas",
-    "intro": "A estação mantém os gráficos das suas medições (processador, memória, sinal, pacotes, imagens e as demais) na memória e só os grava no diretório de dados, que no Raspberry Pi é o cartão SD, depois do intervalo abaixo e quando para de forma ordenada.",
-    "enabled": "Manter o histórico das métricas",
-    "enabledHelp": "Desligado, nada é amostrado nem gravado e os gráficos ficam sem histórico.",
-    "flushMinutes": "Minutos entre duas gravações no disco",
-    "flushMinutesHelp": "De {minimum} a {maximum}. Um intervalo maior grava menos vezes no cartão.",
-    "keepDays": "Dias mantidos",
-    "keepDaysHelp": "De {minimum} a {maximum}. Os arquivos mais antigos são apagados.",
-    "invalid": "Use um número inteiro dentro dos limites.",
-    "rate": "Calculado, para o maior número de séries que a estação mantém: cerca de {writes} gravações por dia e cerca de {megabytes} MB por dia, uma gravação a cada {minutes} minutos.",
-    "crash": "Uma queda ou falta de energia perde no máximo os últimos {minutes} minutos do histórico; parar a estação de forma ordenada não perde nada."
-  },
     "moved_one": "A {count} regra não é mais editada aqui: ela é ligada ou desligada, editada, pré-visualizada e reprocessada na tela Enhanced Product Rules, onde Nova regra adiciona uma.",
     "moved_other": "As {count} regras não são mais editadas aqui: cada uma é ligada ou desligada, editada, pré-visualizada e reprocessada na tela Enhanced Product Rules, onde Nova regra adiciona uma.",
     "movedLink": "Abrir Enhanced Product Rules"

@@ -45,6 +45,7 @@ mod passes;
 mod pipelines;
 mod platform;
 mod plugins;
+mod preferences;
 mod pointing;
 mod processing;
 mod products;
@@ -124,6 +125,7 @@ pub use magnetic::{
 };
 pub use monitor::SnapshotBody;
 pub use metrics::{METRICS_HISTORY_PATH, METRICS_SERIES_PATH};
+pub use preferences::{PREFERENCES_UI_PATH, PREFERENCES_UI_PUBLIC};
 pub use orbital::{
     MAX_REQUESTS as ORBITAL_MAX_REQUESTS, ORBITAL_ELEMENTS_PATH, ORBITAL_PATH,
     ORBITAL_POSITION_PATH, ORBITAL_REFRESH_PATH, ORBITAL_UPLOAD_PATH,

@@ -291,6 +291,12 @@ pub(crate) async fn remove(
     let id = user_id(&id)?;
     let name = name_of(auth, id).await?;
     auth.delete_user(id).await.map_err(failure)?;
+    // The interface preferences of the user go with the user (task 407).
+    if let Some(preferences) = context.ui_preferences()
+        && let Err(error) = swr_storage::ui_preferences::delete_user(&preferences.database, id).await
+    {
+        swr_logging::security!(warn, code = error.code(), "the interface preferences of a removed user were not deleted; the sweep at start removes them");
+    }
     swr_logging::security!(
         info,
         actor = actor(principal.as_ref()),

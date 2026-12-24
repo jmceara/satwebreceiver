@@ -177,6 +177,7 @@ struct Inner {
     quality: Option<crate::quality::QualityServices>,
     metrics: Option<swr_monitor::MetricsHistory>,
     alignment: Option<crate::alignment::AlignmentServices>,
+    ui_preferences: Option<crate::preferences::PreferencesServices>,
     orbital: Option<crate::orbital::OrbitalServices>,
     magnetic: Option<Arc<crate::magnetic::MagneticServices>>,
     retention: Option<swr_storage::retention::Retention>,
@@ -252,6 +253,7 @@ impl ApiContext {
                 alert_delivery: None,
                 quality: None,
                 alignment: None,
+                ui_preferences: None,
                 metrics: None,
                 orbital: None,
                 magnetic: None,
@@ -655,6 +657,19 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.alignment = Some(crate::alignment::AlignmentServices { database });
         })
+    }
+
+    /// The same with the store of the interface preferences of each user (task 407). Without it the
+    /// `preferences/ui` resources answer `api.not_implemented`.
+    #[must_use]
+    pub fn with_ui_preferences(self, database: swr_storage::db::Database) -> Self {
+        self.rebuild(|inner| {
+            inner.ui_preferences = Some(crate::preferences::PreferencesServices { database });
+        })
+    }
+
+    pub(crate) fn ui_preferences(&self) -> Option<&crate::preferences::PreferencesServices> {
+        self.inner.ui_preferences.as_ref()
     }
 
     pub(crate) fn alignment(&self) -> Option<&crate::alignment::AlignmentServices> {

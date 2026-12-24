@@ -42,11 +42,12 @@ jobs:
           if [ -f frontend/package.json ]; then echo "frontend=true" >> "$GITHUB_OUTPUT"; else echo "frontend=false" >> "$GITHUB_OUTPUT"; fi
 
   docs:
-    name: Documentation links and indexes
+    name: Documentation links, indexes and interface schemas
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - run: python3 scripts/check-docs.py
+      - run: python3 scripts/check-ui-schemas.py
 
   rust-format:
     name: Rust format

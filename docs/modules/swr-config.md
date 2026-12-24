@@ -773,6 +773,14 @@ validation checks the type from the descriptor. `restart_required: false`: the c
 pipeline instance is built, so a change applies at the next start of the instance. Additive; the schema
 version stays 1. Tests: `tests/loader.rs`, `tests/validation.rs`.
 
+## Interface defaults (task 407)
+
+Five more keys of the `interface` section, in `src/schema/interface.rs`, are the administrator default of the choices each person makes for themself (ADR-044, decision 4; the person's own choice,
+kept by the API, wins): `interface.dashboardStyle` (`widgets-story` default, `clean-analytics`, `mission-control`, `signal-chain`), `interface.dashboardPreset` (`owner` default, `operator`, `minimal`),
+`interface.theme` (`light` default, `dark`, `system`), `interface.density` (`style` default, meaning the density of the dashboard style, `comfortable`, `compact`) and `interface.menuVariant`
+(`story` default, `analytics`, `mission`, `signal`, `classic`). They are enumerations (`DASHBOARD_STYLES`, `DASHBOARD_PRESETS`, `THEMES`, `DENSITIES`, `MENU_VARIANTS`), only the file sets them (no
+environment variable), they need `config.change`, apply without a restart (`restart_required: false`) and are edited in *Configuration → Interface*. Test: `tests/interface_defaults.rs`.
+
 ## Configuration screen support (task 034)
 
 - **`interface.language`** (`InterfaceLanguage`, `src/schema/interface.rs`): `en` or `pt-BR`, default `en`

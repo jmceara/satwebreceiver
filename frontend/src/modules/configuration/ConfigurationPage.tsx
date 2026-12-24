@@ -33,9 +33,10 @@ import {
 import type { EnhancedProductsApi } from '../../api/enhancedProducts';
 import { useCan } from '../../app/permissions';
 import { EnhancedProductsPanel } from './EnhancedProductsPanel';
+import { InterfacePreferencesPicker } from './InterfacePreferencesPicker';
 import { LayoutStylePicker } from './LayoutStylePicker';
-import { PublicGalleryPanel } from './PublicGalleryPanel';
 import { MetricsHistoryPanel } from './MetricsHistoryPanel';
+import { PublicGalleryPanel } from './PublicGalleryPanel';
 import { WatermarkPanel, type WatermarkPanelApi } from './WatermarkPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
@@ -160,13 +161,13 @@ export function ConfigurationPage({
         <WatermarkPanel api={watermark} value={value} onChange={onChange} error={error} />
       </AdvancedOnly>
     ),
-  };
     // The metrics history (task 406): when it reaches the SD card and how long it is kept.
     'monitoring.metricsHistory': ({ value, onChange, error }) => (
       <AdvancedOnly panel="metricsHistory">
         <MetricsHistoryPanel value={value} onChange={onChange} error={error} />
       </AdvancedOnly>
     ),
+  };
   // In a section of the Simple mode, its advanced options are kept and saved but not shown.
   const hiddenFields = currentShown
     ? fields.filter((field) => !fieldShown(mode, field.key) && !keptHidden(field)).length
@@ -268,6 +269,7 @@ export function ConfigurationPage({
                 <InterfaceModeSwitch />
               </AdvancedOnly>
             )}
+            {current === 'general' && <InterfacePreferencesPicker />}
             {current === 'general' && (
               <AdvancedOnly panel="layoutStyle">
                 <LayoutStylePicker />

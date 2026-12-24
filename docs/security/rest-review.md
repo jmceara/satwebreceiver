@@ -159,6 +159,10 @@ the source identifier and predicted pass times are not columns.
 
 `src/text_search/` (task 378). Internal routes behind a session; a token never reaches them, and the public API has no scope for message text (a later `texts:read` scope would need an amendment of ADR-041). Reading, the saved filters and the record use `receptions.view`; the export uses `images.export` (ADR-040 decision 7: no new permission). The body of a search is typed (`deny_unknown_fields`) and checked against the fields catalogue: a field, an operator, a column and a sort key are looked up in the table of fields that is also the whitelist of the SQL builder, a value is converted to the type of its field and reaches the engine only as a bound parameter; full-text input is rebuilt from letters and digits in quotes, so the syntax of the engine cannot be used. Limits, each with its own `textsearch.*` code: depth 5, 50 conditions, 200 values of a list, 512 octets of a text value, page size 500, three sort keys, page offset 50 000, a time limit of 5 s that the engine enforces by cancelling the statement (2 s for the count of a total, then the answer says the total is approximate), two searches at once for a user and six in all, two exports at once, 50 saved filters of 64 KB for a user. A saved filter is read and changed only by its owner (another user's identifier is `404`). The export is in the heavy rate class, streams in pages, is limited to 100 000 rows and 128 MiB, applies the formula guard of the table writer and writes an entry of the `Security` log with the user, the source, the format and the rows, never the text or the values. A search is counted in the metrics (`text_index.queries`, `text_index.query_timeouts`) and its text is never logged.
 
+### Interface preferences
+
+`src/preferences/` (task 407). `GET` is public because the sign-in screen needs the station defaults of the interface (five enumerations of the configuration, nothing else; signed out, no revision and no document). `PUT` needs a session and takes no user identifier: the user is always the one of the session, an administrator included, so there is no way to read or write another person's document. The body is checked against the schema and the layout rules, bounded at 48 KiB and refused with `428` without `If-Match` and `409` when stale (the current document of the same user comes back). Every write is a `Security` log entry with user and revision, never the content. Removing a user deletes the row. A test covers each of these ([swr-api.md](../modules/swr-api.md#interface-preferences-task-407)).
+
 ### Retention
 
 `src/retention.rs` (task 171). Policy bodies are validated by the configuration gate (`storage.retentionPolicies`
@@ -289,6 +293,8 @@ Every route of the registry, with its access and section. Path parameters are op
 | `POST` | `/api/v1/auth/sign-out` | `public` | — | [Authentication](#authentication) |
 | `PUT` | `/api/v1/auth/password` | `authenticated` | — | [Authentication](#authentication) |
 | `POST` | `/api/v1/auth/sign-out-everywhere` | `authenticated` | — | [Authentication](#authentication) |
+| `GET` | `/api/v1/preferences/ui` | `public` | — | [Interface preferences](#interface-preferences) |
+| `PUT` | `/api/v1/preferences/ui` | `authenticated` | — | [Interface preferences](#interface-preferences) |
 | `GET` | `/api/v1/users` | `administration.view` | — | [Authentication](#authentication) |
 | `POST` | `/api/v1/users` | `users.manage` | — | [Authentication](#authentication) |
 | `PUT` | `/api/v1/users/{id}/role` | `users.manage` | `id` | [Authentication](#authentication) |

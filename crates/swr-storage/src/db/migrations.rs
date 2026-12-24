@@ -254,6 +254,14 @@ pub const MIGRATIONS: &[Migration] = &[
             include_str!("migrations/sqlite/0024_text_search_filters.sql"),
         )],
     },
+    Migration {
+        number: 25,
+        name: "user_ui_preferences",
+        scripts: &[(
+            BackendKind::Sqlite,
+            include_str!("migrations/sqlite/0025_user_ui_preferences.sql"),
+        )],
+    },
 ];
 
 /// The migrations of the credential store (`auth.sqlite`, task 116, ADR-015), a separate set
@@ -478,7 +486,7 @@ mod tests {
     #[test]
     fn the_migrations_of_this_version_are_complete_for_every_implemented_backend() {
         assert_eq!(check_sets(MIGRATIONS, IMPLEMENTED), Ok(()));
-        assert_eq!(latest(), 24);
+        assert_eq!(latest(), 25);
     }
 
     /// A registered second backend without its script fails the check.

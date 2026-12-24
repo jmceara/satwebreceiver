@@ -1325,6 +1325,33 @@ repeated event does no harm. The stream starts with `retry: 3000` (the wait of a
 - **Proxy.** `X-Accel-Buffering: no` and `Cache-Control: no-cache, no-transform` are sent; the settings of the proxy are in
   [network-security.md](../security/network-security.md#reverse-proxy).
 
+### Interface preferences (task 407)
+
+The dashboard style, theme, density, menu variant and the layout of each style of a person, kept by the server so a choice follows the
+person to every device ([ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md), decision 4; the shape is
+[ui-preferences.schema.json](../frontend/schemas/ui-preferences.schema.json)). `src/preferences/` (`mod.rs` the resources, `validate.rs` the check
+of the document); the store is [`swr_storage::ui_preferences`](swr-storage.md#interface-preferences-task-407).
+
+| Request | Access | Answer |
+|---|---|---|
+| `GET /api/v1/preferences/ui` | `public` | `{revision, updatedAt, preferences, defaults}` with `ETag: "<revision>"`. `defaults` are the five administrator defaults (`interface.dashboardStyle`, `dashboardPreset`, `theme`, `density`, `menuVariant` of the configuration, [swr-config.md](swr-config.md#configuration-screen-support-task-034)). Signed out, or with authentication off, `revision`, `updatedAt` and `preferences` are `null`. Signed in without a document, `revision` is 0 and `preferences` `null`. A stored document of a newer `schemaVersion` (after a return to an older binary) is answered as `preferences: null` with its revision and is replaced only when the user saves |
+| `PUT /api/v1/preferences/ui` | `authenticated` | Body: the whole document. `If-Match: "<revision>"` is required (`"0"` creates). `200 {revision, updatedAt}` with the new `ETag` |
+
+- There is no user identifier in the request: the user of the session is the only one that can be read or written, administrators included. With authentication
+  off there is no user: `PUT` is `501 api.not_implemented` and the interface keeps its choices in the browser.
+- Errors: `428 api.precondition_required` (no `If-Match`); `400 api.malformed_body` (an `If-Match` that is not a revision); `400 preferences.invalid` with one `fields`
+  entry for each problem (`field` is a path such as `$.theme` or `$.dashboards.widgets-story.pages.main.grids.pc[1]`, `code` one of `unknown_key`, `wrong_type`,
+  `not_accepted`, `missing`, `pattern`, `out_of_range`, `too_many`, `too_many_widgets`, `too_long`, `repeated`, `unknown_widget`, `placed_twice`,
+  `wider_than_the_grid`, `overlap`, `too_large`); `409 preferences.stale_revision` with the error object and, beside it, `revision`, `updatedAt` and `preferences` of
+  the current document (with its `ETag`); the size errors of the API above the general limit of 64 KiB.
+- The document is bounded at 48 KiB of JSON, 48 widgets for each style, 8 pages for each style and 24 pins. The server checks the schema, the layout rules that a schema cannot
+  express (unique instance identifiers, a place only for an existing instance, no place outside the columns of its device class, no overlap) and the form of each widget `type`
+  and `options` (a flat, bounded object); it does not know the widget catalogue, which the interface checks with its registry. An unknown key is refused: the schema is the only
+  accepted shape. No secret belongs in it.
+- Every successful write is a `Security` log entry (user and revision, never the content); the rate class is the one of every write. Removing a user deletes their row.
+- Tests: `tests/preferences.rs` (signed-out read, own-only access, revision and conflict, invalid and oversized documents, newer schema, removal of the user), the
+  tests of `src/preferences/validate.rs` (the example of the schema and every invalid variation of `scripts/check-ui-schemas.py`) and the public allow-list of `tests/auth.rs`.
+
 ### Logs (task 156)
 
 The history of the log files, the export, the diagnostic bundle and the intake of the interface's errors;

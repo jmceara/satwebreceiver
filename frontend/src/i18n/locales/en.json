@@ -179,6 +179,64 @@
     "inUse": "This browser uses: {style}.",
     "inUseAutomatic": "This browser uses: {style} (automatic)."
   },
+  "preferences": {
+    "title": "My interface",
+    "help": "Your own choices for this account. After you sign in they follow you to every device; where you made no choice, the station default applies. An administrator sets the station defaults in Interface.",
+    "useStation": "Use the station default ({value})",
+    "dashboardStyle": {
+      "label": "Dashboard style",
+      "help": "The look of the dashboard. Each style keeps its own layout.",
+      "value": {
+        "widgets-story": "Widgets and story",
+        "clean-analytics": "Clean analytics",
+        "mission-control": "Mission control",
+        "signal-chain": "Signal chain"
+      }
+    },
+    "theme": {
+      "label": "Theme",
+      "help": "Light, dark, or the colour scheme of this device.",
+      "value": {
+        "light": "Light",
+        "dark": "Dark",
+        "system": "Follow this device"
+      }
+    },
+    "density": {
+      "label": "Density",
+      "help": "How much fits on the dashboard. The style's own density applies unless you choose one.",
+      "value": {
+        "style": "The density of the style",
+        "comfortable": "Comfortable",
+        "compact": "Compact"
+      }
+    },
+    "menuVariant": {
+      "label": "Menu",
+      "help": "How the menu is organised. Classic is the menu as it was before the new ones.",
+      "value": {
+        "story": "Story",
+        "analytics": "Analytics",
+        "mission": "Mission",
+        "signal": "Signal",
+        "classic": "Classic"
+      }
+    },
+    "status": {
+      "local": "Kept in this browser only: nobody is signed in, or the station does not keep choices for each account.",
+      "synced": "Saved on the station; it follows you to your other devices.",
+      "pending": "Saving on the station in a moment.",
+      "offline": "Could not reach the station. The choices are kept in this browser and sent when it answers.",
+      "rejected": "The station refused the choices. They stay in this browser only.",
+      "conflict": "Changed on another device. Choose which to keep."
+    },
+    "conflict": {
+      "title": "Changed on another device",
+      "text": "Your choices and the ones saved from another device differ. Keep yours, or use the other ones.",
+      "keepMine": "Keep mine",
+      "useOther": "Use the other"
+    }
+  },
   "interfaceMode": {
     "switch": "Advanced mode",
     "help": "Off, the screens show what you need to receive and see satellite images. On, every setting, editor and tool is shown. Switching changes no setting.",
@@ -1500,7 +1558,12 @@
       "crashLoopWindowMinutes": "Window of the unexpected shutdowns"
     },
     "interface": {
-      "language": "Interface language"
+      "language": "Interface language",
+      "dashboardStyle": "Dashboard style (station default)",
+      "dashboardPreset": "Dashboard layout preset (station default)",
+      "theme": "Theme (station default)",
+      "density": "Density (station default)",
+      "menuVariant": "Menu variant (station default)"
     },
     "sdr": {
       "scanIntervalSeconds": "Device scan interval",
@@ -1621,7 +1684,12 @@
       "crashLoopWindowMinutes": "The period in which the unexpected shutdowns are counted, in minutes. Read at startup."
     },
     "interface": {
-      "language": "Language of the web interface, kept on the server for every browser."
+      "language": "Language of the web interface, kept on the server for every browser.",
+      "dashboardStyle": "Dashboard style an account uses when its owner made no choice: widgets-story, clean-analytics, mission-control or signal-chain. Each person can choose their own in General. Applied at once.",
+      "dashboardPreset": "Which default layout of a dashboard style is used for an account that never edited it: owner, operator or minimal. Applied at once.",
+      "theme": "Theme an account uses when its owner made no choice: light, dark, or system (the colour scheme of the device). Applied at once.",
+      "density": "Density an account uses when its owner made no choice: style (the density of the dashboard style), comfortable or compact. Applied at once.",
+      "menuVariant": "Menu an account uses when its owner made no choice: story, analytics, mission, signal or classic (the menu as it was before). Applied at once."
     },
     "sdr": {
       "scanIntervalSeconds": "How often the receivers are searched for plugged and removed devices, in seconds.",
@@ -6396,6 +6464,19 @@
     "selectAllOf": "Select all of {group}",
     "unselectAllOf": "Unselect all of {group}"
   },
+  "metricsHistory": {
+    "title": "Metrics history",
+    "intro": "The station keeps the charts of its measurements (processor, memory, signal, packets, images and the others) in memory and writes them to the data directory, which on a Raspberry Pi is the SD card, only after the interval below and when it stops in order.",
+    "enabled": "Keep the metrics history",
+    "enabledHelp": "Off, nothing is sampled or written and the charts have no history.",
+    "flushMinutes": "Minutes between two writes to the disk",
+    "flushMinutesHelp": "From {minimum} to {maximum}. A longer interval writes the card less often.",
+    "keepDays": "Days kept",
+    "keepDaysHelp": "From {minimum} to {maximum}. Older files are deleted.",
+    "invalid": "Use a whole number inside the limits.",
+    "rate": "Calculated, for the most series the station keeps: about {writes} writes a day and about {megabytes} MB a day, one write every {minutes} minutes.",
+    "crash": "A crash or a power cut loses at most the last {minutes} minutes of the history; stopping the station in order loses none."
+  },
   "publicGalleryAdmin": {
     "title": "Public gallery",
     "intro": "Shares the images you choose on a page anyone can open without an account. Only the products checked below are shown: nothing else of the station is reachable from it. Off by default.",
@@ -6464,19 +6545,6 @@
     "previewNote": "What the saved rule makes of a recent image it selects, at most 512 pixels on the longest side. Nothing is stored.",
     "viewOnly": "Changing a rule needs the permission to process images.",
     "emptyTitle": "No rule",
-  "metricsHistory": {
-    "title": "Metrics history",
-    "intro": "The station keeps the charts of its measurements (processor, memory, signal, packets, images and the others) in memory and writes them to the data directory, which on a Raspberry Pi is the SD card, only after the interval below and when it stops in order.",
-    "enabled": "Keep the metrics history",
-    "enabledHelp": "Off, nothing is sampled or written and the charts have no history.",
-    "flushMinutes": "Minutes between two writes to the disk",
-    "flushMinutesHelp": "From {minimum} to {maximum}. A longer interval writes the card less often.",
-    "keepDays": "Days kept",
-    "keepDaysHelp": "From {minimum} to {maximum}. Older files are deleted.",
-    "invalid": "Use a whole number inside the limits.",
-    "rate": "Calculated, for the most series the station keeps: about {writes} writes a day and about {megabytes} MB a day, one write every {minutes} minutes.",
-    "crash": "A crash or a power cut loses at most the last {minutes} minutes of the history; stopping the station in order loses none."
-  },
     "moved_one": "The {count} rule is not edited here any more: it is switched on or off, edited, previewed and back-filled in the Enhanced Product Rules screen, where New rule adds one.",
     "moved_other": "The {count} rules are not edited here any more: each one is switched on or off, edited, previewed and back-filled in the Enhanced Product Rules screen, where New rule adds one.",
     "movedLink": "Open Enhanced Product Rules"

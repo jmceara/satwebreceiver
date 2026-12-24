@@ -117,7 +117,14 @@ export const FIELD_MODES: {
     privateKeyFile: 'advanced',
     httpRedirectPort: 'advanced',
   },
-  interface: { language: 'simple' },
+  interface: {
+    language: 'simple',
+    dashboardStyle: 'simple',
+    dashboardPreset: 'advanced',
+    theme: 'simple',
+    density: 'advanced',
+    menuVariant: 'simple',
+  },
   security: {
     sessionIdleMinutes: 'simple',
     sessionLifetimeDays: 'simple',
@@ -242,6 +249,8 @@ export const PANEL_MODES = {
   /** The ready retention choices of task 257 (Configuration → Storage): clean what is not an image, what is incomplete,
    * what is old or beyond a size, each an ordinary policy confirmed through its preview. */
   retentionSimple: 'simple',
+  /** When the metrics history is written to the disk and how long it is kept (task 406, Configuration → Monitoring). */
+  metricsHistory: 'advanced',
   /** The automatic enhanced products of task 249 (Configuration → Images): the state, the counters and the back-fill
    * progress; since task 340 the rules are the Enhanced Product Rules screen, which the panel links to. */
   enhancedProducts: 'simple',
@@ -249,8 +258,6 @@ export const PANEL_MODES = {
    * and the station position, in both modes. */
   publicGallery: 'simple',
   /** The watermark of task 396 (Configuration → Images): scope, text, logo, and the editor that places it over a sample, in
-  /** When the metrics history is written to the disk and how long it is kept (task 406, Configuration → Monitoring). */
-  metricsHistory: 'advanced',
    * both modes. */
   watermark: 'simple',
   /** The map layers of the Image Viewer (task 246): three switches, off by default. */

@@ -5,7 +5,14 @@ decisions, the data model and the API are in
 [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md); the visual reference is in
 mockups/ (invented data).
 
-**State: specified, not implemented.** The interface still has one dashboard and one menu. Each task updates this page when it delivers.
+**State: specified; the preferences (task 407) and the metrics history (task 406) are implemented, the styles and menus are not.** The interface still has one dashboard and one menu. Each task updates this page when it delivers.
+
+| Part | State | Task |
+|---|---|---|
+| Per-user preferences: store (`user_ui_preferences`), `GET`/`PUT /api/v1/preferences/ui` with revisions, the five administrator defaults (*Configuration → Interface*), the person's own choices (*Configuration → General → My interface*), the browser copy `swr.uiPreferences`, the first paint of the theme, the service and the hook `useUiPreferences` | Delivered; the choices are stored and applied for the theme only | 407 |
+| Dashboard styles, widget engine, charts, menu variants | Not Implemented: the choices of style, density and menu are kept and returned, and nothing draws them yet | 408 to 417 |
+
+The theme is applied now: `light`, `dark`, or `system` (the colour scheme of the device), from the person's choice, else the station default, else `light`.
 
 Not to be confused with the *layout style* of the collection screens (`swr.layoutStyle`, [layout-styles.md](layout-styles.md)),
 which is another preference, kept in each browser.

@@ -100,6 +100,16 @@ Pipeline instances are still edited as JSON text in this version; their own scre
 *Interface → Interface language* is kept on the station, so every browser shows the same language, and
 changes as soon as you save. A browser where you chose a language yourself keeps your choice.
 
+## The look of the interface: station default and your own choice
+
+An administrator sets the station defaults in *Interface*: dashboard style, dashboard layout preset, theme (light, dark or the colour scheme of the device), density and menu. They apply to
+everyone who made no choice of their own, and to the sign-in screen, as soon as they are saved.
+
+Each person chooses their own in *General → My interface*. Every choice has *Use the station default*. After you sign in the choices follow you to your other devices; a change takes
+a couple of seconds to reach the station, and the line under the choices says whether it is saved there, kept in this browser only (nobody is signed in, or the station could not be reached)
+or waiting. If you changed the same choice on two devices, the interface joins the changes choice by choice and, if they still collide, asks which to keep. The *Layout of list screens*
+below and the Advanced mode are not part of this: they stay in each browser.
+
 ## When two people edit
 
 If someone else saved a change after you opened the page, your save is refused with a message and

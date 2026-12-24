@@ -94,8 +94,9 @@ describe('the session gate', () => {
     const { connect } = renderApplication();
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' }, FIRST_SCREEN)).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Main menu' })).toBeNull();
-    // Nothing but the session was asked, and the WebSocket was not opened.
-    expect(requestedPaths(fetchMock)).toEqual(['/api/v1/auth/session']);
+    // Nothing but the session and the public station defaults of the interface (the theme of this screen) were asked,
+    // and the WebSocket was not opened.
+    expect(requestedPaths(fetchMock).sort()).toEqual(['/api/v1/auth/session', '/api/v1/preferences/ui']);
     expect(connect).not.toHaveBeenCalled();
   });
 

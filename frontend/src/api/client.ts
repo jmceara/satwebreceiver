@@ -1316,6 +1316,7 @@ function interpret<T>(
         requestId: error.requestId,
         fields: error.fields ?? [],
         retryAfterSeconds: retryAfter(response),
+        body: parsed.value,
       });
     }
     // An error status with no error body: not from the backend (a proxy, a stopped backend behind

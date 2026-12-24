@@ -430,7 +430,7 @@ mod tests {
             let expected = if *section == Section::Processing {
                 serde_json::json!({ "profileOverrides": {} })
             } else if *section == Section::Interface {
-                serde_json::json!({ "language": "en" })
+                serde_json::to_value(Interface::default()).unwrap()
             } else if *section == Section::Satellites {
                 serde_json::json!({ "selection": {}, "frequencyOverrides": {} })
             } else if *section == Section::Pipelines {

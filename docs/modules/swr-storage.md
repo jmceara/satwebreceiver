@@ -743,6 +743,17 @@ without waiting (those the policy stored with their file, and, unless the days f
 counted, replaced or found expired; duplicates and refused bulletins are not), and a bulletin file that leaves
 the store is released in the index (`release_files`). The files of `<data>/bulletins/` are written as before.
 
+## Interface preferences (task 407)
+
+`src/ui_preferences.rs`; migration 25 (`0025_user_ui_preferences.sql`), table `user_ui_preferences(user_id PRIMARY KEY, user_created_at, revision, json, updated_at)` in the
+**metadata database** (not in `auth.sqlite`, which holds credentials only). The store keeps one JSON document for each user and does not know its shape (the API validates it,
+[swr-api.md](swr-api.md#interface-preferences-task-407)); `MAX_JSON_BYTES` is 48 KiB. `get(user, created)` answers the document or `None`; `put(user, created, expected, json, now)`
+writes only when `expected` is the current revision (`0` when there is none) and otherwise answers `Stale` with the current document, in one transaction. The user lives in another
+database, so a row carries the creation time of its user: a row whose `user_created_at` differs (SQLite gave the identifier of a deleted user to a new one) is ignored by `get` and replaced by `put`.
+`delete_user` removes the row of a removed user and `sweep(users)` removes every row without a user (called in the background at start). Part of every backup and of the logical export.
+Tests: `tests/ui_preferences.rs` (the migration of a version 24 database adds the table and keeps a verified backup, revisions and conflict, identifier reuse and sweep, the size limit) and the
+fixture `tests/data/db/sqlite/v0025.sqlite` of the migration tests.
+
 ## Planned
 
 PostgreSQL and MariaDB backends (tasks 235, 236; each adds its scripts of the migrations and runs the repository

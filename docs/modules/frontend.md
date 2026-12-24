@@ -906,6 +906,29 @@ Task 024. `src/api/` is the only code that talks to the backend: components neve
 - The production build does not inline assets as `data:` URIs (`assetsInlineLimit: 0`) because the
   backend's content security policy allows fonts only from the same origin.
 
+## Interface preferences (task 407)
+
+`src/shared/preferences/` and `src/api/uiPreferences.ts`; the contract is [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md) decision 4 and the API is
+[swr-api.md](swr-api.md#interface-preferences-task-407). It is **not** `swr.layoutStyle` (ADR-038) or `swr.interfaceMode` (ADR-026), which stay per browser and are not read or moved here.
+
+- `model.ts`: the names (`DASHBOARD_STYLES`, `THEME_CHOICES`, `DENSITIES`, `MENU_VARIANTS`, `DASHBOARD_PRESETS`), the document type, `sanitize` (keeps only what this build understands) and
+  `effectiveOf` (person → station default → built-in).
+- `browserCopy.ts`: the copy `swr.uiPreferences` (the last effective values, the document, its revision, the user it belongs to, the keys changed here and not yet sent, and the explicit theme the
+  browser had before). `public/theme-init.js` reads its `effective.theme` before the first paint (`system` follows `prefers-color-scheme`), then the older `swr.theme`; the service keeps writing
+  `swr.theme` with the resolved `light` or `dark`. A damaged copy is ignored.
+- `service.ts` (`PreferencesService`, no React): `attach(user)` reads the server (a copy of another user is discarded; the changes made signed out or offline are laid over the server document and sent),
+  `update(patch)` keeps a change in the copy at once and sends the whole document 2 s after the last change, `flush()` sends now (the end of a layout edit; dragging sends nothing), and a `409` takes
+  the current document, lays again only the keys changed on this device (for `dashboards`, only the styles) and sends once more; a second `409` is the state `conflict`, answered with
+  `resolveConflict('mine' | 'theirs')`. An unreachable station is `offline` and tried again after 30 s; a refused document is `rejected`; signed out the choices stay `local`. A choice made while nobody
+  was ever signed in on the browser belongs to the first user who signs in (the browser has no other owner to send it to).
+- `PreferencesProvider` (outside the session provider, so the sign-in screen has the theme) and `PreferencesSessionBridge` (inside it, tells the service who is signed in) are in `Providers`. The hook other
+  tasks use is `useUiPreferences()`: `{state: {effective, document, defaults, status, conflict}, update, flush, resolveConflict}`. `useOptionalPreferencesService()` is `null` outside a provider (component tests).
+- *Configuration → General → My interface* (`InterfacePreferencesPicker`) holds the person's four choices, each with *Use the station default (…)*, and the status line. The administrator defaults are the
+  generated fields of *Configuration → Interface*. The theme toggle of the rail goes through the service.
+- Only the theme is applied so far; the dashboard style, density and menu variant are kept and returned for tasks 408 to 417.
+- Tests: `src/shared/preferences/preferences.test.ts` (fallback order, first paint, sign-in sync, debounce, conflict, offline), `bridge.test.tsx`, `src/modules/configuration/interfacePreferences.test.tsx`
+  and the `theme-init.js` cases of `src/app/theme.test.ts`.
+
 ## Session and sign-in
 
 Task 116. The interface reads the session once, before the shell renders, and shows the sign-in

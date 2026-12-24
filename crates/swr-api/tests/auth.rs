@@ -664,6 +664,7 @@ const PUBLIC: &[(&str, &str)] = &[
     ("GET", "/api/v1/system/certificate"),
     ("GET", "/api/v1/system/certificate/authority"),
     ("GET", AUTH_SESSION_PATH),
+    ("GET", "/api/v1/preferences/ui"),
     ("POST", AUTH_SETUP_PATH),
     ("POST", AUTH_SIGN_IN_PATH),
     ("POST", AUTH_SIGN_OUT_PATH),

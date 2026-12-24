@@ -86,6 +86,29 @@ describe('theme-init.js (runs before the first paint)', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 
+  it('follows the browser copy of the preferences before the older key', () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'light');
+    window.localStorage.setItem('swr.uiPreferences', JSON.stringify({ effective: { theme: 'dark' } }));
+    run();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('follows the colour scheme of the device for system', () => {
+    window.localStorage.setItem('swr.uiPreferences', JSON.stringify({ effective: { theme: 'system' } }));
+    for (const dark of [true, false]) {
+      window.matchMedia = (() => ({ matches: dark })) as unknown as typeof window.matchMedia;
+      run();
+      expect(document.documentElement.getAttribute('data-theme')).toBe(dark ? 'dark' : 'light');
+    }
+  });
+
+  it('falls back to the older key when the copy is damaged', () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    window.localStorage.setItem('swr.uiPreferences', '{broken');
+    run();
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
   it('applies light when storage is blocked', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');

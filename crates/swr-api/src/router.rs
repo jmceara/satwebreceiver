@@ -37,6 +37,7 @@ use crate::monitor;
 use crate::orbital;
 use crate::overlay;
 use crate::passes;
+use crate::preferences;
 use crate::pipelines;
 use crate::platform;
 use crate::plugins;
@@ -394,6 +395,16 @@ pub fn api_routes() -> Routes {
             alignment::ALIGNMENT_ASSISTANT_PATH,
             P::AntennaManage,
             alignment::assistant_clear,
+        )
+        .get(
+            preferences::PREFERENCES_UI_PATH,
+            Access::Public(preferences::PREFERENCES_UI_PUBLIC),
+            preferences::get,
+        )
+        .put(
+            preferences::PREFERENCES_UI_PATH,
+            Access::Authenticated,
+            preferences::put,
         )
         .get(pointing::POINTING_PATH, P::AntennaView, pointing::current)
         .get(passes::PASSES_PATH, P::AntennaView, passes::list)

@@ -156,6 +156,7 @@ Field lists are in [swr-api.md](../modules/swr-api.md#external-api-task-364).
 | `GET /api/v1/system/certificate` | The public certificate fingerprints of the native HTTPS (task 124); every client that connects receives the certificate |
 | `GET /api/v1/system/certificate/authority` | The public certificate of the station's own authority, which a device must install before it can trust the station (task 124) |
 | `GET /api/v1/auth/session` | Whether authentication is active and who is signed in |
+| `GET /api/v1/preferences/ui` | The five administrator defaults of the interface (dashboard style, preset, theme, density, menu variant) for the sign-in screen (task 407); the document of a user is returned only with that user's session, never another one's |
 | `POST /api/v1/auth/setup` | Creates the first administrator while none exists; from loopback or with the one-time setup code |
 | `POST /api/v1/auth/sign-in` | Creates the session |
 | `POST /api/v1/auth/sign-out` | Ends the session of the request's own cookie |
@@ -213,6 +214,8 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/system/certificate` | `public` |
 | `GET` | `/api/v1/system/certificate/authority` | `public` |
 | `GET` | `/api/v1/auth/session` | `public` |
+| `GET` | `/api/v1/preferences/ui` | `public` |
+| `PUT` | `/api/v1/preferences/ui` | `authenticated` |
 | `POST` | `/api/v1/auth/setup` | `public` |
 | `POST` | `/api/v1/auth/sign-in` | `public` |
 | `POST` | `/api/v1/auth/sign-out` | `public` |
@@ -233,11 +236,11 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `POST` | `/api/v1/system/recovery/{id}/acknowledge` | `pipelines.control` |
 | `GET` | `/api/v1/monitor/snapshot` | `monitor.view` |
 | `GET` | `/api/v1/monitor/history/{name}` | `monitor.view` |
+| `GET` | `/api/v1/metrics/series` | `monitor.view` |
+| `GET` | `/api/v1/metrics/history` | `monitor.view` |
 | `GET` | `/api/v1/storage/status` | `monitor.view` |
 | `GET` | `/api/v1/logs` | `logs.view` |
 | `GET` | `/api/v1/logs/export` | `logs.view` |
-| `GET` | `/api/v1/metrics/series` | `monitor.view` |
-| `GET` | `/api/v1/metrics/history` | `monitor.view` |
 | `GET` | `/api/v1/logs/bundle` | `logs.view` |
 | `POST` | `/api/v1/logs/frontend` | `authenticated` |
 | `GET` | `/api/v1/config` | `config.view` |

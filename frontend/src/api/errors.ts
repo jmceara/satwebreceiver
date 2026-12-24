@@ -35,6 +35,8 @@ export interface ApiClientErrorInit {
   fields?: readonly FieldProblem[];
   /** Seconds the server asked to wait (`Retry-After`), when it sent them. */
   retryAfterSeconds?: number | null;
+  /** The parsed JSON body of the answer, when the backend sent more than the error (a conflict carries the current value). */
+  body?: unknown;
   cause?: unknown;
 }
 
@@ -51,6 +53,8 @@ export class ApiClientError extends Error {
   readonly fields: readonly FieldProblem[];
   /** Seconds the server asked to wait before trying again (`Retry-After`), or `null`. */
   readonly retryAfterSeconds: number | null;
+  /** The parsed JSON body of an `api` error, for the answers that carry data besides the error; `undefined` otherwise. */
+  readonly body: unknown;
 
   constructor(init: ApiClientErrorInit) {
     super(init.message, init.cause === undefined ? undefined : { cause: init.cause });
@@ -62,6 +66,7 @@ export class ApiClientError extends Error {
     this.requestId = init.requestId ?? null;
     this.fields = init.fields ?? [];
     this.retryAfterSeconds = init.retryAfterSeconds ?? null;
+    this.body = init.body;
   }
 }
 

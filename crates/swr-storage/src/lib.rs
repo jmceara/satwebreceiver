@@ -42,6 +42,7 @@ pub mod setting_changes;
 pub mod table;
 pub mod text_filters;
 pub mod text_index;
+pub mod ui_preferences;
 
 pub use error::{ERROR_CODES, StorageError};
 pub use files::ProductRemoved;

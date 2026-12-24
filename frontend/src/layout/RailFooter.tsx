@@ -8,6 +8,7 @@ import { currentTheme, setTheme, type Theme } from '../app/theme';
 import { Icon } from '../components/Icon';
 import { isLanguage, LANGUAGE_NAMES, LANGUAGES } from '../i18n/language';
 import { useI18n } from '../i18n/useI18n';
+import { useOptionalPreferencesService } from '../shared/preferences';
 import { AccountItem } from './AccountItem';
 
 /** Application version, injected at build time from the version of the repository (`package.json`). */
@@ -18,6 +19,7 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
   const { t, language, setLanguage } = useI18n();
   const selectId = useId();
   const [theme, setThemeState] = useState<Theme>(currentTheme);
+  const preferences = useOptionalPreferencesService();
   // The build number comes from the running backend; until it answers (or when it cannot) only MAJOR.MINOR.PATCH shows.
   const [build, setBuild] = useState<number | null>(null);
 
@@ -34,13 +36,24 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
     };
   }, []);
 
+  // The theme can also change from the choices in Configuration, from another device after sign-in or with the
+  // colour scheme of the browser: the toggle shows what the page has.
+  useEffect(() => {
+    if (preferences === null) return undefined;
+    return preferences.subscribe(() => {
+      setThemeState(currentTheme());
+    });
+  }, [preferences]);
+
   function onLanguage(event: ChangeEvent<HTMLSelectElement>) {
     if (isLanguage(event.target.value)) setLanguage(event.target.value);
   }
 
   function toggleTheme() {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
+    // With the preference service the choice follows the person to every device; without one it stays in this browser.
+    if (preferences === null) setTheme(next);
+    else preferences.update({ theme: next });
     setThemeState(next);
   }
 

@@ -755,6 +755,41 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = text("interface.language") {
         interface.language = InterfaceLanguage::parse(value?)?;
     }
+    for (key, names, slot) in [
+        (
+            "interface.dashboardStyle",
+            &crate::schema::DASHBOARD_STYLES[..],
+            &mut interface.dashboard_style,
+        ),
+        (
+            "interface.dashboardPreset",
+            &crate::schema::DASHBOARD_PRESETS[..],
+            &mut interface.dashboard_preset,
+        ),
+        (
+            "interface.theme",
+            &crate::schema::THEMES[..],
+            &mut interface.theme,
+        ),
+        (
+            "interface.density",
+            &crate::schema::DENSITIES[..],
+            &mut interface.density,
+        ),
+        (
+            "interface.menuVariant",
+            &crate::schema::MENU_VARIANTS[..],
+            &mut interface.menu_variant,
+        ),
+    ] {
+        if let Some(value) = text(key) {
+            let value = value?;
+            if !names.contains(&value) {
+                return None;
+            }
+            value.clone_into(slot);
+        }
+    }
     let mut sdr = Sdr::default();
     if let Some(value) = lookup(document, "sdr.scanIntervalSeconds") {
         sdr.scan_interval_seconds = value.as_u64()?;

@@ -493,6 +493,58 @@ const SPECS: &[Spec] = &[
             "config.interface.language",
         )
     },
+    // The administrator default of the dashboard and menu choices (ADR-044, task 407): applied at
+    // once, only the file sets them; each person's own choice wins.
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "interface.dashboardStyle",
+            FieldKind::Enumeration {
+                values: &crate::schema::DASHBOARD_STYLES,
+            },
+            "config.interface.dashboardStyle",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "interface.dashboardPreset",
+            FieldKind::Enumeration {
+                values: &crate::schema::DASHBOARD_PRESETS,
+            },
+            "config.interface.dashboardPreset",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "interface.theme",
+            FieldKind::Enumeration {
+                values: &crate::schema::THEMES,
+            },
+            "config.interface.theme",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "interface.density",
+            FieldKind::Enumeration {
+                values: &crate::schema::DENSITIES,
+            },
+            "config.interface.density",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "interface.menuVariant",
+            FieldKind::Enumeration {
+                values: &crate::schema::MENU_VARIANTS,
+            },
+            "config.interface.menuVariant",
+        )
+    },
     Spec {
         environment: Some(crate::env_names::LISTEN_ADDRESS),
         ..Spec::new(
@@ -1335,6 +1387,18 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        // Read by the metrics history at every sampling moment (task 406): a change applies at
+        // once. The object is edited as a whole.
+        restart_required: false,
+        max_items: Some(3),
+        items: Some(map(text(16), ENTRY)),
+        ..Spec::new(
+            "monitoring.metricsHistory",
+            FieldKind::MetricsHistory,
+            "config.monitoring.metricsHistory",
+        )
+    },
+    Spec {
         // Read by the alert evaluation when the configuration changes (task 311, ADR-039): a
         // change applies at once. Both objects are edited as a whole.
         restart_required: false,
@@ -1386,18 +1450,6 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
-    Spec {
-        // Read by the metrics history at every sampling moment (task 406): a change applies at
-        // once. The object is edited as a whole.
-        restart_required: false,
-        max_items: Some(3),
-        items: Some(map(text(16), ENTRY)),
-        ..Spec::new(
-            "monitoring.metricsHistory",
-            FieldKind::MetricsHistory,
-            "config.monitoring.metricsHistory",
-        )
-    },
         // The satellite to point at and the operator's own satellites: a change applies at once.
         // The object is edited as a whole, by the Antenna Alignment module.
         restart_required: false,
@@ -1684,7 +1736,7 @@ mod tests {
                 field
                     .environment
                     .is_some_and(|e| e.starts_with(crate::ENV_PREFIX))
-                    || field.key == "interface.language"
+                    || field.key.starts_with("interface.")
                     || field.key.starts_with("satellites.")
                     || field.key.starts_with("sdr.")
                     || field.key.starts_with("pipelines.")

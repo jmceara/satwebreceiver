@@ -26,6 +26,7 @@ mod panic_hook;
 mod pass_gate;
 mod pipeline_metrics;
 mod pipelines;
+mod preferences_sweep;
 mod plugins;
 mod products;
 mod quality_history;

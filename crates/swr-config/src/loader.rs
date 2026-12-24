@@ -326,6 +326,55 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         },
     ));
 
+    // The administrator default of the dashboard and menu choices (task 407): only the file sets
+    // them; the shape and the accepted names were checked above.
+    let interface_choice = |key: &str, names: &[&str], default: &str| -> String {
+        interface
+            .and_then(|i| i.get(key))
+            .and_then(Value::as_str)
+            .filter(|text| names.contains(text))
+            .map_or_else(|| default.to_owned(), str::to_owned)
+    };
+    settings.interface.dashboard_style = interface_choice(
+        "dashboardStyle",
+        &crate::schema::DASHBOARD_STYLES,
+        &defaults.interface.dashboard_style,
+    );
+    settings.interface.dashboard_preset = interface_choice(
+        "dashboardPreset",
+        &crate::schema::DASHBOARD_PRESETS,
+        &defaults.interface.dashboard_preset,
+    );
+    settings.interface.theme =
+        interface_choice("theme", &crate::schema::THEMES, &defaults.interface.theme);
+    settings.interface.density = interface_choice(
+        "density",
+        &crate::schema::DENSITIES,
+        &defaults.interface.density,
+    );
+    settings.interface.menu_variant = interface_choice(
+        "menuVariant",
+        &crate::schema::MENU_VARIANTS,
+        &defaults.interface.menu_variant,
+    );
+    for key in [
+        "dashboardStyle",
+        "dashboardPreset",
+        "theme",
+        "density",
+        "menuVariant",
+    ] {
+        let found = interface.is_some_and(|i| i.get(key).is_some());
+        let name = match key {
+            "dashboardStyle" => "interface.dashboardStyle",
+            "dashboardPreset" => "interface.dashboardPreset",
+            "theme" => "interface.theme",
+            "density" => "interface.density",
+            _ => "interface.menuVariant",
+        };
+        origins.push((name, file_origin(found)));
+    }
+
     settings.satellites = load_satellites(
         section(input.path, document.as_ref(), "satellites", &mut notes)?,
         &mut origins,
@@ -880,6 +929,11 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         .and_then(crate::schema::quality_history_from_value);
     settings.monitoring.quality_history = quality.clone().unwrap_or_default();
     origins.push(("monitoring.qualityHistory", origin(quality.is_some())));
+    let metrics = section(input.path, document.as_ref(), "monitoring", &mut notes)?
+        .and_then(|s| s.get("metricsHistory"))
+        .and_then(crate::schema::metrics_history_from_value);
+    settings.monitoring.metrics_history = metrics.clone().unwrap_or_default();
+    origins.push(("monitoring.metricsHistory", origin(metrics.is_some())));
 
     // The `alerts` section (task 311): only from the file; its shape was checked with the whole
     // document. Without `rules` the disabled default rules apply.
@@ -929,11 +983,6 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
         section(input.path, document.as_ref(), "database", &mut notes)?,
         &mut origins,
     );
-    let metrics = section(input.path, document.as_ref(), "monitoring", &mut notes)?
-        .and_then(|s| s.get("metricsHistory"))
-        .and_then(crate::schema::metrics_history_from_value);
-    settings.monitoring.metrics_history = metrics.clone().unwrap_or_default();
-    origins.push(("monitoring.metricsHistory", origin(metrics.is_some())));
 
     let (value, origin) = pick(
         "processing.profileOverrides",

@@ -353,6 +353,8 @@ This ADR prevails over the wording of the task files (AGENTS.md §3).
 | 413 | A new constellation feed | The feed exists; it is extended |
 | 415 | A mode toggle where the mockups show it; recent pages per user | The two-state switch in the menu, allowed by the amendment of ADR-026 of 2026-12-24; recent pages in the browser, per user |
 
+Task 407 applied decision 4 as follows: the browser copy `swr.uiPreferences` is keyed by the user **name** (the session answer carries no identifier); a copy of another name is discarded when someone signs in, and a copy that belongs to nobody (choices made signed out) is laid over the server document of the first user who signs in. The five `interface.*` defaults are enumerations of the configuration (`swr-config`), so *Configuration → Interface* needs no screen of its own.
+
 ## Values proposed for the owner's review
 
 | Value | Proposed |

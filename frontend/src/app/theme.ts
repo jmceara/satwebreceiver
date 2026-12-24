@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { rememberBrowserTheme } from '../shared/preferences/browserCopy';
+
 export type Theme = 'light' | 'dark';
 
 /**
@@ -27,7 +29,10 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
 }
 
-/** Applies the theme and keeps the choice in the browser. */
+/**
+ * Applies the theme and keeps the choice in the browser. Used where no preference service runs (the
+ * public gallery); the browser copy of the preferences follows it, so `theme-init.js` agrees.
+ */
 export function setTheme(theme: Theme): void {
   applyTheme(theme);
   try {
@@ -35,6 +40,7 @@ export function setTheme(theme: Theme): void {
   } catch {
     // Storage blocked: the choice applies to this page only.
   }
+  rememberBrowserTheme(theme);
 }
 
 /** Theme currently applied to the page. */
