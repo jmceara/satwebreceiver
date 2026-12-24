@@ -75,3 +75,18 @@ hidden options. The *Advanced screen* banner stays for the modules and for deep 
 panels. The *Consequences* above that name four listed sections describe the first delivery. The
 classification of the options is in [simple-forms.md](../../frontend/simple-forms.md#configuration-sections).
 
+
+## Amendment 2026-12-24 — the switch may also appear in the menu
+
+Decision of the project owner, who reviewed the mockups of the new menu (ADR-044) and kept their two-state
+*Simple / Advanced* switch.
+
+- The mode switch of *Configuration → General* stays. The menu variants may also show a two-state
+  *Simple / Advanced* switch, which changes the mode directly.
+- **One source of truth.** Both controls read and write the same stored preference (`swr.interfaceMode`, through the
+  mode registry); changing one changes the other at once. There is no second state, no mode per screen and no
+  per-variant mode.
+- The indicator of ADR-044 decision 6 (hidden screens count, link to the switch) stays as a text next to the switch
+  in the Simple mode. The banner on an advanced screen stays a pointer, not a switch.
+- This replaces the sentence "the only switch is in *Configuration → General*" for the menu only; every other place
+  that is not the menu or *General* keeps the single-switch rule. Applied by tasks 415 and 416.

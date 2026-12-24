@@ -46,3 +46,16 @@ Artifact identity: technical, professional and neutral, as stated in section 7 o
   project owner in favor of a single main language.
 - Everything in Brazilian Portuguese: identifiers and log messages in Portuguese make technical
   references and tooling harder to use.
+
+## Amendment 2026-12-24 — translated short menu labels
+
+Decision of the project owner, recorded with the dashboard and menu batch (ADR-044).
+
+- The rule "module names and standard states are the same in every language" stays for **module names** (the
+  page title, the breadcrumb and the standard states).
+- The **short menu labels** of the menu variants (ADR-044 decision 6, for example *Gallery* and *Receivers*) are
+  interface text like any other: they have a Brazilian Portuguese translation in `pt-BR.json` and an English one
+  in `en.json`, and the menu shows the one of the selected language. Group names were already translated.
+- The command palette finds a page by its module name and by its short label, in the selected language.
+- Nothing else of this ADR changes: identifiers, code, documentation and log messages stay in English.
+- Executed by task 426, after the menu tasks 415 and 416.

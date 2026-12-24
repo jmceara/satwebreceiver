@@ -6,7 +6,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 
 | ADR | Decision | Status |
 |---|---|---|
-| [ADR-001](ADR-001-project-identity.md) | Project name, identifiers and language policy | Accepted |
+| [ADR-001](ADR-001-project-identity.md) | Project name, identifiers and language policy (amended 2026-12-24: the short menu labels are translated, module names are not) | Accepted |
 | [ADR-002](ADR-002-modular-monolith.md) | Modular monolith in a Cargo workspace; built-in satellite and protocol support (amended 2026-12-24: "plugin" is reserved for external plugins) | Accepted |
 | [ADR-003](ADR-003-acquisition-processing-separation.md) | IQ acquisition separated from processing | Accepted |
 | [ADR-004](ADR-004-technology-stack.md) | Technology stack | Accepted |
@@ -31,7 +31,7 @@ one receives the status "Superseded by ADR-NNN"). Statuses: **Proposed**, **Acce
 | [ADR-023](ADR-023-simple-and-advanced-configuration.md) | Simple reception setup by default (receiver, satellite, products folder); full editors as advanced mode; saved receptions apply without restart | Accepted; extended by ADR-026 |
 | [ADR-024](ADR-024-database-backends.md) | Database behind a backend-neutral contract: SQLite by default, PostgreSQL and MariaDB selectable; server password in an owner-only file, never in the JSON | Accepted |
 | [ADR-025](ADR-025-product-storage-policy.md) | Product storage policy: names sanitized, repeats idempotent, file first and reference after, a space guard that drops instead of holding, paths relative to the area | Accepted |
-| [ADR-026](ADR-026-global-interface-mode.md) | One global Simple / Advanced interface mode, its only switch in Configuration → General, and a mode registry of every module, section, panel and option; advanced screens keep their address under a banner | Accepted |
+| [ADR-026](ADR-026-global-interface-mode.md) | One global Simple / Advanced interface mode, its only switch in Configuration → General, and a mode registry of every module, section, panel and option; advanced screens keep their address under a banner (amended 2026-12-24: a two-state switch may also appear in the menu, bound to the same preference) | Accepted |
 | [ADR-027](ADR-027-automatic-derived-products.md) | Automatic derived products: rules in the configuration run on index events and back-fills below reception and storage, a bounded queue that drops and counts, outputs listed with their rule as product lines of their own | Accepted |
 | [ADR-028](ADR-028-milestone-exception-antenna-signal-page.md) | Milestone exception: tasks 107, 160, 114 and 260 start before their milestones close, so the signal and gain page comes first; the compass page (259, needs 124) is unchanged; amended for task 262 | Accepted |
 | [ADR-029](ADR-029-live-gain-of-a-pipeline-owned-device.md) | Live gain, AGC and Bias-T of a device a running pipeline reads: a station rule in the SDR control path, recorded with the reception, switches on the antenna alignment screen; frequency, rate and bandwidth stay refused | Accepted (revision 2, 2026-11-19) |

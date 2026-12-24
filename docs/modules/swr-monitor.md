@@ -90,7 +90,7 @@ A second, longer history beside the per-measurement ring above, decided in
 [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#5-history-of-the-metrics).
 It lives in `series.rs` (the store), `segment.rs` (the files) and `history_service.rs` (the sampler
 and the service). **Memory first: nothing is written to the data directory until the configured
-interval has passed** (`monitoring.metricsHistory.flushMinutes`, default 10, proposed) or the station
+interval has passed** (`monitoring.metricsHistory.flushMinutes`, default 10, approved by the owner on 2026-12-24) or the station
 stops in order.
 
 **Series.** Every numeric measurement of the monitor whose unit is not a text kind and that is not a

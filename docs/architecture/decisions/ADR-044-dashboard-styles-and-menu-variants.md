@@ -2,6 +2,7 @@
 
 - **Status:** Accepted (task 405, on the owner's order of 2026-12-24). The values marked **proposed** are
   defaults to build with; the owner may change them without a new ADR ([list](#values-proposed-for-the-owners-review)).
+  Three of them were approved on 2026-12-24 ([Owner decisions 2026-12-24](#owner-decisions-2026-12-24)).
 - **Date:** 2026-12-24
 - **Related:** [ADR-026](ADR-026-global-interface-mode.md) (Simple / Advanced),
   [ADR-038](ADR-038-layout-styles-for-collection-screens.md) (collection layout style),
@@ -216,7 +217,7 @@ low-priority service that reads `Monitor::snapshot()`, as the quality history do
 **Memory first (owner's rule).** The series live in RAM and reach the SD card **only after the configured interval** and at an orderly
 shutdown.
 
-- `monitoring.metricsHistory`: `enabled` (`true`), `flushMinutes` (**proposed 10**, 5 to 1440), `keepDays` (7, 1 to 7).
+- `monitoring.metricsHistory`: `enabled` (`true`), `flushMinutes` (10, approved 2026-12-24; 5 to 1440), `keepDays` (7, 1 to 7).
 - A flush appends the finished `minute` and `five` points since the last one, as **one frame** (length, format version, CRC-32, data) to the segment file
   of the UTC day in `<data>/metrics/`, then syncs once. The `fine` tier is not written. A file is deleted when all of it is older than the retention
   (about 23 MB for seven days of 96 series).
@@ -228,8 +229,9 @@ shutdown.
 - A failed write keeps the points in RAM (they are in the rings) and tries at the next interval; what leaves the rings before that is lost and counted.
 - The files are not in the backup set, like the quality history.
 
-**Relation to the quality history (task 226).** It stays unchanged: per-minute rows in the database for 30 days, for the Reception Quality
-screen. It writes once a minute, so the memory-first rule holds for the new store but **not** for that one; changing it is a question for the owner.
+**Relation to the quality history (task 226).** Today it stays as built: per-minute rows in the database for 30 days, for the Reception Quality
+screen, so the memory-first rule holds for the new store but not yet for that one. On 2026-12-24 the owner decided to move it onto this store (task 423; migration of
+the rows already stored is optional).
 
 **API** (permission `monitor.view`; memory only; a class of read like the monitor):
 
@@ -274,13 +276,13 @@ screen. It writes once a minute, so the memory-first rule holds for the new stor
   Contents: [dashboard-styles.md](../../frontend/dashboard-styles.md#menu-variants).
 - Permission and mode rules apply before the variant: it can never show an item the registry hides. A module with `inMenu: false` (viewer, comparison,
   enhancement) has no item in any variant, although some mockups list them: each works on an image chosen before (tasks 172 and 271).
-- **Names.** Module names are the same in every language (ADR-001). The new variants use shorter *menu labels* (*Gallery*, *Receivers*), also the same in both
-  languages; group names are translated. The page title and the breadcrumb keep the module name, and the palette finds both.
+- **Names.** Module names are the same in every language (ADR-001, which since 2026-12-24 translates the short menu labels). The new variants use shorter *menu labels* (*Gallery*, *Receivers*); as amended on 2026-12-24 (ADR-001) they are translated
+  like the group names (task 426). The page title and the breadcrumb keep the module name, and the palette finds both.
 - **Command palette:** Ctrl+K (Cmd+K) and a visible button, in every variant. It lists the pages the user may open, sections of Configuration, metrics (opens the
   *All metrics* entry) and real actions only: theme, dashboard style, menu variant, edit dashboard, sign out. An advanced page appears in the Simple mode with its *Advanced*
   mark. Nothing that changes reception is an action of the palette.
-- **Interface mode.** ADR-026 keeps one switch, in *Configuration → General*. The variants show the current mode as an indicator: in the Simple mode with the number of hidden
-  screens and *Turn on the Advanced mode* (an action that leads to it, which ADR-026 allows); in the Advanced mode as a link to that switch.
+- **Interface mode.** As amended on 2026-12-24, ADR-026 allows the two-state *Simple / Advanced* switch of the mockups in the menu as well as in
+  *Configuration → General*; both are bound to the same stored preference. In the Simple mode the menu also shows the number of hidden screens.
 - **Pins** come from the preferences (default: the pins of the variant). **Recent:** the last 8 pages in the browser, 4 shown. **Breadcrumb:** group, parent, page, from the registry and the variant.
 
 | Device class | New variants | `classic` |
@@ -349,7 +351,7 @@ This ADR prevails over the wording of the task files (AGENTS.md §3).
 | 407 | `/api/preferences/ui`; administrator default in *General* | `/api/v1/preferences/ui`; *Configuration → Interface*, the person's choice in *General* |
 | 409 | SVG charts unless a dependency is approved | `uplot` for the time-series chart, already in use |
 | 413 | A new constellation feed | The feed exists; it is extended |
-| 415 | A mode toggle where the mockups show it; recent pages per user | An indicator and an action, as ADR-026 rules; recent pages in the browser, per user |
+| 415 | A mode toggle where the mockups show it; recent pages per user | The two-state switch in the menu, allowed by the amendment of ADR-026 of 2026-12-24; recent pages in the browser, per user |
 
 ## Values proposed for the owner's review
 
@@ -362,8 +364,19 @@ This ADR prevails over the wording of the task files (AGENTS.md §3).
 | Budgets | The table of decision 8 |
 | Copies kept before a migration | 3 per database (task 404; listed here only for the review) |
 
-Questions with no effect on the start of the work: whether the quality history should also wait in memory (decision 5); whether the menu labels should be translated, which needs a
-change of ADR-001; whether the menu may hold a two-way Simple / Advanced switch, which needs an amendment of ADR-026.
+Questions with no effect on the start of the work, answered on 2026-12-24 (see below): the quality history moves to the memory-first store (task 423); the menu labels
+are translated (amendment of ADR-001, task 426); the menu may hold the two-state switch (amendment of ADR-026).
+
+## Owner decisions 2026-12-24
+
+The owner approved, on 2026-12-24, three of the values above (no longer *proposed*) and answered the open questions:
+
+- The menu variant `story` is the default for every user, those of today included; *Classic* is one choice away.
+- The metrics are written to the SD card every 10 minutes (`flushMinutes` 10) and kept for 7 days (`keepDays` 7).
+- The retention and the switching off of the backup before a migration (task 404) stay an environment variable; no configuration field.
+- The quality history of task 226 moves onto this store (task 423); the SNR and RSSI series are collected (task 424); the series cap and the
+  choice of the kept series are task 425; the short menu labels are translated (ADR-001 amendment, task 426); the menu may hold the
+  two-state Simple / Advanced switch (ADR-026 amendment).
 
 ## Consequences
 
