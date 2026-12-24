@@ -9,12 +9,12 @@ import { useI18n } from '../../../i18n/useI18n';
 import { counterIncreases, deltaOf, formatSigned, formatWithUnit, thresholdState, valuesOf, type Delta } from '../../../shared/charts/historyModel';
 import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
 import { Sparkline } from '../../../shared/charts/Sparkline';
-import { usePageSettings } from '../../../shared/widgets/pageSettings';
+import { DEFAULT_PAGE_RANGE, usePageSettings } from '../../../shared/widgets/pageSettings';
 import type { WidgetProps } from '../../../shared/widgets/types';
 import { useHistory, usePageData } from '../data/PageData';
 import { HistoryGate } from './HistoryGate';
 
-export const DEFAULT_RANGE: HistoryRange = '6h';
+export const DEFAULT_RANGE: HistoryRange = DEFAULT_PAGE_RANGE;
 
 /** The live value of a measurement: a number the monitor really measured, else `null`. */
 export function liveValueOf(measurement: Measurement | undefined): number | null {

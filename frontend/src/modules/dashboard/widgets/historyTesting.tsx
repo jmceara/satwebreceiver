@@ -41,13 +41,16 @@ export interface SeriesSpec {
   readonly previous?: readonly (number | null)[];
   readonly change?: number | null;
   readonly mean?: number | null;
+  /** Unix seconds of the first step; the fixed start of the other tests when absent. */
+  readonly start?: number;
 }
 
 const T0 = 1_766_570_400;
 const STEP = 60;
 
 export function seriesOf(name: string, unit: string, kind: 'gauge' | 'counter', spec: SeriesSpec): SeriesHistory {
-  const points = spec.values.map((value, index) => point(T0 + index * STEP, value));
+  const first = spec.start ?? T0;
+  const points = spec.values.map((value, index) => point(first + index * STEP, value));
   const present = spec.values.filter((value): value is number => value !== null);
   const last = present.at(-1);
   return {
@@ -55,7 +58,7 @@ export function seriesOf(name: string, unit: string, kind: 'gauge' | 'counter', 
     unit,
     kind,
     points,
-    latest: last === undefined ? null : { time: T0 + (spec.values.length - 1) * STEP, value: last },
+    latest: last === undefined ? null : { time: first + (spec.values.length - 1) * STEP, value: last },
     summary: {
       min: present.length === 0 ? null : Math.min(...present),
       mean: spec.mean ?? (present.length === 0 ? null : present.reduce((a, b) => a + b, 0) / present.length),
@@ -157,8 +160,8 @@ export function transport(options: {
 }
 
 /** Renders a widget with the providers of the dashboard page and the mocked transport. */
-export function renderWidget(ui: ReactElement, mocked: Transport, options: { readonly granted?: readonly string[] } = {}) {
-  const services = { content: mocked.content } as unknown as WidgetServices;
+export function renderWidget(ui: ReactElement, mocked: Transport, options: { readonly granted?: readonly string[]; readonly extra?: Partial<WidgetServices> } = {}) {
+  const services = { content: mocked.content, ...options.extra } as unknown as WidgetServices;
   return render(
     <TestProviders>
       <MemoryRouter>

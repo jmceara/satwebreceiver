@@ -19,11 +19,28 @@ import { fakeSocketClient, TestProviders, type FakeSocketClient } from '../../te
 import { installMatchMedia } from '../../test/matchMedia';
 import { expectAccessibleInBothThemes } from '../../test/themes';
 import { WIDGET_REGISTRY } from './catalogue';
+import { instance, pageOf } from '../../shared/widgets/testing';
+import type { DashboardStyleDefinition } from '../../shared/widgets/types';
 import { DashboardPage } from './DashboardPage';
 import type { ProcessingServices } from './ProcessingBlock';
 import type { SdrBlockServices } from './SdrBlock';
 import type { MonitorServices } from './useMonitor';
 import { UPTIME_TICK_MS, type DashboardServices } from './useSystemOverview';
+
+/** The four blocks of the dashboard of before the styles, as the widgets they became (task 410 maps each card to a widget). */
+const BLOCKS = pageOf(
+  [instance('general', 'metric-table', { group: 'general' }), 0, 0, 6, 7],
+  [instance('health', 'computer-health'), 6, 0, 6, 7],
+  [instance('receiver', 'metric-table', { group: 'receiver' }), 0, 7, 6, 6],
+  [instance('processing', 'metric-table', { group: 'processing' }), 6, 7, 6, 6],
+);
+const BLOCKS_STYLE: DashboardStyleDefinition = {
+  id: 'widgets-story',
+  titleKey: 'preferences.dashboardStyle.value.widgets-story',
+  pages: [{ id: 'main', titleKey: 'widgets.pages.main' }],
+  defaultDensity: 'comfortable',
+  presets: { owner: { main: BLOCKS }, operator: { main: BLOCKS }, minimal: { main: BLOCKS } },
+};
 
 const SAMPLE = sample as SystemInfo;
 const ABSENT = absentValues as SystemInfo;
@@ -99,7 +116,7 @@ function renderDashboard(h: Harness, language?: 'en' | 'pt-BR') {
   return render(
     <TestProviders socketClient={h.client} language={language}>
       <MemoryRouter>
-        <DashboardPage services={h.services} monitorServices={NO_MONITOR} sdrServices={NO_SDR} processingServices={NO_PROCESSING} />
+        <DashboardPage services={h.services} monitorServices={NO_MONITOR} sdrServices={NO_SDR} processingServices={NO_PROCESSING} styleOverride={BLOCKS_STYLE} />
       </MemoryRouter>
     </TestProviders>,
   );
@@ -324,7 +341,7 @@ describe('Dashboard accessibility', () => {
     await act(async () => {
       render(
         <TestProviders socketClient={ready.client}>
-          <DashboardPage services={ready.services} />
+          <DashboardPage services={ready.services} styleOverride={BLOCKS_STYLE} />
         </TestProviders>,
       );
       await Promise.resolve();
@@ -333,14 +350,14 @@ describe('Dashboard accessibility', () => {
     document.body.innerHTML = '';
     await expectAccessibleInBothThemes(
       <TestProviders>
-        <DashboardPage services={harness(() => new Promise<SystemInfo>(() => undefined)).services} />
+        <DashboardPage services={harness(() => new Promise<SystemInfo>(() => undefined)).services} styleOverride={BLOCKS_STYLE} />
       </TestProviders>,
     );
   });
 });
 
 describe('Dashboard route', () => {
-  it('is the index route, reachable from the menu with aria-current', () => {
+  it('is the index route, reachable from the menu with aria-current', async () => {
     vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
     render(
       <TestProviders>
@@ -349,7 +366,8 @@ describe('Dashboard route', () => {
     );
     const menu = screen.getByRole('navigation', { name: 'Main menu' });
     expect(within(menu).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('heading', { level: 2, name: 'General information' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Edit dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 });

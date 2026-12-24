@@ -11,7 +11,8 @@ import type { ComponentType } from 'react';
  * The widget catalogue of the dashboard (ADR-044 decision 3; the table of
  * docs/frontend/dashboard-styles.md#widget-catalogue). Task 408 delivers the engine and registers every type with
  * its sizes, options and permission; the content of a type arrives with the task that owns it (409 to 414) and until
- * then the type is `notImplemented` and shows the standard state. `metric-table` (the groups of the dashboard of before)
+ * then the type is `notImplemented` and shows the standard state. Task 410 added `station-story`, `reception-timeline` and `notices`;
+ * `quick-actions` waits for the pins of the new menu (task 415). `metric-table` (the groups of the dashboard of before)
  * and `computer-health` draw real data; task 409 added the number card, the time-series chart, the gauge, *All metrics*, the image
  * strip, the event log, the health summary and the spectrum.
  */
@@ -73,7 +74,7 @@ const SERIES: OptionField = { kind: 'series', key: 'series', labelKey: 'widgets.
 
 
 const SPECS: readonly Spec[] = [
-  { type: 'station-story', name: 'stationStory', category: 'status', permission: null, size: [8, 6, 4, 5], sources: ['products.indexed', 'pipelines.state', 'system.status'], multiple: false },
+  { type: 'station-story', name: 'stationStory', category: 'status', permission: null, size: [8, 6, 4, 5], sources: ['products.indexed', 'pipelines.state', 'system.status'], multiple: false, phoneH: 12, availability: 'available', load: () => import('./widgets/StationStoryWidget') },
   { type: 'number-card', name: 'numberCard', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [SERIES], sources: ['monitor.snapshot', 'metrics.history'], multiple: true, availability: 'available', load: () => import('./widgets/NumberCardWidget') },
   {
     type: 'time-series', name: 'timeSeries', category: 'charts', permission: 'monitor.view', size: [8, 8, 4, 6],
@@ -86,7 +87,7 @@ const SPECS: readonly Spec[] = [
     instanceTitle: (options) => CHART_TITLES[String(options['chart'])] ?? null,
     sources: ['metrics.history', 'monitor.snapshot'], multiple: true, phoneH: 11, availability: 'available', load: () => import('./widgets/TimeSeriesWidget'),
   },
-  { type: 'reception-timeline', name: 'receptionTimeline', category: 'images', permission: 'images.view', size: [8, 4, 4, 3], sources: ['metrics.history'], multiple: false },
+  { type: 'reception-timeline', name: 'receptionTimeline', category: 'images', permission: 'monitor.view', size: [8, 4, 4, 3], sources: ['metrics.history'], multiple: false, phoneH: 5, availability: 'available', load: () => import('./widgets/ReceptionTimelineWidget') },
   { type: 'gauge', name: 'gauge', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [{ ...SERIES, default: 'cpu.usage_percent' }], sources: ['monitor.snapshot', 'metrics.history'], multiple: true, availability: 'available', load: () => import('./widgets/GaugeWidget') },
   { type: 'computer-health', name: 'computerHealth', category: 'system', permission: 'monitor.view', size: [6, 6, 3, 4], sources: ['monitor.snapshot'], multiple: false, phoneH: 11, instanceTitle: () => 'dashboard.resourcesTitle', availability: 'available', load: () => import('./widgets/ComputerHealthWidget') },
   { type: 'health-summary', name: 'healthSummary', category: 'status', permission: 'monitor.view', size: [12, 5, 4, 4], sources: ['metrics.history', 'monitor.snapshot'], multiple: false, phoneH: 10, availability: 'available', load: () => import('./widgets/HealthSummaryWidget') },
@@ -101,7 +102,7 @@ const SPECS: readonly Spec[] = [
   },
   { type: 'all-metrics', name: 'allMetrics', category: 'system', mode: 'advanced', permission: 'monitor.view', size: [12, 8, 6, 5], sources: ['monitor.snapshot', 'metrics.history'], multiple: false, phoneH: 12, availability: 'available', load: () => import('./widgets/AllMetricsWidget') },
   { type: 'image-strip', name: 'imageStrip', category: 'images', permission: 'images.view', size: [12, 5, 4, 4], sources: ['products.index', 'products.indexed'], multiple: false, availability: 'available', load: () => import('./widgets/ImageStripWidget') },
-  { type: 'notices', name: 'notices', category: 'events', permission: 'alerts.view', size: [4, 6, 3, 3], sources: ['alerts.events'], multiple: false },
+  { type: 'notices', name: 'notices', category: 'events', permission: 'alerts.view', size: [4, 6, 3, 3], sources: ['alerts.events'], multiple: false, availability: 'available', load: () => import('./widgets/NoticesWidget') },
   {
     type: 'event-log', name: 'eventLog', category: 'events', permission: null, size: [6, 6, 3, 4],
     options: [choice('level', ['all', 'warning', 'error'], 'all')], sources: ['alerts.events', 'receptions.history'], multiple: false, availability: 'available', load: () => import('./widgets/EventLogWidget'),

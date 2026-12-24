@@ -9,6 +9,29 @@ interface SystemInfoBody {
   state: { state: string };
 }
 
+/**
+ * The old General information block is the `metric-table` widget `general`; the default dashboard (style D) does not show it, so
+ * these tests give the browser a stored layout that does (the copy of the preferences kept by a person who is not signed in).
+ */
+test.beforeEach(async ({ page }) => {
+  const document = {
+    schemaVersion: 1,
+    dashboards: {
+      'widgets-story': {
+        pages: {
+          main: {
+            widgets: [{ id: 'general', type: 'metric-table', version: 1, options: { group: 'general' } }],
+            grids: { pc: [{ id: 'general', x: 0, y: 0, w: 12, h: 7 }], tablet: null, phone: null },
+          },
+        },
+      },
+    },
+  };
+  await page.addInitScript((copy) => {
+    window.localStorage.setItem('swr.uiPreferences', JSON.stringify(copy));
+  }, { user: null, revision: null, document, defaults: null, pending: [], legacyTheme: null, effective: { theme: 'light', dashboardStyle: 'widgets-story', density: null, menuVariant: 'story' } });
+});
+
 test.describe('Dashboard served by the real binary', () => {
   test('shows the software version reported by the API', async ({ page, request }) => {
     const response = await request.get('/api/v1/system/info');

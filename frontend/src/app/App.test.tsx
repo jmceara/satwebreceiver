@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import indexHtml from '../../index.html?raw';
 import { accessibilityViolations } from '../test/axe';
 import { routes } from './routes';
+import { installMatchMedia } from '../test/matchMedia';
 import { TestProviders } from '../test/providers';
 
 function renderApplication() {
@@ -22,6 +23,7 @@ describe('application', () => {
   beforeEach(() => {
     // The Dashboard asks the backend for the system information; there is none in this test.
     vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
+    installMatchMedia();
     return () => {
       vi.unstubAllGlobals();
     };
@@ -31,7 +33,7 @@ describe('application', () => {
     renderApplication();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     // The widgets of the dashboard are loaded on demand.
-    expect(await screen.findByRole('heading', { level: 2, name: 'SDR' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Station story' })).toBeInTheDocument();
     expect(document.title).toBe('Dashboard · SatWebReceiver');
   });
 

@@ -7391,6 +7391,9 @@
       "sdr": "Receiver",
       "processing": "Processing",
       "system": "System"
+    },
+    "range": {
+      "label": "Time range of the dashboard"
     }
   },
   "charts": {
@@ -7637,5 +7640,40 @@
     "caption": "Measurements of this group",
     "emptyTitle": "No measurements",
     "emptyText": "The station provides none of the measurements of this group."
+  },
+  "dashboardHeader": {
+    "appearance": "Appearance"
+  },
+  "receptionBanner": {
+    "none": "No receiving pipeline is set up on this station.",
+    "idle": "No pipeline is running now."
+  },
+  "notices": {
+    "label": "Active alerts",
+    "open": "Open the alerts",
+    "emptyTitle": "No active alerts",
+    "emptyText": "Nothing needs attention now.",
+    "more": "{count} more active."
+  },
+  "receptionTimeline": {
+    "emptyTitle": "No images counted yet",
+    "emptyText": "The station has no count of images for the last 24 hours yet.",
+    "summary": "Images received in each hour of the last 24 hours (UTC): {total} in all, at most {peak} in one hour.",
+    "hour": "{hour}:00 UTC: {images} images",
+    "note": "Hours are UTC. An hour with no bar has no count; it does not mean zero images.",
+    "tableCaption": "Images received in each hour of the last 24 hours",
+    "hourColumn": "Hour (UTC)",
+    "imagesColumn": "Images"
+  },
+  "stationStory": {
+    "noImageTitle": "No image yet",
+    "noImageText": "The newest image appears here when the station has indexed one.",
+    "openImage": "Open {name} in the Image Viewer",
+    "latestImage": "Newest image, {time} UTC",
+    "noPipeline": "No receiving pipeline is set up.",
+    "pipelines": "Receiving pipelines",
+    "more": "and {count} more",
+    "up": "Station up for",
+    "mer": "Signal quality (MER)"
   }
 }

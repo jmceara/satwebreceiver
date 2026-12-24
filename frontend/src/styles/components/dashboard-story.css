@@ -1,0 +1,72 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Style D, Widgets and story (task 410): the chrome above the grid and the widgets of its own. Tokens only; both themes; the page never scrolls sideways. */
+
+/* Appearance (style, theme, density) in the header */
+.appearance { position: relative; }
+.appearance .button { display: inline-flex; align-items: center; gap: var(--space-2); }
+.appearance-panel {
+  position: absolute; right: 0; top: calc(100% + var(--space-2)); z-index: 20; width: min(320px, 92vw);
+  display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+}
+
+/* What the pipelines are doing now */
+.reception-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4);
+  background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: var(--radius);
+}
+.reception-banner[data-active="true"] { border-left-color: var(--acc-success); }
+.reception-banner p, .reception-banner ul { margin: 0; }
+.reception-banner ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.reception-banner li { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+
+/* The range of the page: on a narrow screen it is one row that scrolls inside itself */
+.page-range { margin-right: auto; max-width: 100%; overflow-x: auto; }
+.page-range .hchart-range { flex: none; }
+@media (pointer: coarse), (max-width: 767px) {
+  .page-range .hchart-range { min-height: var(--touch-target); min-width: var(--touch-target); }
+}
+
+/* The story */
+.story-box { container-type: inline-size; height: 100%; min-width: 0; }
+.story { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-4); height: 100%; min-width: 0; }
+.story[data-with-image="false"] { grid-template-columns: minmax(0, 1fr); }
+.story-image { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
+.story-image-link { display: block; border-radius: var(--radius); color: inherit; }
+.story-image-link:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.story-image figcaption { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.story-image-name { font-weight: 700; overflow-wrap: anywhere; }
+.story-image-time { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.story-facts { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.story-none { margin: 0; }
+.story-pipelines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.story-pipelines li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.story-satellite { font-family: var(--font-display); font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.story-more { color: var(--text-muted); font-size: 13px; }
+.story-numbers { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.story-numbers div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-radius: var(--radius-sm); min-width: 0; }
+.story-numbers dt { font: 700 12px/1.3 var(--font-body); letter-spacing: .04em; color: var(--text-muted); }
+.story-numbers dd { white-space: nowrap; margin: 0; font-size: 16px; font-weight: 600; font-family: var(--font-mono); overflow-wrap: anywhere; text-align: right; }
+
+/* The reception timeline */
+.timeline { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; height: 100%; }
+.timeline-summary, .timeline-note { margin: 0; font-size: 13px; color: var(--text-muted); }
+.timeline-chart { display: block; width: 100%; flex: 1 1 auto; min-height: 80px; max-height: 180px; }
+.timeline-bar { fill: var(--acc-info); }
+.timeline-bar[data-empty="none"], .timeline-bar[data-empty="unknown"] { fill: var(--surface-3); }
+.timeline-label { fill: var(--text-muted); font: 11px var(--font-mono); }
+
+/* Active alerts */
+.notices { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.notices-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.notices-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-2); align-items: center; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-soft); }
+.notices-text { overflow-wrap: anywhere; }
+.notices-time { grid-column: 2; font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.notices-more { margin: 0; font-size: 14px; }
+
+@container (max-width: 560px) { .story { grid-template-columns: minmax(0, 1fr); height: auto; } }
+@media (max-width: 767px) {
+  .story { grid-template-columns: minmax(0, 1fr); }
+  .appearance-panel { position: fixed; left: var(--space-3); right: var(--space-3); top: auto; bottom: var(--space-3); width: auto; max-height: 80vh; overflow: auto; }
+}

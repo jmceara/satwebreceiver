@@ -44,21 +44,49 @@ export function InterfacePreferencesPicker() {
   return <Picker />;
 }
 
+/**
+ * One choice with *Use the station default* and the values it may take. The dashboard header uses it too, so the choice is the
+ * same control in both places; `help` is the explanation under it.
+ */
+export function ChoiceField({ choiceKey, help = true }: { readonly choiceKey: ChoiceKey; readonly help?: boolean }) {
+  const { t } = useI18n();
+  const { state, update } = useUiPreferences();
+  const id = useId();
+  const station = state.defaults;
+  const own = state.document?.[choiceKey] ?? null;
+
+  function nameOf(value: string): string {
+    return t(`preferences.${choiceKey}.value.${value}` as TranslationKey);
+  }
+  /** The station default of a choice, as a name; the density default `style` is the density of the dashboard style. */
+  const stationValue = station?.[choiceKey] ?? { dashboardStyle: 'widgets-story', theme: 'light', density: 'style', menuVariant: 'story' }[choiceKey];
+
+  return (
+    <div className="field">
+      <label htmlFor={id}>{t(LABEL_KEY[choiceKey])}</label>
+      <Select
+        id={id}
+        value={own ?? ''}
+        onChange={(event) => {
+          const value = event.target.value;
+          update({ [choiceKey]: value === '' ? null : value });
+        }}
+      >
+        <option value="">{t('preferences.useStation', { value: nameOf(stationValue) })}</option>
+        {CHOICES[choiceKey].map((value) => (
+          <option key={value} value={value}>
+            {nameOf(value)}
+          </option>
+        ))}
+      </Select>
+      {help && <span className="field-help">{t(HELP_KEY[choiceKey])}</span>}
+    </div>
+  );
+}
+
 function Picker() {
   const { t } = useI18n();
-  const { state, update, resolveConflict } = useUiPreferences();
-  const baseId = useId();
-  const station = state.defaults;
-
-  function nameOf(key: ChoiceKey, value: string): string {
-    return t(`preferences.${key}.value.${value}` as TranslationKey);
-  }
-
-  /** The station default of a choice, as a name; the density default `style` is the density of the dashboard style. */
-  function stationName(key: ChoiceKey): string {
-    const value = station?.[key] ?? { dashboardStyle: 'widgets-story', theme: 'light', density: 'style', menuVariant: 'story' }[key];
-    return nameOf(key, value);
-  }
+  const { state, resolveConflict } = useUiPreferences();
 
   return (
     <div className="interface-preferences">
@@ -88,31 +116,9 @@ function Picker() {
         </Alert>
       )}
       <div className="interface-preferences-grid">
-        {(Object.keys(CHOICES) as ChoiceKey[]).map((key) => {
-          const id = `${baseId}-${key}`;
-          const own = state.document?.[key] ?? null;
-          return (
-            <div className="field" key={key}>
-              <label htmlFor={id}>{t(LABEL_KEY[key])}</label>
-              <Select
-                id={id}
-                value={own ?? ''}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  update({ [key]: value === '' ? null : value });
-                }}
-              >
-                <option value="">{t('preferences.useStation', { value: stationName(key) })}</option>
-                {CHOICES[key].map((value) => (
-                  <option key={value} value={value}>
-                    {nameOf(key, value)}
-                  </option>
-                ))}
-              </Select>
-              <span className="field-help">{t(HELP_KEY[key])}</span>
-            </div>
-          );
-        })}
+        {(Object.keys(CHOICES) as ChoiceKey[]).map((key) => (
+          <ChoiceField key={key} choiceKey={key} />
+        ))}
       </div>
       <p className="field-help" aria-live="polite">
         {t(STATUS_KEY[state.status])}

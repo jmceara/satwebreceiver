@@ -17,6 +17,7 @@ import {
   type PointerEvent,
 } from 'react';
 
+import { HISTORY_RANGES } from '../../api/metricsHistory';
 import { usePermissions } from '../../app/permissions';
 import { Alert } from '../../components/Alert';
 import { Badge } from '../../components/Badge';
@@ -24,6 +25,7 @@ import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
 import { Tabs } from '../../components/Tabs';
+import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { useInterfaceMode } from '../interfaceMode';
 import type { DashboardPreset } from '../preferences';
@@ -62,7 +64,7 @@ import {
 import { applyEdit, beginSession, isDirty, redo, undo, type EditSession } from './session';
 import { useDashboardStore } from './useDashboardStore';
 import { PageActionsContext, type PageActions } from './pageActions';
-import { PageSettingsContext } from './pageSettings';
+import { DEFAULT_PAGE_RANGE, PageSettingsContext } from './pageSettings';
 import { WidgetBody } from './WidgetBody';
 import { WidgetFrame, type FrameActions } from './WidgetFrame';
 import {
@@ -71,6 +73,7 @@ import {
   type DashboardStyleDefinition,
   type DeviceClass,
   type PageLayout,
+  type PageRange,
   type PageSettings,
   type Place,
   type WidgetDefinition,
@@ -102,6 +105,14 @@ interface Gesture {
 type Confirmation = { readonly kind: 'preset'; readonly preset: DashboardPreset } | { readonly kind: 'reset' } | { readonly kind: 'device' } | { readonly kind: 'discard' };
 
 const NO_SETTINGS: PageSettings = {};
+
+const RANGE_LABELS: Readonly<Record<PageRange, TranslationKey>> = {
+  '15m': 'charts.range.m15',
+  '1h': 'charts.range.h1',
+  '6h': 'charts.range.h6',
+  '24h': 'charts.range.h24',
+  '7d': 'charts.range.d7',
+};
 const EMPTY_PAGE: PageLayout = { widgets: [], grids: { pc: [] } };
 
 function withPage(layout: DashboardLayout, pageId: string, page: PageLayout): DashboardLayout {
@@ -436,12 +447,28 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
     () => new Set(page.widgets.filter((widget) => widget.type === 'number-card').map((widget) => String(widget.options?.['series'] ?? ''))),
     [page.widgets],
   );
+  // Two saves in the same turn (a click on a legend, then another) each start from what the one before saved.
+  const latest = useRef(live);
+  useEffect(() => {
+    latest.current = live;
+  }, [live]);
   const pageActions = useMemo<PageActions>(() => {
     async function saveWith(change: (current: PageLayout) => PageLayout) {
-      const next = withPage(live, pageId, change(live.pages[pageId] ?? page));
+      const base = latest.current;
+      const next = withPage(base, pageId, change(base.pages[pageId] ?? page));
+      latest.current = next;
       await store.save(toStored(style, registry, next, store.stationPreset));
     }
     return {
+      saveOptions: (id, patch) => {
+        void saveWith((current) => {
+          const found = current.widgets.find((widget) => widget.id === id);
+          return found === undefined ? current : setOptions(current, id, { ...(found.options ?? {}), ...patch });
+        });
+      },
+      setRange: (range) => {
+        void saveWith((current) => ({ ...current, settings: { ...(current.settings ?? {}), range } }));
+      },
       pinnedSeries,
       pinSeries: (series) => {
         const definition = registry.get('number-card');
@@ -462,7 +489,7 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
         if (found !== undefined) void saveWith((current) => removeInstance(current, found.id));
       },
     };
-  }, [live, page, pageId, pinnedSeries, registry, store, style]);
+  }, [page, pageId, pinnedSeries, registry, store, style]);
 
   useEffect(() => {
     const target = focusAfter.current;
@@ -536,6 +563,23 @@ export function DashboardEngine({ style, registry }: { readonly style: Dashboard
     <div className={`widgets ${deviceClass}${editing ? ' is-editing' : ''}`} data-device={deviceClass}>
       {editing && inDataRouter && dirty && <NavigationGuard />}
       <div className="widgets-toolbar">
+        {!editing && style.chrome?.range === true && (
+          <div className="hchart-ranges page-range" role="group" aria-label={t('widgets.range.label')}>
+            {HISTORY_RANGES.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="hchart-range"
+                aria-pressed={(page.settings?.range ?? DEFAULT_PAGE_RANGE) === value}
+                onClick={() => {
+                  pageActions.setRange(value);
+                }}
+              >
+                {t(RANGE_LABELS[value])}
+              </button>
+            ))}
+          </div>
+        )}
         {!editing && (
           <Button onClick={startEditing}>
             <Icon icon={Pencil} />

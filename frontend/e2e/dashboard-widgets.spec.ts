@@ -45,6 +45,36 @@ async function signIn(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
 }
 
+/**
+ * These tests exercise the engine on the four blocks of the dashboard of before (`metric-table` and `computer-health`): the default
+ * dashboard is style D (task 410), so a person who has no stored layout is given the blocks once, as the edit mode would save them.
+ */
+async function seedBlocks(page: Page) {
+  const seeded = await page.evaluate(async () => {
+    const current = (await (await fetch('/api/v1/preferences/ui')).json()) as { revision: number | null; preferences: { dashboards?: Record<string, unknown> } | null };
+    if (current.preferences?.dashboards?.['widgets-story'] !== undefined) return false;
+    const widgets = [
+      { id: 'general', type: 'metric-table', version: 1, options: { group: 'general' } },
+      { id: 'health', type: 'computer-health', version: 1, options: {} },
+      { id: 'receiver', type: 'metric-table', version: 1, options: { group: 'receiver' } },
+      { id: 'processing', type: 'metric-table', version: 1, options: { group: 'processing' } },
+    ];
+    const pc = [
+      { id: 'general', x: 0, y: 0, w: 6, h: 7 },
+      { id: 'health', x: 6, y: 0, w: 6, h: 7 },
+      { id: 'receiver', x: 0, y: 7, w: 6, h: 6 },
+      { id: 'processing', x: 6, y: 7, w: 6, h: 6 },
+    ];
+    const response = await fetch('/api/v1/preferences/ui', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', 'if-match': `"${String(current.revision ?? 0)}"` },
+      body: JSON.stringify({ schemaVersion: 1, dashboards: { 'widgets-story': { pages: { main: { widgets, grids: { pc, tablet: null, phone: null } } } } } }),
+    });
+    return response.ok;
+  });
+  if (seeded) await page.reload();
+}
+
 interface Device {
   readonly context: BrowserContext;
   readonly page: Page;
@@ -54,6 +84,7 @@ async function device(browser: Browser, width: number, height: number, touch: bo
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch && width < 768 });
   const page = await context.newPage();
   await signIn(page);
+  await seedBlocks(page);
   await expect(page.locator('.widget-grid')).toBeVisible();
   return { context, page };
 }

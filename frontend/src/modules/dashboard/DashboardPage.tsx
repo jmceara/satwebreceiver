@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useMemo } from 'react';
 
 import { api, socket } from '../../api';
 import { useI18n } from '../../i18n/useI18n';
 import { PageHeader } from '../../layout/PageHeader';
 import { LoadingIndicator } from '../../components/LoadingIndicator';
+import { useRequest } from '../../api/useRequest';
 import { useEffectiveDashboardStyle } from '../../shared/widgets/useDashboardStore';
 import type { ProcessingServices } from './ProcessingBlock';
+import { AppearanceMenu } from './AppearanceMenu';
+import { ReceptionBanner } from './ReceptionBanner';
 import { APPLICATION_RECOVERY, RecoveryNotice } from './RecoveryNotice';
 import type { SdrBlockServices } from './SdrBlock';
 import type { RecoveryApi } from '../../api/recovery';
 import type { MonitorServices } from './useMonitor';
 import type { DashboardServices } from './useSystemOverview';
+import type { DashboardStyleDefinition } from '../../shared/widgets/types';
 import { WIDGET_REGISTRY } from './catalogue';
 import { DASHBOARD_STYLES_DATA } from './styles';
 import { PageDataProvider, type PageDataServices } from './data/PageData';
@@ -39,6 +43,7 @@ export function DashboardPage({
   recoveryServices = APPLICATION_RECOVERY,
   contentServices = APPLICATION_CONTENT,
   historyApi = api,
+  styleOverride,
 }: {
   readonly services?: DashboardServices;
   readonly monitorServices?: MonitorServices;
@@ -50,21 +55,28 @@ export function DashboardPage({
   readonly contentServices?: ContentServices;
   /** The metrics history resources of the charts, cards and tables. */
   readonly historyApi?: PageDataServices['api'];
+  /** A style drawn in place of the person's choice: a seam for the tests of one widget on a page of its own. */
+  readonly styleOverride?: DashboardStyleDefinition;
 }) {
   const { t } = useI18n();
   const styleId = useEffectiveDashboardStyle();
-  const style = DASHBOARD_STYLES_DATA[styleId] ?? DASHBOARD_STYLES_DATA['widgets-story'];
+  const style = styleOverride ?? DASHBOARD_STYLES_DATA[styleId] ?? DASHBOARD_STYLES_DATA['widgets-story'];
   const widgetServices = useMemo<WidgetServices>(
     () => ({ overview: services, monitor: monitorServices, sdr: sdrServices, processing: processingServices, content: contentServices }),
     [services, monitorServices, sdrServices, processingServices, contentServices],
   );
   const dataServices = useMemo<PageDataServices>(() => ({ api: historyApi, monitor: monitorServices }), [historyApi, monitorServices]);
 
+  const story = style?.chrome?.story === true;
+  const loadName = useCallback((signal: AbortSignal) => (story ? services.api.getSystemInfo({ signal }) : Promise.resolve(null)), [services, story]);
+  const info = useRequest(loadName);
+
   return (
     <>
-      <PageHeader title={t('modules.dashboard')} />
+      <PageHeader title={t('modules.dashboard')} subtitle={story ? info.data?.name : undefined} actions={story ? <AppearanceMenu /> : undefined} />
       <div className="dashboard">
         <RecoveryNotice services={recoveryServices} />
+        {story && <ReceptionBanner services={processingServices.pipelines} />}
         {style !== undefined && (
           <WidgetServicesContext.Provider value={widgetServices}>
             <PageDataProvider services={dataServices}>

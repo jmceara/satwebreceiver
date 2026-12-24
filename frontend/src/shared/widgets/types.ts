@@ -56,8 +56,10 @@ export interface WidgetInstance {
   readonly options?: WidgetOptions;
 }
 
+export type PageRange = '15m' | '1h' | '6h' | '24h' | '7d';
+
 export interface PageSettings {
-  readonly range?: '15m' | '1h' | '6h' | '24h' | '7d';
+  readonly range?: PageRange;
   readonly compare?: boolean;
   readonly syncZoom?: boolean;
 }
@@ -165,6 +167,13 @@ export interface DashboardStyleDefinition {
   /** Pages in order; a style with one page shows no page selector. */
   readonly pages: readonly { readonly id: string; readonly titleKey: TranslationKey }[];
   readonly defaultDensity: 'comfortable' | 'compact';
+  /** The page chrome the style draws around the grid (task 410); absent: the toolbar only. */
+  readonly chrome?: {
+    /** The station name, the state of the reception and the choice of style, theme and density above the grid. */
+    readonly story?: boolean;
+    /** A range control in the toolbar that every chart and card of the page follows. */
+    readonly range?: boolean;
+  };
   /** Types the style offers; absent: every type. */
   readonly offers?: readonly string[];
   /** The full default layout of each preset. */

@@ -11,6 +11,7 @@ import { useI18n } from '../../../i18n/useI18n';
 import { buildChartModel, type ChartSource, type LivePoint } from '../../../shared/charts/chartModel';
 import { HistoryChart, CHART_VIEWS, type ChartView, type ZoomWindow } from '../../../shared/charts/HistoryChart';
 import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
+import { usePageActions } from '../../../shared/widgets/pageActions';
 import { usePageSettings } from '../../../shared/widgets/pageSettings';
 import type { WidgetProps } from '../../../shared/widgets/types';
 import { useHistory, usePageData, type HistoryOf } from '../data/PageData';
@@ -46,12 +47,16 @@ function viewOf(value: unknown): ChartView {
   return CHART_VIEWS.find((view) => view === value) ?? 'line';
 }
 
-function Chart({ names, options, catalogue }: { readonly names: readonly string[]; readonly options: WidgetProps['options']; readonly catalogue: ReadyCatalogue }) {
+function Chart({ id, names, options, catalogue }: { readonly id: string; readonly names: readonly string[]; readonly options: WidgetProps['options']; readonly catalogue: ReadyCatalogue }) {
   const { t } = useI18n();
   const labelOf = useSeriesLabel();
   const settings = usePageSettings();
   const { monitor, zoom: sharedZoom, setZoom: setSharedZoom } = usePageData();
-  const [range, setRange] = useState<HistoryRange>(settings.range ?? DEFAULT_RANGE);
+  const actions = usePageActions();
+  // The range of the page is the one the chart follows; a choice made on the chart itself holds until the page range changes.
+  const pageRange = settings.range ?? DEFAULT_RANGE;
+  const [own, setOwn] = useState<{ readonly value: HistoryRange; readonly base: HistoryRange } | null>(null);
+  const range = own !== null && own.base === pageRange ? own.value : pageRange;
   const [compare, setCompare] = useState(settings.compare ?? false);
   const [view, setView] = useState<ChartView>(viewOf(options['kind']));
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(Array.isArray(options['hiddenSeries']) ? options['hiddenSeries'] : []));
@@ -122,13 +127,16 @@ function Chart({ names, options, catalogue }: { readonly names: readonly string[
       model={model}
       range={range}
       onRange={(next) => {
-        setRange(next);
+        setOwn({ value: next, base: pageRange });
         setOwnZoom(null);
         setSharedZoom(null);
         setFrozen(null);
       }}
       view={view}
-      onView={setView}
+      onView={(next) => {
+        setView(next);
+        actions?.saveOptions(id, { kind: next });
+      }}
       compare={compare}
       canCompare={canCompare(range)}
       onCompare={setCompare}
@@ -143,11 +151,10 @@ function Chart({ names, options, catalogue }: { readonly names: readonly string[
       zoom={zoom}
       onZoom={setZoom}
       onToggleSeries={(name) => {
-        setHidden((current) => {
-          const next = new Set(current);
-          if (!next.delete(name)) next.add(name);
-          return next;
-        });
+        const next = new Set(hidden);
+        if (!next.delete(name)) next.add(name);
+        setHidden(next);
+        actions?.saveOptions(id, { hiddenSeries: [...next].slice(0, 8) });
       }}
       stepSeconds={stepSeconds}
       loading={shown.status === 'loading'}
@@ -160,7 +167,7 @@ function Chart({ names, options, catalogue }: { readonly names: readonly string[
  * with the controls of `HistoryChart`. The history comes from the page store; the live value of the monitor is appended to the
  * open step; *Pause* freezes what is shown without closing the subscription of the page.
  */
-export default function TimeSeriesWidget({ options }: WidgetProps) {
+export default function TimeSeriesWidget({ id, options }: WidgetProps) {
   const { t } = useI18n();
   const names = useMemo(() => seriesOf(options), [options]);
   return (
@@ -171,7 +178,7 @@ export default function TimeSeriesWidget({ options }: WidgetProps) {
             {t('charts.chooseText')}
           </EmptyState>
         ) : (
-          <Chart names={names} options={options} catalogue={catalogue} />
+          <Chart id={id} names={names} options={options} catalogue={catalogue} />
         )
       }
     </HistoryGate>

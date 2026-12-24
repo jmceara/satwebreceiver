@@ -5,14 +5,15 @@ decisions, the data model and the API are in
 [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md); the visual reference is in
 mockups/ (invented data).
 
-**State: specified; the preferences (task 407), the metrics history (task 406), the widget engine with edit mode (task 408) and the base widgets of the catalogue (task 409) are implemented; the style chrome, the other widgets and the menus are not.** The dashboard is drawn by the engine, with the blocks of before as its first widgets; the menu is still one. Each task updates this page when it delivers.
+**State: specified; the preferences (task 407), the metrics history (task 406), the widget engine with edit mode (task 408), the base widgets of the catalogue (task 409) and the default style D, *Widgets and story* (task 410) are implemented; the styles B, A and C and the menus are not.** The dashboard is drawn by the engine, with the blocks of before as its first widgets; the menu is still one. Each task updates this page when it delivers.
 
 | Part | State | Task |
 |---|---|---|
 | Per-user preferences: store (`user_ui_preferences`), `GET`/`PUT /api/v1/preferences/ui` with revisions, the five administrator defaults (*Configuration → Interface*), the person's own choices (*Configuration → General → My interface*), the browser copy `swr.uiPreferences`, the first paint of the theme, the service and the hook `useUiPreferences` | Delivered; the choices are stored and applied for the theme only | 407 |
 | Widget engine: registry of the twenty types, grids of the three device classes, edit mode with drag, resize, keyboard, touch, picker, presets, undo, reset and saving per user ([below](#widget-engine-and-edit-mode-task-408)) | Delivered; the styles draw the blocks of the dashboard of before as `metric-table` and `computer-health`, every other type is `Not Implemented` | 408 |
 | Base widgets of the catalogue on real data: `number-card` with sparkline, `time-series` with the chart controls, `gauge`, `all-metrics`, `image-strip`, `event-log`, `health-summary` (estimate), `spectrum` (read-only), and the series choosers of the options panel ([below](#base-widgets-task-409)) | Delivered | 409 |
-| Style chrome, the other widgets, menu variants | Not Implemented: the choices of style, density and menu are kept and returned; the density and the style definitions are used by the engine, the menu is not | 410 to 417 |
+| Style D, *Widgets and story* (default): header chrome (station name, state of the pipelines, page range, *Appearance*, *Edit*), the default layouts of the three presets, `station-story`, `reception-timeline` and `notices`, the page range that every chart follows, and widgets that save their own options ([below](#style-d-widgets-and-story-task-410)) | Delivered | 410 |
+| Styles B, A and C, `quick-actions`, the widgets of C, menu variants | Not Implemented: the choices of style, density and menu are kept and returned; the density and the style definitions are used by the engine, the menu is not | 411 to 417 |
 
 The theme is applied now: `light`, `dark`, or `system` (the colour scheme of the device), from the person's choice, else the station default, else `light`.
 
@@ -38,10 +39,10 @@ dashboard header and in *Configuration → General*; the station defaults are in
 
 | Type | Shows | Options | Default (minimum) | Mode | Data | Today | Task |
 |---|---|---|---|---|---|---|---|
-| `station-story` | Latest image, reception state, satellite, time running, images of this run, MER | — | 8×6 (4×5) | Simple | `products.indexed`, `pipelines.state`, snapshot | Yes | 410 |
+| `station-story` | Latest image (with `images.view`), state of each pipeline with its satellite, station uptime, images received, MER | — | 8×6 (4×5) | Simple | `products.indexed`, `pipelines.state`, `system.status`, snapshot | Yes (410) | 410 |
 | `number-card` | One value with unit, sparkline and delta | `series` | 3×3 (2×2) | Simple | Snapshot; series | Yes | 409 |
 | `time-series` | Large chart with the [controls](#chart-controls) | `chart` (a set below), `kind`, `hiddenSeries`, `series` for `custom` | 8×6 (4×4) | Simple | Series | Yes | 409 |
-| `reception-timeline` | Images for each hour of the last 24; an hour zooms the charts | — | 8×4 (4×3) | Simple | Series of `pipeline.images_received` | Needs 406 | 410 |
+| `reception-timeline` | Images for each hour of the last 24 (UTC); an hour with no count has no bar; text summary and table. An hour does **not** zoom the charts (not implemented) | — | 8×4 (4×3) | Simple | Series of `pipeline.images_received` (`monitor.view`) | Yes (410) | 410 |
 | `gauge` | One dial with its thresholds | `series` | 3×4 (2×3) | Simple | Snapshot; series | Yes | 409 |
 | `computer-health` | Dials of processor, memory, temperature and storage | — | 4×6 (3×4) | Simple | Snapshot | Yes | 409 |
 | `health-summary` | State of each part and the [score](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#7-health-score), marked *estimate* | — | 12×5 (4×4) | Simple | Series, thresholds | Yes, an estimate | 409 |
@@ -50,9 +51,9 @@ dashboard header and in *Configuration → General*; the station defaults are in
 | `metric-table` | One group of values as a table | `group`: `general`, `resources`, `receiver`, `processing`, `losses`, `disk` | 6×6 (3×4) | Simple | Snapshot, `sdr.status` | Yes | 409 |
 | `all-metrics` | Every measurement: search, sort, trend, minimum and maximum, *Pin* as a card | — | 12×8 (6×5) | Advanced | Snapshot; series | Yes | 409 |
 | `image-strip` | A row of the latest images, each opens the viewer | — | 12×5 (4×4) | Simple | Image index | Yes | 409 |
-| `notices` | Active alerts, with where to go | — | 4×6 (3×3) | Simple | Alerts | Yes | 410 |
+| `notices` | Active alerts, with where to go | — | 4×6 (3×3) | Simple | Alerts | Yes (410) | 410 |
 | `event-log` | Alerts, receptions and images in order of time, filter by level | `level` | 6×6 (3×4) | Simple | Alerts, receptions | Yes | 409 |
-| `quick-actions` | Links to the pages used most (the pins) | — | 4×4 (2×2) | Simple | Preferences | Yes | 410 |
+| `quick-actions` | Links to the pages used most (the pins) | — | 4×4 (2×2) | Simple | Preferences | `Not Implemented` until the menu has pins (415); not in any default layout | 415 |
 | `spectrum` | Trace, trace and waterfall, peak hold of a receiver that is open | `view` | 8×8 (4×6) | Advanced | `spectrum.frames` | Yes, read-only: it never opens or tunes a receiver | 409 (presentation 414) |
 | `constellation` | Points; eye diagram | `view` | 4×8 (3×5) | Advanced | `pipelines.constellation`; `pipelines.eye` | Points for GOES HRIT and Meteor LRPT (413); HimawariCast has no feed yet; the eye diagram is `unsupported` (no channel, 413) | 414 |
 | `signal-chain` | Ribbon of the stages: passed, lost, dropped on purpose | — | 12×10 (6×8) | Simple | `pipelines.chain` | Yes (413) | 414 |
@@ -78,8 +79,8 @@ The mockups draw an *SNR (estimated)* and an *RSSI* line. The station has no ser
 
 ### Chart controls
 
-- Range: 15 min, 1 h, 6 h (default), 24 h, 7 d. Until the chrome of the styles (task 410 onward) gives the page its own control, each chart has its own range buttons and starts from the page setting `settings.range` when there is one; the number cards and the table follow the page setting (6 h).
-- Type: line, area, bars, table of the values. Series switched on and off in the legend.
+- Range: 15 min, 1 h, 6 h (default), 24 h, 7 d. A style with the range chrome (`widgets-story`, task 410) has one control in its toolbar that stores `settings.range`; the charts, number cards, gauges and tables follow it. Each chart also keeps its own range buttons: a choice made there holds until the range of the page changes. The other styles have no page control yet and their charts start from `settings.range` or 6 h.
+- Type: line, area, bars, table of the values (saved in the options of the widget through the page actions, so it follows the person). Series switched on and off in the legend (saved as `hiddenSeries`).
 - Zoom by dragging on the plot with a mouse, by the *Zoom* panel (buttons and a two-handle brush made of two sliders, which work by touch and keyboard) and with `+` and `−` on the focused plot; *Reset zoom*. Pinching the plot is not implemented. The zoom is applied to the loaded points: it does not ask the station for a finer step. In `mission-control` the zoom is shared by all charts by default (`syncZoom`).
 - *Compare* draws the previous period dashed. *Pause* and *Resume* for the page.
 - A gap is a gap. Times are UTC.
@@ -93,9 +94,9 @@ PC grid, in reading order, `type(option) columns×rows`. The tablet and phone gr
 
 | Preset | Widgets |
 |---|---|
-| `owner` | `station-story` 8×6, `computer-health` 4×6; `number-card` 3×3 of MER, images received, processing ratio, packets lost; `reception-timeline` 8×4, `notices` 4×4; `time-series(signal)` 8×6, `quick-actions` 4×6; `image-strip` 12×4; `time-series(packets)` 6×6, `event-log` 6×6 |
-| `operator` | `number-card` 3×3 of MER, signal level, channel error rate, carrier offset; `time-series(signal)` 8×6, `event-log` 4×6; `time-series(packets)` 6×6, `time-series(level)` 6×6; `reception-timeline` 8×4, `notices` 4×4; `number-card` 3×3 of processing rate, decoding errors, Reed-Solomon octets, frames decoded; `metric-table(receiver)` 6×6, `computer-health` 6×6 |
-| `minimal` | `station-story` 8×6, `notices` 4×6; `reception-timeline` 12×4 |
+| `owner` | **As built (410):** `station-story` 8×6, `notices` 4×6; `image-strip` 12×5; `reception-timeline` 8×4, `event-log` 4×4; `number-card` 3×3 of MER, images received, processing ratio, packets lost; `time-series(signal)` 8×8, `computer-health` 4×8; `time-series(packets)` 6×6, `time-series(images)` 6×6. Order: now, received, how the station is doing. `quick-actions` is left out until the menu has pins (415); the earlier plan was `station-story` 8×6, `computer-health` 4×6, the cards, `reception-timeline` 8×4, `notices` 4×4, `time-series(signal)` 8×6, `quick-actions` 4×6, `image-strip` 12×4, `time-series(packets)` 6×6, `event-log` 6×6 |
+| `operator` | `number-card` 3×3 of MER, signal level, channel error rate, carrier offset; `time-series(signal)` 8×6, `event-log` 4×6; `time-series(packets)` 6×6, `time-series(level)` 6×6; `reception-timeline` 8×4, `notices` 4×4; `number-card` 3×3 of processing rate, decoding errors, Reed-Solomon octets, frames decoded; `metric-table(receiver)` 6×6, `computer-health` 6×6 (as built) |
+| `minimal` | `station-story` 8×6, `notices` 4×6; `reception-timeline` 12×4 (as built: 12 columns wide at y 6, as a 12×4 row) |
 
 **`clean-analytics`** (`owner`; the health header is `health-summary`, always first on `overview`)
 
@@ -146,7 +147,7 @@ toolbar has *Add widget*, *Undo*, *Redo*, *Reset layout*, *Follow the computer l
 - **Saving.** *Done* stores `dashboards.<style>` of the preferences with the `If-Match` revision rule of task 407 and sends it at once; *Cancel* with changes asks first (*Discard the changes?*); leaving the page by a link or closing the tab with unsaved changes asks too. The status is shown after saving: *Saving…*, *Saved*,
   *Kept in this browser only* (nobody signed in), *Not sent yet* (offline, tried again) or *The station did not accept the layout*. Two devices that changed the same style are joined by the service of task 407; on the second refusal the dashboard shows *Changed on another device* with *Keep mine* and *Use the other*.
 - **Options.** The panel has one control for each field of the schema: a choice (select), a flag (switch), a number, a measurement (a select of the real series list of the station, grouped by the first part of the name, that keeps a saved name the station no longer lists and says so) or a list of up to *max* measurements (a checklist with a search and a counter). While the series list is not available (loading, no store, history switched off) the old text field stays, checked against the name pattern. The values are validated again when the layout is read.
-- **Interim layouts.** Until the tasks of each style deliver its chrome and its widgets (410 to 414), the four styles draw the four blocks of the dashboard of before as widgets: `metric-table` with the groups *General*, *Receiver* and *Processing* and `computer-health`
+- **Interim layouts.** `widgets-story` has its own layouts since task 410. Until the tasks of the other styles deliver their chrome and their widgets (411, 412, 414), those three draw the four blocks of the dashboard of before as widgets: `metric-table` with the groups *General*, *Receiver* and *Processing* and `computer-health`
   (*System resources*). The base widgets of task 409 can be added from the picker and are saved like any other. The groups `resources`, `losses` and `disk` of `metric-table` are read from the live snapshot (a table of the measurements of the group that the station provides, with the threshold state written; `disk` takes every `storage.*` measurement and `database.size`), so every group is available. The types of tasks 410 to 414 are registered with the state `notImplemented` and show the standard state if they are drawn; the picker lists them as *Not Implemented* and does not add them. `clean-analytics` has its four pages as tabs; the other styles have one page.
   The full default layouts above replace these as each task delivers.
 - **Budget (task 409).** With the base widgets: entry 651.5 kB compressed (no growth), engine 8.2 kB, base widgets 17.6 kB, chart chunk 24.2 kB; the measurements are in [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md).
@@ -170,6 +171,17 @@ The widgets live in `modules/dashboard/widgets/`; the charts they share are in `
 - **`health-summary`.** The [health score](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#7-health-score) of the last hour with each part and the points it takes; it says **Estimate** and explains the formula; a part without data is *not counted*, and with no running pipeline or no loss or lock data there is no score and the reason is written. It raises no alert and controls nothing.
 - **`spectrum`.** Reads the spectrum of a receiver that is **already open** (the stream has one subscriber for each connection); it never opens, tunes or starts a receiver. With none open it says so and links to the Spectrum Analyzer.
 - **Tests.** `shared/charts/*.test.ts` (series maths, chart model, gaps, constant, one point, negative and huge values), `modules/dashboard/data/*.test.ts` (the store's batching and the score), `modules/dashboard/widgets/*.test.tsx` (every widget with the history API mocked at the transport only, the absent and Not Implemented states, the estimate label, the pins through the preference service, axe in both themes) and `shared/widgets/optionsSeries.test.tsx`; `e2e/dashboard-catalogue.spec.ts` runs the layout of every base widget on the real binary at 1440, 820 and 390 px.
+
+## Style D, Widgets and story (task 410)
+
+`widgets-story` is the style of a person who chose nothing. Its definition (`modules/dashboard/styles.ts`) is data: one page `main`, density `comfortable`, `chrome: { story: true, range: true }` and the three presets above.
+
+- **Chrome.** `DashboardPage` draws, for a style with `chrome.story`: the station name under the title (`GET /api/v1/system/info`), the **Appearance** menu in the header (style, theme and density with *Use the station default*; the same `ChoiceField` as *Configuration → General → My interface*, saved through the preference service of task 407) and the reception banner. The banner is the state of the pipelines (`pipelines.state`) in words: each pipeline that is not `Stopped` or `Available` with its satellite and state, *No pipeline is running now*, or *No receiving pipeline is set up*. It does not claim that a signal is being received. With `chrome.range` the engine toolbar has the **page range**, five buttons with `aria-pressed`, hidden while editing; a change is saved at once (`settings.range`). There is no next-pass line: it would need a registered station, and nothing is shown without real data.
+- **Engine additions.** `PageActions` gained `saveOptions(id, patch)` and `setRange(range)`, both saving the layout of the person at once (not offered in edit mode, which has its own draft). Two saves in the same turn each start from what the one before saved. A widget that is saved this way makes its page an edited page (it stops following later changes of the shipped default, like any edit).
+- **Widgets.** `station-story` reads the newest image (`products.indexed` refreshes it after 2 s), the pipelines and the uptime of the station and the page's monitor subscription; the image block is left out and no image is requested without `images.view`. `reception-timeline` sums the increases of the counter `pipeline.images_received` in the 24 h history for each UTC hour (a reset or a gap adds nothing; an hour with no step that has a value is unknown). `notices` lists `state=active` alerts (6) and counts the rest.
+- **Charts.** A `time-series` follows the range of the page, keeps its own choice until the page range changes, and saves its type (`kind`) and its switched-off series (`hiddenSeries`).
+- **Pinch zoom** is not implemented.
+- **Tests.** `modules/dashboard/storyStyle.test.tsx` (the layouts per preset and device class, Simple mode, absent permission, the page in English and pt-BR at 1440, 820 and 390 px, the range and the appearance menu), `widgets/story.test.tsx`, `shared/widgets/pageControls.test.tsx`, and `frontend/e2e/dashboard-story.spec.ts` (the real binary in Edge at the three sizes in both themes, range, chart type, preset, reset, appearance).
 
 ## Menu variants
 
