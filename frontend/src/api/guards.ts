@@ -1002,7 +1002,14 @@ export function isAnimationExportJob(value: unknown): value is AnimationExportJo
     isCount(value['framesSkipped']) &&
     isTextOrNull(value['productId']) &&
     (error === null || (isObject(error) && isText(error['code']) && isText(error['message']))) &&
-    isText(value['queuedAt'])
+    isText(value['queuedAt']) &&
+    // The second output of task 395: older answers have neither member.
+    (value['marked'] === undefined ||
+      value['marked'] === 'notAsked' ||
+      value['marked'] === 'encoding' ||
+      value['marked'] === 'made' ||
+      value['marked'] === 'failed') &&
+    (value['markedError'] === undefined || isTextOrNull(value['markedError']))
   );
 }
 

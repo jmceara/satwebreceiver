@@ -1,24 +1,69 @@
 # Watermark
 
-A **watermark** is a text, a logo or both, written into the images that leave your station. The image you received is
-never changed: the station writes the mark into a **separate copy**.
+A **watermark** is a text, a logo or both, written into the images and animations that leave your station. The image you
+received is never changed: the station writes the mark into a **separate copy**. The settings are in
+**Configuration → Images → Watermark**, and one **Save** at the bottom of the page keeps them together with the rest of the page.
 
-> **Not available yet.** The engine and the settings exist, and the settings are checked and kept, but no image is
-> marked and nothing is served differently until the screen (task 396) and the rules of the public gallery (task 397)
-> are delivered. This page is completed with them.
+## Where it applies
 
-## What it will do
+| Choice | What is marked |
+|---|---|
+| Nowhere (the default) | Nothing. |
+| Public gallery only | What visitors see on the public page. People signed in to the station, and what you download, are the original. |
+| Downloads and exports only | What users download and what the station exports (animations, comparisons, contact sheets). The public gallery is not marked. |
+| Everything that leaves the station | The public gallery, the downloads and the exports. |
 
-- You choose where the mark applies: nowhere (the default), the public gallery, what is downloaded and exported, or both.
-- With the public gallery covered, visitors get only marked copies. An image whose copy is not ready is not shown.
-- The text can carry the station name, satellite, product, channel, region and UTC time of each image. Your station name
-  becomes public only if you put it in the text.
-- Position and size are fractions of the image, so one setting suits images of any size.
+The screens of the signed-in users, the measured values and every image made from the original never carry the mark. With the
+public gallery covered, **no public image or animation is shown without its mark**: one whose marked copy is not ready is left
+out of the gallery until it is. The mark is written into the file, not drawn by the page, so a visitor who saves the picture gets it.
+
+## What the mark is made of
+
+Choose **Text**, **Text and logo** or **Logo only**.
+
+- **Text.** Up to 200 characters on 5 lines. The buttons under the box put a field into the text: station name, satellite,
+  product, channel, region and UTC time of each image; the field is replaced by its value in every image. Your station name becomes
+  public only if you put it in the text. Choose the font (Sora or JetBrains Mono), bold, alignment of the lines, colour, opacity,
+  an outline and a shadow (offset, blur, colour, opacity). The letter size is a share of the image height; **Fill the rectangle**
+  lets the letters take the largest size the rectangle holds, so resizing the rectangle resizes the text.
+- **Logo.** Choose a PNG, JPEG or still WebP picture of at most 2 MiB and 2048 pixels on a side, or drop it on the box. It is kept
+  on the station as a plain PNG named after its content; the station keeps the last 16 logos and never removes the one in use.
+  The logo can sit beside or below the text, with its own size and opacity. A mark that needs a logo and has none is refused.
+- **Repeat.** Repeating the mark over the whole image makes it harder to crop out, and it hides more of the image.
+
+## Position and size: the editor
+
+The picture under **Position and size** is a synthetic sample (a made-up globe, never one of your images), drawn **by the station
+with the same engine that marks the real files**, so what you see is what is written. It is redrawn a moment after you stop editing.
+Choose the shape of the sample (1:1 for a full disc, 16:9 or 4:3) to see how the mark falls on images of that shape.
+
+- **Mouse or finger:** drag the dashed rectangle to move it; pull a handle to resize it. By default the rectangle keeps its shape;
+  holding **Shift** while resizing does the opposite (or turn the switch off). It snaps to the safe margin and to the centre.
+  On a touch screen the top and bottom handles are hidden; the corners and sides resize it.
+- **Keyboard:** focus the rectangle; the arrows move it, **Shift** and the arrows resize it, **Ctrl** or **Command** takes a larger step.
+  The new position is announced.
+- **Nine places** put it against a margin or the centre in one click; **Back to the default place** restores it. The numbers
+  (from the left, from the top, width, height, in percent) are the same values, for fine tuning.
+- The position is stored as fractions of the image, so one setting suits an image of any size. The **safe margin** keeps it off the edges.
+- While the text is empty the sample shows a stand-in text, so you can choose the place before writing the words; nothing of it is stored.
+
+## When the settings change
+
+Saving a different mark does not change the copies already made: they keep the earlier look until they are made again. The
+screen says so; regenerating the old copies belongs to the serving rules of the public gallery and is not part of this screen.
+While an animation is exported under a watermark, the job shows a second stage (the copy with the mark); if that copy fails,
+the animation is stored without a mark and the job says so, and the public gallery does not show it until it is marked.
 
 ## What it does not do
 
-A watermark shows where an image came from. It does not prevent copying: a mark in a corner can be cropped, and any mark
-can be retouched. Repeating the mark over the whole image makes that harder. There is no hidden mark.
+A watermark shows where an image came from. It does not prevent copying: a mark in a corner can be cropped, and any mark can be
+retouched. Repeating the mark over the whole image makes that harder. There is no hidden mark.
+
+## Backups
+
+A backup carries the settings, which hold the **name** of the logo file, not the picture (the archive format has a fixed content).
+After restoring on another station, upload the logo again: the same picture gets the same name, so the settings find it. Until then
+the panel says the logo file is missing and the station marks nothing with it (it never marks without the logo it was asked for).
 
 The settings are listed in [configuration.md](../operations/configuration.md) (`images.watermark`); the decisions are in
 [ADR-043](../architecture/decisions/ADR-043-watermark.md).

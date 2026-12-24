@@ -339,6 +339,9 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `GET` | `/api/v1/animations/exports/{id}` | `images.export` |
 | `DELETE` | `/api/v1/animations/exports/{id}` | `images.export` |
 | `GET` | `/api/v1/animations/capabilities` | `images.view` |
+| `POST` | `/api/v1/images/watermark/preview` | `config.change` |
+| `POST` | `/api/v1/images/watermark/logo` | `config.change` |
+| `GET` | `/api/v1/images/watermark/logo/{name}` | `config.view` |
 | `GET` | `/api/v1/images/enhanced-products` | `images.view` |
 | `PUT` | `/api/v1/images/enhanced-products/enabled` | `images.process` |
 | `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` |

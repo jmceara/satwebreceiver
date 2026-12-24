@@ -925,6 +925,10 @@ serving rule are tasks 396 and 397.
 - `store_logo(directory, bytes)` imports a logo into `<data>/watermark/` (`LOGO_DIRECTORY`): PNG, JPEG or still WebP, at most 2 MiB and 2048 pixels a side,
   decoded, written again as an RGBA PNG and named after its content.
 
+- `render_preview(mark, shape, long_side)` (`preview.rs`, task 396) draws a procedural sample (`SampleShape::Disc|Wide|Standard`, 160 to
+  1280 px) through the same `Mark::overlay` and returns a PNG with the bounds of the mark; the facts are made up ("sample"). `prune_logos(directory,
+  keep)` deletes the oldest logos beyond `MAX_STORED_LOGOS` (16), never one in `keep`.
+
 Tests: `src/watermark/tests.rs`, `src/tests/watermark.rs`. Not measured: the time and memory on a full disk image, and any Raspberry Pi.
 
 ## Marked animations (task 395)

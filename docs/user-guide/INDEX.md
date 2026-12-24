@@ -14,7 +14,7 @@ Available:
 | [administration.md](administration.md) | Creating the first administrator (from the station, or with the setup code of the log), adding and managing users and roles, resetting passwords, seeing and ending sessions, and the Account page |
 | [configuration.md](configuration.md) | Changing the settings of the station in the interface |
 | [public-gallery.md](public-gallery.md) | Sharing chosen images, such as the false colour, on a page visitors open without an account: turning it on, choosing the products, what visitors see, publishing it on the internet |
-| [watermark.md](watermark.md) | Watermark (not available yet; engine and settings only): what the mark on the public and exported copies will do and what it does not protect against |
+| [watermark.md](watermark.md) | Watermark: where it applies, the text and logo, the visual editor for position and size, how settings changes and backups behave, and what a mark does not protect against |
 | [remote-access.md](remote-access.md) | Reaching the station from a phone, another computer or the internet: VPN, SSH tunnel, HTTPS with a generated certificate or your own, how a phone trusts the generated certificate, and a reverse proxy (nginx and HAProxy examples) with the settings it needs |
 | [satellite-manager.md](satellite-manager.md) | Satellite profiles, their sources and dates, and selecting the active satellite |
 | [plugin-manager.md](plugin-manager.md) | The protocol plugins of this version, their state and what each one declares |

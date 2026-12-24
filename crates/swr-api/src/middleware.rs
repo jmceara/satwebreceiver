@@ -301,7 +301,9 @@ fn check(context: &ApiContext, request: &Request) -> Result<(), ApiError> {
     };
     // The upload of a backup file (task 030) is the one body that is not JSON: its handler checks
     // its own type allow-list and size limit, and streams it to a file instead of buffering it.
-    if crate::backup::UPLOAD_PATHS.contains(&request.uri().path()) {
+    if crate::backup::UPLOAD_PATHS.contains(&request.uri().path())
+        || crate::watermark::UPLOAD_PATHS.contains(&request.uri().path())
+    {
         return Ok(());
     }
     if length.is_some_and(|length| length > limits.max_body_bytes as u64) {

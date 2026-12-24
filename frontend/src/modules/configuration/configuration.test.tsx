@@ -265,10 +265,10 @@ describe('the field model', () => {
     expect(fromDraft(history, toDraft(history, stored))).toEqual({ ok: true, value: stored });
   });
 
-  it('keeps the watermark object as it is: no control replaces it', () => {
+  it('keeps the watermark object as it is: the panel edits it, the form model passes it through', () => {
     const watermark = field('images.watermark', { type: 'watermark' }, { default: {}, restartRequired: false });
     const stored = { scope: 'publicGallery', text: { content: '{time}' } };
-    expect(editorOf(watermark)).toBe('retention');
+    expect(editorOf(watermark)).toBe('watermark');
     expect(fromDraft(watermark, toDraft(watermark, stored))).toEqual({ ok: true, value: stored });
   });
 

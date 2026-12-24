@@ -308,7 +308,8 @@ export function SectionForm({
         // Edited in the Pipeline Manager (task 330); the document keeps the instances as they are.
         return <PipelinesMoved problem={errors[field.key]?.field} />;
       case 'publicGallery':
-        // Rendered by its panel, in the loop below.
+      case 'watermark':
+        // Rendered by their panels, in the loop below.
         return null;
       case 'retention':
         // Shown by the retention panel of the section, never as a control of this form.
@@ -387,7 +388,7 @@ export function SectionForm({
         {fields.map((field) => {
           // The retention policies are edited by their panel; the form keeps them as they are.
           if (keptHidden(field) || editorOf(field) === 'playbackFiles') return null;
-          if (editorOf(field) === 'publicGallery') {
+          if (editorOf(field) === 'publicGallery' || editorOf(field) === 'watermark') {
             const panel = panels?.[field.key];
             const draft = drafts[field.key];
             if (panel === undefined || typeof draft !== 'object' || Array.isArray(draft)) return null;

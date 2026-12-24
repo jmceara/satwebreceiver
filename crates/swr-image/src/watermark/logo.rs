@@ -22,6 +22,8 @@ use crate::thumbnail::{self, SIGNATURE};
 pub const LOGO_DIRECTORY: &str = "watermark";
 /// Largest uploaded logo, in octets.
 pub const MAX_LOGO_BYTES: usize = 2 * 1024 * 1024;
+/// Most logo files kept in the directory: an upload that is never used would otherwise stay for good.
+pub const MAX_STORED_LOGOS: usize = 16;
 /// Largest stored logo read back, in octets: over the size of any the import writes.
 const MAX_STORED_BYTES: u64 = 20 * 1024 * 1024;
 
@@ -178,6 +180,35 @@ pub fn store_logo(directory: &Path, file: &[u8]) -> Result<String, LogoError> {
         swr_storage::cache::write(&path, &png).map_err(|_| LogoError::Io)?;
     }
     Ok(name)
+}
+
+/// Deletes the oldest logo files beyond [`MAX_STORED_LOGOS`], never one of `keep` (the logo of the
+/// configuration and the one just uploaded). Returns how many were deleted; a file that cannot be
+/// deleted is left.
+pub fn prune_logos(directory: &Path, keep: &[&str]) -> usize {
+    let Ok(listing) = std::fs::read_dir(directory) else {
+        return 0;
+    };
+    let mut files: Vec<(std::time::SystemTime, String)> = listing
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            is_watermark_logo_name(&name).then_some(())?;
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((modified, name))
+        })
+        .collect();
+    if files.len() <= MAX_STORED_LOGOS {
+        return 0;
+    }
+    files.sort();
+    let excess = files.len() - MAX_STORED_LOGOS;
+    files
+        .into_iter()
+        .filter(|(_, name)| !keep.contains(&name.as_str()))
+        .take(excess)
+        .filter(|(_, name)| std::fs::remove_file(directory.join(name)).is_ok())
+        .count()
 }
 
 /// Reads the stored logo `name`, with the checksum of its file.

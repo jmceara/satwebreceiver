@@ -14,6 +14,7 @@ use swr_auth::Permission;
 
 use crate::alignment;
 use crate::animations;
+use crate::watermark;
 use crate::assets;
 use crate::auth;
 use crate::authorization::{Access, Enforcer, Routes, enforce};
@@ -641,6 +642,22 @@ fn image_routes() -> Routes {
             animations::ANIMATION_CAPABILITIES_PATH,
             P::ImagesView,
             animations::capabilities,
+        )
+        .post(
+            watermark::WATERMARK_PREVIEW_PATH,
+            P::ConfigChange,
+            watermark::preview,
+        )
+        .post(
+            watermark::WATERMARK_LOGO_UPLOAD_PATH,
+            P::ConfigChange,
+            watermark::upload_logo,
+        )
+        .class(RateClass::Heavy)
+        .get(
+            watermark::WATERMARK_LOGO_PATH,
+            P::ConfigView,
+            watermark::logo,
         )
         .get(ep::ENHANCED_PRODUCTS_PATH, P::ImagesView, ep::state)
         .put(

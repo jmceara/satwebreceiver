@@ -1,0 +1,74 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* The watermark panel of Configuration → Images and its editor stage (task 396). */
+.watermark-panel { display: grid; gap: var(--space-4); margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--border); }
+.watermark-panel h3, .watermark-panel h4 { margin: 0; }
+.watermark-panel fieldset { border: 1px solid var(--border-soft); border-radius: var(--radius); padding: var(--space-3) var(--space-4); margin: 0; min-width: 0; display: grid; gap: var(--space-3); }
+.watermark-panel legend { font-weight: 600; padding: 0 var(--space-2); }
+.watermark-scopes { display: grid; gap: var(--space-2); }
+.watermark-choice { display: flex; gap: var(--space-2); align-items: flex-start; min-height: 1.5rem; }
+.watermark-choice input { margin-top: 0.3rem; }
+.watermark-choice-text { display: grid; gap: 2px; }
+.watermark-choice-help { font-size: 13px; color: var(--text-muted); }
+.watermark-modes { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.watermark-fields { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.watermark-colour { display: flex; align-items: center; gap: var(--space-2); }
+.watermark-colour input[type='color'] { width: 3rem; height: 2.25rem; padding: 2px; border: 1px solid var(--field-border); border-radius: var(--radius-sm); background: var(--field-bg); }
+.watermark-range { display: flex; align-items: center; gap: var(--space-2); }
+.watermark-range input[type='range'] { flex: 1; min-width: 6rem; min-height: 1.5rem; }
+.watermark-range output { min-width: 3.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.watermark-logo { display: grid; gap: var(--space-3); }
+.watermark-logo-drop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3); border: 2px dashed var(--border); border-radius: var(--radius); }
+.watermark-logo-drop[data-over='true'] { border-color: var(--acc-info); background: var(--surface-2); }
+.watermark-logo-thumb { width: 6rem; height: 4rem; object-fit: contain; border-radius: var(--radius-sm); background-color: var(--surface-3); background-image: conic-gradient(var(--surface-2) 25%, transparent 0 50%, var(--surface-2) 0 75%, transparent 0); background-size: 12px 12px; }
+.watermark-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: var(--space-3); }
+.watermark-editor { display: grid; gap: var(--space-3); }
+.watermark-editor-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.watermark-shapes { display: inline-flex; gap: var(--space-1); }
+.watermark-nine { display: inline-grid; grid-template-columns: repeat(3, 2rem); gap: var(--space-1); }
+.watermark-nine button { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); cursor: pointer; }
+.watermark-nine button::after { content: ''; display: block; width: 8px; height: 8px; margin: auto; border-radius: var(--radius-pill); background: currentColor; }
+.watermark-nine button[aria-pressed='true'] { border-color: var(--acc-info); background: var(--acc-info); color: var(--on-accent); }
+.watermark-status { font-size: 13px; color: var(--text-muted); }
+.watermark-sample-note { font-size: 13px; color: var(--text-muted); margin: 0; }
+
+.wm-stage { position: relative; width: min(100%, calc(60vh * var(--wm-aspect))); aspect-ratio: var(--wm-aspect); margin-inline: auto; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-3); touch-action: none; user-select: none; -webkit-user-select: none; }
+.wm-stage-image { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: fill; pointer-events: none; }
+.wm-stage-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); font-size: 14px; padding: var(--space-4); text-align: center; }
+.wm-frame { position: absolute; left: var(--wm-x); top: var(--wm-y); width: var(--wm-width); height: var(--wm-height); border: 2px dashed var(--acc-attention-solid); box-shadow: 0 0 0 1px var(--bg), inset 0 0 0 1px var(--bg); box-sizing: border-box; cursor: move; touch-action: none; background: color-mix(in srgb, var(--acc-attention-solid) 10%, transparent); }
+.wm-frame:focus-visible { outline: 3px solid var(--acc-info-solid); outline-offset: 2px; }
+.wm-stage[data-dragging='true'] .wm-frame { background: color-mix(in srgb, var(--acc-attention-solid) 22%, transparent); }
+.wm-handle { position: absolute; width: 14px; height: 14px; transform: translate(-50%, -50%); background: var(--acc-attention-solid); border: 2px solid var(--bg); border-radius: var(--radius-sm); box-sizing: border-box; touch-action: none; }
+/* The hit area of a handle is larger than what is drawn, so a finger takes it, but it reaches outwards only:
+   on a small rectangle the middle stays free to drag the whole rectangle. */
+.wm-handle::after { content: ''; position: absolute; }
+.wm-handle[data-handle='nw']::after { inset: -14px 0 0 -14px; }
+.wm-handle[data-handle='n']::after { inset: -14px 0 0 0; }
+.wm-handle[data-handle='ne']::after { inset: -14px -14px 0 0; }
+.wm-handle[data-handle='e']::after { inset: 0 -14px 0 0; }
+.wm-handle[data-handle='se']::after { inset: 0 -14px -14px 0; }
+.wm-handle[data-handle='s']::after { inset: 0 0 -14px 0; }
+.wm-handle[data-handle='sw']::after { inset: 0 0 -14px -14px; }
+.wm-handle[data-handle='w']::after { inset: 0 0 0 -14px; }
+.wm-handle[data-handle='nw'] { left: 0; top: 0; cursor: nwse-resize; }
+.wm-handle[data-handle='n'] { left: 50%; top: 0; cursor: ns-resize; }
+.wm-handle[data-handle='ne'] { left: 100%; top: 0; cursor: nesw-resize; }
+.wm-handle[data-handle='e'] { left: 100%; top: 50%; cursor: ew-resize; }
+.wm-handle[data-handle='se'] { left: 100%; top: 100%; cursor: nwse-resize; }
+.wm-handle[data-handle='s'] { left: 50%; top: 100%; cursor: ns-resize; }
+.wm-handle[data-handle='sw'] { left: 0; top: 100%; cursor: nesw-resize; }
+.wm-handle[data-handle='w'] { left: 0; top: 50%; cursor: ew-resize; }
+.wm-guide { position: absolute; background: var(--acc-success-solid); pointer-events: none; }
+.wm-guide-x { top: 0; bottom: 0; width: 1px; }
+.wm-guide-y { left: 0; right: 0; height: 1px; }
+.wm-busy { position: absolute; right: var(--space-2); top: var(--space-2); padding: 2px var(--space-2); font-size: 12px; border-radius: var(--radius-pill); background: var(--acc-info-solid); color: var(--on-accent); pointer-events: none; }
+@media (pointer: coarse), (max-width: 560px) {
+  .wm-handle { width: 22px; height: 22px; }
+  .watermark-range input[type='range'] { min-height: var(--touch-target); }
+  /* The mark is a thin strip: on a small screen the top and bottom handles would cover all of it, and the corners and the sides resize it. */
+  .wm-handle[data-handle='n'], .wm-handle[data-handle='s'] { display: none; }
+  .watermark-nine { grid-template-columns: repeat(3, var(--touch-target)); }
+  .watermark-nine button { width: var(--touch-target); height: var(--touch-target); }
+  .watermark-choice { min-height: var(--touch-target); align-items: center; }
+  .watermark-choice input { margin-top: 0; }
+}

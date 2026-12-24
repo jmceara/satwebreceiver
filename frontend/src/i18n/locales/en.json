@@ -1716,7 +1716,7 @@
       "enhancedProducts": "The master switch of the automatic enhanced products: on, the rules listed below make their products as images arrive (the enhanced infrared images, the false colour and the Level 2+ products in colour, with borders, by default). Off by default: it uses processor time and disk space.",
       "enhancementRules": "Edited in the Enhanced products panel below.",
       "publicGallery": "Edited in the Public gallery panel below.",
-      "watermark": "The mark for the copies of the images. It has no editor yet and is not applied to any image yet."
+      "watermark": "Edited in the Watermark panel below."
     },
     "database": {
       "backend": "Where the metadata, histories and indexes are kept. SQLite, a file in the data directory, needs no setup. PostgreSQL and MariaDB servers come in a later version. Takes effect after a restart and never moves data.",
@@ -2821,7 +2821,13 @@
       "download": "Download the {format} file",
       "openViewer": "Open in the Image Viewer",
       "cancelledText": "No file was kept. Start another export when you are ready.",
-      "detail": "Detail: {message}"
+      "detail": "Detail: {message}",
+      "marked": {
+        "encoding": "Making the copy with the watermark (second stage)…",
+        "made": "The copy with the watermark was made too.",
+        "failedTitle": "The copy with the watermark was not made",
+        "failed": "The animation is stored without a mark. While the watermark covers the public gallery, the gallery does not show it until it is marked."
+      }
     },
     "compare": {
       "open": "Compare with other product lines",
@@ -6191,6 +6197,156 @@
       "showing": "Showing: {filter}",
       "addressIgnored": "The filter in the address is not valid and was ignored."
     }
+  },
+  "watermarkAdmin": {
+    "title": "Watermark",
+    "intro": "Writes a text, a logo or both into the images and animations that leave your station. The image you received is never changed: the mark is written into a separate copy, and the public gallery serves only that copy while it is on.",
+    "scope": {
+      "legend": "Where it applies",
+      "off": "Nowhere",
+      "offHelp": "No image is marked. The default.",
+      "publicGallery": "Public gallery only",
+      "publicGalleryHelp": "Visitors of the public gallery see only marked copies. What you see signed in, and what you download, is the original.",
+      "exports": "Downloads and exports only",
+      "exportsHelp": "What users download and the station exports is marked. The public gallery is not.",
+      "all": "Everything that leaves the station",
+      "allHelp": "The public gallery, the downloads and the exports are all marked.",
+      "original": "The original is always kept without the mark: the screens of the signed-in users, the measured values and every image made from the original never carry it.",
+      "galleryRule": "With the public gallery covered, no public image or animation is shown without its mark: one whose marked copy is not ready is left out of the gallery until it is."
+    },
+    "mode": {
+      "legend": "What the mark is made of",
+      "text": "Text",
+      "textAndLogo": "Text and logo",
+      "logo": "Logo only"
+    },
+    "text": {
+      "legend": "Text",
+      "content": "Text of the mark",
+      "contentHelp": "Up to {chars} characters on {lines} lines. The buttons below put a field in the text: it is replaced by the value of each image.",
+      "tooManyLines": "The text has more than {lines} lines.",
+      "insert": "Insert a field",
+      "stationPublic": "The station name becomes public if you use it in a mark that covers the public gallery.",
+      "font": "Font",
+      "align": "Alignment of the lines",
+      "bold": "Bold",
+      "wrap": "Break long lines to fit the rectangle",
+      "fit": "Fill the rectangle",
+      "fitHelp": "The letters take the largest size the rectangle holds, so resizing the rectangle resizes the text.",
+      "size": "Letter size (% of the image height)",
+      "sizeHelp": "A fixed size, whatever the rectangle.",
+      "colour": "Colour"
+    },
+    "fieldName": {
+      "station": "Station name",
+      "satellite": "Satellite",
+      "product": "Product",
+      "channel": "Channel",
+      "region": "Region",
+      "time": "UTC time"
+    },
+    "font": {
+      "sora": "Sora",
+      "jetbrainsMono": "JetBrains Mono"
+    },
+    "align": {
+      "left": "Left",
+      "center": "Centre",
+      "right": "Right"
+    },
+    "opacity": "Opacity",
+    "colourInvalid": "A colour is # and six hexadecimal digits, for example #ffffff.",
+    "percentRange": "A number from {min} to {max} per cent.",
+    "ofTextSize": "% of the letter size",
+    "outline": {
+      "legend": "Outline of the letters",
+      "enabled": "Draw an outline",
+      "width": "Width",
+      "colour": "Outline colour"
+    },
+    "shadow": {
+      "legend": "Shadow",
+      "enabled": "Draw a shadow",
+      "offsetX": "Offset to the right",
+      "offsetY": "Offset downwards",
+      "blur": "Blur",
+      "colour": "Shadow colour"
+    },
+    "logo": {
+      "legend": "Logo",
+      "current": "The logo stored on this station",
+      "choose": "Choose a logo",
+      "replace": "Replace the logo",
+      "remove": "Remove the logo",
+      "drop": "or drop a picture here",
+      "uploading": "Uploading…",
+      "limits": "A PNG, a JPEG or a still WebP picture of at most {size} MiB and {side} pixels on a side. It is checked and stored again as a plain PNG; nothing else of the file is kept.",
+      "missing": "This station does not have the logo file (a restored backup carries the settings, not the picture). Upload it again.",
+      "needed": "This mark needs a logo: choose one.",
+      "position": "Logo beside the text",
+      "scale": "Logo height (% of the text height)",
+      "scaleHelp": "Used with text; a logo alone fills the rectangle.",
+      "spacing": "Gap to the text",
+      "opacity": "Logo opacity"
+    },
+    "logoTooLarge": "The file is larger than 2 MiB.",
+    "logoType": "Choose a PNG, a JPEG or a WebP picture.",
+    "logoFailed": "The logo could not be uploaded.",
+    "regenerate": "Saving a different mark does not change the copies already made: they keep the earlier look. Regenerating them is not available yet.",
+    "anchor": {
+      "topLeft": "Top left",
+      "top": "Top",
+      "topRight": "Top right",
+      "left": "Left",
+      "center": "Centre",
+      "right": "Right",
+      "bottomLeft": "Bottom left",
+      "bottom": "Bottom",
+      "bottomRight": "Bottom right"
+    },
+    "logoPosition": {
+      "left": "To the left of the text",
+      "right": "To the right of the text",
+      "above": "Above the text",
+      "below": "Below the text"
+    }
+  },
+  "watermarkEditor": {
+    "legend": "Position and size",
+    "intro": "Drag the dashed rectangle over the sample to move it and pull its handles to resize it. With the keyboard, the arrow keys move it and Shift with the arrows resizes it; Ctrl or Command takes a larger step. The sample is drawn by the station with the same engine that marks the real images.",
+    "shapes": "Shape of the sample",
+    "shape": {
+      "disc": "1:1 (full disc)",
+      "wide": "16:9",
+      "standard": "4:3"
+    },
+    "lock": "Keep the shape of the rectangle",
+    "lockHelp": "Holding Shift while resizing does the opposite.",
+    "cannotDraw": "The preview cannot be drawn yet",
+    "previewFailed": "The station did not answer the preview.",
+    "noPreview": "The preview appears here when the station has drawn it.",
+    "sampleAlt": "A synthetic sample image with the watermark drawn by the station",
+    "standIn": "Sample text",
+    "sampleNote": "A synthetic sample made for this editor, not one of your images. The position is stored as fractions of the image, so it suits an image of any size.",
+    "rendering": "Drawing…",
+    "frame": "Area of the mark",
+    "frameRole": "movable and resizable area",
+    "keyHelp": "Arrow keys move the area. Shift and the arrow keys resize it. Ctrl or Command and the arrow keys take a larger step.",
+    "announce": "Area at {x}% from the left and {y}% from the top, {width}% wide and {height}% high.",
+    "nine": "Place in one of nine positions",
+    "reset": "Back to the default place",
+    "x": "From the left (%)",
+    "y": "From the top (%)",
+    "width": "Width (%)",
+    "height": "Height (%)",
+    "anchor": "The mark sits in the rectangle",
+    "anchorHelp": "Where the mark is held when the rectangle is larger than it.",
+    "margin": "Safe margin (% of the shorter side)",
+    "marginHelp": "The rectangle is kept out of this band along the edges.",
+    "repeat": "Repeat the mark over the whole image",
+    "repeatHelp": "Harder to crop out, and it hides more of the image.",
+    "gap": "Gap between marks (% of the shorter side)",
+    "gapHelp": "Counted between the copies of the mark."
   },
   "groupToggle": {
     "selectAll": "Select all",

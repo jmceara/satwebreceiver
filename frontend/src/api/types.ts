@@ -1536,7 +1536,16 @@ export interface AnimationExportJob {
   readonly error: { readonly code: string; readonly message: string } | null;
   /** RFC 3339, UTC. */
   readonly queuedAt: string;
+  /**
+   * The second output, the copy with the watermark (task 395): `notAsked` when no watermark covers the job, `encoding`
+   * while the copy is made (the frame counter then starts again), `made`, or `failed` (the original is stored).
+   */
+  readonly marked?: AnimationMarkedState | undefined;
+  /** Why there is no marked copy, when `marked` is `failed`. */
+  readonly markedError?: string | null | undefined;
 }
+
+export type AnimationMarkedState = 'notAsked' | 'encoding' | 'made' | 'failed';
 
 /** What `DELETE /api/v1/animations/exports/{id}` did: stopped it, asked a running one to stop, or found it finished. */
 export interface AnimationExportCancelled {

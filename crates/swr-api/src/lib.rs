@@ -68,6 +68,7 @@ mod text_search;
 mod tls;
 mod users;
 mod validation_report;
+mod watermark;
 mod ws;
 
 pub use access::{AccessPolicy, ListenPlan, plan};
@@ -190,6 +191,7 @@ pub use sdr::{
 };
 pub use server::ApiServer;
 pub use storage::STORAGE_STATUS_PATH;
+pub use watermark::{WATERMARK_LOGO_PATH, WATERMARK_LOGO_UPLOAD_PATH, WATERMARK_PREVIEW_PATH};
 pub use system::{
     ApiContext, Clock, ProductTypeInfo, SystemClock, SystemInfo, SystemStatus, SystemStatusData,
     format_time,

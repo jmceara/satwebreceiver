@@ -50,4 +50,5 @@
 @import './components/session.css';
 @import './components/administration.css';
 @import './components/public-gallery.css';
+@import './components/watermark.css';
 @import './components/touch.css';

@@ -891,6 +891,16 @@ used icons are bundled, no CDN.
   derived version) and `onDeleted` lets the viewer leave a deleted version. The card is in the enhancement screen under *Saved versions* and in the viewer as the **Advanced** panel `processingHistory`
   (`shared/interfaceMode/registry.ts`). Tests: `processingHistory.test.tsx` (the list, the empty state, apply, the unavailable chain, the confirmed deletion, the server refusal, axe and `pt-BR`) and `api/processing.test.ts`.
 
+## Watermark stage (task 396)
+
+- **`WatermarkStage`** (`components/WatermarkStage.tsx`, geometry in `watermarkGeometry.ts`, styles `watermark.css`, classes `wm-*`): the
+  sample picture with a movable, resizable rectangle, used by the Watermark panel of Configuration → Images. Props: `rect` (fractions of
+  the image), `onChange`, `aspect` (width / height of the sample), `imageSrc`, `margin`, `lockShape`, `busy`. Pointer events with capture
+  (mouse, pen and touch), eight handles with a hit area that reaches outwards only (the top and bottom ones are hidden on a coarse
+  pointer), guides when it snaps to the safe margin or the centre, **Shift** inverts the shape lock. Keyboard: arrows move
+  (0.5 %), **Shift** and arrows resize, **Ctrl/Command** takes 5 %. The frame is a focusable group with a described help and a polite
+  status announcing the area. It draws no text of its own: every word comes from `watermarkEditor.*`.
+
 ## Colour legend (task 248)
 
 - **`ColourLegend`** (`components/ColourLegend.tsx`, `styles/components/legend.css`, classes `colour-legend*`): the caption (satellite, product, region, time) and the colour bar with its ticks, from a `LegendAnswer`

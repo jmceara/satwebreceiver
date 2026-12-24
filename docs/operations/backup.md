@@ -24,6 +24,14 @@ The histories cannot be rebuilt from the received files (ADR-006), which is why 
 backed up whole. The product index of a restored station may list images whose files are not on that
 machine: they are not part of a backup by requirement.
 
+## The watermark logo
+
+The backup holds `images.watermark` with the **name** of the logo file (`logo-<16 hex>.png`), not the picture: the archive format
+(v1) has a fixed list of entries. After restoring on another station, upload the same logo again in Configuration → Images →
+Watermark; the same picture gets the same name, so the restored settings find it. Until then the panel reports the missing file and
+no image is marked with it (the engine never marks without a logo it was asked for). Test:
+`the_backup_keeps_the_name_of_the_watermark_logo_and_restores_it`.
+
 ## Where backups live
 
 `<data>/backups/<id>.swrbak`, owner-only on Linux. The identifier is

@@ -103,6 +103,25 @@ Decisions of the encoders, made while the animation jobs got their second output
   and the encode, so a job takes about twice as long (numbers in [swr-image.md](../../modules/swr-image.md#marked-animations-task-395)).
   The job runs on the existing animation worker, at low priority, one at a time, and never delays reception.
 
+## Web configuration and the visual editor (task 396)
+
+- **One panel, one Save.** `images.watermark` is edited by a panel inside the Images form, as the public gallery is; the page's single
+  Save stores it with the rest (task 390 rule). Shown in both interface modes.
+- **The preview is the engine.** `POST /api/v1/images/watermark/preview` takes the draft, validates it with the configuration's own
+  validation (scope forced to `all`, so the draft is drawn even while the scope is off), draws it with `Mark` on a synthetic sample
+  (1:1 disc, 16:9 or 4:3, at most 1280 px) and returns a PNG with the bounds of the mark. The client never draws the mark itself. Two
+  previews at most run at once (the rest wait), the route has the default write class, and the panel waits 350 ms after an edit and
+  aborts a request that is overtaken.
+- **Logo upload and read.** `POST /api/v1/images/watermark/logo` takes the raw picture (declared PNG, JPEG or WebP; 2 MiB; the
+  route is an explicit exception to the JSON-only body rule, like the backup upload), stores it through `store_logo` and prunes to the
+  last 16, never one the settings use. `GET .../logo/{name}` returns it for the panel thumbnail (name validated; `private`, nosniff).
+- **The logo is not in the backup archive.** The container (format v1) has a fixed list of entries and is a stable contract; the
+  settings carry the logo's content-derived **name**. After a restore on another station the same upload gives the same name; until
+  then the panel reports the missing file and the engine fails closed. Pinned by a test in `swr-config`.
+- **Editor geometry** is in fractions of the image, with snapping to the safe margin and the centre, one scale factor when the shape is
+  locked, and the same operations by keyboard; the stage never changes the settings by itself.
+- **Not delivered here:** regenerating existing copies after a settings change (task 397), and a sample taken from a real image.
+
 ## Alternatives considered
 
 - **Drawn by the page** (CSS or JavaScript). Refused by the owner: the file under it is unmarked.

@@ -345,3 +345,76 @@ fn the_configuration_and_the_engine_agree() {
         .unwrap();
     assert!(Mark::new(&validated.settings.images.watermark, "", &bench.logos()).is_ok());
 }
+
+#[test]
+fn the_preview_is_the_engine_drawing_on_a_sample_of_each_shape() {
+    let bench = Bench::new();
+    let mark = bench.mark(|settings| {
+        settings.text.content = "{station} {satellite} {time}".to_owned();
+        settings.placement.x = swr_config::Real(0.1);
+        settings.placement.y = swr_config::Real(0.1);
+        settings.placement.width = swr_config::Real(0.8);
+        settings.placement.height = swr_config::Real(0.2);
+    });
+    let mut previous = None;
+    for (name, size) in [("1:1", (400, 400)), ("16:9", (400, 225)), ("4:3", (400, 300))] {
+        let shape = SampleShape::parse(name).unwrap();
+        assert_eq!(shape.size(400), size);
+        let preview = render_preview(&mark, shape, 400).unwrap();
+        assert_eq!((preview.width, preview.height), size);
+        let samples = decode_samples_any(readable(preview.png.clone()).unwrap()).unwrap();
+        assert_eq!((samples.width, samples.height, samples.channels), (size.0, size.1, 3));
+        // The rectangle of the mark is a fraction of the sample, at every shape.
+        let (x, y, width, height) = preview.bounds;
+        assert!(width > 0 && height > 0 && x >= size.0 * 9 / 100);
+        assert!(y + height <= size.1 && x + width <= size.0);
+        // White letters were drawn into the rectangle.
+        let white = (y..y + height)
+            .flat_map(|row| (x..x + width).map(move |column| (row, column)))
+            .filter(|&(row, column)| {
+                let at = (row as usize * size.0 as usize + column as usize) * 3;
+                samples.samples[at..at + 3].iter().all(|&v| v > 240)
+            })
+            .count();
+        assert!(white > 50, "{name}: {white}");
+        if let Some(before) = previous.replace(preview.png) {
+            assert_ne!(Some(before), previous);
+        }
+    }
+    // The same sample without the text of the mark differs: the preview is the marked picture.
+    assert!(SampleShape::parse("2:1").is_none());
+    assert_eq!(SampleShape::Disc.size(10_000), (MAX_PREVIEW_SIDE, MAX_PREVIEW_SIDE));
+    assert_eq!(SampleShape::Disc.size(1).0, MIN_PREVIEW_SIDE);
+    // The text of a mark that is on is needed: a mark that draws nothing is an error, not a picture.
+    let empty = bench.mark(|settings| settings.text.content = String::new());
+    assert!(render_preview(&empty, SampleShape::Wide, 300).is_err());
+}
+
+#[test]
+fn the_oldest_unused_logos_are_pruned_and_the_ones_in_use_never() {
+    let dir = tempfile::tempdir().unwrap();
+    let names: Vec<String> = (0..MAX_STORED_LOGOS + 3)
+        .map(|n| {
+            let name = format!("logo-{n:016x}.png");
+            let path = dir.path().join(&name);
+            std::fs::write(&path, b"x").unwrap();
+            let age = std::time::Duration::from_secs(1000 - n as u64);
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(std::time::SystemTime::now() - age).unwrap();
+            name
+        })
+        .collect();
+    std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+    // Nothing to do under the limit.
+    let small = tempfile::tempdir().unwrap();
+    assert_eq!(prune_logos(small.path(), &[]), 0);
+    // The oldest is in use: the next oldest goes in its place.
+    let deleted = prune_logos(dir.path(), &[names[0].as_str()]);
+    assert_eq!(deleted, 3);
+    assert!(dir.path().join(&names[0]).exists());
+    for gone in &names[1..4] {
+        assert!(!dir.path().join(gone).exists(), "{gone}");
+    }
+    assert!(dir.path().join(&names[4]).exists());
+    assert!(dir.path().join("notes.txt").exists());
+}

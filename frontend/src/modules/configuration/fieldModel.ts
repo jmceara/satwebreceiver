@@ -55,6 +55,7 @@ export type Editor =
   | 'remoteSources'
   | 'retention'
   | 'publicGallery'
+  | 'watermark'
   | 'unavailable';
 
 /** Why a draft, or one of its rows, cannot be read. */
@@ -166,8 +167,8 @@ export function editorOf(field: ConfigField): Editor {
   if (field.kind.type === 'alertRules' || field.kind.type === 'alertNoise' || field.kind.type === 'alertChannels') return 'retention';
   // The public gallery (task 274) is edited by its panel inside the Images form (task 390): one save for the page.
   if (field.kind.type === 'publicGallery') return 'publicGallery';
-  // The watermark (task 394) has no editor before task 396: kept as it is.
-  if (field.kind.type === 'watermark') return 'retention';
+  // The watermark (task 394) is edited by its panel inside the Images form (task 396): one save for the page.
+  if (field.kind.type === 'watermark') return 'watermark';
   // The station (task 107) is edited by the Station page of the Antenna Alignment module.
   // The orbital data (task 110) is edited as a whole by the Orbit page, which keeps the sources and the intervals.
   if (
@@ -229,6 +230,7 @@ export function toDraft(field: ConfigField, value: unknown): Draft {
       const maxAgeDays = gallery['maxAgeDays'];
       return typeof maxAgeDays === 'number' ? { ...gallery, maxAgeDays: String(maxAgeDays) } : gallery;
     }
+    case 'watermark':
     case 'retention':
     case 'unavailable':
       // Kept as the document has it, so saving the other options does not change it.
@@ -357,7 +359,8 @@ export function fromDraft(field: ConfigField, draft: Draft): Parsed {
     const title = gallery['title'];
     return { ok: true, value: { ...gallery, maxAgeDays: days, ...(typeof title === 'string' ? { title: title.trim() } : {}) } };
   }
-  if (editor === 'unavailable' || editor === 'retention') return { ok: true, value: draft };
+  // The panel holds the numbers as numbers and the station checks every rule: nothing to parse here.
+  if (editor === 'unavailable' || editor === 'retention' || editor === 'watermark') return { ok: true, value: draft };
   if (Array.isArray(draft)) {
     if (editor === 'list') return parseList(draft as readonly string[]);
     return parseMap(field, draft as readonly MapRow[]);

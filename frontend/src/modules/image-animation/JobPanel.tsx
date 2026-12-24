@@ -137,7 +137,7 @@ export function JobPanel({ job, cancelling, scope }: { readonly job: AnimationEx
       {active && (
         <>
           <p className="export-state" role="status">
-            {state}
+            {job.marked === 'encoding' ? t('imageAnimation.export.marked.encoding') : state}
           </p>
           <Meter
             label={t(scope === 'export' ? 'imageAnimation.export.progress' : 'imageAnimation.compare.job.progress')}
@@ -162,7 +162,16 @@ export function JobPanel({ job, cancelling, scope }: { readonly job: AnimationEx
             {job.framesSkipped > 0 && (
               <p className="export-skipped">{t('imageAnimation.export.skipped', { count: job.framesSkipped })}</p>
             )}
+            {job.marked === 'made' && <p className="export-marked">{t('imageAnimation.export.marked.made')}</p>}
           </Alert>
+          {job.marked === 'failed' && (
+            <Alert tone="attention" title={t('imageAnimation.export.marked.failedTitle')}>
+              <p>{t('imageAnimation.export.marked.failed')}</p>
+              {job.markedError !== undefined && job.markedError !== null && job.markedError !== '' && (
+                <p className="export-detail">{t('imageAnimation.export.detail', { message: job.markedError })}</p>
+              )}
+            </Alert>
+          )}
           {job.productId !== null && (
             <div className="export-links">
               <a className="button button-primary" href={downloadUrl(job.productId)} download>

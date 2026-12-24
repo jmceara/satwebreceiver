@@ -10,6 +10,7 @@
 //! question a server has to ask: the marked file of the current watermark, or nothing.
 
 mod logo;
+mod preview;
 
 use std::fs::File;
 use std::io::{Cursor, Read};
@@ -27,7 +28,10 @@ use swr_storage::files::checksum_of;
 use swr_storage::index::{IndexEntry, IndexedProduct, Media};
 use swr_storage::{Area, cache};
 
-pub use logo::{LOGO_DIRECTORY, LogoError, MAX_LOGO_BYTES, decode_logo, store_logo};
+pub use logo::{
+    LOGO_DIRECTORY, LogoError, MAX_LOGO_BYTES, MAX_STORED_LOGOS, decode_logo, prune_logos, store_logo,
+};
+pub use preview::{MAX_PREVIEW_SIDE, MIN_PREVIEW_SIDE, Preview, SampleShape, render_preview};
 
 use crate::compaction::is_webp;
 use crate::coverage::RowMask;

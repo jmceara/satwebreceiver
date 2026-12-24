@@ -64,7 +64,8 @@ textarea.input { resize: vertical; min-height: 92px; line-height: 1.5; }
 /* The public gallery panel of Configuration → Images (task 274). */
 .public-gallery-panel { display: grid; gap: var(--space-3); margin-top: var(--space-6); padding-top: var(--space-5); border-top: 1px solid var(--border); }
 .public-gallery-panel h3 { margin: 0; }
-.public-gallery-address { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.public-gallery-address { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .public-gallery-address .field-label { flex-basis: 100%; }
-.public-gallery-address code { font-family: var(--font-mono); font-size: 13px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--surface-2); overflow-wrap: anywhere; }
+.public-gallery-address code { font-family: var(--font-mono); font-size: 13px; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); background: var(--surface-2); overflow-wrap: anywhere; word-break: break-all; min-width: 0; max-width: 100%; }
+.public-gallery-address .button { max-width: 100%; white-space: normal; }
 .public-gallery-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-4); margin-top: var(--space-2); }

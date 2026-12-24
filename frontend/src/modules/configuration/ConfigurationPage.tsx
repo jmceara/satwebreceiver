@@ -35,6 +35,7 @@ import { useCan } from '../../app/permissions';
 import { EnhancedProductsPanel } from './EnhancedProductsPanel';
 import { LayoutStylePicker } from './LayoutStylePicker';
 import { PublicGalleryPanel } from './PublicGalleryPanel';
+import { WatermarkPanel, type WatermarkPanelApi } from './WatermarkPanel';
 import { ActionsHostContext } from './actionsHost';
 import { keptHidden } from './fieldModel';
 import { BackupPanel } from './backup/BackupPanel';
@@ -69,6 +70,7 @@ export function ConfigurationPage({
   retention,
   backups,
   enhancedProducts,
+  watermark,
   initialSection,
   newReception = false,
 }: {
@@ -79,6 +81,8 @@ export function ConfigurationPage({
   readonly backups?: BackupApi | undefined;
   /** The automatic enhanced products resources of the Images section (task 249); the application's by default. */
   readonly enhancedProducts?: EnhancedProductsApi | undefined;
+  /** The watermark editor resources of the Images section (task 396); the application's by default. */
+  readonly watermark?: WatermarkPanelApi | undefined;
   readonly socket?: Pick<SocketClient, 'subscribe'>;
   /** The section to open first (the Pipeline Manager sends the operator to `pipelines`). */
   readonly initialSection?: string | undefined;
@@ -147,6 +151,12 @@ export function ConfigurationPage({
     'images.publicGallery': ({ value, onChange, error }) => (
       <AdvancedOnly panel="publicGallery">
         <PublicGalleryPanel api={api} settings={document.settings} value={value} onChange={onChange} error={error} />
+      </AdvancedOnly>
+    ),
+    // The watermark is edited inside the same form (task 396), so the one Save stores it with the gallery.
+    'images.watermark': ({ value, onChange, error }) => (
+      <AdvancedOnly panel="watermark">
+        <WatermarkPanel api={watermark} value={value} onChange={onChange} error={error} />
       </AdvancedOnly>
     ),
   };

@@ -182,6 +182,19 @@ validation chain of [backup.md](../operations/backup.md#validation-chain); host 
 resolves the frames, so a client never names a file. Frame counts, sizes and formats bounded by the `images` options;
 jobs share a bounded queue (`429 image.export_busy`); `{id}` of a job is looked up.
 
+### Watermark editor
+
+`src/watermark.rs` (task 396, ADR-043). Three routes for the administrator who changes the configuration
+(`config.change`; the read of a stored logo, `config.view`). The preview takes the draft of `images.watermark` as
+a typed body, validates it by the rules of the configuration (the scope forced on) and draws it on a sample made from
+formulas: no product, no file of the station and no address is read, the width is bounded (160 to 1280 pixels), two previews are
+drawn at once and the others wait, and the class is `write` (the editor asks at every pause of the mouse). The logo upload is the one picture body: its declared type is one of `image/png`, `image/jpeg`,
+`image/webp` or `application/octet-stream`, its length is checked before and while it is read (2 MiB, `413`), and the
+picture is decoded and written again as a plain PNG named after its content, so a disguised, damaged, animated or
+oversized file is refused and no metadata, text chunk or address is kept. `{name}` of a logo is checked against the
+form `logo-<16 hex digits>.png` before any path is built. The directory keeps at most 16 logos; an upload deletes the
+oldest ones that the configuration does not use. An upload is logged (`image`, `info`: name, size, files removed).
+
 ### Enhancement, composition and tables
 
 `src/enhance.rs`, `src/compose.rs`, `src/composite.rs`, `src/enhanced_products.rs`, `src/image_tables.rs`,
@@ -386,6 +399,9 @@ Every route of the registry, with its access and section. Path parameters are op
 | `GET` | `/api/v1/animations/exports/{id}` | `images.export` | `id` | [Animations and comparisons](#animations-and-comparisons) |
 | `DELETE` | `/api/v1/animations/exports/{id}` | `images.export` | `id` | [Animations and comparisons](#animations-and-comparisons) |
 | `GET` | `/api/v1/animations/capabilities` | `images.view` | — | [Animations and comparisons](#animations-and-comparisons) |
+| `POST` | `/api/v1/images/watermark/preview` | `config.change` | `shape`, `width`, `watermark` | [Watermark editor](#watermark-editor) |
+| `POST` | `/api/v1/images/watermark/logo` | `config.change` | — | [Watermark editor](#watermark-editor) |
+| `GET` | `/api/v1/images/watermark/logo/{name}` | `config.view` | `name` | [Watermark editor](#watermark-editor) |
 | `GET` | `/api/v1/images/enhanced-products` | `images.view` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `PUT` | `/api/v1/images/enhanced-products/enabled` | `images.process` | — | [Enhancement, composition and tables](#enhancement-composition-and-tables) |
 | `PUT` | `/api/v1/images/enhanced-products/rules/{id}` | `images.process` | `id` | [Enhancement, composition and tables](#enhancement-composition-and-tables) |

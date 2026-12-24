@@ -130,6 +130,28 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Decision of task 396 (ADR-043): the backup carries the *name* of the watermark logo, in the
+    /// configuration, and not the picture. The archive has the three entries of its format version 1, so
+    /// a restored station that does not have the file asks for it again (the interface says so); the name
+    /// is made from the content, so the same picture uploaded again is the same file and the same marked
+    /// copies.
+    #[test]
+    fn the_backup_keeps_the_name_of_the_watermark_logo_and_restores_it() {
+        let mut settings = Settings::default();
+        settings.images.watermark.logo.file = "logo-0123456789abcdef.png".to_owned();
+        let document = backup_document(&settings).unwrap();
+        assert_eq!(
+            document["images"]["watermark"]["logo"]["file"],
+            json!("logo-0123456789abcdef.png")
+        );
+        let bytes = serde_json::to_vec(&document).unwrap();
+        let (restored, _) = restore_document(&bytes).unwrap();
+        assert_eq!(
+            restored["images"]["watermark"]["logo"]["file"],
+            json!("logo-0123456789abcdef.png")
+        );
+    }
+
     #[test]
     fn the_backup_document_is_the_stored_document() {
         let settings = Settings::default();

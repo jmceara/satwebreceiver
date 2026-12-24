@@ -1716,7 +1716,7 @@
       "enhancedProducts": "A chave geral dos produtos realçados automáticos: ligada, as regras listadas abaixo fazem seus produtos à medida que as imagens chegam (as imagens infravermelhas realçadas, a cor falsa e os produtos Level 2+ em cores, com fronteiras, por padrão). Desligada por padrão: usa tempo de processador e espaço em disco.",
       "enhancementRules": "Editadas no painel Produtos realçados abaixo.",
       "publicGallery": "Editada no painel Galeria pública abaixo.",
-      "watermark": "A marca para as cópias das imagens. Ainda não tem editor e ainda não é aplicada a nenhuma imagem."
+      "watermark": "Editada no painel Marca d'água abaixo."
     },
     "database": {
       "backend": "Onde ficam os metadados, históricos e índices. O SQLite, um arquivo no diretório de dados, não precisa de preparação. Os servidores PostgreSQL e MariaDB chegam numa versão futura. Vale após reiniciar e nunca move dados.",
@@ -2821,7 +2821,13 @@
       "download": "Baixar o arquivo {format}",
       "openViewer": "Abrir no Visualizador de Imagens",
       "cancelledText": "Nenhum arquivo foi mantido. Inicie outra exportação quando quiser.",
-      "detail": "Detalhe: {message}"
+      "detail": "Detalhe: {message}",
+      "marked": {
+        "encoding": "Fazendo a cópia com a marca d'água (segunda etapa)…",
+        "made": "A cópia com a marca d'água também foi feita.",
+        "failedTitle": "A cópia com a marca d'água não foi feita",
+        "failed": "A animação foi guardada sem marca. Enquanto a marca d'água cobrir a galeria pública, a galeria não a mostra até que seja marcada."
+      }
     },
     "compare": {
       "open": "Comparar com outras linhas de produto",
@@ -6191,6 +6197,156 @@
       "showing": "Mostrando: {filter}",
       "addressIgnored": "O filtro do endereço não é válido e foi ignorado."
     }
+  },
+  "watermarkAdmin": {
+    "title": "Marca d'água",
+    "intro": "Escreve um texto, um logotipo ou ambos nas imagens e animações que saem da sua estação. A imagem recebida nunca é alterada: a marca é escrita em uma cópia separada, e a galeria pública serve somente essa cópia enquanto a marca estiver ligada.",
+    "scope": {
+      "legend": "Onde se aplica",
+      "off": "Em lugar nenhum",
+      "offHelp": "Nenhuma imagem é marcada. É o padrão.",
+      "publicGallery": "Somente a galeria pública",
+      "publicGalleryHelp": "Os visitantes da galeria pública veem apenas cópias marcadas. O que você vê autenticado e o que baixa é o original.",
+      "exports": "Somente downloads e exportações",
+      "exportsHelp": "O que os usuários baixam e o que a estação exporta é marcado. A galeria pública não é.",
+      "all": "Tudo o que sai da estação",
+      "allHelp": "A galeria pública, os downloads e as exportações são marcados.",
+      "original": "O original é sempre mantido sem a marca: as telas dos usuários autenticados, os valores medidos e toda imagem feita a partir do original nunca a levam.",
+      "galleryRule": "Com a galeria pública coberta, nenhuma imagem ou animação pública é mostrada sem a marca: aquela cuja cópia marcada ainda não está pronta fica fora da galeria até que esteja."
+    },
+    "mode": {
+      "legend": "De que a marca é feita",
+      "text": "Texto",
+      "textAndLogo": "Texto e logotipo",
+      "logo": "Somente logotipo"
+    },
+    "text": {
+      "legend": "Texto",
+      "content": "Texto da marca",
+      "contentHelp": "Até {chars} caracteres em {lines} linhas. Os botões abaixo põem um campo no texto: ele é trocado pelo valor de cada imagem.",
+      "tooManyLines": "O texto tem mais de {lines} linhas.",
+      "insert": "Inserir um campo",
+      "stationPublic": "O nome da estação se torna público se você o usar em uma marca que cobre a galeria pública.",
+      "font": "Fonte",
+      "align": "Alinhamento das linhas",
+      "bold": "Negrito",
+      "wrap": "Quebrar linhas longas para caber no retângulo",
+      "fit": "Preencher o retângulo",
+      "fitHelp": "As letras ficam no maior tamanho que o retângulo comporta; assim, redimensionar o retângulo redimensiona o texto.",
+      "size": "Tamanho das letras (% da altura da imagem)",
+      "sizeHelp": "Um tamanho fixo, seja qual for o retângulo.",
+      "colour": "Cor"
+    },
+    "fieldName": {
+      "station": "Nome da estação",
+      "satellite": "Satélite",
+      "product": "Produto",
+      "channel": "Canal",
+      "region": "Região",
+      "time": "Hora UTC"
+    },
+    "font": {
+      "sora": "Sora",
+      "jetbrainsMono": "JetBrains Mono"
+    },
+    "align": {
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
+    "opacity": "Opacidade",
+    "colourInvalid": "Uma cor é # e seis dígitos hexadecimais, por exemplo #ffffff.",
+    "percentRange": "Um número de {min} a {max} por cento.",
+    "ofTextSize": "% do tamanho das letras",
+    "outline": {
+      "legend": "Contorno das letras",
+      "enabled": "Desenhar um contorno",
+      "width": "Largura",
+      "colour": "Cor do contorno"
+    },
+    "shadow": {
+      "legend": "Sombra",
+      "enabled": "Desenhar uma sombra",
+      "offsetX": "Deslocamento para a direita",
+      "offsetY": "Deslocamento para baixo",
+      "blur": "Desfoque",
+      "colour": "Cor da sombra"
+    },
+    "logo": {
+      "legend": "Logotipo",
+      "current": "O logotipo guardado nesta estação",
+      "choose": "Escolher um logotipo",
+      "replace": "Trocar o logotipo",
+      "remove": "Remover o logotipo",
+      "drop": "ou solte uma imagem aqui",
+      "uploading": "Enviando…",
+      "limits": "Uma imagem PNG, JPEG ou WebP estática de no máximo {size} MiB e {side} pixels de lado. Ela é verificada e guardada de novo como um PNG simples; nada mais do arquivo é mantido.",
+      "missing": "Esta estação não tem o arquivo do logotipo (um backup restaurado leva as configurações, não a imagem). Envie-o de novo.",
+      "needed": "Esta marca precisa de um logotipo: escolha um.",
+      "position": "Logotipo junto ao texto",
+      "scale": "Altura do logotipo (% da altura do texto)",
+      "scaleHelp": "Usada com texto; um logotipo sozinho preenche o retângulo.",
+      "spacing": "Espaço até o texto",
+      "opacity": "Opacidade do logotipo"
+    },
+    "logoTooLarge": "O arquivo tem mais de 2 MiB.",
+    "logoType": "Escolha uma imagem PNG, JPEG ou WebP.",
+    "logoFailed": "Não foi possível enviar o logotipo.",
+    "regenerate": "Salvar uma marca diferente não altera as cópias já feitas: elas mantêm o aspecto anterior. Regenerá-las ainda não está disponível.",
+    "anchor": {
+      "topLeft": "Superior esquerdo",
+      "top": "Superior",
+      "topRight": "Superior direito",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita",
+      "bottomLeft": "Inferior esquerdo",
+      "bottom": "Inferior",
+      "bottomRight": "Inferior direito"
+    },
+    "logoPosition": {
+      "left": "À esquerda do texto",
+      "right": "À direita do texto",
+      "above": "Acima do texto",
+      "below": "Abaixo do texto"
+    }
+  },
+  "watermarkEditor": {
+    "legend": "Posição e tamanho",
+    "intro": "Arraste o retângulo tracejado sobre o exemplo para movê-lo e puxe suas alças para redimensioná-lo. Com o teclado, as setas o movem e Shift com as setas o redimensiona; Ctrl ou Command dá um passo maior. O exemplo é desenhado pela estação com o mesmo motor que marca as imagens reais.",
+    "shapes": "Formato do exemplo",
+    "shape": {
+      "disc": "1:1 (disco inteiro)",
+      "wide": "16:9",
+      "standard": "4:3"
+    },
+    "lock": "Manter a proporção do retângulo",
+    "lockHelp": "Segurar Shift ao redimensionar faz o contrário.",
+    "cannotDraw": "A prévia ainda não pode ser desenhada",
+    "previewFailed": "A estação não respondeu à prévia.",
+    "noPreview": "A prévia aparece aqui quando a estação a tiver desenhado.",
+    "sampleAlt": "Uma imagem de exemplo sintética com a marca d'água desenhada pela estação",
+    "standIn": "Texto de exemplo",
+    "sampleNote": "Um exemplo sintético feito para este editor, não uma das suas imagens. A posição é guardada como frações da imagem; por isso serve a uma imagem de qualquer tamanho.",
+    "rendering": "Desenhando…",
+    "frame": "Área da marca",
+    "frameRole": "área móvel e redimensionável",
+    "keyHelp": "As setas movem a área. Shift e as setas a redimensionam. Ctrl ou Command e as setas dão um passo maior.",
+    "announce": "Área a {x}% da esquerda e {y}% do topo, {width}% de largura e {height}% de altura.",
+    "nine": "Colocar em uma das nove posições",
+    "reset": "Voltar ao lugar padrão",
+    "x": "Da esquerda (%)",
+    "y": "Do topo (%)",
+    "width": "Largura (%)",
+    "height": "Altura (%)",
+    "anchor": "A marca fica no retângulo",
+    "anchorHelp": "Onde a marca é mantida quando o retângulo é maior que ela.",
+    "margin": "Margem de segurança (% do lado menor)",
+    "marginHelp": "O retângulo é mantido fora desta faixa ao longo das bordas.",
+    "repeat": "Repetir a marca sobre a imagem toda",
+    "repeatHelp": "Mais difícil de cortar fora, e esconde mais da imagem.",
+    "gap": "Espaço entre as marcas (% do lado menor)",
+    "gapHelp": "Contado entre as cópias da marca."
   },
   "groupToggle": {
     "selectAll": "Selecionar tudo",

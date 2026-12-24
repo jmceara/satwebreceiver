@@ -224,8 +224,8 @@ export const FIELD_MODES: {
     minimumCompletePercent: 'advanced',
     // The public gallery (task 274), edited by its panel in both modes.
     publicGallery: 'simple',
-    // The watermark (task 394): no editor yet (task 396).
-    watermark: 'advanced',
+    // The watermark (task 394), edited by its panel (task 396) in both modes, like the public gallery it marks.
+    watermark: 'simple',
   },
 };
 
@@ -247,6 +247,9 @@ export const PANEL_MODES = {
   /** The public gallery of task 274 (Configuration → Images): on or off, the products shown, the title, the age window
    * and the station position, in both modes. */
   publicGallery: 'simple',
+  /** The watermark of task 396 (Configuration → Images): scope, text, logo, and the editor that places it over a sample, in
+   * both modes. */
+  watermark: 'simple',
   /** The map layers of the Image Viewer (task 246): three switches, off by default. */
   mapLayers: 'simple',
   /** The graticule spacing of the map layers. */
