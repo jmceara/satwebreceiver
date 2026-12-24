@@ -7107,5 +7107,268 @@
         "text": "Texto"
       }
     }
+  },
+  "widgets": {
+    "label": "Widgets da dashboard",
+    "page": {
+      "tabs": "Páginas da dashboard"
+    },
+    "edit": {
+      "start": "Editar dashboard",
+      "done": "Concluir",
+      "cancel": "Cancelar",
+      "undo": "Desfazer",
+      "redo": "Refazer",
+      "add": "Adicionar widget",
+      "reset": "Restaurar layout",
+      "resetDevice": "Seguir o layout do computador",
+      "mode": "Editando a dashboard para {device}",
+      "hint": "Arraste a alça, ou use as setas nela para mover uma célula. Enter confirma, Esc cancela.",
+      "resizeHint": "Arraste o canto, ou use as setas nele para redimensionar uma célula. Enter confirma, Esc cancela.",
+      "phoneNote": "No celular a largura é fixa: dá para mudar a ordem e a altura, ocultar e adicionar.",
+      "advancedHidden_one": "{count} widget que o modo Avançado mostra não está listado aqui.",
+      "advancedHidden_other": "{count} widgets que o modo Avançado mostra não estão listados aqui."
+    },
+    "device": {
+      "pc": "um computador",
+      "tablet": "um tablet",
+      "phone": "um celular"
+    },
+    "status": {
+      "saving": "Salvando…",
+      "saved": "Salvo",
+      "local": "Guardado só neste navegador",
+      "offline": "Ainda não enviado: guardado neste navegador, será tentado de novo",
+      "rejected": "A estação não aceitou o layout; guardado neste navegador",
+      "conflictTitle": "Alterado em outro dispositivo",
+      "conflictText": "O layout deste estilo foi alterado em outro lugar. Mantenha o seu ou use o outro.",
+      "keepMine": "Manter o meu",
+      "useOther": "Usar o outro"
+    },
+    "frame": {
+      "move": "Mover {title}",
+      "resize": "Redimensionar {title}",
+      "earlier": "Mover {title} para antes",
+      "later": "Mover {title} para depois",
+      "options": "Opções de {title}",
+      "hide": "Ocultar {title} neste tamanho de tela",
+      "remove": "Remover {title}",
+      "controls": "Controles de edição de {title}"
+    },
+    "announce": {
+      "moved": "{title}: coluna {column}, linha {row}.",
+      "resized": "{title}: {width} colunas de largura, {height} linhas de altura.",
+      "cancelled": "{title}: alteração cancelada.",
+      "ordered": "{title}: posição {position} de {total}.",
+      "added": "{title} adicionado.",
+      "hidden": "{title} oculto neste tamanho de tela.",
+      "shown": "{title} exibido.",
+      "removed": "{title} removido.",
+      "undone": "Alteração desfeita.",
+      "redone": "Alteração refeita.",
+      "presetApplied": "Layout substituído pelo preset {preset}.",
+      "resetDone": "Layout restaurado.",
+      "saved": "Layout salvo."
+    },
+    "state": {
+      "notImplemented": "Este widget ainda não está disponível nesta versão.",
+      "unsupported": "O receptor ou a plataforma desta estação não oferece o que este widget mostra.",
+      "failedTitle": "Este widget parou de funcionar",
+      "failedText": "O restante da dashboard não é afetado.",
+      "retry": "Tentar de novo",
+      "loading": "Carregando o widget"
+    },
+    "picker": {
+      "title": "Adicionar um widget",
+      "search": "Buscar widgets",
+      "tabs": "Catálogo de widgets",
+      "tabHidden": "Ocultos",
+      "tabPresets": "Presets",
+      "tabAll": "Todos",
+      "add": "Adicionar",
+      "show": "Exibir",
+      "onPage": "Já está na página",
+      "notOffered": "Indisponível",
+      "noMatch": "Nenhum widget corresponde à busca.",
+      "noHidden": "Nenhum widget está oculto neste tamanho de tela.",
+      "unknownTitle": "Indisponível nesta versão",
+      "unknownText": "Este widget foi salvo por outra versão. Ele é mantido e pode ser removido.",
+      "close": "Fechar",
+      "addedToBottom": "Um widget novo é colocado no fim da página."
+    },
+    "category": {
+      "status": "Estado",
+      "charts": "Gráficos",
+      "images": "Imagens",
+      "events": "Eventos",
+      "signal": "Sinal",
+      "system": "Sistema"
+    },
+    "presets": {
+      "owner": "Proprietário",
+      "operator": "Operador",
+      "minimal": "Mínimo",
+      "ownerText": "Tudo o que o estilo oferece.",
+      "operatorText": "O que um operador acompanha: sinal, gráficos e o receptor.",
+      "minimalText": "Apenas o essencial.",
+      "apply": "Aplicar",
+      "confirmTitle": "Substituir o layout pelo preset {preset}?",
+      "confirmText": "As páginas deste estilo são substituídas pelo preset. Dá para desfazer até você pressionar Concluir."
+    },
+    "reset": {
+      "confirmTitle": "Restaurar o layout?",
+      "confirmText": "Todas as páginas deste estilo voltam ao layout padrão do preset. Dá para desfazer até você pressionar Concluir.",
+      "confirm": "Restaurar",
+      "deviceTitle": "Seguir o layout do computador?",
+      "deviceText": "O layout deste tamanho de tela é descartado e refeito a partir do layout do computador."
+    },
+    "discard": {
+      "title": "Descartar as alterações?",
+      "text": "As alterações feitas nesta edição não foram salvas.",
+      "discard": "Descartar",
+      "keep": "Continuar editando",
+      "leaveTitle": "Sair sem salvar?",
+      "leaveText": "Você está editando a dashboard e as alterações não foram salvas.",
+      "leave": "Sair"
+    },
+    "options": {
+      "title": "Opções de {title}",
+      "apply": "Aplicar",
+      "none": "Este widget não tem opções.",
+      "seriesInvalid": "Use um nome de medição como pipeline.mer_db: letras minúsculas, dígitos, pontos e sublinhados.",
+      "seriesList": "Nomes separados por vírgula, no máximo {max}.",
+      "series": "Medição",
+      "chart": "Gráfico",
+      "kind": "Tipo",
+      "hiddenSeries": "Séries desligadas",
+      "group": "Valores",
+      "view": "Visualização",
+      "filter": "Mostrar",
+      "level": "Nível",
+      "choice": {
+        "signal": "Qualidade do sinal",
+        "packets": "Pacotes",
+        "images": "Imagens",
+        "host": "Processador e memória",
+        "temperature": "Temperatura",
+        "storage": "Armazenamento",
+        "level": "Nível do sinal",
+        "carrier": "Desvio da portadora",
+        "channelErrors": "Erros do canal",
+        "corrections": "Correções",
+        "frames": "Quadros",
+        "ratio": "Razão de processamento",
+        "custom": "Séries escolhidas",
+        "line": "Linha",
+        "area": "Área",
+        "bars": "Barras",
+        "table": "Tabela dos valores",
+        "general": "Geral",
+        "resources": "Recursos",
+        "receiver": "Receptor",
+        "processing": "Processamento",
+        "losses": "Perdas",
+        "disk": "Armazenamento",
+        "trace": "Traço",
+        "traceWaterfall": "Traço e cascata",
+        "peakHold": "Retenção de pico",
+        "points": "Pontos",
+        "eye": "Diagrama de olho",
+        "all": "Tudo",
+        "lost": "Perdido",
+        "onPurpose": "De propósito",
+        "warning": "Avisos e erros",
+        "error": "Só erros"
+      }
+    },
+    "types": {
+      "stationStory": {
+        "title": "História da estação",
+        "description": "A última imagem, o estado da recepção e o satélite do momento."
+      },
+      "numberCard": {
+        "title": "Cartão de número",
+        "description": "Uma medição com sua unidade, um gráfico pequeno e a variação no intervalo."
+      },
+      "timeSeries": {
+        "title": "Gráfico no tempo",
+        "description": "Um gráfico grande de um conjunto de medições no intervalo."
+      },
+      "receptionTimeline": {
+        "title": "Linha do tempo da recepção",
+        "description": "Imagens recebidas em cada hora das últimas 24."
+      },
+      "gauge": {
+        "title": "Mostrador",
+        "description": "Um mostrador com seus limiares."
+      },
+      "computerHealth": {
+        "title": "Saúde do computador",
+        "description": "Processador, memória, temperatura e armazenamento do computador."
+      },
+      "healthSummary": {
+        "title": "Resumo de saúde",
+        "description": "O estado de cada parte e uma nota estimada."
+      },
+      "pipelineSteps": {
+        "title": "Etapas do processamento",
+        "description": "As etapas do pipeline em fila, cada uma com seu estado."
+      },
+      "statusStrip": {
+        "title": "Faixa de estado",
+        "description": "Sistema, satélite, sincronismo, recepção e alertas em uma linha."
+      },
+      "metricTable": {
+        "title": "Tabela de valores",
+        "description": "Um grupo de medições em forma de tabela."
+      },
+      "allMetrics": {
+        "title": "Todas as medições",
+        "description": "Todas as medições, com busca, ordenação e tendência."
+      },
+      "imageStrip": {
+        "title": "Últimas imagens",
+        "description": "Uma fileira das últimas imagens."
+      },
+      "notices": {
+        "title": "Avisos",
+        "description": "Alertas ativos e para onde ir."
+      },
+      "eventLog": {
+        "title": "Registro de eventos",
+        "description": "Alertas, recepções e imagens em ordem de tempo."
+      },
+      "quickActions": {
+        "title": "Atalhos",
+        "description": "Links para as páginas mais usadas."
+      },
+      "spectrum": {
+        "title": "Espectro",
+        "description": "Traço e cascata de um receptor que está aberto."
+      },
+      "constellation": {
+        "title": "Constelação",
+        "description": "Os símbolos recebidos como pontos, ou um diagrama de olho."
+      },
+      "signalChain": {
+        "title": "Cadeia do sinal",
+        "description": "Onde o sinal passa, se perde ou é descartado de propósito."
+      },
+      "stageDetail": {
+        "title": "Detalhe da etapa",
+        "description": "A tabela da etapa escolhida."
+      },
+      "lossLog": {
+        "title": "O que saiu da cadeia",
+        "description": "O que saiu da cadeia, e por quê."
+      }
+    },
+    "pages": {
+      "main": "Dashboard",
+      "overview": "Visão geral",
+      "sdr": "Receptor",
+      "processing": "Processamento",
+      "system": "Sistema"
+    }
   }
 }

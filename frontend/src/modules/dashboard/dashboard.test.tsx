@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, MemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import absentValues from '../../../../tests/data/api/system-info-absent-values.json';
 import sample from '../../../../tests/data/api/system-info.json';
@@ -17,6 +17,7 @@ import type { SocketSubscriber } from '../../api/socket';
 import { CATALOGS } from '../../i18n/catalog';
 import { fakeSocketClient, TestProviders, type FakeSocketClient } from '../../test/providers';
 import { expectAccessibleInBothThemes } from '../../test/themes';
+import { WIDGET_REGISTRY } from './catalogue';
 import { DashboardPage } from './DashboardPage';
 import type { ProcessingServices } from './ProcessingBlock';
 import type { SdrBlockServices } from './SdrBlock';
@@ -109,8 +110,19 @@ const tile = (label: string) => {
   return element;
 };
 
-/** Lets the pending promise callbacks run under `act`. */
-const settle = () => act(async () => { await Promise.resolve(); });
+/** Lets the pending promise callbacks run under `act`; the code of each widget is loaded on demand (ADR-044), so a few turns are needed. */
+const settle = () =>
+  act(async () => {
+    for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+  });
+
+beforeAll(async () => {
+  // The dynamic import of a widget needs real file access, which the fake timers of the tests below do not hold back.
+  await import('../../shared/widgets/DashboardEngine');
+  await Promise.all(
+    WIDGET_REGISTRY.definitions.filter((definition) => definition.availability({ mode: 'simple' }) === 'available').map((definition) => definition.load()),
+  );
+});
 
 describe('Dashboard', () => {
   beforeEach(() => {
@@ -162,7 +174,7 @@ describe('Dashboard', () => {
     const h = harness(() => Promise.resolve(SAMPLE));
     renderDashboard(h);
     await settle();
-    const card = screen.getByRole('heading', { level: 2, name: 'SDR' }).closest('section');
+    const card = screen.getByRole('heading', { level: 2, name: 'SDR' }).closest('article');
     expect(card).not.toBeNull();
     expect(within(card as HTMLElement).getByText(/No SDR device was detected/)).toBeInTheDocument();
     expect(within(card as HTMLElement).queryByText('Not Implemented')).toBeNull();

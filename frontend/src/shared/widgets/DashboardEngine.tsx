@@ -1,0 +1,742 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { Pencil, Plus, Redo2, RotateCcw, Undo2 } from 'lucide-react';
+import {
+  UNSAFE_DataRouterContext,
+  useBlocker,
+} from 'react-router';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+} from 'react';
+
+import { usePermissions } from '../../app/permissions';
+import { Alert } from '../../components/Alert';
+import { Badge } from '../../components/Badge';
+import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Icon } from '../../components/Icon';
+import { Tabs } from '../../components/Tabs';
+import { useI18n } from '../../i18n/useI18n';
+import { useInterfaceMode } from '../interfaceMode';
+import type { DashboardPreset } from '../preferences';
+import { useDeviceClass } from './deviceClass';
+import {
+  addInstance,
+  displayGrid,
+  followPc,
+  gridOf,
+  hasOwnGrid,
+  hidePlace,
+  hiddenOn,
+  materialize,
+  movePlace,
+  nextInstanceId,
+  orderPlace,
+  removeInstance,
+  resizePlace,
+  setOptions,
+  showPlace,
+  toStored,
+  type EditContext,
+  type SizeOfInstance,
+} from './layout';
+import { OptionsDialog } from './OptionsDialog';
+import { Picker, type HiddenInstance } from './Picker';
+import {
+  defaultOptions,
+  isDrawn,
+  visibilityOf,
+  UNKNOWN_SIZE,
+  type Environment,
+  type WidgetRegistry,
+  type WidgetVisibility,
+} from './registry';
+import { applyEdit, beginSession, isDirty, redo, undo, type EditSession } from './session';
+import { useDashboardStore } from './useDashboardStore';
+import { WidgetBody } from './WidgetBody';
+import { WidgetFrame, type FrameActions } from './WidgetFrame';
+import {
+  COLUMNS,
+  type DashboardLayout,
+  type DashboardStyleDefinition,
+  type DeviceClass,
+  type PageLayout,
+  type Place,
+  type WidgetDefinition,
+  type WidgetOptions,
+} from './types';
+
+/** Row height and gap, in pixels, of each density (ADR-044 decision 2). */
+const METRICS = { comfortable: { row: 44, gap: 16 }, compact: { row: 40, gap: 12 } } as const;
+
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+interface Gesture {
+  readonly kind: 'move' | 'resize';
+  readonly id: string;
+  /** The page when the gesture began; every preview is made from it. */
+  readonly origin: PageLayout;
+  readonly preview: PageLayout;
+  readonly via: 'pointer' | 'keyboard';
+  readonly startX: number;
+  readonly startY: number;
+  readonly from: Place;
+}
+
+type Confirmation = { readonly kind: 'preset'; readonly preset: DashboardPreset } | { readonly kind: 'reset' } | { readonly kind: 'device' } | { readonly kind: 'discard' };
+
+function withPage(layout: DashboardLayout, pageId: string, page: PageLayout): DashboardLayout {
+  return { ...layout, pages: { ...layout.pages, [pageId]: page } };
+}
+
+/** Closes a navigation away from an edit that is not saved: asks first. Rendered only while there is something to lose. */
+function NavigationGuard() {
+  const { t } = useI18n();
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, []);
+  return (
+    <ConfirmDialog
+      open={blocker.state === 'blocked'}
+      title={t('widgets.discard.leaveTitle')}
+      message={t('widgets.discard.leaveText')}
+      confirmLabel={t('widgets.discard.leave')}
+      cancelLabel={t('widgets.discard.keep')}
+      closeLabel={t('common.close')}
+      onConfirm={() => {
+        blocker.proceed?.();
+      }}
+      onCancel={() => {
+        blocker.reset?.();
+      }}
+    />
+  );
+}
+
+/**
+ * The widget engine (task 408): reads the layout of the person for a style, places the widgets on the grid of
+ * the device class, and offers edit mode. A style is data; the content of a widget is its own component.
+ */
+export function DashboardEngine({ style, registry }: { readonly style: DashboardStyleDefinition; readonly registry: WidgetRegistry }) {
+  const { t } = useI18n();
+  const deviceClass = useDeviceClass();
+  const { mode } = useInterfaceMode();
+  const permissions = usePermissions();
+  const store = useDashboardStore(style.id);
+  const inDataRouter = useContext(UNSAFE_DataRouterContext) !== null;
+  const hintId = useId();
+  const pagesId = useId();
+
+  const environment = useMemo<Environment>(() => ({ mode, can: (permission) => permissions.has(permission) }), [mode, permissions]);
+  const [pageId, setPageId] = useState(style.pages[0]?.id ?? 'main');
+  const [session, setSession] = useState<EditSession | null>(null);
+  const [gesture, setGesture] = useState<Gesture | null>(null);
+  const gestureRef = useRef<Gesture | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [optionsFor, setOptionsFor] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const focusAfter = useRef<string | null>(null);
+
+  const editing = session !== null;
+  const metrics = METRICS[store.density ?? style.defaultDensity];
+  const live = useMemo(
+    () => materialize(style, registry, store.stored, store.stationPreset),
+    [style, registry, store.stored, store.stationPreset],
+  );
+  const layout = session?.draft ?? live;
+  const page = layout.pages[pageId] ?? { widgets: [], grids: { pc: [] } };
+
+  const sizeOf = useMemo<SizeOfInstance>(() => {
+    const types = new Map(page.widgets.map((widget) => [widget.id, widget.type]));
+    return (id, target) => (registry.get(types.get(id) ?? '')?.sizes ?? UNKNOWN_SIZE)[target];
+  }, [page.widgets, registry]);
+
+  const visibilities = useMemo(() => {
+    const map = new Map<string, WidgetVisibility>();
+    for (const widget of page.widgets) map.set(widget.id, visibilityOf(registry.get(widget.type), environment, style.offers));
+    return map;
+  }, [page.widgets, registry, environment, style.offers]);
+  const ignored = useMemo(
+    () => new Set(page.widgets.filter((widget) => !isDrawn(visibilities.get(widget.id) ?? 'unknown')).map((widget) => widget.id)),
+    [page.widgets, visibilities],
+  );
+  const context = useMemo<EditContext>(() => ({ sizeOf, ignored }), [sizeOf, ignored]);
+
+  const shownPage = gesture?.preview ?? page;
+  const places = displayGrid(gridOf(shownPage, deviceClass, sizeOf), ignored);
+  const instances = new Map(page.widgets.map((widget) => [widget.id, widget]));
+  const rows = places.reduce((bottom, place) => Math.max(bottom, place.y + place.h), 0);
+
+  function titleOf(id: string): string {
+    const type = instances.get(id)?.type ?? '';
+    return titleFor(registry.get(type), instances.get(id)?.options);
+  }
+
+  function titleFor(definition: WidgetDefinition<never> | undefined, options: WidgetOptions | undefined): string {
+    if (definition === undefined) return '';
+    return t(definition.instanceTitle?.(options ?? {}) ?? definition.titleKey);
+  }
+
+  const announce = useCallback((text: string) => {
+    setAnnouncement((previous) => (previous === text ? `${text}\u200b` : text));
+  }, []);
+
+  // ---- session ----
+
+  const dirty = session !== null && isDirty(session);
+
+  function startEditing() {
+    setSession(beginSession(live));
+    setSaved(false);
+  }
+
+  function edit(change: (current: PageLayout) => PageLayout) {
+    setSession((current) =>
+      current === null ? current : applyEdit(current, withPage(current.draft, pageId, change(current.draft.pages[pageId] ?? page))),
+    );
+  }
+
+  function replaceLayout(next: DashboardLayout) {
+    setSession((current) => (current === null ? current : applyEdit(current, next)));
+  }
+
+  async function finish() {
+    if (session === null) return;
+    setSaving(true);
+    try {
+      await store.save(toStored(style, registry, session.draft, store.stationPreset));
+      setSession(null);
+      setSaved(true);
+      announce(t('widgets.announce.saved'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function cancel() {
+    if (dirty) setConfirmation({ kind: 'discard' });
+    else setSession(null);
+  }
+
+  function confirm(action: Confirmation) {
+    setConfirmation(null);
+    switch (action.kind) {
+      case 'discard':
+        setSession(null);
+        break;
+      case 'preset':
+        replaceLayout({ preset: action.preset, pages: materialize(style, registry, { preset: action.preset, pages: {} }, action.preset).pages });
+        announce(t('widgets.announce.presetApplied', { preset: t(`widgets.presets.${action.preset}`) }));
+        break;
+      case 'reset':
+        replaceLayout({ pages: materialize(style, registry, undefined, store.stationPreset).pages });
+        announce(t('widgets.announce.resetDone'));
+        break;
+      case 'device':
+        if (deviceClass !== 'pc') edit((current) => followPc(current, deviceClass));
+        announce(t('widgets.announce.resetDone'));
+        break;
+    }
+  }
+
+  // ---- gestures ----
+
+  function setGestureBoth(next: Gesture | null) {
+    gestureRef.current = next;
+    setGesture(next);
+  }
+
+  function placeAnnouncement(id: string, kind: 'move' | 'resize', preview: PageLayout) {
+    const place = displayGrid(gridOf(preview, deviceClass, sizeOf), ignored).find((candidate) => candidate.id === id);
+    if (place === undefined) return;
+    const title = titleOf(id);
+    announce(
+      kind === 'move'
+        ? t('widgets.announce.moved', { title, column: place.x + 1, row: place.y + 1 })
+        : t('widgets.announce.resized', { title, width: place.w, height: place.h }),
+    );
+  }
+
+  function previewOf(origin: PageLayout, kind: 'move' | 'resize', id: string, a: number, b: number): PageLayout {
+    return kind === 'move' ? movePlace(origin, deviceClass, context, id, a, b) : resizePlace(origin, deviceClass, context, id, a, b);
+  }
+
+  function beginGesture(id: string, kind: 'move' | 'resize', via: 'pointer' | 'keyboard', startX = 0, startY = 0): Gesture | null {
+    const origin = session?.draft.pages[pageId];
+    if (origin === undefined) return null;
+    const from = gridOf(origin, deviceClass, sizeOf).find((place) => place.id === id);
+    if (from === undefined) return null;
+    const next: Gesture = { kind, id, origin, preview: origin, via, startX, startY, from };
+    setGestureBoth(next);
+    return next;
+  }
+
+  function commitGesture() {
+    const current = gestureRef.current;
+    if (current === null) return;
+    setGestureBoth(null);
+    setSession((state) => (state === null ? state : applyEdit(state, withPage(state.draft, pageId, current.preview))));
+  }
+
+  function cancelGesture(announceIt: boolean) {
+    const current = gestureRef.current;
+    if (current === null) return;
+    setGestureBoth(null);
+    if (announceIt) announce(t('widgets.announce.cancelled', { title: titleOf(current.id) }));
+  }
+
+  function geometry() {
+    const element = gridRef.current;
+    const width = element?.getBoundingClientRect().width ?? 0;
+    const columns = COLUMNS[deviceClass];
+    const cell = (width - metrics.gap * (columns - 1)) / columns;
+    return { strideX: cell + metrics.gap, strideY: metrics.row + metrics.gap };
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLElement>, id: string, kind: 'move' | 'resize') {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    beginGesture(id, kind, 'pointer', event.clientX, event.clientY);
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLElement>) {
+    const current = gestureRef.current;
+    if (current?.via !== 'pointer') return;
+    const { strideX, strideY } = geometry();
+    if (strideX <= 0) return;
+    const dx = Math.round((event.clientX - current.startX) / strideX);
+    const dy = Math.round((event.clientY - current.startY) / strideY);
+    const preview =
+      current.kind === 'move'
+        ? previewOf(current.origin, 'move', current.id, current.from.x + dx, current.from.y + dy)
+        : previewOf(current.origin, 'resize', current.id, current.from.w + dx, current.from.h + dy);
+    setGestureBoth({ ...current, preview });
+    // Near the top or bottom edge of the screen the page follows the finger.
+    if (event.clientY < 80) window.scrollBy(0, -16);
+    else if (event.clientY > window.innerHeight - 80) window.scrollBy(0, 16);
+  }
+
+  function onPointerEnd(event: PointerEvent<HTMLElement>, cancelled: boolean) {
+    if (gestureRef.current?.via !== 'pointer') return;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    if (cancelled) cancelGesture(false);
+    else {
+      const current = gestureRef.current;
+      commitGesture();
+      placeAnnouncement(current.id, current.kind, current.preview);
+    }
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>, id: string, kind: 'move' | 'resize') {
+    const arrow = ARROWS[event.key];
+    if (arrow !== undefined) {
+      event.preventDefault();
+      let current = gestureRef.current;
+      if (current?.id !== id || current.kind !== kind) current = beginGesture(id, kind, 'keyboard');
+      if (current === null) return;
+      const now = gridOf(current.preview, deviceClass, sizeOf).find((place) => place.id === id) ?? current.from;
+      const preview =
+        kind === 'move'
+          ? previewOf(current.origin, 'move', id, now.x + arrow[0], now.y + arrow[1])
+          : previewOf(current.origin, 'resize', id, now.w + arrow[0], now.h + arrow[1]);
+      setGestureBoth({ ...current, preview });
+      placeAnnouncement(id, kind, preview);
+    } else if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      commitGesture();
+    } else if (event.key === 'Escape' && gestureRef.current !== null) {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelGesture(true);
+    }
+  }
+
+  function onBlur() {
+    // Leaving the handle with a key move in progress keeps the change (it can be undone).
+    if (gestureRef.current?.via === 'keyboard') commitGesture();
+  }
+
+  // ---- other edits ----
+
+  function order(id: string, delta: number) {
+    const next = orderPlace(page, deviceClass, context, id, delta);
+    edit((current) => orderPlace(current, deviceClass, context, id, delta));
+    const index = displayGrid(gridOf(next, deviceClass, sizeOf), ignored).findIndex((place) => place.id === id);
+    announce(t('widgets.announce.ordered', { title: titleOf(id), position: index + 1, total: places.length }));
+  }
+
+  function hide(id: string) {
+    edit((current) => hidePlace(current, deviceClass, context, id));
+    announce(t('widgets.announce.hidden', { title: titleOf(id) }));
+    focusAfter.current = '@add';
+  }
+
+  function remove(id: string) {
+    const title = titleOf(id);
+    edit((current) => removeInstance(current, id));
+    announce(t('widgets.announce.removed', { title }));
+    focusAfter.current = '@add';
+  }
+
+  function show(id: string) {
+    edit((current) => showPlace(current, deviceClass, context, id));
+    announce(t('widgets.announce.shown', { title: titleOf(id) }));
+    focusAfter.current = id;
+    setPicker(false);
+  }
+
+  function add(type: string) {
+    const definition = registry.get(type);
+    if (definition === undefined) return;
+    const id = nextInstanceId(page);
+    const instance = { id, type, version: definition.version, options: defaultOptions(definition) };
+    const withInstance = { ...page, widgets: [...page.widgets, instance] };
+    const types = new Map(withInstance.widgets.map((widget) => [widget.id, widget.type]));
+    const sizes: SizeOfInstance = (target, cls) => (registry.get(types.get(target) ?? '')?.sizes ?? UNKNOWN_SIZE)[cls];
+    edit((current) => addInstance(current, instance, sizes));
+    announce(t('widgets.announce.added', { title: t(definition.titleKey) }));
+    focusAfter.current = id;
+    setPicker(false);
+  }
+
+  useEffect(() => {
+    const target = focusAfter.current;
+    if (target === null) return;
+    focusAfter.current = null;
+    if (target === '@add') addRef.current?.focus();
+    else gridRef.current?.querySelector<HTMLElement>(`[data-handle="${target}"]`)?.focus();
+  });
+
+  // ---- rendering ----
+
+  // Hidden on this screen size, plus what this version does not know (kept, never drawn, offered for removal).
+  const hiddenIds = new Set(hiddenOn(page, deviceClass, sizeOf).map((instance) => instance.id));
+  const hidden: HiddenInstance[] = page.widgets
+    .filter((instance) => {
+      const visibility = visibilities.get(instance.id) ?? 'unknown';
+      return visibility === 'unknown' || (hiddenIds.has(instance.id) && isDrawn(visibility));
+    })
+    .map((instance) => ({ instance, definition: registry.get(instance.type) }));
+  const advancedCount = page.widgets.filter((widget) => visibilities.get(widget.id) === 'advanced').length;
+  const present = new Set(page.widgets.map((widget) => widget.type));
+
+  const optionsInstance = optionsFor === null ? undefined : instances.get(optionsFor);
+  const optionsDefinition = optionsInstance === undefined ? undefined : registry.get(optionsInstance.type);
+
+  function actionsFor(id: string): FrameActions {
+    return {
+      onPointerDown: (event, kind) => {
+        onPointerDown(event, id, kind);
+      },
+      onPointerMove,
+      onPointerEnd,
+      onKeyDown: (event, kind) => {
+        onKeyDown(event, id, kind);
+      },
+      onBlur,
+      onOrder: (delta) => {
+        order(id, delta);
+      },
+      onOptions: () => {
+        setOptionsFor(id);
+      },
+      onHide: () => {
+        hide(id);
+      },
+      onRemove: () => {
+        remove(id);
+      },
+    };
+  }
+
+  const showsStatus = saved || ['pending', 'offline', 'rejected'].includes(store.status);
+  const statusText =
+    store.status === 'pending' || saving
+      ? t('widgets.status.saving')
+      : store.status === 'synced'
+        ? t('widgets.status.saved')
+        : store.status === 'offline'
+          ? t('widgets.status.offline')
+          : store.status === 'rejected'
+            ? t('widgets.status.rejected')
+            : t('widgets.status.local');
+
+  const gridStyle = {
+    gridTemplateColumns: `repeat(${String(COLUMNS[deviceClass])}, minmax(0, 1fr))`,
+    gridAutoRows: `${String(metrics.row)}px`,
+    gap: `${String(metrics.gap)}px`,
+  };
+
+  return (
+    <div className={`widgets ${deviceClass}${editing ? ' is-editing' : ''}`} data-device={deviceClass}>
+      {editing && inDataRouter && dirty && <NavigationGuard />}
+      <div className="widgets-toolbar">
+        {!editing && (
+          <Button onClick={startEditing}>
+            <Icon icon={Pencil} />
+            {t('widgets.edit.start')}
+          </Button>
+        )}
+        {session !== null && (
+          <>
+            <p className="widgets-mode">{t('widgets.edit.mode', { device: t(`widgets.device.${deviceClass}`) })}</p>
+            <div className="widgets-toolbar-actions">
+              <Button
+                ref={addRef}
+                onClick={() => {
+                  setPicker(true);
+                }}
+              >
+                <Icon icon={Plus} />
+                {t('widgets.edit.add')}
+              </Button>
+              <Button
+                disabled={session.past.length === 0}
+                onClick={() => {
+                  setSession(undo(session));
+                  announce(t('widgets.announce.undone'));
+                }}
+              >
+                <Icon icon={Undo2} />
+                {t('widgets.edit.undo')}
+              </Button>
+              <Button
+                disabled={session.future.length === 0}
+                onClick={() => {
+                  setSession(redo(session));
+                  announce(t('widgets.announce.redone'));
+                }}
+              >
+                <Icon icon={Redo2} />
+                {t('widgets.edit.redo')}
+              </Button>
+              <Button
+                onClick={() => {
+                  setConfirmation({ kind: 'reset' });
+                }}
+              >
+                <Icon icon={RotateCcw} />
+                {t('widgets.edit.reset')}
+              </Button>
+              {deviceClass !== 'pc' && hasOwnGrid(page, deviceClass) && (
+                <Button
+                  onClick={() => {
+                    setConfirmation({ kind: 'device' });
+                  }}
+                >
+                  {t('widgets.edit.resetDevice')}
+                </Button>
+              )}
+              <Button onClick={cancel}>{t('widgets.edit.cancel')}</Button>
+              <Button
+                variant="primary"
+                disabled={saving}
+                onClick={() => {
+                  void finish();
+                }}
+              >
+                {t('widgets.edit.done')}
+              </Button>
+            </div>
+          </>
+        )}
+        {showsStatus && !editing && (
+          <Badge tone={store.status === 'synced' ? 'success' : store.status === 'pending' ? 'info' : 'attention'} role="status">
+            {statusText}
+          </Badge>
+        )}
+      </div>
+      {store.conflict && (
+        <Alert tone="attention" title={t('widgets.status.conflictTitle')}>
+          <p>{t('widgets.status.conflictText')}</p>
+          <div className="form-actions">
+            <Button
+              onClick={() => {
+                void store.resolveConflict('mine');
+              }}
+            >
+              {t('widgets.status.keepMine')}
+            </Button>
+            <Button
+              onClick={() => {
+                void store.resolveConflict('theirs');
+              }}
+            >
+              {t('widgets.status.useOther')}
+            </Button>
+          </div>
+        </Alert>
+      )}
+      {editing && (
+        <>
+          <p className="field-help">{deviceClass === 'phone' ? t('widgets.edit.phoneNote') : t('widgets.edit.hint')}</p>
+          <p id={hintId} className="visually-hidden">
+            {t('widgets.edit.hint')}
+          </p>
+          <p id={`${hintId}-resize`} className="visually-hidden">
+            {t('widgets.edit.resizeHint')}
+          </p>
+        </>
+      )}
+      {style.pages.length > 1 && (
+        <Tabs
+          label={t('widgets.page.tabs')}
+          idPrefix={pagesId}
+          items={style.pages.map((entry) => ({ id: entry.id, label: t(entry.titleKey) }))}
+          selected={pageId}
+          onSelect={setPageId}
+        />
+      )}
+      <div
+        ref={gridRef}
+        className="widget-grid"
+        style={gridStyle}
+        data-rows={rows}
+        {...(style.pages.length > 1
+          ? { role: 'tabpanel', id: `${pagesId}-panel-${pageId}`, 'aria-labelledby': `${pagesId}-tab-${pageId}` }
+          : {})}
+      >
+        {places.map((place) => {
+          const instance = instances.get(place.id);
+          if (instance === undefined) return null;
+          const definition = registry.get(instance.type);
+          if (definition === undefined) return null;
+          const visibility = visibilities.get(place.id) ?? 'unknown';
+          const deviceOptions = instance.options ?? {};
+          return (
+            <WidgetFrame
+              key={place.id}
+              id={place.id}
+              type={instance.type}
+              title={titleFor(definition, instance.options)}
+              place={place}
+              editing={editing}
+              active={gesture?.id === place.id}
+              hintId={hintId}
+              actions={editing ? actionsFor(place.id) : null}
+            >
+              <WidgetBody
+                definition={definition}
+                visibility={visibility}
+                props={{ id: place.id, options: deviceOptions as never, deviceClass: deviceClass satisfies DeviceClass, editing }}
+              />
+            </WidgetFrame>
+          );
+        })}
+      </div>
+      <div role="status" aria-live="polite" className="visually-hidden widgets-live">
+        {announcement}
+      </div>
+      {picker && (
+        <Picker
+          style={style}
+          registry={registry}
+          environment={environment}
+          present={present}
+          hidden={hidden}
+          advancedCount={advancedCount}
+          onAdd={add}
+          onShow={show}
+          onRemove={(id) => {
+            remove(id);
+          }}
+          onPreset={(preset) => {
+            setPicker(false);
+            setConfirmation({ kind: 'preset', preset });
+          }}
+          onClose={() => {
+            setPicker(false);
+          }}
+        />
+      )}
+      {optionsInstance !== undefined && optionsDefinition !== undefined && (
+        <OptionsDialog
+          title={t(optionsDefinition.titleKey)}
+          definition={optionsDefinition}
+          options={optionsInstance.options ?? {}}
+          onApply={(options) => {
+            edit((current) => setOptions(current, optionsInstance.id, options));
+            setOptionsFor(null);
+          }}
+          onClose={() => {
+            setOptionsFor(null);
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={confirmation !== null}
+        title={confirmationTitle(confirmation, t)}
+        message={confirmationText(confirmation, t)}
+        confirmLabel={confirmation?.kind === 'discard' ? t('widgets.discard.discard') : confirmation?.kind === 'preset' ? t('widgets.presets.apply') : t('widgets.reset.confirm')}
+        cancelLabel={confirmation?.kind === 'discard' ? t('widgets.discard.keep') : t('common.cancel')}
+        closeLabel={t('common.close')}
+        tone="neutral"
+        onConfirm={() => {
+          if (confirmation !== null) confirm(confirmation);
+        }}
+        onCancel={() => {
+          setConfirmation(null);
+        }}
+      />
+    </div>
+  );
+}
+
+type Translate = ReturnType<typeof useI18n>['t'];
+
+function confirmationTitle(confirmation: Confirmation | null, t: Translate): string {
+  switch (confirmation?.kind) {
+    case 'preset':
+      return t('widgets.presets.confirmTitle', { preset: t(`widgets.presets.${confirmation.preset}`) });
+    case 'reset':
+      return t('widgets.reset.confirmTitle');
+    case 'device':
+      return t('widgets.reset.deviceTitle');
+    case 'discard':
+      return t('widgets.discard.title');
+    case undefined:
+      return '';
+  }
+}
+
+function confirmationText(confirmation: Confirmation | null, t: Translate): string {
+  switch (confirmation?.kind) {
+    case 'preset':
+      return t('widgets.presets.confirmText');
+    case 'reset':
+      return t('widgets.reset.confirmText');
+    case 'device':
+      return t('widgets.reset.deviceText');
+    case 'discard':
+      return t('widgets.discard.text');
+    case undefined:
+      return '';
+  }
+}
+

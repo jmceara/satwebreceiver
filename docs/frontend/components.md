@@ -795,6 +795,13 @@ generic: the Reception Quality screen is its first user and the System Monitor (
 - **Tests.** `uplot` needs a canvas and `matchMedia`: component tests mock `uplot` and assert the options and the data passed; the real drawing is checked by
   `frontend/e2e/reception-quality.spec.ts`. The wrapper sets `data-points` (the number of points) for that test.
 
+## Widget engine (task 408)
+
+`shared/widgets/` draws the dashboard from a registry of widget types and the layout of the person; the parts, edit mode, keyboard and touch behaviour and the tests are in
+[dashboard-styles.md](dashboard-styles.md#widget-engine-and-edit-mode-task-408). A widget is a default export that takes `WidgetProps` (`id`, `options`, `deviceClass`, `editing`); the engine
+puts it in a box with its title (an `article` with a level 2 heading), its own error boundary and `Suspense`, so a widget has no card of its own. `styles/components/widgets.css` holds the classes
+(`.widget-grid`, `.widget`, `.widget-handle`, `.widget-resize`, `.widget-picker`).
+
 ## System Monitor (task 157)
 
 `modules/system-monitor/` reuses `TimeSeriesChart` (no second wrapper). `useMonitor` gives the current values; `useMonitorHistory` loads

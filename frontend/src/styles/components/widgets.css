@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* The widget engine (task 408, ADR-044): the grid of the dashboard, the box of a widget and edit mode. Tokens only. */
+.widgets { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.widgets-toolbar { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); flex-wrap: wrap; }
+.widgets-toolbar-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.widgets-mode { margin: 0; margin-right: auto; font-weight: 600; }
+.widgets .button { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+.widget-grid { display: grid; min-width: 0; }
+.widget {
+  position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+}
+.widget-head {
+  display: flex; align-items: center; gap: var(--space-2); flex: none; min-width: 0;
+  padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border-soft);
+}
+.widget-title { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 700; font-family: var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.widget-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); }
+.widget-content > .loading-area { min-height: 0; }
+
+/* Edit mode */
+.widget.editing { border-style: dashed; border-color: var(--acc-info); }
+.widget.active { box-shadow: var(--shadow-lg); border-style: solid; z-index: 2; }
+.widget.editing .widget-body { opacity: .55; pointer-events: none; }
+.widget-handle, .widget-resize {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 32px; height: 32px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface-2); color: var(--text); touch-action: none; user-select: none;
+}
+.widget-handle { cursor: grab; }
+.widget-handle:active { cursor: grabbing; }
+.widget-resize { position: absolute; right: var(--space-1); bottom: var(--space-1); cursor: nwse-resize; background: var(--surface); }
+.widget-tools { display: flex; align-items: center; gap: var(--space-1); flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.widget-tools .icon-button { width: 32px; height: 32px; }
+.widget.editing .widget-head { flex-wrap: wrap; }
+
+.widget-failed { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); color: var(--text); }
+.widget-failed p { margin: 0; }
+.widget-failed-title { font-weight: 700; }
+
+/* Picker and options */
+.widget-picker { display: flex; flex-direction: column; gap: var(--space-3); }
+.widget-picker-panel { display: flex; flex-direction: column; gap: var(--space-3); min-height: 240px; }
+.widget-picker-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.widget-picker-item {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3); border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--surface);
+}
+.widget-picker-item p { margin: var(--space-1) 0; color: var(--text-muted); font-size: 13px; }
+.widget-picker-empty { color: var(--text-muted); margin: 0; }
+.widget-options { display: flex; flex-direction: column; gap: var(--space-4); }
+
+/* The page never scrolls sideways; on a phone the controls are 44 px. */
+@media (pointer: coarse), (max-width: 767px) {
+  .widget-handle, .widget-resize, .widget-tools .icon-button { width: var(--touch-target); height: var(--touch-target); }
+  .widget-resize { right: 0; bottom: 0; }
+}
+@media (max-width: 767px) {
+  .widget-head { padding: var(--space-2) var(--space-3); }
+  .widget-body { padding: var(--space-3); }
+  .widgets-toolbar-actions { width: 100%; }
+  .widget-picker-item { flex-direction: column; align-items: stretch; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .widget { transition: box-shadow .12s ease; }
+}
+.widget-content { min-width: 0; }
+
+/* Edit mode keeps the controls clear of the content: the corner has room, and on a narrow or touch screen the buttons go on their own row so the title is read. */
+.widget.editing .widget-body { padding-bottom: calc(var(--touch-target) + var(--space-2)); }
+.widget-title { flex: 1 1 6ch; }
+@media (max-width: 1099px), (pointer: coarse) {
+  .widget.editing .widget-tools { flex: 1 0 100%; justify-content: flex-end; }
+}
+.widget-picker .tabs { overflow-x: auto; flex-wrap: nowrap; }

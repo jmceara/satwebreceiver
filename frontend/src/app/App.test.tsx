@@ -27,10 +27,11 @@ describe('application', () => {
     };
   });
 
-  it('shows the layout with the Dashboard as the index page', () => {
+  it('shows the layout with the Dashboard as the index page', async () => {
     renderApplication();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
-    expect(screen.getByRole('main')).toHaveTextContent('SDR');
+    // The widgets of the dashboard are loaded on demand.
+    expect(await screen.findByRole('heading', { level: 2, name: 'SDR' })).toBeInTheDocument();
     expect(document.title).toBe('Dashboard · SatWebReceiver');
   });
 

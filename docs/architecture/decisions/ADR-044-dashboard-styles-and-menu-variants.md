@@ -355,6 +355,8 @@ This ADR prevails over the wording of the task files (AGENTS.md §3).
 
 Task 407 applied decision 4 as follows: the browser copy `swr.uiPreferences` is keyed by the user **name** (the session answer carries no identifier); a copy of another name is discarded when someone signs in, and a copy that belongs to nobody (choices made signed out) is laid over the server document of the first user who signs in. The five `interface.*` defaults are enumerations of the configuration (`swr-config`), so *Configuration → Interface* needs no screen of its own.
 
+Task 408 applied decisions 2 and 3 as follows: the engine, the registry and the edit mode are in `frontend/src/shared/widgets/` and the catalogue and the four style definitions in `frontend/src/modules/dashboard/`; `DashboardLayout` is read tolerantly (an unknown widget type, an unknown instance in a grid or a value out of range never fails the page: types are kept, the rest is repaired), a page the person never edited follows the shipped default, and an applied preset is stored as `preset`. A widget type can give its instance a title that depends on its options (`instanceTitle`). The `series` and `seriesList` option fields are text fields checked against `^[a-z][a-z0-9_.]{0,63}$` until task 409 offers a chooser from the series list. Until tasks 409 to 414 deliver their widgets, the shipped layouts of the four styles hold the blocks of the dashboard before this ADR as the first widgets (`metric-table`, `computer-health`) and every other type is registered as `notImplemented`. The engine and its edit mode load as one chunk of 7.2 kB compressed; the entry script grew about 15 kB compressed with tasks 407 and 408 together.
+
 ## Values proposed for the owner's review
 
 | Value | Proposed |

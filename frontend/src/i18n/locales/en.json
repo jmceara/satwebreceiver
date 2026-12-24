@@ -7107,5 +7107,268 @@
         "text": "Text"
       }
     }
+  },
+  "widgets": {
+    "label": "Dashboard widgets",
+    "page": {
+      "tabs": "Dashboard pages"
+    },
+    "edit": {
+      "start": "Edit dashboard",
+      "done": "Done",
+      "cancel": "Cancel",
+      "undo": "Undo",
+      "redo": "Redo",
+      "add": "Add widget",
+      "reset": "Reset layout",
+      "resetDevice": "Follow the computer layout",
+      "mode": "Editing the dashboard for {device}",
+      "hint": "Drag the handle, or press an arrow key on it to move by one cell. Enter confirms, Escape cancels.",
+      "resizeHint": "Drag the corner, or press an arrow key on it to resize by one cell. Enter confirms, Escape cancels.",
+      "phoneNote": "On a phone the width is fixed: you can change the order and the height, hide and add.",
+      "advancedHidden_one": "{count} widget that the Advanced mode shows is not listed here.",
+      "advancedHidden_other": "{count} widgets that the Advanced mode shows are not listed here."
+    },
+    "device": {
+      "pc": "a computer",
+      "tablet": "a tablet",
+      "phone": "a phone"
+    },
+    "status": {
+      "saving": "Saving…",
+      "saved": "Saved",
+      "local": "Kept in this browser only",
+      "offline": "Not sent yet: kept in this browser, will be tried again",
+      "rejected": "The station did not accept the layout; kept in this browser",
+      "conflictTitle": "Changed on another device",
+      "conflictText": "The layout of this style was changed somewhere else. Keep yours or use the other one.",
+      "keepMine": "Keep mine",
+      "useOther": "Use the other"
+    },
+    "frame": {
+      "move": "Move {title}",
+      "resize": "Resize {title}",
+      "earlier": "Move {title} earlier",
+      "later": "Move {title} later",
+      "options": "Options of {title}",
+      "hide": "Hide {title} on this screen size",
+      "remove": "Remove {title}",
+      "controls": "Edit controls of {title}"
+    },
+    "announce": {
+      "moved": "{title}: column {column}, row {row}.",
+      "resized": "{title}: {width} columns wide, {height} rows high.",
+      "cancelled": "{title}: change cancelled.",
+      "ordered": "{title}: position {position} of {total}.",
+      "added": "{title} added.",
+      "hidden": "{title} hidden on this screen size.",
+      "shown": "{title} shown.",
+      "removed": "{title} removed.",
+      "undone": "Change undone.",
+      "redone": "Change done again.",
+      "presetApplied": "Layout replaced by the {preset} preset.",
+      "resetDone": "Layout reset.",
+      "saved": "Layout saved."
+    },
+    "state": {
+      "notImplemented": "This widget is not available in this version yet.",
+      "unsupported": "This station's receiver or platform does not offer what this widget shows.",
+      "failedTitle": "This widget stopped working",
+      "failedText": "The rest of the dashboard is not affected.",
+      "retry": "Try again",
+      "loading": "Loading the widget"
+    },
+    "picker": {
+      "title": "Add a widget",
+      "search": "Search widgets",
+      "tabs": "Widget catalogue",
+      "tabHidden": "Hidden",
+      "tabPresets": "Presets",
+      "tabAll": "All",
+      "add": "Add",
+      "show": "Show",
+      "onPage": "Already on the page",
+      "notOffered": "Not available",
+      "noMatch": "No widget matches the search.",
+      "noHidden": "No widget is hidden on this screen size.",
+      "unknownTitle": "Not available in this version",
+      "unknownText": "This widget was saved by another version. It is kept, and it can be removed.",
+      "close": "Close",
+      "addedToBottom": "A new widget is placed at the bottom of the page."
+    },
+    "category": {
+      "status": "Status",
+      "charts": "Charts",
+      "images": "Images",
+      "events": "Events",
+      "signal": "Signal",
+      "system": "System"
+    },
+    "presets": {
+      "owner": "Owner",
+      "operator": "Operator",
+      "minimal": "Minimal",
+      "ownerText": "Everything the style offers.",
+      "operatorText": "What an operator watches: signal, charts and the receiver.",
+      "minimalText": "Only the essentials.",
+      "apply": "Apply",
+      "confirmTitle": "Replace the layout with the {preset} preset?",
+      "confirmText": "The pages of this style are replaced by the preset. You can undo this until you press Done."
+    },
+    "reset": {
+      "confirmTitle": "Reset the layout?",
+      "confirmText": "Every page of this style returns to the default layout of the preset. You can undo this until you press Done.",
+      "confirm": "Reset",
+      "deviceTitle": "Follow the computer layout?",
+      "deviceText": "The layout of this screen size is dropped and made again from the computer layout."
+    },
+    "discard": {
+      "title": "Discard the changes?",
+      "text": "The changes made in this edit are not saved.",
+      "discard": "Discard",
+      "keep": "Keep editing",
+      "leaveTitle": "Leave without saving?",
+      "leaveText": "You are editing the dashboard and the changes are not saved.",
+      "leave": "Leave"
+    },
+    "options": {
+      "title": "Options of {title}",
+      "apply": "Apply",
+      "none": "This widget has no options.",
+      "seriesInvalid": "Use a measurement name such as pipeline.mer_db: lowercase letters, digits, dots and underscores.",
+      "seriesList": "Names separated by commas, at most {max}.",
+      "series": "Measurement",
+      "chart": "Chart",
+      "kind": "Type",
+      "hiddenSeries": "Series switched off",
+      "group": "Values",
+      "view": "View",
+      "filter": "Show",
+      "level": "Level",
+      "choice": {
+        "signal": "Signal quality",
+        "packets": "Packets",
+        "images": "Images",
+        "host": "Processor and memory",
+        "temperature": "Temperature",
+        "storage": "Storage",
+        "level": "Signal level",
+        "carrier": "Carrier offset",
+        "channelErrors": "Channel errors",
+        "corrections": "Corrections",
+        "frames": "Frames",
+        "ratio": "Processing ratio",
+        "custom": "Chosen series",
+        "line": "Line",
+        "area": "Area",
+        "bars": "Bars",
+        "table": "Table of the values",
+        "general": "General",
+        "resources": "Resources",
+        "receiver": "Receiver",
+        "processing": "Processing",
+        "losses": "Losses",
+        "disk": "Storage",
+        "trace": "Trace",
+        "traceWaterfall": "Trace and waterfall",
+        "peakHold": "Peak hold",
+        "points": "Points",
+        "eye": "Eye diagram",
+        "all": "All",
+        "lost": "Lost",
+        "onPurpose": "On purpose",
+        "warning": "Warnings and errors",
+        "error": "Errors only"
+      }
+    },
+    "types": {
+      "stationStory": {
+        "title": "Station story",
+        "description": "The latest image, the state of reception and the satellite now."
+      },
+      "numberCard": {
+        "title": "Number card",
+        "description": "One measurement with its unit, a small chart and the change in the range."
+      },
+      "timeSeries": {
+        "title": "Time chart",
+        "description": "A large chart of one set of measurements over the range."
+      },
+      "receptionTimeline": {
+        "title": "Reception timeline",
+        "description": "Images received in each hour of the last 24."
+      },
+      "gauge": {
+        "title": "Gauge",
+        "description": "One dial with its thresholds."
+      },
+      "computerHealth": {
+        "title": "Computer health",
+        "description": "Processor, memory, temperature and storage of the computer."
+      },
+      "healthSummary": {
+        "title": "Health summary",
+        "description": "The state of each part and an estimated score."
+      },
+      "pipelineSteps": {
+        "title": "Processing steps",
+        "description": "The stages of the pipeline in a row, each with its state."
+      },
+      "statusStrip": {
+        "title": "Status strip",
+        "description": "System, satellite, lock, reception and alerts in one line."
+      },
+      "metricTable": {
+        "title": "Table of values",
+        "description": "One group of measurements as a table."
+      },
+      "allMetrics": {
+        "title": "All measurements",
+        "description": "Every measurement, with search, sort and trend."
+      },
+      "imageStrip": {
+        "title": "Latest images",
+        "description": "A row of the latest images."
+      },
+      "notices": {
+        "title": "Notices",
+        "description": "Active alerts and where to go."
+      },
+      "eventLog": {
+        "title": "Event log",
+        "description": "Alerts, receptions and images in order of time."
+      },
+      "quickActions": {
+        "title": "Quick links",
+        "description": "Links to the pages used most."
+      },
+      "spectrum": {
+        "title": "Spectrum",
+        "description": "Trace and waterfall of a receiver that is open."
+      },
+      "constellation": {
+        "title": "Constellation",
+        "description": "The received symbols as points, or an eye diagram."
+      },
+      "signalChain": {
+        "title": "Signal chain",
+        "description": "Where the signal passes, is lost or is dropped on purpose."
+      },
+      "stageDetail": {
+        "title": "Stage detail",
+        "description": "The table of the chosen stage."
+      },
+      "lossLog": {
+        "title": "What left the chain",
+        "description": "What left the chain, and why."
+      }
+    },
+    "pages": {
+      "main": "Dashboard",
+      "overview": "Overview",
+      "sdr": "Receiver",
+      "processing": "Processing",
+      "system": "System"
+    }
   }
 }

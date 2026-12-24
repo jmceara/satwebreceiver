@@ -5,12 +5,13 @@ decisions, the data model and the API are in
 [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md); the visual reference is in
 mockups/ (invented data).
 
-**State: specified; the preferences (task 407) and the metrics history (task 406) are implemented, the styles and menus are not.** The interface still has one dashboard and one menu. Each task updates this page when it delivers.
+**State: specified; the preferences (task 407), the metrics history (task 406) and the widget engine with edit mode (task 408) are implemented, the style chrome, the widgets of the catalogue and the menus are not.** The dashboard is drawn by the engine, with the blocks of before as its first widgets; the menu is still one. Each task updates this page when it delivers.
 
 | Part | State | Task |
 |---|---|---|
 | Per-user preferences: store (`user_ui_preferences`), `GET`/`PUT /api/v1/preferences/ui` with revisions, the five administrator defaults (*Configuration → Interface*), the person's own choices (*Configuration → General → My interface*), the browser copy `swr.uiPreferences`, the first paint of the theme, the service and the hook `useUiPreferences` | Delivered; the choices are stored and applied for the theme only | 407 |
-| Dashboard styles, widget engine, charts, menu variants | Not Implemented: the choices of style, density and menu are kept and returned, and nothing draws them yet | 408 to 417 |
+| Widget engine: registry of the twenty types, grids of the three device classes, edit mode with drag, resize, keyboard, touch, picker, presets, undo, reset and saving per user ([below](#widget-engine-and-edit-mode-task-408)) | Delivered; the styles draw the blocks of the dashboard of before as `metric-table` and `computer-health`, every other type is `Not Implemented` | 408 |
+| Style chrome, the widgets of the catalogue, charts, menu variants | Not Implemented: the choices of style, density and menu are kept and returned; the density and the style definitions are used by the engine, the menu is not | 409 to 417 |
 
 The theme is applied now: `light`, `dark`, or `system` (the colour scheme of the device), from the person's choice, else the station default, else `light`.
 
@@ -112,6 +113,44 @@ PC grid, in reading order, `type(option) columns×rows`. The tablet and phone gr
 
 For B, A and C, `operator` is `owner` without `image-strip` and `health-summary`, and `minimal` keeps the first four widgets of the first page. In the Simple mode the
 advanced widgets are left out and the grid closes the space.
+
+## Widget engine and edit mode (task 408)
+
+The dashboard is drawn by `frontend/src/shared/widgets/`; a style is data (`DashboardStyleDefinition`: pages, presets, default density) and a widget type is a
+`WidgetDefinition` in a registry (`modules/dashboard/catalogue.ts` lists the twenty types of the catalogue above with their sizes, options, permission and mode).
+`modules/dashboard/styles.ts` holds the four style definitions and `DashboardPage` hosts the engine, under the recovery notice, which is not a widget and cannot be hidden.
+
+| Part | Where | What it does |
+|---|---|---|
+| Device class | `deviceClass.ts` | One function: phone below 768 px (or a coarse pointer under 500 px high), tablet 768 to 1099 px, computer from 1100 px; the hook follows resize and rotation |
+| Grid | `grid.ts` | Pure: move, resize, add, remove, reading-order move, packing, vertical compaction (a moved widget pushes the ones below it down, then every widget moves up to the first free row), the tablet and phone grids derived from the computer grid |
+| Layout | `layout.ts` | Pure: reads a stored page and repairs it (unknown types kept, ids checked, grids normalised, no overlap), resolves the page to draw (the stored one, or the default of the preset, with the options of each instance migrated), the edit operations, and what is stored (only the pages that differ from the default of the preset) |
+| Registry | `registry.ts` | Typed registry, sizes of each class from the computer size, the visibility of an instance (`ok`, `notImplemented`, `unsupported`, or kept but not drawn: `unknown`, `forbidden`, `advanced`), option validation and migration |
+| Session | `session.ts` | The working copy, 50 steps of undo and redo, the dirty state |
+| Engine | `DashboardEngine.tsx` | The grid, the page tabs of a style with several pages, edit mode, saving through `useDashboardStore` (the preference service of task 407) |
+| Widget box | `WidgetFrame.tsx`, `WidgetBody.tsx` | The title, the handle, the buttons and the resize corner; the lazy code of the widget, its own error boundary and the standard states |
+| Picker, options | `Picker.tsx`, `OptionsDialog.tsx` | Hidden widgets first, the presets, the catalogue by category with a search; the options panel built from the option schema |
+
+**Edit mode** (button *Edit dashboard*): each widget gets a handle, buttons *Move earlier*, *Move later*, *Options*, *Hide on this screen size* and *Remove*, and a resize corner; the content is inert. The
+toolbar has *Add widget*, *Undo*, *Redo*, *Reset layout*, *Follow the computer layout* (tablet and phone, when the class has its own grid), *Cancel* and *Done*.
+
+- **Pointer and touch.** Dragging the handle moves, dragging the corner resizes, in whole cells, with the result shown while dragging (the others are pushed, never overlapped). The handle and the corner have
+  `touch-action: none` and are 44 px on a touch screen; the page scrolls by itself near the top and bottom edge during a drag.
+- **Keyboard.** On the handle an arrow key moves by one cell, on the corner it resizes by one cell; *Enter* confirms, *Escape* cancels, leaving the control keeps the change (undo is there). Every change is announced in a polite live region
+  (*column and row*, *columns wide and rows high*, *position n of m*, added, hidden, removed, saved) and the handle describes the keys. The buttons *Move earlier* and *Move later* do the same without dragging.
+- **Phone.** One column: the order and the height change, a widget can be hidden and added; the width is fixed (a note says so).
+- **Minimum size** is the `minW` and `minH` of the widget on that class; the height is 2 to 12 rows.
+- **Hide and Remove.** *Hide* takes the place away on the current class only; the picker lists it first (*Hidden*) with *Show*. *Remove* deletes the instance on every class. A widget the person may not see, or that only the Advanced mode shows, or whose type this version does not know, is kept in the layout and not drawn; the picker says how many the Advanced mode adds, and lists an unknown one as *Not available in this version* with *Delete*.
+- **Presets** are the *Presets* tab of the picker: *Apply* asks first, replaces every page of the style and can be undone; *Reset layout* returns to the default of the preset in use (the one the person applied, else the station default).
+- **Saving.** *Done* stores `dashboards.<style>` of the preferences with the `If-Match` revision rule of task 407 and sends it at once; *Cancel* with changes asks first (*Discard the changes?*); leaving the page by a link or closing the tab with unsaved changes asks too. The status is shown after saving: *Saving…*, *Saved*,
+  *Kept in this browser only* (nobody signed in), *Not sent yet* (offline, tried again) or *The station did not accept the layout*. Two devices that changed the same style are joined by the service of task 407; on the second refusal the dashboard shows *Changed on another device* with *Keep mine* and *Use the other*.
+- **Options.** The panel has one control for each field of the schema: a choice (select), a flag (switch), a number, a measurement name or a list of names (text, checked against the name pattern; the chooser from the series list of the station arrives with task 409). The values are validated again when the layout is read.
+- **Interim layouts.** Until the tasks of each style deliver its chrome and its widgets (409 to 414), the four styles draw the four blocks of the dashboard of before as widgets: `metric-table` with the groups *General*, *Receiver* and *Processing* and `computer-health`
+  (*System resources*). The other groups of `metric-table` and every other type of the catalogue are registered with the state `notImplemented` and show the standard state if they are drawn; the picker lists them as *Not Implemented* and does not add them. `clean-analytics` has its four pages as tabs; the other styles have one page.
+  The full default layouts above replace these as each task delivers.
+- **Budget.** The engine, edit mode and picker are one chunk (7.2 kB compressed) loaded by the dashboard route; the widgets are loaded when first drawn. The entry script grew by about 15 kB compressed from tasks 407 and 408 together (budget 40 kB).
+- **Tests.** `shared/widgets/*.test.ts(x)` (grid, layout, session, device class; the engine with a test registry: keyboard move, pointer drag, touch resize, phone single column, hide, undo, add, remove, options, preset, reset, dirty guard, save conflict, error boundary, unknown and advanced widgets, axe in both themes) and
+  `frontend/e2e/dashboard-widgets.spec.ts` (the real binary in Edge at 1440, 820 and 390 px, with the mouse, touch through the browser protocol and the keyboard).
 
 ## Menu variants
 
