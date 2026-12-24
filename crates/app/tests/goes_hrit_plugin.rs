@@ -95,6 +95,15 @@ fn wait(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
+/// [`wait`] whose timeout message carries `state()`, so a stall names what it waited on.
+fn wait_reporting(what: &str, mut done: impl FnMut() -> bool, state: impl Fn() -> String) {
+    let deadline = Instant::now() + PATIENCE;
+    while !done() {
+        assert!(Instant::now() < deadline, "timed out: {what}: {}", state());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn read_dir(dir: &Path) -> BTreeMap<String, Vec<u8>> {
     std::fs::read_dir(dir)
         .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
@@ -579,6 +588,9 @@ fn station_linked(
     links: Option<Arc<products::ReceptionLinks>>,
 ) -> Station {
     let mut settings = Settings::default();
+    // The default stores only the satellite images (task 255), which drops every EMWIN and DCS
+    // product before the store; these tests check all the products.
+    settings.storage.keep_only_images = false;
     for (name, instance) in instances {
         settings
             .pipelines
@@ -957,10 +969,14 @@ fn ext_the_nominal_recording_gives_the_stored_products_through_the_instance_mana
         (0, 0),
         "{report:?}"
     );
-    wait("the products are written", || {
-        let status = station.store.status();
-        status.queued == 0 && status.written >= 45
-    });
+    wait_reporting(
+        "the products are written",
+        || {
+            let status = station.store.status();
+            status.queued == 0 && status.written >= 45
+        },
+        || format!("{:?}", station.store.status()),
+    );
     assert!(station.store.shutdown(PATIENCE));
 
     // The products: the 30 EMWIN products of goesproc, byte for byte, and the DCS files of
