@@ -44,7 +44,7 @@ cd .. && cargo build --release --locked  # embeds it
 
 ## Release artifacts
 
-The downloadable archives are built by `scripts/build-linux.sh`; see
+The downloadable archives are built by `scripts/build-linux.sh` and `scripts/build-windows.ps1`; see
 [release-artifacts.md](release-artifacts.md).
 
 ## Profiles

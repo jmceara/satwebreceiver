@@ -74,6 +74,37 @@ target and of the cross compiler, which the Cortex-A53 runs; no `-C target-cpu`,
 of `swr-dsp` are part of the baseline, so there is no run-time dispatch to add. Emulated smoke test:
 `qemu-user` through Docker (`--platform linux/arm64`).
 
+## Windows x86_64
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+powershell -ExecutionPolicy Bypass -File scripts/smoke-test-windows.ps1 <artifact.zip>
+```
+
+Needs git, Node.js 24, rustup and the Visual Studio Build Tools (C++ workload) on Windows 64-bit. It
+builds `git archive` of a commit, like the Linux script, with the same variables. The archive holds
+`satwebreceiver.exe` and, beside it, `libusb-1.0.dll`, `pthreadVC3.dll`, `airspy.dll`, `rtlsdr.dll`,
+`licenses\`, `BUILD-INFO` and `README.txt`; `<name>-library-sources.zip` holds the sources of the four
+libraries.
+
+- **Libraries built from source** (libusb, pthreads4w, libairspy, rtl-sdr-blog, pinned by SHA-256):
+  the official Windows builds need `msvcr100.dll` or `vcruntime140.dll`, which a clean Windows does not
+  have and whose redistribution terms are not among the accepted licences.
+- **C runtime:** static (`/MT`, `+crt-static`); the build fails when a file needs a redistributable
+  runtime or a library that is neither bundled nor part of Windows.
+- **DLL search order:** the program is linked with `/DEPENDENTLOADFLAG:0xA00`, so the libraries it
+  loads at start come only from its own directory and System32.
+- **Version resource:** file and product version `MAJOR.MINOR.PATCH.BUILD`, written by
+  `crates/app/build.rs` for every MSVC build (no resource compiler, no dependency).
+- **USB driver:** WinUSB, installed by the user ([windows-usb-drivers.md](../operations/windows-usb-drivers.md)).
+  The program installs no driver.
+- **Code signing:** none; the executable is unsigned, so SmartScreen may warn. Open item of task 174.
+
+The smoke test runs with a `PATH` holding only Windows, on the loopback address, and checks the
+checksum, `--version` and the file version against `BUILD-INFO`, the four libraries loaded from the
+program directory, the interface, the API, that both hardware drivers are `Available`, and a recording
+from the simulated receiver. It ends the program it started (a forced stop).
+
 ## CI
 
 `.github/workflows/release-builds.yml` (manual dispatch or a `v*` tag) runs the same scripts and

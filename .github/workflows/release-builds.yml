@@ -66,3 +66,29 @@ jobs:
           name: linux-arm64
           path: ${{ runner.temp }}/out/
           if-no-files-found: error
+
+  windows-x86_64:
+    name: Windows x86_64
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Build
+        shell: powershell
+        env:
+          SWR_BUILD_WORK: ${{ runner.temp }}\work
+          SWR_OUT_DIR: ${{ runner.temp }}\out
+        run: ./scripts/build-windows.ps1
+      - name: Smoke test
+        shell: powershell
+        run: |
+          $artifact = Get-ChildItem "$env:RUNNER_TEMP\out\*-windows-x86_64.zip" |
+            Where-Object Name -notmatch 'library-sources'
+          ./scripts/smoke-test-windows.ps1 $artifact.FullName
+      - uses: actions/upload-artifact@v5
+        with:
+          name: windows-x86_64
+          path: ${{ runner.temp }}\out\
+          if-no-files-found: error

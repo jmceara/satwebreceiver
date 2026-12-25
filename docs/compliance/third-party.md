@@ -54,6 +54,11 @@ librtlsdr of `rtl-sdr-blog` V1.4.0 (GPL-2.0-or-later, commit `aed0ea19f3a2`). Th
 in `licenses/native/`, their sources are published beside the archive
 (`-library-sources.tar.gz`), and they are linked dynamically, so they can be replaced.
 
+The Windows archive (task 137) bundles the same three libraries, compiled with MSVC, and
+**pthreads4w** 3.0.0 (`pthreadVC3.dll`, Apache-2.0, `LICENSE` and `NOTICE` of the SourceForge release,
+read 2026-12-24), which libairspy needs on Windows. None of the official Windows builds, and no
+Microsoft runtime, is shipped. The sources are beside the archive (`-library-sources.zip`).
+
 ## Optional external program: ffmpeg (task 222)
 
 The MP4 export of the animation module (task 222) runs an `ffmpeg` executable that the **operator installs and names** in

@@ -20,6 +20,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $target = 'x86_64-pc-windows-msvc'
 $rustVersion = '1.100.0'
 $features = 'driver-airspy,driver-rtlsdr'
+# The tar of Windows: a GNU tar earlier on PATH reads "C:" as a remote host.
+$tar = Join-Path $env:SystemRoot 'System32\tar.exe'
 
 function Invoke-Checked([string]$what) {
     if ($LASTEXITCODE -ne 0) { throw "build-windows.ps1: $what failed with exit code $LASTEXITCODE" }
@@ -53,7 +55,7 @@ New-Item -ItemType Directory -Force -Path $sources, $src, $native, $stageRoot, $
 $archive = Join-Path $work 'src.tar'
 & git -C $repo -c core.autocrlf=false -c core.eol=lf archive -o $archive $commit
 Invoke-Checked 'git archive'
-& tar.exe -xf $archive -C $src
+& $tar -xf $archive -C $src
 Invoke-Checked 'extracting the sources'
 Remove-Item -LiteralPath $archive
 $version = ([regex]::Match((Get-Content -Raw (Join-Path $src 'Cargo.toml')), '(?ms)^\[workspace\.package\].*?^version = "([^"]+)"')).Groups[1].Value
@@ -80,7 +82,7 @@ Get-Source 'pthreads4w.zip' 'B81136EFFB7185C77601FE2E0E6AC19BD996912E4814CEBDD30
 function Expand-Source([string]$file, [string]$into) {
     $dir = Join-Path $native $into
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    & tar.exe -xf (Join-Path $sources $file) -C $dir --strip-components=1
+    & $tar -xf (Join-Path $sources $file) -C $dir --strip-components=1
     Invoke-Checked "extracting $file"
     $dir
 }
