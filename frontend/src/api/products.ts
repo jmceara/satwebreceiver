@@ -27,6 +27,10 @@ export function imageUrl(id: string, maxSide?: number): string {
 }
 
 /** Address of the preview of an image product: a picture sized for a screen (a JPEG; a PNG for a colour version with transparency). */
+export function cardUrl(id: string): string {
+  return `${previewUrl(id)}?size=card`;
+}
+
 export function previewUrl(id: string): string {
   return `${productPath(id)}/preview`;
 }

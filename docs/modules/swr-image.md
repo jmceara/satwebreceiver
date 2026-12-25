@@ -893,6 +893,7 @@ nothing. A rendition that does not exist yet is never answered with an invented 
 | Kind | When | File (under `<data>/cache/renditions/<2 characters of the id>/<id>/`) |
 |---|---|---|
 | Preview | Queued right after the thumbnail, for every image product | `preview-<previewMaxSide>-q<jpegQuality>.jpg` |
+| Card picture | Written with the preview from the same pixels; for an older image on the first request (the preview answers meanwhile) | `preview-768-q70.jpg`: 768 pixels on the longer side, for a card on a phone |
 | Tiles | On the first request of the manifest or of any tile; only for an image whose longest side is larger than `images.previewMaxSide` | `tiles/<z>/<x>_<y>.jpg`, then `tiles/manifest.json` |
 
 **Pixel pipeline.** `decode` reads the original with the PNG reader of the thumbnails (non-interlaced grayscale, 1 to 16

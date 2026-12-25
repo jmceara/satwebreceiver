@@ -295,3 +295,5 @@ A bar item that the mode or the permissions hide is replaced by the next item of
 A phone on its side counts as a phone. Checked sizes: 1440, 820 and 390 px, both themes, both languages, mouse, touch and keyboard.
 
 **Verified** (task 417, 2026-12-25): every style with every menu in Edge at three sizes and two themes (`e2e/dashboard-matrix.spec.ts`); the cost on the Raspberry Pi 3 and 4 is in the log of the task.
+
+The chooser of the style stands above the whole dashboard, in the same place in every style, and the picture of the story card is the newest full-disk image when the station has one (task 453).

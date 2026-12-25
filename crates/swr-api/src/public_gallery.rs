@@ -995,7 +995,7 @@ pub(crate) async fn preview(
     let found = find_published(&context, &id).await?;
     if matches!(found.pixels, Pixels::Original) {
         let shown = still_of(&found.product)?;
-        return products::preview(State(context), Path(shown), headers)
+        return products::preview(State(context), Path(shown), RawQuery(None), headers)
             .await
             .map_err(|failure| frame_missing(failure, &found.product))
             .map(shareable);

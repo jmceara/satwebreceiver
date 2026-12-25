@@ -57,7 +57,6 @@
 .analytics-window { font: 13px var(--font-mono); }
 .analytics-status [role="status"]:empty { display: none; }
 .analytics-reset { min-height: 28px; padding: 0; border: 0; background: none; color: var(--acc-info-fg); font: 700 13.5px var(--font-body); text-decoration: underline; cursor: pointer; }
-.analytics-status .style-chooser { width: 160px; min-height: 30px; margin-left: auto; padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: 13.5px; }
 
 /* The boxes */
 .dashboard-analytics .widget { border-radius: var(--radius-14); box-shadow: none; }
@@ -131,11 +130,11 @@
   .health-header { grid-template-columns: 220px minmax(0, 1fr); }
   .health-score-side, .health-why { padding: var(--fit-18); }
   .dashboard-analytics .hchart-types button { width: 44px; height: 44px; }
-  .dashboard-analytics .hchart-legend-item, .analytics-reset, .analytics-status .style-chooser { min-height: 44px; }
+  .dashboard-analytics .hchart-legend-item, .analytics-reset { min-height: 44px; }
 }
 @media (min-width: 768px) and (max-width: 1099px) {
   .analytics-status { flex-wrap: nowrap; }
-  .analytics-window, .analytics-status .style-chooser { flex: none; }
+  .analytics-window { flex: none; }
   .analytics-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .facts, .reception-path { display: block; columns: 2; column-gap: calc(2 * var(--fit-18)); }
   .facts div { break-inside: avoid; }
@@ -152,7 +151,6 @@
   .widgets-tabbar .button { flex: 1; padding: 0 var(--space-2); }
   /* The choice of style takes a row of its own: every style keeps it. */
   .analytics-hint { display: none; }
-  .analytics-status .style-chooser { flex: 1 1 100%; width: 100%; margin-left: 0; }
   .dashboard-analytics .widget-head { grid-template-columns: minmax(0, 1fr); padding: var(--fit-13) var(--fit-13) 0; }
   .dashboard-analytics .widget-extras { grid-column: 1; grid-row: 3; justify-self: start; }
   .dashboard-analytics .hchart-more { right: auto; left: 100%; }

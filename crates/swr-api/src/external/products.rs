@@ -314,7 +314,7 @@ pub(super) async fn preview(
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
     find(&context, &id).await?;
-    crate::products::preview(State(context), Path(id), headers).await
+    crate::products::preview(State(context), Path(id), RawQuery(None), headers).await
 }
 
 /// `GET /products/{id}/download`: the stored file, with `ETag`, `304` and one `Range`. Heavy.

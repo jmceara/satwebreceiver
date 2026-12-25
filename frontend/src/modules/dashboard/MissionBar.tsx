@@ -6,16 +6,14 @@ import { Icon } from '../../components/Icon';
 import { PauseIcon } from '../../components/PauseIcon';
 import { useI18n } from '../../i18n/useI18n';
 import { usePageCommand } from '../../shared/pageCommands';
-import type { DashboardStyle } from '../../shared/preferences';
 import type { PageSettings } from '../../shared/widgets/types';
 import { usePageData } from './data/PageData';
 import { MIN_WINDOW_S, zoomedBy } from './data/zoomWindow';
 import { useWhole } from './RangeBrush';
-import { StyleChooser } from './StoryBar';
 import { useDayText } from './widgets/imageText';
 
 /** The moment of the figures, and the choice of style, beside the title of the page. */
-export function MissionTitle({ drawn }: { readonly drawn: DashboardStyle }) {
+export function MissionTitle() {
   const { t } = useI18n();
   const day = useDayText();
   const { monitor } = usePageData();
@@ -24,7 +22,6 @@ export function MissionTitle({ drawn }: { readonly drawn: DashboardStyle }) {
     <>
       <h1>{t('modules.dashboard')}</h1>
       <p className="mission-stamp">{time === null ? '\u00a0' : t('mission.stamp', { day: day(time), year: new Date(time).getUTCFullYear().toString(), time: new Date(time).toISOString().slice(11, 19) })}</p>
-      <StyleChooser drawn={drawn} />
     </>
   );
 }

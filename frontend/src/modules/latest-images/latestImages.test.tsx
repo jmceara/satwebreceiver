@@ -328,7 +328,7 @@ describe('the Latest Images page', () => {
     ]);
     expect(links[0]).toHaveAttribute('href', `/image-viewer?product=${id(2)}`);
     const image = links[0]?.querySelector('img') as HTMLImageElement;
-    expect(image).toHaveAttribute('src', `/api/v1/products/${id(2)}/preview`);
+    expect(image).toHaveAttribute('src', `/api/v1/products/${id(2)}/preview?size=card`);
     expect(image).toHaveAttribute('loading', 'lazy');
     expect(image).toHaveAttribute('width', '400');
     expect(image).toHaveAttribute('height', '200');
@@ -443,7 +443,7 @@ describe('the Latest Images page', () => {
       vi.advanceTimersByTime(PREVIEW_RETRY_DELAY_MS);
     });
     const second = document.querySelector('img.latest-image') as HTMLImageElement;
-    expect(second).toHaveAttribute('src', `/api/v1/products/${id(1)}/preview?retry=1`);
+    expect(second).toHaveAttribute('src', `/api/v1/products/${id(1)}/preview?size=card&retry=1`);
     act(() => {
       second.dispatchEvent(new Event('error'));
       vi.advanceTimersByTime(PREVIEW_RETRY_DELAY_MS * 3);

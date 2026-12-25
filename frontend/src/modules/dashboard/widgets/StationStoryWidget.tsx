@@ -77,6 +77,8 @@ export default function StationStoryWidget() {
   const system = useSystemOverview(overview);
   const { monitor, featured, setHasStory } = usePageData();
   const newest = useNewestImages(1, canImages);
+  // The picture at the top is the whole globe whenever the station has one (order of the owner).
+  const globe = useNewestImages(1, canImages, null, true);
   const uptimeText = useUptimeText();
   const nameOf = useImageName();
   const shortTime = useShortTime();
@@ -105,7 +107,7 @@ export default function StationStoryWidget() {
   const reason = main?.state.reason ?? null;
 
   const latest = newest.status === 'ready' ? newest.items[0] : undefined;
-  const shown = featured ?? latest;
+  const shown = featured ?? (globe.status === 'ready' ? (globe.items[0] ?? latest) : globe.status === 'error' ? latest : undefined);
   const relative = (product: ProductItem) => {
     const age = ageMinutes(product.time, now);
     const parts = relativeParts(age);

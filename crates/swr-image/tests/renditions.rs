@@ -531,7 +531,8 @@ fn renditions_are_rebuilt_identically_after_the_cache_is_deleted_and_follow_the_
     let before = files_of(&station.cache().join("renditions"));
     assert_eq!(
         before.len() as u64,
-        1 + 1 + manifest.geometry().tile_count()
+        // The preview, the card's picture and the manifest.
+        1 + 1 + 1 + manifest.geometry().tile_count()
     );
     // The cache is regenerable: deleting it loses nothing.
     std::fs::remove_dir_all(station.cache()).unwrap();

@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useI18n } from '../../i18n/useI18n';
-import type { DashboardStyle } from '../../shared/preferences';
 import { usePipelines } from '../pipeline-manager/usePipelines';
 import { worstLoss } from './data/chain';
 import { usePageData } from './data/PageData';
 import { useChain } from './data/useChain';
-import { StyleChooser } from './StoryBar';
 import { satelliteName } from './widgets/imageText';
 import { receptionOf } from './widgets/receptionState';
 import { useWidgetServices } from './widgets/services';
@@ -42,7 +40,7 @@ function useSentence(): readonly [lead: string, rest: string] {
 }
 
 /** The title of style C with the state of the reception in words, and the choice of style (task 414, look of the approved mockup). */
-export function ChainTitle({ drawn }: { readonly drawn: DashboardStyle }) {
+export function ChainTitle() {
   const { t } = useI18n();
   const [lead, rest] = useSentence();
   const { monitor } = usePageData();
@@ -55,7 +53,6 @@ export function ChainTitle({ drawn }: { readonly drawn: DashboardStyle }) {
           {monitor.status === 'ready' && monitor.stale && ` ${t('chain.head.stale')}`}
         </p>
       </div>
-      <StyleChooser drawn={drawn} />
     </>
   );
 }

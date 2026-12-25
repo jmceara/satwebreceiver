@@ -344,6 +344,30 @@ impl crate::ImageIndex {
         Lookup::Pending
     }
 
+    /// The small preview of `product`. While it is being made the preview already in the cache stands
+    /// in for it, so a card never waits for an image the station can show at once.
+    #[must_use]
+    pub fn card_preview(&self, product: &IndexedProduct) -> Lookup<Preview> {
+        if product.entry.media != Media::Image {
+            return Lookup::NotAnImage;
+        }
+        let id = &product.entry.id;
+        let directory = (self.shared.directories)(Area::Cache);
+        if let Some(jpeg) = cache::preview_path(&directory, id, CARD_SIDE, CARD_QUALITY)
+            .and_then(|path| cache::read(&path))
+        {
+            return Lookup::Ready(Preview {
+                jpeg,
+                max_side: CARD_SIDE,
+                quality: CARD_QUALITY,
+            });
+        }
+        if self.shared.thumbnails.failure_of(id, Kind::CardPreview).is_none() {
+            self.shared.thumbnails.enqueue(id, Kind::CardPreview);
+        }
+        self.preview(product)
+    }
+
     /// The manifest of the tile pyramid of `product`, or the reason there is none yet. A pyramid
     /// that is not in the cache (or was made with other settings) is queued. An image that is not
     /// larger than its preview has no tiles.
@@ -535,20 +559,45 @@ fn image_product(shared: &Shared, id: &str) -> Option<IndexedProduct> {
     crate::watermark::resolve(shared, id).filter(|product| product.entry.media == Media::Image)
 }
 
+/// Longest side and JPEG quality of the small preview a card shows: about a tenth of the preview's
+/// bytes, and sharp enough for a card on a phone.
+pub const CARD_SIDE: u32 = 768;
+const CARD_QUALITY: u8 = 70;
+
 /// Makes the preview of product `id`: the image reduced so that its longest side is the setting
 /// (never enlarged), as a JPEG.
 pub(crate) fn make_preview(shared: &Shared, id: &str) {
+    let settings = shared.renditions.settings();
+    make_reduced(shared, id, Kind::Preview, settings.preview_max_side, settings.jpeg_quality);
+}
+
+/// Makes the small preview of product `id`.
+pub(crate) fn make_card_preview(shared: &Shared, id: &str) {
+    make_reduced(shared, id, Kind::CardPreview, CARD_SIDE, CARD_QUALITY);
+}
+
+fn write_card(cache_dir: &std::path::Path, id: &str, image: Image) {
+    let Some(target) = cache::preview_path(cache_dir, id, CARD_SIDE, CARD_QUALITY) else {
+        return;
+    };
+    let (width, height) = thumbnail_size(image.width, image.height, CARD_SIDE);
+    let image = if (width, height) == (image.width, image.height) {
+        image
+    } else {
+        downscale::resize(&image, width, height)
+    };
+    // Best effort: a card that is missing is made when it is asked for.
+    if let Ok(jpeg) = encode::preview(&image, CARD_QUALITY) {
+        let _ = cache::write(&target, &jpeg);
+    }
+}
+
+fn make_reduced(shared: &Shared, id: &str, kind: Kind, max_side: u32, quality: u8) {
     let Some(product) = image_product(shared, id) else {
         return;
     };
-    let settings = shared.renditions.settings();
     let cache_dir = (shared.directories)(Area::Cache);
-    let Some(target) = cache::preview_path(
-        &cache_dir,
-        id,
-        settings.preview_max_side,
-        settings.jpeg_quality,
-    ) else {
+    let Some(target) = cache::preview_path(&cache_dir, id, max_side, quality) else {
         return;
     };
     if cache::read(&target).is_some() {
@@ -556,27 +605,30 @@ pub(crate) fn make_preview(shared: &Shared, id: &str) {
     }
     let image = match load(shared, &product) {
         Ok(image) => image,
-        Err(reason) => return fail(shared, id, Kind::Preview, reason),
+        Err(reason) => return fail(shared, id, kind, reason),
     };
-    let (width, height) = thumbnail_size(image.width, image.height, settings.preview_max_side);
+    let (width, height) = thumbnail_size(image.width, image.height, max_side);
     let image = if (width, height) == (image.width, image.height) {
         image
     } else {
         downscale::resize(&image, width, height)
     };
-    let jpeg = match encode::preview(&image, settings.jpeg_quality) {
+    let jpeg = match encode::preview(&image, quality) {
         Ok(jpeg) => jpeg,
-        Err(error) => return fail(shared, id, Kind::Preview, error.reason()),
+        Err(error) => return fail(shared, id, kind, error.reason()),
     };
-    drop(image);
     if cache::write(&target, &jpeg).is_err() {
-        return fail_once(shared, id, Kind::Preview, "the cache cannot be written");
+        return fail_once(shared, id, kind, "the cache cannot be written");
+    }
+    // The card's picture comes from the pixels already decoded: no second read of the original.
+    if kind == Kind::Preview {
+        write_card(&cache_dir, id, image);
     }
     shared.renditions.previews.fetch_add(1, Ordering::Relaxed);
     shared.note(
         id,
         "rendition_created",
-        &serde_json::json!({ "kind": "preview", "maxSide": settings.preview_max_side }),
+        &serde_json::json!({ "kind": "preview", "maxSide": max_side }),
     );
 }
 

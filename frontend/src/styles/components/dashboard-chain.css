@@ -124,7 +124,6 @@
 .chain-title h1 { font: 700 28px/1.2 var(--font-display); }
 .chain-title p { max-width: 74ch; margin: var(--fit-5) 0 0; color: var(--text-muted); }
 .chain-title b { color: var(--text); }
-.chain-bar .style-chooser { flex: 0 1 180px; width: auto; min-width: 130px; min-height: 40px; padding: 0 var(--fit-10); border-radius: var(--radius); font-size: 14px; }
 .chain-bar .page-range { gap: 2px; padding: var(--fit-3); border: 0; border-radius: var(--radius); background: var(--surface-2); }
 .chain-bar .page-range .hchart-range { min-height: 34px; padding: 0 var(--fit-11); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); font-size: 13px; font-weight: 600; }
 .chain-bar .page-range .hchart-range[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
@@ -215,7 +214,7 @@ button.figure-card:hover { border-color: var(--acc-info); }
 
 @media (max-width: 1099px) {
   .app-content:has(> .dashboard-chain) { padding: var(--fit-18) var(--space-4) var(--space-10); }
-  .dashboard-chain .button, .dashboard-chain .hchart-legend-item, .dashboard-chain .chain-segment button, .chain-bar .page-range .hchart-range, .chain-bar .style-chooser, .dashboard-chain .widget-extras select { min-height: var(--touch-target); }
+  .dashboard-chain .button, .dashboard-chain .hchart-legend-item, .dashboard-chain .chain-segment button, .chain-bar .page-range .hchart-range, .dashboard-chain .widget-extras select { min-height: var(--touch-target); }
   .widgets.tablet .stage-detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .widgets.tablet .stage-detail > div:first-child { grid-column: 1 / -1; }
   .widgets.tablet .figure-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -224,7 +223,6 @@ button.figure-card:hover { border-color: var(--acc-info); }
   .app-content:has(> .dashboard-chain) { padding: var(--fit-14) var(--space-3) var(--fit-28); }
   .chain-title h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .chain-title { flex-basis: 100%; margin-right: 0; }
-  .chain-bar .style-chooser { flex: 1 1 100%; }
   .chain-bar .page-range { display: flex; width: 100%; }
   .chain-bar .page-range .hchart-range { flex: 1; min-width: 0; padding: 0 var(--space-1); }
   .chain-bar .button { flex: 1; }

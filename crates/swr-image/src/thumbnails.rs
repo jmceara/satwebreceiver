@@ -37,6 +37,8 @@ pub(crate) enum Kind {
     Thumbnail,
     /// The preview (task 219).
     Preview,
+    /// The small preview of a card on a phone.
+    CardPreview,
     /// The tile pyramid (task 219).
     Tiles,
     /// The display rendition of the image viewer (task 090), at this longest side in pixels (`0`:
@@ -52,7 +54,7 @@ impl Kind {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Thumbnail => "thumbnail",
-            Self::Preview => "preview",
+            Self::Preview | Self::CardPreview => "preview",
             Self::Tiles => "tiles",
             Self::Display(_) | Self::PartialDisplay(_) => "display",
         }
@@ -253,6 +255,7 @@ pub(crate) fn run(shared: &Shared, stop: &StopToken, housekeeper: bool) {
             match job.1 {
                 Kind::Thumbnail => make_one(shared, &job.0),
                 Kind::Preview => crate::rendition::make_preview(shared, &job.0),
+                Kind::CardPreview => crate::rendition::make_card_preview(shared, &job.0),
                 Kind::Tiles => crate::rendition::make_tiles(shared, &job.0, stop),
                 Kind::Display(side) => crate::rendition::make_display(shared, &job.0, side),
                 Kind::PartialDisplay(side) => {

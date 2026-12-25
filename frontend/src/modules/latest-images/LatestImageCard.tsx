@@ -4,7 +4,7 @@ import { Film, ImageOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
-import { previewUrl } from '../../api/products';
+import { cardUrl } from '../../api/products';
 import type { LatestProduct, ProductStatus } from '../../api/types';
 import { Badge, type Tone } from '../../components/Badge';
 import { Card } from '../../components/Card';
@@ -77,7 +77,7 @@ function Preview({ product }: { readonly product: LatestProduct }) {
         <img
           key={attempt}
           className="latest-image"
-          src={attempt === 0 ? previewUrl(product.id) : `${previewUrl(product.id)}?retry=1`}
+          src={attempt === 0 ? cardUrl(product.id) : `${cardUrl(product.id)}&retry=1`}
           alt=""
           {...(known ? { width, height } : {})}
           loading="lazy"

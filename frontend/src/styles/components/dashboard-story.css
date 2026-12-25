@@ -21,7 +21,6 @@
 .station-dot { display: inline-block; width: 9px; height: 9px; margin-right: var(--fit-7); border-radius: 50%; background: var(--acc-success); }
 .station-title [data-state="paused"] .station-dot, .station-title [data-state="lost"] .station-dot { background: var(--acc-attention); }
 .station-title [data-state="loading"] .station-dot { background: var(--text-faint); }
-.widgets-bar .style-chooser { flex: 0 1 190px; width: 190px; min-width: 0; min-height: var(--touch-target); padding: 0 var(--fit-10); border-radius: var(--radius); background: var(--surface); font-weight: 600; font-size: 14px; }
 .page-range { display: inline-flex; gap: 2px; padding: var(--fit-3); border: 1px solid var(--border); border-radius: var(--radius-12); background: var(--surface-2); overflow: visible; }
 .page-range .hchart-range { flex: none; min-height: 38px; padding: 0 var(--fit-11); border: 0; border-radius: var(--radius-9); background: none; color: var(--text-muted); font: 600 13.5px var(--font-body); }
 .page-range .hchart-range[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px var(--track-shadow); }
@@ -145,16 +144,21 @@
   .app-content:has(> .dashboard-story) { padding-inline: var(--space-5); }
   /* The style stands beside the name, so the range and the two buttons keep the row of the mockup. */
   .widgets-bar .station-title { flex: 1 1 calc(100% - 200px); }
-  .widgets-bar .style-chooser { flex: 0 0 172px; }
 }
 @media (max-width: 639px) {
   .app-content:has(> .dashboard-story) { padding: var(--space-4) var(--fit-14) var(--space-12); }
   /* The choice of style has a row of its own: every style keeps it, so the person can go back. */
   .widgets-bar .station-title { flex-basis: 100%; }
-  .widgets-bar .style-chooser { flex: 1 1 100%; width: 100%; }
   .widgets-bar .page-range { display: flex; width: 100%; }
   .widgets-bar .page-range .hchart-range { flex: 1; min-width: 0; padding: 0; }
   .widgets-bar .widgets-pause, .widgets-bar .widgets-edit { flex: 1; }
 }
 @media (pointer: coarse) { .page-range .hchart-range { min-width: var(--touch-target); min-height: var(--touch-target); } }
 @media (prefers-reduced-motion: reduce) { .metrics-fold h3 .icon { transition: none; } }
+
+/* The choice of style, above the dashboard in every style. */
+.dashboard-top { display: flex; justify-content: flex-end; margin-bottom: var(--space-3); }
+.dashboard-top .style-chooser { width: 220px; min-height: var(--touch-target); padding: 0 var(--fit-10); border-radius: var(--radius); background: var(--surface); font-weight: 600; font-size: 14px; }
+@media (max-width: 880px) {
+  .dashboard-top .style-chooser { width: 100%; }
+}

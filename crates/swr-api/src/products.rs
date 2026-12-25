@@ -2369,9 +2369,25 @@ pub(crate) fn tile_number(text: &str) -> Option<u32> {
 pub(crate) async fn preview(
     State(context): State<ApiContext>,
     Path(id): Path<String>,
+    RawQuery(query): RawQuery,
     headers: HeaderMap,
 ) -> Result<Response, ApiFailure> {
+    let card = match query.as_deref() {
+        None | Some("") => false,
+        Some("size=card") => true,
+        Some(_) => {
+            return Err(invalid(vec![(
+                "query",
+                "image.unknown_parameter",
+                "A parameter of the query is not known.",
+            )]));
+        }
+    };
     let product = find(&context, &id).await?;
+    if card {
+        let found = no_rendition(services(&context)?.index.card_preview(&product))?;
+        return Ok(preview_response(&product, &headers, found));
+    }
     preview_of(&context, &product, &headers)
 }
 
@@ -2383,6 +2399,14 @@ pub(crate) fn preview_of(
 ) -> Result<Response, ApiFailure> {
     let services = services(context)?;
     let preview = no_rendition(services.index.preview(product))?;
+    Ok(preview_response(product, headers, preview))
+}
+
+fn preview_response(
+    product: &IndexedProduct,
+    headers: &HeaderMap,
+    preview: swr_image::Preview,
+) -> Response {
     let etag = format!(
         "\"{}-preview-{}-q{}\"",
         checksum_tag(product),
@@ -2390,13 +2414,7 @@ pub(crate) fn preview_of(
         preview.quality
     );
     let content_type = preview.content_type();
-    Ok(validated(
-        headers,
-        &etag,
-        RENDITION_MAX_AGE,
-        content_type,
-        preview.jpeg,
-    ))
+    validated(headers, &etag, RENDITION_MAX_AGE, content_type, preview.jpeg)
 }
 
 /// The `maxSide` of an image content request: absent, or one of [`DISPLAY_SIDES`]. Nothing else is a

@@ -843,6 +843,16 @@ async fn the_preview_and_the_tiles_are_jpeg_with_validators_and_never_an_invente
         .unwrap();
     assert_eq!(jpeg_size(&jpeg), (32, 24));
 
+    // The card's picture is at most 768 pixels and never larger than the image (64 x 48 here).
+    let card_path = format!("{path}?size=card");
+    let (response, _) = when_ready(&station.app, &card_path).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
+    let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+    assert!(etag.contains("-preview-"), "{etag}");
+    let other = raw_get(&station.app, &format!("{path}?size=huge"), None).await;
+    assert_eq!(other.status(), StatusCode::BAD_REQUEST);
+
     // A tile asked for before the pyramid exists: not ready, and the build is queued by it.
     let tile_path = format!("{PRODUCTS_PATH}/{real_id}/tiles/2/0/0");
     assert_eq!(station.index.rendition_status().pyramids, 0);

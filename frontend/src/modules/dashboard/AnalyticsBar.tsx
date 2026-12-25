@@ -9,10 +9,8 @@ import { PauseIcon } from '../../components/PauseIcon';
 import { useI18n } from '../../i18n/useI18n';
 import { usePageCommand } from '../../shared/pageCommands';
 import type { PageActions } from '../../shared/widgets/pageActions';
-import type { DashboardStyle } from '../../shared/preferences';
 import type { PageSettings } from '../../shared/widgets/types';
 import { usePageData } from './data/PageData';
-import { StyleChooser } from './StoryBar';
 import { clockOf, useDayText } from './widgets/imageText';
 import { DEFAULT_PAGE_RANGE } from '../../shared/widgets/pageSettings';
 
@@ -57,7 +55,7 @@ export function AnalyticsControls({ settings, actions }: { readonly settings: Pa
 }
 
 /** The window the charts show, with the way back from a zoom, and the choice of style. */
-export function AnalyticsStatus({ settings, drawn }: { readonly settings: PageSettings; readonly drawn: DashboardStyle }) {
+export function AnalyticsStatus({ settings }: { readonly settings: PageSettings }) {
   const { t } = useI18n();
   const day = useDayText();
   const { monitor, paused, zoom, setZoom } = usePageData();
@@ -81,7 +79,6 @@ export function AnalyticsStatus({ settings, drawn }: { readonly settings: PageSe
           {t('charts.zoom.reset')}
         </button>
       )}
-      <StyleChooser drawn={drawn} />
     </div>
   );
 }

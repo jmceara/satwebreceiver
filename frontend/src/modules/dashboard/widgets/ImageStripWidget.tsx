@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { isFullDisk } from '../../../public/naming';
 import { Images } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -67,12 +68,13 @@ export default function ImageStripWidget() {
       </time>
     </>
   );
-  const chosen = featured?.id ?? items[0]?.id;
+  const byDefault = (items.find((item) => item.region !== null && isFullDisk(item.region)) ?? items[0])?.id;
+  const chosen = featured?.id ?? byDefault;
   return (
     <>
       {head}
       <ul className="image-strip" aria-label={t('imageStrip.region')}>
-        {items.map((product, index) => (
+        {items.map((product) => (
           <li key={product.id}>
             {hasStory ? (
               <button
@@ -80,8 +82,8 @@ export default function ImageStripWidget() {
                 className="image-strip-item"
                 aria-pressed={product.id === chosen}
                 onClick={() => {
-                  // The newest image follows what arrives; any other stays until another is picked.
-                  setFeatured(index === 0 ? null : product);
+                  // The picture the story shows by itself follows what arrives; any other stays until another is picked.
+                  setFeatured(product.id === byDefault ? null : product);
                 }}
               >
                 {card(product)}

@@ -41,7 +41,6 @@ function StoryEngine({ style, name }: { readonly style: DashboardStyleDefinition
   const lead = (
     <>
       <StationTitle name={name} />
-      <StyleChooser drawn={style.id} />
     </>
   );
   return (
@@ -77,7 +76,7 @@ function AnalyticsEngine({ style }: { readonly style: DashboardStyleDefinition }
         registry={WIDGET_REGISTRY}
         header={(open) => <HealthHeader open={open} />}
         controls={(settings, actions) => <AnalyticsControls settings={settings} actions={actions} />}
-        note={(settings) => <AnalyticsStatus settings={settings} drawn={style.id} />}
+        note={(settings) => <AnalyticsStatus settings={settings}/>}
         onRange={() => {
           setZoom(null);
         }}
@@ -89,7 +88,7 @@ function AnalyticsEngine({ style }: { readonly style: DashboardStyleDefinition }
 /** Style C (task 414): the state of the reception in a sentence and the controls in one row, then the chain and what explains it. */
 function ChainEngine({ style }: { readonly style: DashboardStyleDefinition }) {
   const { setZoom } = usePageData();
-  const lead = <ChainTitle drawn={style.id} />;
+  const lead = <ChainTitle />;
   return (
     <Suspense
       fallback={
@@ -120,7 +119,7 @@ function MissionNote({ settings }: { readonly settings: PageSettings }) {
 /** Style A (task 412): the title, the status and the key figures, then the range and the zoom every chart follows. */
 function MissionEngine({ style }: { readonly style: DashboardStyleDefinition }) {
   const { setZoom } = usePageData();
-  const lead = <MissionTitle drawn={style.id} />;
+  const lead = <MissionTitle />;
   return (
     <Suspense
       fallback={
@@ -190,6 +189,12 @@ export function DashboardPage({
 
   return (
     <>
+      {/* The choice of style stands above everything, in the same place in every style (order of the owner). */}
+      {style !== undefined && (
+        <div className="dashboard-top">
+          <StyleChooser drawn={style.id} />
+        </div>
+      )}
       {analytics ? <h1 className="visually-hidden">{t('modules.dashboard')}</h1> : !story && !mission && !chain && <PageHeader title={t('modules.dashboard')} />}
       <div className={story ? 'dashboard dashboard-story' : analytics ? 'dashboard dashboard-analytics' : mission ? 'dashboard dashboard-mission' : chain ? 'dashboard dashboard-chain' : 'dashboard'}>
         <RecoveryNotice services={recoveryServices} />
