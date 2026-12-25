@@ -19,7 +19,8 @@ conflict on every pull; committing it automatically would pollute the history.
   created by task 010).
 - **Build number (`BUILD`) is never tracked.** Its source, in order of precedence:
   1. the environment variable `SWR_BUILD_NUMBER`, set by CI to the workflow run number for official
-     builds (unique and increasing for the repository);
+     builds (unique and increasing for the repository; amended by task 174, 2026-12-25: a published version
+     uses 10000 plus the run number of the release workflow, to stay above the local numbers);
   2. otherwise a persistent per-user counter outside any working tree (amended by task 436,
      2026-12-24: the earlier per-checkout `.build/build-number` restarted at 1 in every `git archive`
      or fresh cross-build folder, so a deployed binary showed a lower number than before),

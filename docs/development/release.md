@@ -2,8 +2,7 @@
 
 How a version is prepared, verified, tagged and documented. Versions and their content per
 milestone: [roadmap.md](roadmap.md). Build and verification commands: [build.md](build.md). CI jobs:
-[ci.md](ci.md). Packaging and update mechanics belong to Phase 14 (tasks of M10) and are not defined
-here.
+[ci.md](ci.md). Packages: [packaging.md](../operations/packaging.md); updating a station: [update.md](../operations/update.md).
 
 ## Version numbering
 
@@ -17,8 +16,9 @@ here.
   both must be equal. The build number and version metadata follow
   [ADR-012](../architecture/decisions/ADR-012-version-and-build-number.md) and
   [build.md](build.md#version-and-build-number).
-- **Release builds come only from CI**: the build number is the workflow run number
-  (`SWR_BUILD_NUMBER`), unique for the repository. A local build number comes from a per-user counter (unique on that
+- **Release builds come only from CI**: the build number is 10000 plus the run number of the release workflow
+  (`SWR_BUILD_NUMBER`), unique for the repository, above every number of the development computers (a station with a
+  local build can update to a release) and below 65535, the limit of Windows Installer. A local build number comes from a per-user counter (unique on that
   PC, shared with archive and cross builds through `SWR_BUILD_NUMBER`) and is never released.
 - Pre-release identifiers: `-rc.N` for release candidates. Only M11 produces candidates for 1.0.
 
@@ -46,10 +46,38 @@ A version is not done because it compiles. It is released only when all of the f
 4. Write `docs/releases/<version>.md` from the template, creating the `docs/releases/` section and its `INDEX.md` at the first release.
 5. Commit: `chore(release): <version>`.
 6. Create an annotated tag `v<version>` on that commit. Tags are never moved or reused.
-7. Publish artifacts only after the tag exists (packaging: Phase 14).
+7. Push the tag. The workflow below builds and drafts the version; read the draft, then approve it.
 
 A defect found after tagging is fixed in a new PATCH version; the faulty version stays documented with
 its known limitation.
+
+## Automation
+
+Workflow: [`.github/workflows/release.yml`](../../.github/workflows/release.yml), GitHub Actions.
+
+| Job | What it does | Stops when |
+|---|---|---|
+| `prepare` | Compares the tag with the source and looks for `docs/releases/<version>.md` | They differ, or the notes are missing |
+| `checks` | The whole [CI](ci.md), audits included | Any check fails |
+| `builds` | The files of the three platforms, tested on clean systems ([release-artifacts.md](release-artifacts.md#ci)) | A build or a test fails |
+| `assemble` | `scripts/release.py assemble`: every file present, with its checksum, the same version and the commit of the tag; writes `SHA256SUMS` and the component lists | Anything is missing or different |
+| `draft` | Creates the draft release with the notes and the files; a repeated run replaces the draft | The version is already published |
+| `publish` | Waits for the approval of a reviewer of the environment `release`, then publishes | The environment has no required reviewers |
+
+- **Component list (SBOM):** `satwebreceiver-<version>-<platform>.cdx.json`, CycloneDX 1.6, one for each platform; the archive and the
+  package of a platform hold the same program. It has the crates linked into the program, the npm packages of the interface and
+  the native libraries, with versions, licenses and the checksums of the crates and of the library sources. The license texts are inside
+  each package.
+- **Dry run:** *Run workflow* on any branch, or in a fork, does everything up to `assemble` and keeps the result as the workflow
+  artifact `release`. It creates no release and needs no tag or notes.
+- **On one computer:** `python scripts/release.py assemble <folder> <new folder> --commit <hash>` with the files of the three
+  platforms, built with the same `SWR_BUILD_NUMBER` ([release-artifacts.md](release-artifacts.md)).
+- **Secrets:** none. The workflow uses the token GitHub gives to each run, and only `draft` and `publish` may write.
+- **Once, before the first version:** in the settings of the repository, create the environment `release` with at least one
+  required reviewer.
+- **Signing:** the files are not signed. A certificate that Windows trusts is bought and renewed by a person or a company, and
+  the project has none. Until then Windows warns about an unknown publisher, and the checksums only show that a download is
+  complete and equal to the file of the release page.
 
 ## Release notes template
 

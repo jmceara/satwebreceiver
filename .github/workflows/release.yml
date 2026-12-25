@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# A version, from the tag to the published page (docs/development/release.md#automation). A `v*` tag builds, checks and
+# drafts it, and the publication waits for a person. Started by hand it is a dry run: the same files stay as a
+# workflow artifact and no release is created.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Version, tag and notes
+    runs-on: ubuntu-24.04
+    outputs:
+      build_number: ${{ steps.number.outputs.build_number }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: The tag matches the source and has release notes
+        if: github.event_name == 'push'
+        run: python3 scripts/release.py check "$GITHUB_REF_NAME"
+      # Above every number of the development computers, and below the limit of Windows Installer (65535).
+      - id: number
+        run: echo "build_number=$((10000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+
+  builds:
+    name: Builds
+    needs: prepare
+    uses: ./.github/workflows/release-builds.yml
+    with:
+      build_number: ${{ needs.prepare.outputs.build_number }}
+
+  assemble:
+    name: Checksums and component lists
+    needs: [checks, builds]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install
+      - uses: actions/download-artifact@v5
+        with:
+          path: ${{ runner.temp }}/files
+      - name: Verify the files and write what is published with them
+        run: |
+          options=()
+          if [ "$GITHUB_EVENT_NAME" = push ]; then options=(--tag "$GITHUB_REF_NAME"); fi
+          python3 scripts/release.py assemble "$RUNNER_TEMP/files" "$RUNNER_TEMP/release" --commit "$(git rev-parse HEAD)" "${options[@]}"
+          cat "$RUNNER_TEMP/release/SHA256SUMS" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+
+  draft:
+    name: Draft release
+    if: github.event_name == 'push'
+    needs: assemble
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: release
+          path: release
+      - run: |
+          state=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = false ]; then echo "$GITHUB_REF_NAME is already published"; exit 1; fi
+          if [ "$state" = true ]; then gh release delete "$GITHUB_REF_NAME" --yes; fi
+          mv release/NOTES.md notes.md
+          options=()
+          case "$GITHUB_REF_NAME" in *-rc.*) options=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" release/* --draft --verify-tag --title "SatWebReceiver ${GITHUB_REF_NAME#v}" \
+            --notes-file notes.md "${options[@]}"
+
+  publish:
+    name: Publish after the approval
+    needs: draft
+    runs-on: ubuntu-24.04
+    # The reviewers of this environment approve the publication; until then the job waits.
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # GitHub creates a missing environment without any rule, and the job would then publish without asking.
+      - name: The environment asks for an approval
+        run: |
+          rules=$(gh api "repos/$GH_REPO/environments/release" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          if [ "$rules" -lt 1 ]; then echo "the environment 'release' has no required reviewers: the draft was kept"; exit 1; fi
+      - run: gh release edit "$GITHUB_REF_NAME" --draft=false

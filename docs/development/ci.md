@@ -13,7 +13,7 @@ run in progress. The workflow token is read-only (`permissions: contents: read`)
 | Job | Runs when | Platforms | Checks |
 |---|---|---|---|
 | `detect` | always | Linux x86_64 | Whether `frontend/package.json` exists |
-| `docs` | always | Linux x86_64 | `python3 scripts/check-docs.py`, then `python3 scripts/check-ui-schemas.py` (the preference schema of the interface, its example and the ADR-044 block, and the invalid variations that must be refused; task 407) |
+| `docs` | always | Linux x86_64 | `python3 scripts/check-docs.py`, then `python3 scripts/check-ui-schemas.py` (the preference schema of the interface, its example and the ADR-044 block, and the invalid variations that must be refused; task 407); the tests of the release and build number scripts |
 | `rust-format` | always | Linux x86_64 | `cargo fmt --all --check` |
 | `rust` | always | Linux x86_64, Linux ARM64, Windows x86_64 | clippy (`-D warnings`), build (`dev`, then the frontend build, then `release`, `--locked`: the release binary embeds the interface), level 1 tests including the process-level tests of the binary; clippy and tests of `swr-sdr-hal` (and clippy of the binary) with every SDR driver feature, after installing the native libraries of the drivers that link one (libairspy: `libairspy-dev` on Linux, the official Windows build pinned by SHA-256 on Windows, [airspy.md](../hardware/airspy.md#library); librtlsdr: the RTL-SDR Blog release tag V1.4.0 built with CMake on Linux, its commit checked, and the release's Windows build pinned by SHA-256 on Windows, [rtl-sdr.md](../hardware/rtl-sdr.md#library); SoapySDR: `libsoapysdr-dev` on Linux; on Windows its driver is checked by clippy only, because there is no build to pin and link, [soapysdr.md](../hardware/soapysdr.md#library)), and of `swr-sdr-hal` with none (`--no-default-features`; the default build has the simulated driver) ([swr-sdr-hal.md](../modules/swr-sdr-hal.md#build-features)) |
 | `scripts` | always | Linux x86_64, Windows x86_64 | ShellCheck of `run.sh` and PSScriptAnalyzer of `run.ps1`; `help` and `check` without a terminal (nothing is installed) |
@@ -41,7 +41,8 @@ self-hosted ARM64 runner with the same label.
 Level 2 (hardware) tests and tests that need external reference data never run in CI; the report
 lists hardware tests as "Requires real hardware".
 
-The release archives have their own workflow, `release-builds.yml`, started by hand or by a `v*` tag, with a job per platform
+A version has its own workflow, `release.yml`, started by a `v*` tag; it runs these same checks first ([release.md](release.md#automation)).
+The release archives have `release-builds.yml`, started by hand or by `release.yml`, with a job per platform
 (Linux x86_64, Linux ARM64, Windows x86_64)
 ([release-artifacts.md](release-artifacts.md#ci)).
 

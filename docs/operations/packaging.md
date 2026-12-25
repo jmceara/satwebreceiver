@@ -53,7 +53,7 @@ SatWebReceiver in the browser* ([installation.md](installation.md#windows)). It 
 - **Version:** Windows Installer compares three numbers, so it receives `MAJOR.MINOR.BUILD` (the build
   number never goes backwards, [ADR-012](../architecture/decisions/ADR-012-version-and-build-number.md))
   and the name shows the full version. A newer package replaces the installed one; an older one is refused.
-- **Not signed:** Windows shows a warning for an unknown publisher (task 174).
+- **Not signed:** Windows shows a warning for an unknown publisher ([release.md](../development/release.md#automation)).
 - **Tool:** WiX 5.0.2, evaluated in
   [dependencies.md](../development/dependencies.md#windows-installer-tool-task-139). It is downloaded
   from nuget.org, pinned by SHA-256, and installed nowhere.

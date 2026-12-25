@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Release artifacts (docs/development/build.md#release-artifacts). Started by hand or by a version
-# tag; it publishes nothing, the files stay as workflow artifacts. Publishing is task 174.
+# Release artifacts (docs/development/build.md#release-artifacts). Started by hand or by
+# release.yml, which publishes a version; alone it publishes nothing, the files stay as workflow artifacts.
 # The same scripts build the artifacts on a developer computer.
 
 name: Release builds
@@ -12,8 +12,11 @@ on:
       build_number:
         description: Build number (ADR-012). Empty uses the workflow run number.
         required: false
-  push:
-    tags: ['v*']
+  workflow_call:
+    inputs:
+      build_number:
+        type: string
+        required: true
 
 permissions:
   contents: read

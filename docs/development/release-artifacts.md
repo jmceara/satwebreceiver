@@ -99,7 +99,7 @@ libraries.
   `crates/app/build.rs` for every MSVC build (no resource compiler, no dependency).
 - **USB driver:** WinUSB, installed by the user ([windows-usb-drivers.md](../operations/windows-usb-drivers.md)).
   The program installs no driver.
-- **Code signing:** none; the executable is unsigned, so SmartScreen may warn. Open item of task 174.
+- **Code signing:** none; the executable is unsigned, so SmartScreen may warn. Reason: [release.md](release.md#automation).
 
 The smoke test runs with a `PATH` holding only Windows, on the loopback address, and checks the
 checksum, `--version` and the file version against `BUILD-INFO`, the four libraries loaded from the
@@ -108,9 +108,8 @@ from the simulated receiver. It ends the program it started (a forced stop).
 
 ## CI
 
-`.github/workflows/release-builds.yml` (manual dispatch or a `v*` tag) runs the same scripts and
+`.github/workflows/release-builds.yml` (manual dispatch, or called by `release.yml`) runs the same scripts and
 keeps the files as workflow artifacts; it publishes nothing. The build number is the workflow run
 number ([ADR-012](../architecture/decisions/ADR-012-version-and-build-number.md)) unless the input
-`build_number` gives one. A tag build takes the run number, which is smaller than the numbers of the
-development computers: task 174 decides the numbering of published releases. The workflow has not run:
-the repository has no remote.
+`build_number` gives one; a version gets its number from `release.yml` ([release.md](release.md#version-numbering)). Neither workflow
+has run yet.
