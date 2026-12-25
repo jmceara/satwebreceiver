@@ -45,6 +45,20 @@ layout is restated as interface facts in the device document
 | SoapySDR (`pothosware/SoapySDR`), optional | `LICENSE_1_0.txt` of the tag `soapy-sdr-0.8.1`, read 2026-12-23 (task 161) | BSL-1.0 | Dynamic (task 161): the distribution package on Linux ([soapysdr.md](../hardware/soapysdr.md#library)). No source copied: bindings hand-written from the public C headers | None for binaries; the license text accompanies a distributed source or development package. Device modules are plugins the operator installs, loaded by the library at run time; none is linked or shipped, and each has its own license, checked by the packaging tasks (139, 140) if one is ever shipped |
 | SQLite (bundled by `rusqlite`) | Recorded in task 003, not re-read | Public domain | Static | None |
 
+### Libraries shipped in the release artifacts (task 136)
+
+The Linux archive of [release-artifacts.md](../development/release-artifacts.md) bundles, built from
+unmodified sources pinned by SHA-256 in `scripts/build-linux.sh`: libusb 1.0.29 (LGPL-2.1-or-later),
+libairspy of `airspyone_host` v1.0.10 (BSD-3-Clause, its file is `libairspy/LICENSE.md`) and
+librtlsdr of `rtl-sdr-blog` V1.4.0 (GPL-2.0-or-later, commit `aed0ea19f3a2`). Their license texts are
+in `licenses/native/`, their sources are published beside the archive
+(`-library-sources.tar.gz`), and they are linked dynamically, so they can be replaced.
+
+The Windows archive (task 137) bundles the same three libraries, compiled with MSVC, and
+**pthreads4w** 3.0.0 (`pthreadVC3.dll`, Apache-2.0, `LICENSE` and `NOTICE` of the SourceForge release,
+read 2026-12-24), which libairspy needs on Windows. None of the official Windows builds, and no
+Microsoft runtime, is shipped. The sources are beside the archive (`-library-sources.zip`).
+
 ## Optional external program: ffmpeg (task 222)
 
 The MP4 export of the animation module (task 222) runs an `ffmpeg` executable that the **operator installs and names** in
@@ -252,5 +266,6 @@ No public sample was used for GOES HRIT, so no third-party license applies to th
    `fearp/laravel-fearp-theme`; the holder is recorded in the table above. Whether an employer or
    institution also holds rights over the work is a legal question this project does not assume
    an answer to; the owner confirms it if it applies.
-2. **Notices for crates and npm packages in binaries.** The tool that generates the full notice
-   list from the lock files is chosen by the packaging task (139), after the dependency evaluation.
+2. **Notices for crates and npm packages in binaries (resolved by task 136).** The build copies the
+   license files of every crate linked in (`cargo tree`) and of every runtime npm package into
+   `licenses/` of the archive, with an index; no new tool.

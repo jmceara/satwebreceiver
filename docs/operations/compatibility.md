@@ -6,6 +6,10 @@ SatWebReceiver with a supported receiver and antenna, recorded with equipment, p
 ([testing.md](../development/testing.md#hardware-two-levels)). Decoding recordings (Level 1) is necessary but not
 enough. Receivers have their own record in [../hardware/](../hardware/INDEX.md).
 
+**Platforms of the release archives.** Linux x86_64: the archive starts, serves the interface and streams from
+the simulated receiver on clean Debian 11, Ubuntu 22.04 and Debian 13 containers (task 136). Linux ARM64: the same checks on emulated Debian 11 and 13 and on a Raspberry Pi 3 (task 138). Windows x86_64: the archive passed its smoke test on the Windows 11 computer that built it, not on a
+clean Windows (task 137). No reception with a real receiver was tested with any of the archives.
+
 **Platforms.** Raspberry Pi 5: expected to run (same 64-bit ARM build as the Raspberry Pi 3 and 4) but **not
 tested**; no board is available for tests.
 

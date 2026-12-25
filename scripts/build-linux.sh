@@ -3,8 +3,9 @@
 #
 # One command for the Linux release artifact (docs/development/build.md#linux-release-artifacts):
 #
-#     scripts/build-linux.sh
+#     scripts/build-linux.sh [--arch x86_64|arm64]
 #
+# arm64 is cross compiled on the same x86_64 host (Raspberry Pi 3 and 4, Cortex-A53 baseline).
 # Needs git, curl, sha256sum, tar and Docker on a Linux x86_64 host; no Rust or Node on the host.
 # It builds what is committed (git archive of SWR_BUILD_COMMIT, default HEAD), never the working
 # tree. Environment:
@@ -12,12 +13,23 @@
 #                       Under WSL pass the number allocated on the Windows side.
 #     SWR_BUILD_COMMIT  commit to build; default HEAD.
 #     SWR_BUILD_WORK    work directory (caches, temporary files); default ~/.cache/satwebreceiver-release
+#     CARGO_BUILD_JOBS  parallel compile jobs; default: every core.
 #     SWR_OUT_DIR       where the artifacts are written; default $SWR_BUILD_WORK/out
 set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-target=x86_64-unknown-linux-gnu
 arch=x86_64
+while [ $# -gt 0 ]; do
+    case $1 in
+        --arch) arch=${2:?--arch needs x86_64 or arm64}; shift 2 ;;
+        *) echo "build-linux.sh: unknown argument: $1" >&2; exit 2 ;;
+    esac
+done
+case $arch in
+    x86_64) target=x86_64-unknown-linux-gnu ;;
+    arm64 | aarch64) arch=arm64; target=aarch64-unknown-linux-gnu ;;
+    *) echo "build-linux.sh: unsupported architecture: $arch" >&2; exit 2 ;;
+esac
 glibc_max=2.31
 node_image=node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 
@@ -82,8 +94,8 @@ docker run --rm --user "$user" -e HOME=/tmp -e npm_config_cache=/work/npm -e npm
 docker build -q -t swr-release-builder -f "$repo/packaging/linux/builder.Dockerfile" "$repo/packaging/linux" >/dev/null
 
 docker run --rm --user "$user" \
-    -e SWR_BUILD_NUMBER="$SWR_BUILD_NUMBER" -e SWR_BUILD_COMMIT="$commit" -e SWR_COMMIT_DATE="$commit_date" \
-    -e SWR_NAME="$name" -e SWR_TARGET="$target" -e SWR_GLIBC_MAX="$glibc_max" -e CI="${CI:-}" \
+    -e SWR_BUILD_NUMBER="$SWR_BUILD_NUMBER" -e SWR_BUILD_COMMIT="$commit" -e SWR_COMMIT_DATE="$commit_date" -e SOURCE_DATE_EPOCH="$commit_time" \
+    -e SWR_NAME="$name" -e SWR_TARGET="$target" -e SWR_GLIBC_MAX="$glibc_max" -e CI="${CI:-}" ${CARGO_BUILD_JOBS:+-e CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS"} \
     -v "$work/src:/work/src" -v "$work/sources:/work/sources:ro" -v "$work/cargo-home:/work/cargo-home" \
     -v "$work/target-$arch:/work/target" -v "$work/native-$arch:/work/native" -v "$work/stage-$arch:/work/stage" \
     -v "$work/web-licenses:/work/web-licenses:ro" -v "$repo/packaging/linux:/work/packaging:ro" \

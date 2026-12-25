@@ -41,6 +41,10 @@ self-hosted ARM64 runner with the same label.
 Level 2 (hardware) tests and tests that need external reference data never run in CI; the report
 lists hardware tests as "Requires real hardware".
 
+The release archives have their own workflow, `release-builds.yml`, started by hand or by a `v*` tag, with a job per platform
+(Linux x86_64, Linux ARM64, Windows x86_64)
+([release-artifacts.md](release-artifacts.md#ci)).
+
 ## End-to-end job
 
 The `e2e` job (task 023) runs on `ubuntu-24.04` only: it builds the interface, builds the binary (the

@@ -8,6 +8,7 @@ How to work on the project.
 | [tooling.md](tooling.md) | Configuration of rustfmt, clippy, cargo-deny and the frontend lint | When changing verification tools |
 | [setup.md](setup.md) | Environment preparation per platform | Setting up a machine |
 | [build.md](build.md) | Build, verification and test commands | Before committing |
+| [release-artifacts.md](release-artifacts.md) | The downloadable release archives: how each platform is built and smoke-tested, what they hold, the linkage and baseline decisions | Building or changing a distributed artifact |
 | [dependencies.md](dependencies.md) | Pinned toolchain and libraries, with evaluation and verified platforms | Before adding or updating a dependency |
 | [testing.md](testing.md) | Testing policy, Rust and frontend conventions, hardware marking, SDR-HAL contract suite, report | When creating a feature, fixing a bug or writing tests |
 | public-repository.md | How `publisher/` keeps the publishable copy and guards pushes to the public repository | When publishing or changing what is published |

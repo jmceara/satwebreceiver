@@ -71,6 +71,9 @@ http() { # <method> <path> [json body]
     exec 3<&-
 }
 
+# The simulated receiver is listed only when the configuration asks for it.
+mkdir -p "$work/data"
+printf '%s' '{"schemaVersion":1,"sdr":{"simulatedDevicesEnabled":true}}' > "$work/data/satwebreceiver.json"
 SATWEBRECEIVER_NETWORK_PORT=$port "$dir/satwebreceiver" --data-dir "$work/data" > "$work/run.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 120); do
@@ -89,18 +92,32 @@ echo "interface: served ($asset)"
 info=$(http GET /api/v1/system/info)
 grep -q "\"number\":$number[,}]" <<< "$info" || fail "the API does not report build $number: $info"
 
-devices=$(http GET /api/v1/sdr/devices)
-grep -q '^HTTP/1.1 200' <<< "$devices" || fail "device list: $devices"
-json=${devices#*$'\r\n\r\n'}
+# The first scan runs a moment after the start.
+for _ in $(seq 1 30); do
+    devices=$(http GET /api/v1/sdr/devices)
+    grep -q '^HTTP/1.1 200' <<< "$devices" || fail "device list: $devices"
+    json=${devices#*$'\r\n\r\n'}
+    id=$(grep -o '"id":"simulated:[^"]*"' <<< "$json" | head -1 | cut -d'"' -f4)
+    [ -z "$id" ] || break
+    sleep 1
+done
 echo "devices: $json"
-id=$(grep -o '"id":"simulated[^"]*"' <<< "$json" | head -1 | cut -d'"' -f4)
 [ -n "$id" ] || fail "no simulated device"
 encoded=${id//:/%3A}
 http POST "/api/v1/sdr/devices/$encoded/connect" | head -1 | grep -q ' 200' || fail "connect $id"
-sleep 3
+# A device that was never configured needs its frequency, sample rate and gain.
+settings='{"frequencyHz":137500000,"sampleRateSps":2400000,"gain":{"overallDb":10}}'
+answer=$(http PUT "/api/v1/sdr/devices/$encoded/settings" "$settings")
+head -1 <<< "$answer" | grep -q ' 200' || fail "settings: ${answer#*$'\r\n\r\n'}"
+# Samples only flow while something reads them: a short recording does.
+answer=$(http POST /api/v1/recordings "{\"device\":\"$id\",\"maxDurationSeconds\":5}")
+head -1 <<< "$answer" | grep -q ' 201' || fail "recording: ${answer#*$'\r\n\r\n'}"
+sleep 2
 status=$(http GET "/api/v1/sdr/devices/$encoded/status")
-echo "status: ${status#*$'\r\n\r\n'}"
-grep -q '"streaming"' <<< "$status" || fail "the simulated device is not streaming"
+grep -q '"lifecycle":"streaming"' <<< "$status" || fail "the simulated device is not streaming: ${status#*$'\r\n\r\n'}"
+grep -q '"blocks":[1-9]' <<< "$status" || fail "no samples were read"
+echo "stream: running, samples read"
+sleep 5
 http POST "/api/v1/sdr/devices/$encoded/disconnect" | head -1 | grep -q ' 200' || fail "disconnect $id"
 
 kill -0 "$pid" 2>/dev/null || fail "the program stopped during the test"
