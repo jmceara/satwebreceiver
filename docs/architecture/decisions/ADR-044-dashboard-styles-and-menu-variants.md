@@ -266,7 +266,8 @@ already in the database are not migrated: they are shown until they expire ([swr
 - **Constellation:** the existing `pipelines.constellation` channel is the feed: at most 1 024 points, every 200 ms, `Latest`, nothing copied without a subscriber. Task
   413 extends it to other demodulators with the same message; until then they are `notImplemented`. **Eye diagram:** no data today. Channel `pipelines.eye` under the same
   rules: at most 64 traces of 32 points as `i8`. If a demodulator cannot give it, the option is `unsupported`.
-- **Spectrum:** the existing `spectrum.frames` channel, unchanged. A widget never connects or tunes a receiver.
+- **Spectrum:** the existing `spectrum.frames` channel, unchanged. A widget never connects or tunes a receiver. Like the symbols, the frames are
+  followed only while the widget is on the screen and the page is neither hidden nor paused: the station runs the FFT only for a follower.
 
 ### 6. Menu
 

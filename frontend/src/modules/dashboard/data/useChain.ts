@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+import { usePageVisible } from '../../spectrum/useSpectrumStream';
 import { liveValueOf } from '../widgets/liveValue';
 import { useWidgetServices } from '../widgets/services';
 import { CHAIN_CHANNEL, drawnStages, isChainMessage, rateOf, withSample, type ChainStageData, type DrawnStage, type InstanceChain, type Sample } from './chain';
@@ -27,16 +28,17 @@ interface Received {
   readonly samples: readonly Sample[];
 }
 
-/** The signal chain of the station, followed while the widget is on the page; *Pause* of the page holds it still. */
+/** The signal chain of the station, followed while the page is in front; *Pause* of the page holds it still. */
 export function useChain(): ChainView {
   const { content } = useWidgetServices();
   const { monitor, paused } = usePageData();
+  const following = usePageVisible() && !paused;
   const [latest, setLatest] = useState<Received | null>(null);
   const [lost, setLost] = useState(false);
   const { socket } = content;
 
   useEffect(() => {
-    if (paused) return undefined;
+    if (!following) return undefined;
     return socket.subscribe(CHAIN_CHANNEL, isChainMessage, {
       onEvent: (event) => {
         const { instances } = event.data;
@@ -56,7 +58,7 @@ export function useChain(): ChainView {
         setLost(true);
       },
     });
-  }, [socket, paused]);
+  }, [socket, following]);
 
   return useMemo(() => {
     const chain = latest?.chain ?? null;

@@ -7,7 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use swr_core::{Cf32, IqBlock, Receiver};
+use swr_core::{IqBlock, Receiver};
 
 use super::quality::{QualityBand, QualityMeter, SignalQuality};
 use super::{SpectrumConfig, tap};
@@ -31,7 +31,6 @@ pub fn measure_band(
 ) -> Option<SignalQuality> {
     let deadline = Instant::now() + timeout;
     let config = SpectrumConfig::default_for(limits);
-    let mut scratch: Vec<Cf32> = Vec::new();
     let mut sums = vec![0.0_f64; config.fft_size];
     let mut spectra = 0_u32;
     let mut tuned: Option<(u64, i64, FftEngine)> = None;
@@ -71,8 +70,7 @@ pub fn measure_band(
         if received.lost > 0 || metadata.discontinuity {
             engine.reset();
         }
-        let count = tap::convert(&block, &mut scratch);
-        engine.process(&scratch[..count], |spectrum| {
+        tap::process_block(engine, &block, |spectrum| {
             for (sum, &power) in sums.iter_mut().zip(spectrum.power) {
                 *sum += f64::from(power);
             }

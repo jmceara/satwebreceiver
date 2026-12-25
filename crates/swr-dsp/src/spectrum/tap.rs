@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The spectrum tap thread (task 048): reads its own subscription of the acquisition, converts
-//! each block to `cf32`, runs the FFT engine at the configured rate and publishes the quantized
-//! frames. Nothing here runs on the acquisition thread; a slow tap loses blocks of its own queue
-//! (counted) and never delays acquisition.
+//! The spectrum tap thread (task 048): reads its own subscription of the acquisition, feeds each
+//! native block to the FFT engine (which converts only the samples of a frame), and publishes the
+//! quantized frames at the configured rate. Nothing here runs on the acquisition thread; a slow tap
+//! loses blocks of its own queue (counted) and never delays acquisition.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use swr_core::{
-    Cf32, Cs16, Cu8, EventBus, IqBlock, PopTimeoutError, Receiver, SharedBlock, StopToken,
-};
+use swr_core::{EventBus, IqBlock, PopTimeoutError, Receiver, StopToken};
 
 use super::SpectrumConfig;
 use super::average::Averager;
 use super::frame::{SpectrumFrame, quantize_into};
 use super::quality::{QualityBand, QualityMeter, QualitySmoother, SignalQuality};
-use crate::convert::ToCf32;
-use crate::fft::{FftConfig, FftEngine, FftLimits};
+use crate::fft::{FftConfig, FftEngine, FftLimits, Spectrum};
 
 /// How long the tap waits for a block before it looks at its stop requests again.
 const POLL: Duration = Duration::from_millis(50);
@@ -150,22 +147,17 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Converts a native block into `cf32` in `scratch` (grown when a block is larger than any seen);
-/// returns the number of samples.
-pub(super) fn convert(block: &IqBlock, scratch: &mut Vec<Cf32>) -> usize {
-    fn run<S: ToCf32>(block: &SharedBlock<S>, scratch: &mut Vec<Cf32>) -> usize {
-        let reader = block.read();
-        let samples = reader.samples();
-        if scratch.len() < samples.len() {
-            scratch.resize(samples.len(), Cf32::default());
-        }
-        // The scratch buffer holds at least `samples.len()` samples, so this cannot fail.
-        S::convert(samples, scratch).unwrap_or(0)
-    }
+/// Feeds a block to the engine in the native format of the device, so that only the samples of a
+/// frame are converted.
+pub(super) fn process_block(
+    engine: &mut FftEngine,
+    block: &IqBlock,
+    on_spectrum: impl FnMut(&Spectrum<'_>),
+) -> usize {
     match block {
-        IqBlock::Cu8(b) => run::<Cu8>(b, scratch),
-        IqBlock::Cs16(b) => run::<Cs16>(b, scratch),
-        IqBlock::Cf32(b) => run::<Cf32>(b, scratch),
+        IqBlock::Cu8(b) => engine.process(b.read().samples(), on_spectrum),
+        IqBlock::Cs16(b) => engine.process(b.read().samples(), on_spectrum),
+        IqBlock::Cf32(b) => engine.process(b.read().samples(), on_spectrum),
     }
 }
 
@@ -180,7 +172,6 @@ pub(super) fn run(
     stop: &StopToken,
 ) {
     let mut engine: Option<FftEngine> = None;
-    let mut scratch: Vec<Cf32> = Vec::new();
     let mut averager = Averager::new();
     let mut meter = QualityMeter::new();
     // The band measurement averaged over time, so the SNR does not jump with every frame.
@@ -273,11 +264,10 @@ pub(super) fn run(
             broken = true;
         }
 
-        let count = convert(&block, &mut scratch);
         #[allow(clippy::cast_precision_loss)] // the rate is below 2^53
         let span_hz = rate as f64;
         let interval_s = 1.0 / engine.effective_frames_per_second().max(f64::MIN_POSITIVE);
-        engine.process(&scratch[..count], |spectrum| {
+        process_block(engine, &block, |spectrum| {
             let Some((levels, noise_floor_db)) = averager.push(spectrum.power, interval_s) else {
                 return;
             };

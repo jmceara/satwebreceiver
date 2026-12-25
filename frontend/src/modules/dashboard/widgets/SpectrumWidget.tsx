@@ -24,7 +24,9 @@ import { useSdrDevices } from '../../sdr/useSdrDevices';
 import { autoScale, useDisplaySettings, waterfallLevels } from '../../spectrum/displaySettings';
 import { PeakHold } from '../../spectrum/peakHold';
 import { useSpectrumStream } from '../../spectrum/useSpectrumStream';
+import { usePageData } from '../data/PageData';
 import { useWidgetServices } from './services';
+import { useOnScreen } from './useOnScreen';
 
 function isOpen(device: SdrDevice): boolean {
   const { lifecycle } = device.availability;
@@ -33,12 +35,17 @@ function isOpen(device: SdrDevice): boolean {
 
 /**
  * The spectrum of a receiver that is already open. It only reads the frames: it never connects, tunes or configures a
- * receiver (ADR-044 decision 5). The display settings are the ones of the Spectrum Analyzer.
+ * receiver (ADR-044 decision 5). The display settings are the ones of the Spectrum Analyzer. The station runs an FFT over the
+ * samples of the receiver while somebody follows them, so they are followed only while the widget is on the screen and the page
+ * is not paused.
  */
 function Live({ device, view: mode, editing }: { readonly device: SdrDevice; readonly view: string; readonly editing: boolean }) {
   const { t, formatNumber } = useI18n();
   const { language } = useI18n();
   const { content } = useWidgetServices();
+  const { paused } = usePageData();
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const onScreen = useOnScreen(box);
   const [stored] = useDisplaySettings();
   const chain = useDashboardLook() === 'chain';
   // Style C draws in its own colours, until the person picks others in the Spectrum Analyzer.
@@ -49,7 +56,7 @@ function Live({ device, view: mode, editing }: { readonly device: SdrDevice; rea
   const [view] = useState(() => new PlotView());
   const [fit, setFit] = useState<ReturnType<typeof autoScale> | null>(null);
   const showWaterfall = mode !== 'trace' && mode !== 'peak-hold';
-  const { frameRef, readout } = useSpectrumStream(content.socket, device.id, !editing, undefined, (frame: SpectrumFrame) => {
+  const { frameRef, readout } = useSpectrumStream(content.socket, device.id, onScreen && !paused && !editing, undefined, (frame: SpectrumFrame) => {
     history.push(frame);
     if (hold.collecting) hold.update(frame);
     setFit((current) => current ?? autoScale(frame));
@@ -77,7 +84,7 @@ function Live({ device, view: mode, editing }: { readonly device: SdrDevice; rea
   const showsBand = occupied !== null && readout.quality !== null && readout.spanHz !== null && readout.centerHz !== null;
 
   return (
-    <div className="spectrum-widget">
+    <div ref={setBox} className="spectrum-widget">
       <div className="spectrum-stack">
         <div className="spectrum-plot-wrap">
           <SpectrumCanvas

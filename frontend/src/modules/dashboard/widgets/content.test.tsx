@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AlertRecord } from '../../../api/alerts';
-import type { ProductItem, Reception } from '../../../api/types';
+import devicesSample from '../../../../../tests/data/api/sdr-devices.json';
+import type { ProductItem, Reception, SdrDevice, SdrDeviceList } from '../../../api/types';
 import { usePageData } from '../data/PageData';
 import EventLogWidget, { levelOfAlert, levelOfReception, mergeEntries, passes } from './EventLogWidget';
 import { expectAccessibleInBothThemesOf, renderWidget, transport } from './historyTesting';
@@ -149,6 +150,76 @@ describe('the rules of the event log', () => {
 });
 
 describe('the spectrum widget', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('follows the spectrum only while it is on the screen and the page is not paused', async () => {
+    let report: (seen: boolean) => void = () => undefined;
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: readonly { readonly isIntersecting: boolean }[]) => void) {
+          report = (isIntersecting) => {
+            callback([{ isIntersecting }]);
+          };
+        }
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    const first = (devicesSample as unknown as SdrDeviceList).devices[0] as SdrDevice;
+    const open = { ...first, detected: true, availability: { ...first.availability, lifecycle: 'streaming' } } as SdrDevice;
+    const mocked = transport({ content: { getSdrDevices: vi.fn(() => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 3, devices: [open], drivers: [] })) } });
+    let followers = 0;
+    const subscribeSpectrum = vi.fn(() => {
+      followers += 1;
+      return () => {
+        followers -= 1;
+      };
+    });
+    Object.assign(mocked.content.socket, { subscribeSpectrum });
+    function Pause() {
+      const { paused, setPaused } = usePageData();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setPaused(!paused);
+          }}
+        >
+          pause
+        </button>
+      );
+    }
+    const { container } = renderWidget(
+      <>
+        <Pause />
+        <SpectrumWidget id="s" options={{ view: 'trace-waterfall' }} deviceClass="pc" editing={false} />
+      </>,
+      mocked,
+    );
+    await waitFor(() => {
+      expect(container.querySelector('.spectrum-widget')).not.toBeNull();
+    });
+    expect(subscribeSpectrum).not.toHaveBeenCalled();
+    act(() => {
+      report(true);
+    });
+    expect(followers).toBe(1);
+    act(() => {
+      report(false);
+    });
+    expect(followers).toBe(0);
+    act(() => {
+      report(true);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'pause' }));
+    expect(followers).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: 'pause' }));
+    expect(followers).toBe(1);
+  });
+
   it('does not connect a receiver: with none open it says so and offers the Spectrum Analyzer', async () => {
     const getSdrDevices = vi.fn(() => Promise.resolve({ revision: 1, lastScan: null, scanIntervalSeconds: 3, devices: [], drivers: [] }));
     renderWidget(<SpectrumWidget id="s" options={{ view: 'trace-waterfall' }} deviceClass="pc" editing={false} />, transport({ content: { getSdrDevices } }));

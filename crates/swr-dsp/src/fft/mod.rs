@@ -24,6 +24,7 @@ use rustfft::num_complex::Complex32;
 use rustfft::{Fft, FftPlanner};
 use swr_core::{Cf32, Parameter, PerformanceProfile};
 
+use crate::convert::ToCf32;
 use crate::error::DspError;
 
 pub use window::Window;
@@ -292,7 +293,15 @@ impl FftEngine {
 
     /// Feeds input samples; `on_spectrum` receives every spectrum whose frame instant falls in
     /// this input, in order. Returns the number of spectra produced. Allocates nothing.
-    pub fn process(&mut self, input: &[Cf32], mut on_spectrum: impl FnMut(&Spectrum<'_>)) -> usize {
+    ///
+    /// The input is in any sample format of a device. Only the samples of a frame are read and
+    /// converted: at the rates of a display they are a small part of the stream (2 048 of every
+    /// 200 000 at 3 MS/s and 15 frames per second), and the rest is skipped untouched.
+    pub fn process<S: ToCf32>(
+        &mut self,
+        input: &[S],
+        mut on_spectrum: impl FnMut(&Spectrum<'_>),
+    ) -> usize {
         let mut rest = input;
         let mut produced = 0;
         while !rest.is_empty() {
@@ -323,18 +332,19 @@ impl FftEngine {
         produced
     }
 
-    fn push_history(&mut self, chunk: &[Cf32]) {
+    fn push_history<S: ToCf32>(&mut self, chunk: &[S]) {
+        // Every destination below has at least the length of its source, so no conversion fails.
         let size = self.config.size;
         if chunk.len() >= size {
-            self.history.copy_from_slice(&chunk[chunk.len() - size..]);
+            let _ = S::convert(&chunk[chunk.len() - size..], &mut self.history);
             self.position = 0;
             self.filled = size;
             return;
         }
         let first = chunk.len().min(size - self.position);
         let (head, tail) = chunk.split_at(first);
-        self.history[self.position..self.position + first].copy_from_slice(head);
-        self.history[..tail.len()].copy_from_slice(tail);
+        let _ = S::convert(head, &mut self.history[self.position..]);
+        let _ = S::convert(tail, &mut self.history);
         self.position = (self.position + chunk.len()) % size;
         self.filled = (self.filled + chunk.len()).min(size);
     }

@@ -250,6 +250,54 @@ fn the_output_does_not_depend_on_how_the_input_is_split() {
 }
 
 #[test]
+fn native_samples_give_the_spectra_of_the_converted_ones() {
+    use swr_core::{Cs16, Cu8};
+    fn check<S: ToCf32>(native: &[S], cfg: FftConfig) {
+        let mut converted = vec![Cf32::default(); native.len()];
+        S::convert(native, &mut converted).unwrap();
+        let mut engine = FftEngine::new(cfg, &LIMITS).unwrap();
+        let reference = spectra(&mut engine, &converted);
+        assert!(reference.len() > 3, "{} spectra", reference.len());
+        for chunk in [1, 200, 256, 257, 5000] {
+            let mut engine = FftEngine::new(cfg, &LIMITS).unwrap();
+            let mut got = Vec::new();
+            for piece in native.chunks(chunk) {
+                engine.process(piece, |s| {
+                    got.push((s.sequence, s.end_sample, s.power.to_vec()));
+                });
+            }
+            assert_eq!(got, reference, "chunks of {chunk}");
+        }
+    }
+    // Sparse frames (most samples are skipped) and overlapping ones.
+    for (sample_rate, overlap) in [(100_000, 0.0), (10_000, 0.75)] {
+        let cfg = FftConfig {
+            size: 256,
+            window: Window::Hann,
+            overlap,
+            sample_rate,
+            frames_per_second: 20,
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let cs16: Vec<Cs16> = (0..20_000_u32)
+            .map(|n| Cs16 {
+                i: (n.wrapping_mul(7919) as u16).cast_signed(),
+                q: (n.wrapping_mul(104_729) as u16).cast_signed(),
+            })
+            .collect();
+        #[allow(clippy::cast_possible_truncation)]
+        let cu8: Vec<Cu8> = (0..20_000_u32)
+            .map(|n| Cu8 {
+                i: n.wrapping_mul(7919) as u8,
+                q: n.wrapping_mul(1_047) as u8,
+            })
+            .collect();
+        check(&cs16, cfg);
+        check(&cu8, cfg);
+    }
+}
+
+#[test]
 fn nothing_is_produced_before_a_full_frame() {
     let mut engine = FftEngine::new(config(1024, Window::Hann), &LIMITS).unwrap();
     assert_eq!(engine.process(&vec![Cf32::default(); 1023], |_| {}), 0);

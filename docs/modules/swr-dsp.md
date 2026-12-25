@@ -94,7 +94,8 @@ Numerical conventions:
   samples apart, `stride = max(ceil(sample_rate / frames_per_second), size − floor(size · overlap))`;
   the first is when `size` samples have arrived. The overlap therefore bounds the frame rate of large
   frames at high requested rates; at low rates frames do not overlap and samples between frames are
-  not copied. The result is independent of how the input is split into blocks.
+  neither converted nor copied: `process` takes the native format of the device (`cu8`, `cs16`, `cf32`) and converts only the
+  samples of a frame. The result is independent of how the input is split into blocks.
 
 Tolerances verified by the tests: tone level within 0.01 dB (unit) and 0.02 dB (property test over
 every size 16–65 536); noise floor within 0.1 dB of `σ²·ENBW/N` (400 averaged frames of 512 bins);
@@ -114,6 +115,10 @@ AVX2, Rust 1.99.1, 2026-11-12), time per spectrum including window, FFT, power a
 A 10 MS/s stream in 65 536-sample blocks, 65 536 bins at 30 spectra per second, costs 2.1 % of one
 core (2.1 ns per input sample), dominated by the 30 spectra. Not yet measured on ARM64 (Phase 13);
 the Raspberry Pi 3 profile limits the engine to 4 096 bins at 10 spectra per second.
+
+The FFT work of the tap of a watched 3 MS/s `cs16` receiver (2 048 bins, 15 spectra per second, blocks of 32 768 samples from a pool larger than the
+caches; same benchmark, same PC, 2026-12-25): 0.21 % of one core when every block was converted first, 0.05 % converting only
+the frames. Not measured on ARM64.
 
 ## Spectrum service
 
@@ -135,8 +140,8 @@ device and no transport: the composition root injects how to open a subscription
 | `SpectrumFrame` | `device`, `sequence`, `time`, `instant`, `center_frequency_hz`, `span_hz` (the sample rate), `discontinuity`, `noise_floor_db` (task 052), `bins` (quantized, ascending frequency, DC-centered) |
 | `quantize_db`, `dequantize_db`, `reduce_max` | The quantization and the resolution reduction |
 
-- **The tap never disturbs acquisition.** It reads its own `spectrum` subscription, converts each block to `cf32`
-  into one reused buffer, feeds the engine (no allocation in `process`) and publishes. A tap that cannot keep
+- **The tap never disturbs acquisition.** It reads its own `spectrum` subscription, feeds each native block to
+  the engine, which converts only the samples of a frame (no allocation in `process`), and publishes. A tap that cannot keep
   up loses blocks of its own queue, counted (`blocks_lost`, and `Received::lost` flags the gap); the acquisition
   thread only offers a block to a bounded queue and goes on
   ([data-flow.md](../architecture/data-flow.md#consumer-classes)). Under load the fan-out gives the tap one block

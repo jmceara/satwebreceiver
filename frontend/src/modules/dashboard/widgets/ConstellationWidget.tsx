@@ -13,24 +13,9 @@ import { CONSTELLATION_CHANNEL, decodeConstellation, drawConstellation, isConste
 import { usePageVisible } from '../../spectrum/useSpectrumStream';
 import { usePageData } from '../data/PageData';
 import { useWidgetServices } from './services';
+import { useOnScreen } from './useOnScreen';
 
 const HEIGHT = 270;
-
-/** Whether the element is on the screen; `true` where the browser cannot tell. */
-function useOnScreen(element: HTMLElement | null): boolean {
-  const [seen, setSeen] = useState(typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    if (element === null || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver((entries) => {
-      setSeen(entries.at(-1)?.isIntersecting === true);
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, [element]);
-  return seen;
-}
 
 function Points({ editing }: { readonly editing: boolean }) {
   const { t, formatNumber } = useI18n();

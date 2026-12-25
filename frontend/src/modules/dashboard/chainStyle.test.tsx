@@ -271,6 +271,16 @@ describe('the Signal chain dashboard page', () => {
     expect(within(box('constellation')).getByText('Unsupported')).toBeInTheDocument();
   });
 
+  it('does not follow the chain while the page is hidden', async () => {
+    const wire = await openPage();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(wire.following('pipelines.chain')).toBe(0);
+    visibility.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(wire.following('pipelines.chain')).toBeGreaterThan(0);
+  });
+
   it('shows in the history the measurement a key figure asks for', async () => {
     await openPage();
     const choice = await within(box('history')).findByRole('combobox', { name: 'Measurement shown' });
