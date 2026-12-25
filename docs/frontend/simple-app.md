@@ -84,6 +84,7 @@ the reception; those of another one that it relays only while it has none of its
 
 - **Newest** — the last picture; "now" only with a signal and less than 100 minutes old, otherwise the hour and that it is the last one. At night it says why the
   colours are gone. Night is the hour of the sun under the satellite.
+- **Loading.** The hero shows the light picture (768 px). In full screen it stands in while the large one (2048 px) arrives, with a bar that says the megabytes and the percentage received (`LoadingPicture`). What a viewer asks for is made before what the station prepares by itself.
 - **Earlier** — today or yesterday by the clock of the viewer, 12 at first and all when asked. Where pictures did not arrive, a line says how many and between which hours.
 - **Day in motion** — the pictures of today, stopped at first for whoever asks for less motion. The video is an export of the station (MP4, or GIF where it has no encoder).
 - **Share** — the menu of the device, or a copy, where the browser has them (HTTPS); elsewhere the download. The picture is drawn again first, so only its pixels are sent.

@@ -340,7 +340,7 @@ impl crate::ImageIndex {
         if let Some(reason) = self.shared.thumbnails.failure_of(id, Kind::Preview) {
             return Lookup::Unavailable(reason);
         }
-        self.shared.thumbnails.enqueue(id, Kind::Preview);
+        self.shared.thumbnails.demand(id, Kind::Preview);
         Lookup::Pending
     }
 
@@ -363,7 +363,7 @@ impl crate::ImageIndex {
             });
         }
         if self.shared.thumbnails.failure_of(id, Kind::CardPreview).is_none() {
-            self.shared.thumbnails.enqueue(id, Kind::CardPreview);
+            self.shared.thumbnails.demand(id, Kind::CardPreview);
         }
         self.preview(product)
     }
@@ -394,7 +394,7 @@ impl crate::ImageIndex {
         if let Some(reason) = self.shared.thumbnails.failure_of(id, Kind::Tiles) {
             return Lookup::Unavailable(reason);
         }
-        self.shared.thumbnails.enqueue(id, Kind::Tiles);
+        self.shared.thumbnails.demand(id, Kind::Tiles);
         Lookup::Pending
     }
 
@@ -425,7 +425,7 @@ impl crate::ImageIndex {
         if let Some(path) = cache::tiles_manifest_path(&directory, id) {
             let _ = std::fs::remove_file(path);
         }
-        self.shared.thumbnails.enqueue(id, Kind::Tiles);
+        self.shared.thumbnails.demand(id, Kind::Tiles);
         Lookup::Pending
     }
 

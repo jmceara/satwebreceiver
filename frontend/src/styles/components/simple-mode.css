@@ -448,3 +448,9 @@ button.sm-hero-picture { cursor: zoom-in; }
 .sm-wm .sm-wm-topRight { right: 3%; top: 3%; text-align: right; }
 .sm-wm .sm-wm-bottomLeft { left: 3%; bottom: 3%; }
 .sm-wm .sm-wm-bottomRight { right: 3%; bottom: 3%; text-align: right; }
+
+/* The large picture while it arrives */
+.sm-loading { display: grid; justify-items: center; gap: var(--space-3); }
+.sm-loading-bar { display: grid; justify-items: center; gap: var(--space-2); color: #e8ebf1; font-weight: 700; font-size: 15px; }
+.sm-loading-bar progress { width: min(260px, 70vw); height: 10px; }
+.sm-viewer-picture.sm-zoomed .sm-loading-bar { position: fixed; left: 50%; top: 50%; translate: -50% -50%; padding: var(--space-3); border-radius: var(--radius); background: rgb(0 0 0 / 80%); }

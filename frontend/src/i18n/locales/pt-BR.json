@@ -8267,6 +8267,9 @@
       "unreachable": "Estação não responde"
     },
     "pictures": {
+      "viewerPreparing": "A estação está preparando a imagem…",
+      "viewerLoading": "Carregando: {done} de {total} MB ({percent}%)",
+      "viewerLoadingSize": "Carregando: {done} MB",
       "stage": {
         "searching": "Procurando o sinal",
         "searchingDone": "Sinal encontrado",

@@ -4,12 +4,13 @@ import { Check, CircleAlert, CircleDashed, CirclePause } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
-import { previewUrl } from '../../../api/products';
+import { cardUrl, previewUrl } from '../../../api/products';
 import type { Measurement, ProductItem } from '../../../api/types';
 import { useCan } from '../../../app/permissions';
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { Icon } from '../../../components/Icon';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
+import { useMediaQuery } from '../../../layout/useMediaQuery';
 import { contentUrl } from '../../../components/ThumbnailCard';
 import { Value } from '../../../components/Value';
 import { useI18n } from '../../../i18n/useI18n';
@@ -32,6 +33,8 @@ const PICTURE_RETRIES = 3;
 
 /** The picture behind the story: the preview of the image, else the image itself. With neither the story stays on its dark ground. */
 function Picture({ product }: { readonly product: ProductItem }) {
+  // A phone gets the light picture: a tenth of the bytes, and as sharp as its screen shows here.
+  const phone = useMediaQuery('(max-width: 880px)');
   const [attempt, setAttempt] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [state, setState] = useState<'preview' | 'original' | 'none'>('preview');
@@ -46,7 +49,8 @@ function Picture({ product }: { readonly product: ProductItem }) {
     };
   }, [waiting]);
   if (state === 'none' || waiting) return <div className="story-picture" />;
-  const preview = `${previewUrl(product.id)}${attempt === 0 ? '' : `?retry=${String(attempt)}`}`;
+  const source = phone ? cardUrl(product.id) : previewUrl(product.id);
+  const preview = `${source}${attempt === 0 ? '' : `${source.includes('?') ? '&' : '?'}retry=${String(attempt)}`}`;
   return (
     <img
       className="story-picture"

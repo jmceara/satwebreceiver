@@ -158,6 +158,24 @@ impl Thumbnails {
         queue.push_back((id.to_owned(), kind));
     }
 
+    /// Puts the job `kind` of `id` first: somebody is waiting for it, so it does not stand behind
+    /// the images that are being prepared by themselves (a back-fill queues hundreds). A full queue
+    /// gives up its last job for it.
+    pub(crate) fn demand(&self, id: &str, kind: Kind) {
+        let same = |job: &Job| job.0 == id && job.1 == kind;
+        let mut queue = lock(&self.queue);
+        if lock(&self.active).iter().any(same) {
+            return;
+        }
+        if let Some(at) = queue.iter().position(same) {
+            queue.remove(at);
+        } else if queue.len() >= QUEUE_CAPACITY {
+            queue.pop_back();
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+        queue.push_front((id.to_owned(), kind));
+    }
+
     /// The next job, marked as being done until [`Thumbnails::finish`].
     fn next(&self) -> Option<Job> {
         let mut queue = lock(&self.queue);
@@ -220,7 +238,7 @@ impl crate::ImageIndex {
         if let Some(reason) = thumbnails.failure_of(&product.entry.id, Kind::Thumbnail) {
             return ThumbnailLookup::Unavailable(reason);
         }
-        thumbnails.enqueue(&product.entry.id, Kind::Thumbnail);
+        thumbnails.demand(&product.entry.id, Kind::Thumbnail);
         ThumbnailLookup::Pending
     }
 
@@ -386,6 +404,20 @@ fn make_one(shared: &Shared, id: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_asked_for_goes_before_what_was_queued_by_itself() {
+        let thumbnails = Thumbnails::new(Arc::new(|| 256));
+        for n in 0..QUEUE_CAPACITY {
+            thumbnails.enqueue(&format!("{n:032x}"), Kind::Preview);
+        }
+        let asked = format!("{:032x}", QUEUE_CAPACITY + 1);
+        thumbnails.demand(&asked, Kind::Thumbnail);
+        thumbnails.demand(&format!("{:032x}", 7), Kind::Preview);
+        assert_eq!(thumbnails.status().queued, QUEUE_CAPACITY);
+        assert_eq!(thumbnails.next().unwrap().0, format!("{:032x}", 7));
+        assert_eq!(thumbnails.next().unwrap(), (asked, Kind::Thumbnail));
+    }
 
     #[test]
     fn the_queue_is_bounded_never_holds_an_identifier_twice_and_counts_what_it_drops() {

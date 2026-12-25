@@ -190,7 +190,7 @@ impl crate::ImageIndex {
                 if let Some(reason) = self.shared.thumbnails.failure_of(id, kind) {
                     return Lookup::Unavailable(reason);
                 }
-                self.shared.thumbnails.enqueue(id, kind);
+                self.shared.thumbnails.demand(id, kind);
                 Lookup::Pending
             }
             ContentPlan::Display { max_side } => {
@@ -217,7 +217,7 @@ impl crate::ImageIndex {
                     }
                     return Lookup::Unavailable(reason);
                 }
-                self.shared.thumbnails.enqueue(id, kind);
+                self.shared.thumbnails.demand(id, kind);
                 Lookup::Pending
             }
         }

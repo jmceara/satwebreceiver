@@ -3,7 +3,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { imageUrl } from '../../api/products';
+import { cardUrl } from '../../api/products';
 import type { ProductItem } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { useCan } from '../../app/permissions';
@@ -250,7 +250,7 @@ function Newest({
       text={told}
       picture={
         <button type="button" className="sm-hero-picture" aria-label={t('simpleApp.pictures.openFull')} onClick={onView}>
-          <Earth src={imageUrl(picture.id, 1024)} />
+          <Earth src={cardUrl(picture.id)} />
         </button>
       }
     >

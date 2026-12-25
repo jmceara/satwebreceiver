@@ -3,14 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { imageUrl } from '../../api/products';
+import { cardUrl, imageUrl, previewUrl } from '../../api/products';
 import type { ProductItem } from '../../api/types';
 import { useI18n } from '../../i18n/useI18n';
 import { satelliteName } from '../../modules/dashboard/widgets/imageText';
 import { SimpleIcon } from '../icons';
 import { useSimpleLayer } from '../layerContext';
 import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
-import { Earth } from './Earth';
+import { LoadingPicture } from './LoadingPicture';
 import { clockOf, type Day } from './pictures';
 
 const FOCUSABLE = 'button:not([disabled]), a[href]';
@@ -112,7 +112,7 @@ export function PictureViewer({
             setZoom(!zoom);
           }}
         >
-          <Earth src={imageUrl(shown.id, zoom ? 4096 : 2048)} />
+          <LoadingPicture src={zoom ? imageUrl(shown.id, 4096) : previewUrl(shown.id)} light={cardUrl(shown.id)} />
         </button>
       </div>
       <OriginalNote className="sm-original" download={download} />

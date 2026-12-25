@@ -7,8 +7,9 @@ import { SimpleIcon } from '../icons';
 import type { Stage } from './pictures';
 
 /** A picture that the station is still preparing answers later. */
-const RETRY_MS = 10_000;
-const TRIES = 4;
+/** Asked again soon at first, then every 16 s: about five minutes in all. */
+const TRIES = 20;
+const delayOf = (times: number) => Math.min(16_000, 1_000 * 2 ** times);
 
 /** The Earth of one picture. While the picture is not there, only its place is drawn. */
 export function Earth({ src, alt = '', lazy = false }: { readonly src: string; readonly alt?: string; readonly lazy?: boolean }) {
@@ -18,7 +19,7 @@ export function Earth({ src, alt = '', lazy = false }: { readonly src: string; r
     if (!waiting || times >= TRIES) return undefined;
     const timer = setTimeout(() => {
       setFailed({ src, times, waiting: false });
-    }, RETRY_MS);
+    }, delayOf(times));
     return () => {
       clearTimeout(timer);
     };
