@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { DashboardLook } from '../../shared/widgets/look';
 import type { Permission } from '../../app/permissionCatalog';
 import type { TranslationKey } from '../../i18n/catalog';
 import { labelKeyOf } from '../../shared/charts/seriesLabel';
@@ -30,7 +31,7 @@ interface Spec {
   readonly permission: Permission | null;
   readonly size: readonly [w: number, h: number, minW: number, minH: number];
   readonly options?: readonly OptionField[];
-  readonly instanceTitle?: (options: WidgetOptions) => TranslationKey | null;
+  readonly instanceTitle?: (options: WidgetOptions, look: DashboardLook) => TranslationKey | null;
   readonly sources: readonly string[];
   readonly multiple: boolean;
   /** Smallest height on a phone and on a tablet, when it is not the one of the computer (a row grows with its content). */
@@ -64,18 +65,37 @@ const GROUP_TITLES: Readonly<Record<string, TranslationKey>> = {
   processing: 'dashboard.processingTitle',
   losses: 'dashboard.lossesTitle',
   disk: 'dashboard.diskTitle',
+  path: 'analytics.title.path',
 };
 
-const CHARTS = ['signal', 'packets', 'images', 'host', 'temperature', 'storage', 'level', 'carrier', 'channel-errors', 'corrections', 'frames', 'ratio', 'custom'];
+const CHARTS = ['signal', 'packets', 'images', 'host', 'temperature', 'storage', 'level', 'carrier', 'channel-errors', 'corrections', 'frames', 'reassembly', 'ratio', 'custom'];
 
 /** The title of a chart is the name of the chart choice, so a page of three charts has three titles. */
 const CHART_TITLES: Readonly<Record<string, TranslationKey>> = Object.fromEntries(
   CHARTS.filter((chart) => chart !== 'custom').map((chart) => [chart, `widgets.options.choice.${chart.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())}` as TranslationKey]),
 );
 
+/** The titles of the approved mockup of style B, where they differ. */
+const ANALYTICS_GROUP_TITLES: Readonly<Record<string, TranslationKey>> = {
+  general: 'analytics.title.station',
+  receiver: 'analytics.title.receiver',
+  processing: 'analytics.title.pipeline',
+  losses: 'analytics.title.losses',
+  disk: 'analytics.title.disk',
+};
+const ANALYTICS_CHART_TITLES: Readonly<Record<string, TranslationKey>> = {
+  packets: 'analytics.title.packets',
+  images: 'analytics.title.images',
+  host: 'analytics.title.host',
+  temperature: 'analytics.title.temperature',
+  storage: 'analytics.title.storage',
+  'channel-errors': 'analytics.title.channelErrors',
+  corrections: 'analytics.title.corrections',
+};
+
 /** A card and a dial are titled by their measurement; one without a translation is titled by its own name. */
 const SERIES_TITLE: Pick<Spec, 'instanceTitle' | 'instanceName'> = {
-  instanceTitle: (options) => labelKeyOf(String(options['series'])) as TranslationKey,
+  instanceTitle: (options, look) => (look === 'analytics' && options['series'] === 'pipeline.snr_db' ? 'analytics.title.snr' : (labelKeyOf(String(options['series'])) as TranslationKey)),
   instanceName: (options) => String(options['series']),
 };
 
@@ -93,7 +113,7 @@ const SPECS: readonly Spec[] = [
       { kind: 'seriesList', key: 'series', labelKey: 'widgets.options.series', max: 8, default: [] },
       { kind: 'seriesList', key: 'hiddenSeries', labelKey: 'widgets.options.hiddenSeries', max: 8, default: [] },
     ],
-    instanceTitle: (options) => CHART_TITLES[String(options['chart'])] ?? null,
+    instanceTitle: (options, look) => (look === 'analytics' ? ANALYTICS_CHART_TITLES[String(options['chart'])] : undefined) ?? CHART_TITLES[String(options['chart'])] ?? null,
     sources: ['metrics.history', 'monitor.snapshot'], multiple: true, availability: 'available', load: () => import('./widgets/TimeSeriesWidget'),
   },
   { type: 'reception-timeline', name: 'receptionTimeline', category: 'images', permission: 'monitor.view', size: [8, 7, 4, 4], sources: ['metrics.history'], multiple: false, tabletH: 5, phoneH: 5, availability: 'available', load: () => import('./widgets/ReceptionTimelineWidget') },
@@ -104,8 +124,8 @@ const SPECS: readonly Spec[] = [
   { type: 'status-strip', name: 'statusStrip', category: 'status', permission: null, size: [12, 2, 6, 2], sources: ['system.status', 'pipelines.state', 'alerts.events'], multiple: false },
   {
     type: 'metric-table', name: 'metricTable', category: 'system', permission: 'monitor.view', size: [6, 6, 3, 4],
-    options: [choice('group', ['general', 'resources', 'receiver', 'processing', 'losses', 'disk'], 'general')],
-    instanceTitle: (options) => GROUP_TITLES[String(options['group'])] ?? null,
+    options: [choice('group', ['general', 'resources', 'receiver', 'processing', 'losses', 'disk', 'path'], 'general')],
+    instanceTitle: (options, look) => (look === 'analytics' ? ANALYTICS_GROUP_TITLES[String(options['group'])] : undefined) ?? GROUP_TITLES[String(options['group'])] ?? null,
     sources: ['monitor.snapshot', 'sdr.status', 'system.info'], multiple: true, availability: 'available',
     load: () => import('./widgets/MetricTableWidget'),
   },

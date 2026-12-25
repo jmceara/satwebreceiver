@@ -22,6 +22,8 @@ export interface ChartSeries {
   readonly kind: ChartSeriesKind;
   /** Drawn dashed: the previous period of a comparison (task 409). Colour alone never tells two series apart. */
   readonly dash?: boolean | undefined;
+  /** A line of its own pattern, so series are told apart without the colour (task 411). */
+  readonly pattern?: 'dashed' | 'dotted' | undefined;
   /** Switched off by the legend: kept in the data, not drawn. */
   readonly hidden?: boolean | undefined;
   /** The vertical scale: `y` (default, left axis) or `y2` (right axis, for a second unit). */
@@ -59,9 +61,11 @@ interface TimeSeriesChartProps {
   readonly onCursor?: ((index: number | null, left: number) => void) | undefined;
   /**
    * `plain` is the look of the dashboard: horizontal grid lines only, times as HH:MM, thicker lines and a dot on the last value.
-   * Default: the framed look of the quality and monitor screens.
+   * `clean` is `plain` without the dots and with solid bars (style B). Default: the framed look of the quality and monitor screens.
    */
-  readonly look?: 'framed' | 'plain' | undefined;
+  readonly look?: 'framed' | 'plain' | 'clean' | undefined;
+  /** The series stand on each other: each column of `data` is already the sum up to it. */
+  readonly stacked?: boolean | undefined;
   /** Puts the cursor on this index (keyboard); `null` takes it away. */
   readonly cursorIndex?: number | null | undefined;
 }
@@ -77,6 +81,7 @@ export const DEFAULT_CHART_HEIGHT = 180;
 const FALLBACK_WIDTH = 320;
 const FALLBACK_COLOR = '#808080';
 const BAND_ALPHA = 0.18;
+const STACK_ALPHA = 0.3;
 const SINGLE_POINT_PAD_S = 30;
 
 /** Colour of a token of the page now; the fallback applies where the style sheet is not loaded. */
@@ -112,7 +117,8 @@ interface BuildInput {
   /** A window dragged on the plot (seconds since the epoch). */
   readonly onSelect?: ((window: readonly [number, number]) => void) | undefined;
   readonly onCursor?: ((index: number | null, left: number) => void) | undefined;
-  readonly look?: 'framed' | 'plain' | undefined;
+  readonly look?: 'framed' | 'plain' | 'clean' | undefined;
+  readonly stacked?: boolean | undefined;
 }
 
 /** Draws a dashed vertical line at each marker inside the plotted range. */
@@ -173,6 +179,39 @@ export function plainRange(dataMin: number | null, dataMax: number | null, fromZ
   return [low === 0 ? 0 : low - room, high === 0 && low < 0 ? 0 : high + room];
 }
 
+/** The axis of the `clean` look ends on a line of its grid. */
+export function cleanRange(dataMin: number | null, dataMax: number | null, fromZero: boolean): [number, number] {
+  let low = fromZero ? Math.min(0, dataMin ?? 0) : (dataMin ?? 0);
+  let high = fromZero ? Math.max(0, dataMax ?? 1) : (dataMax ?? 1);
+  if (high === low) high = low + (Number.isInteger(low) ? 1 : 0.05);
+  // A value on a line stays on it: the division leaves a rest in the last digits.
+  const tidy = (value: number) => Number(value.toPrecision(12));
+  // A wider range may ask for a wider step, whose lines are others: once more, until the step stays.
+  // Bounded: a value that is not a number would never settle.
+  let step = 0;
+  for (let turn = 0; turn < 5; turn += 1) {
+    const next = plainStep(low, high);
+    if (next === step) break;
+    step = next;
+    low = tidy(Math.floor(tidy(low / step)) * step);
+    high = tidy(Math.ceil(tidy(high / step)) * step);
+  }
+  return [low, high];
+}
+
+/** Every number of an axis with the same decimals. */
+function evenNumbers(splits: readonly number[]): string[] {
+  const language = typeof document === 'undefined' ? '' : document.documentElement.lang;
+  const digits = Math.max(0, ...splits.map((value) => (String(value).split('.')[1] ?? '').length));
+  const format = new Intl.NumberFormat(language === '' ? 'en' : language, { minimumFractionDigits: Math.min(6, digits), maximumFractionDigits: Math.min(6, digits) });
+  return splits.map((value) => format.format(value));
+}
+
+/** The room of the numbers beside the axis, from the longest one (a digit of the axis font is 7.2 px wide). */
+function axisRoom(values: readonly string[] | null): number {
+  return Math.ceil(Math.max(2, ...(values ?? []).map((value) => value.length)) * 7.4) + 10;
+}
+
 /** Whether a time stands far enough from both ends of the axis for its text to be whole. */
 function fitsAxis(plot: uPlot, time: number): boolean {
   const width = plot.bbox.width / uPlot.pxRatio;
@@ -227,8 +266,9 @@ function legendValue(unit: string) {
 }
 
 /** The options of the plot, pure: the colours come in through `color`. */
-export function buildOptions({ series, width, height, yRange, color, markers, legend = true, onSelect, onCursor, look = 'framed' }: BuildInput): uPlot.Options {
-  const plain = look === 'plain';
+export function buildOptions({ series, width, height, yRange, color, markers, legend = true, onSelect, onCursor, look = 'framed', stacked = false }: BuildInput): uPlot.Options {
+  const clean = look === 'clean';
+  const plain = look === 'plain' || clean;
   const axisText = color('--text-muted');
   const grid = color('--border');
   const drawn: uPlot.Series[] = [{ label: 'UTC', value: (_plot, value) => formatUtc(value) }];
@@ -244,14 +284,14 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
       spanGaps: false,
       points: { show: false },
       ...(entry.hidden === true ? { show: false } : {}),
-      ...(entry.dash === true ? { dash: [6, 4] } : {}),
+      ...(entry.dash === true ? { dash: clean ? [4, 4] : [6, 4], ...(clean ? { width: 1.5 } : {}) } : entry.pattern === undefined || stacked ? {} : { dash: entry.pattern === 'dashed' ? [9, 3] : [2, 3] }),
       ...(entry.scale === 'y2' ? { scale: 'y2' } : {}),
     };
     if (entry.kind === 'area') {
-      drawn.push({ ...base, fill: withAlpha(stroke, BAND_ALPHA) });
+      drawn.push({ ...base, fill: withAlpha(stroke, stacked ? STACK_ALPHA : BAND_ALPHA) });
     } else if (entry.kind === 'bars') {
       const bars = uPlot.paths.bars;
-      drawn.push({ ...base, fill: withAlpha(stroke, 0.5), width: 1, ...(bars === undefined ? {} : { paths: bars({ size: [0.8, 40] }) }) });
+      drawn.push({ ...base, fill: clean ? stroke : withAlpha(stroke, 0.5), width: clean ? 0 : 1, ...(bars === undefined ? {} : { paths: bars(clean ? { size: [0.86, 40], radius: 0.2 } : { size: [0.8, 40] }) }) });
     } else if (entry.kind === 'step') {
       const stepped = uPlot.paths.stepped;
       drawn.push(stepped === undefined ? base : { ...base, paths: stepped({ align: 1 }) });
@@ -274,6 +314,14 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
       drawn.push(base);
     }
   }
+  if (stacked) {
+    // The surface of each series ends where the drawn one under it begins.
+    const areas = series.flatMap((entry, index) => (entry.kind === 'area' && entry.hidden !== true ? [index + 1] : []));
+    areas.forEach((upper, position) => {
+      const lower = areas[position - 1];
+      if (lower !== undefined) bands.push({ series: [upper, lower] });
+    });
+  }
   const options: uPlot.Options = {
     width,
     height,
@@ -287,12 +335,12 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
     tzDate: (seconds) => uPlot.tzDate(new Date(seconds * 1000), 'Etc/UTC'),
     scales: {
       x: { time: true },
-      y: plain ? { range: (_plot, dataMin, dataMax) => plainRange(dataMin, dataMax, series.some((entry) => entry.kind === 'area' || entry.kind === 'bars')) } : {},
+      y: plain ? { range: (_plot, dataMin, dataMax) => (clean ? cleanRange : plainRange)(dataMin, dataMax, series.some((entry) => entry.kind === 'area' || entry.kind === 'bars')) } : {},
     },
     axes: plain
       ? [
           { stroke: axisText, font: PLAIN_FONT, grid: { show: false }, ticks: { show: false }, size: 24, space: 78, values: (plot, splits, _axis, _space, step) => plainTicks(splits, step).map((text, index) => (fitsAxis(plot, splits[index] ?? 0) ? text : '')) },
-          { stroke: axisText, font: PLAIN_FONT, grid: { stroke: color('--border-soft'), width: 1 }, ticks: { show: false }, size: 52, splits: (_plot, _axis, low, high) => plainSplits(low, high), values: (_plot, splits) => plainNumbers(splits) },
+          { stroke: axisText, font: PLAIN_FONT, grid: { stroke: color('--border-soft'), width: 1 }, ticks: { show: false }, size: clean ? (_plot, values) => axisRoom(values) : 52, splits: (_plot, _axis, low, high) => plainSplits(low, high), values: (_plot, splits) => (clean ? evenNumbers(splits) : plainNumbers(splits)) },
         ]
       : [
           { stroke: axisText, grid: { stroke: grid, width: 1 }, ticks: { stroke: grid, width: 1 }, label: 'UTC', labelSize: 18, labelFont: '12px sans-serif' },
@@ -318,7 +366,7 @@ export function buildOptions({ series, width, height, yRange, color, markers, le
       },
     ];
   }
-  if (plain) {
+  if (plain && !clean) {
     // A band takes three columns; the plain look draws lines, areas and bars, one column each.
     const ends = series.map((entry) => (entry.kind === 'bars' || entry.dash === true ? null : color(entry.color)));
     const ring = color('--surface');
@@ -386,6 +434,7 @@ export function TimeSeriesChart({
   onCursor,
   cursorIndex,
   look = 'framed',
+  stacked = false,
 }: TimeSeriesChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
@@ -394,6 +443,7 @@ export function TimeSeriesChart({
   // The page's handlers are read at the moment they are called, so a new function never rebuilds the plot.
   const handlers = useRef({ onZoom, onCursor });
   const [themeVersion, setThemeVersion] = useState(0);
+  const wholeBars = look === 'clean' && series.some((entry) => entry.kind === 'bars');
   const hasZoomHandler = onZoom !== undefined;
   const hasCursorHandler = onCursor !== undefined;
 
@@ -404,8 +454,13 @@ export function TimeSeriesChart({
   /** Shows the window of the zoom, or all the data when there is none. */
   const applyZoom = useCallback((target: uPlot, values: ChartData, window: readonly [number, number] | null) => {
     if (window !== null) target.setScale('x', { min: window[0], max: window[1] });
-    else fitSinglePoint(target, values);
-  }, []);
+    else if (wholeBars && (values[0]?.length ?? 0) > 1) {
+      // Room for the first and the last bar, which stand on the ends of the axis.
+      const times = values[0] ?? [];
+      const [first, second, last] = [times[0] ?? 0, times[1] ?? 0, times.at(-1) ?? 0];
+      target.setScale('x', { min: first - (second - first) / 2, max: last + (second - first) / 2 });
+    } else fitSinglePoint(target, values);
+  }, [wholeBars]);
 
   useEffect(() => {
     latest.current = data;
@@ -457,6 +512,7 @@ export function TimeSeriesChart({
         onSelect: handlers.current.onZoom === undefined ? undefined : (selected) => handlers.current.onZoom?.(selected),
         onCursor: handlers.current.onCursor === undefined ? undefined : (index, left) => handlers.current.onCursor?.(index, left),
         look,
+        stacked,
       }),
       latest.current as uPlot.AlignedData,
       element,
@@ -476,7 +532,7 @@ export function TimeSeriesChart({
       created.destroy();
       plot.current = null;
     };
-  }, [series, height, yRange, themeVersion, markers, legend, look, applyZoom, hasZoomHandler, hasCursorHandler]);
+  }, [series, height, yRange, themeVersion, markers, legend, look, stacked, applyZoom, hasZoomHandler, hasCursorHandler]);
 
   return (
     <div className="ts-chart" ref={host} role="group" aria-label={label} data-points={data[0]?.length ?? 0} data-markers={markers?.length ?? 0} />

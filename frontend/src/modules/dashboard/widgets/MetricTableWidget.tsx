@@ -9,6 +9,8 @@ import { GeneralInformation } from '../GeneralInformation';
 import { ProcessingBlock } from '../ProcessingBlock';
 import { SdrBlock } from '../SdrBlock';
 import { useSystemOverview } from '../useSystemOverview';
+import { useDashboardLook } from '../../../shared/widgets/look';
+import { FACT_GROUPS, FactsTable, ReceptionPath } from './FactsTable';
 import { useWidgetServices } from './services';
 
 function General() {
@@ -25,7 +27,13 @@ function General() {
  */
 export default function MetricTableWidget({ options }: WidgetProps) {
   const services = useWidgetServices();
+  const analytics = useDashboardLook() === 'analytics';
   const group = options['group'];
+  if (group === 'path') return <ReceptionPath />;
+  if (analytics) {
+    const facts = FACT_GROUPS.find((entry) => entry === group);
+    if (facts !== undefined) return <FactsTable group={facts} />;
+  }
   switch (group) {
     case 'general':
       return <General />;

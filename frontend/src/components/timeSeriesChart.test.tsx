@@ -3,7 +3,7 @@
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { buildOptions, type ChartSeries, formatUtc, plainRange, plainStep, TimeSeriesChart, withAlpha } from './TimeSeriesChart';
+import { buildOptions, type ChartSeries, cleanRange, formatUtc, plainRange, plainStep, TimeSeriesChart, withAlpha } from './TimeSeriesChart';
 
 // uPlot draws on a canvas, which jsdom does not have: the constructor is replaced by a recorder.
 const created = vi.hoisted(() => [] as FakePlot[]);
@@ -186,6 +186,27 @@ describe('TimeSeriesChart life cycle', () => {
     const { container } = render(<TimeSeriesChart series={SERIES} data={DATA} label="Chart" />);
     expect(container.querySelector('[data-points]')?.getAttribute('data-points')).toBe('3');
     expect(container.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Chart');
+  });
+});
+
+describe('the axis of the clean look', () => {
+  it('ends on a line of its grid, and stands areas and bars on zero', () => {
+    expect(cleanRange(4.6, 6.4, false)).toEqual([4.5, 6.5]);
+    expect(cleanRange(500, 914, true)).toEqual([0, 1000]);
+    expect(cleanRange(-22.427, -22.391, false)).toEqual([-22.43, -22.39]);
+    for (const [low, high] of [[0.3, 97], [11.9, 13.2], [29.62, 29.7], [-899, -701]] as const) {
+      const [from, to] = cleanRange(low, high, false);
+      const step = plainStep(from, to);
+      expect(from).toBeLessThanOrEqual(low);
+      expect(to).toBeGreaterThanOrEqual(high);
+      for (const end of [from, to]) expect(Math.abs(end / step - Math.round(end / step)), String(end)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('has a height for a constant, for nothing at all, and comes back from a value that is not a number', () => {
+    expect(cleanRange(5, 5, false)[1]).toBeGreaterThan(5);
+    expect(cleanRange(null, null, true)).toEqual([0, 1]);
+    expect(cleanRange(Number.NaN, Number.NaN, false)).toHaveLength(2);
   });
 });
 

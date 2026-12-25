@@ -12,7 +12,7 @@ import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
 import { WidgetHead } from '../widgets/headSlots';
 import { ChartAreaIcon, ChartBarsIcon, ChartLineIcon, ChartTableIcon } from './chartIcons';
-import { factsOf, hasValues, type ChartModel, type ChartRow } from './chartModel';
+import { factsOf, hasValues, stackedOf, type ChartModel, type ChartRow } from './chartModel';
 import { formatPlain, formatWithUnit } from './historyModel';
 import { usePlotPinch } from './usePlotPinch';
 
@@ -84,6 +84,18 @@ export interface HistoryChartProps {
   readonly onMoreOpen: (open: boolean) => void;
   /** Already translated: what the numbers are, beside the title (`dB`, `per min`); empty for none. */
   readonly unitText?: string;
+  /** Style B (task 411): what the figures are under the title, a legend without boxes, solid bars and an axis that follows the values. */
+  readonly analytics?: {
+    readonly subtitle: string;
+    readonly views: readonly ChartView[];
+    /** The series stand on each other in the area and bars views. */
+    readonly stacked: boolean;
+    /** Written before the figure of a chart of one series, with the figure itself when it is not the last value. */
+    readonly single: string;
+    readonly figure?: string;
+    /** Written after the figure (`/min`). */
+    readonly after?: string;
+  };
   /** The history is being read again (a new range). */
   readonly loading: boolean;
 }
@@ -160,17 +172,40 @@ function Legend({
   units,
   index,
   onToggle,
+  analytics,
+  previousLabel,
 }: {
   readonly rows: readonly ChartRow[];
+  readonly analytics: HistoryChartProps['analytics'];
+  readonly previousLabel: string;
   /** Each value with its unit; false when the unit is written once beside the title. */
   readonly units: boolean;
   readonly index: number | null;
   readonly onToggle: (name: string) => void;
 }) {
   const { t, formatNumber } = useI18n();
+  if (analytics !== undefined) {
+    const own = rows.filter((row) => !row.previous);
+    const only = own.length === 1 ? own[0] : undefined;
+    if (only !== undefined) {
+      const value = index === null ? lastOf(only.values) : (only.values[index] ?? null);
+      return (
+        <p className="hchart-legend hchart-single">
+          <span className="hchart-swatch" style={{ ['--swatch' as string]: `var(${only.color})` }} aria-hidden="true" />
+          {index === null ? analytics.single : only.label} <span className="hchart-legend-value">{index === null && analytics.figure !== undefined ? analytics.figure : formatWithUnit(value, only.unit, formatNumber)}{analytics.after}</span>
+          {rows.length > own.length && (
+            <>
+              <span className="hchart-swatch hchart-previous" data-dash="true" aria-hidden="true" />
+              {previousLabel}
+            </>
+          )}
+        </p>
+      );
+    }
+  }
   return (
     <ul className="hchart-legend" aria-label={t('charts.legend.label')}>
-      {rows.map((row) => {
+      {rows.filter((row) => analytics === undefined || !row.previous).map((row) => {
         const value = index === null ? lastOf(row.values) : (row.values[index] ?? null);
         return (
           <li key={row.key}>
@@ -183,13 +218,19 @@ function Legend({
                 onToggle(row.name);
               }}
             >
-              <span className="hchart-swatch" data-dash={row.previous} style={{ ['--swatch' as string]: `var(${row.color})` }} aria-hidden="true" />
+              <span className="hchart-swatch" data-dash={row.previous || (row.pattern === 'dashed' && analytics?.stacked !== true)} data-dots={(row.pattern === 'dotted' && analytics?.stacked !== true) || undefined} style={{ ['--swatch' as string]: `var(${row.color})` }} aria-hidden="true" />
               <span className="hchart-legend-label">{row.label}</span>
               <span className="hchart-legend-value">{formatWithUnit(value, units ? row.unit : 'count', formatNumber)}</span>
             </button>
           </li>
         );
       })}
+      {analytics !== undefined && rows.some((row) => row.previous) && (
+        <li className="hchart-previous-note">
+          <span className="hchart-swatch hchart-previous" data-dash="true" aria-hidden="true" />
+          {previousLabel}
+        </li>
+      )}
     </ul>
   );
 }
@@ -246,7 +287,17 @@ export function HistoryChart(props: HistoryChartProps) {
   }
 
   const chartSeries = useMemo(() => model.series.map((entry) => ({ ...entry, kind: view === 'area' || view === 'bars' ? view : ('line' as const) })), [model.series, view]);
-  const yRange = useMemo<readonly [number | null, number | null] | undefined>(() => (model.percentOnly ? [0, 100] : undefined), [model.percentOnly]);
+  const { analytics } = props;
+  const views = analytics?.views ?? CHART_VIEWS;
+  const isAnalytics = analytics !== undefined;
+  const stacked = analytics?.stacked === true && (view === 'area' || view === 'bars');
+  const plot = useMemo(() => {
+    if (!stacked) return { series: chartSeries, data: model.data };
+    const stack = stackedOf({ ...model, series: chartSeries.map((entry) => (entry.dash === true ? { ...entry, kind: 'line' as const } : entry)) });
+    // Solid bars are drawn the tallest first, so the lower ones stay in view.
+    return view === 'bars' ? { series: [...stack.series].reverse(), data: [stack.data[0] ?? [], ...stack.data.slice(1).reverse()] } : stack;
+  }, [stacked, chartSeries, model, view]);
+  const yRange = useMemo<readonly [number | null, number | null] | undefined>(() => (model.percentOnly && !isAnalytics ? [0, 100] : undefined), [model.percentOnly, isAnalytics]);
   const facts = factsOf(model.rows);
   const summary = facts
     .map((fact) =>
@@ -310,10 +361,10 @@ export function HistoryChart(props: HistoryChartProps) {
 
   return (
     <div className="hchart">
-      {props.unitText !== undefined && props.unitText !== '' && <WidgetHead place="suffix">{props.unitText}</WidgetHead>}
+      {(analytics?.subtitle ?? props.unitText ?? '') !== '' && <WidgetHead place="suffix">{analytics?.subtitle ?? props.unitText}</WidgetHead>}
       <WidgetHead place="extras">
         <div className="hchart-types" role="group" aria-label={t('charts.view.label')}>
-          {CHART_VIEWS.map((value) => (
+          {views.map((value) => (
             <button
               key={value}
               type="button"
@@ -425,7 +476,7 @@ export function HistoryChart(props: HistoryChartProps) {
           </>
         )}
       </div>
-      {model.rows.length > 0 && data && <Legend rows={model.rows} units={props.unitText === undefined || props.unitText === ''} index={view === 'table' ? null : activeIndex} onToggle={props.onToggleSeries} />}
+      {model.rows.length > 0 && data && <Legend rows={model.rows} analytics={analytics} previousLabel={t('charts.previous')} units={props.unitText === undefined || props.unitText === ''} index={view === 'table' ? null : activeIndex} onToggle={props.onToggleSeries} />}
       <div ref={box} className="hchart-plot" aria-busy={loading}>
         {!data ? (
           <p className="hchart-empty">{t('charts.noValues')}</p>
@@ -435,8 +486,9 @@ export function HistoryChart(props: HistoryChartProps) {
           // The plot is a group that takes the arrow keys: the table view is the other way to read the same values.
           <div ref={plotRef} className="hchart-keys" tabIndex={0} role="group" aria-label={t('charts.keysLabel', { title })} aria-describedby={`${summaryId} ${readoutId}`} aria-keyshortcuts="ArrowLeft ArrowRight Home End + -" onKeyDown={onKeyDown}>
             <TimeSeriesChart
-              series={chartSeries}
-              data={model.data}
+              series={plot.series}
+              data={plot.data}
+              stacked={stacked}
               height={height}
               yRange={yRange}
               label={title}
@@ -448,7 +500,7 @@ export function HistoryChart(props: HistoryChartProps) {
               onCursor={(index, left) => {
                 setHover(index === null ? null : { index, left });
               }}
-              look="plain"
+              look={isAnalytics ? 'clean' : 'plain'}
               cursorIndex={keyboard}
             />
             {keyboard === null && hover !== null && <Tooltip model={model} index={hover.index} left={hover.left} />}

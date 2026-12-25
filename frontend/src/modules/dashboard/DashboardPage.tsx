@@ -10,6 +10,8 @@ import { LoadingIndicator } from '../../components/LoadingIndicator';
 import { useRequest } from '../../api/useRequest';
 import { useEffectiveDashboardStyle } from '../../shared/widgets/useDashboardStore';
 import type { ProcessingServices } from './ProcessingBlock';
+import { AnalyticsControls, AnalyticsStatus } from './AnalyticsBar';
+import { HealthHeader } from './HealthHeader';
 import { PauseButton, StationTitle, StyleChooser, ZoomNote } from './StoryBar';
 import { APPLICATION_RECOVERY, RecoveryNotice } from './RecoveryNotice';
 import type { SdrBlockServices } from './SdrBlock';
@@ -62,6 +64,25 @@ function StoryEngine({ style, name }: { readonly style: DashboardStyleDefinition
   );
 }
 
+/** Style B (task 411): the health of the station above every page, then the pages and the controls in one row. */
+function AnalyticsEngine({ style }: { readonly style: DashboardStyleDefinition }) {
+  const { setZoom } = usePageData();
+  return (
+    <Suspense fallback={<LoadingIndicator />}>
+      <DashboardEngine
+        style={style}
+        registry={WIDGET_REGISTRY}
+        header={(open) => <HealthHeader open={open} />}
+        controls={(settings, actions) => <AnalyticsControls settings={settings} actions={actions} />}
+        note={(settings) => <AnalyticsStatus settings={settings} drawn={style.id} />}
+        onRange={() => {
+          setZoom(null);
+        }}
+      />
+    </Suspense>
+  );
+}
+
 /**
  * The Dashboard: the recovery notice of the station (while one is open) above the widget engine, which draws the
  * layout of the person for the chosen style (ADR-044). Every widget shows real data or a standard state;
@@ -100,19 +121,22 @@ export function DashboardPage({
   const dataServices = useMemo<PageDataServices>(() => ({ api: historyApi, monitor: monitorServices }), [historyApi, monitorServices]);
 
   const story = style?.chrome?.story === true;
+  const analytics = style?.chrome?.analytics === true;
   const loadName = useCallback((signal: AbortSignal) => (story ? services.api.getSystemInfo({ signal }) : Promise.resolve(null)), [services, story]);
   const info = useRequest(loadName);
 
   return (
     <>
-      {!story && <PageHeader title={t('modules.dashboard')} />}
-      <div className={story ? 'dashboard dashboard-story' : 'dashboard'}>
+      {analytics ? <h1 className="visually-hidden">{t('modules.dashboard')}</h1> : !story && <PageHeader title={t('modules.dashboard')} />}
+      <div className={story ? 'dashboard dashboard-story' : analytics ? 'dashboard dashboard-analytics' : 'dashboard'}>
         <RecoveryNotice services={recoveryServices} />
         {style !== undefined && (
           <WidgetServicesContext.Provider value={widgetServices}>
             <PageDataProvider services={dataServices}>
               {story ? (
                 <StoryEngine key={style.id} style={style} name={info.data?.name ?? null} />
+              ) : analytics ? (
+                <AnalyticsEngine key={style.id} style={style} />
               ) : (
                 <Suspense fallback={<LoadingIndicator />}>
                   <DashboardEngine key={style.id} style={style} registry={WIDGET_REGISTRY} />

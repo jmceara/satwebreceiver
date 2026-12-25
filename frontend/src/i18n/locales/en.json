@@ -7172,7 +7172,8 @@
       "mode": "Editing the dashboard for {device}",
       "hint": "Drag the handle, or press an arrow key on it to move by one cell. Enter confirms, Escape cancels.",
       "resizeHint": "Drag the corner, or press an arrow key on it to resize by one cell. Enter confirms, Escape cancels.",
-      "phoneNote": "On a phone the width is fixed: you can change the order and the height, hide and add."
+      "phoneNote": "On a phone the width is fixed: you can change the order and the height, hide and add.",
+      "short": "Edit"
     },
     "device": {
       "pc": "a computer",
@@ -7323,7 +7324,9 @@
         "lost": "Lost",
         "onPurpose": "On purpose",
         "warning": "Warnings and errors",
-        "error": "Errors only"
+        "error": "Errors only",
+        "reassembly": "Frames not reassembled",
+        "path": "Reception path"
       },
       "seriesNotKept": "{name} (not kept by this station)",
       "seriesSearch": "Search the measurements",
@@ -7415,9 +7418,9 @@
     "pages": {
       "main": "Dashboard",
       "overview": "Overview",
-      "sdr": "Receiver",
+      "sdr": "SDR",
       "processing": "Processing",
-      "system": "System"
+      "system": "Storage & system"
     },
     "range": {
       "label": "Time range of the dashboard"
@@ -7815,7 +7818,8 @@
       "chain_files_lost": "Signal chain, files lost",
       "chain_images_in": "Signal chain, images in",
       "chain_images_out": "Signal chain, images out",
-      "chain_images_lost": "Signal chain, images lost"
+      "chain_images_lost": "Signal chain, images lost",
+      "derived_packet_loss_percent": "Packet loss"
     }
   },
   "groupTable": {
@@ -8606,6 +8610,132 @@
         "high": "high in the sky",
         "overhead": "almost right above your head"
       }
+    }
+  },
+  "analytics": {
+    "title": {
+      "path": "Reception path",
+      "snr": "SNR",
+      "station": "Station",
+      "receiver": "Receiver",
+      "pipeline": "Pipeline",
+      "losses": "Losses and errors",
+      "disk": "Disk use",
+      "packets": "Packets received and lost",
+      "images": "Images received",
+      "host": "Host load",
+      "temperature": "Processor temperature",
+      "storage": "Storage used",
+      "channelErrors": "Channel error rate",
+      "corrections": "Reed-Solomon corrections"
+    },
+    "about": {
+      "signal": "SNR (estimated) and MER, both in dB",
+      "perMinute": "Per minute",
+      "images": "Count in each interval",
+      "host": "Share of this computer, %",
+      "temperature": "Degrees Celsius",
+      "storage": "Share of the disk, %",
+      "level": "dBFS, 0 is full scale",
+      "carrier": "Distance from the tuned frequency, Hz",
+      "channelErrors": "Bits corrected before Reed-Solomon, %",
+      "corrections": "Octets corrected per minute",
+      "ratio": "Samples processed as a share of the sample rate, %",
+      "path": "From samples to stored images, since start",
+      "receiver": "Current settings",
+      "processing": "What is running now",
+      "sinceStart": "Since start",
+      "general": "Host and software",
+      "resources": "What the computer uses now"
+    },
+    "path": {
+      "samples": "Samples processed",
+      "frames": "Frames decoded",
+      "packets": "Packets received",
+      "files": "Files reconstructed",
+      "images": "Images received",
+      "stored": "Products stored",
+      "ofFrames": "{share} of the frames synchronized",
+      "lostHere": "{share}: {count} were lost here",
+      "discarded": "Incomplete images discarded: {count}",
+      "failures": "Storage failures: {count}"
+    },
+    "disk": {
+      "rest": "Rest of the system",
+      "free": "Free",
+      "total": "{size} in total",
+      "products": "Products, in the data directory"
+    },
+    "card": {
+      "ratio": "of the sample rate",
+      "processor": "processor",
+      "cores": "{count} cores",
+      "used": "{used} of {total}",
+      "free": "{free} free of {total}"
+    },
+    "delta": {
+      "points": "{amount} points",
+      "against": "vs previous {range}",
+      "average": "average vs previous {range}",
+      "none": "No change",
+      "noPrevious": "No earlier period to compare with"
+    },
+    "satellite": "Satellite",
+    "pipeline": "Pipeline",
+    "pipelineState": "Pipeline state",
+    "compare": "Compare",
+    "live": "Live",
+    "lost": "No connection",
+    "paused": "Paused",
+    "now": "Now",
+    "nowNote": "now",
+    "sinceStart": "since start",
+    "total": "Total",
+    "window": "{from} to {to} UTC",
+    "dragHint": "Drag across a chart to zoom in",
+    "eachMinute": "/min",
+    "images": "{count} images",
+    "received": "Received",
+    "lostPackets": "Lost",
+    "errors": "Decoding and data errors",
+    "cores": "CPU cores",
+    "searchMetrics": "Search metrics"
+  },
+  "healthHeader": {
+    "title": "Station health",
+    "of": "of 100",
+    "up": "up {time}",
+    "basis": "Proposed score of the last hour: 100 minus the points of each reason.",
+    "reading": "Reading the last hour…",
+    "noScore": "There is no score now",
+    "well": "Receiving well",
+    "none": "Nothing cost points in the last hour.",
+    "lossOneIn": "Receiving, but 1 packet in {count} was lost",
+    "lossShare": "Receiving, with {share} of the packets lost",
+    "one": "One thing cost points in the last hour.",
+    "two": "Two things cost points in the last hour.",
+    "three": "Three things cost points in the last hour.",
+    "four": "Four things cost points in the last hour.",
+    "five": "Five things cost points in the last hour.",
+    "first": {
+      "loss": "Receiving, but packets were lost",
+      "lock": "The signal was lost for part of the hour",
+      "margin": "Receiving, with little signal margin",
+      "sync": "Receiving, but the lock was lost at times",
+      "computer": "Receiving, but the computer needs attention"
+    },
+    "reason": {
+      "loss": "Packets lost",
+      "lock": "Time without lock",
+      "margin": "Little signal margin",
+      "sync": "Lock was lost at times",
+      "computer": "Computer above a limit"
+    },
+    "detail": {
+      "loss": "{count} lost, {share}.",
+      "lock": "Locked for {share} of the hour.",
+      "margin": "Mean MER {mer}; the reference is {reference} dB.",
+      "sync": "Synchronization losses: {count}."
     }
   }
 }

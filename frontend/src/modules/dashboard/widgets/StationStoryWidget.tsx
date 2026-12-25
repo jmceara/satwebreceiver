@@ -21,24 +21,13 @@ import { usePageData } from '../data/PageData';
 import { useSystemOverview } from '../useSystemOverview';
 import { satelliteName, useImageName, useNow, useShortTime } from './imageText';
 import { useNewestImages } from './newestImages';
-import { liveValueOf } from './NumberCardWidget';
+import { liveValueOf } from './liveValue';
+import { useUptimeText } from './uptimeText';
 import { useWidgetServices } from './services';
 
-const SECONDS_PER_DAY = 86_400;
 /** Waits before a picture that is not ready is asked for again, and how many times. */
 const PICTURE_RETRY_MS = 4_000;
 const PICTURE_RETRIES = 3;
-
-/** The time the station has been up, as the General block writes it. */
-export function useUptimeText(): (seconds: number) => string {
-  const { t } = useI18n();
-  return (seconds) => {
-    const days = Math.floor(seconds / SECONDS_PER_DAY);
-    const rest = seconds % SECONDS_PER_DAY;
-    const clock = [Math.floor(rest / 3600), Math.floor((rest % 3600) / 60), rest % 60].map((part) => String(part).padStart(2, '0')).join(':');
-    return days > 0 ? t('dashboard.uptimeWithDays', { days, time: clock }) : clock;
-  };
-}
 
 /** The picture behind the story: the preview of the image, else the image itself. With neither the story stays on its dark ground. */
 function Picture({ product }: { readonly product: ProductItem }) {

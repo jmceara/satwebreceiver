@@ -1,38 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Check, ChevronRight, Plus } from 'lucide-react';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { Check, ChevronRight, Plus, Search } from 'lucide-react';
+import { useId, useMemo, useRef, useState } from 'react';
 
-import { useRequest } from '../../../api/useRequest';
-import { useCan } from '../../../app/permissions';
 import { Icon } from '../../../components/Icon';
 import { Input } from '../../../components/Input';
 import { useI18n } from '../../../i18n/useI18n';
 import { thresholdState } from '../../../shared/charts/historyModel';
 import { usePageCommand } from '../../../shared/pageCommands';
+import { useDashboardLook } from '../../../shared/widgets/look';
 import { usePageActions } from '../../../shared/widgets/pageActions';
 import { usePageData } from '../data/PageData';
 import { FIGURE_GROUPS, useFigures } from './figures';
 import { liveValueOf } from './NumberCardWidget';
-import { useWidgetServices } from './services';
-
-/** The receiver the station listens with (the first that streams, else the first seen) and what it reports, read when the page opens. */
-function useReceiver() {
-  const { content, sdr } = useWidgetServices();
-  const allowed = useCan('sdr.view');
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      if (!allowed) return null;
-      const { devices } = await content.api.getSdrDevices({ signal });
-      const device = devices.find((entry) => entry.availability.lifecycle?.toLowerCase() === 'streaming') ?? devices.find((entry) => entry.detected);
-      if (device === undefined) return null;
-      const status = await sdr.api.getSdrDeviceStatus(device.id, { signal }).catch(() => null);
-      return { device, status };
-    },
-    [allowed, content, sdr],
-  );
-  return useRequest(load).data;
-}
+import { useReceiver } from './useReceiver';
 
 /**
  * *All metrics* (tasks 409 and 424, look of the approved mockup): a closed row at the end of the page that opens to every figure of
@@ -41,6 +22,7 @@ function useReceiver() {
  */
 export default function AllMetricsWidget() {
   const { t } = useI18n();
+  const analytics = useDashboardLook() === 'analytics';
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const panelId = useId();
@@ -53,7 +35,7 @@ export default function AllMetricsWidget() {
   });
   const { monitor, catalogue } = usePageData();
   const actions = usePageActions();
-  const receiver = useReceiver();
+  const receiver = useReceiver().data;
   const measurements = monitor.status === 'ready' ? monitor.snapshot.measurements : null;
   const groups = useFigures(measurements, receiver?.device, receiver?.status ?? null);
   const kept = useMemo(() => new Set(catalogue.status === 'ready' ? catalogue.list.series.map((entry) => entry.name) : []), [catalogue]);
@@ -68,6 +50,22 @@ export default function AllMetricsWidget() {
   // One long group starts the second column. Two of them would make a third column, outside the page.
   const long = shown.filter(({ rows }) => rows.length > 18);
   const count = shown.reduce((sum, entry) => sum + entry.rows.length, 0);
+
+  const searchBox = (
+    <Input
+      type="search"
+      aria-label={t('allMetrics.search')}
+      placeholder={t(analytics ? 'analytics.searchMetrics' : 'allMetrics.placeholder')}
+      value={search}
+      spellCheck={false}
+      autoCapitalize="none"
+      autoComplete="off"
+      onChange={(event) => {
+        setSearch(event.target.value);
+        if (event.target.value.trim() !== '') setOpen(true);
+      }}
+    />
+  );
 
   return (
     <div className="metrics-fold" ref={root}>
@@ -91,21 +89,16 @@ export default function AllMetricsWidget() {
           </span>
         </button>
       </h3>
+      {analytics && (
+        <div className="metrics-search">
+          <Icon icon={Search} />
+          {searchBox}
+        </div>
+      )}
       <div id={panelId} className="metrics-fold-panel" hidden={!open}>
         {open && (
           <>
-            <Input
-              type="search"
-              aria-label={t('allMetrics.search')}
-              placeholder={t('allMetrics.placeholder')}
-              value={search}
-              spellCheck={false}
-              autoCapitalize="none"
-              autoComplete="off"
-              onChange={(event) => {
-                setSearch(event.target.value);
-              }}
-            />
+            {!analytics && searchBox}
             <p className="visually-hidden" role="status">
               {needle === '' ? '' : t('allMetrics.shown', { shown: count, total })}
             </p>

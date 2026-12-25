@@ -140,6 +140,10 @@
   --track-shadow: rgb(0 0 0 / .14);
 
   /* The first two series of the dashboard charts, a pair that stays apart for every colour vision (mockup of style D, task 410). */
+  /* The lines of style B (clean analytics), from its approved mockup. */
+  --analytics-1: #1D6EA2;
+  --analytics-2: #C2541B;
+  --analytics-3: #AE3A83;
   --series-1: #258CCD;
   --series-2: #A9720A;
 
@@ -261,6 +265,9 @@
   --shadow-lg: 0 20px 48px -12px rgb(0 0 0 / .6), 0 8px 20px -6px rgb(0 0 0 / .45);
   --simple-line: #6D7890;
   --simple-shadow-lg: 0 20px 48px -12px rgb(0 0 0 / .7);
+  --analytics-1: #4F9BD6;
+  --analytics-2: #D9692F;
+  --analytics-3: #D14F9E;
   --series-1: #4A93CC;
   --series-2: #B8861B;
   --missing-fill: #2C3548;

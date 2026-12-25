@@ -16,7 +16,7 @@ export type DashboardStyle = (typeof DASHBOARD_STYLES)[number];
  * The styles this version draws. The others are named in the choosers, disabled and marked *coming soon*; a person or a station that
  * chose one of them sees the built-in default until it exists. The task of each style adds it here (411, 412, 414).
  */
-export const DRAWN_STYLES: ReadonlySet<DashboardStyle> = new Set(['widgets-story']);
+export const DRAWN_STYLES: ReadonlySet<DashboardStyle> = new Set(['widgets-story', 'clean-analytics']);
 
 /** The style that is drawn for a choice. */
 export function drawnStyle(chosen: DashboardStyle): DashboardStyle {

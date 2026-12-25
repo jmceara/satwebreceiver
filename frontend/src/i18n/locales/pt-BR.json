@@ -7172,7 +7172,8 @@
       "mode": "Editando a dashboard para {device}",
       "hint": "Arraste a alça, ou use as setas nela para mover uma célula. Enter confirma, Esc cancela.",
       "resizeHint": "Arraste o canto, ou use as setas nele para redimensionar uma célula. Enter confirma, Esc cancela.",
-      "phoneNote": "No celular a largura é fixa: dá para mudar a ordem e a altura, ocultar e adicionar."
+      "phoneNote": "No celular a largura é fixa: dá para mudar a ordem e a altura, ocultar e adicionar.",
+      "short": "Editar"
     },
     "device": {
       "pc": "um computador",
@@ -7323,7 +7324,9 @@
         "lost": "Perdido",
         "onPurpose": "De propósito",
         "warning": "Avisos e erros",
-        "error": "Só erros"
+        "error": "Só erros",
+        "reassembly": "Quadros não remontados",
+        "path": "Caminho da recepção"
       },
       "seriesNotKept": "{name} (esta estação não guarda)",
       "seriesSearch": "Buscar as medições",
@@ -7415,9 +7418,9 @@
     "pages": {
       "main": "Dashboard",
       "overview": "Visão geral",
-      "sdr": "Receptor",
+      "sdr": "SDR",
       "processing": "Processamento",
-      "system": "Sistema"
+      "system": "Disco e sistema"
     },
     "range": {
       "label": "Período do dashboard"
@@ -7815,7 +7818,8 @@
       "chain_files_lost": "Cadeia do sinal, arquivos: perdidos",
       "chain_images_in": "Cadeia do sinal, imagens: entrada",
       "chain_images_out": "Cadeia do sinal, imagens: saída",
-      "chain_images_lost": "Cadeia do sinal, imagens: perdidos"
+      "chain_images_lost": "Cadeia do sinal, imagens: perdidos",
+      "derived_packet_loss_percent": "Perda de pacotes"
     }
   },
   "groupTable": {
@@ -8606,6 +8610,132 @@
         "high": "alto no céu",
         "overhead": "quase em cima da sua cabeça"
       }
+    }
+  },
+  "analytics": {
+    "title": {
+      "path": "Caminho da recepção",
+      "snr": "SNR",
+      "station": "Estação",
+      "receiver": "Receptor",
+      "pipeline": "Pipeline",
+      "losses": "Perdas e erros",
+      "disk": "Uso do disco",
+      "packets": "Pacotes recebidos e perdidos",
+      "images": "Imagens recebidas",
+      "host": "Carga do computador",
+      "temperature": "Temperatura do processador",
+      "storage": "Armazenamento usado",
+      "channelErrors": "Taxa de erro do canal",
+      "corrections": "Correções Reed-Solomon"
+    },
+    "about": {
+      "signal": "SNR (estimado) e MER, ambos em dB",
+      "perMinute": "Por minuto",
+      "images": "Quantidade em cada intervalo",
+      "host": "Parte deste computador, %",
+      "temperature": "Graus Celsius",
+      "storage": "Parte do disco, %",
+      "level": "dBFS, 0 é o fundo de escala",
+      "carrier": "Distância da frequência sintonizada, Hz",
+      "channelErrors": "Bits corrigidos antes do Reed-Solomon, %",
+      "corrections": "Octetos corrigidos por minuto",
+      "ratio": "Amostras processadas em relação à taxa de amostragem, %",
+      "path": "Das amostras às imagens, desde o início",
+      "receiver": "Ajustes atuais",
+      "processing": "O que está em execução agora",
+      "sinceStart": "Desde o início",
+      "general": "Computador e programa",
+      "resources": "O que o computador usa agora"
+    },
+    "path": {
+      "samples": "Amostras processadas",
+      "frames": "Quadros decodificados",
+      "packets": "Pacotes recebidos",
+      "files": "Arquivos reconstruídos",
+      "images": "Imagens recebidas",
+      "stored": "Produtos armazenados",
+      "ofFrames": "{share} dos quadros sincronizados",
+      "lostHere": "{share}: {count} se perderam aqui",
+      "discarded": "Imagens incompletas descartadas: {count}",
+      "failures": "Falhas de armazenamento: {count}"
+    },
+    "disk": {
+      "rest": "Resto do sistema",
+      "free": "Livre",
+      "total": "{size} no total",
+      "products": "Produtos, no diretório de dados"
+    },
+    "card": {
+      "ratio": "da taxa de amostragem",
+      "processor": "processador",
+      "cores": "{count} núcleos",
+      "used": "{used} de {total}",
+      "free": "{free} livres de {total}"
+    },
+    "delta": {
+      "points": "{amount} pontos",
+      "against": "vs. {range} antes",
+      "average": "na média vs. {range} antes",
+      "none": "Sem mudança",
+      "noPrevious": "Sem período anterior para comparar"
+    },
+    "satellite": "Satélite",
+    "pipeline": "Pipeline",
+    "pipelineState": "Estado do pipeline",
+    "compare": "Comparar",
+    "live": "Ao vivo",
+    "lost": "Sem conexão",
+    "paused": "Pausado",
+    "now": "Agora",
+    "nowNote": "agora",
+    "sinceStart": "desde o início",
+    "total": "Total",
+    "window": "{from} a {to} UTC",
+    "dragHint": "Arraste sobre um gráfico para aproximar",
+    "eachMinute": "/min",
+    "images": "{count} imagens",
+    "received": "Recebidos",
+    "lostPackets": "Perdidos",
+    "errors": "Erros de decodificação e de dados",
+    "cores": "Núcleos da CPU",
+    "searchMetrics": "Buscar medições"
+  },
+  "healthHeader": {
+    "title": "Saúde da estação",
+    "of": "de 100",
+    "up": "ligada há {time}",
+    "basis": "Nota proposta da última hora: 100 menos os pontos de cada motivo.",
+    "reading": "Lendo a última hora…",
+    "noScore": "Não há nota agora",
+    "well": "Recebendo bem",
+    "none": "Nada descontou pontos na última hora.",
+    "lossOneIn": "Recebendo, mas 1 pacote em {count} se perdeu",
+    "lossShare": "Recebendo, com {share} dos pacotes perdidos",
+    "one": "Uma coisa descontou pontos na última hora.",
+    "two": "Duas coisas descontaram pontos na última hora.",
+    "three": "Três coisas descontaram pontos na última hora.",
+    "four": "Quatro coisas descontaram pontos na última hora.",
+    "five": "Cinco coisas descontaram pontos na última hora.",
+    "first": {
+      "loss": "Recebendo, mas houve perda de pacotes",
+      "lock": "O sinal se perdeu em parte da hora",
+      "margin": "Recebendo, com pouca margem de sinal",
+      "sync": "Recebendo, mas o travamento caiu às vezes",
+      "computer": "Recebendo, mas o computador precisa de atenção"
+    },
+    "reason": {
+      "loss": "Pacotes perdidos",
+      "lock": "Tempo sem travamento",
+      "margin": "Pouca margem de sinal",
+      "sync": "O travamento caiu às vezes",
+      "computer": "Computador acima de um limite"
+    },
+    "detail": {
+      "loss": "{count} perdidos, {share}.",
+      "lock": "Travado em {share} da hora.",
+      "margin": "MER médio de {mer}; a referência é {reference} dB.",
+      "sync": "Perdas de sincronismo: {count}."
     }
   }
 }

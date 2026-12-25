@@ -202,7 +202,7 @@ describe('the notices', () => {
 });
 
 describe('a chart on a page with its own range', () => {
-  const actionsOf = (saveOptions: PageActions['saveOptions']): PageActions => ({ pinnedSeries: new Set(), pinSeries: () => undefined, unpinSeries: () => undefined, saveOptions, setRange: () => undefined });
+  const actionsOf = (saveOptions: PageActions['saveOptions']): PageActions => ({ pinnedSeries: new Set(), pinSeries: () => undefined, unpinSeries: () => undefined, saveOptions, setRange: () => undefined, setCompare: () => undefined });
 
   /** A page that holds the range, as the engine does, with a button that changes it. */
   function Page({ actions }: { readonly actions: PageActions }) {

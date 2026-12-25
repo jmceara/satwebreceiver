@@ -17,8 +17,10 @@ export interface PageActions {
    * replace the same keys of the options of the instance, the others stay. Not offered in edit mode, which has its own draft.
    */
   readonly saveOptions: (id: string, patch: WidgetOptions) => void;
-  /** Saves the range of the page; every chart and card follows it. */
+  /** Saves the range of the dashboard; every chart and card of every page follows it. */
   readonly setRange: (range: PageRange) => void;
+  /** Saves whether the charts draw the previous period too. */
+  readonly setCompare: (compare: boolean) => void;
 }
 
 export const PageActionsContext = createContext<PageActions | null>(null);

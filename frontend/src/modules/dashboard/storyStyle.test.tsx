@@ -180,7 +180,7 @@ describe('the default dashboard page', () => {
     expect(chooser).toHaveValue('widgets-story');
     const options = within(chooser).getAllByRole('option');
     expect(options).toHaveLength(4);
-    expect(options.filter((option) => !(option as HTMLOptionElement).disabled).map((option) => (option as HTMLOptionElement).value)).toEqual(['widgets-story']);
+    expect(options.filter((option) => !(option as HTMLOptionElement).disabled).map((option) => (option as HTMLOptionElement).value)).toEqual(['widgets-story', 'clean-analytics']);
     expect(options.filter((option) => (option as HTMLOptionElement).disabled).every((option) => /\(coming soon\)$/.test(option.textContent))).toBe(true);
     fireEvent.change(chooser, { target: { value: 'widgets-story' } });
     expect(service.getSnapshot().document?.dashboardStyle ?? 'widgets-story').toBe('widgets-story');

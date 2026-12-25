@@ -10,6 +10,7 @@ import { useRequest } from '../../../api/useRequest';
 import type { ZoomWindow } from '../../../shared/charts/HistoryChart';
 import { SeriesChoicesContext, type SeriesChoices } from '../../../shared/widgets/seriesChoices';
 import { useMonitor, type MonitorServices, type MonitorState } from '../useMonitor';
+import { PACKET_LOSS, PACKET_LOSS_SOURCES, packetLossHistory, packetLossInfo } from './packetLoss';
 import { HISTORY_POINTS, HistoryStore, type HistoryStatus } from './historyStore';
 
 /** What the page data service needs from the application. */
@@ -30,6 +31,13 @@ export type SeriesCatalogue =
   | { readonly status: 'disabled' }
   | { readonly status: 'error'; readonly error: unknown; readonly reload: () => void }
   | { readonly status: 'ready'; readonly list: SeriesList; readonly byName: ReadonlyMap<string, SeriesInfo> };
+
+function withPacketLoss(series: readonly SeriesInfo[]): ReadonlyMap<string, SeriesInfo> {
+  const byName = new Map(series.map((entry) => [entry.name, entry]));
+  const loss = packetLossInfo(byName);
+  if (loss !== null) byName.set(loss.name, loss);
+  return byName;
+}
 
 interface PageData {
   /** The one live subscription of the page (`monitor.snapshot`): every widget reads it from here. */
@@ -116,7 +124,7 @@ export function PageDataProvider({ services, children }: { readonly services: Pa
     }
     if (request.data === null) return { status: 'loading' };
     if (!request.data.enabled) return { status: 'disabled' };
-    return { status: 'ready', list: request.data, byName: new Map(request.data.series.map((entry) => [entry.name, entry])) };
+    return { status: 'ready', list: request.data, byName: withPacketLoss(request.data.series) };
   }, [failed, failure, request.data, reload]);
 
   const value = useMemo<PageData>(
@@ -165,7 +173,8 @@ export interface HistoryOf {
 export function useHistory(names: readonly string[], range: HistoryRange, points: number = HISTORY_POINTS): HistoryOf {
   const { store, catalogue } = usePageData();
   const request = useMemo(() => ({ range, points }), [range, points]);
-  const key = names.join(',');
+  const derived = names.includes(PACKET_LOSS);
+  const key = [...new Set(names.flatMap((name) => (name === PACKET_LOSS ? PACKET_LOSS_SOURCES : [name])))].join(',');
   const kept = catalogue.status === 'ready';
   useEffect(() => {
     if (!kept || key === '') return undefined;
@@ -179,5 +188,9 @@ export function useHistory(names: readonly string[], range: HistoryRange, points
   const retry = useCallback(() => {
     store.refresh(request);
   }, [store, request]);
-  return { ...state, retry };
+  const series = useMemo(() => {
+    const loss = derived ? packetLossHistory(state.series) : undefined;
+    return loss === undefined ? state.series : new Map([...state.series, [loss.name, loss]]);
+  }, [state.series, derived]);
+  return { ...state, series, retry };
 }

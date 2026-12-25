@@ -7,11 +7,13 @@ import { EmptyState } from '../../../components/EmptyState';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { ChartLine } from 'lucide-react';
+import type { TranslationKey } from '../../../i18n/catalog';
 import { useI18n } from '../../../i18n/useI18n';
-import { buildChartModel, type ChartSource, type LivePoint } from '../../../shared/charts/chartModel';
+import { ANALYTICS_COLORS, buildChartModel, widerSteps, type ChartSource, type LivePoint } from '../../../shared/charts/chartModel';
 import { HistoryChart, CHART_VIEWS, type ChartView, type ZoomWindow } from '../../../shared/charts/HistoryChart';
-import { unitSymbol } from '../../../shared/charts/historyModel';
+import { formatWithUnit, unitSymbol } from '../../../shared/charts/historyModel';
 import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
+import { useDashboardLook, type DashboardLook } from '../../../shared/widgets/look';
 import { usePageActions } from '../../../shared/widgets/pageActions';
 import { usePageSettings } from '../../../shared/widgets/pageSettings';
 import type { WidgetProps } from '../../../shared/widgets/types';
@@ -33,15 +35,51 @@ export const CHART_PRESETS: Readonly<Record<string, readonly string[]>> = {
   corrections: ['pipeline.rs_octets_corrected'],
   frames: ['pipeline.frames_synchronized', 'pipeline.frames_decoded'],
   ratio: ['pipeline.processing_ratio_percent'],
+  reassembly: ['pipeline.vcdus_skipped'],
 };
 
-export function seriesOf(options: WidgetProps['options']): readonly string[] {
+/** What style B draws in a preset instead (approved mockup): the load of the program beside the computer's, and the images alone. */
+const ANALYTICS_PRESETS: Readonly<Record<string, readonly string[]>> = {
+  images: ['pipeline.images_received'],
+  host: ['cpu.usage_percent', 'cpu.process_percent', 'memory.used_percent'],
+};
+
+/** What the figures of each chart are, under its title in style B. */
+const SUBTITLES: Readonly<Record<string, TranslationKey>> = {
+  signal: 'analytics.about.signal',
+  packets: 'analytics.about.perMinute',
+  images: 'analytics.about.images',
+  host: 'analytics.about.host',
+  temperature: 'analytics.about.temperature',
+  storage: 'analytics.about.storage',
+  level: 'analytics.about.level',
+  carrier: 'analytics.about.carrier',
+  'channel-errors': 'analytics.about.channelErrors',
+  corrections: 'analytics.about.corrections',
+  frames: 'analytics.about.perMinute',
+  ratio: 'analytics.about.ratio',
+  reassembly: 'analytics.about.perMinute',
+};
+/** The names of the legend of style B, where the title says the rest. */
+const SHORT_LABELS: Readonly<Record<string, TranslationKey>> = {
+  'pipeline.packets_received': 'analytics.received',
+  'pipeline.packets_lost': 'analytics.lostPackets',
+  'pipeline.snr_db': 'analytics.title.snr',
+};
+/** Charts whose zero says nothing: a surface or a bar from zero would hide what they show. */
+const LINE_ONLY: ReadonlySet<string> = new Set(['level', 'ratio', 'storage']);
+const LINE_VIEWS: readonly ChartView[] = ['line', 'table'];
+/** Most steps style B draws, in bars and in lines. */
+const WIDE_BARS = 36;
+const WIDE_LINES = 150;
+
+export function seriesOf(options: WidgetProps['options'], look: DashboardLook = 'story'): readonly string[] {
   const chart = String(options['chart'] ?? 'signal');
   if (chart === 'custom') {
     const own = options['series'];
     return Array.isArray(own) ? (own as readonly string[]) : [];
   }
-  return CHART_PRESETS[chart] ?? [];
+  return (look === 'analytics' ? ANALYTICS_PRESETS[chart] : undefined) ?? CHART_PRESETS[chart] ?? [];
 }
 
 function viewOf(value: unknown): ChartView {
@@ -49,7 +87,9 @@ function viewOf(value: unknown): ChartView {
 }
 
 function Chart({ id, names, options, catalogue }: { readonly id: string; readonly names: readonly string[]; readonly options: WidgetProps['options']; readonly catalogue: ReadyCatalogue }) {
-  const { t } = useI18n();
+  const { t, formatNumber } = useI18n();
+  const analytics = useDashboardLook() === 'analytics';
+  const preset = String(options['chart'] ?? 'signal');
   const labelOf = useSeriesLabel();
   const settings = usePageSettings();
   const { monitor, zoom: sharedZoom, zoomRange, setZoom: setSharedZoom } = usePageData();
@@ -59,8 +99,13 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
   const [own, setOwn] = useState<{ readonly value: HistoryRange; readonly base: HistoryRange } | null>(null);
   const synced = settings.syncZoom !== false;
   const range = (synced ? zoomRange : null) ?? (own !== null && own.base === pageRange ? own.value : pageRange);
-  const [compare, setCompare] = useState(settings.compare ?? false);
-  const [view, setView] = useState<ChartView>(viewOf(options['kind']));
+  const pageCompare = settings.compare ?? false;
+  // As the range: a choice made on the chart holds until the page changes its own.
+  const [ownCompare, setOwnCompare] = useState<{ readonly value: boolean; readonly base: boolean } | null>(null);
+  const compare = ownCompare !== null && ownCompare.base === pageCompare ? ownCompare.value : pageCompare;
+  const views = analytics && LINE_ONLY.has(preset) ? LINE_VIEWS : CHART_VIEWS;
+  const [chosen, setView] = useState<ChartView>(viewOf(options['kind']));
+  const view = views.includes(chosen) ? chosen : 'line';
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set(Array.isArray(options['hiddenSeries']) ? options['hiddenSeries'] : []));
   const [moreOpen, setMoreOpen] = useState(false);
   const [ownZoom, setOwnZoom] = useState<ZoomWindow | null>(null);
@@ -84,19 +129,22 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
       names.map((name) => {
         const info = catalogue.byName.get(name);
         const answer = shown.series.get(name);
-        return { name, label: labelOf(name), unit: info?.unit ?? answer?.unit ?? '', kind: info?.kind ?? null, history: answer };
+        const short = analytics ? SHORT_LABELS[name] : undefined;
+        return { name, label: short === undefined ? labelOf(name) : t(short), unit: info?.unit ?? answer?.unit ?? '', kind: info?.kind ?? null, history: answer };
       }),
-    [names, catalogue, shown.series, labelOf],
+    [names, catalogue, shown.series, labelOf, analytics, t],
   );
 
   const stepSeconds = shown.stepSeconds ?? 60;
   // A chart of counters only is drawn per minute, whatever the step, and says so beside its title; a mixed one names the increase on each series.
-  const counters = kept.length > 0 && kept.every((name) => catalogue.byName.get(name)?.kind === 'counter');
+  // The images of style B are counted in each step instead.
+  const counted = analytics && preset === 'images';
+  const counters = !counted && kept.length > 0 && kept.every((name) => catalogue.byName.get(name)?.kind === 'counter');
   const units = [...new Set(sources.filter((source) => source.kind !== null).map((source) => unitSymbol(source.unit)))];
   const unitText = counters ? t('charts.perMinute') : units.length === 1 ? (units[0] ?? '') : '';
   const model = useMemo(
-    () =>
-      buildChartModel({
+    () => {
+      const full = buildChartModel({
         sources,
         kind: view === 'area' || view === 'bars' ? view : 'line',
         compare: compare && canCompare(range),
@@ -105,11 +153,16 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
         live,
         hidden,
         previousLabel: t('charts.previous'),
-        increaseLabel: counters ? '' : t('charts.increase'),
+        increaseLabel: counters || counted ? '' : t('charts.increase'),
         perMinute: counters,
-      }),
-    [sources, view, compare, range, stepSeconds, live, hidden, t, counters],
+        ...(analytics ? { colors: ANALYTICS_COLORS, patterns: true } : {}),
+      });
+      return analytics && view !== 'table' ? widerSteps(full, view === 'bars' || counted ? WIDE_BARS : WIDE_LINES, counted) : full;
+    },
+    [sources, view, compare, range, stepSeconds, live, hidden, t, counters, counted, analytics],
   );
+  const subtitle = SUBTITLES[preset];
+  const total = counted ? (shown.series.get(names[0] ?? '')?.summary.change ?? null) : null;
 
   const setZoom = useCallback(
     (next: ZoomWindow | null) => {
@@ -141,7 +194,9 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
       }}
       compare={compare}
       canCompare={canCompare(range)}
-      onCompare={setCompare}
+      onCompare={(value) => {
+        setOwnCompare({ value, base: pageCompare });
+      }}
       zoom={zoom}
       onZoom={setZoom}
       onToggleSeries={(name) => {
@@ -154,6 +209,17 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
       moreOpen={moreOpen}
       onMoreOpen={setMoreOpen}
       unitText={unitText}
+      {...(analytics
+        ? {
+            analytics: {
+              subtitle: subtitle === undefined ? unitText : t(subtitle),
+              views,
+              stacked: preset === 'packets',
+              single: t(counted ? 'analytics.total' : 'analytics.now'),
+              ...(counted ? { figure: t('analytics.images', { count: formatWithUnit(total, 'count', formatNumber) }) } : counters ? { after: ` ${t('analytics.eachMinute')}` } : {}),
+            },
+          }
+        : {})}
       loading={shown.status === 'loading'}
     />
   );
@@ -166,7 +232,8 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
  */
 export default function TimeSeriesWidget({ id, options }: WidgetProps) {
   const { t } = useI18n();
-  const names = useMemo(() => seriesOf(options), [options]);
+  const look = useDashboardLook();
+  const names = useMemo(() => seriesOf(options, look), [options, look]);
   return (
     <HistoryGate>
       {(catalogue) =>

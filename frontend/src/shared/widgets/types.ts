@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import type { DashboardLook } from './look';
 import type { ComponentType } from 'react';
 
 import type { Permission } from '../../app/permissionCatalog';
@@ -138,7 +139,7 @@ export interface WidgetDefinition<O = WidgetOptions> {
   readonly titleKey: TranslationKey;
   readonly descriptionKey: TranslationKey;
   /** A title of the instance that depends on its options (the group of a table); absent or `null`: `titleKey`. */
-  readonly instanceTitle?: (options: WidgetOptions) => TranslationKey | null;
+  readonly instanceTitle?: (options: WidgetOptions, look: DashboardLook) => TranslationKey | null;
   /** The title when the key of `instanceTitle` has no translation (a measurement the interface has no name for). */
   readonly instanceName?: (options: WidgetOptions) => string;
   /**
@@ -173,6 +174,8 @@ export interface DashboardStyleDefinition {
   readonly chrome?: {
     /** The station name with the state of the reception, the choice of style, and the controls of the page in one row above the grid. */
     readonly story?: boolean;
+    /** The health of the station above every page, and the pages, the range and the controls in one row under it (task 411). */
+    readonly analytics?: boolean;
     /** A range control in the toolbar that every chart and card of the page follows. */
     readonly range?: boolean;
   };

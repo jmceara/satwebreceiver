@@ -29,6 +29,19 @@ what was received, how the station is doing.
 - **The blocks of the dashboard of before** (General information, System resources, SDR, Processing) are widgets: *Add widget* → *General information* and so on
   (*Table of values*, *Computer health*). Nothing was removed; the default layout simply does not repeat them.
 
+## Clean analytics
+
+*Clean analytics*, in the **dashboard style** drop-down, has few cards for each subject and four pages: *Overview*, *SDR*, *Processing* and *Storage & system*.
+
+- **Station health**, above every page: a proposed score from 0 to 100 for the last hour, and what took points. It is an estimate: it raises no alert. Choose a reason to go to the chart that
+  explains it. When nothing is being received there is no score, and the page says why.
+- **Range, Compare and Live** are for the four pages. *Compare* draws the period before in each chart, dashed (not for 7 days). *Live* holds the figures where they are; choose *Resume* to go on.
+- **Packet loss** is the share of the packets that did not arrive whole. The card counts since the station started; its small line and the comparison are of the chosen range.
+- **Reception path** follows the data from the samples to the stored images, and shows where they were lost.
+- Drag across a chart to zoom in all of them; *Reset zoom* is in the line under the pages.
+
+Each style keeps its own layout: when you go back to *Widgets and story*, it is as you left it.
+
 ## General information
 
 Five values, kept up to date while the page is open:

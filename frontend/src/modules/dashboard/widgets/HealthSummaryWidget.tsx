@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Info } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useState } from 'react';
 
-import type { SeriesHistory } from '../../../api/metricsHistory';
 import { Badge } from '../../../components/Badge';
 import { Button } from '../../../components/Button';
 import { Icon } from '../../../components/Icon';
 import { useI18n } from '../../../i18n/useI18n';
-import { thresholdState } from '../../../shared/charts/historyModel';
 import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
-import { computeHealth, FAIR_FROM, GOOD_FROM, REFERENCE_MER_DB, type HealthPartId } from '../data/healthScore';
-import { useHistory, usePageData } from '../data/PageData';
+import { FAIR_FROM, GOOD_FROM, REFERENCE_MER_DB, type HealthPartId } from '../data/healthScore';
 import { HistoryGate } from './HistoryGate';
-import { liveValueOf } from './NumberCardWidget';
-
-const PIPELINE_SERIES = ['pipeline.running', 'pipeline.packets_received', 'pipeline.packets_lost', 'pipeline.locked', 'pipeline.mer_db', 'pipeline.sync_losses'] as const;
-const COMPUTER_SERIES = ['cpu.usage_percent', 'memory.used_percent', 'temperature.cpu_celsius', 'storage.volume0_used_percent', 'storage.volume1_used_percent', 'storage.volume2_used_percent'] as const;
+import { useHealth } from './useHealth';
 
 const PART_LABELS: Readonly<Record<HealthPartId, 'health.part.loss' | 'health.part.lock' | 'health.part.margin' | 'health.part.sync' | 'health.part.computer'>> = {
   loss: 'health.part.loss',
@@ -26,39 +20,12 @@ const PART_LABELS: Readonly<Record<HealthPartId, 'health.part.loss' | 'health.pa
   computer: 'health.part.computer',
 };
 
-function changeOf(answer: SeriesHistory | undefined): number | null {
-  return answer?.summary.change ?? null;
-}
-
 function Body({ available }: { readonly available: ReadonlySet<string> }) {
   const { t, formatNumber } = useI18n();
   const labelOf = useSeriesLabel();
-  const { monitor, catalogue } = usePageData();
-  const names = useMemo(() => [...PIPELINE_SERIES, ...COMPUTER_SERIES].filter((name) => available.has(name)), [available]);
-  const history = useHistory(names, '1h');
+  const { result, waiting, running, computer } = useHealth(available);
   const [open, setOpen] = useState(false);
   const explainId = useId();
-
-  const answers = history.series;
-  const live = (name: string): number | null => (monitor.status === 'ready' ? liveValueOf(monitor.measurement(name)) : null);
-  const running = live('pipeline.running') ?? answers.get('pipeline.running')?.latest?.value ?? null;
-
-  const computer = COMPUTER_SERIES.filter((name) => available.has(name)).map((name) => {
-    const info = catalogue.status === 'ready' ? catalogue.byName.get(name) : undefined;
-    const value = live(name) ?? answers.get(name)?.latest?.value ?? null;
-    return { name, state: thresholdState(value, info?.thresholds ?? null) };
-  });
-
-  const result = computeHealth({
-    running,
-    packetsReceived: changeOf(answers.get('pipeline.packets_received')),
-    packetsLost: changeOf(answers.get('pipeline.packets_lost')),
-    lockedShare: answers.get('pipeline.locked')?.summary.mean ?? null,
-    merDb: answers.get('pipeline.mer_db')?.summary.mean ?? null,
-    syncLosses: changeOf(answers.get('pipeline.sync_losses')),
-    computer: computer.flatMap((entry) => (entry.state === null ? [] : [entry.state])),
-  });
-  const waiting = history.status === 'idle' || (history.status === 'loading' && answers.size === 0);
 
   return (
     <div className="health">

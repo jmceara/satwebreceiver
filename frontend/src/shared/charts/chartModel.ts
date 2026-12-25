@@ -12,6 +12,9 @@ import { alignPrevious, counterIncreases, valuesOf, type SeriesValues } from './
 
 /** Colours of the series, tokens of the theme; the legend also names each series, so colour is never the only difference. */
 export const SERIES_COLORS: readonly string[] = ['--series-1', '--series-2', '--acc-success', '--acc-identity', '--acc-error'];
+/** The colours of style B (approved mockup). */
+export const ANALYTICS_COLORS: readonly string[] = ['--analytics-1', '--analytics-2', '--analytics-3', '--acc-success', '--acc-error'];
+const PATTERNS = [undefined, 'dashed', 'dotted'] as const;
 
 export interface ChartSource {
   readonly name: string;
@@ -44,6 +47,9 @@ export interface ChartModelInput {
   readonly increaseLabel: string;
   /** Counters are drawn as their increase in one minute instead of in one step. */
   readonly perMinute?: boolean;
+  /** The colours of the series, and a line pattern for the second and the third. */
+  readonly colors?: readonly string[];
+  readonly patterns?: boolean;
 }
 
 /** A line of the table and of the legend: one drawn series. */
@@ -55,6 +61,7 @@ export interface ChartRow {
   readonly previous: boolean;
   readonly counter: boolean;
   readonly color: string;
+  readonly pattern?: 'dashed' | 'dotted';
   readonly hidden: boolean;
   readonly values: readonly (number | null)[];
 }
@@ -119,7 +126,9 @@ export function buildChartModel(input: ChartModelInput): ChartModel {
     const history = source.history;
     if (history === undefined) return;
     const counter = history.kind === 'counter';
-    const color = SERIES_COLORS[index % SERIES_COLORS.length] ?? '--series-1';
+    const colors = input.colors ?? SERIES_COLORS;
+    const color = colors[index % colors.length] ?? '--series-1';
+    const pattern = input.patterns === true ? PATTERNS[index] : undefined;
     const label = counter && input.increaseLabel !== '' ? `${source.label} (${input.increaseLabel})` : source.label;
     const scale = units.indexOf(source.unit) === 0 ? 'y' : 'y2';
     const values = onAxis(times, scaled(valuesFor(history, counter), counter));
@@ -134,9 +143,9 @@ export function buildChartModel(input: ChartModelInput): ChartModel {
       }
     }
     const hiddenNow = hidden.has(source.name);
-    series.push({ name: source.name, label, unit: source.unit, color, kind, hidden: hiddenNow, scale });
+    series.push({ name: source.name, label, unit: source.unit, color, kind, ...(pattern === undefined ? {} : { pattern }), hidden: hiddenNow, scale });
     columns.push(values);
-    rows.push({ key: source.name, name: source.name, label, unit: source.unit, previous: false, counter, color, hidden: hiddenNow, values });
+    rows.push({ key: source.name, name: source.name, label, unit: source.unit, previous: false, counter, color, ...(pattern === undefined ? {} : { pattern }), hidden: hiddenNow, values });
     if (compare && history.previous !== null) {
       const shifted = alignPrevious(times, scaled(previousValues(history.previous.points, counter), counter), rangeSeconds, stepSeconds);
       const previousLabel = `${label} (${input.previousLabel})`;
@@ -197,4 +206,54 @@ export function factsOf(rows: readonly ChartRow[]): readonly SeriesFacts[] {
         mean: present.length === 0 ? null : sum / present.length,
       };
     });
+}
+
+/**
+ * At most `count` steps, for a chart of few pixels (task 411): a wide step holds the mean of its values, or their sum for the
+ * counters of a chart that counts. It is made from the end, so the oldest one may be shorter; a wide step without a value stays a gap.
+ */
+export function widerSteps(model: ChartModel, count: number, sum: boolean): ChartModel {
+  const size = Math.ceil(model.times.length / count);
+  if (size <= 1) return model;
+  const starts: number[] = [];
+  for (let end = model.times.length; end > 0; end -= size) starts.unshift(Math.max(0, end - size));
+  const join = (values: readonly (number | null)[], counter: boolean): (number | null)[] =>
+    starts.map((start, index) => {
+      const present = values.slice(start, starts[index + 1] ?? values.length).filter((value): value is number => value !== null);
+      if (present.length === 0) return null;
+      const total = present.reduce((all, value) => all + value, 0);
+      return sum && counter ? total : total / present.length;
+    });
+  const times = starts.map((start) => model.times[start] ?? 0);
+  const rows = model.rows.map((row) => ({ ...row, values: join(row.values, row.counter) }));
+  return { ...model, times, rows, data: [times, ...rows.map((row) => row.values)] };
+}
+
+/** The series one on the other: each column is the sum up to it, of the series that are drawn. The previous period is left as one total. */
+export function stackedOf(model: ChartModel): Pick<ChartModel, 'series' | 'data'> {
+  const total = (previous: boolean, upTo: number): (number | null)[] =>
+    model.times.map((_, at) => {
+      let sum: number | null = null;
+      model.rows.forEach((row, index) => {
+        const value = row.values[at] ?? null;
+        if (index <= upTo && row.previous === previous && !row.hidden && value !== null) sum = (sum ?? 0) + value;
+      });
+      return sum;
+    });
+  const series: ChartSeries[] = [];
+  const columns: (number | null)[][] = [];
+  model.rows.forEach((row, index) => {
+    const entry = model.series[index];
+    if (row.previous || entry === undefined) return;
+    series.push(entry);
+    // A step where this series has no value is a gap of its own, not a repeat of the one under it.
+    columns.push(total(false, index).map((value, at) => (row.values[at] === null ? null : value)));
+  });
+  const lastPrevious = model.rows.findLastIndex((row) => row.previous && !row.hidden);
+  const previous = model.series[lastPrevious];
+  if (previous !== undefined) {
+    series.push({ ...previous, color: '--text-muted' });
+    columns.push(total(true, lastPrevious));
+  }
+  return { series, data: [model.times, ...columns] };
 }

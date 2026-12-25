@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { HistoryPoint, SeriesHistory } from '../../api/metricsHistory';
-import { buildChartModel, factsOf, hasValues, type ChartModelInput, type ChartSource } from './chartModel';
+import { buildChartModel, factsOf, hasValues, stackedOf, widerSteps, type ChartModelInput, type ChartSource } from './chartModel';
 
 const point = (time: number, value: number | null): HistoryPoint => [time, value, value, value, value];
 const NO_SUMMARY = { min: null, mean: null, max: null, change: null };
@@ -119,5 +119,30 @@ describe('buildChartModel', () => {
   it('summarises each series for the text alternative', () => {
     const model = buildChartModel({ ...BASE, sources: [source('a', 'x', history('a', 'gauge', [point(0, 1), point(60, 5), point(120, 3)]))] });
     expect(factsOf(model.rows)).toEqual([{ label: 'A', unit: 'x', latest: 3, min: 1, max: 5, mean: 3 }]);
+  });
+});
+
+describe('the charts of style B', () => {
+  const model = () =>
+    buildChartModel({
+      ...BASE,
+      sources: [
+        source('a', 'x', history('a', 'gauge', [point(0, 1), point(60, 3), point(120, 5), point(180, null), point(240, 9)])),
+        source('b', 'x', history('b', 'gauge', [point(0, 10), point(60, 10), point(120, null), point(180, 10), point(240, 10)])),
+      ],
+    });
+
+  it('joins the steps from the newest one back, with the mean of the values present', () => {
+    const wide = widerSteps(model(), 3, false);
+    expect(wide.times).toHaveLength(3);
+    expect(wide.rows[0]?.values).toEqual([1, 4, 9]);
+    expect(wide.rows[1]?.values).toEqual([10, 10, 10]);
+    expect(widerSteps(model(), 50, false).times).toEqual(model().times);
+  });
+
+  it('stacks each series on the ones under it, with a gap where it has no value', () => {
+    const { data } = stackedOf(model());
+    expect(data[1]).toEqual([1, 3, 5, null, 9]);
+    expect(data[2]).toEqual([11, 13, null, 10, 19]);
   });
 });

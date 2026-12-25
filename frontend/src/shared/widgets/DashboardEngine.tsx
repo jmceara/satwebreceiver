@@ -67,6 +67,7 @@ import {
 } from './registry';
 import { applyEdit, beginSession, isDirty, redo, undo, type EditSession } from './session';
 import { useDashboardStore } from './useDashboardStore';
+import { DashboardLookContext } from './look';
 import { PageActionsContext, type PageActions } from './pageActions';
 import { DEFAULT_PAGE_RANGE, PageSettingsContext } from './pageSettings';
 import { WidgetBody } from './WidgetBody';
@@ -86,6 +87,9 @@ import {
 
 /** Smallest row height and gap, in pixels, of each density (ADR-044 decision 2): a row grows with its content, so no box scrolls inside. */
 const METRICS = { comfortable: { row: 42, gap: 16 }, compact: { row: 40, gap: 12 }, phone: { row: 40, gap: 12 } } as const;
+
+/** The gaps of style B in its approved mockup. */
+const ANALYTICS_METRICS = { comfortable: { row: 42, gap: 14 }, phone: { row: 40, gap: 10 } } as const;
 
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
@@ -154,6 +158,11 @@ function NavigationGuard() {
   );
 }
 
+/** The controls of the page, drawn with its settings and the actions that change them. */
+function Controls({ draw, settings, actions }: { readonly draw: (settings: PageSettings, actions: PageActions) => ReactNode; readonly settings: PageSettings; readonly actions: PageActions }) {
+  return draw(settings, actions);
+}
+
 /**
  * The widget engine (task 408): reads the layout of the person for a style, places the widgets on the grid of
  * the device class, and offers edit mode. A style is data; the content of a widget is its own component.
@@ -165,16 +174,19 @@ export function DashboardEngine({
   controls,
   tail,
   note,
+  header,
   onRange,
 }: {
   readonly style: DashboardStyleDefinition;
   readonly registry: WidgetRegistry;
   /** The row above the grid, for a style with the `story` chrome: the heading of the page, what follows the range, and the end. */
   readonly lead?: ReactNode;
-  readonly controls?: ReactNode;
+  readonly controls?: ReactNode | ((settings: PageSettings, actions: PageActions) => ReactNode);
   readonly tail?: ReactNode;
   /** Between that row and the grid: the zoom that every chart of the page follows. */
-  readonly note?: ReactNode;
+  readonly note?: ReactNode | ((settings: PageSettings) => ReactNode);
+  /** Above everything, on every page (the health of the station in the `analytics` chrome); it may open a page and a widget of it. */
+  readonly header?: (open: (pageId: string, widgetId: string) => void) => ReactNode;
   /** The person picked a range of the page. */
   readonly onRange?: () => void;
 }) {
@@ -201,8 +213,19 @@ export function DashboardEngine({
   const addRef = useRef<HTMLButtonElement>(null);
   const focusAfter = useRef<string | null>(null);
 
+  /** The widget the header asked for: brought into view once its page is drawn. */
+  const [shown, setShown] = useState<{ readonly id: string } | null>(null);
+  useEffect(() => {
+    if (shown === null) return;
+    const box = gridRef.current?.querySelector<HTMLElement>(`[data-widget-id="${CSS.escape(shown.id)}"]`) ?? gridRef.current;
+    box?.scrollIntoView({ block: 'center' });
+    box?.querySelector<HTMLElement>('[tabindex="0"], button, a')?.focus({ preventScroll: true });
+  }, [shown]);
+
   const editing = session !== null;
-  const metrics = deviceClass === 'phone' ? METRICS.phone : METRICS[store.density ?? style.defaultDensity];
+  const look = style.chrome?.analytics === true ? 'analytics' : 'story';
+  const density = store.density ?? style.defaultDensity;
+  const metrics = look === 'analytics' && (deviceClass === 'phone' || density === 'comfortable') ? ANALYTICS_METRICS[deviceClass === 'phone' ? 'phone' : 'comfortable'] : deviceClass === 'phone' ? METRICS.phone : METRICS[density];
   const live = useMemo(
     () => materialize(style, registry, store.stored, store.stationPreset),
     [style, registry, store.stored, store.stationPreset],
@@ -245,7 +268,7 @@ export function DashboardEngine({
 
   function titleFor(definition: WidgetDefinition<never> | undefined, options: WidgetOptions | undefined): string {
     if (definition === undefined) return '';
-    const key = definition.instanceTitle?.(options ?? {}) ?? null;
+    const key = definition.instanceTitle?.(options ?? {}, look) ?? null;
     if (key === null) return t(definition.titleKey);
     return has(key) ? t(key) : (definition.instanceName?.(options ?? {}) ?? t(definition.titleKey));
   }
@@ -493,6 +516,16 @@ export function DashboardEngine({
       latest.current = next;
       await store.save(toStored(style, registry, next, store.stationPreset));
     }
+    /** The range and the comparison belong to the dashboard: a style with several pages keeps them the same on all. */
+    async function saveSettings(patch: PageSettings) {
+      let next = latest.current;
+      for (const { id } of style.pages) {
+        const current = next.pages[id];
+        if (current !== undefined) next = withPage(next, id, { ...current, settings: { ...(current.settings ?? {}), ...patch } });
+      }
+      latest.current = next;
+      await store.save(toStored(style, registry, next, store.stationPreset));
+    }
     return {
       saveOptions: (id, patch) => {
         void saveWith((current) => {
@@ -501,7 +534,10 @@ export function DashboardEngine({
         });
       },
       setRange: (range) => {
-        void saveWith((current) => ({ ...current, settings: { ...(current.settings ?? {}), range } }));
+        void saveSettings({ range });
+      },
+      setCompare: (compare) => {
+        void saveSettings({ compare });
       },
       pinnedSeries,
       pinSeries: (series) => {
@@ -606,11 +642,30 @@ export function DashboardEngine({
     gap: `${String(metrics.gap)}px`,
   };
 
+  const analytics = look === 'analytics';
+  const tabs = style.pages.length > 1 && (
+    <Tabs
+      label={t('widgets.page.tabs')}
+      idPrefix={pagesId}
+      items={style.pages.map((entry) => ({ id: entry.id, label: t(entry.titleKey) }))}
+      selected={pageId}
+      onSelect={setPageId}
+    />
+  );
+
+  function openWidget(targetPage: string, widgetId: string) {
+    if (gestureRef.current !== null) return;
+    if (style.pages.some((entry) => entry.id === targetPage)) setPageId(targetPage);
+    setShown({ id: widgetId });
+  }
+
   return (
     <div className={`widgets ${deviceClass}${editing ? ' is-editing' : ''}`} data-device={deviceClass}>
       {editing && inDataRouter && dirty && <NavigationGuard />}
-      <div className={cx('widgets-toolbar', style.chrome?.story === true && 'widgets-bar', editing && 'editing')}>
+      {header?.(openWidget)}
+      <div className={cx('widgets-toolbar', style.chrome?.story === true && 'widgets-bar', analytics && 'widgets-tabbar', editing && 'editing')}>
         {lead}
+        {analytics && tabs}
         {!editing && style.chrome?.range === true && (
           <div className="hchart-ranges page-range" role="group" aria-label={t('widgets.range.label')}>
             {HISTORY_RANGES.map((value) => (
@@ -629,11 +684,11 @@ export function DashboardEngine({
             ))}
           </div>
         )}
-        {!editing && controls}
+        {!editing && (typeof controls === 'function' ? <Controls draw={controls} settings={page.settings ?? NO_SETTINGS} actions={pageActions} /> : controls)}
         {!editing && (
-          <Button className="widgets-edit" onClick={startEditing}>
+          <Button className="widgets-edit" onClick={startEditing} {...(analytics && deviceClass === 'phone' ? { 'aria-label': t('widgets.edit.start') } : {})}>
             <Icon icon={EditIcon} />
-            {t('widgets.edit.start')}
+            {t(analytics && deviceClass === 'phone' ? 'widgets.edit.short' : 'widgets.edit.start')}
           </Button>
         )}
         {!editing && tail}
@@ -706,7 +761,7 @@ export function DashboardEngine({
             </div>
           </div>
       )}
-      {!editing && note}
+      {!editing && (typeof note === 'function' ? note(page.settings ?? NO_SETTINGS) : note)}
       {store.conflict && (
         <Alert tone="attention" title={t('widgets.status.conflictTitle')}>
           <p>{t('widgets.status.conflictText')}</p>
@@ -739,15 +794,8 @@ export function DashboardEngine({
           </p>
         </>
       )}
-      {style.pages.length > 1 && (
-        <Tabs
-          label={t('widgets.page.tabs')}
-          idPrefix={pagesId}
-          items={style.pages.map((entry) => ({ id: entry.id, label: t(entry.titleKey) }))}
-          selected={pageId}
-          onSelect={setPageId}
-        />
-      )}
+      {!analytics && tabs}
+      <DashboardLookContext.Provider value={look}>
       <PageSettingsContext.Provider value={page.settings ?? NO_SETTINGS}>
       <PageActionsContext.Provider value={editing ? null : pageActions}>
       <div
@@ -790,6 +838,7 @@ export function DashboardEngine({
       </div>
       </PageActionsContext.Provider>
       </PageSettingsContext.Provider>
+      </DashboardLookContext.Provider>
       <div role="status" aria-live="polite" className="visually-hidden widgets-live">
         {announcement}
       </div>
