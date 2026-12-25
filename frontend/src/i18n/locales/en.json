@@ -7452,7 +7452,7 @@
       "reset": "Reset zoom",
       "from": "Window start",
       "to": "Window end",
-      "hint": "You can also drag on the chart to zoom to a window, or press + and - while the chart has the focus."
+      "hint": "You can also drag on the chart to zoom to a window, pinch it with two fingers on a touch screen, or press + and - while the chart has the focus."
     },
     "legend": {
       "label": "Series",

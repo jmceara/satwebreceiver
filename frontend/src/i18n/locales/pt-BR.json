@@ -7452,7 +7452,7 @@
       "reset": "Restaurar o zoom",
       "from": "Início da janela",
       "to": "Fim da janela",
-      "hint": "Você também pode arrastar sobre o gráfico para aproximar uma janela, ou apertar + e - com o foco no gráfico."
+      "hint": "Você também pode arrastar sobre o gráfico para aproximar uma janela, usar dois dedos na tela de toque, ou apertar + e - com o foco no gráfico."
     },
     "legend": {
       "label": "Séries",

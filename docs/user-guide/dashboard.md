@@ -25,7 +25,7 @@ what was received, how the station is doing.
 - **What you choose in a chart is kept.** The type of a chart (line, area, bars, table) and the series you switch off in its legend are saved in your layout
   and follow you to another device. Edit mode saves with *Done*; a range, a chart type or a legend choice is saved at once.
 - **Computer, tablet and phone.** The page rearranges itself; on a phone the small cards stand two by two. On a phone the order and the height change, the width is fixed. Everything works with the
-  keyboard and by touch.
+  keyboard and by touch. Two fingers on a chart zoom it; one finger scrolls the page.
 - **The blocks of the dashboard of before** (General information, System resources, SDR, Processing) are widgets: *Add widget* → *General information* and so on
   (*Table of values*, *Computer health*). Nothing was removed; the default layout simply does not repeat them.
 
