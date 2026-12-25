@@ -172,6 +172,10 @@ describe('saving one item', () => {
       expect(save).toHaveBeenCalledTimes(1);
     });
     expect(within(settings).getByText('1 unsaved change')).toBeInTheDocument();
+    // The button is off until the answer of the save is in, which takes longer on a busy machine.
+    await waitFor(() => {
+      expect(within(settings).getByRole('button', { name: 'Discard' })).toBeEnabled();
+    });
     fireEvent.click(within(settings).getByRole('button', { name: 'Discard' }));
     expect(gain).toHaveValue('20');
     expect(within(settings).getByText('No unsaved changes')).toBeInTheDocument();

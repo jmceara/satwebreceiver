@@ -189,6 +189,13 @@ fn security_headers(headers: &mut HeaderMap, api: bool, hsts: bool) {
     }
 }
 
+/// Whether the failure only tells the client when to come back (`503` with `Retry-After`: a picture still being made, a
+/// full queue). It is an expected answer, not a failure of the station, so the log does not show it as an error (task 450).
+fn is_wait(error: &swr_core::Error) -> bool {
+    error.class() == swr_core::ErrorClass::TemporarilyUnavailable
+        && error.retry_after_seconds().is_some()
+}
+
 fn log_request(
     method: &Method,
     path: &str,
@@ -208,7 +215,7 @@ fn log_request(
         .collect();
     // Never the body, the credentials or the query values: only method, path and outcome.
     match failure {
-        Some(failure) if status >= 500 => swr_logging::network!(
+        Some(failure) if status >= 500 && !is_wait(failure.error()) => swr_logging::network!(
             error,
             method = %method, path = %shown, status, duration_ms, request_id,
             error = %failure.error().log_detail(),
@@ -369,6 +376,18 @@ mod tests {
             );
         }
         map
+    }
+
+    /// Task 450: a page opened right after a restart asked for pictures not made yet and filled the log with errors.
+    #[test]
+    fn an_answer_that_says_when_to_come_back_is_not_an_error_of_the_station() {
+        let error = |class| swr_core::Error::new("image", "image.thumbnail_not_ready", class, "x");
+        let busy = swr_core::ErrorClass::TemporarilyUnavailable;
+        assert!(is_wait(&error(busy).with_retry_after_seconds(2)));
+        assert!(!is_wait(&error(busy)));
+        assert!(!is_wait(
+            &error(swr_core::ErrorClass::Internal).with_retry_after_seconds(2)
+        ));
     }
 
     #[test]
