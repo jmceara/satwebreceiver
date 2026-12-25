@@ -1,6 +1,6 @@
 # ADR-047 — How the phone reaches the station by HTTPS
 
-- **Status:** Proposed (task 444). It waits for the choice of the owner and for the test on the owner's phone.
+- **Status:** Accepted, option 1 (2026-12-25, after the test on the owner's phone); the second port is being built in task 444.
 - **Date:** 2026-12-25
 - **Related:** [ADR-032](ADR-032-native-https-and-trusted-proxies.md) (HTTPS, generated certificates, proxies),
   [ADR-046](ADR-046-simple-mode-as-its-own-application.md) (Simple mode), [network-security.md](../../security/network-security.md),
@@ -24,7 +24,7 @@ reads the code of the alignment gets the directions in words, without the compas
 | Behind a TLS proxy listed in `trustedProxies` | The station answers `https: off, secure: true`: it knows the connection is secure and has no certificate to explain |
 | The alignment page of the phone with the WebSocket closed | Works: direction, height and signal are read by plain requests |
 
-Edge on a computer has the engine of Chrome on Android, not its screens. **Nothing was measured on a phone.**
+Edge on a computer has the engine of Chrome on Android, not its screens. **On the owner's phone (2026-12-25, model not recorded):** no reading of the sensors by plain HTTP, and the whole alignment by HTTPS after passing the warning.
 
 ## Options
 
@@ -42,14 +42,14 @@ Edge on a computer has the engine of Chrome on Android, not its screens. **Nothi
   does not help: it is for public addresses.
 - Option 2 could be narrowed with name constraints in the authority; whether each phone respects them for an authority added by hand was not verified.
 
-## Decision (proposed)
+## Decision
 
 **Option 1 for the beginner, and options 2 and 4 as they are today for who wants no warning.** Option 3 is not built into the station.
 
 1. The Simple mode says, before the code is read, what the phone will show and what to touch, with the address to compare. **Built in task 444**; it is
    worth having under every option, and appears only when the station made its own certificate.
 2. By plain HTTP the same place says that the phone works there without the compass. **Built in task 444.**
-3. To be built if the owner accepts: a **second port, only for HTTPS, for the phone**. The computer goes on at the plain address, with no
+3. To be built: a **second port, only for HTTPS, for the phone**. The computer goes on at the plain address, with no
    warning, and the code leads the phone to the HTTPS one, with the generated certificate. Switching the only port to HTTPS instead would
    bring the warning to the computer too and break the addresses already saved. The port, whether it is on by default and the rules of
    `Origin` and of the session between the two addresses are part of that work.
