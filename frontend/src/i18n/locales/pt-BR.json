@@ -273,6 +273,7 @@
       "device_owned_by_pipeline": "Um pipeline em execução está usando este receptor, então ele não pode ser alterado aqui. Pare o pipeline primeiro.",
       "field_required": "Falta uma configuração obrigatória.",
       "rate_limited": "Requisições demais foram enviadas de uma vez. Aguarde um momento e tente de novo.",
+      "accounts_unavailable": "As contas da estação não puderam ser lidas, por isso ela não atende ninguém. O log da estação diz o motivo; a recepção continua.",
       "sign_in_throttled": "Tentativas de entrada com falha demais. Aguarde um momento e tente de novo."
     },
     "config": {

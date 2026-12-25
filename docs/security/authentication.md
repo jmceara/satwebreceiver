@@ -57,6 +57,23 @@ While the flow is open the rest of the API is open too (ADR-031): anyone who can
 use the station, so it must not be exposed to the internet before the first administrator exists. The
 setup code protects the creation of the administrator, not the open state itself.
 
+## Accounts that cannot be read
+
+"No administrator exists" opens the station (ADR-031); "it is not known whether one exists" closes it (task 451).
+When the credential store cannot be opened or read at the start, or it was damaged and the empty one that replaced it
+has no administrator, every request of the API and of the WebSocket is answered `503 api.accounts_unavailable`, and
+the interface shows only that message. There is no exception for the station's own computer, because behind a proxy
+installed on it every client looks like it. The system information, the certificate and the public gallery, which need no
+account, go on, and so does the reception. No setup code is issued.
+
+- **Store that cannot be opened** (permission, disk, failed migration): the `Security` log has the cause at the start; correct it
+  and restart.
+- **Damaged store:** it is kept as `auth.sqlite.damaged-<time>`. Create the administrator on the station with
+  `satwebreceiver create-admin --user <name>` and restart; the other users have to be created again, or the store put back from a
+  copy.
+
+An accounts file that was deleted cannot be told from a new station, which is open for its first access.
+
 ## Passwords
 
 - **Argon2id** (`argon2` crate, [dependencies](../development/dependencies.md)), PHC string format,

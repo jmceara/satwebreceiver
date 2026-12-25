@@ -403,6 +403,16 @@ impl Enforcer {
     }
 }
 
+/// The public routes that still answer while the accounts cannot be read (task 451): what the
+/// station is, its certificate, and the public gallery, which never depended on an account. The
+/// session, the sign-in and the first access are not among them.
+pub(crate) const OPEN_WITHOUT_ACCOUNTS: [&str; 4] = [
+    crate::router::SYSTEM_INFO_PUBLIC,
+    crate::certificate::CERTIFICATE_PUBLIC,
+    crate::certificate::CERTIFICATE_AUTHORITY_PUBLIC,
+    crate::public_gallery::PUBLIC_GALLERY_PUBLIC,
+];
+
 /// The authorization layer (see the module documentation). A request that passes with a session
 /// carries its [`Principal`] in its extensions.
 pub(crate) async fn enforce(
@@ -433,6 +443,11 @@ pub(crate) async fn enforce(
         // Unknown API path: the fallback answers 404, but only to a subject that may ask.
         None => None,
     };
+    if enforcer.context.accounts_unavailable()
+        && !matches!(access, Some(Access::Public(why)) if OPEN_WITHOUT_ACCOUNTS.contains(&why))
+    {
+        return ApiFailure::api(crate::error::ApiError::AccountsUnavailable).into_response();
+    }
     if is_external_path(request.uri().path()) {
         return enforce_external(&enforcer, matched.as_deref(), request, next).await;
     }

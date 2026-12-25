@@ -273,6 +273,7 @@
       "device_owned_by_pipeline": "A running pipeline is using this receiver, so it cannot be changed here. Stop the pipeline first.",
       "field_required": "A required setting is missing.",
       "rate_limited": "Too many requests were sent at once. Wait a moment and try again.",
+      "accounts_unavailable": "The accounts of the station cannot be read, so it answers nobody. The log of the station says why; the reception goes on.",
       "sign_in_throttled": "Too many failed sign-in attempts. Wait a moment and try again."
     },
     "config": {

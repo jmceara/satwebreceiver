@@ -174,6 +174,31 @@ describe('the session gate', () => {
   });
 });
 
+describe('a station whose accounts cannot be read (task 451)', () => {
+  it('shows the reason instead of the interface or the sign-in, in the language of the reader', async () => {
+    const refused = new ApiClientError({
+      kind: 'api',
+      code: 'api.accounts_unavailable',
+      message: 'Refused.',
+      status: 503,
+      errorClass: 'temporarily_unavailable',
+      requestId: 'req-451',
+    });
+    const getSession = vi.fn<SessionClient['getSession']>().mockRejectedValue(refused);
+    const client: SessionClient = { getSession, signIn: vi.fn(), signOut: vi.fn(), signOutEverywhere: vi.fn(), ...clientExtras() };
+    render(
+      <TestProviders language="pt-BR">
+        <SessionProvider client={client}>
+          <p>Interface</p>
+        </SessionProvider>
+      </TestProviders>,
+    );
+    expect(await screen.findByText(/As contas da estação não puderam ser lidas/)).toBeInTheDocument();
+    expect(screen.queryByText('Interface')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+});
+
 describe('a session that ended while the page was open (task 118)', () => {
   function Draft() {
     return (

@@ -15,7 +15,8 @@ from the local network, and blocked the first-access flow of task 173 for remote
 - The configured address is always used. There is no fallback to loopback and no `Warning` state
   `network.remote_requires_authentication`.
 - While no administrator exists the API is open to every client that can reach the port, as it already
-  is on loopback. Creating the first administrator activates authentication (task 173).
+  is on loopback. A station whose accounts cannot be read is not in this case: it answers nobody
+  ([authentication](../../security/authentication.md#accounts-that-cannot-be-read), task 451). Creating the first administrator activates authentication (task 173).
 - The `Host` rules (NET-3) are unchanged: names must be in `network.allowedHosts`; IP literals are
   accepted while the listen address is not loopback.
 

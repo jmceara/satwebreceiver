@@ -57,7 +57,8 @@ start, the composition root opens the credential store (`auth.sqlite`,
 [ADR-015](../architecture/decisions/ADR-015-credential-storage.md)) with one reader, starts the
 `Authenticator` over it (2 hashing threads) and reads the authentication-active predicate (an enabled
 administrator exists). A store that cannot be used never stops the
-application: authentication is then not active and the reason is written to the `Security` log. The authentication service (`AuthService`) is started second, after the
+application, whose reception goes on, but the API then answers nobody
+([accounts that cannot be read](../security/authentication.md#accounts-that-cannot-be-read)) and the reason is written to the `Security` log. The authentication service (`AuthService`) is started second, after the
 database, so it stops after the Web API; it writes the store events to the `Security` log and, at
 shutdown, stops the hashing threads and closes the store.
 

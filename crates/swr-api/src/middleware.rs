@@ -191,9 +191,11 @@ fn security_headers(headers: &mut HeaderMap, api: bool, hsts: bool) {
 
 /// Whether the failure only tells the client when to come back (`503` with `Retry-After`: a picture still being made, a
 /// full queue). It is an expected answer, not a failure of the station, so the log does not show it as an error (task 450).
+/// The refusals of a station without its accounts are not errors either: the start logged the cause once (task 451).
 fn is_wait(error: &swr_core::Error) -> bool {
     error.class() == swr_core::ErrorClass::TemporarilyUnavailable
-        && error.retry_after_seconds().is_some()
+        && (error.retry_after_seconds().is_some()
+            || error.code() == crate::error::ApiError::AccountsUnavailable.code())
 }
 
 fn log_request(

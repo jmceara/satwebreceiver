@@ -1635,6 +1635,7 @@ fixed by the conventions; `ApiError::status()` is their single source.
 | `api.field_required` | `invalid_input` | 400 | A request without a field the operation needs (`fields` names them) |
 | `api.rate_limited` | `resource_limit_exceeded` | 429 | The client address or the user sent more requests of the route's class than its rate allows (`Retry-After`; task 121) |
 | `api.sign_in_throttled` | `resource_limit_exceeded` | 429 | Too many failed sign-in or password-change attempts of the address or the user name (`Retry-After`; task 121) |
+| `api.accounts_unavailable` | `temporarily_unavailable` | 503 | The accounts could not be read at the start: every request except the system information, the certificate and the public gallery ([authentication.md](../security/authentication.md#accounts-that-cannot-be-read); task 451). Logged as information; the cause is one error at the start |
 | `image.*` | various | various | The product resources: [swr-image.md](swr-image.md#errors) |
 | `logs.invalid_request` | `invalid_input` | 400 | A log query or an interface report that is not valid (`fields` names the parameter or member; the codes of the fields are `logs.invalid_value`, `logs.unknown_parameter`, `logs.repeated_parameter`, `logs.malformed_query` and `logs.too_many_parameters`) |
 | `logs.report_rate_limited` | `resource_limit_exceeded` | 429 | More than 20 reports of the interface in a minute |

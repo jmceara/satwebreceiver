@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Authentication in the composition root (task 116): the credential store (ADR-015) opened at
-//! start-up, the authentication service over it, the authentication-active predicate that decides
-//! the listen address, the one-time setup code of the first-access flow (task 173, printed in the
+//! start-up, the authentication service over it, the authentication-active predicate, the one-time setup code of the first-access flow (task 173, printed in the
 //! log), and the `create-admin` command that creates an administrator on the host.
 //!
-//! The store never stops the application: when it cannot be used the predicate stays false, so
-//! the server listens on loopback only, and the authentication resources answer that the store is
-//! not available.
+//! The store never stops the application, whose reception goes on; but while the accounts cannot be
+//! read the API answers nobody (task 451), because "no administrator" and "an administrator that
+//! cannot be read" would otherwise look the same.
 //!
 //! Sessions (task 118): the expiry comes from the `security` section read at start-up; the
 //! service logs the end of every session with its cause (`Security` category, never the token)
@@ -72,21 +71,46 @@ fn log_event(event: &DatabaseEvent) {
     }
 }
 
-/// Starts the service over the store, reads the predicate, and logs the outcome. `None` when the
-/// store or the hashing threads cannot be used: authentication is then not active.
+/// The accounts as the start found them.
+pub struct Accounts {
+    /// The service; absent when the store or the hashing threads cannot be used.
+    pub auth: Option<Authenticator>,
+    /// Whether it is known who the users are. When not, the API answers nobody (task 451): a
+    /// station that had an administrator must not look like one that never had.
+    pub known: bool,
+}
+
+/// Whether a damaged credential store was set aside beside the current one.
+fn damaged_store(settings: &swr_config::Database, data_dir: &Path) -> bool {
+    let file = swr_storage::db::credential_file(settings, data_dir);
+    let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
+        return false;
+    };
+    let mark = format!("{}.damaged-", name.to_string_lossy());
+    std::fs::read_dir(folder).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().starts_with(&mark))
+    })
+}
+
+/// Starts the service over the store, reads the predicate, and logs the outcome.
 pub fn start(
     database: &Database,
     threads: &ThreadManager,
     runtime: &Handle,
+    settings: &swr_config::Database,
+    data_dir: &Path,
     sessions: SessionPolicy,
-) -> Option<Authenticator> {
+) -> Accounts {
+    let unknown = |auth| Accounts { auth, known: false };
     if let StandardState::Error(reason) = database.state() {
         swr_logging::security!(
             error,
             code = reason.code(),
-            "credential store not available: authentication is not active and the server listens on loopback only"
+            "credential store not available: the users are not known, so the station answers nobody; the reception goes on"
         );
-        return None;
+        return unknown(None);
     }
     let options = AuthOptions {
         sessions,
@@ -98,12 +122,19 @@ pub fn start(
             swr_logging::security!(
                 error,
                 code = error.code(),
-                "authentication service not started: {error}"
+                "authentication service not started, so the station answers nobody: {error}"
             );
-            return None;
+            return unknown(None);
         }
     };
     match runtime.block_on(auth.refresh()) {
+        Ok(false) if damaged_store(settings, data_dir) => {
+            swr_logging::security!(
+                error,
+                "the credential store was damaged and set aside, and the new one has no administrator: the station answers nobody until one is created on it with the create-admin command and it is restarted"
+            );
+            return unknown(Some(auth));
+        }
         Ok(active) => {
             swr_logging::security!(
                 info,
@@ -117,13 +148,19 @@ pub fn start(
             );
             log_setup_code(&auth);
         }
-        Err(error) => swr_logging::security!(
-            error,
-            code = error.code(),
-            "the authentication state cannot be read: authentication is not active"
-        ),
+        Err(error) => {
+            swr_logging::security!(
+                error,
+                code = error.code(),
+                "the authentication state cannot be read, so the station answers nobody"
+            );
+            return unknown(Some(auth));
+        }
     }
-    Some(auth)
+    Accounts {
+        auth: Some(auth),
+        known: true,
+    }
 }
 
 /// Issues a setup code when the first-access flow is open and none is usable, and prints it: this
@@ -249,15 +286,17 @@ pub struct AuthService {
     events: Option<Subscription<DatabaseEvent>>,
     sessions: Option<Subscription<SessionEnded>>,
     tokens: Option<Subscription<TokenEvent>>,
+    /// Whether the first access may be offered: not while the accounts are not known.
+    first_access: bool,
     task: Option<(Handle, JoinHandle<()>)>,
 }
 
 impl AuthService {
-    /// A service over the store and the authentication service.
+    /// A service over the store and the accounts found at the start.
     #[must_use]
     pub fn new(
         database: Database,
-        auth: Option<Authenticator>,
+        Accounts { auth, known }: Accounts,
         events: Subscription<DatabaseEvent>,
     ) -> Self {
         let sessions = auth
@@ -272,6 +311,7 @@ impl AuthService {
             events: Some(events),
             sessions,
             tokens,
+            first_access: known,
             task: None,
         }
     }
@@ -293,6 +333,7 @@ impl Service for AuthService {
         let sessions = self.sessions.take();
         let tokens = self.tokens.take();
         let auth = self.auth.clone();
+        let first_access = self.first_access;
         let task = runtime.spawn(async move {
             let mut purge = tokio::time::interval(PURGE_INTERVAL);
             purge.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -349,7 +390,9 @@ impl Service for AuthService {
                         if let Some(auth) = auth.as_ref() {
                             // An expired or withdrawn setup code is replaced (and printed) so a
                             // station without an administrator is never left without a way in.
-                            log_setup_code(auth);
+                            if first_access {
+                                log_setup_code(auth);
+                            }
                             match auth.purge().await {
                                 Ok(report) if report.expired > 0 || report.removed > 0 => {
                                     swr_logging::security!(
@@ -528,13 +571,16 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()
             .unwrap();
-        let auth = start(
+        let accounts = start(
             &database,
             &threads,
             runtime.handle(),
+            &configuration.startup().database,
+            dir.path(),
             SessionPolicy::DEFAULT,
-        )
-        .unwrap();
+        );
+        assert!(accounts.known);
+        let auth = accounts.auth.unwrap();
         assert!(auth.is_active());
         let signed = runtime
             .block_on(auth.sign_in(

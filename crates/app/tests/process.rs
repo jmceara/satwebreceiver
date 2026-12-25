@@ -286,6 +286,103 @@ fn create_admin_activates_authentication_and_the_password_stays_secret() {
     assert!(!String::from_utf8_lossy(&store).contains(PASSWORD));
 }
 
+/// Creates an administrator on the host, the way an operator does.
+#[allow(clippy::unwrap_used)] // a helper of the tests below
+fn create_keeper(data_dir: &std::path::Path) {
+    use std::io::Write as _;
+    let mut child = command()
+        .args(["create-admin", "--user", "keeper", "--data-dir"])
+        .arg(data_dir)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"a process test password\n")
+        .unwrap();
+    assert!(child.wait().unwrap().success());
+}
+
+/// The statuses of routes that must be closed while the accounts are not known: a reading, the
+/// session, the first access page and the external API.
+#[allow(clippy::unwrap_used)] // a helper of the tests below
+fn statuses(port: u16) -> Vec<u16> {
+    [
+        "/api/v1/system/platform",
+        "/api/v1/logs",
+        "/api/v1/auth/session",
+        "/api/v1/ui-preferences",
+        "/api/v1/external/status",
+        "/api/v1/nothing-here",
+    ]
+    .iter()
+    .map(|path| http_get(port, path).unwrap().status)
+    .collect()
+}
+
+/// A station whose accounts cannot be opened used to run without any sign-in (task 451).
+#[test]
+fn accounts_that_cannot_be_opened_keep_the_station_closed() {
+    let dir = tempfile::tempdir().unwrap();
+    // A folder in the place of the file: it fails to open on every system.
+    fs::create_dir(dir.path().join(swr_storage::db::CREDENTIAL_FILE)).unwrap();
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    let closed = statuses(app.port);
+    let refusal = http_get(app.port, "/api/v1/auth/session").unwrap();
+    let info = http_get(app.port, "/api/v1/system/info").unwrap();
+    let page = http_get(app.port, "/").unwrap();
+    let outcome = app.terminate();
+    assert_eq!(closed, vec![503; 6], "{}", outcome.stdout);
+    assert!(
+        refusal.body.contains("api.accounts_unavailable"),
+        "{}",
+        refusal.body
+    );
+    assert_eq!((info.status, page.status), (200, 200));
+    assert!(
+        outcome.stdout.contains("the station answers nobody"),
+        "{}",
+        outcome.stdout
+    );
+    assert_eq!(outcome.status.code(), Some(0));
+}
+
+/// A damaged store is replaced by an empty one, which has no administrator either.
+#[test]
+fn damaged_accounts_keep_the_station_closed_until_an_administrator_is_created_on_it() {
+    let dir = tempfile::tempdir().unwrap();
+    create_keeper(dir.path());
+    fs::write(
+        dir.path().join(swr_storage::db::CREDENTIAL_FILE),
+        vec![0x5a; 8192],
+    )
+    .unwrap();
+    // The second start finds a healthy empty store: it must stay closed as well.
+    for _ in 0..2 {
+        let mut app = start(dir.path(), &[]);
+        app.wait_for("[System] ready", READY_TIMEOUT);
+        let closed = statuses(app.port);
+        let outcome = app.terminate();
+        assert_eq!(closed, vec![503; 6], "{}", outcome.stdout);
+        assert!(
+            !outcome.stdout.contains("one-time setup code"),
+            "{}",
+            outcome.stdout
+        );
+    }
+    create_keeper(dir.path());
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    let platform = http_get(app.port, "/api/v1/system/platform").unwrap();
+    let session = http_get(app.port, "/api/v1/auth/session").unwrap();
+    app.terminate();
+    assert_eq!((platform.status, session.status), (401, 200));
+}
+
 #[allow(clippy::unwrap_used)] // a helper of the tests below
 fn check(data_dir: &std::path::Path, port: &str) -> (Option<i32>, String) {
     let output = command()

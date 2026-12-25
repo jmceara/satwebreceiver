@@ -751,10 +751,15 @@ fn services(
     // decides the listen address: a non-loopback address only with an enabled administrator.
     let (credentials, credential_events) =
         crate::auth::open(configuration, &paths.data_dir, &threads);
-    let auth = crate::auth::start(
+    let crate::auth::Accounts {
+        auth,
+        known: accounts_known,
+    } = crate::auth::start(
         &credentials,
         &threads,
         runtime,
+        &configuration.startup().database,
+        &paths.data_dir,
         swr_auth::SessionPolicy::from_config(&configuration.startup().security),
     );
     let alert_secrets = swr_auth::SecretStore::new(credentials.clone());
@@ -959,7 +964,10 @@ fn services(
         // Early, so that it stops after the Web API that uses it.
         Box::new(crate::auth::AuthService::new(
             credentials,
-            auth.clone(),
+            crate::auth::Accounts {
+                auth: auth.clone(),
+                known: accounts_known,
+            },
             credential_events,
         )),
         Box::new(storage_log),
@@ -1152,6 +1160,7 @@ fn services(
             text_search: text_index.map(|index| (index, database.clone())),
             receptions: (database, reception_events),
             auth,
+            accounts_known,
         },
     ));
     services
@@ -1336,6 +1345,8 @@ struct ApiResources {
     logs: (Arc<swr_logging::RecentBuffer>, std::path::PathBuf),
     /// The authentication service (task 116); `None` when the credential store is not usable.
     auth: Option<swr_auth::Authenticator>,
+    /// Whether the accounts could be read; the API answers nobody otherwise.
+    accounts_known: bool,
     /// The product catalogs of the plugins (task 218).
     catalogs: Arc<swr_image::CatalogSet>,
     /// The image index and the database its queries read (task 088).
@@ -1597,6 +1608,11 @@ fn api_server(
     let context = match resources.auth {
         Some(auth) => context.with_auth(auth),
         None => context,
+    };
+    let context = if resources.accounts_known {
+        context
+    } else {
+        context.without_accounts()
     };
     let context = match plan.tls() {
         Some(tls) => context.with_certificate(tls.clone()),

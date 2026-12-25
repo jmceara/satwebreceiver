@@ -190,6 +190,7 @@ struct Inner {
     constellation: Option<Arc<dyn crate::ws::ConstellationSource>>,
     chain: Option<Arc<dyn crate::chain::ChainSource>>,
     auth: Option<swr_auth::Authenticator>,
+    accounts_unavailable: bool,
     certificate: Option<crate::tls::Tls>,
     logs: Option<crate::logs::LogServices>,
     events: Arc<crate::external::EventStream>,
@@ -269,6 +270,7 @@ impl ApiContext {
                 constellation: None,
                 chain: None,
                 auth: None,
+                accounts_unavailable: false,
                 certificate: None,
                 logs: None,
                 events: Arc::new(crate::external::EventStream::new(streams)),
@@ -352,6 +354,19 @@ impl ApiContext {
     #[must_use]
     pub fn with_auth(self, auth: swr_auth::Authenticator) -> Self {
         self.rebuild(|inner| inner.auth = Some(auth))
+    }
+
+    /// The same context for a station whose accounts cannot be read (task 451): every request that
+    /// is not [`crate::authorization::OPEN_WITHOUT_ACCOUNTS`] is refused with
+    /// `api.accounts_unavailable`, so an administrator who cannot be found is never taken for one
+    /// who never existed.
+    #[must_use]
+    pub fn without_accounts(self) -> Self {
+        self.rebuild(|inner| inner.accounts_unavailable = true)
+    }
+
+    pub(crate) fn accounts_unavailable(&self) -> bool {
+        self.inner.accounts_unavailable
     }
 
     pub(crate) fn auth(&self) -> Option<&swr_auth::Authenticator> {

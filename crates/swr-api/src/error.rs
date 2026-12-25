@@ -32,6 +32,7 @@ pub const ERROR_CODES: &[&str] = &[
     "api.field_required",
     "api.rate_limited",
     "api.sign_in_throttled",
+    "api.accounts_unavailable",
     // The messages of the WebSocket protocol (`ws::WS_ERROR_CODES`).
     "api.ws_malformed_message",
     "api.ws_unknown_type",
@@ -117,6 +118,9 @@ pub enum ApiError {
     /// Too many failed sign-in attempts from this address or for this user name (task 121).
     #[error("sign-in attempts are throttled")]
     SignInThrottled,
+    /// The accounts of the station cannot be read: nobody is let in until they can (task 451).
+    #[error("the accounts store cannot be read")]
+    AccountsUnavailable,
     /// Unexpected failure while serving the request.
     #[error("internal error while serving the request")]
     Internal,
@@ -149,6 +153,7 @@ impl ApiError {
             Self::FieldRequired => "api.field_required",
             Self::RateLimited => "api.rate_limited",
             Self::SignInThrottled => "api.sign_in_throttled",
+            Self::AccountsUnavailable => "api.accounts_unavailable",
             Self::Internal => "api.internal_error",
         }
     }
@@ -160,9 +165,10 @@ impl ApiError {
             Self::NotImplemented => ErrorClass::NotImplemented,
             Self::NotFound => ErrorClass::NotFound,
             Self::OriginNotAllowed => ErrorClass::NotPermitted,
-            Self::RequestTimeout | Self::WebSocketConnectionLimit | Self::StreamLimit => {
-                ErrorClass::TemporarilyUnavailable
-            }
+            Self::RequestTimeout
+            | Self::WebSocketConnectionLimit
+            | Self::StreamLimit
+            | Self::AccountsUnavailable => ErrorClass::TemporarilyUnavailable,
             Self::BodyTooLarge
             | Self::HeadersTooLarge
             | Self::QueryTooLong
@@ -198,7 +204,9 @@ impl ApiError {
             Self::MalformedBody | Self::FieldRequired | Self::WebSocketHandshakeInvalid => {
                 StatusCode::BAD_REQUEST
             }
-            Self::WebSocketConnectionLimit | Self::StreamLimit => StatusCode::SERVICE_UNAVAILABLE,
+            Self::WebSocketConnectionLimit | Self::StreamLimit | Self::AccountsUnavailable => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::NotImplemented
             | Self::NotFound
             | Self::OriginNotAllowed
@@ -248,6 +256,9 @@ impl ApiError {
             Self::FieldRequired => "The request lacks a field this operation needs.",
             Self::RateLimited => "Too many requests; wait a moment before trying again.",
             Self::SignInThrottled => "Too many failed sign-in attempts; wait before trying again.",
+            Self::AccountsUnavailable => {
+                "The accounts of the station cannot be read, so it answers nobody. The log of the station says why."
+            }
             Self::Internal => crate::response::INTERNAL_MESSAGE,
         }
     }
@@ -305,6 +316,7 @@ mod tests {
             ApiError::FieldRequired,
             ApiError::RateLimited,
             ApiError::SignInThrottled,
+            ApiError::AccountsUnavailable,
             ApiError::Internal,
         ]
     }
@@ -361,6 +373,7 @@ mod tests {
             (ApiError::FieldRequired, 400),
             (ApiError::RateLimited, 429),
             (ApiError::SignInThrottled, 429),
+            (ApiError::AccountsUnavailable, 503),
             (ApiError::Internal, 500),
             (ApiError::NotImplemented, 501),
         ];
