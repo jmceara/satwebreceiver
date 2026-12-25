@@ -9,7 +9,7 @@ import { useOrientation } from '../../modules/antenna-alignment/useOrientation';
 import { browserWakeRequest, useWakeLock } from '../../modules/antenna-alignment/useWakeLock';
 import { usePageVisible } from '../../modules/spectrum/useSpectrumStream';
 import { SimpleIcon, type SimpleIconName } from '../icons';
-import { FIRST_RUN_QUERY, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_HOME } from '../place';
+import { FIRST_RUN_QUERY, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_FIRST_PICTURE } from '../place';
 import { usePlaceText } from '../settings/texts';
 import { useStation } from '../useStation';
 import { aimOf, bearing, compassPoint, heightWord, isRight, type PhoneReading, type Target } from './aim';
@@ -104,7 +104,7 @@ export function PhonePage() {
         onBack={() => {
           setStep('lift');
         }}
-        onDone={() => void navigate(first ? SIMPLE_HOME : SIMPLE_ANTENNA)}
+        onDone={() => void navigate(first ? SIMPLE_FIRST_PICTURE : SIMPLE_ANTENNA)}
       />
     );
 

@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { useCallback, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+
+import { downloadUrl, imageUrl } from '../../api/products';
+import type { ProductItem } from '../../api/types';
+import { useRequest } from '../../api/useRequest';
+import { useCan } from '../../app/permissions';
+import { thumbnailUrl } from '../../components/ThumbnailCard';
+import { useI18n } from '../../i18n/useI18n';
+import { SimpleIcon } from '../icons';
+import { SimpleNote } from '../pieces';
+import { SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_SETTINGS } from '../place';
+import { bytesPerDay, diskSpace, lastPictures } from '../settings/pictureTime';
+import { useStation } from '../useStation';
+import { MotionControls, MotionPicture, useMotion } from './DayInMotion';
+import { Earth, StageList, WaitingEarth } from './Earth';
+import { ColourNote, useStage } from './firstPicture';
+import { clockOf, dayRange, daysLeft, hoursSince, isNight, isOld, minutesSince, missingBetween, type Day } from './pictures';
+import { PictureViewer } from './PictureViewer';
+import { ShareSheet } from './ShareSheet';
+import { useLongitude, usePictures } from './usePictures';
+
+/** Two rows on a wide screen, four on a phone, as the mockup draws; the rest of the day is one press away. */
+const FIRST_SHOWN = 12;
+
+/** *Images*, the home of the Simple mode: the Earth in the newest picture and the hours before it. */
+export function ImagesPage() {
+  const { t } = useI18n();
+  const [day, setDay] = useState<Day>('today');
+  const [playing, setPlaying] = useState<readonly ProductItem[] | null>(null);
+  const [viewed, setViewed] = useState<ProductItem | null>(null);
+  const [sharing, setSharing] = useState<ProductItem | null>(null);
+  const { data, status, now, reload } = usePictures(day);
+  const longitude = useLongitude(data?.newest?.satellite ?? null);
+
+  if (data === null)
+    return (
+      <div className="sm-pictures">
+        <h1 tabIndex={-1} className="sr-only">
+          {t('simpleApp.images')}
+        </h1>
+        {status === 'error' ? (
+          <SimpleNote
+            tone="bad"
+            icon="warning"
+            title={t('simpleApp.pictures.failed')}
+            action={
+              <button type="button" className="sm-btn" onClick={reload}>
+                {t('simpleApp.tryAgain')}
+              </button>
+            }
+          />
+        ) : (
+          <p role="status" aria-busy="true">
+            {t('simpleApp.loading')}
+          </p>
+        )}
+      </div>
+    );
+  const { newest, today, chosen } = data;
+  if (newest === null) return <BeforeTheFirst look={now} />;
+
+  const range = dayRange(now, day);
+  const inDay = (picture: ProductItem, which: Day) => {
+    const { from, to } = dayRange(now, which);
+    return picture.time >= from && picture.time < to;
+  };
+  const dayOf = (picture: ProductItem): Day | null => (inDay(picture, 'today') ? 'today' : inDay(picture, 'yesterday') ? 'yesterday' : null);
+  // Every picture that the arrows of the viewer go through: the day of the one shown.
+  const around = viewed === null ? [] : dayOf(viewed) === 'today' ? today : data.day === dayOf(viewed) ? chosen : [viewed];
+  const earlier = data.day === day ? [...chosen].reverse().filter(({ id }) => id !== newest.id) : null;
+  return (
+    <>
+      <Banner now={now} />
+      {playing === null ? (
+        <Newest
+          picture={newest}
+          now={now}
+          night={longitude !== null && isNight(newest.time, longitude)}
+          canPlay={today.length > 1}
+          onPlay={() => {
+            setPlaying(today);
+          }}
+          onView={() => {
+            setViewed(newest);
+          }}
+          onShare={() => {
+            setSharing(newest);
+          }}
+        />
+      ) : (
+        <InMotion
+          frames={playing}
+          onEnd={() => {
+            setPlaying(null);
+          }}
+        />
+      )}
+      <section className="sm-pictures">
+        <div className="sm-pictures-head">
+          <h2>{t('simpleApp.pictures.earlier')}</h2>
+          <div className="sm-pill" role="group" aria-label={t('simpleApp.pictures.day')}>
+            {(['today', 'yesterday'] as const).map((which) => (
+              <button
+                key={which}
+                type="button"
+                aria-pressed={day === which}
+                onClick={() => {
+                  setDay(which);
+                }}
+              >
+                {t(`simpleApp.pictures.${which}`)}
+              </button>
+            ))}
+          </div>
+        </div>
+        {earlier === null ? (
+          <p role="status" aria-busy="true">
+            {t('simpleApp.loading')}
+          </p>
+        ) : (
+          <Earlier key={range.from} pictures={earlier} newest={inDay(newest, day) ? newest : null} longitude={longitude} onView={setViewed} />
+        )}
+      </section>
+      {viewed !== null && (
+        <PictureViewer
+          pictures={around}
+          shown={viewed}
+          day={dayOf(viewed)}
+          inert={sharing !== null}
+          onShow={setViewed}
+          onShare={() => {
+            setSharing(viewed);
+          }}
+          onClose={() => {
+            setViewed(null);
+          }}
+        />
+      )}
+      {sharing !== null && (
+        <ShareSheet
+          picture={sharing}
+          onClose={() => {
+            setSharing(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function Hero({ picture, title, text, children }: { readonly picture: ReactNode; readonly title: string; readonly text: string; readonly children: ReactNode }) {
+  return (
+    <section className="sm-hero">
+      {picture}
+      <div className="sm-hero-info">
+        <div>
+          <h1 tabIndex={-1}>{title}</h1>
+          <p className="sm-hero-sub">{text}</p>
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+function Newest({
+  picture,
+  now,
+  night,
+  canPlay,
+  onPlay,
+  onView,
+  onShare,
+}: {
+  readonly picture: ProductItem;
+  readonly now: number;
+  readonly night: boolean;
+  readonly canPlay: boolean;
+  readonly onPlay: () => void;
+  readonly onView: () => void;
+  readonly onShare: () => void;
+}) {
+  const { t } = useI18n();
+  const { signal } = useStation();
+  const time = clockOf(picture.time);
+  const old = signal === 'none' || signal === 'unplugged' || isOld(picture.time, now);
+  const minutes = minutesSince(picture.indexedAt, now);
+  const hours = hoursSince(picture.time, now);
+  const text = old
+    ? hours >= 24
+      ? t('simpleApp.pictures.lastDays', { count: Math.floor(hours / 24) })
+      : t('simpleApp.pictures.last')
+    : night
+      ? t('simpleApp.pictures.night', { time })
+      : minutes < 1
+        ? t('simpleApp.pictures.arrivedNow', { time })
+        : t('simpleApp.pictures.arrived', { time, count: minutes });
+  return (
+    <Hero
+      title={old ? t('simpleApp.pictures.earthAt', { time }) : t('simpleApp.pictures.earthNow')}
+      text={text}
+      picture={
+        <button type="button" className="sm-hero-picture" aria-label={t('simpleApp.pictures.openFull')} onClick={onView}>
+          <Earth src={imageUrl(picture.id, 1024)} />
+        </button>
+      }
+    >
+      <div className="sm-actions">
+        <button type="button" className="sm-btn sm-primary" disabled={!canPlay} onClick={onPlay}>
+          <SimpleIcon name="play" />
+          <span>{t('simpleApp.pictures.watch')}</span>
+        </button>
+        <a className="sm-btn" href={downloadUrl(picture.id)} download>
+          <SimpleIcon name="download" />
+          <span>{t('simpleApp.pictures.download')}</span>
+        </a>
+        <button type="button" className="sm-btn" onClick={onShare}>
+          <SimpleIcon name="share" />
+          <span>{t('simpleApp.pictures.share')}</span>
+        </button>
+        <button type="button" className="sm-btn" onClick={onView}>
+          <SimpleIcon name="full" />
+          <span>{t('simpleApp.pictures.full')}</span>
+        </button>
+      </div>
+    </Hero>
+  );
+}
+
+function InMotion({ frames, onEnd }: { readonly frames: readonly ProductItem[]; readonly onEnd: () => void }) {
+  const { t } = useI18n();
+  const motion = useMotion(frames);
+  const missing = frames.reduce((sum, frame, index) => sum + (index === 0 ? 0 : missingBetween(frames[index - 1]?.time ?? frame.time, frame.time)), 0);
+  return (
+    <Hero
+      title={t('simpleApp.pictures.motionTitle')}
+      text={`${t('simpleApp.pictures.motionText')}${missing === 0 ? '' : ` ${t('simpleApp.pictures.motionMissing', { count: missing })}`}`}
+      picture={
+        <div className="sm-hero-picture">
+          <MotionPicture motion={motion} />
+        </div>
+      }
+    >
+      <MotionControls frames={frames} motion={motion} onEnd={onEnd} />
+    </Hero>
+  );
+}
+
+/** The pictures of a day, newest first; where some did not arrive, it says how many and between which hours. */
+function Earlier({
+  pictures,
+  newest,
+  longitude,
+  onView,
+}: {
+  readonly pictures: readonly ProductItem[];
+  /** The one drawn large, when it is of this day: a gap right below it counts too. */
+  readonly newest: ProductItem | null;
+  readonly longitude: number | null;
+  readonly onView: (picture: ProductItem) => void;
+}) {
+  const { t } = useI18n();
+  const [all, setAll] = useState(false);
+  if (pictures.length === 0) return <p>{t('simpleApp.pictures.noneThisDay')}</p>;
+  const shown = all ? pictures : pictures.slice(0, FIRST_SHOWN);
+  return (
+    <>
+      <div className="sm-grid">
+        {shown.map((picture, index) => {
+          const later = index === 0 ? newest : (shown[index - 1] ?? null);
+          const missing = later === null ? 0 : missingBetween(picture.time, later.time);
+          const time = clockOf(picture.time);
+          return [
+            missing > 0 && later !== null && (
+              <p key={`gap-${picture.id}`} className="sm-gap">
+                {t('simpleApp.pictures.gap', { count: missing, from: time, to: clockOf(later.time) })}
+              </p>
+            ),
+            <button
+              key={picture.id}
+              type="button"
+              className="sm-thumb"
+              onClick={() => {
+                onView(picture);
+              }}
+            >
+              <Earth src={thumbnailUrl(picture.id)} lazy />
+              <span>
+                {longitude !== null && <SimpleIcon name={isNight(picture.time, longitude) ? 'moon' : 'sun'} />}
+                {time}
+              </span>
+            </button>,
+          ];
+        })}
+      </div>
+      {!all && pictures.length > FIRST_SHOWN && (
+        <button
+          type="button"
+          className="sm-btn sm-more-pictures"
+          onClick={() => {
+            setAll(true);
+          }}
+        >
+          {t('simpleApp.pictures.showAll', { count: pictures.length })}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** What went wrong with the station, over the pictures: one thing, the one that stops the pictures first. */
+function Banner({ now }: { readonly now: number }) {
+  const { t } = useI18n();
+  const { services, signal, lostAt } = useStation();
+  const { api } = services;
+  const seesDisk = useCan('monitor.view');
+  const minute = Math.floor(now / 600_000);
+  const disk = useRequest(
+    useCallback(
+      async (abort: AbortSignal) => {
+        if (!seesDisk || minute === 0) return null;
+        const space = diskSpace(await api.getMonitorSnapshot({ signal: abort }));
+        if (space?.almostFull !== true) return null;
+        return { days: daysLeft(space.availableBytes, bytesPerDay(await lastPictures(api, abort))) };
+      },
+      [api, minute, seesDisk],
+    ),
+  ).data;
+  let note: ReactNode = null;
+  if (signal === 'unplugged')
+    note = (
+      <SimpleNote tone="bad" icon="usb" title={t('simpleApp.pictures.unpluggedTitle')}>
+        {t('simpleApp.pictures.unpluggedText')}
+      </SimpleNote>
+    );
+  else if (signal === 'none')
+    note = (
+      <SimpleNote
+        tone="bad"
+        icon="signalNone"
+        title={lostAt === null ? t('simpleApp.pictures.lostTitle') : t('simpleApp.pictures.lostSince', { time: clockOf(lostAt) })}
+        action={
+          <Link className="sm-btn" to={SIMPLE_ANTENNA}>
+            {t('simpleApp.pictures.seeAntenna')}
+          </Link>
+        }
+      >
+        {t('simpleApp.pictures.lostText')}
+      </SimpleNote>
+    );
+  else if (disk !== null)
+    note = (
+      <SimpleNote
+        tone="warn"
+        icon="disk"
+        title={t('simpleApp.pictures.diskTitle')}
+        action={
+          <Link className="sm-btn" to={SIMPLE_SETTINGS} state={{ ask: 'keep' }}>
+            {t('simpleApp.pictures.freeSpace')}
+          </Link>
+        }
+      >
+        {disk.days === null || disk.days < 1 ? t('simpleApp.pictures.diskLess') : t('simpleApp.pictures.diskDays', { count: disk.days })} {t('simpleApp.pictures.diskAfter')}
+      </SimpleNote>
+    );
+  return note === null ? null : <div className="sm-banner">{note}</div>;
+}
+
+/** *Images* while the station has no picture yet. */
+function BeforeTheFirst({ look }: { readonly look: number }) {
+  const { t } = useI18n();
+  const { signal } = useStation();
+  const stage = useStage(signal, look);
+  const pointed = signal !== 'none' && signal !== 'unplugged';
+  return (
+    <>
+      {signal === 'unplugged' && <Banner now={look} />}
+      <div className="sm-banner">
+        <ColourNote />
+      </div>
+      <Hero
+        picture={<WaitingEarth />}
+        title={signal === 'none' ? t('simpleApp.pictures.notPointedTitle') : t('simpleApp.pictures.comingTitle')}
+        text={signal === 'none' ? t('simpleApp.pictures.notPointedText') : t('simpleApp.pictures.long')}
+      >
+        {pointed ? (
+          <StageList stage={stage} />
+        ) : (
+          signal === 'none' && (
+            <Link className="sm-btn sm-primary" to={SIMPLE_ALIGN}>
+              <SimpleIcon name="antenna" />
+              <span>{t('simpleApp.pictures.point')}</span>
+            </Link>
+          )
+        )}
+      </Hero>
+    </>
+  );
+}

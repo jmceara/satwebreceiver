@@ -16,7 +16,7 @@ import { APPLICATION_RETENTION } from '../modules/configuration/applicationReten
 import { useInterfaceMode } from '../shared/interfaceMode';
 import { SimpleIcon, SimpleLogo, type SimpleIconName } from './icons';
 import { SimpleLayerContext, type SimpleLayer } from './layerContext';
-import { lastFullPlace, rememberSimplePlace, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_HOME, SIMPLE_PHONE, SIMPLE_SETTINGS, SIMPLE_SETUP } from './place';
+import { lastFullPlace, rememberSimplePlace, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_FIRST_PICTURE, SIMPLE_HOME, SIMPLE_PHONE, SIMPLE_SETTINGS, SIMPLE_SETUP } from './place';
 import type { SimpleSignal } from './reception';
 import { StationContext, useStationState, type SimpleServices } from './useStation';
 
@@ -114,12 +114,12 @@ function SimpleFrame({ services }: { readonly services: SimpleServices }) {
     opener.current = null;
   }, [covered]);
 
-  const asking = pathname === SIMPLE_SETUP || pathname === SIMPLE_ALIGN || pathname === SIMPLE_PHONE;
+  const asking = pathname === SIMPLE_SETUP || pathname === SIMPLE_ALIGN || pathname === SIMPLE_PHONE || pathname === SIMPLE_FIRST_PICTURE;
   // A station that receives nothing yet starts with its questions, for whoever can answer them.
   const canChange = useCan('config.change');
   const unanswered = pathname === SIMPLE_HOME && canChange && station.pipelines.status === 'ready' && station.reception === null;
 
-  const title = pathname === SIMPLE_SETUP ? t('simpleApp.setup.title') : asking ? t('simpleApp.align.name') : t(SCREENS.find((screen) => screen.to === pathname)?.labelKey ?? 'simpleApp.images');
+  const title = pathname === SIMPLE_SETUP || pathname === SIMPLE_FIRST_PICTURE ? t('simpleApp.setup.title') : asking ? t('simpleApp.align.name') : t(SCREENS.find((screen) => screen.to === pathname)?.labelKey ?? 'simpleApp.images');
   useEffect(() => {
     document.title = `${title} · ${PRODUCT_NAME}`;
   }, [title]);

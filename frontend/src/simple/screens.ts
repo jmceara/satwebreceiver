@@ -6,5 +6,6 @@ export { AlignPage } from './antenna/AlignPage';
 export { AntennaPage } from './antenna/AntennaPage';
 export { PhonePage } from './antenna/PhonePage';
 export { FirstRunPage } from './first-run/FirstRunPage';
-export { LaterPage } from './LaterPage';
+export { FirstPicturePage } from './images/FirstPicturePage';
+export { ImagesPage } from './images/ImagesPage';
 export { SettingsPage } from './settings/SettingsPage';

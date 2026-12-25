@@ -16,6 +16,7 @@ export function QuestionFrame({
   lead,
   onBack,
   footer,
+  centred = false,
   children,
 }: {
   /** The number of the step and how many there are; `null` outside the first run. */
@@ -26,6 +27,8 @@ export function QuestionFrame({
   readonly lead: string | null;
   readonly onBack: (() => void) | null;
   readonly footer: ReactNode;
+  /** The title in the middle, over a picture. */
+  readonly centred?: boolean;
   readonly children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -59,7 +62,7 @@ export function QuestionFrame({
       )}
       <main id="main-content" className="sm-scroll" tabIndex={-1}>
         <div className="sm-question">
-          <div>
+          <div className={centred ? 'sm-centred' : undefined}>
             <h1 ref={heading} tabIndex={-1}>
               {title}
             </h1>

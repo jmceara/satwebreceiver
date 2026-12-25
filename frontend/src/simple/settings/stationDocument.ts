@@ -135,6 +135,10 @@ async function saveReceiver(
   await saveSections(api, document, [
     ...(value.devices === null ? [] : [['sdr', { ...sectionOf(document, 'sdr'), devices: value.devices }] as const]),
     ['pipelines', { ...sectionOf(document, 'pipelines'), instances: { ...instances, ...next } }],
+    // The first reception of a station made in the Simple mode: without the colour pictures it would never show one.
+    ...(reception === null && sectionOf(document, 'images')['enhancedProducts'] !== true
+      ? [['images', { ...sectionOf(document, 'images'), enhancedProducts: true }] as const]
+      : []),
   ]);
   return null;
 }

@@ -16,6 +16,10 @@ export const FIRST_RUN_QUERY = 'first';
 export const SIMPLE_SETTINGS = '/simple/settings';
 /** The first run: the questions of a station that has no reception yet. */
 export const SIMPLE_SETUP = '/simple/setup';
+/** The last step of the first run: waiting for the first picture. */
+export const SIMPLE_FIRST_PICTURE = '/simple/first-picture';
+/** Present in its address when the antenna was left for later. */
+export const LATER_QUERY = 'later';
 
 /**
  * Whether the Simple mode opens the new screens for everyone. Off until task 445, when first run, images and alignment are

@@ -100,7 +100,8 @@ function Row({ icon, title, value, onChange }: { readonly icon: SimpleIconName; 
 }
 
 /** Another screen sent the person here to answer where the station is. */
-const asksForPlace = (state: unknown) => typeof state === 'object' && state !== null && 'ask' in state && state.ask === 'place';
+/** The question that another screen sent the person to answer. */
+const askedFor = (state: unknown) => (typeof state === 'object' && state !== null && 'ask' in state && (state.ask === 'place' || state.ask === 'keep') ? state.ask : null);
 
 function StationSections() {
   const { t } = useI18n();
@@ -114,7 +115,7 @@ function StationSections() {
   const placeText = usePlaceText();
   const nameOf = useReceiverName();
   const keptTime = useKeptTime();
-  const [sheet, setSheet] = useState<SheetName | null>(() => (canChange && asksForPlace(state) ? 'place' : null));
+  const [sheet, setSheet] = useState<SheetName | null>(() => (canChange || askedFor(state) === 'keep' ? askedFor(state) : null));
 
   const config = useRequest(useCallback((signal: AbortSignal) => api.getConfig({ signal }), [api]));
   const document = config.data;
@@ -313,7 +314,7 @@ function StationSections() {
         />
       )}
       {sheet === 'bias' && <BiasSheet onClose={close} onTurnOn={() => void setBias(true)} />}
-      {sheet === 'keep' && kept.data !== null && (
+      {sheet === 'keep' && canKeep && kept.data !== null && (
         <KeepSheet
           policies={kept.data.policies}
           onClose={close}

@@ -32,6 +32,8 @@ export interface Station {
   /** The receiver of the reception. */
   readonly device: SdrDevice | null;
   readonly signal: SimpleSignal;
+  /** When this page saw the signal go away; `null` while there is one, or when it was gone before the page opened. */
+  readonly lostAt: number | null;
   /** The figures behind the word, from the same reading. */
   readonly level: SignalLevel;
 }
@@ -92,7 +94,20 @@ export function useStationState(services: SimpleServices): Station {
   else if (devices.status === 'loading' || pipelines.status === 'loading') signal = 'checking';
   else signal = signalOf({ reception, device, signal: reading?.signal ?? null, synchronized: reading?.lock.synchronized ?? null });
 
+  const [seen, setSeen] = useState<{ readonly received: boolean; readonly lostAt: number | null }>({ received: false, lostAt: null });
+  const received = signal === 'good' || signal === 'weak';
+  useEffect(() => {
+    if (signal === 'checking' || signal === 'unreachable') return undefined;
+    const at = Date.now();
+    const timer = setTimeout(() => {
+      setSeen((before) => (before.received === received ? before : { received, lostAt: received ? null : at }));
+    }, 0);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [received, signal]);
+
   const level = signal === 'good' || signal === 'weak' ? levelOf(reading?.signal ?? null, reading?.lock.synchronized ?? null) : NO_LEVEL;
 
-  return { services, devices, pipelines, reception, device, signal, level };
+  return { services, devices, pipelines, reception, device, signal, lostAt: received ? null : seen.lostAt, level };
 }

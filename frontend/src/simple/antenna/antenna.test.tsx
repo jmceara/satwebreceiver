@@ -268,7 +268,7 @@ describe('the alignment on the computer', () => {
     expect(await screen.findByText('Phone connected')).toBeInTheDocument();
     expect(screen.getByText('Step 4 of 5')).toBeInTheDocument();
     expect(await screen.findByText('Signal strength: good, 84%')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Do it later' })).toHaveAttribute('href', '/simple');
+    expect(screen.getByRole('link', { name: 'Do it later' })).toHaveAttribute('href', '/simple/first-picture?later=1');
   });
 
   it('asks for the place first', async () => {

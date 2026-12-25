@@ -15,7 +15,7 @@ import { TestProviders } from '../test/providers';
 import { AIRSPY_CAPABILITIES, AIRSPY_DEVICE, AIRSPY_ID, DRIVERS, GOES_19, GOES_PLUGIN, RTL_CAPABILITIES, RTL_DEVICE, RTL_ID, satellite } from '../test/simpleSetupFixtures';
 import { AntennaPage } from './antenna/AntennaPage';
 import { FirstRunPage } from './first-run/FirstRunPage';
-import { LaterPage } from './LaterPage';
+import { ImagesPage } from './images/ImagesPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { SimpleApp } from './SimpleApp';
 import type { SimpleServices } from './useStation';
@@ -171,7 +171,7 @@ async function open(options: Options = {}, { language = 'en', granted }: { langu
         path: 'simple',
         element: <SimpleApp services={fake.services} />,
         children: [
-          { index: true, element: <LaterPage /> },
+          { index: true, element: <ImagesPage /> },
           { path: 'antenna', element: <AntennaPage /> },
           { path: 'antenna/align', element: null },
           { path: 'setup', element: <FirstRunPage /> },
@@ -205,7 +205,7 @@ beforeEach(() => {
 });
 
 describe('the frame of the Simple mode', () => {
-  it('has the three screens and the signal, and says that Images is not ready', async () => {
+  it('has the three screens and the signal', async () => {
     const { router } = await open();
     expect(await screen.findByRole('link', { name: 'Good signal' })).toHaveAttribute('href', '/simple/antenna');
     const tabs = screen.getAllByRole('navigation', { name: 'Main' })[0];
@@ -221,7 +221,7 @@ describe('the frame of the Simple mode', () => {
     });
     expect(screen.queryByRole('link', { name: 'Good signal' })).toBeNull();
     fireEvent.click(within(tabs).getByRole('link', { name: 'Images' }));
-    expect(screen.getByRole('link', { name: 'Open the gallery' })).toHaveAttribute('href', '/image-gallery');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your first picture is on its way' })).toBeInTheDocument();
     expect(document.title).toBe('Images · SatWebReceiver');
   });
 

@@ -9,7 +9,7 @@ import { usePageVisible } from '../../modules/spectrum/useSpectrumStream';
 import { FIRST_RUN_STEPS, FIRST_RUN_TOTAL } from '../first-run/firstRunStep';
 import { SimpleIcon } from '../icons';
 import { SimpleNote } from '../pieces';
-import { FIRST_RUN_QUERY, SIMPLE_ANTENNA, SIMPLE_HOME, SIMPLE_PHONE } from '../place';
+import { FIRST_RUN_QUERY, LATER_QUERY, SIMPLE_ANTENNA, SIMPLE_FIRST_PICTURE, SIMPLE_PHONE } from '../place';
 import { QuestionFrame } from '../QuestionFrame';
 import { useStation } from '../useStation';
 import { bearing, compassPoint, heightWord } from './aim';
@@ -74,7 +74,7 @@ export function AlignPage() {
     onBack: first ? null : back,
   };
   const later = first ? (
-    <Link className="sm-link" to={SIMPLE_HOME}>
+    <Link className="sm-link" to={`${SIMPLE_FIRST_PICTURE}?${LATER_QUERY}=1`}>
       {t('simpleApp.align.later')}
     </Link>
   ) : null;
@@ -132,7 +132,7 @@ export function AlignPage() {
       footer={
         <>
           {later}
-          <Link className={`sm-btn${alone || connected ? ' sm-primary' : ''}`} to={first ? SIMPLE_HOME : SIMPLE_ANTENNA}>
+          <Link className={`sm-btn${alone || connected ? ' sm-primary' : ''}`} to={first ? SIMPLE_FIRST_PICTURE : SIMPLE_ANTENNA}>
             {t('simpleApp.align.done')}
           </Link>
         </>
