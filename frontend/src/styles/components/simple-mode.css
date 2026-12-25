@@ -314,7 +314,6 @@ button.sm-hero-picture { cursor: zoom-in; }
 .sm-play-row .sm-btn { flex: 1; min-height: 50px; }
 .sm-play-time { font: 600 24px var(--font-display); min-width: 80px; font-variant-numeric: tabular-nums; }
 .sm-play input { flex: 1; min-width: 0; height: 44px; accent-color: var(--simple-space-accent); margin: 0; }
-.sm-play .sm-link { color: var(--simple-space-link); }
 
 /* Before the first picture */
 .sm-centred { text-align: center; }
@@ -342,10 +341,16 @@ button.sm-hero-picture { cursor: zoom-in; }
 .sm-viewer-picture button { border: 0; background: none; padding: 0; cursor: zoom-in; border-radius: 50%; }
 .sm-viewer-picture .sm-disc { width: min(100cqw, calc(100cqh - 150px)); }
 .sm-viewer-picture.sm-zoomed { place-items: start; }
-.sm-zoomed .sm-disc { width: calc(min(100cqw, 100cqh) * 2.2); }
+.sm-viewer-picture.sm-zoomed .sm-disc { width: calc(min(100cqw, 100cqh) * 2.2); max-width: none; }
 .sm-viewer-picture.sm-zoomed button { cursor: zoom-out; }
 .sm-viewer-foot { display: flex; align-items: center; justify-content: space-between; padding: var(--fit-6) var(--fit-10) var(--fit-10); gap: var(--space-2); }
 .sm-viewer-foot span { font-size: 12.5px; color: var(--simple-phone-text); text-align: center; }
+.sm-viewer:has(.sm-original) .sm-viewer-picture:not(.sm-zoomed) .sm-disc { width: min(100cqw, calc(100cqh - 200px)); }
+/* On a telephone: the size of what is downloaded, and the original */
+.sm-original { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; font-size: 14px; }
+.sm-original .sm-link { display: inline-flex; align-items: center; }
+.sm-hero .sm-original, .sm-viewer .sm-original { color: var(--simple-phone-text); }
+.sm-hero .sm-link, .sm-viewer .sm-link { color: var(--simple-space-link); }
 .sm-share-earth { width: 180px; margin: auto; flex: none; }
 
 /* Sheet */

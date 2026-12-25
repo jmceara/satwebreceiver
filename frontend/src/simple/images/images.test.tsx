@@ -23,10 +23,11 @@ const at = (hours: number, day = 24) => new Date(2026, 11, day, Math.floor(hours
 const picture = (time: string, more: Partial<ProductItem> = {}): ProductItem =>
   ({
     id: `p-${time}`,
-    satellite: 'GOES-19',
+    satellite: 'goes-19',
     channel: null,
-    region: 'Full Disk',
-    productType: 'image',
+    // As the files of the broadcast name it.
+    region: 'FD',
+    productType: 'enhanced',
     status: 'complete',
     media: 'image',
     time,
@@ -53,8 +54,11 @@ function open({ pictures = hours(6, 14), files = [], signal = 'good', lostAt = n
   let arrived: (() => void) | null = null;
   let enhanced = colour;
   const api = {
-    getProducts: vi.fn((query: { rule?: readonly string[]; from?: string; to?: string; limit: number }) => {
+    getProducts: vi.fn((query: { rule?: readonly string[]; type?: readonly string[]; region?: readonly string[]; satellite?: readonly string[]; from?: string; to?: string; limit: number }) => {
       const items = (query.rule === undefined ? [...files] : stored)
+        .filter(({ satellite }) => query.satellite === undefined || query.satellite.includes(satellite ?? ''))
+        .filter(({ productType }) => query.type === undefined || query.type.includes(productType))
+        .filter(({ region }) => query.region === undefined || query.region.includes(region ?? ''))
         .filter(({ time }) => (query.from === undefined || time >= query.from) && (query.to === undefined || time < query.to))
         .sort((a, b) => b.time.localeCompare(a.time))
         .slice(0, query.limit);
@@ -90,6 +94,7 @@ function open({ pictures = hours(6, 14), files = [], signal = 'good', lostAt = n
     },
     signal,
     lostAt,
+    reception: { satellite: 'goes-19' },
   } as unknown as Station;
   const router = createMemoryRouter(
     [
@@ -169,6 +174,7 @@ describe('the pictures', () => {
   it('can be made once both parts of one scan are complete', () => {
     const part = (channel: string, time: string, status = 'complete') => picture(time, { channel, status: status as ProductItem['status'] });
     expect(hasBothParts([part('02', at(9)), part('13', at(9))])).toBe(true);
+    expect(hasBothParts([part('VIS', at(9)), part('IR1', at(9))])).toBe(true);
     expect(hasBothParts([part('2', at(9)), part('13', at(9.5))])).toBe(false);
     expect(hasBothParts([part('2', at(9), 'incomplete'), part('13', at(9))])).toBe(false);
   });
@@ -209,6 +215,45 @@ describe('Images', () => {
     await title('The Earth now');
     arrive(picture(at(14.5), { indexedAt: new Date(NOW).toISOString() }));
     expect(await screen.findByText('Picture from 14:30, just arrived.', undefined, { timeout: 4_000 })).toBeInTheDocument();
+  });
+
+  it('shows the satellite chosen, not a newer picture of the one it relays', async () => {
+    open({ pictures: [picture(at(13)), picture(at(14), { satellite: 'goes-18' })] });
+    expect(await screen.findByText('Picture from 13:00, arrived 8 minutes ago.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '14:00' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    expect(screen.getByText('Tap to zoom · NOAA GOES-19')).toBeInTheDocument();
+  });
+
+  it('shows what there is while the satellite chosen has none', async () => {
+    open({ pictures: [picture(at(14), { satellite: 'himawari-9' })] });
+    expect(await title('The Earth now')).toBeInTheDocument();
+  });
+
+  it('leaves out the animation that the rule makes of its pictures', async () => {
+    open({ pictures: [picture(at(13)), picture(at(13.5)), picture(at(14), { id: 'gif', productType: 'animation', format: 'gif' })] });
+    expect(await screen.findByText('Picture from 13:30, arrived 8 minutes ago.')).toBeInTheDocument();
+    expect(times()).toEqual(['13:00']);
+  });
+
+  it('shows a scan that was coloured twice once', async () => {
+    open({ pictures: [picture(at(13)), picture(at(13), { id: 'again' }), picture(at(14))] });
+    await title('The Earth now');
+    expect(times()).toEqual(['13:00']);
+  });
+
+  it('draws the sun or the moon beside each hour', async () => {
+    open({ pictures: hours(6, 14) });
+    await title('The Earth now');
+    await waitFor(() => {
+      expect(document.querySelectorAll('.sm-thumb svg')).toHaveLength(12);
+    });
+  });
+
+  it('takes the whole Earth by either of its names, and nothing else', async () => {
+    open({ pictures: [picture(at(12), { region: 'Full Disk' }), picture(at(13), { region: 'M1' }), picture(at(14))] });
+    await title('The Earth now');
+    expect(times()).toEqual(['12:00']);
   });
 
   it('says what stopped the pictures', async () => {
@@ -256,6 +301,51 @@ describe('the full screen', () => {
     expect(await accessibilityViolations(document.body)).toEqual([]);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('the download on a telephone', () => {
+  const phone = (answer: () => Response) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('coarse'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const fetched = vi.fn<(address: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(answer()));
+    vi.stubGlobal('fetch', fetched);
+    return fetched;
+  };
+  const sized = (bytes: number) => new Response(null, { headers: { 'content-length': String(bytes) } });
+  const path = `/api/v1/products/${encodeURIComponent(`p-${at(14)}`)}`;
+
+  it('is the smaller picture, with both sizes and the original beside it', async () => {
+    const fetched = phone(() => sized(1.23e6));
+    open();
+    expect(await screen.findByText('Smaller picture, 1.2 MB.')).toBeInTheDocument();
+    expect(fetched.mock.calls[0]?.[1]?.method).toBe('HEAD');
+    const download = screen.getByRole('link', { name: 'Download' });
+    expect(download).toHaveAttribute('href', `${path}/preview`);
+    expect(download).toHaveAttribute('download', 'earth-2026-12-24-1400.jpg');
+    expect(screen.getByRole('link', { name: 'Download the original, 49 MB' })).toHaveAttribute('href', `${path}/download`);
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    const viewer = within(screen.getByRole('dialog'));
+    expect(await viewer.findByRole('link', { name: 'Download the original, 49 MB' })).toBeInTheDocument();
+    expect(viewer.getByRole('link', { name: 'Download' })).toHaveAttribute('href', `${path}/preview`);
+    expect(await accessibilityViolations(document.body)).toEqual([]);
+  });
+
+  it('waits while the station makes the smaller picture', async () => {
+    phone(() => new Response(null, { status: 503 }));
+    open();
+    expect(await screen.findByRole('button', { name: 'Download' })).toBeDisabled();
+    expect(screen.queryByText(/Smaller picture/)).toBeNull();
+  });
+
+  it('is the original when the station has no smaller one', async () => {
+    phone(() => new Response(null, { status: 422 }));
+    open();
+    expect(await screen.findByRole('link', { name: 'Download' })).toHaveAttribute('href', `${path}/download`);
+    expect(screen.queryByText(/original/)).toBeNull();
   });
 });
 
@@ -344,6 +434,13 @@ describe('before the first picture', () => {
     expect(await title('The antenna is not pointed yet')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Point the antenna' })).toHaveAttribute('href', '/simple/antenna/align');
     expect(screen.queryByText('No signal now')).toBeNull();
+  });
+
+  it('promises no picture while the receiver is unplugged', async () => {
+    open({ pictures: [], signal: 'unplugged' });
+    expect(await title('No picture yet')).toBeInTheDocument();
+    expect(screen.getByText('The receiver was unplugged')).toBeInTheDocument();
+    expect(document.querySelector('.sm-stages')).toBeNull();
   });
 
   it('says that the colour pictures are off, and turns them on', async () => {

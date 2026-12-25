@@ -22,7 +22,7 @@ export function useStage(signal: SimpleSignal, look: number): Stage {
   const { data } = useRequest(
     useCallback(
       async (abort: AbortSignal) => {
-        const list = await api.getProducts({ region: [FULL_DISK], media: 'image', sort: 'time', order: 'desc', limit: LAST_FILES, offset: 0 }, { signal: abort });
+        const list = await api.getProducts({ region: [...FULL_DISK], media: 'image', sort: 'time', order: 'desc', limit: LAST_FILES, offset: 0 }, { signal: abort });
         return { look, both: hasBothParts(list.items) };
       },
       [api, look],
@@ -48,28 +48,30 @@ export function ColourNote() {
   const { data } = document;
   return (
     <>
-    <FailureNote failure={saving.failure} />
-    <SimpleNote
-      tone="warn"
-      icon="images"
-      title={t('simpleApp.pictures.colourOffTitle')}
-      action={
-        canChange ? (
-          <button
-            type="button"
-            className="sm-btn"
-            disabled={saving.busy}
-            onClick={() => void saving.run(async () => {
-              await api.saveConfigSection('images', { ...sectionOf(data, 'images'), enhancedProducts: true }, data.revision);
-            })}
-          >
-            {t('simpleApp.pictures.colourOn')}
-          </button>
-        ) : undefined
-      }
-    >
-      {t('simpleApp.pictures.colourOffText')}
-    </SimpleNote>
+      <FailureNote failure={saving.failure} />
+      <SimpleNote
+        tone="warn"
+        icon="images"
+        title={t('simpleApp.pictures.colourOffTitle')}
+        action={
+          canChange ? (
+            <button
+              type="button"
+              className="sm-btn"
+              disabled={saving.busy}
+              onClick={() =>
+                void saving.run(async () => {
+                  await api.saveConfigSection('images', { ...sectionOf(data, 'images'), enhancedProducts: true }, data.revision);
+                })
+              }
+            >
+              {t('simpleApp.pictures.colourOn')}
+            </button>
+          ) : undefined
+        }
+      >
+        {t('simpleApp.pictures.colourOffText')}
+      </SimpleNote>
     </>
   );
 }

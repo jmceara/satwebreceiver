@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 
-import { downloadUrl, previewUrl } from '../../api/products';
+import { previewUrl } from '../../api/products';
 import type { ProductItem } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { useI18n } from '../../i18n/useI18n';
@@ -10,6 +10,7 @@ import { SimpleIcon } from '../icons';
 import { useSimpleLayer } from '../layerContext';
 import { SimpleNote } from '../pieces';
 import { SimpleSheet } from '../SimpleSheet';
+import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
 import { Earth } from './Earth';
 import { pictureName, pictureToSend, sharingOf } from './sharePicture';
 
@@ -18,6 +19,7 @@ export function ShareSheet({ picture, onClose }: { readonly picture: ProductItem
   const { t } = useI18n();
   const { say } = useSimpleLayer();
   const [can] = useState(sharingOf);
+  const download = useDownload(picture);
   const [failed, setFailed] = useState(false);
   // Made before the press: a browser opens its menu only right after one.
   const file = useRequest(
@@ -64,10 +66,10 @@ export function ShareSheet({ picture, onClose }: { readonly picture: ProductItem
             </button>
           )}
           {!can.send && (
-            <a className={`sm-btn${can.copy ? '' : ' sm-primary'}`} href={downloadUrl(picture.id)} download>
+            <DownloadLink className={`sm-btn${can.copy ? '' : ' sm-primary'}`} download={download}>
               <SimpleIcon name="download" />
               <span>{t('simpleApp.pictures.download')}</span>
-            </a>
+            </DownloadLink>
           )}
         </>
       }
@@ -76,6 +78,7 @@ export function ShareSheet({ picture, onClose }: { readonly picture: ProductItem
         <Earth src={previewUrl(picture.id)} />
       </div>
       <p className="sm-centred">{t(can.send || can.copy ? 'simpleApp.pictures.onlyPicture' : 'simpleApp.pictures.cannotShare')}</p>
+      {!can.send && <OriginalNote className="sm-original" download={download} />}
       {(failed || file.status === 'error') && <SimpleNote tone="warn" icon="warning" title={t('simpleApp.pictures.shareFailed')} alert />}
     </SimpleSheet>
   );

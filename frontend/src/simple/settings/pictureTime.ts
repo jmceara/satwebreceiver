@@ -77,7 +77,7 @@ export async function keepPictures(retention: RetentionApi, policies: readonly R
 
 /** The last pictures of the station, enough to say how much a day of them takes. */
 export async function lastPictures(api: Pick<ApiClient, 'getProducts'>, signal: AbortSignal): Promise<readonly ProductItem[]> {
-  const list = await api.getProducts({ rule: [PICTURE_RULES[0]], limit: 12, offset: 0 }, { signal });
+  const list = await api.getProducts({ rule: [PICTURE_RULES[0]], type: ['enhanced'], limit: 12, offset: 0 }, { signal });
   return list.items;
 }
 

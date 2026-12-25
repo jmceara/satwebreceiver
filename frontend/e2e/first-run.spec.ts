@@ -86,10 +86,12 @@ test.describe('the questions', () => {
     await next(page).click();
     await expect(page).toHaveURL(/\/simple\/antenna\/align/);
     const { settings } = (await (await request.get('/api/v1/config')).json()) as {
-      settings: { antenna: unknown; pipelines: { instances: Record<string, unknown> } };
+      settings: { antenna: unknown; images: unknown; pipelines: { instances: Record<string, unknown> } };
     };
     expect(settings.antenna).toMatchObject({ station: { latitude: -23.55, longitude: -46.63 } });
     expect(Object.values(settings.pipelines.instances)).toMatchObject([{ satellite: 'goes-19' }]);
+    // Without the colour pictures the Images screen would stay empty for ever.
+    expect(settings.images).toMatchObject({ enhancedProducts: true });
     // The questions are over.
     await page.goto('/simple/setup');
     await expect(page).toHaveURL(/\/simple$/);

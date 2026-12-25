@@ -63,7 +63,7 @@ export function StageList({ stage }: { readonly stage: Stage }) {
               <b>{name !== 'making' && state === 'done' ? t(`simpleApp.pictures.stage.${name}Done`) : t(`simpleApp.pictures.stage.${name}`)}</b>
               {name !== 'searching' && state === 'now' && <small>{t(`simpleApp.pictures.stage.${name}Help`)}</small>}
             </div>
-            <span className="sr-only">{t(`simpleApp.pictures.stage.${state}`)}</span>
+            <span className="visually-hidden">{t(`simpleApp.pictures.stage.${state}`)}</span>
           </li>
         );
       })}

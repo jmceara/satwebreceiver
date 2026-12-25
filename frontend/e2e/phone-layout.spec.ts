@@ -28,7 +28,7 @@ const TABS = ['antenna', 'satellite', 'orbit', 'pointing', 'passes', 'phone', 's
 const SECTIONS = ['reception', 'interface', 'network', 'sdr', 'processing', 'storage', 'images', 'monitoring', 'logging', 'security', 'orbit'];
 
 /** The Simple mode in its own frame (task 439); the Advanced mode does not have them. */
-const SIMPLE_SCREENS = ['/simple', '/simple/antenna', '/simple/antenna/align', '/simple/antenna/phone', '/simple/settings'];
+const SIMPLE_SCREENS = ['/simple', '/simple/antenna', '/simple/antenna/align', '/simple/antenna/phone', '/simple/first-picture', '/simple/settings'];
 
 const routes = [
   ...MODULES.map((module) => module.path),

@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { downloadUrl, imageUrl } from '../../api/products';
+import { imageUrl } from '../../api/products';
 import type { ProductItem } from '../../api/types';
 import { useI18n } from '../../i18n/useI18n';
+import { satelliteName } from '../../modules/dashboard/widgets/imageText';
 import { SimpleIcon } from '../icons';
 import { useSimpleLayer } from '../layerContext';
+import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
 import { Earth } from './Earth';
 import { clockOf, type Day } from './pictures';
 
@@ -38,6 +40,7 @@ export function PictureViewer({
   const { host, cover, uncover } = useSimpleLayer();
   const box = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(false);
+  const download = useDownload(shown);
   useEffect(() => {
     cover(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     box.current?.focus({ preventScroll: true });
@@ -52,8 +55,17 @@ export function PictureViewer({
     }
     was.current = inert;
   }, [cover, inert]);
+  // Closer: the middle of the Earth and a little below it, not its empty corner.
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = frame.current;
+    if (!zoom || element === null) return;
+    element.scrollLeft = (element.scrollWidth - element.clientWidth) * 0.55;
+    element.scrollTop = (element.scrollHeight - element.clientHeight) * 0.6;
+  }, [zoom]);
   if (host === null) return null;
 
+  const name = satelliteName(shown.satellite ?? '');
   const at = pictures.findIndex((picture) => picture.id === shown.id);
   const previous = at > 0 ? pictures[at - 1] : undefined;
   const next = at >= 0 ? pictures[at + 1] : undefined;
@@ -82,9 +94,9 @@ export function PictureViewer({
     >
       <div className="sm-viewer-top">
         <b>{`${date}, ${clockOf(shown.time)}`}</b>
-        <a className="sm-icon-btn" href={downloadUrl(shown.id)} download aria-label={t('simpleApp.pictures.download')}>
+        <DownloadLink className="sm-icon-btn" download={download} label={t('simpleApp.pictures.download')}>
           <SimpleIcon name="download" />
-        </a>
+        </DownloadLink>
         <button type="button" className="sm-icon-btn" data-share="" aria-label={t('simpleApp.pictures.share')} onClick={onShare}>
           <SimpleIcon name="share" />
         </button>
@@ -92,7 +104,7 @@ export function PictureViewer({
           <SimpleIcon name="close" />
         </button>
       </div>
-      <div className={`sm-viewer-picture${zoom ? ' sm-zoomed' : ''}`}>
+      <div ref={frame} className={`sm-viewer-picture${zoom ? ' sm-zoomed' : ''}`}>
         <button
           type="button"
           aria-label={t(zoom ? 'simpleApp.pictures.whole' : 'simpleApp.pictures.zoom')}
@@ -103,16 +115,29 @@ export function PictureViewer({
           <Earth src={imageUrl(shown.id, zoom ? 4096 : 2048)} />
         </button>
       </div>
+      <OriginalNote className="sm-original" download={download} />
       <div className="sm-viewer-foot">
-        <button type="button" className="sm-icon-btn" aria-label={t('simpleApp.pictures.previous')} disabled={previous === undefined} onClick={() => {
+        <button
+          type="button"
+          className="sm-icon-btn"
+          aria-label={t('simpleApp.pictures.previous')}
+          disabled={previous === undefined}
+          onClick={() => {
             if (previous !== undefined) onShow(previous);
-          }}>
+          }}
+        >
           <SimpleIcon name="back" />
         </button>
-        <span>{t('simpleApp.pictures.tapToZoom', { satellite: shown.satellite ?? '' })}</span>
-        <button type="button" className="sm-icon-btn" aria-label={t('simpleApp.pictures.next')} disabled={next === undefined} onClick={() => {
+        <span>{t('simpleApp.pictures.tapToZoom', { satellite: name.startsWith('GOES') ? `NOAA ${name}` : name })}</span>
+        <button
+          type="button"
+          className="sm-icon-btn"
+          aria-label={t('simpleApp.pictures.next')}
+          disabled={next === undefined}
+          onClick={() => {
             if (next !== undefined) onShow(next);
-          }}>
+          }}
+        >
           <SimpleIcon name="go" />
         </button>
       </div>

@@ -16,7 +16,8 @@ const LOOK_AGAIN_MS = 60_000;
 const SETTLE_MS = 1_500;
 const DAY_LIMIT = 100;
 
-const COLOUR = { rule: [...PICTURE_RULES], region: [FULL_DISK], media: 'image', sort: 'time', order: 'desc' } as const;
+/** The animation that the same rule makes of the day is not one of its pictures. */
+const COLOUR = { rule: [...PICTURE_RULES], type: ['enhanced'], region: [...FULL_DISK], media: 'image', sort: 'time', order: 'desc' } as const;
 
 /** The time now, renewed every minute and when a picture arrives. */
 function useLook() {
@@ -56,22 +57,27 @@ export interface Pictures {
 
 /** The colour pictures of the whole Earth that the station has. */
 export function usePictures(day: Day) {
-  const { services } = useStation();
+  const { services, reception } = useStation();
   const { api } = services;
   const now = useLook();
+  const satellite = reception?.satellite ?? null;
   const request = useRequest(
     useCallback(
       async (signal: AbortSignal): Promise<Pictures> => {
-        const newest = (await api.getProducts({ ...COLOUR, limit: 1, offset: 0 }, { signal })).items[0] ?? null;
+        const last = async (of: { satellite?: string[] }) => (await api.getProducts({ ...COLOUR, ...of, limit: 1, offset: 0 }, { signal })).items[0] ?? null;
+        // A satellite also relays pictures of its neighbours: the ones of the satellite chosen come first.
+        const newest = (satellite === null ? null : await last({ satellite: [satellite] })) ?? (await last({}));
         if (newest === null) return { newest, today: [], chosen: [], day };
         const of = async (which: Day) => {
           const list = await api.getProducts({ ...COLOUR, ...dayRange(now, which), limit: DAY_LIMIT, offset: 0 }, { signal });
-          return list.items.filter((item) => item.satellite === newest.satellite).reverse();
+          const own = list.items.filter((item) => item.satellite === newest.satellite);
+          // A scan coloured twice, by itself and again when older pictures were asked for, is one picture.
+          return own.filter((item, index) => item.time !== own[index - 1]?.time).reverse();
         };
         const today = await of('today');
         return { newest, today, chosen: day === 'today' ? today : await of(day), day };
       },
-      [api, day, now],
+      [api, day, now, satellite],
     ),
   );
   return { ...request, now };

@@ -16,6 +16,11 @@ export function grayscalePng(width: number, height: number, seed: number, depth:
       else raw[row + 1 + x] = (x * 3 + y * 2 + seed * 40) % 256;
     }
   }
+  return pngOf(width, height, depth, raw);
+}
+
+/** The PNG of grayscale lines, each with its filter octet first. */
+function pngOf(width: number, height: number, depth: 8 | 16, raw: Buffer): Buffer {
   const chunk = (type: string, data: Buffer): Buffer => {
     const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
     const length = Buffer.alloc(4);
@@ -292,4 +297,58 @@ export function writeScanProduct(dataDir: string, product: ScanProduct): string 
   lines.push('');
   writeFileSync(join(directory, `${product.name}.record`), lines.join('\n'));
   return file;
+}
+
+/** The side of the parts of `writeFullDiskScan`, in pixels. */
+const DISK_SIDE = 600;
+
+/**
+ * Writes the two parts of one full-disk scan, visible (02) and infrared (13), with the navigation and the calibration that the
+ * colour rules need: the station itself makes the colour picture of them. Synthetic: a disk of grains, not a picture of the Earth.
+ */
+export function writeFullDiskScan(dataDir: string, time: string): void {
+  const directory = join(dataDir, 'products', 'goes-19', ...time.slice(0, 10).split('-'), 'image-abi');
+  mkdirSync(directory, { recursive: true });
+  const ratio = DISK_SIDE / 5424;
+  const scaling = String(Math.round(20_425_338 * ratio));
+  const middle = String(DISK_SIDE / 2);
+  const step = (0.000056 / ratio).toFixed(9);
+  for (const channel of ['2', '13']) {
+    const raw = Buffer.alloc(DISK_SIDE * (1 + DISK_SIDE));
+    let grain = Date.parse(time) / 1000 + Number(channel);
+    for (let y = 0; y < DISK_SIDE; y += 1)
+      for (let x = 0; x < DISK_SIDE; x += 1) {
+        if (Math.hypot(x - DISK_SIDE / 2, y - DISK_SIDE / 2) > DISK_SIDE / 2 - 4) continue;
+        grain = (grain * 48_271) % 2_147_483_647;
+        raw[y * (1 + DISK_SIDE) + 1 + x] = 40 + (grain % 60);
+      }
+    const name = `disk-${channel}-${time.replaceAll(/[^0-9]/g, '')}.png`;
+    writeFileSync(join(directory, name), pngOf(DISK_SIDE, DISK_SIDE, 8, raw));
+    const record = [
+      'format=swr-product-record/1',
+      `product=${name}`,
+      'type=image-abi',
+      'status=complete',
+      'image.satellite=GOES-19',
+      'image.product=CMIP',
+      `image.channel=${channel}`,
+      'image.region=FD',
+      `image.time_utc=${time}`,
+      `image.columns=${String(DISK_SIDE)}`,
+      `image.lines=${String(DISK_SIDE)}`,
+      'image.format=png',
+      'lrit.segment.start_column=0',
+      'lrit.segment.start_line=0',
+      'lrit.navigation.projection=geos(-75.0)',
+      `lrit.navigation.column_scaling=${scaling}`,
+      `lrit.navigation.line_scaling=${scaling}`,
+      `lrit.navigation.column_offset=${middle}`,
+      `lrit.navigation.line_offset=${middle}`,
+      'lrit.ancillary=Satellite = G19;Region = Full Disk;perspective_point_height = 35786023.000000 meter;' +
+        'semi_major_axis = 6378137.000000 meter;semi_minor_axis = 6356752.314140 meter;sweep_angle_axis = x;' +
+        `x_scale_factor = ${step} radian;x_add_offset = -0.151843995 radian;y_scale_factor = -${step} radian;y_add_offset = 0.151843995 radian`,
+    ];
+    if (channel === '13') record.push(`lrit.data_function=${syntheticDataFunction().replaceAll('\\', '\\\\').replaceAll('\n', '\\x0A')}`);
+    writeFileSync(join(directory, `${name}.record`), [...record, ''].join('\n'));
+  }
 }

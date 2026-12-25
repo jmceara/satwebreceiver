@@ -9,8 +9,8 @@ in the section `simpleApp` of both catalogs.
 
 | Address | Screen | State |
 |---|---|---|
-| `/simple` | *Images*, the home | Built; task 442 is open: not compared with the mockup yet |
-| `/simple/first-picture` | The last step of the first run; `?later=1` when the antenna was left for later | Built, as *Images* |
+| `/simple` | *Images*, the home | Available |
+| `/simple/first-picture` | The last step of the first run; `?later=1` when the antenna was left for later | Available |
 | `/simple/antenna` | *Antenna* | Available |
 | `/simple/antenna/align` | The alignment on the computer; `?first=1` is step 4 of the first run | Available |
 | `/simple/antenna/phone` | The alignment on the phone, opened by the QR code | Available |
@@ -77,13 +77,17 @@ alignment, which also follows the receiver question of the first run and a chang
 
 ## Images
 
-Code: `simple/images/`. The colour pictures of the whole Earth (rules of `pictureTime.ts`, region `Full Disk`), from the products of the station.
+Code: `simple/images/`. The colour pictures of the whole Earth (rules of `pictureTime.ts`, region `FD`, or `Full Disk` in older files), of the satellite of
+the reception; those of another one that it relays only while it has none of its own. The animation of the rule is left out, and a scan coloured twice shows once.
 
 - **Newest** — the last picture; "now" only with a signal and less than 100 minutes old, otherwise the hour and that it is the last one. At night it says why the
   colours are gone. Night is the hour of the sun under the satellite.
 - **Earlier** — today or yesterday by the clock of the viewer, 12 at first and all when asked. Where pictures did not arrive, a line says how many and between which hours.
 - **Day in motion** — the pictures of today, stopped at first for whoever asks for less motion. The video is an export of the station (MP4, or GIF where it has no encoder).
 - **Share** — the menu of the device, or a copy, where the browser has them (HTTPS); elsewhere the download. The picture is drawn again first, so only its pixels are sent.
+- **Download** — the original on a computer. On a telephone (a finger and a small screen) the preview of the station, a JPEG of at most `images.previewMaxSide`, with its
+  size, and beside it the original with its own. While the station makes the preview the button waits; without a preview it gives the original.
+- **Differences from the mockup** — the size line on a telephone, the lines of the gaps, *Show all*, and the hours of the day instead of 12 chosen ones.
 - **Before the first picture** — looking for the signal, receiving, making the picture (both parts of one scan are complete). The place of the picture stays empty: the
   mockup draws a half-made Earth there, which would be a demonstration.
 - **Colour pictures** — `images.enhancedProducts` is off on a new installation, and without it there is never a picture here. The first reception made in the Simple mode

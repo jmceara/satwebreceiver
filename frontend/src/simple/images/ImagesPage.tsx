@@ -3,7 +3,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
-import { downloadUrl, imageUrl } from '../../api/products';
+import { imageUrl } from '../../api/products';
 import type { ProductItem } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { useCan } from '../../app/permissions';
@@ -15,6 +15,7 @@ import { SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_SETTINGS } from '../place';
 import { bytesPerDay, diskSpace, lastPictures } from '../settings/pictureTime';
 import { useStation } from '../useStation';
 import { MotionControls, MotionPicture, useMotion } from './DayInMotion';
+import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
 import { Earth, StageList, WaitingEarth } from './Earth';
 import { ColourNote, useStage } from './firstPicture';
 import { clockOf, dayRange, daysLeft, hoursSince, isNight, isOld, minutesSince, missingBetween, type Day } from './pictures';
@@ -38,7 +39,7 @@ export function ImagesPage() {
   if (data === null)
     return (
       <div className="sm-pictures">
-        <h1 tabIndex={-1} className="sr-only">
+        <h1 tabIndex={-1} className="visually-hidden">
           {t('simpleApp.images')}
         </h1>
         {status === 'error' ? (
@@ -185,6 +186,7 @@ function Newest({
 }) {
   const { t } = useI18n();
   const { signal } = useStation();
+  const download = useDownload(picture);
   const time = clockOf(picture.time);
   const old = signal === 'none' || signal === 'unplugged' || isOld(picture.time, now);
   const minutes = minutesSince(picture.indexedAt, now);
@@ -213,10 +215,10 @@ function Newest({
           <SimpleIcon name="play" />
           <span>{t('simpleApp.pictures.watch')}</span>
         </button>
-        <a className="sm-btn" href={downloadUrl(picture.id)} download>
+        <DownloadLink className="sm-btn" download={download}>
           <SimpleIcon name="download" />
           <span>{t('simpleApp.pictures.download')}</span>
-        </a>
+        </DownloadLink>
         <button type="button" className="sm-btn" onClick={onShare}>
           <SimpleIcon name="share" />
           <span>{t('simpleApp.pictures.share')}</span>
@@ -226,6 +228,7 @@ function Newest({
           <span>{t('simpleApp.pictures.full')}</span>
         </button>
       </div>
+      <OriginalNote className="sm-original" download={download} />
     </Hero>
   );
 }
@@ -363,7 +366,7 @@ function Banner({ now }: { readonly now: number }) {
           </Link>
         }
       >
-        {disk.days === null || disk.days < 1 ? t('simpleApp.pictures.diskLess') : t('simpleApp.pictures.diskDays', { count: disk.days })} {t('simpleApp.pictures.diskAfter')}
+        {`${disk.days === null || disk.days < 1 ? t('simpleApp.pictures.diskLess') : t('simpleApp.pictures.diskDays', { count: disk.days })} ${t('simpleApp.pictures.diskAfter')}`}
       </SimpleNote>
     );
   return note === null ? null : <div className="sm-banner">{note}</div>;
@@ -383,8 +386,8 @@ function BeforeTheFirst({ look }: { readonly look: number }) {
       </div>
       <Hero
         picture={<WaitingEarth />}
-        title={signal === 'none' ? t('simpleApp.pictures.notPointedTitle') : t('simpleApp.pictures.comingTitle')}
-        text={signal === 'none' ? t('simpleApp.pictures.notPointedText') : t('simpleApp.pictures.long')}
+        title={t(signal === 'none' ? 'simpleApp.pictures.notPointedTitle' : signal === 'unplugged' ? 'simpleApp.pictures.noneYet' : 'simpleApp.pictures.comingTitle')}
+        text={t(pointed ? 'simpleApp.pictures.long' : 'simpleApp.pictures.notPointedText')}
       >
         {pointed ? (
           <StageList stage={stage} />

@@ -6,7 +6,8 @@ import type { ProductItem, SatelliteProfileView } from '../../api/types';
 export const PICTURE_INTERVAL_MS = 30 * 60_000;
 /** Past this, the newest picture is no longer "now": two were missed. */
 const OLD_AFTER_MS = 100 * 60_000;
-export const FULL_DISK = 'Full Disk';
+/** The names of the full disk: the one in the file names of the broadcast, and the one of its text. */
+export const FULL_DISK = ['FD', 'Full Disk'] as const;
 
 const HOUR_MS = 3_600_000;
 
@@ -44,7 +45,8 @@ export function missingBetween(earlier: string, later: string): number {
 /** The place in the sky of the satellite of a picture; `null` when the station does not know it. */
 export function longitudeOf(satellite: string | null, profiles: readonly SatelliteProfileView[]): number | null {
   if (satellite === null) return null;
-  const view = profiles.find(({ profile }) => profile.name === satellite || profile.name.startsWith(`${satellite} `));
+  const id = satellite.toLowerCase();
+  const view = profiles.find(({ profile }) => profile.id === id);
   return view?.profile.orbit.type === 'geostationary' ? view.profile.orbit.longitudeDegrees.value : null;
 }
 
@@ -54,8 +56,10 @@ export type Stage = 'searching' | 'receiving' | 'making';
 /** The channels that make the colour picture: the visible one (2 of GOES, 3 of Himawari) and the infrared one, of one scan. */
 export function hasBothParts(items: readonly ProductItem[]): boolean {
   const of = (channels: readonly number[]) => items.filter((item) => item.status === 'complete' && channels.includes(Number(item.channel)));
-  const infrared = of([13]);
-  return of([2, 3]).some((visible) => infrared.some((other) => Math.abs(Date.parse(other.time) - Date.parse(visible.time)) < PICTURE_INTERVAL_MS / 2));
+  const named = (name: string) => items.filter((item) => item.status === 'complete' && item.channel === name);
+  // The parts of Himawari that GOES relays have names, not numbers.
+  const infrared = [...of([13]), ...named('IR1')];
+  return [...of([2, 3]), ...named('VIS')].some((visible) => infrared.some((other) => Math.abs(Date.parse(other.time) - Date.parse(visible.time)) < PICTURE_INTERVAL_MS / 2));
 }
 
 /** Whole days of pictures that still fit; `null` when the station does not say how much is free. */

@@ -36,7 +36,7 @@ const EXCEPTIONS: readonly { readonly selector: string; readonly reason: string 
 ];
 
 /** The Simple mode in its own frame (task 439). */
-const SIMPLE_SCREENS = ['/simple', '/simple/antenna', '/simple/antenna/align', '/simple/antenna/phone', '/simple/settings'];
+const SIMPLE_SCREENS = ['/simple', '/simple/antenna', '/simple/antenna/align', '/simple/antenna/phone', '/simple/first-picture', '/simple/settings'];
 
 const THEMES = ['light', 'dark'] as const;
 
