@@ -172,7 +172,7 @@ afterEach(() => {
 });
 
 describe('the default dashboard page', () => {
-  it('always shows the choice of the style, saves it for the person, and offers only the styles that exist', async () => {
+  it('always shows the choice of the style, saves it for the person, and offers the four styles', async () => {
     const service = new PreferencesService({ client: fakeClient() });
     await service.attach('ana');
     await openPage({ service });
@@ -180,14 +180,14 @@ describe('the default dashboard page', () => {
     expect(chooser).toHaveValue('widgets-story');
     const options = within(chooser).getAllByRole('option');
     expect(options).toHaveLength(4);
-    expect(options.filter((option) => !(option as HTMLOptionElement).disabled).map((option) => (option as HTMLOptionElement).value)).toEqual(['widgets-story', 'clean-analytics', 'mission-control']);
-    expect(options.filter((option) => (option as HTMLOptionElement).disabled).every((option) => /\(coming soon\)$/.test(option.textContent))).toBe(true);
+    expect(options.map((option) => (option as HTMLOptionElement).value).sort()).toEqual(['clean-analytics', 'mission-control', 'signal-chain', 'widgets-story']);
+    expect(options.some((option) => (option as HTMLOptionElement).disabled)).toBe(false);
     fireEvent.change(chooser, { target: { value: 'widgets-story' } });
     expect(service.getSnapshot().document?.dashboardStyle ?? 'widgets-story').toBe('widgets-story');
   });
 
-  it('draws the default style, and says so in the chooser, for a person who had chosen one that does not exist yet', async () => {
-    const service = new PreferencesService({ client: fakeClient({ ...DEFAULTS, dashboardStyle: 'signal-chain' }) });
+  it('draws the default style, and says so in the chooser, for a person whose choice this version does not know', async () => {
+    const service = new PreferencesService({ client: fakeClient({ ...DEFAULTS, dashboardStyle: 'later-style' }) });
     await service.attach('ana');
     await openPage({ service });
     expect(screen.getByRole('combobox', { name: 'Dashboard style' })).toHaveValue('widgets-story');

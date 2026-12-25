@@ -5,11 +5,13 @@ import { useI18n } from '../../../i18n/useI18n';
 import { countUnit, formatWithUnit, thresholdState, unitSymbol, valuesOf, wideIncreases } from '../../../shared/charts/historyModel';
 import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
 import { Sparkline } from '../../../shared/charts/Sparkline';
+import { useDashboardLook } from '../../../shared/widgets/look';
 import { DEFAULT_PAGE_RANGE, usePageSettings } from '../../../shared/widgets/pageSettings';
 import type { WidgetProps } from '../../../shared/widgets/types';
 import { changeOf, digitsOf, keyFigure } from '../data/keyFigures';
 import { PACKET_LOSS } from '../data/packetLoss';
 import { useHistory, usePageData } from '../data/PageData';
+import { FigureCards } from './FigureCards';
 import { HistoryGate, type ReadyCatalogue } from './HistoryGate';
 import { liveValueOf } from './liveValue';
 import { splitUnit, useRangeText } from './NumberCardWidget';
@@ -109,5 +111,6 @@ function Figures({ names, catalogue }: { readonly names: readonly string[]; read
 export default function KeyFiguresWidget({ options }: WidgetProps) {
   const chosen = options['series'];
   const names = Array.isArray(chosen) ? [...new Set(chosen as readonly string[])] : [];
-  return <HistoryGate>{(catalogue) => <Figures names={names} catalogue={catalogue} />}</HistoryGate>;
+  const cards = useDashboardLook() === 'chain' && names.length > 0;
+  return <HistoryGate>{(catalogue) => (cards ? <FigureCards names={names} catalogue={catalogue} /> : <Figures names={names} catalogue={catalogue} />)}</HistoryGate>;
 }

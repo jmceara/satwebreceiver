@@ -2405,7 +2405,14 @@
     "plotLabel": "Constellation of {instance}: {count} symbols",
     "mer": "MER (calculated)",
     "instance": "Pipeline",
-    "help": "Each dot is a demodulated symbol; the circles mark the ideal points at ±1. Two tight clusters mean a clean signal; a ring means the carrier is not locked; a single round cloud means noise. The modulation error ratio (MER) is calculated from each frame while the loops are locked."
+    "help": "Each dot is a demodulated symbol; the circles mark the ideal points at ±1. Two tight clusters mean a clean signal; a ring means the carrier is not locked; a single round cloud means noise. The modulation error ratio (MER) is calculated from each frame while the loops are locked.",
+    "waiting": "Waiting for symbols",
+    "widgetEmpty": "The points are the symbols of a running pipeline. Nothing is drawn while none runs.",
+    "read": "{modulation}, locked",
+    "readUnlocked": "{modulation}, not locked",
+    "view": "Demodulator view",
+    "points": "Points",
+    "eye": "Eye"
   },
   "spectrum": {
     "intro": "The real-time spectrum of a receiver, drawn from the signal it is receiving. Tune it, change the FFT and scale, and pause to look closely.",
@@ -7326,7 +7333,11 @@
         "warning": "Warnings and errors",
         "error": "Errors only",
         "reassembly": "Frames not reassembled",
-        "path": "Reception path"
+        "path": "Reception path",
+        "loss": "Packet loss",
+        "markers": "Markers with errors",
+        "rate": "Sample rate",
+        "files": "Files reconstructed"
       },
       "seriesNotKept": "{name} (not kept by this station)",
       "seriesSearch": "Search the measurements",
@@ -7417,6 +7428,10 @@
       "keyFigures": {
         "title": "Key figures",
         "description": "Up to ten measurements in one strip, each with its change against an hour ago"
+      },
+      "signalGauges": {
+        "title": "Signal quality",
+        "description": "SNR, MER and carrier offset on dials, each with its line."
       }
     },
     "pages": {
@@ -7490,7 +7505,8 @@
     },
     "keysLabel": "{title}: use the arrow keys to move along the chart, plus and minus to zoom",
     "more": "More chart controls",
-    "perMinute": "per min"
+    "perMinute": "per min",
+    "panelKeys": "Use the arrow keys to read the values."
   },
   "cards": {
     "delta": {
@@ -8847,6 +8863,246 @@
       "none": "No event of this kind in the chosen range. Choose a longer one.",
       "lockLost": "Frame lock lost",
       "lockLostTimes": "Frame lock lost {count} times"
+    }
+  },
+  "chain": {
+    "keys": "What the colours are",
+    "key": {
+      "passed": "Passed on",
+      "lost": "Lost",
+      "dropped": "Dropped on purpose"
+    },
+    "note": "Each stage counts in its own unit, so the ribbon starts full again at every stage and narrows by the share that left there.",
+    "stoppedNote": "The reception is stopped. These are the figures of its last run.",
+    "lostNote": "The station stopped answering. These are the last figures received.",
+    "notImplemented": "Not Implemented",
+    "noCounter": "The station does not count this stage yet, so it has no figures here.",
+    "emptyTitle": "No reception to show",
+    "emptyText": "The chain appears when a pipeline that counts its stages runs. Nothing is simulated while none does.",
+    "lostTitle": "No answer from the station",
+    "lostText": "The chain comes back with the connection.",
+    "choose": "Stage",
+    "on": "On",
+    "off": "Off",
+    "yes": "Yes",
+    "no": "No",
+    "noScale": "(not to scale)",
+    "openImages": "Open latest images",
+    "stage": {
+      "receiver": "SDR",
+      "demodulator": "Demodulator",
+      "frame-sync": "Frame sync",
+      "error-correction": "Error correction",
+      "packets": "File reassembly",
+      "images": "Image decoding",
+      "storage": "Storage"
+    },
+    "about": {
+      "receiver": "Samples the band and hands the raw signal to the chain.",
+      "demodulator": "Follows the carrier and turns the samples into symbols.",
+      "frame-sync": "Finds the marker that starts each frame. It tolerates markers with a few wrong bits.",
+      "error-correction": "Repairs bit errors. Frames beyond repair stop here.",
+      "packets": "Joins packets into files. Gaps in the packet sequence are counted as lost, and channels your settings do not need are skipped.",
+      "images": "Turns files into pictures. When only complete images are kept, the ones with missing parts are discarded.",
+      "storage": "Writes what was received. Kinds of file your settings do not keep are left out."
+    },
+    "figure": {
+      "sampleRate": "million samples/s",
+      "millionSamples": "million samples",
+      "mer": "dB MER",
+      "merLocked": "dB MER, locked",
+      "merUnlocked": "dB MER, not locked",
+      "framesFound": "frames/s found",
+      "framesFoundTotal": "frames found",
+      "framesDecoded": "frames/s decoded",
+      "framesDecodedTotal": "frames decoded",
+      "packets": "packets/s received",
+      "packetsTotal": "packets received",
+      "images": "images received",
+      "stored": "images stored"
+    },
+    "exit": {
+      "uncorrectable": "frames not decoded",
+      "sequence_gap": "packets lost",
+      "skipped": "frames skipped by your settings",
+      "incomplete": "incomplete, discarded",
+      "notStored": "files not kept",
+      "storageFailures": "failed to store",
+      "samples": "samples lost",
+      "other": "for another reason"
+    },
+    "unit": {
+      "frames": "frames/s",
+      "perSecond": "per second",
+      "packets": "packets/s",
+      "imagesHour": "images/h"
+    },
+    "chart": {
+      "rate": "Sample rate",
+      "level": "Signal level",
+      "mer": "MER",
+      "carrier": "Carrier offset",
+      "frames": "Frames synchronized",
+      "markers": "Markers with errors",
+      "channelErrors": "Channel error rate",
+      "octets": "Bytes corrected",
+      "loss": "Packet loss",
+      "packets": "Packets received",
+      "images": "Images received",
+      "incomplete": "Incomplete images",
+      "stored": "Images stored",
+      "disk": "Storage used"
+    },
+    "fact": {
+      "device": "Device",
+      "frequency": "Frequency",
+      "sampleRate": "Sample rate",
+      "gain": "Gain",
+      "agc": "AGC",
+      "biasTee": "Bias-T",
+      "sampleLoss": "Samples lost",
+      "queueGaps": "Gaps in the queue",
+      "locked": "Locked",
+      "mer": "MER",
+      "snr": "SNR (estimated)",
+      "carrier": "Carrier offset",
+      "level": "Signal level",
+      "synchronized": "Frames synchronized",
+      "syncLosses": "Sync losses",
+      "syncSlips": "Sync slips",
+      "markers": "Markers with errors",
+      "decoded": "Frames decoded",
+      "uncorrectable": "Frames not decoded",
+      "channelErrors": "Channel error rate",
+      "octets": "Bytes corrected",
+      "dataErrors": "Data errors",
+      "packets": "Packets received",
+      "packetsLost": "Packets lost",
+      "loss": "Packet loss",
+      "skipped": "Frames not reassembled",
+      "files": "Files reconstructed",
+      "images": "Images received",
+      "incomplete": "Incomplete discarded",
+      "unhandled": "Files unhandled",
+      "lastReception": "Last reception",
+      "stored": "Products stored",
+      "notStored": "Not stored, by your settings",
+      "failures": "Storage failures",
+      "productsLost": "Products lost",
+      "emwin": "EMWIN products"
+    },
+    "log": {
+      "kind": "What to show",
+      "all": "All",
+      "lost": "Lost",
+      "onPurpose": "On purpose",
+      "note": "Bars run from 0 to 20 %. Select a row to open its stage.",
+      "none": "Nothing of this kind is counted.",
+      "nothing": "nothing lost",
+      "noneDropped": "none so far",
+      "emptyText": "What is lost is counted while a pipeline runs.",
+      "name": {
+        "uncorrectable": "Frames not decoded",
+        "sequence_gap": "Packets lost",
+        "skipped": "Frames not reassembled",
+        "incomplete": "Incomplete images discarded",
+        "notStored": "Files not stored",
+        "storageFailures": "Storage writes that failed",
+        "samples": "Samples lost",
+        "other": "Another reason"
+      },
+      "of": {
+        "uncorrectable": "of frames synchronized",
+        "sequence_gap": "of packets expected",
+        "skipped": "of frames decoded, not needed by your settings",
+        "incomplete": "of images begun",
+        "notStored": "kinds your settings do not keep",
+        "storageFailures": "of products",
+        "samples": "of samples",
+        "other": "of what entered"
+      }
+    },
+    "gauge": {
+      "snr": "SNR, estimated",
+      "mer": "MER",
+      "carrier": "Carrier offset",
+      "range": "{min} to {max} in {range}"
+    },
+    "card": {
+      "loss": "Packet loss since start",
+      "images": "Images since start",
+      "change": "{amount} in {range}",
+      "same": "Same as {range} ago",
+      "noneIn": "None in {range}",
+      "open": "Show in the history"
+    },
+    "station": {
+      "uptime": "Running for",
+      "application": "application {value}",
+      "cores": "{count} cores",
+      "of": "{used} of {total}",
+      "free": "{free} free of {total}",
+      "data": "station data {value}",
+      "scale": "Scale ends at {value} °C",
+      "cpuChart": "CPU, last {range}",
+      "software": "software {version}"
+    },
+    "spectrum": {
+      "view": "Spectrum view",
+      "center": "Center",
+      "peak": "Peak {value} dBFS per bin",
+      "band": "Shaded: occupied band, {value} MHz"
+    },
+    "channels": {
+      "label": "Images of each channel; choose one to see only its images",
+      "short": "Ch {channel}"
+    },
+    "history": {
+      "choose": "Measurement shown",
+      "hint": "Drag on either chart to zoom. Keys: + and − zoom, 0 resets."
+    },
+    "title": {
+      "history": "History",
+      "station": "Station",
+      "images": "Latest images",
+      "spectrum": "Live spectrum",
+      "losses": "What left the chain, and why"
+    },
+    "group": {
+      "signal": "Signal quality (dB)",
+      "packets": "Packets per minute",
+      "loss": "Packet loss (%)",
+      "frames": "Frames per minute",
+      "markers": "Markers with errors (per minute)",
+      "corrections": "Error correction (bytes per minute)",
+      "channel-errors": "Channel error rate (%)",
+      "carrier": "Carrier offset (Hz)",
+      "level": "Signal level (dBFS)",
+      "rate": "Sample rate (samples/s)",
+      "ratio": "Processing ratio (%)",
+      "images": "Images in each step",
+      "files": "Files per minute",
+      "host": "Station load (%)",
+      "temperature": "Temperature (°C)"
+    },
+    "head": {
+      "none": "No pipeline is set up.",
+      "noneText": "Set one up in Pipelines to start receiving.",
+      "stopped": "{satellite} is stopped.",
+      "stoppedText": "Start it in Pipelines to receive again.",
+      "problem": "{satellite} has a problem.",
+      "problemText": "The alerts say what happened.",
+      "searching": "Looking for {satellite}.",
+      "searchingText": "The receiver runs, but the signal is not locked yet.",
+      "receiving": "Receiving {satellite}.",
+      "locked": "The link is locked.",
+      "nothingLost": "The link is locked and nothing was lost.",
+      "littleLost": "The link is locked, and less than 1 % was lost at any stage.",
+      "packetsLost": "The link is locked, but {share} of packets never arrived, the largest real loss.",
+      "framesLost": "The link is locked, but {share} of frames could not be repaired, the largest real loss.",
+      "otherLost": "The link is locked, but {share} was lost at one stage, the largest real loss.",
+      "onPurpose": "The other drops come from your own settings.",
+      "stale": "The station stopped answering."
     }
   }
 }

@@ -170,7 +170,7 @@ describe('the Mission control dashboard page', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
     expect(await screen.findByText('GOES-19')).toBeInTheDocument();
     expect(await screen.findByText('Packet loss, now')).toBeInTheDocument();
-    const [top, bar, overview, grid] = ['.widget-top', '.mission-bar', '.mission-overview', '.widget-grid:not(.widget-top)'].map((selector) => document.querySelector(selector));
+    const [top, bar, overview, grid] = ['.widget-top', '.mission-bar', '.range-brush', '.widget-grid:not(.widget-top)'].map((selector) => document.querySelector(selector));
     for (const [before, after] of [[top, bar], [bar, overview], [overview, grid]] as const) {
       expect((before as Element).compareDocumentPosition(after as Element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }

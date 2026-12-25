@@ -19,12 +19,12 @@ export type NewestImages =
  * The newest indexed images (the image index, `media=image`, newest first), read again two seconds after the last
  * `products.indexed` notice. Pass `enabled` false when the person may not see images: nothing is requested.
  */
-export function useNewestImages(limit: number, enabled = true): NewestImages {
+export function useNewestImages(limit: number, enabled = true, channel: string | null = null): NewestImages {
   const { content } = useWidgetServices();
   const { api, socket } = content;
   const load = useCallback(
-    (signal: AbortSignal) => (enabled ? api.getProducts({ media: 'image', limit, offset: 0 }, { signal }) : Promise.resolve(null)),
-    [api, enabled, limit],
+    (signal: AbortSignal) => (enabled ? api.getProducts({ media: 'image', limit, offset: 0, ...(channel === null ? {} : { channel: [channel] }) }, { signal }) : Promise.resolve(null)),
+    [api, enabled, limit, channel],
   );
   const request = useRequest(load);
   const { reload } = request;

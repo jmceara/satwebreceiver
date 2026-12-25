@@ -72,7 +72,7 @@ async function likeTheMockup(page: Page, deviceClass: 'pc' | 'tablet' | 'phone')
       grid: rect(document.querySelector('.widget-grid:not(.widget-top)')),
       top: rect(document.querySelector('.widget-top')),
       bar: rect(document.querySelector('.mission-bar')),
-      overview: rect(document.querySelector('.mission-overview')),
+      overview: rect(document.querySelector('.range-brush')),
       boxes: Object.fromEntries([...document.querySelectorAll<HTMLElement>('[data-widget-id]')].map((element) => [element.dataset['widgetId'] ?? '', rect(element)])),
     };
   });
@@ -164,7 +164,7 @@ test('style A is chosen on the dashboard', async ({ browser }) => {
   const { context, page } = await device(browser, 1440, 900, false);
   await settled(page);
   await chooseStyle(page, 'Mission control');
-  await expect(page.locator('.mission-overview')).toBeVisible();
+  await expect(page.locator('.range-brush')).toBeVisible();
   await context.close();
 });
 

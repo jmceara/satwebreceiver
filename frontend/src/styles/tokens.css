@@ -148,6 +148,26 @@
   --mission-1: #1D74B8;
   --mission-2: #C9531A;
   --mission-3: #0B8F76;
+  --chain-bg: #0C2034;
+  --chain-edge: #1D3B57;
+  --chain-surface: #17324C;
+  --chain-surface-2: #122A41;
+  --chain-line: #234460;
+  --chain-text: #EAF2FA;
+  --chain-muted: #A3B8CC;
+  --chain-icon: #8EC7F0;
+  --chain-chosen: #4A7BA6;
+  --chain-from: #4F9FD8;
+  --chain-to: #3ECF8E;
+  --chain-lane: #FFFFFF;
+  --chain-lost: #F2596B;
+  --chain-lost-text: #FF9BA7;
+  --chain-dropped: #8FA6BC;
+  --chain-series-1: #6DB6EA;
+  --chain-series-2: #F0A050;
+  --signal-1: #258CCD;
+  --signal-2: #C46A12;
+  --signal-3: #17925F;
   --series-1: #258CCD;
   --series-2: #A9720A;
 
@@ -275,6 +295,9 @@
   --mission-1: #4298E0;
   --mission-2: #E07A2E;
   --mission-3: #12AC8C;
+  --signal-1: #4B93CC;
+  --signal-2: #D07A22;
+  --signal-3: #2BA673;
   --series-1: #4A93CC;
   --series-2: #B8861B;
   --missing-fill: #2C3548;

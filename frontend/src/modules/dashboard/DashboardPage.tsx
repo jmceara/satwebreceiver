@@ -11,15 +11,17 @@ import { useRequest } from '../../api/useRequest';
 import { useEffectiveDashboardStyle } from '../../shared/widgets/useDashboardStore';
 import type { ProcessingServices } from './ProcessingBlock';
 import { AnalyticsControls, AnalyticsStatus } from './AnalyticsBar';
-import { MissionControls, MissionOverview, MissionTitle } from './MissionBar';
+import { ChainTitle } from './ChainBar';
+import { MissionControls, MissionTitle } from './MissionBar';
 import { HealthHeader } from './HealthHeader';
+import { RangeBrush } from './RangeBrush';
 import { PauseButton, StationTitle, StyleChooser, ZoomNote } from './StoryBar';
 import { APPLICATION_RECOVERY, RecoveryNotice } from './RecoveryNotice';
 import type { SdrBlockServices } from './SdrBlock';
 import type { RecoveryApi } from '../../api/recovery';
 import type { MonitorServices } from './useMonitor';
 import type { DashboardServices } from './useSystemOverview';
-import type { DashboardStyleDefinition } from '../../shared/widgets/types';
+import type { DashboardStyleDefinition, PageSettings } from '../../shared/widgets/types';
 import { WIDGET_REGISTRY } from './catalogue';
 import { DASHBOARD_STYLES_DATA } from './styles';
 import { PageDataProvider, usePageData, type PageDataServices } from './data/PageData';
@@ -84,6 +86,37 @@ function AnalyticsEngine({ style }: { readonly style: DashboardStyleDefinition }
   );
 }
 
+/** Style C (task 414): the state of the reception in a sentence and the controls in one row, then the chain and what explains it. */
+function ChainEngine({ style }: { readonly style: DashboardStyleDefinition }) {
+  const { setZoom } = usePageData();
+  const lead = <ChainTitle drawn={style.id} />;
+  return (
+    <Suspense
+      fallback={
+        <>
+          <div className="widgets-toolbar chain-bar">{lead}</div>
+          <LoadingIndicator />
+        </>
+      }
+    >
+      <DashboardEngine
+        style={style}
+        registry={WIDGET_REGISTRY}
+        lead={lead}
+        controls={<PauseButton />}
+        onRange={() => {
+          setZoom(null);
+        }}
+      />
+    </Suspense>
+  );
+}
+
+function MissionNote({ settings }: { readonly settings: PageSettings }) {
+  const { t } = useI18n();
+  return <RangeBrush settings={settings} text={t('mission.overview')} />;
+}
+
 /** Style A (task 412): the title, the status and the key figures, then the range and the zoom every chart follows. */
 function MissionEngine({ style }: { readonly style: DashboardStyleDefinition }) {
   const { setZoom } = usePageData();
@@ -102,7 +135,7 @@ function MissionEngine({ style }: { readonly style: DashboardStyleDefinition }) 
         registry={WIDGET_REGISTRY}
         lead={lead}
         controls={(settings) => <MissionControls settings={settings} />}
-        note={(settings) => <MissionOverview settings={settings} />}
+        note={(settings) => <MissionNote settings={settings} />}
         onRange={() => {
           setZoom(null);
         }}
@@ -151,13 +184,14 @@ export function DashboardPage({
   const story = style?.chrome?.story === true;
   const analytics = style?.chrome?.analytics === true;
   const mission = style?.chrome?.mission === true;
+  const chain = style?.chrome?.chain === true;
   const loadName = useCallback((signal: AbortSignal) => (story ? services.api.getSystemInfo({ signal }) : Promise.resolve(null)), [services, story]);
   const info = useRequest(loadName);
 
   return (
     <>
-      {analytics ? <h1 className="visually-hidden">{t('modules.dashboard')}</h1> : !story && !mission && <PageHeader title={t('modules.dashboard')} />}
-      <div className={story ? 'dashboard dashboard-story' : analytics ? 'dashboard dashboard-analytics' : mission ? 'dashboard dashboard-mission' : 'dashboard'}>
+      {analytics ? <h1 className="visually-hidden">{t('modules.dashboard')}</h1> : !story && !mission && !chain && <PageHeader title={t('modules.dashboard')} />}
+      <div className={story ? 'dashboard dashboard-story' : analytics ? 'dashboard dashboard-analytics' : mission ? 'dashboard dashboard-mission' : chain ? 'dashboard dashboard-chain' : 'dashboard'}>
         <RecoveryNotice services={recoveryServices} />
         {style !== undefined && (
           <WidgetServicesContext.Provider value={widgetServices}>
@@ -168,6 +202,8 @@ export function DashboardPage({
                 <AnalyticsEngine key={style.id} style={style} />
               ) : mission ? (
                 <MissionEngine key={style.id} style={style} />
+              ) : chain ? (
+                <ChainEngine key={style.id} style={style} />
               ) : (
                 <Suspense fallback={<LoadingIndicator />}>
                   <DashboardEngine key={style.id} style={style} registry={WIDGET_REGISTRY} />

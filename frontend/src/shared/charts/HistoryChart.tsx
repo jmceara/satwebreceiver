@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { RotateCcw, SlidersHorizontal, ZoomIn, ZoomOut, type LucideIcon } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 
 import { HISTORY_RANGES, type HistoryRange } from '../../api/metricsHistory';
 import { Button } from '../../components/Button';
@@ -108,6 +108,8 @@ export interface HistoryChartProps {
     /** When the station started, Unix seconds. */
     readonly started: number | null;
   };
+  /** Style C (task 414): what the chart shows is chosen in its header, the types are words, and the overview stands under the plot. */
+  readonly chain?: { readonly chooser: ReactNode; readonly under: ReactNode };
   /** The history is being read again (a new range). */
   readonly loading: boolean;
 }
@@ -316,6 +318,7 @@ export function HistoryChart(props: HistoryChartProps) {
   const { analytics, mission } = props;
   const started = mission?.started ?? null;
   const markers = useMemo(() => (started === null ? undefined : [started]), [started]);
+  const { chain } = props;
   const views = analytics?.views ?? CHART_VIEWS;
   const isAnalytics = analytics !== undefined;
   const stacked = analytics?.stacked === true && (view === 'area' || view === 'bars');
@@ -391,7 +394,8 @@ export function HistoryChart(props: HistoryChartProps) {
     <div className="hchart">
       {(mission?.subtitle ?? analytics?.subtitle ?? props.unitText ?? '') !== '' && <WidgetHead place="suffix">{mission?.subtitle ?? analytics?.subtitle ?? props.unitText}</WidgetHead>}
       <WidgetHead place="extras">
-        <div className="hchart-types" role="group" aria-label={t('charts.view.label')}>
+        {chain?.chooser}
+        <div className={chain === undefined ? 'hchart-types' : 'chain-segment'} role="group" aria-label={t('charts.view.label')}>
           {views.map((value) => (
             <button
               key={value}
@@ -401,15 +405,15 @@ export function HistoryChart(props: HistoryChartProps) {
               title={t(VIEW_LABELS[value])}
               onClick={() => {
                 // A second press on the view shown opens the range, the comparison and the zoom: the way for a finger.
-                if (view === value) props.onMoreOpen(!moreOpen);
+                if (view === value && chain === undefined) props.onMoreOpen(!moreOpen);
                 else props.onView(value);
               }}
             >
-              <Icon icon={VIEW_ICONS[value]} />
+              {chain === undefined || value === 'table' ? <Icon icon={VIEW_ICONS[value]} /> : t(VIEW_LABELS[value])}
             </button>
           ))}
         </div>
-        <button
+        {chain === undefined && <button
           type="button"
           className="hchart-more"
           aria-label={t('charts.more')}
@@ -421,7 +425,7 @@ export function HistoryChart(props: HistoryChartProps) {
           }}
         >
           <Icon icon={SlidersHorizontal} />
-        </button>
+        </button>}
       </WidgetHead>
       <div id={moreId} className="hchart-zoom" hidden={!moreOpen}>
         {moreOpen && (
@@ -570,6 +574,7 @@ export function HistoryChart(props: HistoryChartProps) {
           </div>
         )}
       </div>
+      {chain?.under}
       <p id={summaryId} className="visually-hidden">
         {summary === '' ? t('charts.noValues') : t('charts.summary.text', { title, summary })}
       </p>

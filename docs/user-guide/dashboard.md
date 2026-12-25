@@ -51,6 +51,16 @@ what was received, how the station is doing.
 - **Recent events**: choose one and the charts go to its time.
 - **Each chart** can be lines, areas, bars or a table. In areas and bars, a level such as the SNR goes from its minimum to its maximum.
 
+## Signal chain
+
+*Signal chain*, in the **dashboard style** drop-down, shows where the signal is lost between the antenna and the stored images.
+
+- **The sentence at the top** says what is being received and names the largest real loss.
+- **The ribbon** has one block for each stage. What goes on stays in the ribbon; red arrows are what was lost, grey arrows are what your own settings leave out. Choose a stage to see what it does, its figures and its charts.
+- **What left the chain, and why** lists the same losses, the largest first. *Lost* is damage, for example packets that never arrived; *On purpose* comes from your settings and is not a problem. Choose a row to open its stage.
+- **History** shows one group of measurements at a time: choose it above the chart, or choose one of the figures under the ribbon. Drag on the chart or on the strip under it to zoom.
+- **Constellation** shows the received symbols: two (or four) tight clouds are a clean signal, one wide cloud is a weak one. The *Eye* view is *Unsupported*: the station does not provide it.
+
 Each style keeps its own layout: when you go back to *Widgets and story*, it is as you left it.
 
 ## General information

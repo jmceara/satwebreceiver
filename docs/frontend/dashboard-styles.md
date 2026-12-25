@@ -10,12 +10,12 @@ mockups/ (invented data).
 | Part | State | Task |
 |---|---|---|
 | Per-user preferences: store (`user_ui_preferences`), `GET`/`PUT /api/v1/preferences/ui` with revisions, the five administrator defaults (*Configuration → Interface*), the person's own choices (*Configuration → General → My interface*), the browser copy `swr.uiPreferences`, the first paint of the theme, the service and the hook `useUiPreferences` | Delivered; the choices are stored and applied for the theme only | 407 |
-| Widget engine: registry of the twenty types, grids of the three device classes, edit mode with drag, resize, keyboard, touch, picker, presets, undo, reset and saving per user ([below](#widget-engine-and-edit-mode-task-408)) | Delivered; the styles draw the blocks of the dashboard of before as `metric-table` and `computer-health`, every other type is `Not Implemented` | 408 |
+| Widget engine: registry of the widget types, grids of the three device classes, edit mode with drag, resize, keyboard, touch, picker, presets, undo, reset and saving per user ([below](#widget-engine-and-edit-mode-task-408)) | Delivered; the styles draw the blocks of the dashboard of before as `metric-table` and `computer-health`, every other type is `Not Implemented` | 408 |
 | Base widgets of the catalogue on real data: `number-card` with sparkline, `time-series` with the chart controls, `gauge`, `all-metrics`, `image-strip`, `event-log`, `health-summary` (estimate), `spectrum` (read-only), and the series choosers of the options panel ([below](#base-widgets-task-409)) | Delivered | 409 |
 | Style D, *Widgets and story* (default): header chrome (station name, state of the pipelines, page range, *Edit*), the default layouts of the three presets, `station-story`, `reception-timeline` and `notices`, the page range that every chart follows, and widgets that save their own options ([below](#style-d-widgets-and-story-task-410)) | Delivered | 410 |
 | Menu variants on the three device classes, command palette, pins, recent pages, menu labels in both languages ([below](#menu-variants)) | Delivered | 415, 416, 426 |
 | Style B, *Clean analytics*: four pages as tabs, the health header, *Compare* and *Live* for the page, the packet loss, the reception path and the lists of facts ([below](#style-b-clean-analytics-task-411)) | Delivered | 411 |
-| Style C and its widgets | Not Implemented: the choice of style is kept and returned | 414 |
+| Style C, *Signal chain*: the ribbon of the stages and its detail, the log of what left, the constellation, the dials and one history with its measurement chosen above it ([below](#style-c-signal-chain-task-414)) | Delivered | 414 |
 
 The theme is applied now: `light`, `dark`, or `system` (the colour scheme of the device), from the person's choice, else the station default, else `light`.
 
@@ -58,10 +58,11 @@ dashboard header and in *Configuration → General*; the station defaults are in
 | `event-log` | Alerts, receptions and images in order of time, filter by level | `level` | 6×6 (3×4) | Simple | Alerts, receptions | Yes | 409 |
 | `quick-actions` | Links to the gallery, the receivers, the pipelines and the antenna, each with its real state in words; the person's own pins are in the menu | — | 4×6 (2×2) | Simple | Products, `sdr.devices`, `pipelines.state` | Yes, fixed links (410) | 410, 415 |
 | `spectrum` | Trace, trace and waterfall, peak hold of a receiver that is open | `view` | 8×8 (4×6) | Advanced | `spectrum.frames` | Yes, read-only: it never opens or tunes a receiver | 409 (presentation 414) |
-| `constellation` | Points; eye diagram | `view` | 4×8 (3×5) | Advanced | `pipelines.constellation`; `pipelines.eye` | Points for GOES HRIT and Meteor LRPT (413); HimawariCast has no feed yet; the eye diagram is `unsupported` (no channel, 413) | 414 |
-| `signal-chain` | Ribbon of the stages: passed, lost, dropped on purpose | — | 12×10 (6×8) | Simple | `pipelines.chain` | Yes (413) | 414 |
-| `stage-detail` | Table of the chosen stage | — | 12×5 (4×4) | Advanced | `pipelines.chain` | Yes (413) | 414 |
-| `loss-log` | *What left the chain, and why*; All, Lost, On purpose | `filter` | 6×6 (4×4) | Simple | `pipelines.chain` | Yes (413); no stage counts what the settings drop on purpose yet, so *On purpose* stays empty (`dropped: null`) | 414 |
+| `constellation` | Points; eye diagram | `view` | 4×8 (3×5) | Advanced | `pipelines.constellation` | Points for GOES HRIT and Meteor LRPT (413), read only while they are on the screen; HimawariCast has no feed yet; the eye diagram is `Unsupported` (no channel, 413) | 414 |
+| `signal-chain` | Ribbon of the stages: passed, lost, dropped on purpose, with the detail of the chosen stage | — | 12×12 (6×8) | Simple | `pipelines.chain`; snapshot; series; `sdr.status` | Yes (414) | 414 |
+| `stage-detail` | The detail of one stage alone: text, facts and two charts | — | 12×5 (4×4) | Advanced | As `signal-chain` | Yes (414) | 414 |
+| `signal-gauges` | SNR, MER and carrier offset on dials with fixed scales, each with its line and range | — | 4×8 (3×5) | Simple | Snapshot; series | Yes (414) | 414 |
+| `loss-log` | *What left the chain, and why*; All, Lost, On purpose; a row opens its stage | `filter` | 6×6 (4×4) | Simple | `pipelines.chain`; snapshot | Yes (414); what the settings leave out is read from the measurements ([below](#style-c-signal-chain-task-414)) | 414 |
 
 Permissions: `images.view` for `image-strip` and `station-story` (without it the story has no image); `alerts.view` for `notices`; `spectrum.view` for `spectrum`; `pipelines.view` for `constellation`,
 `signal-chain`, `stage-detail`, `loss-log` and `pipeline-steps`; `monitor.view` for the others that show measurements. `status-strip` and `event-log` leave out the parts that the user may not see.
@@ -122,16 +123,21 @@ PC grid, in reading order, `type(option) columns×rows`. The tablet and phone gr
 
 A layout never has a widget lower than two rows: the station refuses it ([ui-preferences.schema.json](schemas/ui-preferences.schema.json)).
 
-**`signal-chain`** (`owner`): `signal-chain` 12×10; `stage-detail` 12×5; `number-card` 3×3 of MER, packets lost, images received, processing ratio; `spectrum` 8×8, `constellation` 4×8;
-`time-series(signal)` 8×6, `health-summary` 4×6; `loss-log` 6×6, `metric-table(general)` 6×6; `image-strip` 12×4; `all-metrics` 12×8.
+**`signal-chain`**
 
-For C, `operator` is `owner` without `image-strip` and `health-summary`, and `minimal` keeps the first four widgets of the first page. The dashboard belongs to the Advanced mode ([ADR-046](../architecture/decisions/ADR-046-simple-mode-as-its-own-application.md)):
+| Preset | Widgets |
+|---|---|
+| `owner` | The rows of the mockup: `signal-chain` 12×12; `key-figures` 12×2 (SNR, packet loss, images received, processor, temperature, storage used); `spectrum` 8×7, `constellation` 4×7; `time-series(signal)` 8×8, `signal-gauges` 4×8; `loss-log` 6×8, `computer-health` 6×8; `image-strip` 12×6; `all-metrics` 12×2 (closed) |
+| `operator` | The same with the figures of the signal, `event-log` in place of `computer-health`, and no `image-strip` |
+| `minimal` | `signal-chain`, `key-figures` with three figures, `loss-log` 12×7 |
+
+The dashboard belongs to the Advanced mode ([ADR-046](../architecture/decisions/ADR-046-simple-mode-as-its-own-application.md)):
 no widget is left out for the mode.
 
 ## Widget engine and edit mode (task 408)
 
 The dashboard is drawn by `frontend/src/shared/widgets/`; a style is data (`DashboardStyleDefinition`: pages, presets, default density) and a widget type is a
-`WidgetDefinition` in a registry (`modules/dashboard/catalogue.ts` lists the twenty-one types of the catalogue above with their sizes, options, permission and mode).
+`WidgetDefinition` in a registry (`modules/dashboard/catalogue.ts` lists the twenty-two types of the catalogue above with their sizes, options, permission and mode).
 `modules/dashboard/styles.ts` holds the four style definitions and `DashboardPage` hosts the engine, under the recovery notice, which is not a widget and cannot be hidden.
 
 | Part | Where | What it does |
@@ -159,9 +165,8 @@ toolbar has *Add widget*, *Undo*, *Redo*, *Reset layout*, *Follow the computer l
 - **Saving.** *Done* stores `dashboards.<style>` of the preferences with the `If-Match` revision rule of task 407 and sends it at once; *Cancel* with changes asks first (*Discard the changes?*); leaving the page by a link or closing the tab with unsaved changes asks too. The status is shown after saving: *Saving…*, *Saved*,
   *Kept in this browser only* (nobody signed in), *Not sent yet* (offline, tried again) or *The station did not accept the layout*. Two devices that changed the same style are joined by the service of task 407; on the second refusal the dashboard shows *Changed on another device* with *Keep mine* and *Use the other*.
 - **Options.** The panel has one control for each field of the schema: a choice (select), a flag (switch), a number, a measurement (a select of the real series list of the station, grouped by the first part of the name, that keeps a saved name the station no longer lists and says so) or a list of up to *max* measurements (a checklist with a search and a counter). While the series list is not available (loading, no store, history switched off) the old text field stays, checked against the name pattern. The values are validated again when the layout is read.
-- **Interim layouts.** `widgets-story` has its own layouts since task 410. Until the tasks of the other styles deliver their chrome and their widgets (414 is to come), style C draws the four blocks of the dashboard of before as widgets: `metric-table` with the groups *General*, *Receiver* and *Processing* and `computer-health`
-  (*System resources*). The base widgets of task 409 can be added from the picker and are saved like any other. The groups `resources`, `losses` and `disk` of `metric-table` are read from the live snapshot (a table of the measurements of the group that the station provides, with the threshold state written; `disk` takes every `storage.*` measurement and `database.size`), so every group is available. The types of tasks 410 to 414 are registered with the state `notImplemented` and show the standard state if they are drawn; the picker lists them as *Not Implemented* and does not add them. `clean-analytics` has its four pages as tabs; the other styles have one page.
-  The full default layouts above replace these as each task delivers.
+- **Groups of `metric-table`.** `resources`, `losses` and `disk` are read from the live snapshot (a table of the measurements of the group that the station provides, with the threshold state written; `disk` takes every
+  `storage.*` measurement and `database.size`), so every group is available. A type that is not available yet shows the standard state if it is drawn; the picker lists it as *Not Implemented* and does not add it.
 - **Budget (task 409).** With the base widgets: entry 651.5 kB compressed (no growth), engine 8.2 kB, base widgets 17.6 kB, chart chunk 24.2 kB; the measurements are in [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md).
 - **Budget.** The engine, edit mode and picker are one chunk (7.2 kB compressed) loaded by the dashboard route; the widgets are loaded when first drawn. The entry script grew by about 15 kB compressed from tasks 407 and 408 together (budget 40 kB).
 - **Tests.** `shared/widgets/*.test.ts(x)` (grid, layout, session, device class; the engine with a test registry: keyboard move, pointer drag, touch resize, phone single column, hide, undo, add, remove, options, preset, reset, dirty guard, save conflict, error boundary, unknown and advanced widgets, axe in both themes) and
@@ -216,6 +221,20 @@ Drawn as its approved mockup (dashboard-mockup-a.html); `e2e/dashboard-mission.s
   that matters (`data/keyFigures.ts`). Without two values it says *Nothing to compare yet*.
 - **Events.** The lock lost is read from the increases of `pipeline.sync_losses`; the others are those of `event-log`.
 - **Colours.** `--mission-1` to `--mission-3`, in both themes. **Phone:** one column with whole charts, as in the mockup.
+
+## Style C, Signal chain (task 414)
+
+Drawn as its approved mockup (dashboard-mockup-c-signal-chain.html); `e2e/dashboard-chain.spec.ts` holds its rows and proportions at the three sizes.
+
+- **The sentence.** Under the title: what is received, whether the link is locked, and the largest real loss when it is 1 % or more; smaller ones are said to be small. It says when other drops come from the settings.
+- **The ribbon** (`data/chain.ts`, `data/ribbon.ts`). Seven stages: `packets` and `files` of the station are one, *File reassembly*. Each counts in its own unit, so the ribbon starts full at every stage and narrows by the share that left there. Red
+  is damage; grey is what a setting left out. An exit without a share is dashed and says *not to scale*. The figure of a stage is a rate over the last minute, or the total before ten seconds of messages. Below 940 px it stands on its end.
+- **Where the numbers come from.** What passed and what was lost: `pipelines.chain`. What a setting left out has no reason there, so it is read from `pipeline.vcdus_skipped`, `pipeline.images_discarded_incomplete` and
+  `pipeline.products_skipped.*`; storage from `pipeline.products_stored` and `pipeline.storage_failures`. Those belong to the whole station, so they are used only while one reception has a chain. A stage without a counter says *Not Implemented*.
+- **The chosen stage** belongs to the page (`PageData`): the ribbon and the log both set it. Its charts are a small SVG chart (`shared/charts/PanelChart.tsx`) that takes the colours of the panel.
+- **History.** One `time-series` whose measurement is chosen above it and kept in the layout; a key figure asks for its own. The strip under it is the `RangeBrush` of style A. The zoom belongs to the page.
+- **Subscriptions.** The chain and the symbols are followed only while the page is visible and not paused, the symbols only while they are on the screen.
+- **Colours.** `--chain-*` for the dark panel, the same in both themes, and `--signal-1` to `--signal-3` for the charts. The spectrum uses the colours of the theme and the `station` map until the person picks others in the Spectrum Analyzer.
 
 ## Style B, Clean analytics (task 411)
 

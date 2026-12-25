@@ -94,6 +94,9 @@ const ANALYTICS_METRICS = { comfortable: { row: 42, gap: 14 }, phone: { row: 40,
 /** The gaps of style A in its approved mockup, the same at the three sizes. */
 const MISSION_METRICS = { compact: { row: 46, gap: 12 }, comfortable: { row: 50, gap: 16 } } as const;
 
+/** The gaps of style C in its approved mockup, the same at the three sizes. */
+const CHAIN_METRICS = { compact: { row: 40, gap: 12 }, comfortable: { row: 46, gap: 16 } } as const;
+
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -226,9 +229,9 @@ export function DashboardEngine({
   }, [shown]);
 
   const editing = session !== null;
-  const look = style.chrome?.mission === true ? 'mission' : style.chrome?.analytics === true ? 'analytics' : 'story';
+  const look = style.chrome?.mission === true ? 'mission' : style.chrome?.analytics === true ? 'analytics' : style.chrome?.chain === true ? 'chain' : 'story';
   const density = store.density ?? style.defaultDensity;
-  const metrics = look === 'mission' ? MISSION_METRICS[density] : look === 'analytics' && (deviceClass === 'phone' || density === 'comfortable') ? ANALYTICS_METRICS[deviceClass === 'phone' ? 'phone' : 'comfortable'] : deviceClass === 'phone' ? METRICS.phone : METRICS[density];
+  const metrics = look === 'mission' ? MISSION_METRICS[density] : look === 'chain' ? CHAIN_METRICS[density] : look === 'analytics' && (deviceClass === 'phone' || density === 'comfortable') ? ANALYTICS_METRICS[deviceClass === 'phone' ? 'phone' : 'comfortable'] : deviceClass === 'phone' ? METRICS.phone : METRICS[density];
   const live = useMemo(
     () => materialize(style, registry, store.stored, store.stationPreset),
     [style, registry, store.stored, store.stationPreset],
@@ -735,7 +738,7 @@ export function DashboardEngine({
             {above.map((place) => drawPlace(place, 0))}
           </div>,
         )}
-      <div className={cx('widgets-toolbar', style.chrome?.story === true && 'widgets-bar', analytics && 'widgets-tabbar', mission && 'mission-bar', editing && 'editing')} hidden={mission && editing}>
+      <div className={cx('widgets-toolbar', style.chrome?.story === true && 'widgets-bar', analytics && 'widgets-tabbar', mission && 'mission-bar', look === 'chain' && 'chain-bar', editing && 'editing')} hidden={mission && editing}>
         {!mission && lead}
         {analytics && tabs}
         {!editing && style.chrome?.range === true && (

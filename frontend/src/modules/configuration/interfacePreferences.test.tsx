@@ -97,9 +97,9 @@ describe('the interface choices of Configuration → General', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     // The sign-in was read: the document of the server is the base.
     await screen.findByText(/Saved on the station/);
-    // A style that this version does not draw is named, but cannot be chosen.
+    // Every style is drawn, so every one can be chosen.
     const style = await screen.findByLabelText('Dashboard style');
-    expect(within(style).getAllByRole('option', { name: /\(coming soon\)$/ }).every((option) => (option as HTMLOptionElement).disabled)).toBe(true);
+    expect(within(style).getAllByRole('option').some((option) => (option as HTMLOptionElement).disabled)).toBe(false);
     await user.selectOptions(screen.getByLabelText('Density'), 'compact');
     expect(screen.getByText(/Saving on the station in a moment/)).toBeInTheDocument();
     // The change goes out 2 s later, is refused twice, and the person is asked.

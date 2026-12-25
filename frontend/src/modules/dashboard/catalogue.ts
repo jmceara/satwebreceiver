@@ -69,7 +69,7 @@ const GROUP_TITLES: Readonly<Record<string, TranslationKey>> = {
   path: 'analytics.title.path',
 };
 
-const CHARTS = ['signal', 'packets', 'images', 'host', 'temperature', 'storage', 'level', 'carrier', 'channel-errors', 'corrections', 'frames', 'reassembly', 'ratio', 'custom'];
+const CHARTS = ['signal', 'packets', 'images', 'host', 'temperature', 'storage', 'level', 'carrier', 'channel-errors', 'corrections', 'frames', 'reassembly', 'ratio', 'loss', 'markers', 'rate', 'files', 'custom'];
 
 /** The title of a chart is the name of the chart choice, so a page of three charts has three titles. */
 const CHART_TITLES: Readonly<Record<string, TranslationKey>> = Object.fromEntries(
@@ -102,7 +102,10 @@ const MISSION_CHART_TITLES: Readonly<Record<string, TranslationKey>> = {
   host: 'mission.title.host',
   frames: 'mission.title.frames',
 };
-const CHART_TITLES_OF: Readonly<Record<DashboardLook, Readonly<Record<string, TranslationKey>>>> = { story: {}, analytics: ANALYTICS_CHART_TITLES, mission: MISSION_CHART_TITLES };
+const CHART_TITLES_OF: Readonly<Record<DashboardLook, Readonly<Record<string, TranslationKey>>>> = { story: {}, analytics: ANALYTICS_CHART_TITLES, mission: MISSION_CHART_TITLES, chain: Object.fromEntries(CHARTS.map((chart): [string, TranslationKey] => [chart, 'chain.title.history'])) };
+
+/** A title of the approved mockup of style C, where it differs. */
+const chainTitle = (key: TranslationKey): Pick<Spec, 'instanceTitle'> => ({ instanceTitle: (_options, look) => (look === 'chain' ? key : null) });
 
 /** A card and a dial are titled by their measurement; one without a translation is titled by its own name. */
 const SERIES_TITLE: Pick<Spec, 'instanceTitle' | 'instanceName'> = {
@@ -134,7 +137,7 @@ const SPECS: readonly Spec[] = [
   },
   { type: 'reception-timeline', name: 'receptionTimeline', category: 'images', permission: 'monitor.view', size: [8, 7, 4, 4], sources: ['metrics.history'], multiple: false, tabletH: 5, phoneH: 5, availability: 'available', load: () => import('./widgets/ReceptionTimelineWidget') },
   { type: 'gauge', name: 'gauge', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [{ ...SERIES, default: 'cpu.usage_percent' }], ...SERIES_TITLE, small: true, sources: ['monitor.snapshot', 'metrics.history'], multiple: true, availability: 'available', load: () => import('./widgets/GaugeWidget') },
-  { type: 'computer-health', name: 'computerHealth', category: 'system', permission: 'monitor.view', size: [4, 7, 3, 4], sources: ['monitor.snapshot'], multiple: false, tabletH: 4, phoneH: 4, availability: 'available', load: () => import('./widgets/ComputerHealthWidget') },
+  { type: 'computer-health', name: 'computerHealth', ...chainTitle('chain.title.station'), category: 'system', permission: 'monitor.view', size: [4, 7, 3, 4], sources: ['monitor.snapshot'], multiple: false, tabletH: 4, phoneH: 4, availability: 'available', load: () => import('./widgets/ComputerHealthWidget') },
   { type: 'health-summary', name: 'healthSummary', category: 'status', permission: 'monitor.view', size: [12, 5, 4, 4], sources: ['metrics.history', 'monitor.snapshot'], multiple: false, phoneH: 10, availability: 'available', load: () => import('./widgets/HealthSummaryWidget') },
   { type: 'pipeline-steps', name: 'pipelineSteps', category: 'signal', permission: 'pipelines.view', size: [12, 3, 6, 3], phoneH: 7, instanceTitle: (_options, look) => (look === 'mission' ? 'mission.title.steps' : null), tabletH: 5, sources: ['pipelines.state', 'monitor.snapshot', 'sdr.status'], multiple: false, availability: 'available', load: () => import('./widgets/PipelineStepsWidget') },
   { type: 'status-strip', name: 'statusStrip', category: 'status', permission: null, size: [12, 2, 6, 2], sources: ['system.status', 'pipelines.state', 'products.indexed', 'alerts.events'], multiple: false, frame: 'bare', availability: 'available', load: () => import('./widgets/StatusStripWidget') },
@@ -151,7 +154,7 @@ const SPECS: readonly Spec[] = [
     load: () => import('./widgets/MetricTableWidget'),
   },
   { type: 'all-metrics', name: 'allMetrics', category: 'system', permission: 'monitor.view', size: [12, 2, 6, 2], sources: ['monitor.snapshot', 'metrics.history'], multiple: false, frame: 'bare', availability: 'available', load: () => import('./widgets/AllMetricsWidget') },
-  { type: 'image-strip', name: 'imageStrip', category: 'images', permission: 'images.view', size: [12, 5, 4, 4], sources: ['products.index', 'products.indexed'], multiple: false, availability: 'available', load: () => import('./widgets/ImageStripWidget') },
+  { type: 'image-strip', name: 'imageStrip', ...chainTitle('chain.title.images'), category: 'images', permission: 'images.view', size: [12, 5, 4, 4], sources: ['products.index', 'products.indexed'], multiple: false, availability: 'available', load: () => import('./widgets/ImageStripWidget') },
   { type: 'notices', name: 'notices', category: 'events', permission: 'alerts.view', size: [4, 7, 3, 3], tabletH: 4, phoneH: 4, sources: ['alerts.events'], multiple: false, availability: 'available', load: () => import('./widgets/NoticesWidget') },
   {
     type: 'event-log', name: 'eventLog', category: 'events', permission: null, size: [6, 6, 3, 4], phoneH: 5, instanceTitle: (_options, look) => (look === 'mission' ? 'mission.title.events' : null),
@@ -159,18 +162,19 @@ const SPECS: readonly Spec[] = [
   },
   { type: 'quick-actions', name: 'quickActions', category: 'status', permission: null, size: [4, 6, 3, 3], tabletH: 3, phoneH: 4, sources: ['pipelines.state', 'sdr.devices'], multiple: false, availability: 'available', load: () => import('./widgets/QuickActionsWidget') },
   {
-    type: 'spectrum', name: 'spectrum', category: 'signal', permission: 'spectrum.view', size: [8, 8, 4, 6],
+    type: 'spectrum', name: 'spectrum', ...chainTitle('chain.title.spectrum'), category: 'signal', permission: 'spectrum.view', size: [8, 8, 4, 6],
     options: [choice('view', ['trace', 'trace-waterfall', 'peak-hold'], 'trace-waterfall')], sources: ['spectrum.frames', 'sdr.devices'], multiple: false, availability: 'available', load: () => import('./widgets/SpectrumWidget'),
   },
   {
     type: 'constellation', name: 'constellation', category: 'signal', permission: 'pipelines.view', size: [4, 8, 3, 5],
-    options: [choice('view', ['points', 'eye'], 'points')], sources: ['pipelines.constellation', 'pipelines.eye'], multiple: false,
+    options: [choice('view', ['points', 'eye'], 'points')], sources: ['pipelines.constellation', 'pipelines.eye'], multiple: false, availability: 'available', load: () => import('./widgets/ConstellationWidget'),
   },
-  { type: 'signal-chain', name: 'signalChain', category: 'signal', permission: 'pipelines.view', size: [12, 10, 6, 8], sources: ['pipelines.chain'], multiple: false },
-  { type: 'stage-detail', name: 'stageDetail', category: 'signal', permission: 'pipelines.view', size: [12, 5, 4, 4], sources: ['pipelines.chain'], multiple: false },
+  { type: 'signal-chain', name: 'signalChain', category: 'signal', permission: 'pipelines.view', size: [12, 12, 6, 8], sources: ['pipelines.chain', 'monitor.snapshot', 'metrics.history', 'sdr.status'], multiple: false, availability: 'available', load: () => import('./widgets/SignalChainWidget') },
+  { type: 'stage-detail', name: 'stageDetail', category: 'signal', permission: 'pipelines.view', size: [12, 5, 4, 4], phoneH: 10, sources: ['pipelines.chain', 'monitor.snapshot', 'metrics.history', 'sdr.status'], multiple: false, availability: 'available', load: () => import('./widgets/StageDetailWidget') },
+  { type: 'signal-gauges', name: 'signalGauges', category: 'signal', permission: 'monitor.view', size: [4, 8, 3, 5], phoneH: 7, sources: ['monitor.snapshot', 'metrics.history'], multiple: false, availability: 'available', load: () => import('./widgets/SignalGaugesWidget') },
   {
-    type: 'loss-log', name: 'lossLog', category: 'signal', permission: 'pipelines.view', size: [6, 6, 4, 4],
-    options: [choice('filter', ['all', 'lost', 'on-purpose'], 'all')], sources: ['pipelines.chain'], multiple: false,
+    type: 'loss-log', name: 'lossLog', ...chainTitle('chain.title.losses'), category: 'signal', permission: 'pipelines.view', size: [6, 6, 4, 4],
+    options: [choice('filter', ['all', 'lost', 'on-purpose'], 'all')], sources: ['pipelines.chain'], multiple: false, availability: 'available', load: () => import('./widgets/LossLogWidget'),
   },
 ];
 

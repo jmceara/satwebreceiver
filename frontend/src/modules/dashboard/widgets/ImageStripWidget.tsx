@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Images } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 
 import type { ProductItem } from '../../../api/types';
@@ -10,7 +11,10 @@ import { LoadingIndicator } from '../../../components/LoadingIndicator';
 import { ThumbnailImage } from '../../../components/ThumbnailCard';
 import { useI18n } from '../../../i18n/useI18n';
 import { WidgetHead } from '../../../shared/widgets/headSlots';
+import { useDashboardLook } from '../../../shared/widgets/look';
+import { regionName } from '../../../public/naming';
 import { usePageData } from '../data/PageData';
+import { ChannelBars } from './ChannelBars';
 import { useImageName, useNow, useShortTime } from './imageText';
 import { useNewestImages } from './newestImages';
 
@@ -28,14 +32,17 @@ export default function ImageStripWidget() {
   const shortTime = useShortTime();
   const now = useNow();
   const { featured, setFeatured, hasStory } = usePageData();
-  const newest = useNewestImages(STRIP_IMAGES);
+  const chain = useDashboardLook() === 'chain';
+  const [channel, setChannel] = useState<string | null>(null);
+  const newest = useNewestImages(STRIP_IMAGES, true, channel);
   if (newest.status === 'error') return <ErrorBlock error={newest.error} onRetry={newest.reload} />;
   if (newest.status === 'loading') return <LoadingIndicator />;
   const { items } = newest;
+  const bars = chain && <ChannelBars newest={channel === null ? (items[0]?.id ?? '') : 'filtered'} chosen={channel} onChoose={setChannel} />;
   const head = (
     <WidgetHead place="extras">
-      <Link className="widget-link" to="/image-gallery">
-        {t('imageStrip.all')}
+      <Link className={chain ? 'button button-secondary' : 'widget-link'} to={chain ? '/latest-images' : '/image-gallery'}>
+        {t(chain ? 'chain.openImages' : 'imageStrip.all')}
       </Link>
     </WidgetHead>
   );
@@ -46,14 +53,16 @@ export default function ImageStripWidget() {
         <EmptyState icon={Images} title={t('imageStrip.emptyTitle')}>
           {t('imageStrip.emptyText')}
         </EmptyState>
+        {bars}
       </>
     );
   }
   const card = (product: ProductItem) => (
     <>
       <ThumbnailImage product={product} />
-      <b>{nameOf(product)}</b>
+      <b>{chain && product.region !== null && product.region !== '' ? regionName(product.region, t) : nameOf(product)}</b>
       <time dateTime={product.time} title={formatDateTime(new Date(product.time), 'utc')}>
+        {chain && product.channel !== null && `${t('gallery.channel', { channel: product.channel })}, `}
         {shortTime(product.time, now)}
       </time>
     </>
@@ -85,6 +94,7 @@ export default function ImageStripWidget() {
           </li>
         ))}
       </ul>
+      {bars}
     </>
   );
 }

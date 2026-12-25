@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import type { DashboardPreset } from '../../shared/preferences';
 import { PACKET_LOSS } from './data/packetLoss';
-import type { DashboardStyleDefinition, PageLayout, WidgetInstance } from '../../shared/widgets/types';
+import type { DashboardStyleDefinition, PageLayout, Place, WidgetInstance } from '../../shared/widgets/types';
 
 /**
  * The four dashboard styles as data (ADR-044 decision 1). Their default layouts are, for now, the four blocks of the
@@ -11,9 +10,7 @@ import type { DashboardStyleDefinition, PageLayout, WidgetInstance } from '../..
  * replace the pages and presets below. Instance identifiers of shipped layouts are fixed.
  */
 
-const GENERAL: WidgetInstance = { id: 'general', type: 'metric-table', version: 1, options: { group: 'general' } };
 const RECEIVER: WidgetInstance = { id: 'receiver', type: 'metric-table', version: 1, options: { group: 'receiver' } };
-const PROCESSING: WidgetInstance = { id: 'processing', type: 'metric-table', version: 1, options: { group: 'processing' } };
 const HEALTH: WidgetInstance = { id: 'health', type: 'computer-health', version: 1, options: {} };
 
 function page(...rows: readonly (readonly [WidgetInstance, number, number, number, number])[]): PageLayout {
@@ -23,9 +20,6 @@ function page(...rows: readonly (readonly [WidgetInstance, number, number, numbe
   };
 }
 
-const MAIN_OWNER = page([GENERAL, 0, 0, 6, 7], [HEALTH, 6, 0, 6, 7], [RECEIVER, 0, 7, 6, 6], [PROCESSING, 6, 7, 6, 6]);
-const MAIN_OPERATOR = page([RECEIVER, 0, 0, 6, 7], [HEALTH, 6, 0, 6, 7], [PROCESSING, 0, 7, 12, 6]);
-const MAIN_MINIMAL = page([GENERAL, 0, 0, 6, 7], [HEALTH, 6, 0, 6, 7]);
 
 function card(id: string, series: string): WidgetInstance {
   return { id, type: 'number-card', version: 1, options: { series } };
@@ -82,12 +76,6 @@ const STORY_OPERATOR = page(
   [METRICS, 0, 33, 12, 2],
 );
 const STORY_MINIMAL = page([STORY, 0, 0, 8, 7], [NOTICES, 8, 0, 4, 7], [TIMELINE, 0, 7, 12, 6]);
-
-const SINGLE_PAGE_PRESETS: Record<DashboardPreset, Record<string, PageLayout>> = {
-  owner: { main: MAIN_OWNER },
-  operator: { main: MAIN_OPERATOR },
-  minimal: { main: MAIN_MINIMAL },
-};
 
 function table(id: string, group: string): WidgetInstance {
   return { id, type: 'metric-table', version: 1, options: { group } };
@@ -235,6 +223,63 @@ const MISSION_MINIMAL = missionPage(
   [EVENTS, 8, 4, 4, 6],
 );
 
+/** The boxes of style C that stand in pairs on a tablet, in the order they are read there. */
+const CHAIN_PAIRS: readonly (readonly [string, string])[] = [['constellation', 'signal-gauges'], ['loss-log', 'computer-health'], ['loss-log', 'event-log']];
+/** A page of style C (approved mockup, task 414): on a tablet the small boxes stand in pairs, where the first of the two is. */
+function chainPage(...rows: readonly (readonly [WidgetInstance, number, number, number, number])[]): PageLayout {
+  let y = 0;
+  const placed = new Set<string>();
+  const tablet: Place[] = [];
+  for (const [instance, , , , h] of rows) {
+    if (placed.has(instance.id)) continue;
+    const pair = CHAIN_PAIRS.filter(([first]) => first === instance.type).flatMap(([, second]) => rows.filter(([other]) => other.type === second))[0];
+    tablet.push({ id: instance.id, x: 0, y, w: pair === undefined ? 6 : 3, h });
+    placed.add(instance.id);
+    if (pair !== undefined) {
+      tablet.push({ id: pair[0].id, x: 3, y, w: 3, h });
+      placed.add(pair[0].id);
+    }
+    y += h;
+  }
+  const base = page(...rows);
+  return { ...base, grids: { ...base.grids, tablet } };
+}
+const plain = (id: string, type: string, options: WidgetInstance['options'] = {}): WidgetInstance => ({ id, type, version: 1, options });
+const CHAIN = plain('chain', 'signal-chain');
+const LOSSES = plain('losses', 'loss-log', { filter: 'all' });
+const SPECTRUM = plain('spectrum', 'spectrum', { view: 'trace-waterfall' });
+const SYMBOLS = plain('constellation', 'constellation', { view: 'points' });
+const DIALS = plain('gauges', 'signal-gauges');
+const HISTORY_C = drawn('history', 'signal', 'line');
+const CHAIN_OWNER = chainPage(
+  [CHAIN, 0, 0, 12, 12],
+  [figures('pipeline.snr_db', PACKET_LOSS, 'pipeline.images_received', 'cpu.usage_percent', 'temperature.cpu_celsius', 'storage.volume0_used_percent'), 0, 12, 12, 2],
+  [SPECTRUM, 0, 14, 8, 7],
+  [SYMBOLS, 8, 14, 4, 7],
+  [HISTORY_C, 0, 21, 8, 8],
+  [DIALS, 8, 21, 4, 8],
+  [LOSSES, 0, 29, 6, 8],
+  [HEALTH, 6, 29, 6, 8],
+  [STRIP, 0, 37, 12, 6],
+  [METRICS, 0, 43, 12, 2],
+);
+const CHAIN_OPERATOR = chainPage(
+  [CHAIN, 0, 0, 12, 12],
+  [figures('pipeline.snr_db', 'pipeline.mer_db', 'pipeline.signal_level_dbfs', PACKET_LOSS, 'pipeline.channel_error_rate_percent', 'pipeline.frames_decoded'), 0, 12, 12, 2],
+  [SPECTRUM, 0, 14, 8, 7],
+  [SYMBOLS, 8, 14, 4, 7],
+  [HISTORY_C, 0, 21, 8, 8],
+  [DIALS, 8, 21, 4, 8],
+  [LOSSES, 0, 29, 6, 8],
+  [EVENTS, 6, 29, 6, 8],
+  [METRICS, 0, 37, 12, 2],
+);
+const CHAIN_MINIMAL = chainPage(
+  [CHAIN, 0, 0, 12, 12],
+  [figures('pipeline.snr_db', PACKET_LOSS, 'pipeline.images_received'), 0, 12, 12, 2],
+  [LOSSES, 0, 14, 12, 7],
+);
+
 export const DASHBOARD_STYLES_DATA: Readonly<Record<string, DashboardStyleDefinition>> = {
   'widgets-story': {
     id: 'widgets-story',
@@ -270,6 +315,7 @@ export const DASHBOARD_STYLES_DATA: Readonly<Record<string, DashboardStyleDefini
     titleKey: 'preferences.dashboardStyle.value.signal-chain',
     pages: [{ id: 'main', titleKey: 'widgets.pages.main' }],
     defaultDensity: 'comfortable',
-    presets: SINGLE_PAGE_PRESETS,
+    chrome: { chain: true, range: true },
+    presets: { owner: { main: CHAIN_OWNER }, operator: { main: CHAIN_OPERATOR }, minimal: { main: CHAIN_MINIMAL } },
   },
 };

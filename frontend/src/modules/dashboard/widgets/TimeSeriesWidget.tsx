@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { canCompare, RANGE_SECONDS, type HistoryRange } from '../../../api/metricsHistory';
+import { Button } from '../../../components/Button';
 import { EmptyState } from '../../../components/EmptyState';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
 import { ErrorBlock } from '../../../components/ErrorBlock';
+import { Select } from '../../../components/Select';
 import { ChartLine } from 'lucide-react';
 import type { TranslationKey } from '../../../i18n/catalog';
 import { useI18n } from '../../../i18n/useI18n';
 import { ANALYTICS_COLORS, buildChartModel, widerSteps, type ChartSource, type LivePoint } from '../../../shared/charts/chartModel';
 import { HistoryChart, CHART_VIEWS, type ChartView, type ZoomWindow } from '../../../shared/charts/HistoryChart';
 import { formatWithUnit, unitSymbol } from '../../../shared/charts/historyModel';
-import { IMAGE_STEPS, isLevel, MISSION_COLORS, panesOf } from '../../../shared/charts/missionPanes';
+import { CHAIN_COLORS, IMAGE_STEPS, isLevel, MISSION_COLORS, panesOf } from '../../../shared/charts/missionPanes';
 import { useSeriesLabel } from '../../../shared/charts/seriesLabel';
 import { useDashboardLook, type DashboardLook } from '../../../shared/widgets/look';
 import { usePageActions } from '../../../shared/widgets/pageActions';
 import { usePageSettings } from '../../../shared/widgets/pageSettings';
 import type { WidgetProps } from '../../../shared/widgets/types';
+import { PACKET_LOSS } from '../data/packetLoss';
 import { useHistory, usePageData } from '../data/PageData';
+import { RangeBrush } from '../RangeBrush';
 import { HistoryGate, type ReadyCatalogue } from './HistoryGate';
 import { DEFAULT_RANGE, liveValueOf } from './NumberCardWidget';
 
@@ -37,6 +41,10 @@ export const CHART_PRESETS: Readonly<Record<string, readonly string[]>> = {
   frames: ['pipeline.frames_synchronized', 'pipeline.frames_decoded'],
   ratio: ['pipeline.processing_ratio_percent'],
   reassembly: ['pipeline.vcdus_skipped'],
+  loss: [PACKET_LOSS],
+  markers: ['pipeline.markers_with_errors'],
+  rate: ['pipeline.input_samples_per_second'],
+  files: ['pipeline.files_reconstructed'],
 };
 
 /** What style B draws in a preset instead (approved mockup): the load of the program beside the computer's, and the images alone. */
@@ -52,6 +60,18 @@ const MISSION_PANES: Readonly<Record<string, readonly (readonly string[])[]>> = 
   host: [['cpu.usage_percent', 'memory.used_percent'], ['temperature.cpu_celsius']],
   frames: [['pipeline.frames_decoded'], ['pipeline.rs_octets_corrected']],
 };
+
+/** The groups the history of style C offers, in the order of its approved mockup (task 414), and what it draws in one where that differs. */
+export const CHAIN_GROUPS: readonly string[] = ['signal', 'packets', 'loss', 'frames', 'markers', 'corrections', 'channel-errors', 'carrier', 'level', 'rate', 'ratio', 'images', 'files', 'host', 'temperature'];
+const CHAIN_PRESETS: Readonly<Record<string, readonly string[]>> = {
+  frames: ['pipeline.frames_synchronized', 'pipeline.frames_decoded', 'pipeline.vcdus_skipped'],
+  images: ['pipeline.images_received', 'pipeline.images_discarded_incomplete'],
+  host: ['cpu.usage_percent', 'cpu.process_percent', 'memory.used_percent', 'storage.volume0_used_percent'],
+};
+/** The group of style C that shows a measurement. */
+export function chainGroupOf(series: string): string | undefined {
+  return CHAIN_GROUPS.find((group) => (CHAIN_PRESETS[group] ?? CHART_PRESETS[group] ?? []).includes(series));
+}
 
 /** What the figures of each chart are, under its title in style B. */
 const SUBTITLES: Readonly<Record<string, TranslationKey>> = {
@@ -123,18 +143,20 @@ export function seriesOf(options: WidgetProps['options'], look: DashboardLook = 
     const own = options['series'];
     return Array.isArray(own) ? (own as readonly string[]) : [];
   }
-  return (look === 'analytics' ? ANALYTICS_PRESETS[chart] : look === 'mission' ? MISSION_PANES[chart]?.flat() : undefined) ?? CHART_PRESETS[chart] ?? [];
+  return (look === 'analytics' ? ANALYTICS_PRESETS[chart] : look === 'mission' ? MISSION_PANES[chart]?.flat() : look === 'chain' ? CHAIN_PRESETS[chart] : undefined) ?? CHART_PRESETS[chart] ?? [];
 }
 
 function viewOf(value: unknown): ChartView {
   return CHART_VIEWS.find((view) => view === value) ?? 'line';
 }
 
-function Chart({ id, names, options, catalogue }: { readonly id: string; readonly names: readonly string[]; readonly options: WidgetProps['options']; readonly catalogue: ReadyCatalogue }) {
+function Chart({ id, names, options, catalogue, chooser }: { readonly id: string; readonly names: readonly string[]; readonly options: WidgetProps['options']; readonly catalogue: ReadyCatalogue; readonly chooser?: ReactNode }) {
   const { t, formatNumber } = useI18n();
   const look = useDashboardLook();
   const analytics = look === 'analytics';
-  const mission = look === 'mission';
+  // Styles A and C draw the same plots; style C has its own colours, header and overview.
+  const chain = look === 'chain';
+  const mission = look === 'mission' || chain;
   const preset = String(options['chart'] ?? 'signal');
   const labelOf = useSeriesLabel();
   const settings = usePageSettings();
@@ -203,14 +225,14 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
         previousLabel: t('charts.previous'),
         increaseLabel: counters || counted ? '' : t('charts.increase'),
         perMinute: counters,
-        ...(analytics ? { colors: ANALYTICS_COLORS, patterns: true } : mission ? { colors: MISSION_COLORS } : {}),
+        ...(analytics ? { colors: ANALYTICS_COLORS, patterns: true } : mission ? { colors: chain ? CHAIN_COLORS : MISSION_COLORS } : {}),
       });
       if (mission) return view === 'table' && !counted ? full : widerSteps(full, counted ? IMAGE_STEPS[range] : (view === 'bars' ? WIDE_BARS : DENSE_LINES) * closer, counted);
       return analytics && view !== 'table' ? widerSteps(full, view === 'bars' || counted ? WIDE_BARS : WIDE_LINES, counted) : full;
     },
-    [sources, view, compare, range, stepSeconds, live, hidden, t, counters, counted, analytics, mission, closer],
+    [sources, view, compare, range, stepSeconds, live, hidden, t, counters, counted, analytics, mission, chain, closer],
   );
-  const panes = useMemo(() => (mission && view !== 'table' ? panesOf(model, MISSION_PANES[preset] ?? byUnit(sources), view, shown.series) : []), [mission, model, preset, sources, view, shown.series]);
+  const panes = useMemo(() => (mission && view !== 'table' ? panesOf(model, (chain ? undefined : MISSION_PANES[preset]) ?? byUnit(sources), view, shown.series) : []), [mission, chain, model, preset, sources, view, shown.series]);
   const about = useMissionAbout(preset, view, names, model.times, mission ? unitText : '');
   const subtitle = SUBTITLES[preset];
   const total = counted ? (shown.series.get(names[0] ?? '')?.summary.change ?? null) : null;
@@ -274,7 +296,7 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
       {...(mission
         ? {
             mission: {
-              subtitle: about.subtitle,
+              subtitle: chain ? '' : about.subtitle,
               panes,
               after: counters ? about.each : '',
               started: about.started,
@@ -288,8 +310,86 @@ function Chart({ id, names, options, catalogue }: { readonly id: string; readonl
             },
           }
         : {})}
+      {...(chain
+        ? {
+            chain: {
+              chooser,
+              under: (
+                <>
+                  {kept[0] !== undefined && synced && <RangeBrush settings={settings} series={kept[0]} marks={null} height={36} top={6} axis />}
+                  <div className="history-foot">
+                    <span>{zoom === null ? t('chain.history.hint') : t('dashboardHeader.zoomed', { from: moment(zoom[0]), to: moment(zoom[1]) })}</span>
+                    {zoom !== null && (
+                      <Button
+                        onClick={() => {
+                          setZoom(null);
+                        }}
+                      >
+                        {t('charts.zoom.reset')}
+                      </Button>
+                    )}
+                  </div>
+                </>
+              ),
+            },
+          }
+        : {})}
       loading={shown.status === 'loading'}
     />
+  );
+}
+
+const moment = (time: number) => new Date(time * 1000).toISOString().slice(5, 16).replace('T', ' ');
+
+/** The history of style C (task 414): one chart, and the group of measurements it shows is chosen above it or asked for by a key figure. */
+function ChainHistory({ id, options, catalogue }: { readonly id: string; readonly options: WidgetProps['options']; readonly catalogue: ReadyCatalogue }) {
+  const { t } = useI18n();
+  const actions = usePageActions();
+  const { asked, setHasHistory } = usePageData();
+  const box = useRef<HTMLDivElement>(null);
+  const own = options['chart'] === 'custom';
+  const [group, setGroup] = useState(String(options['chart'] ?? 'signal'));
+  const [seen, setSeen] = useState(asked);
+  if (seen !== asked) {
+    setSeen(asked);
+    const wanted = asked === null ? undefined : chainGroupOf(asked.series);
+    if (wanted !== undefined) setGroup(wanted);
+  }
+  useEffect(() => {
+    setHasHistory(true);
+    return () => {
+      setHasHistory(false);
+    };
+  }, [setHasHistory]);
+  const answered = useRef(asked);
+  useEffect(() => {
+    if (asked === answered.current) return;
+    answered.current = asked;
+    box.current?.closest('.widget')?.scrollIntoView({ block: 'center' });
+  }, [asked]);
+  const shown = useMemo(() => ({ ...options, chart: group, ...(group === options['chart'] ? {} : { hiddenSeries: [] }) }), [options, group]);
+  const names = useMemo(() => seriesOf(shown, 'chain'), [shown]);
+  const groups = own || group === 'custom' ? [...CHAIN_GROUPS, 'custom'] : CHAIN_GROUPS.includes(group) ? CHAIN_GROUPS : [...CHAIN_GROUPS, group];
+  const chooser = (
+    <Select
+      aria-label={t('chain.history.choose')}
+      value={group}
+      onChange={(event) => {
+        setGroup(event.target.value);
+        actions?.saveOptions(id, { chart: event.target.value, hiddenSeries: [] });
+      }}
+    >
+      {groups.map((entry) => (
+        <option key={entry} value={entry}>
+          {t((CHAIN_GROUPS.includes(entry) ? `chain.group.${entry}` : `widgets.options.choice.${entry}`) as TranslationKey)}
+        </option>
+      ))}
+    </Select>
+  );
+  return (
+    <div ref={box} className="history-box">
+      <Chart key={group} id={id} names={names} options={shown} catalogue={catalogue} chooser={chooser} />
+    </div>
   );
 }
 
@@ -305,7 +405,9 @@ export default function TimeSeriesWidget({ id, options }: WidgetProps) {
   return (
     <HistoryGate>
       {(catalogue) =>
-        names.length === 0 ? (
+        look === 'chain' && names.length > 0 ? (
+          <ChainHistory id={id} options={options} catalogue={catalogue} />
+        ) : names.length === 0 ? (
           <EmptyState icon={ChartLine} title={t('charts.chooseTitle')}>
             {t('charts.chooseText')}
           </EmptyState>

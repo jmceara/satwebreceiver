@@ -140,6 +140,14 @@ describe('the constellation panel', () => {
     expect(screen.getByText('No pipeline running')).toBeInTheDocument();
   });
 
+  it('draws the four ideal points of a QPSK reception', () => {
+    const context = mockCanvas();
+    const h = harness();
+    renderPanel(h);
+    send(h, message({ modulation: 'qpsk' }));
+    expect(context.arc).toHaveBeenCalledTimes(4);
+  });
+
   it('unsubscribes while the tab is hidden and subscribes again when it is shown', () => {
     mockCanvas();
     const h = harness();

@@ -178,6 +178,8 @@ export interface DashboardStyleDefinition {
     readonly analytics?: boolean;
     /** The title above everything, the widgets of `top` under it, and then a bar with the range and the zoom of the page (task 412). */
     readonly mission?: boolean;
+    /** The title with a sentence on the reception and the controls of the page in one row above the grid (task 414). */
+    readonly chain?: boolean;
     /** Types drawn above that bar, in edit mode part of the grid as any other. */
     readonly top?: readonly string[];
     /** A range control in the toolbar that every chart and card of the page follows. */

@@ -8,8 +8,10 @@ import { StaleMark } from '../../../components/Value';
 import { useI18n } from '../../../i18n/useI18n';
 import { Gauge } from '../../../shared/charts/Gauge';
 import { formatPlain, thresholdState } from '../../../shared/charts/historyModel';
+import { useDashboardLook } from '../../../shared/widgets/look';
 import { usePageData } from '../data/PageData';
 import { liveValueOf } from './NumberCardWidget';
+import { StationBars } from './StationBars';
 
 /** Largest scale of the temperature dial, in degrees; a profile with a higher error threshold widens it. */
 const MIN_TEMPERATURE_SCALE = 100;
@@ -64,8 +66,10 @@ function Dial({
 export default function ComputerHealthWidget() {
   const { t, formatNumber } = useI18n();
   const { monitor } = usePageData();
+  const look = useDashboardLook();
   if (monitor.status === 'loading') return <LoadingIndicator />;
   if (monitor.status === 'error') return <ErrorBlock error={monitor.error} onRetry={monitor.reload} />;
+  if (look === 'chain') return <StationBars monitor={monitor} />;
   const { measurement, stale, snapshot } = monitor;
   const bytes = (value: number) => formatBytes(value, formatNumber);
   const number = (name: string) => liveValueOf(measurement(name));

@@ -6,14 +6,19 @@ import { Link } from 'react-router';
 
 import type { SpectrumFrame } from '../../../api/spectrumFrame';
 import type { SdrDevice } from '../../../api/types';
+import { Button } from '../../../components/Button';
 import { EmptyState } from '../../../components/EmptyState';
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
 import { PlotView } from '../../../components/plotView';
 import { SpectrumCanvas } from '../../../components/SpectrumCanvas';
 import { WaterfallCanvas } from '../../../components/WaterfallCanvas';
-import { WaterfallHistory } from '../../../components/waterfallPlot';
+import { DEFAULT_PALETTE } from '../../../components/spectrumPalette';
+import { DEFAULT_COLOR_MAP, WaterfallHistory } from '../../../components/waterfallPlot';
 import { useI18n } from '../../../i18n/useI18n';
+import { WidgetHead } from '../../../shared/widgets/headSlots';
+import { useDashboardLook } from '../../../shared/widgets/look';
+import { usePageActions } from '../../../shared/widgets/pageActions';
 import type { WidgetProps } from '../../../shared/widgets/types';
 import { useSdrDevices } from '../../sdr/useSdrDevices';
 import { autoScale, useDisplaySettings, waterfallLevels } from '../../spectrum/displaySettings';
@@ -34,7 +39,11 @@ function Live({ device, view: mode, editing }: { readonly device: SdrDevice; rea
   const { t, formatNumber } = useI18n();
   const { language } = useI18n();
   const { content } = useWidgetServices();
-  const [display] = useDisplaySettings();
+  const [stored] = useDisplaySettings();
+  const chain = useDashboardLook() === 'chain';
+  // Style C draws in its own colours, until the person picks others in the Spectrum Analyzer.
+  const own = chain && stored.palette === DEFAULT_PALETTE && stored.colorMap === DEFAULT_COLOR_MAP;
+  const display = own ? { ...stored, palette: 'theme' as const } : stored;
   const [history] = useState(() => new WaterfallHistory());
   const [hold] = useState(() => new PeakHold());
   const [view] = useState(() => new PlotView());
@@ -64,6 +73,8 @@ function Live({ device, view: mode, editing }: { readonly device: SdrDevice; rea
     return (micros: number) => clock.format(new Date(micros / 1000));
   }, [language]);
   const name = device.model ?? device.id;
+  const occupied = chain ? (readout.quality?.occupiedBandwidthHz ?? null) : null;
+  const showsBand = occupied !== null && readout.quality !== null && readout.spanHz !== null && readout.centerHz !== null;
 
   return (
     <div className="spectrum-widget">
@@ -84,11 +95,16 @@ function Live({ device, view: mode, editing }: { readonly device: SdrDevice; rea
             powerUnit={t('spectrum.axis.powerUnit')}
             formatNumber={format}
           />
+          {showsBand && (
+            <div className="spectrum-band" aria-hidden="true">
+              <i style={{ left: `${String(((readout.quality.bandCenterHz - occupied / 2 - readout.centerHz) / readout.spanHz + 0.5) * 100)}%`, width: `${String((occupied / readout.spanHz) * 100)}%` }} />
+            </div>
+          )}
         </div>
         {showWaterfall && (
-          <WaterfallCanvas
+          <div className="waterfall-frame"><WaterfallCanvas
             history={history}
-            colorMap={display.colorMap}
+            colorMap={own ? 'station' : display.colorMap}
             range={levels}
             lineHeight={display.lineHeight}
             view={view}
@@ -99,20 +115,38 @@ function Live({ device, view: mode, editing }: { readonly device: SdrDevice; rea
             frequencyUnit={t('spectrum.axis.frequencyUnit')}
             formatNumber={format}
             formatClock={formatClock}
-          />
+          /></div>
         )}
       </div>
       <p className="spectrum-widget-state" role="status">
-        {t(`spectrum.stream.${readout.state}`)}
-        {readout.centerHz !== null && ` · ${t('spectrum.units.mhz', { value: format(readout.centerHz / 1e6, 3) })}`}
+        {(!chain || readout.state !== 'live') && t(`spectrum.stream.${readout.state}`)}
+        {chain && readout.centerHz !== null ? (
+          <>
+            <span>
+              {t('chain.spectrum.center')} <b>{t('spectrum.units.mhz', { value: format(readout.centerHz / 1e6, 3) })}</b>
+            </span>
+            {readout.peakDb !== null && <span>{t('chain.spectrum.peak', { value: format(readout.peakDb, 1) })}</span>}
+            {showsBand && <span>{t('chain.spectrum.band', { value: format(occupied / 1e6, 2) })}</span>}
+          </>
+        ) : (
+          readout.centerHz !== null && ` · ${t('spectrum.units.mhz', { value: format(readout.centerHz / 1e6, 3) })}`
+        )}
       </p>
     </div>
   );
 }
 
 /** The spectrum and waterfall of the receiver that is open, as a widget (task 409). */
-export default function SpectrumWidget({ options, editing }: WidgetProps) {
+export default function SpectrumWidget({ id, options, editing }: WidgetProps) {
   const { t } = useI18n();
+  const actions = usePageActions();
+  const chain = useDashboardLook() === 'chain';
+  const [mode, setMode] = useState(() => String(options['view'] ?? 'trace-waterfall'));
+  const view = chain ? mode : String(options['view'] ?? 'trace-waterfall');
+  const choose = (next: string) => {
+    setMode(next);
+    actions?.saveOptions(id, { view: next });
+  };
   const { content } = useWidgetServices();
   const devices = useSdrDevices(content);
   if (devices.status === 'loading') return <LoadingIndicator />;
@@ -133,5 +167,35 @@ export default function SpectrumWidget({ options, editing }: WidgetProps) {
       </EmptyState>
     );
   }
-  return <Live key={device.id} device={device} view={String(options['view'] ?? 'trace-waterfall')} editing={editing} />;
+  return (
+    <>
+      {chain && (
+        <WidgetHead place="extras">
+          <div className="chain-segment" role="group" aria-label={t('chain.spectrum.view')}>
+            {(['trace', 'trace-waterfall'] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={view === value}
+                onClick={() => {
+                  choose(value);
+                }}
+              >
+                {t(value === 'trace' ? 'widgets.options.choice.trace' : 'widgets.options.choice.traceWaterfall')}
+              </button>
+            ))}
+          </div>
+          <Button
+            aria-pressed={view === 'peak-hold'}
+            onClick={() => {
+              choose(view === 'peak-hold' ? 'trace' : 'peak-hold');
+            }}
+          >
+            {t('widgets.options.choice.peakHold')}
+          </Button>
+        </WidgetHead>
+      )}
+      <Live key={device.id} device={device} view={view} editing={editing} />
+    </>
+  );
 }

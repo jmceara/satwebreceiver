@@ -10,6 +10,7 @@ import { useRequest } from '../../../api/useRequest';
 import type { ZoomWindow } from '../../../shared/charts/HistoryChart';
 import { SeriesChoicesContext, type SeriesChoices } from '../../../shared/widgets/seriesChoices';
 import { useMonitor, type MonitorServices, type MonitorState } from '../useMonitor';
+import type { StageId } from './chain';
 import { PACKET_LOSS, PACKET_LOSS_SOURCES, packetLossHistory, packetLossInfo } from './packetLoss';
 import { HISTORY_POINTS, HistoryStore, type HistoryStatus } from './historyStore';
 
@@ -58,6 +59,15 @@ interface PageData {
   /** The page has a story to show a picked image in. */
   readonly hasStory: boolean;
   readonly setHasStory: (present: boolean) => void;
+  /** The stage of the signal chain that is open (task 414); `null` until the person picks one. */
+  readonly stage: StageId | null;
+  readonly setStage: (stage: StageId) => void;
+  /** The measurement a key figure asked the history of the page to show; a new object for each request. */
+  readonly asked: { readonly series: string } | null;
+  readonly askFor: (series: string) => void;
+  /** The page has a history chart that shows what is asked for. */
+  readonly hasHistory: boolean;
+  readonly setHasHistory: (present: boolean) => void;
 }
 
 const PageDataContext = createContext<PageData | null>(null);
@@ -80,6 +90,12 @@ export function PageDataProvider({ services, children }: { readonly services: Pa
   const paused = frozen !== null;
   const [featured, setFeatured] = useState<ProductItem | null>(null);
   const [hasStory, setHasStory] = useState(false);
+  const [stage, setStage] = useState<StageId | null>(null);
+  const [asked, setAsked] = useState<{ readonly series: string } | null>(null);
+  const [hasHistory, setHasHistory] = useState(false);
+  const askFor = useCallback((series: string) => {
+    setAsked({ series });
+  }, []);
   const { api } = services;
   const loadSeries = useCallback((signal: AbortSignal) => api.getMetricsSeries({ signal }), [api]);
   const request = useRequest(loadSeries);
@@ -141,8 +157,14 @@ export function PageDataProvider({ services, children }: { readonly services: Pa
       setFeatured,
       hasStory,
       setHasStory,
+      stage,
+      setStage,
+      asked,
+      askFor,
+      hasHistory,
+      setHasHistory,
     }),
-    [monitor, catalogue, store, zoomed, setZoom, paused, setPaused, featured, hasStory],
+    [monitor, catalogue, store, zoomed, setZoom, paused, setPaused, featured, hasStory, stage, asked, askFor, hasHistory],
   );
   const choices = useMemo<SeriesChoices>(
     () =>

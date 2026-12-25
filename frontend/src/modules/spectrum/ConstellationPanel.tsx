@@ -20,6 +20,8 @@ export const CONSTELLATION_CHANNEL = 'pipelines.constellation';
 const FULL_SCALE = 2;
 /** Share of the previous drawing that fades at each frame. */
 const FADE = 0.3;
+const BPSK = [[-1, 0], [1, 0]] as const;
+const QPSK = [[-1, -1], [-1, 1], [1, -1], [1, 1]] as const;
 /** Drawing size of the square canvas, in canvas pixels. */
 const SIZE = 320;
 
@@ -30,6 +32,8 @@ export interface ConstellationData {
   readonly locked: boolean | null;
   readonly merDb: number | null;
   readonly count: number;
+  /** The points the symbols should fall on; absent from an older server, which sends BPSK. */
+  readonly modulation?: string | null;
   /** Interleaved `i`, `q` as `i8`, Base64. */
   readonly points: string;
 }
@@ -39,7 +43,8 @@ export interface ConstellationFrame {
   readonly instance: string;
   readonly locked: boolean | null;
   readonly merDb: number | null;
-  /** Interleaved `i`, `q`, normalized: ideal points at ±1 on the real axis. */
+  readonly modulation: 'bpsk' | 'qpsk';
+  /** Interleaved `i`, `q`, normalized: ideal points at ±1 on the real axis (BPSK) or at (±1, ±1) (QPSK). */
   readonly points: Float32Array;
 }
 
@@ -80,7 +85,7 @@ export function decodeConstellation(data: ConstellationData): ConstellationFrame
     const byte = bytes.charCodeAt(k);
     points[k] = ((byte > 127 ? byte - 256 : byte) * FULL_SCALE) / 127;
   }
-  return { instance: data.instance, locked: data.locked, merDb: data.merDb, points };
+  return { instance: data.instance, locked: data.locked, merDb: data.merDb, modulation: data.modulation === 'qpsk' ? 'qpsk' : 'bpsk', points };
 }
 
 /** Colors of the plot, from the `--constellation-*` tokens of the active theme. */
@@ -100,38 +105,42 @@ export function drawConstellation(canvas: HTMLCanvasElement, frame: Constellatio
   const context = canvas.getContext('2d');
   if (context === null) return;
   const c = colors(canvas);
-  const toPixel = (v: number) => ((v + FULL_SCALE) / (2 * FULL_SCALE)) * SIZE;
+  // The same scale on both axes, whatever the shape of the canvas.
+  const { width, height } = canvas;
+  const unit = Math.min(width, height) / (2 * FULL_SCALE);
+  const atX = (v: number) => width / 2 + v * unit;
+  const atY = (v: number) => height / 2 - v * unit;
   // Persistence: the previous points fade, the new ones are drawn in full.
   context.globalAlpha = FADE;
   context.fillStyle = c.background;
-  context.fillRect(0, 0, SIZE, SIZE);
+  context.fillRect(0, 0, width, height);
   context.globalAlpha = 1;
   context.strokeStyle = c.axis;
   context.lineWidth = 1;
   context.beginPath();
-  context.moveTo(toPixel(-FULL_SCALE), toPixel(0));
-  context.lineTo(toPixel(FULL_SCALE), toPixel(0));
-  context.moveTo(toPixel(0), toPixel(-FULL_SCALE));
-  context.lineTo(toPixel(0), toPixel(FULL_SCALE));
+  context.moveTo(0, atY(0));
+  context.lineTo(width, atY(0));
+  context.moveTo(atX(0), 0);
+  context.lineTo(atX(0), height);
   // Ticks at ±1.
   for (const at of [-1, 1]) {
-    context.moveTo(toPixel(at), toPixel(0) - 4);
-    context.lineTo(toPixel(at), toPixel(0) + 4);
-    context.moveTo(toPixel(0) - 4, toPixel(at));
-    context.lineTo(toPixel(0) + 4, toPixel(at));
+    context.moveTo(atX(at), atY(0) - 4);
+    context.lineTo(atX(at), atY(0) + 4);
+    context.moveTo(atX(0) - 4, atY(at));
+    context.lineTo(atX(0) + 4, atY(at));
   }
   context.stroke();
   context.fillStyle = c.point;
   for (let k = 0; k + 1 < frame.points.length; k += 2) {
     // The quadrature axis points up.
-    context.fillRect(toPixel(frame.points[k] ?? 0) - 1, toPixel(-(frame.points[k + 1] ?? 0)) - 1, 2, 2);
+    context.fillRect(atX(frame.points[k] ?? 0) - 1, atY(frame.points[k + 1] ?? 0) - 1, 2, 2);
   }
-  // The ideal points of BPSK, ±1 on the real axis.
+  // The ideal points: ±1 on the real axis for BPSK, the four corners for QPSK.
   context.strokeStyle = c.ideal;
   context.lineWidth = 2;
-  for (const at of [-1, 1]) {
+  for (const [i, q] of frame.modulation === 'qpsk' ? QPSK : BPSK) {
     context.beginPath();
-    context.arc(toPixel(at), toPixel(0), 6, 0, 2 * Math.PI);
+    context.arc(atX(i), atY(q), 6, 0, 2 * Math.PI);
     context.stroke();
   }
 }

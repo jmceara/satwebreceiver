@@ -7,6 +7,9 @@ import type { ChartModel } from './chartModel';
 /** The colours of style A (approved mockup, task 412). */
 export const MISSION_COLORS: readonly string[] = ['--mission-1', '--mission-2', '--mission-3', '--acc-identity', '--acc-error'];
 
+/** The colours of style C (approved mockup, task 414). */
+export const CHAIN_COLORS: readonly string[] = ['--signal-1', '--signal-2', '--signal-3', '--acc-identity', '--acc-error'];
+
 /** Measurements of a level: zero says nothing about them, so their axis follows the values and a bar goes from the minimum to the maximum. */
 const LEVELS: ReadonlySet<string> = new Set([
   'pipeline.snr_db', 'pipeline.mer_db', 'pipeline.signal_level_dbfs', 'pipeline.carrier_offset_hz', 'temperature.cpu_celsius', 'pipeline.processing_ratio_percent', 'storage.volume0_used_percent',

@@ -2405,7 +2405,14 @@
     "plotLabel": "Constelação de {instance}: {count} símbolos",
     "mer": "MER (calculado)",
     "instance": "Pipeline",
-    "help": "Cada ponto é um símbolo demodulado; os círculos marcam os pontos ideais em ±1. Dois aglomerados compactos indicam um sinal limpo; um anel indica a portadora não travada; uma única nuvem redonda indica ruído. A razão de erro de modulação (MER) é calculada de cada quadro enquanto os laços estão travados."
+    "help": "Cada ponto é um símbolo demodulado; os círculos marcam os pontos ideais em ±1. Dois aglomerados compactos indicam um sinal limpo; um anel indica a portadora não travada; uma única nuvem redonda indica ruído. A razão de erro de modulação (MER) é calculada de cada quadro enquanto os laços estão travados.",
+    "waiting": "Aguardando símbolos",
+    "widgetEmpty": "Os pontos são os símbolos de um pipeline rodando. Nada é desenhado enquanto nenhum roda.",
+    "read": "{modulation}, travado",
+    "readUnlocked": "{modulation}, sem trava",
+    "view": "Vista do demodulador",
+    "points": "Pontos",
+    "eye": "Olho"
   },
   "spectrum": {
     "intro": "O espectro em tempo real de um receptor, desenhado a partir do sinal que ele recebe. Sintonize, altere a FFT e a escala e pause para olhar de perto.",
@@ -7326,7 +7333,11 @@
         "warning": "Avisos e erros",
         "error": "Só erros",
         "reassembly": "Quadros não remontados",
-        "path": "Caminho da recepção"
+        "path": "Caminho da recepção",
+        "loss": "Perda de pacotes",
+        "markers": "Marcadores com erro",
+        "rate": "Taxa de amostras",
+        "files": "Arquivos remontados"
       },
       "seriesNotKept": "{name} (esta estação não guarda)",
       "seriesSearch": "Buscar as medições",
@@ -7417,6 +7428,10 @@
       "keyFigures": {
         "title": "Números principais",
         "description": "Até dez medições em uma faixa, cada uma com a mudança em relação a uma hora atrás"
+      },
+      "signalGauges": {
+        "title": "Qualidade do sinal",
+        "description": "SNR, MER e desvio da portadora em mostradores, cada um com a sua linha."
       }
     },
     "pages": {
@@ -7490,7 +7505,8 @@
     },
     "keysLabel": "{title}: use as setas para percorrer o gráfico, mais e menos para aproximar",
     "more": "Mais controles do gráfico",
-    "perMinute": "por min"
+    "perMinute": "por min",
+    "panelKeys": "Use as setas para ler os valores."
   },
   "cards": {
     "delta": {
@@ -8847,6 +8863,246 @@
       "none": "Nenhum evento deste tipo no período escolhido. Escolha um maior.",
       "lockLost": "Travamento de quadros perdido",
       "lockLostTimes": "Travamento de quadros perdido {count} vezes"
+    }
+  },
+  "chain": {
+    "keys": "O que são as cores",
+    "key": {
+      "passed": "Passou",
+      "lost": "Perdido",
+      "dropped": "Descartado de propósito"
+    },
+    "note": "Cada etapa conta na sua própria unidade: a fita recomeça cheia em cada uma e se estreita pela parte que saiu ali.",
+    "stoppedNote": "A recepção está parada. Estes são os números da última execução.",
+    "lostNote": "A estação parou de responder. Estes são os últimos números recebidos.",
+    "notImplemented": "Not Implemented",
+    "noCounter": "A estação ainda não conta esta etapa, por isso ela não tem números aqui.",
+    "emptyTitle": "Nenhuma recepção para mostrar",
+    "emptyText": "A cadeia aparece quando roda um pipeline que conta as suas etapas. Nada é simulado enquanto nenhum roda.",
+    "lostTitle": "Sem resposta da estação",
+    "lostText": "A cadeia volta junto com a conexão.",
+    "choose": "Etapa",
+    "on": "Ligado",
+    "off": "Desligado",
+    "yes": "Sim",
+    "no": "Não",
+    "noScale": "(fora de escala)",
+    "openImages": "Abrir últimas imagens",
+    "stage": {
+      "receiver": "SDR",
+      "demodulator": "Demodulador",
+      "frame-sync": "Sincronismo",
+      "error-correction": "Correção de erros",
+      "packets": "Remontagem",
+      "images": "Imagens",
+      "storage": "Gravação"
+    },
+    "about": {
+      "receiver": "Amostra a faixa e entrega o sinal bruto à cadeia.",
+      "demodulator": "Segue a portadora e transforma as amostras em símbolos.",
+      "frame-sync": "Encontra o marcador que inicia cada quadro. Tolera marcadores com alguns bits errados.",
+      "error-correction": "Conserta erros de bit. Os quadros sem conserto param aqui.",
+      "packets": "Junta pacotes em arquivos. Falhas na sequência contam como perda, e os canais que a sua configuração não pede são pulados.",
+      "images": "Transforma arquivos em imagens. Quando só as completas são guardadas, as que têm partes faltando são descartadas.",
+      "storage": "Grava o que foi recebido. Os tipos de arquivo que a sua configuração não guarda ficam de fora."
+    },
+    "figure": {
+      "sampleRate": "milhões de amostras/s",
+      "millionSamples": "milhões de amostras",
+      "mer": "dB de MER",
+      "merLocked": "dB de MER, travado",
+      "merUnlocked": "dB de MER, sem trava",
+      "framesFound": "quadros/s achados",
+      "framesFoundTotal": "quadros achados",
+      "framesDecoded": "quadros/s corretos",
+      "framesDecodedTotal": "quadros corretos",
+      "packets": "pacotes/s recebidos",
+      "packetsTotal": "pacotes recebidos",
+      "images": "imagens recebidas",
+      "stored": "imagens guardadas"
+    },
+    "exit": {
+      "uncorrectable": "quadros sem conserto",
+      "sequence_gap": "pacotes perdidos",
+      "skipped": "quadros pulados pela configuração",
+      "incomplete": "incompletas, descartadas",
+      "notStored": "arquivos não guardados",
+      "storageFailures": "falhas ao guardar",
+      "samples": "amostras perdidas",
+      "other": "por outro motivo"
+    },
+    "unit": {
+      "frames": "quadros/s",
+      "perSecond": "por segundo",
+      "packets": "pacotes/s",
+      "imagesHour": "imagens/h"
+    },
+    "chart": {
+      "rate": "Taxa de amostras",
+      "level": "Nível do sinal",
+      "mer": "MER",
+      "carrier": "Desvio da portadora",
+      "frames": "Quadros sincronizados",
+      "markers": "Marcadores com erro",
+      "channelErrors": "Taxa de erro do canal",
+      "octets": "Bytes corrigidos",
+      "loss": "Perda de pacotes",
+      "packets": "Pacotes recebidos",
+      "images": "Imagens recebidas",
+      "incomplete": "Imagens incompletas",
+      "stored": "Imagens guardadas",
+      "disk": "Armazenamento usado"
+    },
+    "fact": {
+      "device": "Dispositivo",
+      "frequency": "Frequência",
+      "sampleRate": "Taxa de amostras",
+      "gain": "Ganho",
+      "agc": "AGC",
+      "biasTee": "Bias-T",
+      "sampleLoss": "Amostras perdidas",
+      "queueGaps": "Falhas na fila",
+      "locked": "Travado",
+      "mer": "MER",
+      "snr": "SNR (estimado)",
+      "carrier": "Desvio da portadora",
+      "level": "Nível do sinal",
+      "synchronized": "Quadros sincronizados",
+      "syncLosses": "Perdas de sincronismo",
+      "syncSlips": "Deslizes de sincronismo",
+      "markers": "Marcadores com erro",
+      "decoded": "Quadros corretos",
+      "uncorrectable": "Quadros sem conserto",
+      "channelErrors": "Taxa de erro do canal",
+      "octets": "Bytes corrigidos",
+      "dataErrors": "Erros de dados",
+      "packets": "Pacotes recebidos",
+      "packetsLost": "Pacotes perdidos",
+      "loss": "Perda de pacotes",
+      "skipped": "Quadros não remontados",
+      "files": "Arquivos remontados",
+      "images": "Imagens recebidas",
+      "incomplete": "Incompletas descartadas",
+      "unhandled": "Arquivos não tratados",
+      "lastReception": "Última recepção",
+      "stored": "Produtos guardados",
+      "notStored": "Não guardados, pela configuração",
+      "failures": "Falhas ao guardar",
+      "productsLost": "Produtos perdidos",
+      "emwin": "Produtos EMWIN"
+    },
+    "log": {
+      "kind": "O que mostrar",
+      "all": "Tudo",
+      "lost": "Perdido",
+      "onPurpose": "De propósito",
+      "note": "As barras vão de 0 a 20 %. Escolha uma linha para abrir a sua etapa.",
+      "none": "Nada deste tipo é contado.",
+      "nothing": "nada perdido",
+      "noneDropped": "nada até agora",
+      "emptyText": "As perdas são contadas enquanto um pipeline roda.",
+      "name": {
+        "uncorrectable": "Quadros sem conserto",
+        "sequence_gap": "Pacotes perdidos",
+        "skipped": "Quadros não remontados",
+        "incomplete": "Imagens incompletas descartadas",
+        "notStored": "Arquivos não guardados",
+        "storageFailures": "Gravações que falharam",
+        "samples": "Amostras perdidas",
+        "other": "Outro motivo"
+      },
+      "of": {
+        "uncorrectable": "dos quadros sincronizados",
+        "sequence_gap": "dos pacotes esperados",
+        "skipped": "dos quadros corretos, que a configuração não pede",
+        "incomplete": "das imagens iniciadas",
+        "notStored": "tipos que a configuração não guarda",
+        "storageFailures": "dos produtos",
+        "samples": "das amostras",
+        "other": "do que entrou"
+      }
+    },
+    "gauge": {
+      "snr": "SNR estimado",
+      "mer": "MER",
+      "carrier": "Desvio da portadora",
+      "range": "{min} a {max} em {range}"
+    },
+    "card": {
+      "loss": "Perda desde o início",
+      "images": "Imagens desde o início",
+      "change": "{amount} em {range}",
+      "same": "Igual a {range} atrás",
+      "noneIn": "Nada em {range}",
+      "open": "Mostrar no histórico"
+    },
+    "station": {
+      "uptime": "Ligada há",
+      "application": "programa {value}",
+      "cores": "{count} núcleos",
+      "of": "{used} de {total}",
+      "free": "{free} livres de {total}",
+      "data": "dados da estação {value}",
+      "scale": "A escala termina em {value} °C",
+      "cpuChart": "CPU, últimos {range}",
+      "software": "programa {version}"
+    },
+    "spectrum": {
+      "view": "Vista do espectro",
+      "center": "Centro",
+      "peak": "Pico {value} dBFS por bin",
+      "band": "Sombra: faixa ocupada, {value} MHz"
+    },
+    "channels": {
+      "label": "Imagens de cada canal; escolha um para ver só as dele",
+      "short": "C {channel}"
+    },
+    "history": {
+      "choose": "Medição mostrada",
+      "hint": "Arraste em um dos gráficos para ampliar. Teclas: + e − ampliam e reduzem, 0 volta."
+    },
+    "title": {
+      "history": "Histórico",
+      "station": "Estação",
+      "images": "Últimas imagens",
+      "spectrum": "Espectro ao vivo",
+      "losses": "O que saiu da cadeia, e por quê"
+    },
+    "group": {
+      "signal": "Qualidade do sinal (dB)",
+      "packets": "Pacotes por minuto",
+      "loss": "Perda de pacotes (%)",
+      "frames": "Quadros por minuto",
+      "markers": "Marcadores com erro (por minuto)",
+      "corrections": "Correção de erros (bytes por minuto)",
+      "channel-errors": "Taxa de erro do canal (%)",
+      "carrier": "Desvio da portadora (Hz)",
+      "level": "Nível do sinal (dBFS)",
+      "rate": "Taxa de amostras (amostras/s)",
+      "ratio": "Razão de processamento (%)",
+      "images": "Imagens em cada intervalo",
+      "files": "Arquivos por minuto",
+      "host": "Carga da estação (%)",
+      "temperature": "Temperatura (°C)"
+    },
+    "head": {
+      "none": "Nenhum pipeline configurado.",
+      "noneText": "Configure um em Pipelines para começar a receber.",
+      "stopped": "{satellite} está parado.",
+      "stoppedText": "Inicie em Pipelines para voltar a receber.",
+      "problem": "{satellite} está com um problema.",
+      "problemText": "Os alertas dizem o que aconteceu.",
+      "searching": "Procurando {satellite}.",
+      "searchingText": "O receptor está ligado, mas o sinal ainda não travou.",
+      "receiving": "Recebendo {satellite}.",
+      "locked": "O sinal está travado.",
+      "nothingLost": "O sinal está travado e nada se perdeu.",
+      "littleLost": "O sinal está travado, e nenhuma etapa perdeu mais de 1 %.",
+      "packetsLost": "O sinal está travado, mas {share} dos pacotes não chegaram, a maior perda real.",
+      "framesLost": "O sinal está travado, mas {share} dos quadros não puderam ser consertados, a maior perda real.",
+      "otherLost": "O sinal está travado, mas {share} se perdeu em uma etapa, a maior perda real.",
+      "onPurpose": "Os outros descartes vêm da sua configuração.",
+      "stale": "A estação parou de responder."
     }
   }
 }

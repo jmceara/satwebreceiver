@@ -18,7 +18,7 @@ import {
 
 interface WaterfallCanvasProps {
   readonly history: WaterfallHistory;
-  readonly colorMap: ColorMapName;
+  readonly colorMap: ColorMapName | 'station';
   readonly range: LevelRange;
   /** Image lines per row. */
   readonly lineHeight: number;

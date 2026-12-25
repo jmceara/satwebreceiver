@@ -155,11 +155,12 @@ export class WaterfallHistory {
 
 /** Color maps of the data palette (the same in both themes: a color encodes a level, not a surface). */
 export type ColorMapName = 'receiver' | 'classic' | 'viridis' | 'heat' | 'grayscale';
+/** The maps a person may pick; `station` is the one dashboard style C draws with. */
 export const COLOR_MAPS: readonly ColorMapName[] = ['receiver', 'classic', 'viridis', 'heat', 'grayscale'];
 export const DEFAULT_COLOR_MAP: ColorMapName = 'receiver';
 
 type Stop = readonly [number, number, number];
-const STOPS: Record<ColorMapName, readonly Stop[]> = {
+const STOPS: Record<ColorMapName | 'station', readonly Stop[]> = {
   // The map of a desktop SDR receiver: the noise in deep blue, signals through cyan and yellow to red.
   receiver: [
     [0, 0, 40],
@@ -195,13 +196,22 @@ const STOPS: Record<ColorMapName, readonly Stop[]> = {
     [0, 0, 0],
     [255, 255, 255],
   ],
+  // The map of the approved mockup of dashboard style C (task 414): dark teal to a pale rose.
+  station: [
+    [10, 18, 44],
+    [24, 57, 80],
+    [38, 96, 116],
+    [52, 135, 152],
+    [148, 174, 188],
+    [244, 213, 224],
+  ],
 };
 
 /** Entries of a color table. */
 export const COLOR_STEPS = 256;
 
 /** The table of a map: `COLOR_STEPS` colors as packed words (little endian bytes R, G, B, A). */
-export function colorTable(name: ColorMapName): Uint32Array {
+export function colorTable(name: ColorMapName | 'station'): Uint32Array {
   const stops = STOPS[name];
   const table = new Uint32Array(COLOR_STEPS);
   for (let i = 0; i < COLOR_STEPS; i += 1) {
