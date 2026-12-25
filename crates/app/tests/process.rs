@@ -10,6 +10,7 @@ use std::fs;
 use common::{READY_TIMEOUT, command, http_get, log_file, start};
 
 const USAGE_EXIT: i32 = 2;
+const NEWER_DATA_EXIT: i32 = 6;
 
 #[test]
 fn starts_reports_ready_and_stops_cleanly() {
@@ -336,6 +337,79 @@ fn check_beside_a_running_station_recognizes_it() {
     assert!(report.contains("the station is running"), "{report}");
     assert_eq!(still.status, 200);
     assert_eq!(outcome.status.code(), Some(0));
+}
+
+/// Every file of a directory with its content: a refused start must leave them as they were. The
+/// companions of SQLite are left out, because reading a store creates and removes them.
+#[allow(clippy::unwrap_used)] // a helper of the tests below
+fn contents(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let mut files: Vec<_> = fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
+        .map(|p| {
+            let name = p.file_name().unwrap().to_string_lossy().into_owned();
+            (name, fs::read(&p).unwrap())
+        })
+        .filter(|(name, _)| !name.ends_with("-wal") && !name.ends_with("-shm"))
+        .collect();
+    files.sort();
+    files
+}
+
+#[test]
+fn settings_of_a_newer_version_are_refused_and_left_as_they_were() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("satwebreceiver.json"),
+        r#"{"schemaVersion": 9999, "future": 1}"#,
+    )
+    .unwrap();
+    let before = contents(dir.path());
+    let output = command()
+        .arg("--data-dir")
+        .arg(dir.path())
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(NEWER_DATA_EXIT), "{said}");
+    assert!(said.contains("newer version"), "{said}");
+    assert!(said.contains("9999"), "{said}");
+    assert_eq!(contents(dir.path()), before);
+}
+
+/// Before this rule a station whose accounts came from a newer version started without any
+/// sign-in, open to the network.
+#[test]
+fn a_database_of_a_newer_version_is_refused_and_left_as_it_was() {
+    for file in ["metadata.sqlite", "auth.sqlite", "text-index.sqlite"] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = start(dir.path(), &[]);
+        app.wait_for("[System] ready", READY_TIMEOUT);
+        app.terminate();
+        let store = rusqlite::Connection::open(dir.path().join(file)).unwrap();
+        store
+            .execute(
+                "INSERT INTO schema_migrations SELECT 9999, name, checksum, applied_at, app_version \
+                 FROM schema_migrations LIMIT 1",
+                [],
+            )
+            .unwrap();
+        store.close().unwrap();
+        let before = contents(dir.path());
+        let output = command()
+            .arg("--data-dir")
+            .arg(dir.path())
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(NEWER_DATA_EXIT), "{said}");
+        assert!(said.contains(file) && said.contains("9999"), "{said}");
+        assert_eq!(contents(dir.path()), before, "{file}");
+        let (code, report) = check(dir.path(), &common::free_port().to_string());
+        assert_eq!(code, Some(4), "{report}");
+        assert!(report.contains(file), "{report}");
+    }
 }
 
 #[cfg(windows)]

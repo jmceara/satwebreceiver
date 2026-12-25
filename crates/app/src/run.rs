@@ -187,6 +187,9 @@ pub(crate) fn serve(options: &Options) -> ExitStatus {
         outcome,
         notes: open_notes,
     } = configured;
+    if let Some(message) = crate::downgrade::databases(&loaded.settings.database, &data_dir) {
+        return crate::downgrade::refuse(&message);
+    }
     if let Err(error) = datadir::prepare(&data_dir) {
         return startup_failure(&format!("data directory is not usable: {error}"));
     }
@@ -322,6 +325,19 @@ fn load_configuration(
         .map_err(|e| fail(&format!("cannot resolve the configuration path: {e}")))?;
     let default_data_dir = datadir::absolute(&location.data_dir)
         .map_err(|e| fail(&format!("cannot resolve the data directory: {e}")))?;
+    // Read before it is opened: opening replaces a file it cannot use (task 029), which must not
+    // happen to the settings of a newer version.
+    if let Ok(text) = std::fs::read_to_string(&config)
+        && let Err(error) = swr_config::load(&LoadInput {
+            file: Some(&text),
+            path: &config,
+            cli,
+            env,
+        })
+        && let Some(message) = crate::downgrade::configuration(&error)
+    {
+        return Err(crate::downgrade::refuse(&message));
+    }
     let opened = swr_config::open(&config, &default_data_dir, validator)
         .map_err(|e| fail(&e.to_string()))?;
     if let Outcome::Recovered(record) = &opened.outcome {

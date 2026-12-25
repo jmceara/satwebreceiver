@@ -17,7 +17,7 @@ UMask=0027
 Restart=always
 RestartSec=5
 # A wrong option or an invalid configuration does not get better by trying again.
-RestartPreventExitStatus=2 3
+RestartPreventExitStatus=2 3 6
 TimeoutStopSec=30
 # The acquisition threads may raise their priority; nothing else is granted.
 LimitNICE=-10

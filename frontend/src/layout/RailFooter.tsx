@@ -8,6 +8,7 @@ import { Icon } from '../components/Icon';
 import { isLanguage, LANGUAGE_NAMES, LANGUAGES } from '../i18n/language';
 import { useI18n } from '../i18n/useI18n';
 import { AccountItem } from './AccountItem';
+import { VersionLink } from './VersionLink';
 
 /** Application version, injected at build time from the version of the repository (`package.json`). */
 const VERSION = __APP_VERSION__;
@@ -32,6 +33,8 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
     };
   }, []);
 
+  const version = t('layout.version', { version: build === null ? VERSION : `${VERSION}.${String(build)}` });
+
   function onLanguage(event: ChangeEvent<HTMLSelectElement>) {
     if (isLanguage(event.target.value)) setLanguage(event.target.value);
   }
@@ -54,7 +57,9 @@ export function RailFooter({ collapsed }: { readonly collapsed: boolean }) {
           ))}
         </select>
       </div>
-      <div className="version-chip">{t('layout.version', { version: build === null ? VERSION : `${VERSION}.${String(build)}` })}</div>
+      <div className="version-chip">
+        {collapsed ? version : <VersionLink version={version} />}
+      </div>
     </div>
   );
 }

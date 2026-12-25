@@ -497,6 +497,7 @@ Defined once in `crates/app/src/exit.rs`; a stable contract for service managers
 | 3 | Invalid or unreadable configuration file or invalid value |
 | 4 | Startup failure: data directory, runtime, signal handlers or a service |
 | 5 | Forced or timed-out shutdown |
+| 6 | The settings or a database were written by a newer version ([update.md](../operations/update.md#data-of-a-newer-version)); nothing was written |
 
 ## Data directory
 

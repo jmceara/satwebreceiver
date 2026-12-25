@@ -66,6 +66,7 @@ sha2.workspace = true
 swr-sdr-hal = { workspace = true, features = ["driver-simulated", "driver-file", "driver-rtltcp", "driver-spyserver", "test-support"] }
 # The test stages of the pipeline tests (src/pipelines.rs, tests/pipeline.rs).
 swr-plugin = { workspace = true, features = ["test-support"] }
+rusqlite.workspace = true
 tempfile.workspace = true
 # The certificate of the SMTP server of the tests (tests/alerts.rs, task 319).
 rcgen.workspace = true

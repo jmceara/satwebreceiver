@@ -14,6 +14,7 @@ mod check;
 mod constellation;
 mod database;
 mod datadir;
+mod downgrade;
 mod exit;
 mod file_audit;
 mod goes_hrit;

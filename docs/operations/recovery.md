@@ -46,15 +46,15 @@ Windows they inherit the access list of the data directory, which the installati
 
 ## Invalid configuration
 
-When the file found at startup is empty, truncated, not JSON, larger than 1 MiB, fails validation, or
-belongs to a newer version of the application (schema version above the supported one), the station
-does **not** stop:
+A file that belongs to a newer version of the application (schema version above the supported one) stops the
+start and is not touched ([update.md](update.md#data-of-a-newer-version), task 141). When the file found at
+startup is empty, truncated, not JSON, larger than 1 MiB or fails validation, the station does **not** stop:
 
 1. The bad file is **preserved**: renamed, untouched, to `satwebreceiver.invalid-<UTC time>.json`. It
    is never edited or deleted, except by the bound below.
 2. The **previous good copy** is used if it exists and validates; otherwise the **defaults**, which keep
    the secure network settings (local address only, no remote access) and the data directory of this
-   run. A file of a newer version is never migrated down.
+   run.
 3. The document in use is written as the main file, so the next start is clean.
 4. It is **reported**: warnings in the System log (what was found, every error with its setting and
    code, what is used instead, the name of the preserved file) and on the console, the `Warning` state

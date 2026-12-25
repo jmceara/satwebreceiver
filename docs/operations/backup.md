@@ -58,21 +58,8 @@ connection in one read transaction, so reception and writes continue during a ba
 
 ## Rollback after an update (schema backups)
 
-An update whose new version changes a database schema first writes a verified copy of each database that
-migrates into `backups/` beside it (`metadata.sqlite.before-v23-to-v24-20261224T101500Z`, one line in the
-log per copy). An older program refuses a newer schema, so to go back to the previous version:
-
-1. Stop the service.
-2. Delete `metadata.sqlite-wal` and `metadata.sqlite-shm` (they belong to the newer schema), then copy the
-   backup over `metadata.sqlite` (same for `credentials` and the text index when they were migrated; take the
-   backup whose `before-vN` is the schema of the older program).
-3. Start the older binary (keep the previous binary before replacing it: see the deploy recipe in
-   [../hardware/platform-linux-arm64.md](../hardware/platform-linux-arm64.md)).
-
-The newest 3 copies per database are kept (`SWR_MIGRATION_BACKUPS_KEPT`, 1 to 100). The folder has the
-permissions of the data tree (`0750`) and holds what the database already holds. A volume without room for
-the copy stops the update with an error instead of migrating; `SWR_MIGRATION_BACKUP=off` is the owner's
-explicit way to skip it. These copies are not part of the `.swrbak` archives below.
+The copies an update makes by itself, and how to go back to them: [update.md](update.md). They are not part
+of the `.swrbak` archives below.
 
 ## Verifying
 

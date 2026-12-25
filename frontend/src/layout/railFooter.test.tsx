@@ -7,6 +7,7 @@ import { api } from '../api';
 import type { SystemInfo } from '../api/types';
 import { TestProviders } from '../test/providers';
 import { RailFooter } from './RailFooter';
+import { RELEASE_NOTES_URL } from './VersionLink';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -22,6 +23,26 @@ describe('menu footer version', () => {
       </TestProviders>,
     );
     expect(await screen.findByText(`Version ${__APP_VERSION__}.1427`)).toBeInTheDocument();
+  });
+
+  it('opens the notes of the versions in another tab, without telling where it came from (task 141)', () => {
+    vi.spyOn(api, 'getSystemInfo').mockReturnValue(new Promise(() => undefined));
+    const { rerender } = render(
+      <TestProviders>
+        <RailFooter collapsed={false} />
+      </TestProviders>,
+    );
+    const link = screen.getByRole('link', { name: /Version .*Release notes/ });
+    expect(link).toHaveAttribute('href', RELEASE_NOTES_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    // The icons-only menu hides the text: no link the keyboard would reach without showing it.
+    rerender(
+      <TestProviders>
+        <RailFooter collapsed />
+      </TestProviders>,
+    );
+    expect(screen.queryByRole('link', { name: /Release notes/ })).not.toBeInTheDocument();
   });
 
   it('shows only MAJOR.MINOR.PATCH while the API has not answered', () => {

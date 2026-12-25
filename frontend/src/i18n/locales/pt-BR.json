@@ -21,6 +21,7 @@
     "themeDark": "Escuro",
     "switchToLight": "Mudar para o tema claro",
     "switchToDark": "Mudar para o tema escuro",
+    "releaseNotes": "Notas de versão, no GitHub",
     "version": "Versão {version}",
     "setupBanner": {
       "title": "Ainda não existe administrador",

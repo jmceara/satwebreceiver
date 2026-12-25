@@ -24,6 +24,11 @@ function renderAt(path = '/', granted?: ReadonlySet<string>) {
 }
 
 const menu = () => screen.getByRole('navigation', { name: 'Main menu' });
+/** The links to modules: the version in the footer leads out of the application. */
+const moduleLinks = () =>
+  within(menu())
+    .getAllByRole('link')
+    .filter((link) => link.getAttribute('target') !== '_blank');
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -41,7 +46,7 @@ describe('menu', () => {
     for (const group of ['Reception', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
-    expect(within(menu()).getAllByRole('link').map((link) => link.textContent)).toEqual([
+    expect(moduleLinks().map((link) => link.textContent)).toEqual([
       'Dashboard',
       // Task 263: the only simple module of the Reception group.
       'Antenna Alignment',
@@ -67,14 +72,14 @@ describe('menu', () => {
     for (const group of ['Processing', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
-    expect(within(menu()).getAllByRole('link')).toHaveLength(21);
+    expect(moduleLinks()).toHaveLength(21);
     expect(within(menu()).getByRole('button', { name: 'Reception' })).toBeInTheDocument();
   });
 
   it('marks the active item with aria-current="page" and opens the group of the current page', () => {
     renderAt('/logs');
     expect(within(menu()).getByRole('link', { name: 'Logs' })).toHaveAttribute('aria-current', 'page');
-    expect(within(menu()).getAllByRole('link').filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1);
+    expect(moduleLinks().filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1);
     expect(within(menu()).getByRole('button', { name: 'System' })).toHaveAttribute('aria-expanded', 'true');
     expect(within(menu()).getByRole('button', { name: 'Reception' })).toHaveAttribute('aria-expanded', 'false');
     expect(within(menu()).queryByRole('link', { name: 'SDR Manager' })).toBeNull();
@@ -157,7 +162,7 @@ describe('collapse', () => {
   it('keeps every item reachable while collapsed', () => {
     window.localStorage.setItem(MENU_STORAGE_KEY, 'collapsed');
     renderAt('/');
-    expect(within(menu()).getAllByRole('link')).toHaveLength(21);
+    expect(moduleLinks()).toHaveLength(21);
   });
 
   it('is ignored in the drawer, which is always expanded and has no collapse button', async () => {
@@ -181,7 +186,7 @@ describe('permissions', () => {
     for (const group of ['Processing', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }
-    expect(within(menu()).getAllByRole('link')).toHaveLength(21);
+    expect(moduleLinks()).toHaveLength(21);
   });
 
   it('shows only the permitted modules and hides a group with none', async () => {
@@ -191,7 +196,7 @@ describe('permissions', () => {
       expect(within(menu()).queryByRole('button', { name: group })).toBeNull();
     }
     await user.click(within(menu()).getByRole('button', { name: 'System' }));
-    expect(within(menu()).getAllByRole('link').map((link) => link.textContent)).toEqual(['Dashboard', 'System Monitor']);
+    expect(moduleLinks().map((link) => link.textContent)).toEqual(['Dashboard', 'System Monitor']);
   });
 
   it('shows the No permission state on a module opened by its address without the permission', async () => {

@@ -65,6 +65,7 @@ SatWebReceiver in the browser* ([installation.md](installation.md#windows)). It 
 |---|---|
 | `scripts/test-deb.sh <deb> --lint` | `lintian` of Debian 13: no error, no warning |
 | `scripts/test-deb.sh <deb> --image <image> [--platform linux/arm64]` | In a new container: installation with its dependencies, the account, the data directory, the rules, the service enabled, the bundled libraries, `--check`, root refused, the interface served by the unprivileged account, removal without leftovers and with the data kept. A container has no systemd, so the service itself is verified on a machine |
+| `scripts/test-deb-upgrade.sh <old deb> <new deb> --image <image>` | The new package over the old one, with a station whose database has schema 12: settings, accounts and products kept, the copy before the change, data of a newer version refused, the way back ([update.md](update.md)). Not in the workflow: it needs an older package |
 | `scripts/build-msi.ps1` | The consistency rules of Windows Installer (ICE) after each build |
 | `scripts/test-msi.ps1 <msi> -Archive <zip>` | Extracts without installing: every file equal to the archive, name, shortcut, account of the service |
 | the same with `-Install` | Installs; the service answers, its account, the access list of the data, `--check`; removes and the data is kept; elevated prompt of a disposable system only |

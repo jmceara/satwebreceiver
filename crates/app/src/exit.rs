@@ -17,18 +17,21 @@ pub enum ExitStatus {
     Startup,
     /// Shutdown was forced: second signal or timeout.
     ShutdownForced,
+    /// The configuration or a database was written by a newer version of the application.
+    NewerData,
 }
 
 impl ExitStatus {
     /// Every status, for tests.
     #[cfg(test)]
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Success,
         Self::Fatal,
         Self::Usage,
         Self::Config,
         Self::Startup,
         Self::ShutdownForced,
+        Self::NewerData,
     ];
 
     /// The process exit code.
@@ -41,6 +44,7 @@ impl ExitStatus {
             Self::Config => 3,
             Self::Startup => 4,
             Self::ShutdownForced => 5,
+            Self::NewerData => 6,
         }
     }
 }

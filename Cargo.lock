@@ -1285,6 +1285,7 @@ dependencies = [
  "jiff",
  "jiff-tzdb",
  "rcgen",
+ "rusqlite",
  "rustls",
  "serde_json",
  "sha2",

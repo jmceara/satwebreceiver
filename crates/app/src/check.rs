@@ -101,6 +101,7 @@ fn collect(cli: &CommandLine, env: &Environment, validator: &Validator) -> Vec<I
         }
     };
     items.push(data_directory(&paths.data_dir));
+    items.push(databases(&settings, &paths.data_dir));
     items.push(permissions(&paths, &settings));
     let (port, running) = port(settings.network.listen_address, settings.network.port);
     items.push(port);
@@ -179,6 +180,17 @@ fn configuration(
         products_dir,
     };
     Ok((settings, paths, found))
+}
+
+fn databases(settings: &Settings, data_dir: &Path) -> Item {
+    match crate::downgrade::databases(&settings.database, data_dir) {
+        Some(message) => item("databases", Verdict::Problem, message),
+        None => item(
+            "databases",
+            Verdict::Good,
+            "none was written by a newer version",
+        ),
+    }
 }
 
 fn data_directory(path: &Path) -> Item {

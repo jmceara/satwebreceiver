@@ -13,6 +13,7 @@ import { useToast } from '../../components/toastContext';
 import { isLanguage, LANGUAGE_NAMES, LANGUAGES } from '../../i18n/language';
 import { useI18n } from '../../i18n/useI18n';
 import { useThemeSwitch } from '../useThemeSwitch';
+import { VersionLink } from '../VersionLink';
 import { useMenu } from './menuContext';
 import { ModeSwitch } from './ModeSwitch';
 import { Popover } from './Popover';
@@ -88,7 +89,10 @@ export function AccountButton() {
           }}
         >
           <h2>{name}</h2>
-          <p className="menu-popover-note">{user === null ? version : `${role}. ${version}`}</p>
+          <p className="menu-popover-note">
+            {user !== null && `${role}. `}
+            <VersionLink version={version} />
+          </p>
           <div className="menu-popover-actions">
             {variant.sections.mode === 'account' && <ModeSwitch hint />}
             <label className="menu-language" htmlFor={languageId}>

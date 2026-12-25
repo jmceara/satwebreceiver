@@ -43,6 +43,7 @@ sudo -u satwebreceiver satwebreceiver --check --data-dir /var/lib/satwebreceiver
 | `account` | Not root | A problem: the station would not start |
 | `configuration` | The file is valid, or absent and the defaults are used | The first errors; the file is not touched |
 | `data directory` | It exists and accepts files | A warning when the first start will create it |
+| `databases` | None was written by a newer version | Which one ([update.md](update.md#data-of-a-newer-version)) |
 | `permissions` | Closed to the other users (Linux; not verified on Windows) | The `chmod` commands that fix it |
 | `port` | Free, or the station itself answers on it | Another program holds it |
 | `receivers` | This account can open every USB receiver found | None found (a warning), or the access is refused |
@@ -55,7 +56,7 @@ disturbed. On Windows the drivers list them, only while the station is stopped.
 
 - `systemctl edit satwebreceiver` changes an option of the unit without losing it in an update.
 - The unit tries again five seconds after a failure, except for a wrong option or an invalid
-  configuration (exit codes 2 and 3).
+  configuration (exit codes 2 and 3), and for data of a newer version (6).
 
 ### Data on another disk
 

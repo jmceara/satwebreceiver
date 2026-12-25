@@ -82,6 +82,56 @@ pub fn database_files(settings: &swr_config::Database, data_dir: &Path) -> Vec<P
         .collect()
 }
 
+/// A local store written by a newer version of the application.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewerStore {
+    /// File name.
+    pub file: String,
+    /// Schema version of the store.
+    pub found: u32,
+    /// Newest schema version this program knows.
+    pub supported: u32,
+}
+
+/// The local stores (metadata, credentials, text index) a newer version of the application wrote,
+/// for the decision to start (task 141). Read-only; a missing store, a server backend and a store
+/// that cannot be read answer nothing here: opening them reports their own errors.
+#[must_use]
+pub fn newer_stores(settings: &swr_config::Database, data_dir: &Path) -> Vec<NewerStore> {
+    if BackendKind::from_config(settings.backend) != BackendKind::Sqlite {
+        return Vec::new();
+    }
+    [
+        (
+            settings.resolved_sqlite_file(data_dir),
+            migrations::MIGRATIONS,
+        ),
+        (
+            credential_file(settings, data_dir),
+            migrations::CREDENTIAL_MIGRATIONS,
+        ),
+        (
+            text_index_file(settings, data_dir),
+            migrations::TEXT_INDEX_MIGRATIONS,
+        ),
+    ]
+    .into_iter()
+    .filter(|(file, _)| file.is_file())
+    .filter_map(|(file, known)| {
+        let mut probe = SqliteBackend::new(&file).connect(Purpose::Read).ok()?;
+        let applied = migrations::applied(probe.as_mut()).ok()?;
+        match migrations::verify(&applied, known, BackendKind::Sqlite) {
+            Err(DbError::Newer { found, supported }) => Some(NewerStore {
+                file: file.file_name()?.to_string_lossy().into_owned(),
+                found,
+                supported,
+            }),
+            _ => None,
+        }
+    })
+    .collect()
+}
+
 /// Pre-migration backups kept per store by default.
 pub const DEFAULT_MIGRATION_BACKUPS_KEPT: usize = 3;
 
