@@ -204,6 +204,9 @@ export function SectionForm({
   const changed = (values: Record<string, unknown>) =>
     fields.filter((field) => !sameValue(values[optionOf(field)], valueAt(settings, field)));
 
+  // How many options hold something else than what the station has: the person is told before leaving the page.
+  const unsaved = fields.filter((field) => JSON.stringify(drafts[field.key]) !== JSON.stringify(toDraft(field, valueAt(settings, field)))).length;
+
   /** Puts each problem of the server on the field and row that caused it. */
   const showProblems = (list: readonly { path: string; message: string }[]) => {
     const byField: Record<string, { field?: string; rows: Record<number, string>; details: Record<string, string> }> = {};
@@ -574,6 +577,9 @@ export function SectionForm({
           (shown === undefined || shown(field.key) || errors[field.key] !== undefined),
       ) && (
         <FormActions>
+          <p className="form-state" role="status">
+            {unsaved > 0 ? t('collection.unsaved', { count: unsaved }) : t('collection.noUnsaved')}
+          </p>
           <Button type="submit" form={`config-form-${section}`} variant="primary" disabled={saving}>
             {t('configuration.save')}
           </Button>

@@ -23,6 +23,8 @@
 /* Configuration screen: the section menu beside the form. */
 .config-layout { display: grid; grid-template-columns: minmax(180px, 220px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .form-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-5); }
+/* Whether something is not saved yet, at the other end of the bar. */
+.form-state { margin: 0 auto 0 0; align-self: center; color: var(--text-muted); font-size: 13px; }
 /* On a phone the buttons go onto more lines; a button wider than the line alone breaks its label (task 265). */
 .form-actions > .button { max-width: 100%; white-space: normal; text-align: center; }
 /* The Save bar of a section: after every panel of the card, held at the bottom of the window while the card is on screen. */

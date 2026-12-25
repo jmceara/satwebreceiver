@@ -35,3 +35,6 @@
 @media (max-width: 560px) { .toast-stack { right: var(--space-4); bottom: var(--space-4); } }
 /* On a phone the notices stand above the bar at the bottom, never over its buttons (task 447). */
 body:has(.menu-tabs) .toast-stack { bottom: calc(54px + 2 * var(--space-1) + var(--space-3) + env(safe-area-inset-bottom, 0px)); }
+/* A page with a Save bar at the bottom of the window: an error stays until it is closed and must not cover the button (task 401). */
+body:has(.config-actions .form-actions, .detail-save-bar) .toast-stack { bottom: calc(var(--touch-target) + 2 * var(--space-3) + var(--space-4) + env(safe-area-inset-bottom, 0px)); }
+body:has(.menu-tabs):has(.config-actions .form-actions, .detail-save-bar) .toast-stack { bottom: calc(54px + var(--touch-target) + 2 * var(--space-3) + var(--space-6) + env(safe-area-inset-bottom, 0px)); }

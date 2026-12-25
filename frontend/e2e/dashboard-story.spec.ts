@@ -202,7 +202,7 @@ for (const [name, width, height, touch, deviceClass, columns] of [
       await expect(style).toBeVisible();
       await expect(style).toHaveValue('widgets-story');
       await expect(style.locator('option')).toHaveCount(4);
-      await expect(style.locator('option:disabled')).toHaveText([/coming soon/]);
+      await expect(style.locator('option:disabled')).toHaveCount(0);
     }
     await expect(page.getByText(/^Live, /)).toBeVisible();
     await expect(widget(page, 'story')).toContainText('No reception set up');
@@ -270,7 +270,10 @@ test('two fingers zoom a chart and one finger scrolls the page (task 433)', asyn
   // A second tap on the type shown opens the panel that has Reset zoom.
   await chart.locator('.hchart-types button[aria-pressed="true"]').tap();
   const plot = chart.locator('.u-over');
-  await plot.scrollIntoViewIfNeeded();
+  // The chart is drawn again when its type is chosen: the one of before may go away in the middle.
+  await expect(async () => {
+    await plot.scrollIntoViewIfNeeded({ timeout: 1_000 });
+  }).toPass();
   const box = await plot.boundingBox();
   if (box === null) throw new Error('the plot has no box');
   const y = box.y + box.height / 2;

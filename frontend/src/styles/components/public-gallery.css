@@ -106,7 +106,7 @@
 .pg-chips { display: flex; flex-wrap: wrap; flex: 1 1 auto; gap: var(--space-2); min-width: 0; overflow: visible; padding: var(--space-1); margin: calc(var(--space-1) * -1); }
 /* Many chips make a tall bar: it scrolls away instead of covering the grid. */
 .pg-filters-tall { position: static; }
-.pg-chip { display: inline-flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--fit-14); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-muted); font: 700 13px var(--font-body); white-space: nowrap; cursor: pointer; }
+.pg-chip { max-width: 100%; display: inline-flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--fit-14); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-muted); font: 700 13px var(--font-body); white-space: nowrap; cursor: pointer; }
 .pg-chip .icon { width: 14px; height: 14px; stroke-width: 3; }
 .pg-chip:hover { border-color: color-mix(in srgb, var(--acc-info) 40%, var(--border)); }
 .pg-chip[aria-pressed="true"] { border-color: var(--acc-info); background: color-mix(in srgb, var(--acc-info) 12%, var(--surface)); color: var(--acc-info-fg); }
@@ -126,7 +126,7 @@
 .pg-caption { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-2); padding: var(--fit-28) var(--space-3) var(--fit-10); background: linear-gradient(transparent, var(--gallery-scrim)); }
 .pg-caption strong { font: 600 14px var(--font-mono); }
 .pg-caption span { font-size: 11.5px; font-weight: 700; color: var(--gallery-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pg-more { display: flex; justify-content: center; margin-top: var(--space-8); }
+.pg-more { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); margin-top: var(--space-8); }
 .pg-empty { grid-column: 1 / -1; margin: 0; padding: var(--space-12) var(--space-4); text-align: center; color: var(--text-muted); border: 1px dashed var(--border); border-radius: var(--radius-lg); }
 .pg-error { color: var(--acc-error-fg); text-align: center; }
 

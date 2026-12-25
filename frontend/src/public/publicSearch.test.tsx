@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiClientError } from '../api/errors';
 import type { PublicGallery, PublicProduct, PublicSearchNode, PublicSearchRequest, PublicSearchResult } from '../api/publicGallery';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { accessibilityViolations } from '../test/axe';
@@ -246,6 +247,17 @@ describe('the search of the public gallery', () => {
     await screen.findByText('2 images');
     expect(plain.searchPublicGallery).not.toHaveBeenCalled();
     expect(window.location.search).toBe('');
+  });
+
+  it('says that too many searches were made and tries again', async () => {
+    window.history.replaceState(null, '', '/public?q=cloud');
+    const refused = new ApiClientError({ kind: 'api', code: 'api.rate_limited', status: 429, message: 'slow down' });
+    const api = client(vi.fn<PublicGalleryClient['searchPublicGallery']>().mockRejectedValueOnce(refused).mockResolvedValue(answer([IR])));
+    renderPage(api);
+    expect(await screen.findByText('Too many requests were sent at once. Wait a moment and try again.')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('1 image')).toBeInTheDocument();
+    expect(screen.queryByText(/Too many requests/)).not.toBeInTheDocument();
   });
 
   it('marks a condition that is not complete and does not ask the server', async () => {

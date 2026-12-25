@@ -201,9 +201,9 @@ test('a computer: drawn on twelve columns, edited with the keyboard, the mouse a
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(widget(page, 'processing')).toHaveCount(1);
   await page.getByRole('button', { name: 'Add widget' }).click();
-  // The charts are real widgets now (task 409); the Signal tab still lists types of later tasks as Not Implemented.
   await page.getByRole('tab', { name: 'Signal' }).click();
-  await expect(page.getByRole('dialog').getByText('Not Implemented').first()).toBeVisible();
+  // Every type of the signal is drawn since task 414.
+  await expect(page.getByRole('dialog').getByText('Not Implemented')).toHaveCount(0);
   await accessible(page, 'picker');
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 

@@ -831,6 +831,9 @@ Task 225; rules in [../frontend/design-system.md](../frontend/design-system.md#t
   button; up to 560 px (`PHONE_QUERY` in `src/layout/useMediaQuery.ts`) the same button opens them in a
   `Modal`.
 - **Layout styles** `e2e/layout-styles.spec.ts` (task 336): the collection screens in the four styles, both themes, 1440 x 900 and 360 x 740, and one receiver's settings saved in each style ([layout-styles.md](../frontend/layout-styles.md#tests)).
+- **Text search** `e2e/text-search.spec.ts` (task 401): bulletins written in the database of the text search (`support/textIndex.ts`; the station is started again, because it reads the last identifier when it starts).
+- **Public gallery** (task 401): `public-gallery.spec.ts` (layout, answers given to the browser) and, with synthetic scans of which the station makes the pictures and the animations (`support/publicGallery.ts`), `public-gallery-settings`,
+  `-chips`, `-animations`, `-search` and `-watermark`. The last compares the pixels of every file served with the original; ask with `cache: 'no-store'`, because the browser keeps the pictures of the gallery for five minutes.
 - **Texts on a phone** `e2e/phone-layout.spec.ts` (task 447): every module, tab of the antenna and section of the configuration at
   360 x 740, in both modes and both languages, on a station with a receiver running, images and rules. `support/layoutAudit.ts` reports a
   page wider than the screen asked for, a text wider than its button, a text past the side and two texts drawn over each other. Never compare

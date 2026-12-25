@@ -172,6 +172,7 @@ test('the phone points the antenna without a WebSocket, which an iPhone may refu
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/simple/antenna/phone');
   await page.getByRole('button', { name: 'Start' }).click();
+  await expect(title(page)).toHaveText('Reading the sensors');
   await hold(page, 328, 40);
   await expect(title(page)).toHaveText('Direction right');
   await page.getByRole('button', { name: 'Continue to the height' }).click();

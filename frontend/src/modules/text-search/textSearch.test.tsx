@@ -499,6 +499,25 @@ describe('the column chooser', () => {
     expect(window.localStorage.getItem('swr.textSearch.columns.bulletins')).toBeNull();
   });
 
+  it('keeps the focus on a field that goes from one list to the other', async () => {
+    const user = userEvent.setup();
+    const h = harness();
+    await open(h);
+    await user.click(await screen.findByRole('button', { name: /^Columns/ }));
+    const box = () => screen.getByRole('checkbox', { name: 'Station' });
+    box().focus();
+    await user.keyboard(' ');
+    await waitFor(() => {
+      expect(box()).not.toBeChecked();
+    });
+    expect(box()).toHaveFocus();
+    await user.keyboard(' ');
+    await waitFor(() => {
+      expect(box()).toBeChecked();
+    });
+    expect(box()).toHaveFocus();
+  });
+
   it('keeps the last column shown', async () => {
     const h = harness();
     const user = userEvent.setup();

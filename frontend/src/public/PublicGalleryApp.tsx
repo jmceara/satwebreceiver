@@ -170,7 +170,13 @@ interface Listing {
   readonly items: readonly PublicProduct[];
   readonly total: number;
   readonly cursor: string | null;
-  readonly status: 'loading' | 'ready' | 'error';
+  /** `limited`: the station refused the request because this visitor asked too often. */
+  readonly status: 'loading' | 'ready' | 'error' | 'limited';
+}
+
+/** How a listing that was not answered is shown. */
+function failed(cause: unknown): 'error' | 'limited' {
+  return isApiClientError(cause) && cause.status === 429 ? 'limited' : 'error';
 }
 
 /** The list query of the filters: the period counts back from `now`. */
@@ -293,6 +299,8 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
   // `null` until the visitor searches: then what the address held when the page opened is applied.
   const [picked, setApplied] = useState<AppliedSearch | null>(null);
   const [loaded, setListing] = useState<Listing>(EMPTY_LISTING);
+  // Another try of the first page after it failed.
+  const [attempt, setAttempt] = useState(0);
   const [viewer, setViewer] = useState<{ readonly items: readonly PublicProduct[]; readonly index: number } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const { reload: reloadLatest } = latest;
@@ -355,8 +363,8 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
       (page) => {
         setListing({ of: key, items: page.items, total: page.total, cursor: page.cursor, status: 'ready' });
       },
-      () => {
-        if (!controller.signal.aborted) setListing({ ...EMPTY_LISTING, of: key, status: 'error' });
+      (cause: unknown) => {
+        if (!controller.signal.aborted) setListing({ ...EMPTY_LISTING, of: key, status: failed(cause) });
       },
     );
     return () => {
@@ -364,7 +372,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
     };
   // `applied` is read through `searchKey`, which changes with it.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, chosen, onlyImages, region, days, now, description, latestReady, searchKey, searchActive, catalog, searchChoices]);
+  }, [api, chosen, onlyImages, region, days, now, description, latestReady, searchKey, searchActive, catalog, searchChoices, attempt]);
 
   const listing = loaded.of === queryKey ? loaded : EMPTY_LISTING;
 
@@ -383,8 +391,8 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
           status: 'ready',
         }));
       },
-      () => {
-        setListing((current) => ({ ...current, status: 'error' }));
+      (cause: unknown) => {
+        setListing((current) => ({ ...current, status: failed(cause) }));
       },
     );
   };
@@ -425,6 +433,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
       </a>
       <TopBar title={title} updated={newest === null ? null : ago(newest, clock, t)} />
       <main id="main-content">
+        {hero === null && <h1 className="pg-sr">{title}</h1>}
         {hero !== null && (
           <div className="pg-hero-shell">
             <section className="pg-wrap pg-hero" aria-labelledby="pg-hero-title">
@@ -646,10 +655,22 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
               </Button>
             </div>
           )}
-          {listing.status === 'error' && (
-            <p className="pg-error" role="alert">
-              {t('publicGallery.loadFailed')}
-            </p>
+          {(listing.status === 'error' || listing.status === 'limited') && (
+            <div className="pg-more">
+              <p className="pg-error" role="alert">
+                {t(listing.status === 'limited' ? 'errors.api.rate_limited' : 'publicGallery.loadFailed')}
+              </p>
+              {listing.items.length === 0 && (
+                <Button
+                  onClick={() => {
+                    setListing(EMPTY_LISTING);
+                    setAttempt((n) => n + 1);
+                  }}
+                >
+                  {t('publicGallery.retry')}
+                </Button>
+              )}
+            </div>
           )}
         </section>
         )}

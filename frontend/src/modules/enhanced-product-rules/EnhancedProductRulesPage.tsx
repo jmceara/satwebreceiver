@@ -403,7 +403,7 @@ export function EnhancedProductRulesPage({
           givenUp: formatNumber(rule.status.givenUp),
         });
   const lastMadeText = (rule: RuleView): string =>
-    rule.status?.lastMade == null ? t('enhancedProductRules.neverMade') : `${formatDateTime(new Date(rule.status.lastMade), 'utc')} UTC`;
+    rule.status?.lastMade == null ? t('enhancedProductRules.neverMade') : formatDateTime(new Date(rule.status.lastMade), 'utc');
   const problemText = (rule: RuleView): string | null => (rule.problem === null ? null : `${rule.problem.field}: ${rule.problem.reason}`);
   const layersText = (rule: RuleView): string => {
     const layers = (['borders', 'states', 'grid'] as const).filter((layer) => rule.overlay?.[layer] === true).map((layer) => t(`enhancedProducts.layer.${layer}`));

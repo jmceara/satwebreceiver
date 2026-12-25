@@ -161,10 +161,10 @@ test('creates the administrator', async ({ page }) => {
   await expect(page.locator('.menu-user')).toContainText('owner');
 });
 
-test('style B is chosen on the dashboard, and the styles that do not exist yet are not', async ({ browser }) => {
+test('style B is chosen on the dashboard, where every style can be chosen', async ({ browser }) => {
   const { context, page } = await device(browser, 1440, 900, false);
   await settled(page);
-  await expect(page.getByRole('combobox', { name: 'Dashboard style' }).locator('option:disabled')).toHaveText([/coming soon/]);
+  await expect(page.getByRole('combobox', { name: 'Dashboard style' }).locator('option:disabled')).toHaveCount(0);
   await chooseStyle(page, 'Clean analytics');
   await expect(page.getByRole('region', { name: 'Station health' })).toBeVisible();
   await context.close();

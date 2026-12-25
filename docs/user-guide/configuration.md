@@ -5,7 +5,7 @@ checked by the application before it is saved, and saved safely: if something go
 configuration stays.
 
 **Save** always answers with a notice on the screen: *Configuration saved*, or *Not saved* with the reason. When a field is wrong the page also
-moves to it and marks it.
+moves to it and marks it. Beside the button the page says how many changes are not saved yet; they are lost when you open another section.
 
 ## Simple and Advanced mode
 

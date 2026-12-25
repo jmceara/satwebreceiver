@@ -135,6 +135,16 @@ describe('the public gallery inside the Images form', () => {
     );
   });
 
+  it('says how many settings are not saved, and that none is after the change is undone', async () => {
+    renderForm();
+    expect(screen.getByText('No unsaved changes')).toBeInTheDocument();
+    const enabled = screen.getByRole('switch', { name: 'Publish the public gallery' });
+    fireEvent.click(enabled);
+    expect(await screen.findByText('1 unsaved change')).toBeInTheDocument();
+    fireEvent.click(enabled);
+    expect(await screen.findByText('No unsaved changes')).toBeInTheDocument();
+  });
+
   it('reports a conflict to the page with the one conflict path', async () => {
     const conflict = new ApiClientError({ kind: 'api', code: 'config.revision_conflict', message: 'Changed', status: 412, errorClass: 'conflict' });
     const { onConflict } = renderForm({ save: vi.fn(() => Promise.reject(conflict)) });

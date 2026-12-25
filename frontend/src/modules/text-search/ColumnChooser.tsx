@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { ArrowDown, ArrowUp, Columns3, RotateCcw } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
@@ -31,6 +31,14 @@ export function ColumnChooser({ source, columns, onChange, onReset }: ColumnChoo
   const label = useFieldLabel();
   const [open, setOpen] = useState(false);
   const panel = useId();
+  const box = useRef<HTMLDivElement>(null);
+  // A field that is shown or hidden goes to the other list: the focus goes with it, or the keyboard would start again at the top.
+  const moved = useRef<string | null>(null);
+  useEffect(() => {
+    if (moved.current === null) return;
+    box.current?.querySelector<HTMLElement>(`[data-field="${moved.current}"]`)?.focus();
+    moved.current = null;
+  }, [columns]);
   const fields = source.fields.filter((f) => f.selectable);
   const byKey = new Map(fields.map((f) => [f.key, f]));
   const shown = columns.map((key) => byKey.get(key)).filter((f): f is CatalogField => f !== undefined);
@@ -49,7 +57,7 @@ export function ColumnChooser({ source, columns, onChange, onReset }: ColumnChoo
         {t('textSearch.columns.button', { count: shown.length })}
       </Button>
       {open && (
-        <div className="ts-columns-panel" id={panel} role="group" aria-label={t('textSearch.columns.title')}>
+        <div ref={box} className="ts-columns-panel" id={panel} role="group" aria-label={t('textSearch.columns.title')}>
           <p className="field-help">{t('textSearch.columns.help')}</p>
           <ol className="ts-column-list" aria-label={t('textSearch.columns.shown')}>
             {shown.map((field, index) => (
@@ -57,9 +65,11 @@ export function ColumnChooser({ source, columns, onChange, onReset }: ColumnChoo
                 <label className="ts-check">
                   <input
                     type="checkbox"
+                    data-field={field.key}
                     checked
                     disabled={shown.length === 1}
                     onChange={() => {
+                      moved.current = field.key;
                       onChange(columns.filter((key) => key !== field.key));
                     }}
                   />
@@ -93,8 +103,10 @@ export function ColumnChooser({ source, columns, onChange, onReset }: ColumnChoo
                   <label className="ts-check">
                     <input
                       type="checkbox"
+                      data-field={field.key}
                       checked={false}
                       onChange={() => {
+                        moved.current = field.key;
                         onChange([...columns, field.key]);
                       }}
                     />
