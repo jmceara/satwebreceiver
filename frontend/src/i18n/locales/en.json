@@ -8179,6 +8179,32 @@
     }
   },
   "simpleApp": {
+    "mark": {
+      "title": "Watermark",
+      "sign": "Sign my pictures",
+      "where": "Shown on the pictures you download or share and in the public gallery. Those kept in the station stay clean.",
+      "on": "On",
+      "off": "Off",
+      "onAdvanced": "On, made in Advanced mode",
+      "advancedTitle": "This mark was made in Advanced mode",
+      "advancedText": "It uses a logo or a layout that can only be changed there. Here you can turn it on and off.",
+      "name": "Your name or the name of the station",
+      "when": "Date and time of the picture",
+      "place": "Place",
+      "size": "Size",
+      "corner": {
+        "topLeft": "Top left",
+        "topRight": "Top right",
+        "bottomLeft": "Bottom left",
+        "bottomRight": "Bottom right"
+      },
+      "sizes": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large"
+      },
+      "more": "Logo, colours and fonts are in Advanced mode."
+    },
     "picturesSection": "Pictures",
     "types": {
       "group": "Type of picture",

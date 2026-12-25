@@ -38,6 +38,7 @@ const DRAWINGS = {
   moon: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z" />,
   waiting: <circle cx="12" cy="12" r="9" strokeDasharray="2.5 3.5" />,
   disk: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 14h18M16.5 16.6h.1" /></>,
+  mark: <><path d="M4 20h16M6 16l1-4L16.500 2.500l3 3L10 15z" /></>,
   language: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18" /></>,
   leave: <><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" /><path d="M15 8l4 4-4 4M19 12H9.5" /></>,
   advanced: <><path d="M4 6h16M4 12h16M4 18h10" /><circle cx="18" cy="18" r="1" /></>,

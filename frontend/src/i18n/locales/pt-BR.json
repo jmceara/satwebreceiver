@@ -8179,6 +8179,32 @@
     }
   },
   "simpleApp": {
+    "mark": {
+      "title": "Marca d'água",
+      "sign": "Assinar as minhas imagens",
+      "where": "Aparece nas imagens que você baixa ou compartilha e na galeria pública. As guardadas na estação ficam limpas.",
+      "on": "Ligada",
+      "off": "Desligada",
+      "onAdvanced": "Ligada, feita no modo avançado",
+      "advancedTitle": "Esta marca foi feita no modo avançado",
+      "advancedText": "Ela usa um logotipo ou um desenho que só dá para mudar lá. Aqui você pode ligar e desligar.",
+      "name": "Seu nome ou o da estação",
+      "when": "Data e hora da imagem",
+      "place": "Lugar",
+      "size": "Tamanho",
+      "corner": {
+        "topLeft": "Alto, esquerda",
+        "topRight": "Alto, direita",
+        "bottomLeft": "Baixo, esquerda",
+        "bottomRight": "Baixo, direita"
+      },
+      "sizes": {
+        "small": "Pequeno",
+        "medium": "Médio",
+        "large": "Grande"
+      },
+      "more": "Logotipo, cores e tipos de letra ficam no modo avançado."
+    },
     "picturesSection": "Imagens",
     "types": {
       "group": "Tipo de imagem",

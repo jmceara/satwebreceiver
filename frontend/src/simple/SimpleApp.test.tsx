@@ -474,6 +474,22 @@ describe('the types of picture', () => {
   });
 });
 
+describe('the watermark', () => {
+  it('signs the pictures with a name and keeps what was chosen', async () => {
+    const { settings } = await open();
+    await openSheet(/^Watermark/);
+    fireEvent.click(inSheet().getByRole('switch', { name: /Sign my pictures/ }));
+    fireEvent.change(inSheet().getByLabelText('Your name or the name of the station'), { target: { value: 'Roof' } });
+    fireEvent.click(inSheet().getByRole('button', { name: 'Top left' }));
+    expect(await violations()).toEqual([]);
+    fireEvent.click(inSheet().getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(settings['images']).toMatchObject({ watermark: { scope: 'all', text: { content: 'Roof\n{time}' }, placement: { anchor: 'topLeft' } } });
+  });
+});
+
 describe('the keyboard and the screen reader', () => {
   it('keeps the focus inside the question and returns it to what opened it', async () => {
     const { container } = await open();

@@ -24,6 +24,8 @@ import { useStation } from '../useStation';
 import { shownTypes } from '../pictureTypes';
 import { KeepSheet } from './KeepSheet';
 import { TypesSheet } from './TypesSheet';
+import { MarkSheet } from './MarkSheet';
+import { readMark } from '../watermark';
 import { diskSpace, keptDays } from './pictureTime';
 import { PlaceSheet } from './PlaceSheet';
 import { ReceiverSheet } from './ReceiverSheet';
@@ -39,14 +41,13 @@ import {
   rememberedSatellite,
   saveBiasTee,
   saveSatellite,
-  type ReceiverRefusal,
-} from './stationDocument';
+  type ReceiverRefusal, sectionOf } from './stationDocument';
 import { useKeptTime, usePlaceText, useReceiverName } from './texts';
 import { useOffer } from './useOffer';
 import { useReceiverCapabilities } from './useReceiverCapabilities';
 import { FailureNote, useSaving } from './useSaving';
 
-type SheetName = 'place' | 'satellite' | 'receiver' | 'bias' | 'keep' | 'types' | 'advanced';
+type SheetName = 'place' | 'satellite' | 'receiver' | 'bias' | 'keep' | 'types' | 'mark' | 'advanced';
 
 /** Settings of the Simple mode: the station, the space, the appearance and the way to the Advanced mode. */
 export function SettingsPage() {
@@ -268,6 +269,12 @@ function StationSections() {
           value={shownTypes(document).map((type) => t(`simpleApp.types.name.${type.id}`)).join(', ')}
           onChange={canChange ? () => { setSheet('types'); } : null}
         />
+        <Row
+          icon="mark"
+          title={t('simpleApp.mark.title')}
+          value={t(!readMark(sectionOf(document, 'images')['watermark']).on ? 'simpleApp.mark.off' : readMark(sectionOf(document, 'images')['watermark']).advanced ? 'simpleApp.mark.onAdvanced' : 'simpleApp.mark.on')}
+          onChange={canChange ? () => { setSheet('mark'); } : null}
+        />
       </Section>
 
       <Section title={t('simpleApp.space.title')}>
@@ -296,6 +303,7 @@ function StationSections() {
       </Section>
 
       {sheet === 'types' && <TypesSheet document={document} policies={kept.data?.policies ?? []} canChange={canChange && canKeep} onClose={close} onSaved={saved} />}
+      {sheet === 'mark' && <MarkSheet document={document} canChange={canChange} onClose={close} onSaved={saved} />}
       {sheet === 'place' && <PlaceSheet document={document} onClose={close} onSaved={saved} />}
       {sheet === 'satellite' && offer.data !== null && (
         <SatelliteSheet
