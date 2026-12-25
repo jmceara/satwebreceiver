@@ -56,6 +56,32 @@ function usePhoneConnected(): boolean {
 /** An address that only this computer understands is of no use to a phone. */
 const onlyHere = (host: string) => host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127\./.test(host);
 
+/**
+ * What the phone will meet at the address of this page, said before it is there. `compassless`: the sensors of a phone need
+ * HTTPS. `warning`: the station made its own certificate, which no phone knows. `null`: nothing to announce, or not known.
+ */
+type Announced = 'compassless' | 'warning' | null;
+
+function useAnnounced(): Announced {
+  const { api } = useStation().services;
+  const plain = window.location.protocol === 'http:';
+  const [generated, setGenerated] = useState(false);
+  useEffect(() => {
+    if (plain) return undefined;
+    const controller = new AbortController();
+    api.getStationCertificate({ signal: controller.signal }).then(
+      ({ https }) => {
+        if (!controller.signal.aborted) setGenerated(https === 'generated');
+      },
+      () => undefined,
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [api, plain]);
+  return plain ? 'compassless' : generated ? 'warning' : null;
+}
+
 /** Pointing the antenna, on the screen where the person is: with the phone, by its QR code, or without it. */
 export function AlignPage() {
   const { t } = useI18n();
@@ -65,6 +91,7 @@ export function AlignPage() {
   const narrow = useMediaQuery('(max-width: 639.98px)');
   const request = useTarget();
   const connected = usePhoneConnected();
+  const announced = useAnnounced();
   const [alone, setAlone] = useState(false);
 
   const back = () => void navigate(SIMPLE_ANTENNA);
@@ -163,7 +190,7 @@ export function AlignPage() {
           </Link>
         </>
       ) : (
-        <PhoneCode />
+        <PhoneCode announced={announced} />
       )}
       <div>
         <details
@@ -179,7 +206,7 @@ export function AlignPage() {
           </summary>
           <div>{alone && <WithoutPhone data={data} />}</div>
         </details>
-        {!narrow && (
+        {!narrow && announced === null && (
           <details className="sm-more">
             <summary>
               {t('simpleApp.align.warningTitle')}
@@ -198,9 +225,9 @@ function LiveStrength() {
 }
 
 /** The code that opens the alignment on the phone, at the address this page has. */
-function PhoneCode() {
+function PhoneCode({ announced }: { readonly announced: Announced }) {
   const { t } = useI18n();
-  const { origin, hostname } = window.location;
+  const { origin, host, hostname } = window.location;
   const address = origin + SIMPLE_PHONE;
   const code = useMemo(() => qrModules(address), [address]);
   if (onlyHere(hostname))
@@ -209,22 +236,46 @@ function PhoneCode() {
         {t('simpleApp.align.onlyHereText')}
       </SimpleNote>
     );
+  const notice =
+    announced === 'warning' ? (
+      <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.expect.title')}>
+        <p>{t('simpleApp.align.expect.why')}</p>
+        <ul className="sm-expect">
+          <li>{t('simpleApp.align.expect.android')}</li>
+          <li>{t('simpleApp.align.expect.iphone')}</li>
+        </ul>
+        <p>
+          {`${t('simpleApp.align.expect.only')} `}
+          <b className="sm-address">{host}</b>
+        </p>
+      </SimpleNote>
+    ) : announced === 'compassless' ? (
+      <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.compassless.title')}>
+        {t('simpleApp.align.compassless.text')}
+      </SimpleNote>
+    ) : null;
   if (code === null)
     return (
-      <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.openTitle')}>
-        <span className="sm-address">{address}</span>
-      </SimpleNote>
+      <>
+        {notice}
+        <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.openTitle')}>
+          <span className="sm-address">{address}</span>
+        </SimpleNote>
+      </>
     );
   const size = String(code.length);
   return (
-    <div className="sm-qr">
-      <div className="sm-qr-code">
-        <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={t('simpleApp.align.code')} shapeRendering="crispEdges">
-          <path fill="#000" d={code.map((line, row) => line.map((dark, column) => (dark ? `M${String(column)} ${String(row)}h1v1h-1z` : '')).join('')).join('')} />
-        </svg>
+    <>
+      {notice}
+      <div className="sm-qr">
+        <div className="sm-qr-code">
+          <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={t('simpleApp.align.code')} shapeRendering="crispEdges">
+            <path fill="#000" d={code.map((line, row) => line.map((dark, column) => (dark ? `M${String(column)} ${String(row)}h1v1h-1z` : '')).join('')).join('')} />
+          </svg>
+        </div>
+        <p>{t('simpleApp.align.scan')}</p>
       </div>
-      <p>{t('simpleApp.align.scan')}</p>
-    </div>
+    </>
   );
 }
 

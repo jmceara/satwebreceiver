@@ -65,7 +65,9 @@ alignment, which also follows the receiver question of the first run and a chang
   says so instead of drawing a code that cannot work.
 - **On the phone** (`PhonePage.tsx`) — direction, height, signal. **Only a button changes the step**, whatever the sensors read; a direction that moves during
   the height is said and the step stays. It is always dark, has no tabs, and opens even in a browser that uses the Advanced mode.
-- **Sensors** — those of the [full alignment](../modules/frontend.md#antenna-alignment-module-task-107). Refused, missing, blocked without HTTPS (task 444) or not measured from north:
+- **Before the code** — with the certificate of the station (`GET /api/v1/system/certificate` says `generated`) the page says which warning the phone will show and what to touch;
+  by plain HTTP, that the phone works there without the compass ([ADR-047](../architecture/decisions/ADR-047-phone-access-by-https.md)). Otherwise only the closed question of the mockup.
+- **Sensors** — those of the [full alignment](../modules/frontend.md#antenna-alignment-module-task-107). Refused, missing, blocked without HTTPS or not measured from north:
   the page says which and gives the direction and the height in words. A step is right within 3 degrees and stops being right past 5 (direction) or 4 (height).
 - **North** — the compass is never used without the correction for the place. While the station has neither the value of the operator nor the magnetic
   model, the page offers to get the model, once, when the person presses ([ADR-033](../architecture/decisions/ADR-033-world-magnetic-model.md)).

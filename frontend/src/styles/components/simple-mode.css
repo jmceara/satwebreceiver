@@ -212,6 +212,7 @@ button.sm-row:hover { background: var(--surface-2); }
 .sm-qr-code { background: var(--simple-paper); padding: var(--fit-14); border-radius: var(--radius-card); box-shadow: var(--shadow); width: 230px; height: 230px; }
 .sm-qr-code svg { width: 100%; height: 100%; display: block; }
 .sm-qr p { font-size: 17px; font-weight: 600; max-width: 36ch; }
+.sm-expect { margin: var(--space-2) 0; padding-left: var(--fit-18); }
 .sm-address { overflow-wrap: anywhere; user-select: all; }
 .sm-more { border-top: 1px solid var(--border); }
 .sm-more:last-of-type { border-bottom: 1px solid var(--border); }

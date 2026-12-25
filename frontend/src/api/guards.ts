@@ -2560,6 +2560,11 @@ export function isAlignmentPhone(value: unknown): value is { connected: boolean 
   return isObject(value) && typeof value['connected'] === 'boolean';
 }
 
+/** Whether a parsed body is `GET /api/v1/system/certificate`; only the origin of the certificate is read. */
+export function isStationCertificate(value: unknown): value is { https: 'off' | 'files' | 'generated' } {
+  return isObject(value) && (value['https'] === 'off' || value['https'] === 'files' || value['https'] === 'generated');
+}
+
 /** Whether a parsed body is `GET /api/v1/antenna/satellites`. */
 export function isSatelliteOfferAnswer(value: unknown): value is SatelliteOfferAnswer {
   return (

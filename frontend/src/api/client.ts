@@ -61,6 +61,7 @@ import {
   isOrbitalUploadResult,
   isPassPrediction,
   isAlignmentPhone,
+  isStationCertificate,
   isPointing,
   isSatelliteOfferAnswer,
   isAnimationCapabilities,
@@ -712,6 +713,8 @@ export interface ApiClient {
   ) => Promise<OrbitalPosition>;
   /** `GET /api/v1/antenna/alignment/phone`: whether a phone has the alignment of the Simple mode open now. */
   getAlignmentPhone: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ readonly connected: boolean }>;
+  /** `GET /api/v1/system/certificate`: how the station itself speaks HTTPS; `off` also behind a proxy that does it. */
+  getStationCertificate: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ readonly https: 'off' | 'files' | 'generated' }>;
   /** `POST /api/v1/antenna/alignment/phone` (204): this phone has it open. Repeated every few seconds. */
   sayPhoneIsAligning: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
   /** `GET /api/v1/antenna/pointing`: the azimuth, elevation, range and skew to point the registered antenna at a satellite (task 113). */
@@ -1185,6 +1188,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
       ),
     getSatelliteOffer: (requestOptions) => request('/api/v1/antenna/satellites', isSatelliteOfferAnswer, requestOptions),
     getAlignmentPhone: (requestOptions) => request('/api/v1/antenna/alignment/phone', isAlignmentPhone, requestOptions),
+    getStationCertificate: (requestOptions) => request('/api/v1/system/certificate', isStationCertificate, requestOptions),
     sayPhoneIsAligning: (requestOptions) =>
       request('/api/v1/antenna/alignment/phone', isNoContent, { ...requestOptions, method: 'POST', body: {} }),
     getPointing: (query, requestOptions) => {

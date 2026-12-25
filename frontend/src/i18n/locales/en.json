@@ -8477,6 +8477,17 @@
       "scan": "Open the phone camera and point it at the code. The phone must be on the same Wi-Fi.",
       "onlyHereTitle": "The phone cannot open this address",
       "onlyHereText": "The address of this page only works on this computer. Open the page by the address of the station on your network, and the code for the phone appears here.",
+      "expect": {
+        "title": "The phone will show a warning first",
+        "why": "It is expected: the phone does not know your station yet.",
+        "android": "Android: touch \"Advanced\", then the line that continues to the address.",
+        "iphone": "iPhone: touch \"Show Details\", then the link to visit the website.",
+        "only": "Continue only if the address on the phone is"
+      },
+      "compassless": {
+        "title": "At this address the phone works without the compass",
+        "text": "It says in words where to point and shows the signal strength. The compass only works at an address that starts with https."
+      },
       "openTitle": "Open this address on the phone",
       "without": "Continue without the phone",
       "warningTitle": "Did the phone show a security warning?",

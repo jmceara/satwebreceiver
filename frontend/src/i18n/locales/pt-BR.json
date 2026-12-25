@@ -8477,6 +8477,17 @@
       "scan": "Abra a câmera do celular e aponte para o código. O celular precisa estar no mesmo Wi-Fi.",
       "onlyHereTitle": "O celular não consegue abrir este endereço",
       "onlyHereText": "O endereço desta página só funciona neste computador. Abra a página pelo endereço da estação na sua rede, e o código para o celular aparece aqui.",
+      "expect": {
+        "title": "Antes, o celular vai mostrar um aviso",
+        "why": "É esperado: o celular ainda não conhece a sua estação.",
+        "android": "Android: toque em \"Avançado\" e depois na linha que continua para o endereço.",
+        "iphone": "iPhone: toque em \"Mostrar Detalhes\" e depois no link para visitar o site.",
+        "only": "Só continue se o endereço no celular for"
+      },
+      "compassless": {
+        "title": "Neste endereço o celular funciona sem a bússola",
+        "text": "Ele diz em palavras para onde apontar e mostra a força do sinal. A bússola só funciona em um endereço que começa com https."
+      },
       "openTitle": "Abra este endereço no celular",
       "without": "Continuar sem o celular",
       "warningTitle": "O celular mostrou um aviso de segurança?",

@@ -121,7 +121,62 @@ test('the computer shows the code at an address the phone can open, and follows 
   await expect(page.getByText('The phone cannot open this address')).toBeVisible({ timeout: 25_000 });
   await page.goto('http://station.test/simple/antenna/align');
   await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible();
+  // By plain HTTP no phone lets a page read its compass: it is said before the phone is there.
+  await expect(page.getByText('At this address the phone works without the compass')).toBeVisible();
   expect(await layoutProblems(page)).toEqual([]);
   expect((await fetch(`${server.url}/api/v1/antenna/alignment/phone`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: '{}' })).status).toBe(204);
   await expect(page.getByText('Phone connected')).toBeVisible();
+});
+
+/** The station at a name of the network by HTTPS, with the certificate it says it has. The browser never sees the certificate. */
+async function byHttps(page: Page, url: string, certificate: 'off' | 'generated') {
+  await page.route('https://station.test/**', async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname === '/api/v1/system/certificate') {
+      await route.fulfill({ json: { https: certificate, secure: true, certificate: null, authorityDownload: certificate === 'generated' } });
+      return;
+    }
+    const headers = { ...route.request().headers(), host: new URL(url).host };
+    if ('origin' in headers) headers.origin = url;
+    await route.fulfill({ response: await route.fetch({ url: url + pathname + search, headers }) });
+  });
+}
+
+test('the warning of the phone is explained before the code is read, only where one is expected', async ({ page, server }) => {
+  await byHttps(page, server.url, 'generated');
+  for (const [width, height] of [[820, 1180], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('https://station.test/simple/antenna/align');
+    const note = page.locator('.sm-note', { hasText: 'The phone will show a warning first' });
+    await expect(note).toBeVisible({ timeout: 25_000 });
+    await expect(note.locator('.sm-address')).toHaveText('station.test');
+    await expect(page.getByText('Did the phone show a security warning?')).toHaveCount(0);
+    // It comes before the code, in the order it is read.
+    expect(await note.evaluate((element) => element.compareDocumentPosition(document.querySelector('.sm-qr') ?? element))).toBe(4);
+    expect(await layoutProblems(page)).toEqual([]);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  }
+  await page.unrouteAll();
+  // A proxy in front has a certificate of its own: the station announces nothing.
+  await byHttps(page, server.url, 'off');
+  await page.goto('https://station.test/simple/antenna/align');
+  await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible();
+  await expect(page.getByText('The phone will show a warning first')).toHaveCount(0);
+  await expect(page.getByText('Did the phone show a security warning?')).toBeVisible();
+});
+
+test('the phone points the antenna without a WebSocket, which an iPhone may refuse after the warning', async ({ page }) => {
+  await page.routeWebSocket(/\/api\/v1\/ws/, async (socket) => {
+    await socket.close();
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/simple/antenna/phone');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await hold(page, 328, 40);
+  await expect(title(page)).toHaveText('Direction right');
+  await page.getByRole('button', { name: 'Continue to the height' }).click();
+  await hold(page, 328, 48);
+  await expect(title(page)).toHaveText('Height right');
+  await page.getByRole('button', { name: 'Continue to the signal' }).click();
+  await expect(page.getByText('No signal', { exact: true })).toBeVisible();
 });
