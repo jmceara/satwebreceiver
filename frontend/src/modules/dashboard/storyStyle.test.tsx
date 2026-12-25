@@ -50,7 +50,7 @@ describe('the definition of the default style (widgets-story)', () => {
     for (const widget of page.widgets) {
       const definition = WIDGET_REGISTRY.get(widget.type);
       expect(definition, widget.type).toBeDefined();
-      expect(definition?.availability({ mode: 'simple' }), widget.type).toBe('available');
+      expect(definition?.availability(), widget.type).toBe('available');
     }
   });
 
@@ -100,22 +100,22 @@ describe('the definition of the default style (widgets-story)', () => {
     expect(DEVICE_CLASSES).toContain(deviceClass);
   });
 
-  it('shows the same widgets in the Simple mode: the default style has no Advanced widget', () => {
+  it('draws every widget of the default page for whoever may see them all', () => {
     const page = pageOfPreset('owner');
     for (const widget of page.widgets) {
-      const visibility = visibilityOf(WIDGET_REGISTRY.get(widget.type), { mode: 'simple', can: () => true }, STORY.offers);
+      const visibility = visibilityOf(WIDGET_REGISTRY.get(widget.type), { can: () => true }, STORY.offers);
       expect(isDrawn(visibility), widget.type).toBe(true);
     }
   });
 
   it('shows what the person may see: a person with no alerts permission loses the notices and the grid closes over the space', () => {
-    const visibility = visibilityOf(WIDGET_REGISTRY.get('notices'), { mode: 'simple', can: (permission) => permission !== 'alerts.view' }, STORY.offers);
+    const visibility = visibilityOf(WIDGET_REGISTRY.get('notices'), { can: (permission) => permission !== 'alerts.view' }, STORY.offers);
     expect(isDrawn(visibility)).toBe(false);
   });
 
   it('every widget of the dashboard of before is a widget of the catalogue that the style can offer', () => {
     const mapping: Readonly<Record<string, string>> = { 'General information': 'metric-table', 'System resources': 'computer-health', SDR: 'metric-table', Processing: 'metric-table' };
-    for (const type of Object.values(mapping)) expect(isDrawn(visibilityOf(WIDGET_REGISTRY.get(type), { mode: 'simple', can: () => true }, STORY.offers))).toBe(true);
+    for (const type of Object.values(mapping)) expect(isDrawn(visibilityOf(WIDGET_REGISTRY.get(type), { can: () => true }, STORY.offers))).toBe(true);
     const materialized = materialize(STORY, WIDGET_REGISTRY, undefined, 'operator');
     expect(materialized.pages['main']?.widgets.some((widget) => widget.type === 'metric-table')).toBe(true);
   });

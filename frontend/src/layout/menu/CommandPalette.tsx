@@ -75,7 +75,9 @@ export default function CommandPalette() {
   const [text, setText] = useState('');
   const [selected, setSelected] = useState(0);
   const list = useRef<HTMLDivElement>(null);
-  const canMeasure = granted.has('monitor.view') && granted.has('dashboard.view');
+  // The dashboard, which the measurements and some actions open, exists in the Advanced mode only (ADR-046).
+  const home = mode === 'advanced' && granted.has('dashboard.view');
+  const canMeasure = home && granted.has('monitor.view');
   const load = useCallback((signal: AbortSignal) => (canMeasure ? api.getMonitorSnapshot({ signal }) : Promise.resolve(null)), [canMeasure]);
   const snapshot = useRequest(load);
   const figures = useFigures(snapshot.data?.measurements ?? null, undefined, null);
@@ -111,7 +113,6 @@ export default function CommandPalette() {
       close();
       run();
     };
-    const home = granted.has('dashboard.view');
     const actions: Entry[] = [
       ...(home
         ? [
@@ -183,7 +184,7 @@ export default function CommandPalette() {
       { title: t('menu.palette.actions'), entries: found(actions, 5) },
       { title: t('menu.palette.metrics'), entries: found(measured, 7) },
     ];
-  }, [query, items, recent, figures, granted, i18n, t, menu, mode, close, navigate, pathname, preferences, session, theme, toasts]);
+  }, [query, items, recent, figures, home, i18n, t, menu, mode, close, navigate, pathname, preferences, session, theme, toasts]);
 
   const flat = groups.flatMap((group) => group.entries);
   const at = Math.min(selected, Math.max(0, flat.length - 1));

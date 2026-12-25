@@ -13,7 +13,7 @@ import { TestProviders } from '../test/providers';
 
 function renderApplication() {
   return render(
-    <TestProviders>
+    <TestProviders mode="advanced">
       <RouterProvider router={createMemoryRouter(routes)} />
     </TestProviders>,
   );

@@ -227,7 +227,6 @@ describe('the frame of the Simple mode', () => {
 
   it('goes to the Advanced mode and back to the screens where each was left', async () => {
     const { router } = await open({ path: '/logs?level=error' });
-    // The tab knows the new screens once one of them was opened.
     await act(() => router.navigate('/simple/settings'));
     fireEvent.click(await screen.findByRole('switch', { name: /Advanced mode/ }));
     expect(router.state.location.pathname).toBe('/simple/settings');
@@ -244,15 +243,14 @@ describe('the frame of the Simple mode', () => {
     expect(window.localStorage.getItem(INTERFACE_MODE_KEY)).toBe('simple');
   });
 
-  it('leaves the Simple mode of today alone until one of the new screens is opened', async () => {
+  it('is what a new viewer sees, and an address of the full interface still opens its screen', async () => {
     const { router } = await open({ path: '/' });
-    expect(screen.getByRole('button', { name: 'full interface' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/');
-    await act(() => router.navigate('/simple/settings'));
-    await act(() => router.navigate('/'));
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/simple');
     });
+    await act(() => router.navigate('/logs'));
+    expect(screen.getByRole('button', { name: 'full interface' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/logs');
   });
 
   it('never opens its screens in the Advanced mode', async () => {

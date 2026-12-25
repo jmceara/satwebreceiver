@@ -30,7 +30,6 @@ import { EditIcon } from '../../components/stationIcons';
 import { Tabs } from '../../components/Tabs';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
-import { useInterfaceMode } from '../interfaceMode';
 import { usePageCommand } from '../pageCommands';
 import type { DashboardPreset } from '../preferences';
 import { useDeviceClass } from './deviceClass';
@@ -181,14 +180,13 @@ export function DashboardEngine({
 }) {
   const { t, has } = useI18n();
   const deviceClass = useDeviceClass();
-  const { mode } = useInterfaceMode();
   const permissions = usePermissions();
   const store = useDashboardStore(style.id);
   const inDataRouter = useContext(UNSAFE_DataRouterContext) !== null;
   const hintId = useId();
   const pagesId = useId();
 
-  const environment = useMemo<Environment>(() => ({ mode, can: (permission) => permissions.has(permission) }), [mode, permissions]);
+  const environment = useMemo<Environment>(() => ({ can: (permission) => permissions.has(permission) }), [permissions]);
   const [pageId, setPageId] = useState(style.pages[0]?.id ?? 'main');
   const [session, setSession] = useState<EditSession | null>(null);
   const [gesture, setGesture] = useState<Gesture | null>(null);
@@ -559,7 +557,6 @@ export function DashboardEngine({
       return visibility === 'unknown' || (hiddenIds.has(instance.id) && isDrawn(visibility));
     })
     .map((instance) => ({ instance, definition: registry.get(instance.type) }));
-  const advancedCount = page.widgets.filter((widget) => visibilities.get(widget.id) === 'advanced').length;
   const present = new Set(page.widgets.map((widget) => widget.type));
 
   const optionsInstance = optionsFor === null ? undefined : instances.get(optionsFor);
@@ -803,7 +800,6 @@ export function DashboardEngine({
           environment={environment}
           present={present}
           hidden={hidden}
-          advancedCount={advancedCount}
           onAdd={add}
           onShow={show}
           onRemove={(id) => {

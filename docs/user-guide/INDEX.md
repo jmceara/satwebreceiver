@@ -9,6 +9,7 @@ Available:
 | Document | Purpose |
 |---|---|
 | [getting-started.md](getting-started.md) | Starting the application and opening the interface |
+| [simple-mode.md](simple-mode.md) | The Simple mode, what a new viewer sees: the first steps, pointing the antenna with the phone, the pictures, and what to do when something is wrong |
 | [dashboard.md](dashboard.md) | How to read the Dashboard |
 | [menu.md](menu.md) | The menu on a computer, a tablet and a phone: search everything, pinned and recent pages, the Simple and Advanced modes, the account |
 | [alerts.md](alerts.md) | Alerts: the list and acknowledgment, rules, noise settings, the webhook, Telegram, ntfy and e-mail channels with the test alert, and the behavior under load; Brazilian Portuguese: [alerts.pt-BR.md](alerts.pt-BR.md) |

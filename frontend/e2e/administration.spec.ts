@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, test } from './fixtures';
+import { expect, startAdvanced, test } from './fixtures';
 
 /**
  * First access and administration (task 173) against the real binary: a new installation is open,
@@ -13,7 +13,7 @@ import { expect, test } from './fixtures';
 
 // Creating the administrator turns authentication on for the whole server: a configuration of its own gives
 // this spec its own worker and server, so the specs that run after it still find an open station.
-test.use({ serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
+test.use({ fullInterface: true, serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
 
 const ADMIN_PASSWORD = 'owner long password 1';
 const FIRST_PASSWORD = 'first long password 1';
@@ -63,6 +63,7 @@ test('a new installation is secured from the browser and its users and sessions 
 
   // The new user signs in from another browser and has to choose a password first.
   const other = await browser.newContext();
+  await startAdvanced(other);
   const biaPage = await other.newPage();
   await biaPage.goto(server.url);
   await expect(biaPage.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();

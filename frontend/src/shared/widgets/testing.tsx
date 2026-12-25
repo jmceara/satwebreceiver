@@ -77,7 +77,6 @@ function definition(
     titleKey: TITLES[key],
     descriptionKey: 'widgets.types.numberCard.description',
     category: 'status',
-    mode: 'simple',
     permission: null,
     sizes: sizesFor(4, 3, 2, 2),
     options: [{ kind: 'series', key: 'label', labelKey: 'widgets.options.series', default: 'none' }],
@@ -93,7 +92,7 @@ export const TEST_REGISTRY = createRegistry([
   definition('probe', 'probe', { multiple: true }),
   definition('broken', 'broken', { load: () => Promise.resolve({ default: Broken as never }) }),
   definition('other', 'other', { multiple: true }),
-  definition('advanced', 'advanced', { mode: 'advanced', sizes: sizesFor(6, 4, 3, 3) }),
+  definition('advanced', 'advanced', { sizes: sizesFor(6, 4, 3, 3) }),
   definition('future', 'future', { availability: 'notImplemented' }),
   definition('secret', 'secret', { permission: 'alerts.view' }),
   definition('saver', 'saver', {

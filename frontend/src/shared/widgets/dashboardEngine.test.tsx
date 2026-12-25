@@ -197,7 +197,7 @@ describe('the widget grid', () => {
     expect(screen.getByTestId('probe-a')).toBeInTheDocument();
   });
 
-  it('leaves out an advanced widget in the Simple mode and says so in the picker', async () => {
+  it('draws the same widgets in both modes: the dashboard belongs to the full interface (ADR-046)', async () => {
     const { client } = fakeServer();
     const service = new PreferencesService({ client });
     await service.attach('ana');
@@ -216,11 +216,8 @@ describe('the widget grid', () => {
         },
       },
     });
-    const { unmount } = await mount({ service });
-    expect(document.querySelector('[data-widget-id="v"]')).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Edit dashboard' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Add widget' }));
-    expect(screen.getByText('1 widget that the Advanced mode shows is not listed here.')).toBeInTheDocument();
+    const { unmount } = await mount({ service, mode: 'simple' });
+    expect(document.querySelector('[data-widget-id="v"]')).not.toBeNull();
     unmount();
     await mount({ service, mode: 'advanced' });
     expect(document.querySelector('[data-widget-id="v"]')).not.toBeNull();

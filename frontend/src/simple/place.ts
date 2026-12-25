@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Where the new Simple mode is and when it is in use (ADR-046, task 439). Small and without JSX: the frame of the full
+ * Where the Simple mode is and where each mode was left (ADR-046). Small and without JSX: the frame of the full
  * interface reads it, and the screens themselves are loaded on demand.
  */
 
@@ -21,14 +21,6 @@ export const SIMPLE_FIRST_PICTURE = '/simple/first-picture';
 /** Present in its address when the antenna was left for later. */
 export const LATER_QUERY = 'later';
 
-/**
- * Whether the Simple mode opens the new screens for everyone. Off until task 445, when first run, images and alignment are
- * delivered: until then the mode keeps the screens of ADR-026. The new ones open from their address, and stay in use
- * in that browser tab.
- */
-const SIMPLE_SCREENS_ON: boolean = false;
-
-const OPENED_KEY = 'swr.simpleScreens';
 const LAST_SIMPLE_KEY = 'swr.simpleScreens.last';
 const LAST_FULL_KEY = 'swr.fullInterface.last';
 
@@ -49,14 +41,8 @@ function write(key: string, value: string): void {
   }
 }
 
-/** Whether the Simple mode of this browser tab is the new one. */
-export function simpleScreensInUse(): boolean {
-  return SIMPLE_SCREENS_ON || read(OPENED_KEY) === 'opened';
-}
-
-/** A screen of the new Simple mode was opened: the mode leads to it from now on, in this tab. */
+/** The screen of the Simple mode that is open: the mode returns to it. */
 export function rememberSimplePlace(address: string): void {
-  write(OPENED_KEY, 'opened');
   write(LAST_SIMPLE_KEY, address);
 }
 

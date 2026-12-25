@@ -3,7 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
-import { expect, test } from './fixtures';
+import { expect, startAdvanced, test } from './fixtures';
 
 /**
  * The interface preferences of a person (task 407, ADR-044) against the real binary: a choice made on one
@@ -14,7 +14,7 @@ import { expect, test } from './fixtures';
 
 // Creating the administrator turns authentication on for the whole server: a tag gives this spec a server of its own.
 test.describe.configure({ mode: 'serial' });
-test.use({ serverTag: 'ui-preferences', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
+test.use({ fullInterface: true, serverTag: 'ui-preferences', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
 
 const ADMIN_PASSWORD = 'owner long password 1';
 const BIA_PASSWORD = 'bia long password 123';
@@ -84,6 +84,7 @@ test('a choice follows the person to another device, two devices are joined, and
 
   // ---- device B: another browser, the same person ----
   const other = await browser.newContext();
+  await startAdvanced(other);
   const deviceB = await other.newPage();
   await deviceB.goto('/');
   await expect(deviceB.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
@@ -132,6 +133,7 @@ test('a choice follows the person to another device, two devices are joined, and
   await expect(page.getByText(/saved/i).first()).toBeVisible();
 
   const biaContext = await browser.newContext();
+  await startAdvanced(biaContext);
   const bia = await biaContext.newPage();
   // Signed out, the sign-in screen has the station default theme.
   await bia.goto('/');

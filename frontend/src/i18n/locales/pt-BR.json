@@ -7170,9 +7170,7 @@
       "mode": "Editando a dashboard para {device}",
       "hint": "Arraste a alça, ou use as setas nela para mover uma célula. Enter confirma, Esc cancela.",
       "resizeHint": "Arraste o canto, ou use as setas nele para redimensionar uma célula. Enter confirma, Esc cancela.",
-      "phoneNote": "No celular a largura é fixa: dá para mudar a ordem e a altura, ocultar e adicionar.",
-      "advancedHidden_one": "{count} widget que o modo Avançado mostra não está listado aqui.",
-      "advancedHidden_other": "{count} widgets que o modo Avançado mostra não estão listados aqui."
+      "phoneNote": "No celular a largura é fixa: dá para mudar a ordem e a altura, ocultar e adicionar."
     },
     "device": {
       "pc": "um computador",

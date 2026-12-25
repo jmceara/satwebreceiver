@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 
+
 /**
  * The menu of style D (tasks 415 and 416) against the real binary, at the three sizes of the approved mockup: the measures of the side
  * menu, the icons and the bar, the pages reached from each, the search, the keyboard, *Back* and the accessibility scan.
@@ -57,6 +58,12 @@ test('on a computer: the measures of the mockup, the search, the pins and the na
   await expect(page).toHaveURL(/\/image-gallery$/);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  // The dashboard is in the Advanced mode only, and with it the metrics and its actions.
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: 'Search pages, actions and metrics' }).fill('memory');
+  await expect(page.getByRole('option').filter({ hasText: /memory/i })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByRole('group', { name: 'Interface mode' }).getByRole('button', { name: 'Advanced' }).click();
   // A metric is found from any page and shown on the dashboard.
   await page.keyboard.press('Control+k');
   await page.getByRole('combobox', { name: 'Search pages, actions and metrics' }).fill('memory');
@@ -75,44 +82,48 @@ test('on a computer: the measures of the mockup, the search, the pins and the na
   expect(await sideways(page)).toBe(0);
 });
 
-test('on a tablet: the icons, and the whole menu over the page', async ({ page }) => {
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 820, height: 1180 });
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  expect(await box(page, '.menu-rail')).toEqual([0, 0, 76, 1180]);
-  await page.getByRole('button', { name: 'Expand the menu' }).click();
-  await settled(page);
-  expect(await box(page, '.menu-side-over')).toEqual([0, 0, 320, 1180]);
-  await scan(page, 'menu over the page');
-  await page.goBack();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Station: open the menu' }).click();
-  await page.getByRole('dialog').getByRole('link', { name: 'Alerts' }).click();
-  await expect(page).toHaveURL(/\/alerts$/);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(await sideways(page)).toBe(0);
-});
+test.describe('in the Advanced mode', () => {
+  test.use({ fullInterface: true });
 
-test('on a phone: the bar, the sheet behind More, and nothing hidden under the bar', async ({ page }) => {
-  test.setTimeout(60_000);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/');
-  const bar = page.getByRole('navigation', { name: 'Quick menu' });
-  await expect(bar.getByRole('link')).toHaveText(['Home', 'Latest', 'Gallery', 'Antenna']);
-  await bar.getByRole('link', { name: 'Gallery' }).click();
-  await expect(page).toHaveURL(/\/image-gallery$/);
-  await bar.getByRole('button', { name: 'More' }).click();
-  await settled(page);
-  await scan(page, 'sheet');
-  for (const button of await page.getByRole('dialog').locator('a, button').all()) expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(38);
-  await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
-  await expect(page).toHaveURL(/\/configuration/);
-  await page.evaluate(() => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
+  test('on a tablet: the icons, and the whole menu over the page', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 820, height: 1180 });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await box(page, '.menu-rail')).toEqual([0, 0, 76, 1180]);
+    await page.getByRole('button', { name: 'Expand the menu' }).click();
+    await settled(page);
+    expect(await box(page, '.menu-side-over')).toEqual([0, 0, 320, 1180]);
+    await scan(page, 'menu over the page');
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Station: open the menu' }).click();
+    await page.getByRole('dialog').getByRole('link', { name: 'Alerts' }).click();
+    await expect(page).toHaveURL(/\/alerts$/);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await sideways(page)).toBe(0);
   });
-  const last = await page.locator('.app-content').evaluate((element) => element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom));
-  const tabs = await page.locator('.menu-tabs').boundingBox();
-  expect(last).toBeLessThanOrEqual(tabs?.y ?? 0);
-  expect(await sideways(page)).toBe(0);
+
+  test('on a phone: the bar, the sheet behind More, and nothing hidden under the bar', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const bar = page.getByRole('navigation', { name: 'Quick menu' });
+    await expect(bar.getByRole('link')).toHaveText(['Home', 'Latest', 'Gallery', 'Antenna']);
+    await bar.getByRole('link', { name: 'Gallery' }).click();
+    await expect(page).toHaveURL(/\/image-gallery$/);
+    await bar.getByRole('button', { name: 'More' }).click();
+    await settled(page);
+    await scan(page, 'sheet');
+    for (const button of await page.getByRole('dialog').locator('a, button').all()) expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(38);
+    await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/\/configuration/);
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    const last = await page.locator('.app-content').evaluate((element) => element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom));
+    const tabs = await page.locator('.menu-tabs').boundingBox();
+    expect(last).toBeLessThanOrEqual(tabs?.y ?? 0);
+    expect(await sideways(page)).toBe(0);
+  });
 });

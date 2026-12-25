@@ -3,7 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 
-import { expect, test } from './fixtures';
+import { expect, startAdvanced, test } from './fixtures';
 
 /**
  * The default dashboard, style D (task 410), against the real binary: load, edit, save and reload at the three sizes, in both
@@ -12,7 +12,7 @@ import { expect, test } from './fixtures';
  */
 
 test.describe.configure({ mode: 'serial' });
-test.use({ serverTag: 'dashboard-story', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
+test.use({ fullInterface: true, serverTag: 'dashboard-story', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
 
 const PASSWORD = 'owner long password 1';
 
@@ -130,6 +130,7 @@ async function signIn(page: Page) {
 
 async function device(browser: Browser, width: number, height: number, touch: boolean): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch && width < 768 });
+  await startAdvanced(context);
   const page = await context.newPage();
   await signIn(page);
   return { context, page };
@@ -262,6 +263,8 @@ test('two fingers zoom a chart and one finger scrolls the page (task 433)', asyn
       },
     });
   });
+  // The page asked for the history when it opened, before the answer above was in place.
+  await page.reload();
   await settled(page);
   const chart = widget(page, 'chart-signal');
   // A second tap on the type shown opens the panel that has Reset zoom.

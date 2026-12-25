@@ -4,7 +4,6 @@ import type { ComponentType } from 'react';
 
 import type { Permission } from '../../app/permissionCatalog';
 import type { TranslationKey } from '../../i18n/catalog';
-import type { InterfaceMode } from '../interfaceMode';
 import type { DashboardPreset, DashboardStyle } from '../preferences';
 
 /**
@@ -90,11 +89,6 @@ export const WIDGET_CATEGORIES: readonly WidgetCategory[] = ['status', 'charts',
 
 export type WidgetAvailability = 'available' | 'notImplemented' | 'unsupported';
 
-/** What `availability` may look at; the receiver and platform facts arrive with the tasks that need them. */
-export interface StationContext {
-  readonly mode: InterfaceMode;
-}
-
 /** A typed field of the options panel. The value is stored under `key`. */
 export type OptionField =
   | {
@@ -155,13 +149,12 @@ export interface WidgetDefinition<O = WidgetOptions> {
   /** A small card: on a phone two of them in a row share the width. */
   readonly small?: boolean;
   readonly category: WidgetCategory;
-  readonly mode: InterfaceMode;
   readonly permission: Permission | null;
   readonly sizes: Readonly<Record<DeviceClass, WidgetSize>>;
   readonly options: OptionSchema;
   /** Series, resources and channels the widget reads (documentation of the page data service of task 409). */
   readonly sources: readonly string[];
-  readonly availability: (context: StationContext) => WidgetAvailability;
+  readonly availability: () => WidgetAvailability;
   /** More than one instance per page. */
   readonly multiple: boolean;
   /** Options of an older version, or `null` when they cannot be migrated (the defaults are used). */

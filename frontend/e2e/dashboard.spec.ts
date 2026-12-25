@@ -4,6 +4,8 @@ import AxeBuilder from '@axe-core/playwright';
 
 import { expect, test } from './fixtures';
 
+test.use({ fullInterface: true });
+
 interface SystemInfoBody {
   version: string;
   state: { state: string };

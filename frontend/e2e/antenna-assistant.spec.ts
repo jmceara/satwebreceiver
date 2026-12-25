@@ -12,6 +12,8 @@ import { expect, test } from './fixtures';
 const DEVICE = 'simulated:sn:SIM-demo';
 
 test.use({
+  // The assistant is a tab of the Advanced mode since task 448.
+  fullInterface: true,
   serverConfig: {
     schemaVersion: 1,
     sdr: { simulatedDevicesEnabled: true },

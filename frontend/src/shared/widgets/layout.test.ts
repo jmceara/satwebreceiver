@@ -72,7 +72,7 @@ describe('what is stored and what is drawn', () => {
       grids: { pc: [{ id: 'a', x: 0, y: 0, w: 4, h: 3 }, { id: 'x', x: 4, y: 0, w: 4, h: 3 }] },
     }) as PageLayout;
     expect(page.widgets).toHaveLength(2);
-    expect(visibilityOf(TEST_REGISTRY.get('from-the-future'), { mode: 'advanced', can: () => true })).toBe('unknown');
+    expect(visibilityOf(TEST_REGISTRY.get('from-the-future'), { can: () => true })).toBe('unknown');
     expect(displayGrid(gridOf(page, 'pc', sizeOf), new Set(['x'])).map((place) => place.id)).toEqual(['a']);
   });
 

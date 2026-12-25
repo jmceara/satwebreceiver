@@ -34,10 +34,10 @@ beforeEach(() => {
 });
 
 describe('menu', () => {
-  it('lists only the simple modules in a fresh browser, which opens in the Simple mode', async () => {
+  it('lists only the simple modules on a screen opened by its address in a fresh browser, which is in the Simple mode', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
-    renderAt('/');
+    renderAt('/account');
     for (const group of ['Reception', 'Images', 'System']) {
       await user.click(within(menu()).getByRole('button', { name: group }));
     }

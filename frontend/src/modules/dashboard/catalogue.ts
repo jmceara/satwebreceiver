@@ -4,7 +4,6 @@ import type { Permission } from '../../app/permissionCatalog';
 import type { TranslationKey } from '../../i18n/catalog';
 import { labelKeyOf } from '../../shared/charts/seriesLabel';
 import { createRegistry, sizesFor } from '../../shared/widgets/registry';
-import type { InterfaceMode } from '../../shared/interfaceMode';
 import type { OptionField, WidgetAvailability, WidgetCategory, WidgetDefinition, WidgetOptions, WidgetProps } from '../../shared/widgets/types';
 import type { ComponentType } from 'react';
 
@@ -28,7 +27,6 @@ interface Spec {
   readonly type: string;
   readonly name: string;
   readonly category: WidgetCategory;
-  readonly mode?: InterfaceMode;
   readonly permission: Permission | null;
   readonly size: readonly [w: number, h: number, minW: number, minH: number];
   readonly options?: readonly OptionField[];
@@ -102,7 +100,7 @@ const SPECS: readonly Spec[] = [
   { type: 'gauge', name: 'gauge', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [{ ...SERIES, default: 'cpu.usage_percent' }], ...SERIES_TITLE, small: true, sources: ['monitor.snapshot', 'metrics.history'], multiple: true, availability: 'available', load: () => import('./widgets/GaugeWidget') },
   { type: 'computer-health', name: 'computerHealth', category: 'system', permission: 'monitor.view', size: [4, 7, 3, 4], sources: ['monitor.snapshot'], multiple: false, tabletH: 4, phoneH: 4, availability: 'available', load: () => import('./widgets/ComputerHealthWidget') },
   { type: 'health-summary', name: 'healthSummary', category: 'status', permission: 'monitor.view', size: [12, 5, 4, 4], sources: ['metrics.history', 'monitor.snapshot'], multiple: false, phoneH: 10, availability: 'available', load: () => import('./widgets/HealthSummaryWidget') },
-  { type: 'pipeline-steps', name: 'pipelineSteps', category: 'signal', mode: 'advanced', permission: 'pipelines.view', size: [12, 4, 6, 3], sources: ['pipelines.state'], multiple: false },
+  { type: 'pipeline-steps', name: 'pipelineSteps', category: 'signal', permission: 'pipelines.view', size: [12, 4, 6, 3], sources: ['pipelines.state'], multiple: false },
   { type: 'status-strip', name: 'statusStrip', category: 'status', permission: null, size: [12, 2, 6, 2], sources: ['system.status', 'pipelines.state', 'alerts.events'], multiple: false },
   {
     type: 'metric-table', name: 'metricTable', category: 'system', permission: 'monitor.view', size: [6, 6, 3, 4],
@@ -120,15 +118,15 @@ const SPECS: readonly Spec[] = [
   },
   { type: 'quick-actions', name: 'quickActions', category: 'status', permission: null, size: [4, 6, 3, 3], tabletH: 3, phoneH: 4, sources: ['pipelines.state', 'sdr.devices'], multiple: false, availability: 'available', load: () => import('./widgets/QuickActionsWidget') },
   {
-    type: 'spectrum', name: 'spectrum', category: 'signal', mode: 'advanced', permission: 'spectrum.view', size: [8, 8, 4, 6],
+    type: 'spectrum', name: 'spectrum', category: 'signal', permission: 'spectrum.view', size: [8, 8, 4, 6],
     options: [choice('view', ['trace', 'trace-waterfall', 'peak-hold'], 'trace-waterfall')], sources: ['spectrum.frames', 'sdr.devices'], multiple: false, availability: 'available', load: () => import('./widgets/SpectrumWidget'),
   },
   {
-    type: 'constellation', name: 'constellation', category: 'signal', mode: 'advanced', permission: 'pipelines.view', size: [4, 8, 3, 5],
+    type: 'constellation', name: 'constellation', category: 'signal', permission: 'pipelines.view', size: [4, 8, 3, 5],
     options: [choice('view', ['points', 'eye'], 'points')], sources: ['pipelines.constellation', 'pipelines.eye'], multiple: false,
   },
   { type: 'signal-chain', name: 'signalChain', category: 'signal', permission: 'pipelines.view', size: [12, 10, 6, 8], sources: ['pipelines.chain'], multiple: false },
-  { type: 'stage-detail', name: 'stageDetail', category: 'signal', mode: 'advanced', permission: 'pipelines.view', size: [12, 5, 4, 4], sources: ['pipelines.chain'], multiple: false },
+  { type: 'stage-detail', name: 'stageDetail', category: 'signal', permission: 'pipelines.view', size: [12, 5, 4, 4], sources: ['pipelines.chain'], multiple: false },
   {
     type: 'loss-log', name: 'lossLog', category: 'signal', permission: 'pipelines.view', size: [6, 6, 4, 4],
     options: [choice('filter', ['all', 'lost', 'on-purpose'], 'all')], sources: ['pipelines.chain'], multiple: false,
@@ -144,7 +142,6 @@ function definitionOf(spec: Spec): WidgetDefinition<never> {
     titleKey: `widgets.types.${spec.name}.title` as TranslationKey,
     descriptionKey: `widgets.types.${spec.name}.description` as TranslationKey,
     category: spec.category,
-    mode: spec.mode ?? 'simple',
     permission: spec.permission,
     sizes: sizesFor(w, h, minW, minH, spec.phoneH, spec.tabletH),
     options: spec.options ?? [],

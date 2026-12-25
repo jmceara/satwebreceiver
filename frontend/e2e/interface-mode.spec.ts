@@ -51,9 +51,11 @@ test('a fresh browser opens in the Simple mode, and the switch in Configuration 
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).toBeChecked();
   expect(await page.evaluate(() => window.localStorage.getItem('swr.interfaceMode'))).toBe('advanced');
 
+  // Back in the Simple mode, its own screens open (ADR-046); this page is still at its address.
   await toggleMode(page);
+  await expect(page).toHaveURL(/\/simple/);
+  await page.goto('/configuration');
   await expect(page.getByRole('switch', { name: 'Advanced mode' })).not.toBeChecked();
-  await page.reload();
   await expect(sections(page)).toHaveText(SIMPLE_SECTIONS);
 });
 

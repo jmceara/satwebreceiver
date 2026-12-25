@@ -3,7 +3,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 
-import { expect, test } from './fixtures';
+import { expect, startAdvanced, test } from './fixtures';
 
 /**
  * The widget engine and its edit mode (task 408, ADR-044) against the real binary: the dashboard is drawn on the
@@ -13,7 +13,7 @@ import { expect, test } from './fixtures';
 
 // The administrator turns authentication on for the whole server: a tag gives this spec a server of its own.
 test.describe.configure({ mode: 'serial' });
-test.use({ serverTag: 'dashboard-widgets', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
+test.use({ fullInterface: true, serverTag: 'dashboard-widgets', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
 
 const PASSWORD = 'owner long password 1';
 
@@ -82,6 +82,7 @@ interface Device {
 
 async function device(browser: Browser, width: number, height: number, touch: boolean): Promise<Device> {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch && width < 768 });
+  await startAdvanced(context);
   const page = await context.newPage();
   await signIn(page);
   await seedBlocks(page);

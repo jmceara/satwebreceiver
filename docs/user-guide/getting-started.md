@@ -1,9 +1,8 @@
 # Getting started
 
 How to start SatWebReceiver and open its web interface. This page describes only what exists in this
-version: the application starts, serves the interface and shows the Dashboard. Receiving satellites,
-configuring a receiver and the other modules are not available yet; the menu lists them and each one
-says `Not Implemented`.
+version. When the interface opens for the first time it is in the [Simple mode](simple-mode.md), which guides you to the
+first picture.
 
 ## Start the application
 
@@ -40,13 +39,15 @@ web interface comes with the configuration screen.
 
 ## First look
 
+The first page is the [Simple mode](simple-mode.md). The rest of this section is about the Advanced mode, turned on in its *Settings*.
+
 - The **menu** on the left lists the modules in groups. The current page is highlighted. On a narrow
   screen the menu opens with the button at the top left.
 - The **top bar** shows where you are and, on the right, the **connection** to the application:
   `Connected`, `Reconnecting` or `Disconnected`.
 - The menu has a **language** selector (English or Brazilian Portuguese) and a **light or dark theme**
   button. Both choices are remembered by the browser.
-- The first page is the **Dashboard**: [dashboard.md](dashboard.md).
+- Its first page is the **Dashboard**: [dashboard.md](dashboard.md).
 
 ## Use on a phone
 

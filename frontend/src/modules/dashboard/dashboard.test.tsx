@@ -142,7 +142,7 @@ beforeAll(async () => {
   // The dynamic import of a widget needs real file access, which the fake timers of the tests below do not hold back.
   await import('../../shared/widgets/DashboardEngine');
   await Promise.all(
-    WIDGET_REGISTRY.definitions.filter((definition) => definition.availability({ mode: 'simple' }) === 'available').map((definition) => definition.load()),
+    WIDGET_REGISTRY.definitions.filter((definition) => definition.availability() === 'available').map((definition) => definition.load()),
   );
 });
 
@@ -357,7 +357,8 @@ describe('Dashboard accessibility', () => {
 });
 
 describe('Dashboard route', () => {
-  it('is the index route, reachable from the menu with aria-current', async () => {
+  it('is the index route of the Advanced mode, reachable from the menu with aria-current', async () => {
+    window.localStorage.setItem('swr.interfaceMode', 'advanced');
     vi.stubGlobal('fetch', () => new Promise<Response>(() => undefined));
     render(
       <TestProviders>
@@ -368,6 +369,7 @@ describe('Dashboard route', () => {
     expect(within(menu).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('button', { name: 'Edit dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeInTheDocument();
+    window.localStorage.clear();
     vi.unstubAllGlobals();
   });
 });

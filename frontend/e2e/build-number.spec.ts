@@ -2,6 +2,8 @@
 
 import { expect, test } from './fixtures';
 
+test.use({ fullInterface: true });
+
 /**
  * The build number is generated once into the binary (task 436): the interface shows the value the API returns,
  * at the foot of the menu, and not a number of its own.

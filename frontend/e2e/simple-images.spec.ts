@@ -3,12 +3,12 @@
 import { readFileSync, statSync } from 'node:fs';
 
 import AxeBuilder from '@axe-core/playwright';
-import type { APIRequestContext, Download, Page } from '@playwright/test';
+import type { Download, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
+import { colouredPictures, makeColouredScans } from './support/colouredScans';
 import { layoutProblems } from './support/layoutAudit';
 import { colouredSamples, loaded } from './support/pictures';
-import { writeFullDiskScan } from './support/store';
 
 /**
  * *Images* of the Simple mode (task 442) with pictures that the station itself makes of synthetic parts of a scan: 12:00,
@@ -39,27 +39,9 @@ test.use({
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
 const hero = (page: Page) => page.locator('.sm-hero-picture img');
 
-async function made(request: APIRequestContext): Promise<number> {
-  return ((await (await request.get('/api/v1/products?rule=usrg-geocolor&type=enhanced&limit=20')).json()) as { items: unknown[] }).items.length;
-}
-
-async function scan(request: APIRequestContext, server: { dataDir: string; url: string }, times: readonly string[]): Promise<void> {
-  const before = await made(request);
-  for (const time of times) writeFullDiskScan(server.dataDir, time);
-  const headers = { Origin: server.url };
-  const files = async () => ((await (await request.get('/api/v1/products?type=image-abi&limit=1')).json()) as { total: number }).total;
-  const had = await files();
-  expect([202, 409]).toContain((await request.post('/api/v1/products/reindex', { headers })).status());
-  await expect.poll(files, { timeout: 30_000 }).toBe(had + 2 * times.length);
-  // The rules work by themselves on what is received; files that were put there are asked for.
-  const asked = await request.post('/api/v1/images/enhanced-products/rules/usrg-geocolor/backfill', { headers, data: { from: times[0], to: '2026-11-15T00:00:00Z' } });
-  expect(asked.ok(), await asked.text()).toBe(true);
-  await expect.poll(() => made(request), { timeout: 100_000 }).toBe(before + times.length);
-}
-
 test.beforeEach(async ({ page, request, server }) => {
   test.setTimeout(180_000);
-  if ((await made(request)) === 0) await scan(request, server, TIMES);
+  if ((await colouredPictures(request)) === 0) await makeColouredScans(request, server, TIMES);
   await page.clock.setFixedTime(`${DAY}T14:08:00Z`);
 });
 
@@ -268,7 +250,7 @@ test.describe('on a telephone', () => {
 test('a new picture appears by itself', async ({ page, request, server }) => {
   await page.goto('/simple');
   await expect(title(page)).toHaveText('The Earth at 14:00');
-  await scan(request, server, [`${DAY}T14:30:00Z`]);
+  await makeColouredScans(request, server, [`${DAY}T14:30:00Z`]);
   // The clock of the page stands still: it moves on before the page looks, a moment after the notice.
   await page.clock.setFixedTime(`${DAY}T14:35:00Z`);
   await expect(title(page)).toHaveText('The Earth at 14:30', { timeout: 15_000 });

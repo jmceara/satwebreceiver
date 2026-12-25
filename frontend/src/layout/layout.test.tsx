@@ -44,6 +44,8 @@ beforeEach(() => {
   listeners.clear();
   installMatchMedia();
   window.localStorage.clear();
+  // The full interface at its home: in the Simple mode that address opens the Simple mode (ADR-046).
+  window.localStorage.setItem('swr.interfaceMode', 'advanced');
 });
 
 afterEach(() => {

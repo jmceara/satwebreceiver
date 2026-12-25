@@ -12,7 +12,7 @@ import { expect, test } from './fixtures';
  */
 
 test.describe.configure({ mode: 'serial' });
-test.use({ serverTag: 'dashboard-catalogue', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
+test.use({ fullInterface: true, serverTag: 'dashboard-catalogue', serverConfig: { schemaVersion: 1, general: { logLevel: 'information' } } });
 
 const PASSWORD = 'owner long password 1';
 const STYLE = 'widgets-story';

@@ -67,6 +67,8 @@ function renderApplication() {
 
 beforeEach(() => {
   window.localStorage.clear();
+  // The full interface at its home: in the Simple mode that address opens the Simple mode (ADR-046).
+  window.localStorage.setItem('swr.interfaceMode', 'advanced');
   // A stored language: the interface does not ask the server for the configured one.
   window.localStorage.setItem('swr.language', 'en');
   installMatchMedia(false);

@@ -114,8 +114,8 @@ PC grid, in reading order, `type(option) columns×rows`. The tablet and phone gr
 **`signal-chain`** (`owner`): `signal-chain` 12×10; `stage-detail` 12×5; `number-card` 3×3 of MER, packets lost, images received, processing ratio; `spectrum` 8×8, `constellation` 4×8;
 `time-series(signal)` 8×6, `health-summary` 4×6; `loss-log` 6×6, `metric-table(general)` 6×6; `image-strip` 12×4; `all-metrics` 12×8.
 
-For B, A and C, `operator` is `owner` without `image-strip` and `health-summary`, and `minimal` keeps the first four widgets of the first page. In the Simple mode the
-advanced widgets are left out and the grid closes the space.
+For B, A and C, `operator` is `owner` without `image-strip` and `health-summary`, and `minimal` keeps the first four widgets of the first page. The dashboard belongs to the Advanced mode ([ADR-046](../architecture/decisions/ADR-046-simple-mode-as-its-own-application.md)):
+no widget is left out for the mode.
 
 ## Widget engine and edit mode (task 408)
 
@@ -143,7 +143,7 @@ toolbar has *Add widget*, *Undo*, *Redo*, *Reset layout*, *Follow the computer l
   (*column and row*, *columns wide and rows high*, *position n of m*, added, hidden, removed, saved) and the handle describes the keys. The buttons *Move earlier* and *Move later* do the same without dragging.
 - **Phone.** One column: the order and the height change, a widget can be hidden and added; the width is fixed (a note says so).
 - **Minimum size** is the `minW` and `minH` of the widget on that class; the height is 2 to 12 rows.
-- **Hide and Remove.** *Hide* takes the place away on the current class only; the picker lists it first (*Hidden*) with *Show*. *Remove* deletes the instance on every class. A widget the person may not see, or that only the Advanced mode shows, or whose type this version does not know, is kept in the layout and not drawn; the picker says how many the Advanced mode adds, and lists an unknown one as *Not available in this version* with *Delete*.
+- **Hide and Remove.** *Hide* takes the place away on the current class only; the picker lists it first (*Hidden*) with *Show*. *Remove* deletes the instance on every class. A widget the person may not see, or whose type this version does not know, is kept in the layout and not drawn; the picker lists an unknown one as *Not available in this version* with *Delete*.
 - **Presets** are the *Presets* tab of the picker: *Apply* asks first, replaces every page of the style and can be undone; *Reset layout* returns to the default of the preset in use (the one the person applied, else the station default).
 - **Saving.** *Done* stores `dashboards.<style>` of the preferences with the `If-Match` revision rule of task 407 and sends it at once; *Cancel* with changes asks first (*Discard the changes?*); leaving the page by a link or closing the tab with unsaved changes asks too. The status is shown after saving: *Saving…*, *Saved*,
   *Kept in this browser only* (nobody signed in), *Not sent yet* (offline, tried again) or *The station did not accept the layout*. Two devices that changed the same style are joined by the service of task 407; on the second refusal the dashboard shows *Changed on another device* with *Keep mine* and *Use the other*.
@@ -189,7 +189,7 @@ The widgets live in `modules/dashboard/widgets/`; the charts they share are in `
 - **Differences kept.** The style drop-down is an addition (four styles exist). No invented figure: a value without a source is **—**, and there is no *Demo data* mark. Warning limits are the real ones of the station. Touch targets are 44 px where the mockup has 34 to 40. The badges of the light theme are darker for contrast.
 - **Checks.** `frontend/e2e/dashboard-story.spec.ts` compares the rows, widths, gaps, corners and heights with the mockup within a tolerance, and that no card has a scrollbar.
 - **Pinch zoom** is not implemented.
-- **Tests.** `modules/dashboard/storyStyle.test.tsx` (the layouts per preset and device class, Simple mode, absent permission, the page in English and pt-BR at 1440, 820 and 390 px, the range), `widgets/story.test.tsx`, `shared/widgets/pageControls.test.tsx`, and `frontend/e2e/dashboard-story.spec.ts` (the real binary in Edge at the three sizes in both themes, range, chart type, preset, reset).
+- **Tests.** `modules/dashboard/storyStyle.test.tsx` (the layouts per preset and device class, absent permission, the page in English and pt-BR at 1440, 820 and 390 px, the range), `widgets/story.test.tsx`, `shared/widgets/pageControls.test.tsx`, and `frontend/e2e/dashboard-story.spec.ts` (the real binary in Edge at the three sizes in both themes, range, chart type, preset, reset).
 
 ## Menu variants
 

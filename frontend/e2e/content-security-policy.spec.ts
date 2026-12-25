@@ -3,6 +3,9 @@
 import { MODULES } from '../src/app/modules';
 import { expect, test } from './fixtures';
 
+// The dashboard is at `/` in the Advanced mode only.
+test.use({ fullInterface: true });
+
 /**
  * The content security policy against the real embedded interface (task 119): every route of the
  * module registry opens under the policy the server sends, with no violation reported by the browser
@@ -30,6 +33,18 @@ test('the server sends the documented policy', async ({ request }) => {
   const policy = response.headers()['content-security-policy'] ?? '';
   expect(policy).toContain("script-src 'self'");
   expect(policy).not.toContain('unsafe');
+});
+
+test('the Simple mode, what a new viewer opens, runs under the content security policy', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('swr.interfaceMode', 'simple');
+  });
+  for (const path of ['/', '/simple/settings', '/simple/antenna/align']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+    await page.waitForLoadState('networkidle').catch(() => undefined);
+    expect(await page.evaluate(() => window.__cspViolations ?? []), path).toEqual([]);
+  }
 });
 
 for (const module of MODULES) {

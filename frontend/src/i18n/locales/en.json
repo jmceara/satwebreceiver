@@ -7170,9 +7170,7 @@
       "mode": "Editing the dashboard for {device}",
       "hint": "Drag the handle, or press an arrow key on it to move by one cell. Enter confirms, Escape cancels.",
       "resizeHint": "Drag the corner, or press an arrow key on it to resize by one cell. Enter confirms, Escape cancels.",
-      "phoneNote": "On a phone the width is fixed: you can change the order and the height, hide and add.",
-      "advancedHidden_one": "{count} widget that the Advanced mode shows is not listed here.",
-      "advancedHidden_other": "{count} widgets that the Advanced mode shows are not listed here."
+      "phoneNote": "On a phone the width is fixed: you can change the order and the height, hide and add."
     },
     "device": {
       "pc": "a computer",

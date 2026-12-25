@@ -2,7 +2,7 @@
 
 import { appendFileSync } from 'node:fs';
 
-import { test as base, expect, type Response } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Response } from '@playwright/test';
 
 import { startServer, type RunningServer } from './support/server';
 
@@ -18,7 +18,7 @@ const LIMIT_CODES = ['api.rate_limited', 'api.sign_in_throttled'];
  * request profile the default limits are measured against (`docs/security/rate-limiting.md`).
  */
 export const test = base.extend<
-  { baseURL: string; rateLimitGuard: undefined },
+  { baseURL: string; rateLimitGuard: undefined; fullInterface: boolean; startMode: undefined },
   {
     server: RunningServer;
     serverConfig: Record<string, unknown> | undefined;
@@ -50,6 +50,18 @@ export const test = base.extend<
   baseURL: async ({ server }, use) => {
     await use(server.url);
   },
+  /**
+   * The browser starts in the Advanced mode, whose home is the dashboard. A new browser is in the Simple mode, whose home is
+   * another (ADR-046). Set with `test.use({ fullInterface: true })`; a context of the test's own calls `startAdvanced`.
+   */
+  fullInterface: [false, { option: true }],
+  startMode: [
+    async ({ context, fullInterface }, use) => {
+      if (fullInterface) await startAdvanced(context);
+      await use(undefined);
+    },
+    { auto: true },
+  ],
   rateLimitGuard: [
     async ({ context }, use, testInfo) => {
       const log = process.env['SWR_E2E_REQUEST_LOG'];
@@ -78,5 +90,12 @@ export const test = base.extend<
     { auto: true },
   ],
 });
+
+/** A browser that has not chosen a mode yet starts in the Advanced one; a choice made later stays. */
+export async function startAdvanced(context: BrowserContext): Promise<void> {
+  await context.addInitScript(() => {
+    if (window.localStorage.getItem('swr.interfaceMode') === null) window.localStorage.setItem('swr.interfaceMode', 'advanced');
+  });
+}
 
 export { expect };

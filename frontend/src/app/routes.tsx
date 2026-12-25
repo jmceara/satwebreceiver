@@ -179,6 +179,6 @@ export const routes: RouteObject[] = [
       { path: 'account', element: <AccountPage />, handle: accountHandle },
       { path: '*', element: <NotFoundPage />, handle: notFoundHandle }],
   },
-  // The Simple mode in its own frame (ADR-046): opened by its address until task 445 makes it what the mode shows.
+  // The Simple mode in its own frame (ADR-046): what the mode shows, `/` included.
   simpleRoutes,
 ];

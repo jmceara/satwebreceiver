@@ -9,7 +9,7 @@ import { layoutProblems } from './support/layoutAudit';
 /**
  * The Simple mode as an application of its own (task 439, ADR-046) against the real binary: every setting is saved and read
  * back, the mode changes both ways, the keyboard reaches everything, and the three screens fit every size in both
- * themes and languages. Nothing opens these screens but their address until task 445.
+ * themes and languages. The way of a new viewer from `/` is in `simple-new-viewer.spec.ts`.
  */
 
 // The simulated receiver (docs/modules/swr-sdr-hal.md#simulated-driver): it receives nothing, so there is no signal.
@@ -172,9 +172,9 @@ test.describe('the settings of the station', () => {
 
 test('the mode changes both ways, and each side opens where it was left', async ({ page }) => {
   await page.goto('/');
-  // Until task 445 the Simple mode keeps the screens of today.
-  await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  // What a new viewer sees: the Simple mode, here at the first question because the station receives nothing yet.
+  await expect(page).toHaveURL(/\/simple/);
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
   await page.goto('/logs?level=error');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 

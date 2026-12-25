@@ -7,7 +7,7 @@ The menu leads to every page of the station you may open. Its look can be chosen
 - **Groups.** *Images*, *Reception*, *History*, *Station* and *Setup*. Click a group to open or close it; the station remembers it for you. A closed group shows how many pages it has.
 - **Pinned.** Pass the pointer over a page and click the star to pin it. The pinned pages are at the top. Click the star again to unpin.
 - **Recent.** The last pages opened in this browser.
-- **Simple and Advanced.** The switch at the foot of the menu. The Simple mode shows the everyday pages and says how many more there are.
+- **Simple and Advanced.** The switch at the foot of the menu. *Simple* opens the [Simple mode](simple-mode.md), which has screens of its own and no menu. A page of the full interface opened by its address in the Simple mode still has the menu, with the everyday pages and how many more there are.
 - **Your account.** Click your name: your account page, the language, the theme, *Sign out* and *Sign out everywhere*, and the version of the program.
 - **Narrow menu.** The button beside the name of the program reduces the menu to icons. An icon of a group opens the whole menu over the page.
 

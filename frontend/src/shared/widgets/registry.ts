@@ -6,7 +6,6 @@ import {
   type DeviceClass,
   type OptionField,
   type OptionValue,
-  type StationContext,
   type WidgetDefinition,
   type WidgetInstance,
   type WidgetOptions,
@@ -50,17 +49,17 @@ export function sizesFor(w: number, h: number, minW: number, minH: number, phone
 export const UNKNOWN_SIZE: Record<DeviceClass, WidgetSize> = sizesFor(4, 4, 2, 2);
 
 /** What the user and the station allow. `can` is the permission check of the session. */
-export interface Environment extends StationContext {
+export interface Environment {
   readonly can: (permission: Permission) => boolean;
 }
 
 /**
  * Why an instance is, or is not, drawn:
  * - `ok`, `notImplemented`, `unsupported`: drawn (the last two as the standard state);
- * - `unknown`: the type is not in this version; `forbidden`: no permission; `advanced`: the Simple mode.
- * The last three keep their place and are neither drawn nor offered.
+ * - `unknown`: the type is not in this version; `forbidden`: no permission.
+ * The last two keep their place and are neither drawn nor offered.
  */
-export type WidgetVisibility = 'ok' | 'notImplemented' | 'unsupported' | 'unknown' | 'forbidden' | 'advanced';
+export type WidgetVisibility = 'ok' | 'notImplemented' | 'unsupported' | 'unknown' | 'forbidden';
 
 export function visibilityOf(
   definition: WidgetDefinition<never> | undefined,
@@ -70,8 +69,7 @@ export function visibilityOf(
   if (definition === undefined) return 'unknown';
   if (offered !== undefined && !offered.includes(definition.type)) return 'unknown';
   if (definition.permission !== null && !environment.can(definition.permission)) return 'forbidden';
-  if (definition.mode === 'advanced' && environment.mode === 'simple') return 'advanced';
-  const availability = definition.availability(environment);
+  const availability = definition.availability();
   return availability === 'available' ? 'ok' : availability;
 }
 

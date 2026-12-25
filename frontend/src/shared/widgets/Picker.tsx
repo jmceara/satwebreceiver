@@ -27,7 +27,6 @@ interface PickerProps {
   readonly present: ReadonlySet<string>;
   readonly hidden: readonly HiddenInstance[];
   /** Number of widgets of this page that only the Advanced mode shows. */
-  readonly advancedCount: number;
   readonly onAdd: (type: string) => void;
   readonly onShow: (id: string) => void;
   readonly onRemove: (id: string) => void;
@@ -36,7 +35,7 @@ interface PickerProps {
 }
 
 /** The picker of edit mode: hidden widgets first, the presets, and the catalogue by category with a search. */
-export function Picker({ style, registry, environment, present, hidden, advancedCount, onAdd, onShow, onRemove, onPreset, onClose }: PickerProps) {
+export function Picker({ style, registry, environment, present, hidden, onAdd, onShow, onRemove, onPreset, onClose }: PickerProps) {
   const { t } = useI18n();
   const prefix = useId();
   const [tab, setTab] = useState(hidden.length > 0 ? 'hidden' : 'all');
@@ -155,7 +154,7 @@ export function Picker({ style, registry, environment, present, hidden, advanced
                         {visibility === 'notImplemented' && <StateBadge state="Not Implemented" />}
                         {visibility === 'unsupported' && <StateBadge state="Unsupported" />}
                         {onPage && visibility === 'ok' && <Badge dot={false}>{t('widgets.picker.onPage')}</Badge>}
-                        {(visibility === 'forbidden' || visibility === 'advanced' || visibility === 'unknown') && (
+                        {(visibility === 'forbidden' || visibility === 'unknown') && (
                           <Badge dot={false}>{t('widgets.picker.notOffered')}</Badge>
                         )}
                       </div>
@@ -176,7 +175,6 @@ export function Picker({ style, registry, environment, present, hidden, advanced
               <p className="field-help">{t('widgets.picker.addedToBottom')}</p>
             </>
           )}
-          {advancedCount > 0 && <p className="field-help">{t('widgets.edit.advancedHidden', { count: advancedCount })}</p>}
         </div>
       </div>
     </Modal>

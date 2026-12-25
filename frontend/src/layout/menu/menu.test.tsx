@@ -115,6 +115,8 @@ const heading = (name: string) => screen.findByRole('heading', { level: 1, name 
 
 beforeEach(() => {
   window.localStorage.clear();
+  // The full interface at its home: in the Simple mode that address opens the Simple mode (ADR-046).
+  window.localStorage.setItem('swr.interfaceMode', 'advanced');
   window.history.replaceState(null, '');
   installMatchMedia(false);
   setViewport(1440);
@@ -159,7 +161,9 @@ describe('the menu on a computer', () => {
   });
 
   it('changes the mode and says how many screens are hidden', async () => {
-    await open();
+    // A screen of the full interface opened by its address in the Simple mode keeps the menu.
+    window.localStorage.clear();
+    await open('/configuration');
     const mode = screen.getByRole('group', { name: 'Interface mode' });
     expect(within(mode).getByRole('button', { name: 'Simple' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/^\d+ more screens in Advanced$/)).toBeInTheDocument();
@@ -253,6 +257,17 @@ describe('search everything', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+  });
+
+  it('offers nothing of the dashboard in the Simple mode, which has none', async () => {
+    window.localStorage.clear();
+    await open('/configuration');
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    const input = await screen.findByRole('combobox', { name: 'Search pages, actions and metrics' });
+    fireEvent.change(input, { target: { value: 'dashboard' } });
+    expect(screen.queryByRole('option', { name: /Edit dashboard/ })).toBeNull();
+    fireEvent.change(input, { target: { value: 'advanced' } });
+    expect(await screen.findByRole('option', { name: /Advanced/ })).toBeInTheDocument();
   });
 
   it('finds words without their accents in Brazilian Portuguese', async () => {

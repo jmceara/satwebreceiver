@@ -1,7 +1,7 @@
 # The Simple mode as an application of its own
 
 What is built of [ADR-046](../architecture/decisions/ADR-046-simple-mode-as-its-own-application.md): the frame, the way in and
-out, *Settings* (task 439), the questions of the first run (task 440) and the antenna (task 441). The drawing is the approved mockup, mockups/simple-mode.html. The
+out, *Settings* (task 439), the questions of the first run (task 440), the antenna (task 441) and the pictures (task 442). It is what a new viewer sees since task 445. The drawing is the approved mockup, mockups/simple-mode.html. The
 code is in `frontend/src/simple/`, the styles in `styles/components/simple-mode.css` (prefix `sm-`, container `sm-app`), the texts
 in the section `simpleApp` of both catalogs.
 
@@ -18,12 +18,10 @@ in the section `simpleApp` of both catalogs.
 | `/simple/setup` | The first run | Available: location, satellite and receiver, then the alignment and the wait for the first picture |
 
 - `app/routes.tsx` holds them outside `AppLayout`; `simple/screens.ts` is one file loaded when one of them is opened.
-- **Until task 445 nothing leads to them.** The Simple mode keeps the screens of ADR-026. Opening one of the addresses makes the new
-  screens the Simple mode of that browser tab (`sessionStorage`), which is how they are tried. Task 445 sets
-  `SIMPLE_SCREENS_ON` in `simple/place.ts` to `true`, and then they are the Simple mode for everyone.
-- **Gate.** With the new screens in use, `/` leads to `/simple` in the Simple mode (`useSimpleRedirect`, in `AppLayout`). In the
+- **Gate.** The mode is *Simple* until the viewer chooses the other. In it `/` leads to `/simple` (`useSimpleRedirect`, in `AppLayout`). In the
   Advanced mode these addresses lead to the full interface. Each change of the mode opens the screen where that side was left,
-  with its query. Any other address of the full interface keeps opening its own screen.
+  with its query. Any other address of the full interface keeps opening its own screen, with the menu; what the registry of ADR-026 calls advanced opens under the *Advanced screen* banner.
+- **Dashboard.** It exists only in the Advanced mode, so its widgets have no mode of their own.
 
 ## Frame
 
