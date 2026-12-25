@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Creates the account the station runs as and applies the device rules. Safe to run again.
+set -e
+
+if [ "$1" = configure ]; then
+    if ! getent passwd satwebreceiver >/dev/null; then
+        adduser --system --group --no-create-home --home /var/lib/satwebreceiver --quiet satwebreceiver
+    fi
+    # Only where udev runs (not in a container). Rules are read again; a receiver already
+    # plugged in gets its new permissions, nothing is reset.
+    if [ -S /run/udev/control ]; then
+        udevadm control --reload-rules || true
+        udevadm trigger --action=change --subsystem-match=usb || true
+    fi
+fi

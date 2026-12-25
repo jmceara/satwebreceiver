@@ -37,6 +37,13 @@ jobs:
           for image in debian:bullseye-slim ubuntu:22.04 debian:trixie-slim; do
             scripts/smoke-test-linux.sh "$artifact" --image "$image"
           done
+      - name: Lint, install and remove the Debian package
+        run: |
+          package=$(ls "$RUNNER_TEMP"/out/*_amd64.deb)
+          scripts/test-deb.sh "$package" --lint
+          for image in debian:bullseye-slim ubuntu:22.04 debian:trixie-slim; do
+            scripts/test-deb.sh "$package" --image "$image"
+          done
       - uses: actions/upload-artifact@v5
         with:
           name: linux-x86_64
@@ -60,6 +67,13 @@ jobs:
           artifact=$(ls "$RUNNER_TEMP"/out/*-linux-arm64.tar.gz | grep -v library-sources)
           for image in debian:bullseye-slim debian:trixie-slim; do
             scripts/smoke-test-linux.sh "$artifact" --image "$image" --platform linux/arm64
+          done
+      - name: Lint, install and remove the Debian package in emulation
+        run: |
+          package=$(ls "$RUNNER_TEMP"/out/*_arm64.deb)
+          scripts/test-deb.sh "$package" --lint
+          for image in debian:bullseye-slim debian:trixie-slim; do
+            scripts/test-deb.sh "$package" --image "$image" --platform linux/arm64
           done
       - uses: actions/upload-artifact@v5
         with:
@@ -87,6 +101,13 @@ jobs:
           $artifact = Get-ChildItem "$env:RUNNER_TEMP\out\*-windows-x86_64.zip" |
             Where-Object Name -notmatch 'library-sources'
           ./scripts/smoke-test-windows.ps1 $artifact.FullName
+      - name: Check, install and remove the installer
+        shell: powershell
+        run: |
+          $artifact = Get-ChildItem "$env:RUNNER_TEMP\out\*-windows-x86_64.zip" |
+            Where-Object Name -notmatch 'library-sources'
+          $package = Get-ChildItem "$env:RUNNER_TEMP\out\*-windows-x86_64.msi"
+          ./scripts/test-msi.ps1 $package.FullName -Archive $artifact.FullName -Install
       - uses: actions/upload-artifact@v5
         with:
           name: windows-x86_64

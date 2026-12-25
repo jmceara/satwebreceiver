@@ -1,0 +1,2 @@
+# The rules name every dongle librtlsdr knows; there is no AppStream entry for a service.
+satwebreceiver: appstream-metadata-missing-modalias-provide *

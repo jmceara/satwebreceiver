@@ -1,0 +1,16 @@
+Package: satwebreceiver
+Version: @VERSION@
+Section: hamradio
+Priority: optional
+Architecture: @ARCH@
+Installed-Size: @SIZE@
+Depends: adduser, libc6 (>= 2.31), libgcc-s1, libudev1
+Suggests: ffmpeg
+Maintainer: SatWebReceiver project <jmceara@users.noreply.github.com>
+Homepage: https://github.com/jmceara/satwebreceiver
+Description: weather satellite reception station with a web interface
+ SatWebReceiver receives, decodes and shows the images and texts of weather
+ satellites with an SDR receiver. It is operated only through a web browser,
+ on the same computer or on another one of the local network.
+ .
+ The USB libraries of the Airspy and RTL-SDR receivers are included.

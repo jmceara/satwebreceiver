@@ -1,0 +1,39 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: SatWebReceiver
+Source: https://github.com/jmceara/satwebreceiver
+Comment: The licence texts of every library, crate and web package in the program are in
+ /usr/share/doc/satwebreceiver/licenses. The sources of the bundled USB libraries are distributed
+ beside the package (the file ending in -library-sources.tar.gz).
+
+Files: *
+Copyright: The SatWebReceiver authors
+License: GPL-3.0-or-later
+
+Files: usr/lib/satwebreceiver/lib/libusb-1.0.so.0
+Copyright: The libusb authors
+License: LGPL-2.1-or-later
+
+Files: usr/lib/satwebreceiver/lib/libairspy.so.0
+Copyright: 2012 Jared Boone
+ 2013 Michael Ossmann
+ 2013-2016 Benjamin Vernoux
+ 2013-2018 Youssef Touil
+License: BSD-3-Clause
+
+Files: usr/lib/satwebreceiver/lib/librtlsdr.so.0
+Copyright: 2012-2014 Steve Markgraf
+ 2012 Dimitri Stolnikov
+License: GPL-2.0-or-later
+
+License: GPL-3.0-or-later
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
+
+License: LGPL-2.1-or-later
+ On Debian systems the full text is in /usr/share/common-licenses/LGPL-2.1.
+
+License: GPL-2.0-or-later
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-2.
+
+License: BSD-3-Clause
+ The full text is in
+ /usr/share/doc/satwebreceiver/licenses/native/libairspy-LICENSE.md.

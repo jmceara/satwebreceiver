@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Windows Installer package of the station; built by scripts/build-msi.ps1 (docs/operations/packaging.md). -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Windows Installer compares only three numbers of a version, so the third one is the build number (it never goes
+       backwards); the name shows the full version. -->
+  <Package Name="SatWebReceiver $(FullVersion)" Manufacturer="SatWebReceiver project" Version="$(MsiVersion)"
+           UpgradeCode="6F0C2C0E-5B0A-4E2B-9B52-7A9E2B1D4C31" Scope="perMachine" Compressed="yes" InstallerVersion="500">
+    <SummaryInformation Description="SatWebReceiver $(FullVersion)" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of SatWebReceiver is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Launch Condition="Installed OR (VersionNT64 &gt;= 603)" Message="SatWebReceiver needs Windows 10 or later, 64-bit." />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/jmceara/satwebreceiver" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="SatWebReceiver" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="MenuFolder" Name="SatWebReceiver" />
+    </StandardDirectory>
+
+    <Feature Id="Main">
+      <Component Id="Program" Directory="INSTALLFOLDER">
+        <File Id="ProgramFile" Source="$(StageDir)\satwebreceiver.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="StartStation" Directory="INSTALLFOLDER">
+        <File Id="StartStationFile" Source="$(PackagingDir)\start-satwebreceiver.cmd" KeyPath="yes">
+          <Shortcut Id="StartShortcut" Name="Start SatWebReceiver" Directory="MenuFolder" Advertise="yes"
+                    Description="Starts the station; its data is kept in the local application data of the user" />
+        </File>
+        <RemoveFolder Id="RemoveMenuFolder" Directory="MenuFolder" On="uninstall" />
+      </Component>
+      <Component Id="OpenInterface" Directory="INSTALLFOLDER">
+        <File Id="OpenInterfaceFile" Source="$(PackagingDir)\Open SatWebReceiver.url" KeyPath="yes">
+          <Shortcut Id="OpenShortcut" Name="Open SatWebReceiver in the browser" Directory="MenuFolder" Advertise="yes"
+                    Description="Opens the station of this computer in the web browser" />
+        </File>
+      </Component>
+      <Files Directory="INSTALLFOLDER" Include="$(StageDir)\**">
+        <Exclude Files="$(StageDir)\satwebreceiver.exe" />
+      </Files>
+    </Feature>
+  </Package>
+</Wix>

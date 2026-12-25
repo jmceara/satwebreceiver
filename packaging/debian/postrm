@@ -1,0 +1,8 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The account is kept: removing it would leave files owned by an unknown user (task 142).
+set -e
+
+if [ "$1" = remove ] && [ -S /run/udev/control ]; then
+    udevadm control --reload-rules || true
+fi

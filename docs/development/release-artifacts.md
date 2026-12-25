@@ -1,8 +1,9 @@
 # Release artifacts
 
 The files an end user downloads: one archive per platform, with a SHA-256 checksum, built by one
-command from a committed revision. Development builds are in [build.md](build.md); packages and
-installers are tasks 139 and 140, publishing is task 174.
+command from a committed revision. Development builds are in [build.md](build.md). The same commands
+end by making the Debian package or the Windows installer from the archive
+([packaging.md](../operations/packaging.md)); publishing is task 174.
 
 ## Linux x86_64
 

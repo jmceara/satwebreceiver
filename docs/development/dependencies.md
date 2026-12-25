@@ -400,6 +400,19 @@ interface in `node:24`; versions, digests and checksums are in `scripts/build-li
 `packaging/linux/builder.Dockerfile` ([release-artifacts.md](release-artifacts.md)). Changing one of
 them is a dependency update.
 
+### Windows installer tool (task 139)
+
+Evaluated 2026-12-25. A build tool: nothing of it is a dependency of the program.
+
+| Candidate | License | Assessment | Result |
+|---|---|---|---|
+| WiX Toolset 5.0.2 (2024) | MS-RL | Makes an MSI: transactional installation, updates and removal by Windows itself, services and permissions as data (tasks 140 to 142), silent installation; a single file run by the .NET runtime, checked by the consistency rules of Windows Installer | **Chosen**, pinned by SHA-256 in `scripts/build-msi.ps1`. No extension is used, so no code of the tool runs on the computer of the user |
+| WiX Toolset 6 and 7 | MS-RL source; the compiled tool requires accepting an agreement with a maintenance fee (`OSMFEULA.txt`, read in 7.0.1) | The maintained versions | Not chosen for that agreement; the project file has the same format, so moving is a change of version |
+| NSIS, Inno Setup | zlib; own permissive licence | An installer program written as a script: update, rollback, removal and the service would be code of this project | Rejected |
+
+WiX 5 receives no new versions. It only runs at build time on files of this project, so an unfixed
+defect does not reach a station; review the choice when a Windows release needs something it lacks.
+
 ## Audit and maintenance
 
 Audit jobs, triage, ignore and update policies, abandoned-dependency criteria (current status: none) and

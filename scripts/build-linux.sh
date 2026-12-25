@@ -5,6 +5,7 @@
 #
 #     scripts/build-linux.sh [--arch x86_64|arm64]
 #
+# It writes the portable archive, the Debian package and the sources of the bundled libraries.
 # arm64 is cross compiled on the same x86_64 host (Raspberry Pi 3 and 4, Cortex-A53 baseline).
 # Needs git, curl, sha256sum, tar and Docker on a Linux x86_64 host; no Rust or Node on the host.
 # It builds what is committed (git archive of SWR_BUILD_COMMIT, default HEAD), never the working
@@ -109,6 +110,10 @@ pack() { # <output> <directory> <member...>
 }
 pack "$out/$name.tar.gz" "$work/stage-$arch" "$name"
 pack "$out/$name-library-sources.tar.gz" "$work/sources" libusb.tar.bz2 airspy.tar.gz rtlsdr.tar.gz
+
+# The Debian package holds the same files; dpkg-deb comes from the builder image.
+docker run --rm --user "$user" -v "$repo/scripts:/work/scripts:ro" -v "$repo/packaging:/work/packaging:ro" \
+    -v "$out:/work/out" swr-release-builder bash /work/scripts/build-deb.sh "/work/out/$name.tar.gz"
 
 echo "Artifact:        $out/$name.tar.gz"
 echo "Library sources: $out/$name-library-sources.tar.gz"

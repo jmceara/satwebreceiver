@@ -16,3 +16,6 @@
 # Reference data sets: stored byte for byte (their SHA-256 is in the manifests)
 tests/data/**/input/** -text
 tests/data/**/expected/** -text
+# Read by Windows itself, which expects its own line ends.
+*.cmd text eol=crlf
+*.url text eol=crlf

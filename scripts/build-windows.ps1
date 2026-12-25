@@ -6,7 +6,8 @@
 #
 # Needs git, tar.exe, Node.js 24, Rust (rustup) and the Visual Studio Build Tools with the C++
 # workload. It builds what is committed (git archive of SWR_BUILD_COMMIT, default HEAD), never the
-# working tree. Environment:
+# working tree. It writes the portable archive, the installer (scripts/build-msi.ps1, which needs the
+# .NET runtime) and the sources of the libraries. Environment:
 #     SWR_BUILD_NUMBER  build number (ADR-012); default: scripts/next-build-number.py of this host.
 #     SWR_BUILD_COMMIT  commit to build; default HEAD.
 #     SWR_BUILD_WORK    work directory (sources, caches); default target\release-windows
@@ -263,6 +264,9 @@ $staged = Get-ChildItem -LiteralPath $stage -Recurse -File |
     ForEach-Object { $_.FullName.Substring($stageRoot.Length + 1) }
 New-Zip (Join-Path $out "$name.zip") $stageRoot $staged
 New-Zip (Join-Path $out "$name-library-sources.zip") $sources $sourceNames
+
+# The installer holds the same files.
+& (Join-Path $PSScriptRoot 'build-msi.ps1') (Join-Path $out "$name.zip")
 
 Write-Host "Artifact:        $out\$name.zip"
 Write-Host "Library sources: $out\$name-library-sources.zip"

@@ -5,6 +5,7 @@ system.
 
 | Document | Purpose | Consult when |
 |---|---|---|
+| [packaging.md](packaging.md) | The Debian package, the Windows installer and the portable archives: what each one installs and where, the default configuration, versions, and the checks of a package | Building, checking or changing a package |
 | [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, sections and options, defaults, environment variables, precedence, schema versions |
 | [compatibility.md](compatibility.md) | Which satellite transmissions the station declares compatible, the test behind each (Level 2 required), and what a Meteor-M real-pass test must record | Checking whether a satellite is supported; recording a real-signal test |
 | [animation-export.md](animation-export.md) | The animation export: GIF always, MP4 through an `ffmpeg` program you install (per platform), the limits, and the reasons MP4 can be unsupported | Enabling MP4; an export that fails or is refused |

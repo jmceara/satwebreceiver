@@ -1,0 +1,36 @@
+.TH SATWEBRECEIVER 1 "" "SatWebReceiver" "User commands"
+.SH NAME
+satwebreceiver \- weather satellite reception station with a web interface
+.SH SYNOPSIS
+.B satwebreceiver
+.RI [ options ]
+.br
+.B satwebreceiver create-admin \-\-user
+.I NAME
+.RI [ options ]
+.SH DESCRIPTION
+Starts the station. It is operated with a web browser at
+.IR http://127.0.0.1:8790 ,
+or at the address of this computer from another one of the local network.
+It must not run as root.
+.PP
+.B create-admin
+creates an administrator account; the password is the first line of standard input.
+Run it while the station is stopped.
+.SH OPTIONS
+.TP
+.BI \-\-data\-dir " PATH"
+Data directory (default: ./data).
+.TP
+.BI \-\-config " PATH"
+Configuration file (default: satwebreceiver.json in the data directory).
+.TP
+.BR \-V ", " \-\-version
+Print the name and version and exit.
+.TP
+.BR \-h ", " \-\-help
+Print the help and exit.
+.SH FILES
+.TP
+.I /usr/share/doc/satwebreceiver/
+Licences and build information.
