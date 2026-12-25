@@ -6,7 +6,10 @@ first picture.
 
 ## Start the application
 
-This version is started from the project folder, with the script of your computer:
+**Installed from a package**, the station is already running and starts with the computer:
+[installation.md](../operations/installation.md). Go on with [opening the interface](#open-the-interface).
+
+**From the project folder**, use the script of your computer:
 
 | Computer | Command |
 |---|---|
@@ -14,8 +17,8 @@ This version is started from the project folder, with the script of your compute
 | Windows | `.\run.ps1` |
 
 The script checks what is needed, asks before installing anything that is missing, builds the
-application and starts it. Leave the window open while you use the station. Installation of a ready-made
-package is described in a later version of this guide.
+application and starts it. Leave the window open while you use the station. On Linux, do not use `sudo`: the program
+refuses to run as root.
 
 ## Open the interface
 
@@ -34,8 +37,8 @@ computer no code is needed; from another one use the setup code the application 
 
 If the port is already in use, the application stops with a message in the window; stop the other
 program or change the port with `network.port` in the configuration file or the variable
-`SATWEBRECEIVER_NETWORK_PORT` ([configuration](../operations/configuration.md)). Changing it from the
-web interface comes with the configuration screen.
+`SATWEBRECEIVER_NETWORK_PORT` ([configuration](../operations/configuration.md)). It can also be
+changed in the interface, in *Configuration*, and applies after a restart.
 
 ## First look
 
@@ -54,9 +57,9 @@ The first page is the [Simple mode](simple-mode.md). The rest of this section is
 The whole interface works on a phone: the menu opens with the button at the top left, controls are large
 enough for a finger, and the image viewer answers to touch.
 
-- **Reach it.** The application accepts connections from the computer it runs on only (see above), so a
-  phone cannot open it until network access is available. There is no sign-in yet, so do not expose the
-  port outside a network you trust.
+- **Reach it.** On the same network, open `http://<station address>:8790`. Create the administrator first
+  ([administration.md](administration.md#create-the-first-administrator)). From outside, see
+  [remote-access.md](remote-access.md).
 - **Viewer gestures.** With the whole image in view, swipe left or right to go to the next or previous
   image of the list; double-tap to zoom to 100 % on the spot you touched, and double-tap again to go
   back; pinch with two fingers to zoom and drag to move a zoomed image. A vertical swipe scrolls the

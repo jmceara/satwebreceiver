@@ -4,8 +4,8 @@ A weather-satellite ground station you operate entirely from a web browser. Plug
 point a dish, and SatWebReceiver receives, decodes, stores and displays the images and data — and,
 unusually, helps you **aim the antenna using your phone's sensors and the live signal**.
 
-> **Status: pre-release (0.1).** The first complete pipeline (GOES-R HRIT) works end to end, but there
-> are no packaged installers yet and the project has not reached version 1.0. See the
+> **Status: pre-release (0.1).** The first complete pipeline (GOES-R HRIT) works end to end, but no
+> installer is published yet and the project has not reached version 1.0. See the
 > [roadmap](#roadmap).
 
 ## Support the project
@@ -192,7 +192,7 @@ authentication and remote operation, and the antenna alignment tools.
 - Remaining security hardening (file protection, broader audit) and long-duration/stress tests.
 - Validation on every supported platform (Linux ARM64, Raspberry Pi 3/4, Linux x86_64, Windows; the Raspberry Pi 5 is not tested) and
   performance tuning.
-- Packaged installers and an update path; release automation.
+- Publication of the installers ([they are built](docs/operations/packaging.md)); release automation.
 - Real-phone validation of the alignment tools and a consolidated user guide.
 
 **After 1.0 — more satellites and protocols** (each is scheduled separately):
