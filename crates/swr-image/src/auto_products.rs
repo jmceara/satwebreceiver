@@ -45,9 +45,10 @@ use std::time::{Duration, Instant, SystemTime};
 use swr_core::{
     EventBus, StopToken, Subscription, ThreadHandle, ThreadManager, ThreadRole, ThreadSpec,
 };
-use swr_image_proc::compose::{MismatchReason, ROLES, Role, SCAN_TOLERANCE_SECONDS, same_channel};
+use swr_image_proc::compose::{MismatchReason, ROLES, Recipe, Role, SCAN_TOLERANCE_SECONDS, same_channel};
 use swr_storage::index::{self, IndexedProduct, Media, ReceptionStatus, SeriesKey};
 
+use crate::enhance::Output;
 use crate::enhance::compose::{CompositionError, Resolution, Sources};
 use crate::enhance::composite::{CompositeSources, MixError};
 use crate::enhance::{EnhanceError, KIND};
@@ -276,9 +277,23 @@ pub(crate) struct Waiting {
     satellite: String,
     region: String,
     time_ms: i64,
+    /// The original that started the wait.
+    product: String,
     missing: String,
     wait: Duration,
     deadline: Instant,
+}
+
+impl Waiting {
+    /// Whether this is the wait of `rule` for the scan of `product`.
+    fn is_scan_of(&self, rule: &str, product: &IndexedProduct) -> bool {
+        let same = |a: &str, b: Option<&String>| a.eq_ignore_ascii_case(b.map_or("", |b| b));
+        self.rule == rule
+            && same(&self.satellite, product.entry.satellite.as_ref())
+            && same(&self.region, product.entry.region.as_ref())
+            && (self.time_ms - unix_ms(product)).abs()
+                <= SCAN_TOLERANCE_SECONDS.saturating_mul(1_000)
+    }
 }
 
 /// The runner: its thread, its counters and its events. Cloning shares it.
@@ -728,12 +743,13 @@ impl Runner {
             Vec::new()
         };
         let now = Instant::now();
-        let mut kept = Vec::with_capacity(self.waiting.len());
-        for scan in std::mem::take(&mut self.waiting) {
-            if !enabled.contains(&scan.rule.as_str()) {
-                continue;
-            }
-            if scan.deadline <= now {
+        let (over, kept): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .filter(|scan| enabled.contains(&scan.rule.as_str()))
+            .partition(|scan| scan.deadline <= now);
+        self.waiting = kept;
+        for scan in over {
+            if self.neighbour_of(&scan).is_none() {
                 self.state.counters.given_up.fetch_add(1, Ordering::Relaxed);
                 let reason = format!(
                     "channel {} of the {} scan of {} did not complete within {} minutes",
@@ -751,12 +767,72 @@ impl Runner {
                     missing: scan.missing.clone(),
                     reason,
                 });
-            } else {
-                kept.push(scan);
             }
         }
-        self.waiting = kept;
         self.publish_waiting();
+    }
+
+    /// Task 446: the wait of `scan` is over; when its rule accepts the neighbouring scan, the version is made
+    /// with it. `None`: there is nothing to make it with, so the scan is given up.
+    fn neighbour_of(&mut self, scan: &Waiting) -> Option<Outcome> {
+        let prepared = match self.prepared.get(&scan.rule) {
+            Some((_, Ok(prepared))) if prepared.rule.neighbour.is_some() => prepared.clone(),
+            _ => return None,
+        };
+        let product = self.index.indexed_product(&scan.product)?;
+        self.combine_neighbours(&prepared, &product, true)
+    }
+
+    /// Makes the version of the red source at or next to `product` with the closest scan of the other
+    /// channels. `live`: a red source that already has a version of the rule, or that still waits for
+    /// its own scan, is left alone, so there is one version per red source and the exact scan is preferred.
+    fn combine_neighbours(
+        &mut self,
+        prepared: &Prepared,
+        product: &IndexedProduct,
+        live: bool,
+    ) -> Option<Outcome> {
+        let tolerance = prepared.rule.neighbour?;
+        let Work::Composition(recipe) = &prepared.work else {
+            return None;
+        };
+        let rule = &prepared.rule.id;
+        let sources = match self.index.resolve_neighbours(recipe, product, tolerance) {
+            Ok(sources) => sources?,
+            Err(error) => {
+                return Some(self.failed(rule, format!("the database did not answer ({error:?})")));
+            }
+        };
+        let primary = sources.red.clone();
+        if live
+            && (self.waits(rule, &primary)
+                || !self.index.rule_versions(rule, &primary.entry.id).is_empty())
+        {
+            return Some(Outcome::Skipped);
+        }
+        let output = Output {
+            neighbour: Some(tolerance),
+            ..prepared.output.clone()
+        };
+        Some(self.compose(prepared, recipe, &sources, &output))
+    }
+
+    /// Stores the version of `sources` and counts how it ended.
+    fn compose(
+        &mut self,
+        prepared: &Prepared,
+        recipe: &Recipe,
+        sources: &Sources,
+        output: &Output,
+    ) -> Outcome {
+        match self.index.compose_save_with(sources, recipe, output) {
+            Ok(saved) if saved.version.created => {
+                self.made(prepared, &sources.red, saved.version.id)
+            }
+            Ok(_) => self.already(&prepared.rule.id),
+            Err(CompositionError::Enhance(error)) => self.enhance_error(&prepared.rule.id, &error),
+            Err(other) => self.failed(&prepared.rule.id, format!("{other:?}")),
+        }
     }
 
     fn on_product(&mut self, id: &str) {
@@ -829,21 +905,8 @@ impl Runner {
                     return Outcome::Skipped;
                 };
                 self.forget(&prepared.rule.id, product);
-                let primary = red.clone();
                 let sources = Sources { red, green, blue };
-                match self
-                    .index
-                    .compose_save_with(&sources, recipe, &prepared.output)
-                {
-                    Ok(saved) if saved.version.created => {
-                        self.made(prepared, &primary, saved.version.id)
-                    }
-                    Ok(_) => self.already(&prepared.rule.id),
-                    Err(CompositionError::Enhance(error)) => {
-                        self.enhance_error(&prepared.rule.id, &error)
-                    }
-                    Err(other) => self.failed(&prepared.rule.id, format!("{other:?}")),
-                }
+                self.compose(prepared, recipe, &sources, &prepared.output)
             }
             Work::Composite(recipe) => {
                 let resolved = match self.index.resolve_composite(recipe, product) {
@@ -888,7 +951,7 @@ impl Runner {
     }
 
     /// The scan of `product` lacks `channel` for the rule: it waits, unless it already does. A
-    /// back-fill does not wait: the scan is skipped.
+    /// back-fill does not wait: the scan is skipped, or made with the neighbouring one when the rule accepts it.
     fn wait_for(
         &mut self,
         prepared: &Prepared,
@@ -897,21 +960,17 @@ impl Runner {
         live: bool,
     ) -> Outcome {
         if !live {
-            return Outcome::Skipped;
+            return self
+                .combine_neighbours(prepared, product, false)
+                .unwrap_or(Outcome::Skipped);
         }
         let rule = &prepared.rule;
+        if self.waits(&rule.id, product) {
+            return Outcome::Waiting;
+        }
         let satellite = product.entry.satellite.clone().unwrap_or_default();
         let region = product.entry.region.clone().unwrap_or_default();
         let time_ms = unix_ms(product);
-        let tolerance = SCAN_TOLERANCE_SECONDS.saturating_mul(1_000);
-        if self.waiting.iter().any(|w| {
-            w.rule == rule.id
-                && w.satellite.eq_ignore_ascii_case(&satellite)
-                && w.region.eq_ignore_ascii_case(&region)
-                && (w.time_ms - time_ms).abs() <= tolerance
-        }) {
-            return Outcome::Waiting;
-        }
         if self.waiting.len() >= MAX_WAITING {
             self.state.counters.dropped.fetch_add(1, Ordering::Relaxed);
             self.events.publish(ProductEvent::Dropped {
@@ -927,6 +986,7 @@ impl Runner {
             satellite,
             region,
             time_ms,
+            product: product.entry.id.clone(),
             missing: channel.to_owned(),
             wait: rule.wait,
             deadline: Instant::now() + rule.wait,
@@ -935,18 +995,14 @@ impl Runner {
         Outcome::Waiting
     }
 
+    /// Whether the scan of `product` waits for a channel for `rule`.
+    fn waits(&self, rule: &str, product: &IndexedProduct) -> bool {
+        self.waiting.iter().any(|w| w.is_scan_of(rule, product))
+    }
+
     /// The scan of `product` is complete for `rule`: it no longer waits.
     fn forget(&mut self, rule: &str, product: &IndexedProduct) {
-        let satellite = product.entry.satellite.clone().unwrap_or_default();
-        let region = product.entry.region.clone().unwrap_or_default();
-        let time_ms = unix_ms(product);
-        let tolerance = SCAN_TOLERANCE_SECONDS.saturating_mul(1_000);
-        self.waiting.retain(|w| {
-            !(w.rule == rule
-                && w.satellite.eq_ignore_ascii_case(&satellite)
-                && w.region.eq_ignore_ascii_case(&region)
-                && (w.time_ms - time_ms).abs() <= tolerance)
-        });
+        self.waiting.retain(|w| !w.is_scan_of(rule, product));
         self.publish_waiting();
     }
 

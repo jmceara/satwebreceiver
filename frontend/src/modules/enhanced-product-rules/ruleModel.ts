@@ -42,6 +42,8 @@ export interface RuleForm {
   readonly colour: OverlayColour;
   readonly legend: boolean;
   readonly waitMinutes: string;
+  /** Task 446: the minutes a neighbouring scan may be apart, `0` for one scan only. For a composition. */
+  readonly neighbourMinutes: string;
   /** Task 392: the frames of the animation of the rule's newest outputs, `0` for none. */
   readonly animationFrames: string;
   /** Task 392: the time of one frame of that animation, in milliseconds. */
@@ -84,6 +86,7 @@ export function formOf(id: string, rule: RuleDefinition): RuleForm {
     colour: rule.overlay?.colour ?? 'white',
     legend: rule.legend,
     waitMinutes: String(rule.waitMinutes),
+    neighbourMinutes: String(rule.neighbourMinutes ?? 0),
     animationFrames: String(rule.animationFrames ?? 0),
     animationFrameMs: String(rule.animationFrameMs ?? DEFAULT_FRAME_MS),
   };
@@ -121,6 +124,10 @@ export function buildRule(form: RuleForm, t: Translator['t']): Built {
   }
   const wait = Number(form.waitMinutes.trim());
   if (!/^\d+$/.test(form.waitMinutes.trim()) || wait < 1 || wait > 60) errors['waitMinutes'] = t('enhancedProducts.form.waitInvalid');
+  const neighbour = form.recipeType === 'composition' ? Number(form.neighbourMinutes.trim()) : 0;
+  if (form.recipeType === 'composition' && (!/^\d+$/.test(form.neighbourMinutes.trim()) || neighbour > 15)) {
+    errors['neighbourMinutes'] = t('enhancedProducts.form.neighbourInvalid');
+  }
   let recipe: RuleDefinition['recipe'] | null = null;
   if (form.recipeType === 'chain') {
     if (form.preset !== CUSTOM_STEPS) {
@@ -159,6 +166,7 @@ export function buildRule(form: RuleForm, t: Translator['t']): Built {
       overlay,
       legend: form.legend,
       waitMinutes: wait,
+      ...(neighbour > 0 && { neighbourMinutes: neighbour }),
       ...(frames > 1 && { animationFrames: frames, animationFrameMs: frameMs }),
     },
   };
@@ -195,6 +203,7 @@ export const RULE_OPTIONS = [
   'composition',
   'composite',
   'waitMinutes',
+  'neighbourMinutes',
   'channels',
   'products',
   'satellites',
@@ -303,6 +312,13 @@ export function ruleSettingsGroups(t: Translator['t'], form: RuleForm, choices: 
           value: Number(form.waitMinutes),
           shownWhen: (valueOf) => valueOf('recipeType') !== 'chain',
         }),
+        field('neighbourMinutes', {
+          label: t('enhancedProducts.form.neighbour'),
+          help: t('enhancedProducts.form.neighbourHelp'),
+          control: { type: 'number', min: 0, max: 15, step: 1 },
+          value: Number(form.neighbourMinutes),
+          shownWhen: { option: 'recipeType', values: ['composition'] },
+        }),
       ],
     },
     {
@@ -386,6 +402,7 @@ export function formWithChanges(form: RuleForm, changes: Readonly<Record<string,
     steps: text(value('steps'), form.steps),
     example: recipeType === 'chain' ? '' : text(value(recipeType), exampleOf(form, recipeType, choices)),
     waitMinutes: text(value('waitMinutes'), form.waitMinutes),
+    neighbourMinutes: text(value('neighbourMinutes'), form.neighbourMinutes),
     animationFrames: text(value('animationFrames'), form.animationFrames),
     animationFrameMs: text(value('animationFrameMs'), form.animationFrameMs),
     satellites: text(value('satellites'), form.satellites),

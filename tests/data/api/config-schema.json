@@ -2356,6 +2356,7 @@
           "kind": "false-colour",
           "legend": false,
           "name": "USRG GeoColor",
+          "neighbourMinutes": 10,
           "overlay": {
             "borders": true,
             "colour": "white",

@@ -16,7 +16,7 @@ use axum::response::Response;
 use serde::Serialize;
 use swr_core::ErrorClass;
 use swr_monitor::{
-    HistoryAnswer, MAX_QUERY_NAMES, MAX_QUERY_POINTS, MIN_QUERY_POINTS, MetricsHistory, Period,
+    HistoryAnswer, MAX_QUERY_NAMES, MAX_QUERY_POINTS, MAX_SERIES, SERIES_BYTES, MIN_QUERY_POINTS, MetricsHistory, Period,
     Point, Query, SeriesHistory, SeriesInfo, Summary,
 };
 use swr_storage::layout::parse_utc_timestamp;
@@ -91,6 +91,17 @@ struct SeriesInfoBody {
     thresholds: Option<ThresholdsBody>,
     /// Start of the oldest point kept, UTC.
     oldest: Option<String>,
+    /// Whether it is recorded now; `false` for one that only keeps its old points.
+    kept: bool,
+}
+
+/// A numeric measurement that is not recorded (task 425).
+#[derive(Debug, Serialize)]
+struct LeftOutBody {
+    name: &'static str,
+    unit: &'static str,
+    /// `cap` or `notSelected`.
+    reason: &'static str,
 }
 
 impl From<SeriesInfo> for SeriesInfoBody {
@@ -107,6 +118,7 @@ impl From<SeriesInfo> for SeriesInfoBody {
             oldest: info
                 .oldest
                 .map(|seconds| format_time(UNIX_EPOCH + Duration::from_secs(seconds))),
+            kept: true,
         }
     }
 }
@@ -119,7 +131,13 @@ struct SeriesListBody {
     flush_minutes: u64,
     /// When the store started, UTC: the `fine` tier holds nothing older.
     started_at: String,
+    /// Most series the store keeps.
+    capacity: usize,
+    /// Memory of one series.
+    bytes_per_series: usize,
     series: Vec<SeriesInfoBody>,
+    /// The numeric measurements that are not recorded.
+    left_out: Vec<LeftOutBody>,
 }
 
 /// `GET /api/v1/metrics/series`: the series the store keeps, with unit, kind, provenance and
@@ -137,6 +155,7 @@ pub(crate) async fn series(
         )]));
     }
     let info = history.info();
+    let left_out = history.left_out();
     Ok(json_response(
         StatusCode::OK,
         &SeriesListBody {
@@ -144,7 +163,24 @@ pub(crate) async fn series(
             keep_days: info.settings.keep_days,
             flush_minutes: info.settings.flush_interval.as_secs() / 60,
             started_at: format_time(UNIX_EPOCH + Duration::from_secs(info.started_at)),
-            series: history.series().into_iter().map(Into::into).collect(),
+            capacity: MAX_SERIES,
+            bytes_per_series: SERIES_BYTES,
+            series: history
+                .series()
+                .into_iter()
+                .map(|info| SeriesInfoBody {
+                    kept: left_out.iter().all(|entry| entry.name != info.name),
+                    ..info.into()
+                })
+                .collect(),
+            left_out: left_out
+                .iter()
+                .map(|entry| LeftOutBody {
+                    name: entry.name,
+                    unit: entry.unit,
+                    reason: entry.reason.name(),
+                })
+                .collect(),
         },
     ))
 }

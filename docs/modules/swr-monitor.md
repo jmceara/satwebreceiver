@@ -81,7 +81,7 @@ One ring per measurement with `history: true` (numeric measurements). Capacity: 
 500 ms, 100 for `Slow` at 1 s). The ring is allocated once; memory is independent of uptime. Texts have
 no history (capacity 0). The performance profile has no history-size parameter: the size derives from
 `monitoringIntervalMs`. The ring is not persisted and is lost at restart (the long history above is). Long-term history of the reception and pipeline measurements is a separate
-recorder of the composition root, outside this crate (task 226: per-minute aggregates in the database, [app.md](app.md#quality-history));
+recorder of the composition root (tasks 226 and 423, [app.md](app.md#quality-history)) over the [store below](#minutes-of-the-quality-history-task-423);
 the monitor only offers it `snapshot()` and `next_period()`.
 
 ## Metrics history (task 406)
@@ -137,13 +137,20 @@ HTTP resource is in [swr-api.md](swr-api.md#metrics-history-task-406).
 | `reception` (9) | `samples_per_second`, `sample_loss*`, `buffer_overruns*`, `buffer_underruns*`, `processing_queue_percent`, `pool_in_use_percent`, `recording_latency_ms`, `buffer_memory`, `devices_streaming` |
 | `pipeline` (23) | `input_samples_per_second`, `processing_ratio_percent`, `latency_ms`, `data_errors*`, `packets_received*`, `packets_lost*`, `decoding_errors*`, `files_reconstructed*`, `images_received*`, `frames_synchronized*`, `sync_losses*`, `sync_slips*`, `markers_with_errors*`, `signal_level_dbfs`, `carrier_offset_hz`, `channel_error_rate_percent`, `frames_decoded*`, `rs_octets_corrected*`, `products_stored*`, `mer_db`, `snr_db` (task 424, [app.md](app.md#signal-to-noise-ratio)), `locked`, `running`, `recoveries*` |
 | `text_index` (17), `bulletins` (13) | the text search database and the bulletin worker (queues, rows, flushes, drops, duplicates) |
-| `quality_history` (3), `images.colour` (5) | rows written and dropped minutes of the quality history; colour products done, skipped, given up, failed, dropped |
+| `quality_history` (3), `images.colour` (5) | rows written to the files, dropped minutes and time of the last write of the quality history; colour products done, skipped, given up, failed, dropped |
 
 **Wanted series.** The series that the default dashboard draws have a place even when the store is full (`MetricsStore::make_room`, called when the service starts, after the files are
 read): each one without a place replaces the last series that is not wanted, whose history leaves the memory and which counts as dropped (task 424). Today it gives `pipeline.snr_db`
 its place on a station that already had 96 series.
 
-**Not kept at 96 (about 67 measurements).** The ones that register after the cap: the rest of the GOES
+**Choice of the administrator (task 425).** `monitoring.metricsHistory.series` lists names, or prefixes that end with a point
+(`pipeline.`). With it, only the selected measurements are recorded and they take their places first; without it, the first 96 to appear are kept, the ones
+declared with a history before the others. It is read at every tick, so it applies without a restart. A series that is no longer selected keeps its points
+until they age out or a selected one needs its place; the memory never passes the budget. A selection wider than the cap is cut by the cap.
+`MetricsHistory::left_out` gives each numeric measurement that is not recorded with its reason (`cap`, `notSelected`), and the observer of
+`with_observer` is told once each time that set changes: the composition root writes one `System` log line with the names (this crate has no logging).
+
+**Not kept at 96 (about 67 measurements), without a choice.** The ones that register after the cap: the rest of the GOES
 HRIT counters (`files_decoded_only`, the DCS ones), `products.*`, `alerts.*`, `api.rate_limited.*` and
 the remaining `pipeline.*` items. The cap is a budget (12 MiB); raising it is a decision of ADR-044, not
 an option. The dashboards 409 and 410 that need one of these name it in their task. The
@@ -178,6 +185,24 @@ the values (fixed-size cells). The Pi 4 was measured while its station program k
 stopped); the figures are therefore a little pessimistic there. The `series_bench` binary was cross-built
 on WSL (see [cross-build](../development/build.md)), copied to each board and run with a synthetic data
 directory, then removed.
+
+A cut or corrupt end of the segment of today or yesterday (a power cut during a write) is **trimmed** when the station starts, and a
+write that fails is cut off again (task 423): before, the frames appended after a damaged one were never read again. A whole frame of another
+format version, and the files of older days, are left as they are.
+
+## Minutes of the quality history (task 423)
+
+`quality.rs`, `QualityStore`: the per-minute aggregates of the reception quality (minimum, mean, maximum, last value, samples, unavailable
+samples), in RAM until the recorder of [app.md](app.md#quality-history) writes them. They share the directory, the frame (length, version, CRC-32), the append and the trimming
+of the metrics history, in their own daily files `<data>/metrics/YYYYMMDD.swq`. They are **not** series of the `MetricsStore`: its rings hold neither the counts of samples nor more than
+7 days, are limited to 96 series, and follow another retention; the quality history keeps up to 365 days and its own prefixes.
+
+Only the minutes not written yet are in RAM (at most 1 500). A query reads the files of the days of its range, in the blocking pool, and joins the minutes in RAM; a minute
+written twice (a restart within it) counts once, with the later values. A minute without a value has none, never zero.
+
+Measured (Windows x86_64, release, 36 series, every value different, a write each ten minutes, `measure_a_month_of_thirty_six_series`): 62 MiB for 30 days
+(about 2.1 MiB a day), 0.57 s to read 12 series over 30 days, 0.22 s to read the names at the start. Not measured on a Raspberry Pi. Writes to the database: 60 transactions an hour before, none now;
+writes to the files: 6 an hour at the default interval.
 
 ## General information source
 

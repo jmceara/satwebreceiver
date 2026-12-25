@@ -22,7 +22,7 @@ pub(crate) use align::{compatible, resample};
 pub use engine::{ComposeError, Inputs, Stage, compose, compose_with, compose_with_tables};
 pub use examples::{EXAMPLE_NOTICE, Example, examples};
 pub use matching::{
-    Mismatch, MismatchReason, SCAN_TOLERANCE_SECONDS, SourceFacts, match_recipe, match_sources,
+    Mismatch, MismatchReason, SCAN_TOLERANCE_SECONDS, SourceFacts, match_recipe, match_recipe_within, match_sources,
     same_channel,
 };
 pub use recipe::{

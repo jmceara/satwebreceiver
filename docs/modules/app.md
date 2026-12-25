@@ -298,8 +298,6 @@ a webhook (a fake receiver on the loopback) that gets a test and a real alert wi
 a Telegram channel (a stand-in of the Bot API on the loopback) that delivers a test and an alert with the token in no log, answer or configuration, waits for a 429 `retry_after` and reports an invalid token; an ntfy channel (a stand-in server on the loopback) that gets the title, priority, tags and bearer token of a test and an alert with the token and topic in no log, answer or configuration, reports a refused token and refuses an inside server without `allowPrivate`; an e-mail channel (a stand-in SMTP server on the loopback, with its own certificate) that gets a test and an alert over implicit TLS and over `STARTTLS` with the password in no log, answer or configuration, stops when `STARTTLS` is missing or tampered with, reports a refused sign-in, recipient and certificate, bounds the attempts of a deferred message, times out on a silent server and goes without TLS only inside; a dead endpoint that ends in a bounded failure and one alert; an inside address refused; a full queue; unit tests of the
 transport (redirect, timeout, refused addresses), of the sources and of the time zones, and of each sampled source on a synthetic sequence under a simulated clock.
 
-## Quality history
-
 ## Orbital data refresh
 
 Task 110 (`crates/app/src/orbital.rs`, [ADR-030](../architecture/decisions/ADR-030-orbital-data-sources-and-outbound-requests.md)). The outbound HTTP of the application is in one place, `outbound.rs`, shared with the [alert channels](#external-delivery). `HttpFetcher` is the `swr_satellite::Fetcher` the API uses: `ureq` 3.5.2 with
@@ -313,12 +311,14 @@ go-ahead, by the ignored test `real_https_request_to_the_default_source_gives_el
 (`cargo test -p satwebreceiver -- --ignored real_https`): the handshake, the certificate check against the compiled-in
 roots and the parser all passed, the elements were about 12 hours old (Windows x86_64 only).
 
-Task 226 (owner decision of 2026-11-14, [dashboard.md](../requirements/dashboard.md#reception-quality-history)).
+## Quality history
+
+Tasks 226 and 423 (owner decisions of 2026-11-14, [dashboard.md](../requirements/dashboard.md#reception-quality-history), and of 2026-12-24: memory first).
 The monitor keeps only a short in-memory ring per measurement ([swr-monitor.md](swr-monitor.md#history));
 the quality history keeps **per-minute aggregates** of the numeric reception and pipeline measurements for
-`monitoring.qualityHistory.keepDays` days in the database, so the charts of task 227 can cover minutes to weeks.
-It lives in the composition root (`crates/app/src/quality_history.rs`), so `swr-monitor` has no dependency on
-`swr-storage`; the monitor is read only through `Monitor::snapshot()` and `Monitor::next_period()`.
+`monitoring.qualityHistory.keepDays` days in the data tree, so the charts of task 227 can cover minutes to weeks.
+The recorder lives in the composition root (`crates/app/src/quality_history.rs`); the minutes live in the `QualityStore` of
+[swr-monitor](swr-monitor.md#minutes-of-the-quality-history-task-423); the monitor is read only through `Monitor::snapshot()` and `Monitor::next_period()`.
 
 - **Service** `QualityHistoryService` (name `quality-history`), started after the reception recorder in `services()` so it
   stops with the pipelines and before the database. Two threads of lowered priority (`ThreadRole::LowPriority`):
@@ -332,23 +332,22 @@ It lives in the composition root (`crates/app/src/quality_history.rs`), so `swr-
   time. Accumulators are allocated when a name first appears and reset, not freed, at each minute boundary. Settings are
   read at each period, so a saved change applies at once; turning the history off pushes the minute in progress and
   records nothing until it is turned on.
-- **Queue.** At each UTC minute boundary the finished minute (every name) is pushed into a queue of **10 minutes**. A full
-  queue drops its oldest minute and counts it (`quality_history.dropped_minutes`); the push never waits. At shutdown the
-  minute in progress is pushed too (a restart within the same minute replaces that minute with the later partial one).
-- **Writer.** One thread takes the minutes in order and inserts each in **one transaction**
-  ([swr-storage.md](swr-storage.md#quality-history)). A refused write (store busy or unavailable) puts the minute back in
-  front of the queue and waits 5 s; with the store down the queue stays at its bound and the oldest minutes are dropped
-  and counted (storage yields first, [data-flow.md](../architecture/data-flow.md)). The failure is logged once and then
-  once in a hundred (`Storage` category).
-- **Retention of this table.** Once a day (the first run 2 minutes after the start) the writer deletes the minutes older
-  than `keepDays` (default 30, allowed 1 to 365) in batches of six hours of minutes, so the single database writer is
-  never held for long. This is operational history, **not received products**: the rule of
+- **Memory first.** At each UTC minute boundary the finished minute (every name) goes to the store, in RAM; the push never
+  waits for the disk. The resources read the minutes in RAM and those in the files, so the charts are never late.
+- **Writer.** One thread writes what waits each `monitoring.metricsHistory.flushMinutes` (default 10; also when the metrics
+  history is off) and at an orderly stop, which includes the minute in progress. A crash or a power cut loses at most one
+  interval. **No row is written in the database.** A write that is refused leaves the minutes in RAM for the next interval, up to
+  1 500 minutes; beyond them the oldest are dropped and counted (`quality_history.dropped_minutes`): storage yields first
+  ([data-flow.md](../architecture/data-flow.md)). Each refusal is logged (`Storage` category).
+- **Retention.** Once a day (the first run 2 minutes after the start) the writer deletes the files whose whole day is older
+  than `keepDays` (default 30, allowed 1 to 365). This is operational history, **not received products**: the rule of
   [backup.md](../requirements/backup.md) on received files does not apply.
-- **Backup.** The table is **not in the backup set** (decision of task 226): it can be lost without losing any received
-  product, and the history of a restored station simply starts again. The logical export of the database, which covers every
-  table, includes it; a backup that uses the export carries it as a side effect.
+- **Rows of task 226.** The minutes that earlier versions wrote in the database are not migrated: they stay there, the
+  resources join them to the new ones, and the same daily deletion removes them as they expire, so nothing the screen showed is lost.
+- **Backup.** The files are **not in the backup set** (decision of task 226): the history of a restored station simply starts
+  again.
 - **Recorder measurements** (`QualityHistorySource`, Fast group): `quality_history.rows_written` (rows since the start),
-  `quality_history.dropped_minutes` and `quality_history.write_ms` (duration of the last transaction, unavailable until the
+  `quality_history.dropped_minutes` and `quality_history.write_ms` (duration of the last write to the disk, unavailable until the
   first write). They are measurements like any other: adding the prefix `quality_history.` to the configuration records
   them too.
 
@@ -522,8 +521,8 @@ failure, lifecycle order, rollback and timeout, module list, dependency directio
 `swr-storage` holds SQL or names a database engine (`swr-config` may name engines: the `database` section).
 `tests/goes_hrit_plugin.rs` (task 168): the reception wiring end to end
 ([swr-plugin-goes-hrit.md](swr-plugin-goes-hrit.md#plugin-and-pipeline)).
-`tests/quality_history.rs` (task 226): the folding of synthetic snapshots over three minutes (exact minimum, maximum, mean,
+`tests/quality_history.rs` (tasks 226 and 423): the folding of synthetic snapshots over three minutes (exact minimum, maximum, mean,
 last value, samples and unavailable samples; a flag as 0 or 1; the prefix filter; a sample folded once), the minute boundary,
-a blocked writer (the oldest minutes dropped and counted, the queue never above its bound), the retry of a refused minute,
-the daily deletion by `keepDays`, five minutes written to a real database and read back, turning the history off and on, and
+nothing on the disk before the interval, the restart that reads the minutes back, a disk that refuses (kept, bounded and counted),
+the daily deletion by `keepDays`, the service that writes the open minute when it stops and no row in the database, turning the history off and on, and
 the counters as monitor measurements.

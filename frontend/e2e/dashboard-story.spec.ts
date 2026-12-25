@@ -243,6 +243,58 @@ test('the page range is kept, the charts follow it and a chart saves its own typ
   await context.close();
 });
 
+test('two fingers zoom a chart and one finger scrolls the page (task 433)', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { context, page } = await device(browser, 390, 844, true);
+  // A fresh station has no signal: the answer of the history is made here, for this gesture check only.
+  await page.route('**/api/v1/metrics/history?*', async (route) => {
+    const names = (new URL(route.request().url()).searchParams.get('names') ?? '').split(',');
+    const end = Math.floor(Date.now() / 60_000) * 60;
+    const points = Array.from({ length: 60 }, (_, n) => [end - (59 - n) * 60, 10, 11, 12, 11 + (n % 3)]);
+    const summary = { min: 10, mean: 11, max: 13, change: 0 };
+    await route.fulfill({
+      json: {
+        from: new Date((end - 3600) * 1000).toISOString(),
+        to: new Date(end * 1000).toISOString(),
+        stepSeconds: 60,
+        tier: 'fine',
+        series: names.map((name) => ({ name, unit: 'dB', kind: 'gauge', points, latest: { time: end, value: 11 }, summary, previous: null })),
+      },
+    });
+  });
+  await settled(page);
+  const chart = widget(page, 'chart-signal');
+  // A second tap on the type shown opens the panel that has Reset zoom.
+  await chart.locator('.hchart-types button[aria-pressed="true"]').tap();
+  const plot = chart.locator('.u-over');
+  await plot.scrollIntoViewIfNeeded();
+  const box = await plot.boundingBox();
+  if (box === null) throw new Error('the plot has no box');
+  const y = box.y + box.height / 2;
+  const at = (share: number) => ({ x: box.x + box.width * share, y });
+  const session = await context.newCDPSession(page);
+  const gesture = async (from: readonly number[], to: readonly number[], dy = 0) => {
+    const points = (step: number) => from.map((share, id) => ({ ...at(share + (((to[id] ?? share) - share) * step) / 8), y: y + (dy * step) / 8, id }));
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(0) });
+    for (let step = 1; step <= 8; step += 1) await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(step) });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  const reset = chart.getByRole('button', { name: 'Reset zoom' });
+  await expect(reset).toHaveCount(0);
+  await gesture([0.4, 0.6], [0.15, 0.85]);
+  await expect(reset).toHaveCount(1);
+  expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+  // Pinched back past the whole range, the zoom is gone.
+  await gesture([0.05, 0.95], [0.45, 0.55]);
+  await expect(reset).toHaveCount(0);
+  const top = () => page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
+  const before = await top();
+  await gesture([0.5], [0.5], -120);
+  await expect.poll(top).not.toBe(before);
+  await expect(reset).toHaveCount(0);
+  await context.close();
+});
+
 test('edit, apply the minimal preset, save and reload; then reset to the default', async ({ browser }) => {
   test.setTimeout(120_000);
   const { context, page } = await device(browser, 1440, 900, false);

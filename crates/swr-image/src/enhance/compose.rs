@@ -32,12 +32,12 @@
 
 use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use swr_image_proc::compose::{
     ComposeError, Mismatch, MismatchReason, ROLES, Recipe, RecipeError, Role,
-    SCAN_TOLERANCE_SECONDS, SourceFacts, Stage, compose_with_tables, match_recipe, same_channel,
+    SCAN_TOLERANCE_SECONDS, SourceFacts, Stage, compose_with_tables, match_recipe, match_recipe_within, same_channel,
 };
 use swr_image_proc::false_colour;
 use swr_image_proc::{Image, OperationError, Registry};
@@ -303,14 +303,20 @@ pub(super) fn run(
 
 /// Checks that the sources are images and match the recipe, under the rules of an operator's
 /// composition (ADR-037).
-fn check(database: &Database, sources: &Sources, recipe: &Recipe) -> Result<(), CompositionError> {
+fn check(
+    database: &Database,
+    sources: &Sources,
+    recipe: &Recipe,
+    output: &Output,
+) -> Result<(), CompositionError> {
     if ROLES
         .into_iter()
         .any(|role| sources.get(role).entry.media != Media::Image)
     {
         return Err(EnhanceError::NotAnImage.into());
     }
-    match_recipe(recipe, &sources.facts(database)).map_err(CompositionError::Mismatch)
+    match_recipe_within(recipe, &sources.facts(database), output.tolerance_seconds())
+        .map_err(CompositionError::Mismatch)
 }
 
 // ---- the reduced sources of the last preview ---------------------------------------------------
@@ -594,6 +600,7 @@ fn save(
         let mut fields = fields_of(sources, recipe, &result, &digest, &recipe_digest, grid, now);
         fields.extend(carried.fields);
         fields.extend(output.fields());
+        record_neighbour(&mut fields, sources, output);
         derived::set_metadata_blocking(&shared.database, &stored.id, &fields)
             .map_err(|_| EnhanceError::NotStored("the metadata could not be stored"))?;
     }
@@ -774,6 +781,25 @@ fn record_history(
         "recipe": recipe_digest,
     });
     let _ = shared.history.append(id, now, "derived_created", &own);
+}
+
+/// For a rule that accepts the neighbouring scan (task 446): the tolerance it used and the scan time of each
+/// source, so the version says when each of its channels was taken.
+fn record_neighbour(fields: &mut Vec<MetadataField>, sources: &Sources, output: &Output) {
+    if output.neighbour.is_none() {
+        return;
+    }
+    if let Some(field) = fields
+        .iter_mut()
+        .find(|f| f.name == "enhance.tolerance_seconds")
+    {
+        field.value = output.tolerance_seconds().to_string();
+    }
+    fields.extend(ROLES.into_iter().map(|role| MetadataField {
+        name: format!("enhance.scan_time.{role}"),
+        value: layout::utc_timestamp(sources.get(role).entry.product_time),
+        flags: 0,
+    }));
 }
 
 /// The metadata fields of a composition: how it was made. The fields that every derived version has
@@ -1184,7 +1210,7 @@ impl crate::ImageIndex {
         output: &Output,
     ) -> Result<EnhancedPreview, CompositionError> {
         let side = max_side.clamp(PREVIEW_SIDES.0, PREVIEW_SIDES.1);
-        check(&self.shared.database, sources, recipe)?;
+        check(&self.shared.database, sources, recipe, output)?;
         let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(PREVIEW_WAIT, move |shared, working| {
@@ -1237,7 +1263,7 @@ impl crate::ImageIndex {
         recipe: &Recipe,
         output: &Output,
     ) -> Result<SavedComposition, CompositionError> {
-        check(&self.shared.database, sources, recipe)?;
+        check(&self.shared.database, sources, recipe, output)?;
         let (sources, recipe, output) = (sources.clone(), recipe.clone(), output.clone());
         let enhancer = &self.shared.enhancer;
         let result = enhancer.submit(SAVE_WAIT, move |shared, working| {
@@ -1272,7 +1298,7 @@ impl crate::ImageIndex {
     /// The database error.
     pub fn scan_siblings(&self, product: &IndexedProduct) -> Result<Vec<Sibling>, DbError> {
         let entry = &product.entry;
-        let tolerance = std::time::Duration::from_secs(SCAN_TOLERANCE_SECONDS.unsigned_abs());
+        let tolerance = Duration::from_secs(SCAN_TOLERANCE_SECONDS.unsigned_abs());
         let from = entry
             .product_time
             .checked_sub(tolerance)
@@ -1347,6 +1373,75 @@ impl crate::ImageIndex {
     ) -> Result<Vec<Resolved>, DbError> {
         let siblings = self.scan_siblings(anchor)?;
         Ok(resolve(recipe, &siblings, true))
+    }
+
+    /// The files of `recipe` around `product` when a channel may come from a neighbouring scan (task 446): the
+    /// red source of the scan of `product`, or the one closest to it in time, and for each other role the
+    /// **complete** original of the same satellite and region closest in time to the red one, all within
+    /// `tolerance` of it. `None` when a role has none. Reads the database: meant for a thread that may
+    /// block.
+    ///
+    /// # Errors
+    ///
+    /// The database error.
+    pub fn resolve_neighbours(
+        &self,
+        recipe: &Recipe,
+        product: &IndexedProduct,
+        tolerance: Duration,
+    ) -> Result<Option<Sources>, DbError> {
+        let Some(red) = self.nearest(product, recipe.channel(Role::Red), tolerance)? else {
+            return Ok(None);
+        };
+        let Some(green) = self.nearest(&red, recipe.channel(Role::Green), tolerance)? else {
+            return Ok(None);
+        };
+        let Some(blue) = self.nearest(&red, recipe.channel(Role::Blue), tolerance)? else {
+            return Ok(None);
+        };
+        Ok(Some(Sources { red, green, blue }))
+    }
+
+    /// The complete original of `channel` closest in time to `anchor` (itself when it is one).
+    fn nearest(
+        &self,
+        anchor: &IndexedProduct,
+        channel: &str,
+        tolerance: Duration,
+    ) -> Result<Option<IndexedProduct>, DbError> {
+        let entry = &anchor.entry;
+        let (Some(satellite), Some(region)) = (
+            entry.satellite.as_deref().filter(|s| !s.trim().is_empty()),
+            entry.region.as_deref().filter(|s| !s.trim().is_empty()),
+        ) else {
+            return Ok(None);
+        };
+        let time = entry.product_time;
+        let candidates = index::originals_between_blocking(
+            &self.shared.database,
+            satellite,
+            region,
+            time.checked_sub(tolerance).unwrap_or(UNIX_EPOCH),
+            time.checked_add(tolerance).unwrap_or(time),
+            MAX_CANDIDATES,
+        )?;
+        let at = unix_ms(time);
+        Ok(candidates
+            .into_iter()
+            .filter(|p| {
+                p.entry.media == Media::Image
+                    && p.entry.status == ReceptionStatus::Complete
+                    && p.entry
+                        .channel
+                        .as_deref()
+                        .is_some_and(|c| same_channel(c, channel))
+            })
+            .min_by_key(|p| {
+                (
+                    unix_ms(p.entry.product_time).abs_diff(at),
+                    p.entry.id.clone(),
+                )
+            }))
     }
 
     /// Like [`resolve_recipe`](Self::resolve_recipe), under the rules of a composition the operator

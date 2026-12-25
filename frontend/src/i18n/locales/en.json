@@ -3427,6 +3427,8 @@
       "exampleRequired": "Choose a recipe.",
       "wait": "Minutes to wait for the other channels",
       "waitHelp": "A scan whose channels do not all arrive within this time is given up, from 1 to 60 minutes.",
+      "neighbour": "Minutes the scan of another channel may be apart",
+      "neighbourHelp": "When the wait is over and the scan has no such channel, the closest scan of that channel is used, up to this many minutes apart. 0: channels of one scan only; at most 15. Clouds move about 10 km in 10 minutes, so their edges may not match exactly.",
       "animationFrames": "Animation frames",
       "animationFramesHelp": "0 makes no animation. From 2 to 48: after each new output the station makes an animated GIF of the newest outputs of the same product line, at most once every 15 minutes, replacing the one before. Off by default.",
       "animationFramesInvalid": "Use 0 (none) or a whole number from 2 to 48.",
@@ -3434,6 +3436,7 @@
       "animationFrameMsHelp": "How long each frame is shown, from 100 to 2000 milliseconds.",
       "animationFrameMsInvalid": "Use a whole number from 100 to 2000.",
       "waitInvalid": "Use a whole number of minutes from 1 to 60.",
+      "neighbourInvalid": "Use a whole number of minutes from 0 to 15.",
       "satellites": "Satellites",
       "satellitesHelp": "Profile identifiers separated by commas (goes-19). Empty: any satellite.",
       "regions": "Regions",
@@ -6503,7 +6506,21 @@
     "keepDaysHelp": "From {minimum} to {maximum}. Older files are deleted.",
     "invalid": "Use a whole number inside the limits.",
     "rate": "Calculated, for the most series the station keeps: about {writes} writes a day and about {megabytes} MB a day, one write every {minutes} minutes.",
-    "crash": "A crash or a power cut loses at most the last {minutes} minutes of the history; stopping the station in order loses none."
+    "crash": "A crash or a power cut loses at most the last {minutes} minutes of the history; stopping the station in order loses none.",
+    "choose": "Choose the measurements to keep",
+    "chooseHelp": "Off, the station keeps the first {capacity} measurements that appear. On, it keeps only the ones ticked below.",
+    "seriesUnavailable": "The list of measurements could not be read from the station.",
+    "leftOutCount": "Measurements without a history: {count} (the station has memory for {capacity})",
+    "count": "{count} of at most {capacity} chosen.",
+    "countMemory": "{count} of at most {capacity} chosen: about {megabytes} MB of memory.",
+    "overCap": "The ones above the limit are left out: untick some.",
+    "chooseOne": "Choose at least one measurement, or turn the choice off.",
+    "notChosenHelp": "Charts of a measurement that is not chosen stop here; the points it already has stay until they are too old. The choice applies after Save, without a restart.",
+    "kept": "kept now",
+    "leftOutCap": "left out now: no place",
+    "leftOutChoice": "not chosen",
+    "absent": "Not measured now",
+    "absentHelp": "kept when it appears"
   },
   "publicGalleryAdmin": {
     "title": "Public gallery",
@@ -7435,7 +7452,7 @@
       "reset": "Reset zoom",
       "from": "Window start",
       "to": "Window end",
-      "hint": "You can also drag on the chart to zoom to a window, or press + and - while the chart has the focus."
+      "hint": "You can also drag on the chart to zoom to a window, pinch it with two fingers on a touch screen, or press + and - while the chart has the focus."
     },
     "legend": {
       "label": "Series",

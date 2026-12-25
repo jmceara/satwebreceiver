@@ -42,6 +42,11 @@ cd .. && cargo build --release --locked  # embeds it
 - The binary and the interface report the same version: the workspace version is the single source,
   `frontend/package.json` mirrors it, and a test fails when they differ.
 
+## Release artifacts
+
+The downloadable archives are built by `scripts/build-linux.sh` and `scripts/build-windows.ps1`; see
+[release-artifacts.md](release-artifacts.md).
+
 ## Profiles
 
 Defined in the root `Cargo.toml`. Panic strategy is `unwind` in both: a failure in a later stage must
@@ -116,7 +121,8 @@ Both ARM64 routes were executed in task 126 and are recorded in
 Raspberry Pi 4 (Debian 13, Rust 1.100) and the cross build from x86_64 Linux (WSL Ubuntu) with
 `gcc-aarch64-linux-gnu` as the linker and the web interface built beforehand. The cross build needs no
 sysroot without driver features; with `driver-airspy` or `driver-rtlsdr` it needs the ARM64 libraries
-(`SWR_<LIB>_LIB_DIR`) and was not executed. Compiling for a target is not a support declaration;
+(`SWR_<LIB>_LIB_DIR`) and was not executed by hand; the release build does it in its container
+([release-artifacts.md](release-artifacts.md#linux-arm64)). Compiling for a target is not a support declaration;
 reception on a board is declared only by tasks 127 and 128.
 The Raspberry Pi 5 is expected to run the same build but is not tested.
 
@@ -211,6 +217,7 @@ Linux reproducibility was not checked. Note that `RUSTFLAGS` in the environment 
 | `--locked` with an out-of-date `Cargo.lock` | Executed: build fails as expected |
 | `cargo check --target aarch64-unknown-linux-gnu` from Windows | Executed, passed (type check only) |
 | ARM64 release link, cross from x86_64 Linux (WSL) | Executed, passed: ELF aarch64 binary (task 126) |
+| ARM64 release archive with the driver features, cross in the builder image (task 138) | Executed, passed ([release-artifacts.md](release-artifacts.md#linux-arm64)) |
 | ARM64 debug and release builds, native on a Raspberry Pi 4 | Executed, passed (task 126) |
 | Linux x86_64 builds and level 1 tests (WSL Ubuntu) | Executed, passed (task 126) |
 | CI run | Not executed: the repository has no remote yet |

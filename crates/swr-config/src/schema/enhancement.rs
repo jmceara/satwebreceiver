@@ -66,8 +66,12 @@ pub const DEFAULT_RULE_ANIMATION_FRAME_MS: u32 = 500;
 pub const MIN_RULE_ANIMATION_FRAME_MS: u32 = 100;
 /// Longest time a frame is shown, in milliseconds.
 pub const MAX_RULE_ANIMATION_FRAME_MS: u32 = 2000;
+/// Default minutes between the scans a rule may combine: one scan only (task 446).
+pub const DEFAULT_RULE_NEIGHBOUR_MINUTES: u32 = 0;
+/// Most minutes between the scans a rule may combine.
+pub const MAX_RULE_NEIGHBOUR_MINUTES: u32 = 15;
 /// The keys a rule may have.
-pub const RULE_KEYS: [&str; 14] = [
+pub const RULE_KEYS: [&str; 15] = [
     "name",
     "enabled",
     "kind",
@@ -79,6 +83,7 @@ pub const RULE_KEYS: [&str; 14] = [
     "overlay",
     "legend",
     "waitMinutes",
+    "neighbourMinutes",
     "animationFrames",
     "animationFrameMs",
     "description",
@@ -233,6 +238,9 @@ pub struct EnhancementRule {
     pub legend: bool,
     /// Minutes a rule of several channels waits for the other channels of a scan.
     pub wait_minutes: u32,
+    /// Task 446: for a composition, how many minutes away the other channels may be when the scan itself
+    /// does not have them once the wait is over; `0`: one scan only.
+    pub neighbour_minutes: u32,
     /// Task 392: the animation of the last N outputs of the rule, made after each new output; `0`:
     /// none.
     pub animation_frames: u32,
@@ -267,6 +275,12 @@ impl EnhancementRule {
         );
         map.insert("legend".to_owned(), Value::Bool(self.legend));
         map.insert("waitMinutes".to_owned(), Value::from(self.wait_minutes));
+        if self.neighbour_minutes > 0 {
+            map.insert(
+                "neighbourMinutes".to_owned(),
+                Value::from(self.neighbour_minutes),
+            );
+        }
         if self.animation_frames > 0 {
             map.insert(
                 "animationFrames".to_owned(),
@@ -334,6 +348,10 @@ fn rule_from_value(entry: &Map<String, Value>) -> Option<EnhancementRule> {
         },
         wait_minutes: match entry.get("waitMinutes") {
             None => DEFAULT_RULE_WAIT_MINUTES,
+            Some(value) => u32::try_from(value.as_u64()?).ok()?,
+        },
+        neighbour_minutes: match entry.get("neighbourMinutes") {
+            None | Some(Value::Null) => DEFAULT_RULE_NEIGHBOUR_MINUTES,
             Some(value) => u32::try_from(value.as_u64()?).ok()?,
         },
         animation_frames: match entry.get("animationFrames") {
@@ -416,6 +434,10 @@ fn add_usradioguy_rules(
             ),
         );
     }
+    // Task 446: the relay often sends channels 2 and 13 of full disks 10 minutes apart.
+    if let Some(rule) = rules.get_mut("usrg-geocolor") {
+        rule.neighbour_minutes = 10;
+    }
     for (id, name, example) in [
         (
             "fc-himawari9",
@@ -484,6 +506,7 @@ pub fn default_rules() -> BTreeMap<String, EnhancementRule> {
         overlay: Some(overlay("white")),
         legend: false,
         wait_minutes: DEFAULT_RULE_WAIT_MINUTES,
+        neighbour_minutes: DEFAULT_RULE_NEIGHBOUR_MINUTES,
         animation_frames: BUILT_IN_RULE_ANIMATION_FRAMES,
         animation_frame_ms: DEFAULT_RULE_ANIMATION_FRAME_MS,
         description: None,
@@ -575,6 +598,8 @@ pub fn animation_upgradable_rules(saved: &Map<String, Value>) -> Vec<String> {
             let before = EnhancementRule {
                 animation_frames: DEFAULT_RULE_ANIMATION_FRAMES,
                 animation_frame_ms: rule.animation_frame_ms,
+                // Newer than the animation (task 446): an old entry does not have it.
+                neighbour_minutes: rule.neighbour_minutes,
                 ..wanted.clone()
             };
             (rule.animation_frames == DEFAULT_RULE_ANIMATION_FRAMES && rule == before)
@@ -699,6 +724,25 @@ mod tests {
         let missing = missing_default_rules(["fc"]);
         assert!(!missing.contains_key("fc"));
         assert!(missing.values().all(|rule| rule.animation_frames == 24));
+    }
+
+    #[test]
+    fn only_geocolor_takes_the_neighbouring_scan_and_an_old_entry_does_not() {
+        let rules = default_rules();
+        for (id, rule) in &rules {
+            let minutes = if id == "usrg-geocolor" { 10 } else { 0 };
+            assert_eq!(rule.neighbour_minutes, minutes, "{id}");
+            assert_eq!(
+                rule.to_value().get("neighbourMinutes").is_some(),
+                minutes > 0
+            );
+        }
+        // An entry saved before task 446 keeps one scan, and is still offered the animation.
+        let mut saved = saved_without_animation();
+        let old = saved["usrg-geocolor"].as_object_mut().unwrap();
+        old.remove("neighbourMinutes");
+        assert_eq!(rule_from_value(old).unwrap().neighbour_minutes, 0);
+        assert!(animation_upgradable_rules(&saved).contains(&"usrg-geocolor".to_owned()));
     }
 
     fn saved_without_animation() -> Map<String, Value> {

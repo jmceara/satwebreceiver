@@ -69,6 +69,13 @@ Licenses of references, native libraries and assets, verified in primary sources
 | Reference theme `fearp/laravel-fearp-theme` | MIT (declared) | Holder recorded in [third-party.md](third-party.md#bundled-assets-frontend) |
 | Frontend development tools | MIT, Apache-2.0 | Not distributed |
 
+## Release artifacts
+
+A distributed archive carries the project license, `THIRD-PARTY-NOTICES.md`, the license files of the
+bundled libraries, of the Rust crates and of the runtime npm packages, and offers the sources of the
+bundled libraries beside it ([release-artifacts.md](../development/release-artifacts.md)). The
+revision in `BUILD-INFO` identifies the corresponding source of the program itself.
+
 ## Official documentation and data
 
 Official documentation of the GOES system and orbital data are reference sources; when reproducing

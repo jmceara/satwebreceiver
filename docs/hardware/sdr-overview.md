@@ -108,3 +108,8 @@ hosts: the table compares the devices' behavior, not the hosts):
 | CPU of the process, share of one core | 22–42 % (libairspy transfer threads dominate; the reading thread 1–5 %) | 0.0–1.0 % (Windows measure, order of magnitude) |
 | Bias-T | 4.5 V, last commanded | GPIO 0 of the RTL2832U, last commanded |
 | Reconnect while the process runs | 20 ms | about 1.05 s |
+
+## Windows
+
+The Windows release archive brings the Airspy and RTL-SDR libraries; the receiver still needs the WinUSB
+driver ([windows-usb-drivers.md](../operations/windows-usb-drivers.md)).

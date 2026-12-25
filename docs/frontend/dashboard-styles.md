@@ -82,7 +82,7 @@ Permissions: `images.view` for `image-strip` and `station-story` (without it the
 
 - Range: 15 min, 1 h, 6 h (default), 24 h, 7 d. A style with the range chrome (`widgets-story`, task 410) has one control in its toolbar that stores `settings.range`; the charts, number cards, gauges and tables follow it. Each chart also keeps its own range buttons: a choice made there holds until the range of the page changes. The other styles have no page control yet and their charts start from `settings.range` or 6 h.
 - Type: line, area, bars, table of the values (saved in the options of the widget through the page actions, so it follows the person). Series switched on and off in the legend (saved as `hiddenSeries`).
-- Zoom by dragging on the plot with a mouse, by the *Zoom* panel (buttons and a two-handle brush made of two sliders, which work by touch and keyboard) and with `+` and `−` on the focused plot; *Reset zoom*. Pinching the plot is not implemented. The zoom is applied to the loaded points: it does not ask the station for a finer step. In `mission-control` the zoom is shared by all charts by default (`syncZoom`).
+- Zoom by dragging on the plot with a mouse, by the *Zoom* panel (buttons and a two-handle brush made of two sliders, which work by touch and keyboard) and with `+` and `−` on the focused plot; *Reset zoom*. Two fingers on the plot (task 433, `shared/charts/usePlotPinch.ts`) zoom and move the same window, inside the same limits; one finger scrolls the page. The zoom is applied to the loaded points: it does not ask the station for a finer step. In `mission-control` the zoom is shared by all charts by default (`syncZoom`).
 - *Compare* draws the previous period dashed. *Pause* and *Resume* for the page.
 - A gap is a gap. Times are UTC.
 

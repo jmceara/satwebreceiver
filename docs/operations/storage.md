@@ -139,28 +139,31 @@ are stored but the database does not take their references (`storage.reference_f
 ## Reception quality history
 
 The station keeps per-minute aggregates (minimum, mean, maximum, last value, samples, unavailable samples) of the numeric
-reception and pipeline measurements in the database, for `monitoring.qualityHistory.keepDays` days (default 30, 1 to 365),
-for the charts of the Reception Quality module ([how it works](../modules/app.md#quality-history)). It is **operational
-history, not received products**: it has its own retention (a daily deletion of the minutes older than `keepDays`), it is not
-in the backup set, and the rule that nothing received is deleted without an enabled retention policy does not apply to it.
+reception and pipeline measurements in daily files, `metrics/YYYYMMDD.swq` in the data directory, for
+`monitoring.qualityHistory.keepDays` days (default 30, 1 to 365), for the charts of the Reception Quality module
+([how it works](../modules/app.md#quality-history)). It is **operational history, not received products**: it has its own
+retention (a daily deletion of the files older than `keepDays`), it is not in the backup set, and the rule that nothing
+received is deleted without an enabled retention policy does not apply to it.
 
-**Expected size.** The row of one measurement and one minute measured **128 bytes** in the SQLite file (the aggregate
-row, its primary key and the index on the minute; 100 series for a day, 144 000 rows, 18.4 MB, on Windows x86_64; not
-measured on a Raspberry Pi). Rows per day = series x 1 440, because a measurement that was unavailable all minute still
-has a row (with its count of unavailable samples and no value). With the default prefixes (`pipeline.`, `reception.`) the
-station of this version publishes 36 numeric measurements (counted from the registered sources), so:
+**Memory first.** The minutes reach the disk every `monitoring.metricsHistory.flushMinutes` (default 10) and when the station
+stops in order; a power cut loses at most that interval. Versions before task 423 wrote one database transaction a minute;
+their rows are still shown and are deleted as they expire (the database file does not shrink by itself).
 
-| `keepDays` | Rows | Size at 128 bytes a row |
-|---|---|---|
-| 1 | 51 840 | 6.3 MiB |
-| 30 (default) | 1.56 million | 190 MiB |
-| 90 | 4.67 million | 570 MiB |
-| 365 | 18.9 million | 2.3 GiB |
+**Expected size.** About **42 bytes** for one measurement and one minute, less when the value did not change during the
+minute. With the default prefixes (`pipeline.`, `reception.`) the station publishes 36 numeric measurements, so at most
+(measured for 30 days on Windows x86_64, the others in proportion; not measured on a Raspberry Pi):
+
+| `keepDays` | Size |
+|---|---|
+| 1 | 2.1 MiB |
+| 30 (default) | 62 MiB |
+| 90 | 190 MiB |
+| 365 | 760 MiB |
 
 The figures follow the number of series: a configured prefix that matches more measurements (`cpu.`, `memory.`, `storage.`)
-grows the table in proportion, and the disk-space guard of the products does not watch this table. The recorder writes one
-transaction a minute and never blocks reception: when the store is slow or down the finished minutes wait in a queue of
-ten and the oldest are dropped and counted (`quality_history.dropped_minutes`).
+grows the files in proportion, and the disk-space guard of the products does not watch them. Reception never waits for them:
+with a disk that refuses, the minutes wait in memory (at most 1 500) and the oldest are dropped and counted
+(`quality_history.dropped_minutes`).
 
 ## Related
 

@@ -9,10 +9,9 @@ use axum::extract::{RawQuery, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Serialize;
-use swr_storage::quality::{self, SeriesPoint};
+use swr_monitor::QualityPoint;
 
 use super::common::{invalid, no_parameters};
-use crate::products::database_failure;
 use crate::quality::{minute_time, parse_series, services, settings};
 use crate::response::{ApiFailure, json_response};
 use crate::system::{ApiContext, format_time};
@@ -47,9 +46,7 @@ pub(super) async fn measurements(
 ) -> Result<Response, ApiFailure> {
     no_parameters(raw.as_deref())?;
     let services = services(&context)?;
-    let stored = quality::names(&services.database)
-        .await
-        .map_err(database_failure)?;
+    let stored = services.names().await?;
     let snapshot = context.monitor().snapshot();
     let items = stored
         .into_iter()
@@ -88,8 +85,8 @@ struct PointBody {
     unavailable: u64,
 }
 
-impl From<&SeriesPoint> for PointBody {
-    fn from(point: &SeriesPoint) -> Self {
+impl From<&QualityPoint> for PointBody {
+    fn from(point: &QualityPoint) -> Self {
         Self {
             time: format_time(minute_time(point.minute)),
             min: point.min,
@@ -135,15 +132,7 @@ pub(super) async fn series(
                     .collect(),
             )
         })?;
-    let found = quality::query_series(
-        &services.database,
-        &request.names,
-        request.from_minute,
-        request.to_minute,
-        request.max_points,
-    )
-    .await
-    .map_err(database_failure)?;
+    let found = services.find(request).await?;
     let snapshot = context.monitor().snapshot();
     Ok(json_response(
         StatusCode::OK,
@@ -152,14 +141,14 @@ pub(super) async fn series(
             series: found
                 .series
                 .into_iter()
-                .map(|series| SeriesBody {
+                .map(|(name, points)| SeriesBody {
                     unit: snapshot
                         .measurements
                         .iter()
-                        .find(|m| m.name == series.name)
+                        .find(|m| m.name == name)
                         .map(|m| m.unit),
-                    points: series.points.iter().map(PointBody::from).collect(),
-                    name: series.name,
+                    points: points.iter().map(PointBody::from).collect(),
+                    name,
                 })
                 .collect(),
         },

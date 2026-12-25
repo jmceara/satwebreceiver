@@ -645,8 +645,14 @@ impl ApiContext {
     /// The same with the reception quality history (task 226): the quality resources. Without it
     /// they answer `api.not_implemented`. `database` serves the queries.
     #[must_use]
-    pub fn with_quality(self, database: swr_storage::db::Database) -> Self {
-        self.rebuild(|inner| inner.quality = Some(crate::quality::QualityServices { database }))
+    pub fn with_quality(
+        self,
+        database: swr_storage::db::Database,
+        store: swr_monitor::QualityStore,
+    ) -> Self {
+        self.rebuild(|inner| {
+            inner.quality = Some(crate::quality::QualityServices { database, store });
+        })
     }
 
     /// The same with the metrics history (task 406): the `metrics` resources. Without it they

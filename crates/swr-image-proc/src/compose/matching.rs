@@ -213,6 +213,13 @@ pub fn same_channel(a: &str, b: &str) -> bool {
 ///
 /// [`Mismatch`] for the first rule that fails (see the module documentation for the order).
 pub fn match_sources(sources: &[(Role, SourceFacts)]) -> Result<(), Mismatch> {
+    match_sources_within(sources, SCAN_TOLERANCE_SECONDS)
+}
+
+fn match_sources_within(
+    sources: &[(Role, SourceFacts)],
+    tolerance_seconds: i64,
+) -> Result<(), Mismatch> {
     let mut facts: [Option<&SourceFacts>; 3] = [None; 3];
     for (role, fact) in sources {
         if facts[role.index()].replace(fact).is_some() {
@@ -294,7 +301,7 @@ pub fn match_sources(sources: &[(Role, SourceFacts)]) -> Result<(), Mismatch> {
         }
     }
     let spread = i128::from(latest.1.time_unix_ms) - i128::from(earliest.1.time_unix_ms);
-    if spread > i128::from(SCAN_TOLERANCE_SECONDS) * 1000 {
+    if spread > i128::from(tolerance_seconds) * 1000 {
         return Err(fail(MismatchReason::TimeApart, latest.0, Some(earliest.0)));
     }
     Ok(())
@@ -308,7 +315,21 @@ pub fn match_sources(sources: &[(Role, SourceFacts)]) -> Result<(), Mismatch> {
 /// [`Mismatch`]; a channel that is not the recipe's is [`MismatchReason::WrongChannel`], reported
 /// after the checks of [`match_sources`] pass.
 pub fn match_recipe(recipe: &Recipe, sources: &[(Role, SourceFacts)]) -> Result<(), Mismatch> {
-    match_sources(sources)?;
+    match_recipe_within(recipe, sources, SCAN_TOLERANCE_SECONDS)
+}
+
+/// Like [`match_recipe`], with the scan times at most `tolerance_seconds` apart: an automatic rule that
+/// accepts the neighbouring scan (task 446) asks for more than [`SCAN_TOLERANCE_SECONDS`].
+///
+/// # Errors
+///
+/// As [`match_recipe`].
+pub fn match_recipe_within(
+    recipe: &Recipe,
+    sources: &[(Role, SourceFacts)],
+    tolerance_seconds: i64,
+) -> Result<(), Mismatch> {
+    match_sources_within(sources, tolerance_seconds)?;
     for role in ROLES {
         let wanted = recipe.channel(role);
         let has = sources

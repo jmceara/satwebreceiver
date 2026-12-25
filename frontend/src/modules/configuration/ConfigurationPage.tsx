@@ -58,7 +58,7 @@ function keepsOnlyImages(settings: Record<string, unknown>): boolean {
 export type ConfigurationApi = SectionApi &
   SimpleSetupApi &
   Pick<ApiClient, 'getConfig' | 'getConfigSchema' | 'getRestartCapability' | 'requestRestart'> &
-  Partial<Pick<ApiClient, 'getProductFacets'>>;
+  Partial<Pick<ApiClient, 'getProductFacets' | 'getMetricsSeries'>>;
 
 /**
  * The Configuration module: one page per section of the schema. A section with no editable field
@@ -167,7 +167,7 @@ export function ConfigurationPage({
     // Monitoring is an advanced section: opened from its address in the Simple mode, it shows its panel
     // under the banner like every advanced screen.
     'monitoring.metricsHistory': ({ value, onChange, error }) => {
-      const panel = <MetricsHistoryPanel value={value} onChange={onChange} error={error} />;
+      const panel = <MetricsHistoryPanel api={api} value={value} onChange={onChange} error={error} />;
       return currentShown ? <AdvancedOnly panel="metricsHistory">{panel}</AdvancedOnly> : panel;
     },
   };

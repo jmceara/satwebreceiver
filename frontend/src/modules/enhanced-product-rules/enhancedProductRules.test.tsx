@@ -168,6 +168,20 @@ describe('the rule model', () => {
     expect(optionOfProblem('images.enhancementRules.ch13.animationFrames', form)).toBe('animationFrames');
   });
 
+  it('keeps the neighbouring scan a composition accepts, and offers it to a composition only (task 446)', () => {
+    const form = formOf('fc', definitionOf(rule('fc', { ...FC, neighbourMinutes: 10 })));
+    expect(form.neighbourMinutes).toBe('10');
+    const kept = buildRule(formWithChanges(form, { legend: true }, CHOICES), t);
+    expect(kept.ok && kept.rule.neighbourMinutes).toBe(10);
+    const off = buildRule(formWithChanges(form, { neighbourMinutes: 0 }, CHOICES), t);
+    expect(off.ok && off.rule).not.toHaveProperty('neighbourMinutes');
+    const refused = buildRule(formWithChanges(form, { neighbourMinutes: 16 }, CHOICES), t);
+    expect(Object.keys(refused.ok ? {} : refused.errors)).toEqual(['neighbourMinutes']);
+    const chain = buildRule(formWithChanges(form, { recipeType: 'chain', preset: 'gradient:goestools-ir', channels: '13' }, CHOICES), t);
+    expect(chain.ok && chain.rule).not.toHaveProperty('neighbourMinutes');
+    expect(optionOfProblem('images.enhancementRules.fc.neighbourMinutes', form)).toBe('neighbourMinutes');
+  });
+
   it('puts a problem on the field that holds it', () => {
     const composition = formOf('fc', definitionOf(FC));
     const chain = formOf('ch13', definitionOf(rule('ch13')));

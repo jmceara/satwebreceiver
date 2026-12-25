@@ -13,6 +13,7 @@ use super::sdr::{boolean, child, integer, object, range, required};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
     MAX_RECIPE_ID_BYTES, MAX_RULE_ANIMATION_FRAME_MS, MAX_RULE_ANIMATION_FRAMES,
+    MAX_RULE_NEIGHBOUR_MINUTES,
     MAX_RULE_NAME_BYTES, MAX_RULE_STEPS, MAX_RULE_WAIT_MINUTES, MAX_SELECTOR_BYTES,
     MAX_SELECTOR_VALUES, MIN_RULE_ANIMATION_FRAME_MS, MIN_RULE_ANIMATION_FRAMES,
     MIN_RULE_WAIT_MINUTES, OVERLAY_COLOURS, OVERLAY_KEYS, RULE_KEYS, RuleKind, RuleRecipe,
@@ -230,6 +231,15 @@ pub(crate) fn check_entry(path: &str, value: &Value, report: &mut ValidationRepo
             report,
         );
     }
+    if let Some(minutes) = entry.get("neighbourMinutes").filter(|v| !v.is_null()) {
+        let _ = integer(
+            &child(path, "neighbourMinutes"),
+            minutes,
+            0,
+            u64::from(MAX_RULE_NEIGHBOUR_MINUTES),
+            report,
+        );
+    }
     check_animation(path, entry, report);
 }
 
@@ -349,6 +359,8 @@ mod tests {
         for good in [
             json!({}),
             json!({"animationFrames": 0}),
+            json!({"neighbourMinutes": 0}),
+            json!({"neighbourMinutes": 15}),
             json!({"animationFrames": 2, "animationFrameMs": 100}),
             json!({"animationFrames": 48, "animationFrameMs": 2000}),
         ] {
@@ -356,6 +368,7 @@ mod tests {
         }
         for (bad, field) in [
             (json!({"animationFrames": 1}), "animationFrames"),
+            (json!({"neighbourMinutes": 16}), "neighbourMinutes"),
             (json!({"animationFrames": 49}), "animationFrames"),
             (
                 json!({"animationFrames": 4, "animationFrameMs": 99}),

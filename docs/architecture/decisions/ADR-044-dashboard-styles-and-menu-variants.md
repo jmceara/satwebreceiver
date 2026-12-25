@@ -230,9 +230,9 @@ shutdown.
 - A failed write keeps the points in RAM (they are in the rings) and tries at the next interval; what leaves the rings before that is lost and counted.
 - The files are not in the backup set, like the quality history.
 
-**Relation to the quality history (task 226).** Today it stays as built: per-minute rows in the database for 30 days, for the Reception Quality
-screen, so the memory-first rule holds for the new store but not yet for that one. On 2026-12-24 the owner decided to move it onto this store (task 423; migration of
-the rows already stored is optional).
+**Relation to the quality history (task 226).** By decision of the owner of 2026-12-24 it is memory first too (task 423): its minutes stay in RAM and reach the data tree
+with `flushMinutes`, in the frames of this store but in their own daily files, because they keep the counts of the samples and up to 365 days, which the rings do not. The rows
+already in the database are not migrated: they are shown until they expire ([swr-monitor](../../modules/swr-monitor.md#minutes-of-the-quality-history-task-423)).
 
 **API** (permission `monitor.view`; memory only; a class of read like the monitor):
 
@@ -385,7 +385,7 @@ The owner approved, on 2026-12-24, three of the values above (no longer *propose
 - The menu variant `story` is the default for every user, those of today included; *Classic* is one choice away.
 - The metrics are written to the SD card every 10 minutes (`flushMinutes` 10) and kept for 7 days (`keepDays` 7).
 - The retention and the switching off of the backup before a migration (task 404) stay an environment variable; no configuration field.
-- The quality history of task 226 moves onto this store (task 423); the SNR and RSSI series are collected (task 424); the series cap and the
+- The quality history of task 226 is memory first, with the files of this store (task 423, done); the SNR and RSSI series are collected (task 424); the series cap and the
   choice of the kept series are task 425; the short menu labels are translated (ADR-001 amendment, task 426); the menu may hold the
   two-state Simple / Advanced switch (ADR-026 amendment).
 

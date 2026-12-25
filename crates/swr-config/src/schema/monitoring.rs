@@ -72,6 +72,22 @@ pub const MIN_METRICS_KEEP_DAYS: u32 = 1;
 /// Most accepted days of the metrics history.
 pub const MAX_METRICS_KEEP_DAYS: u32 = 7;
 
+/// Most entries of `monitoring.metricsHistory.series`: the series the store holds.
+pub const MAX_METRICS_SERIES: usize = 96;
+/// Longest entry of `monitoring.metricsHistory.series`, in bytes.
+pub const MAX_METRICS_SERIES_BYTES: usize = 64;
+
+/// Whether `text` can name a measurement, or a group of them when it ends with a point.
+#[must_use]
+pub fn is_metrics_series(text: &str) -> bool {
+    !text.is_empty()
+        && text.len() <= MAX_METRICS_SERIES_BYTES
+        && !text.starts_with('.')
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.')
+}
+
 /// `monitoring.metricsHistory` (task 406, ADR-044): the time series of the metrics, kept in RAM
 /// and written to the data tree only after `flushMinutes`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -83,6 +99,10 @@ pub struct MetricsHistory {
     pub flush_minutes: u32,
     /// Days the series are kept.
     pub keep_days: u32,
+    /// The measurements to keep (task 425): names, or prefixes that end with a point. Absent: the
+    /// first ones to appear, up to the cap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series: Option<Vec<String>>,
 }
 
 impl Default for MetricsHistory {
@@ -91,6 +111,7 @@ impl Default for MetricsHistory {
             enabled: true,
             flush_minutes: DEFAULT_METRICS_FLUSH_MINUTES,
             keep_days: DEFAULT_METRICS_KEEP_DAYS,
+            series: None,
         }
     }
 }
@@ -118,6 +139,15 @@ pub(crate) fn metrics_history_from_value(value: &Value) -> Option<MetricsHistory
     }
     if let Some(days) = object.get("keepDays") {
         history.keep_days = u32::try_from(days.as_u64()?).ok()?;
+    }
+    if let Some(series) = object.get("series") {
+        history.series = Some(
+            series
+                .as_array()?
+                .iter()
+                .map(|entry| entry.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()?,
+        );
     }
     Some(history)
 }

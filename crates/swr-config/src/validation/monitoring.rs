@@ -10,9 +10,10 @@ use super::errors::{ValidationIssue, ValidationReport, code, wrong_type};
 use super::sdr::{boolean, child, integer, object};
 use crate::descriptor::FieldDescriptor;
 use crate::schema::{
-    MAX_METRICS_FLUSH_MINUTES, MAX_METRICS_KEEP_DAYS, MAX_QUALITY_KEEP_DAYS,
-    MAX_QUALITY_PREFIX_BYTES, MAX_QUALITY_PREFIXES, MIN_METRICS_FLUSH_MINUTES,
-    MIN_METRICS_KEEP_DAYS, MIN_QUALITY_KEEP_DAYS, is_quality_prefix,
+    MAX_METRICS_FLUSH_MINUTES, MAX_METRICS_KEEP_DAYS, MAX_METRICS_SERIES, MAX_METRICS_SERIES_BYTES,
+    MAX_QUALITY_KEEP_DAYS, MAX_QUALITY_PREFIX_BYTES, MAX_QUALITY_PREFIXES,
+    MIN_METRICS_FLUSH_MINUTES, MIN_METRICS_KEEP_DAYS, MIN_QUALITY_KEEP_DAYS, is_metrics_series,
+    is_quality_prefix,
 };
 
 /// The keys the object may have.
@@ -39,15 +40,25 @@ pub(crate) fn check_quality_history(
         );
     }
     if let Some(prefixes) = entry.get("prefixes") {
-        check_prefixes(&child(path, "prefixes"), prefixes, report);
+        check_names(
+            &child(path, "prefixes"),
+            prefixes,
+            &NameRules {
+                max_items: MAX_QUALITY_PREFIXES,
+                max_bytes: MAX_QUALITY_PREFIX_BYTES,
+                valid: is_quality_prefix,
+                format: "printable_ascii",
+            },
+            report,
+        );
     }
 }
 
 /// The keys of `monitoring.metricsHistory`.
-const METRICS_KEYS: [&str; 3] = ["enabled", "flushMinutes", "keepDays"];
+const METRICS_KEYS: [&str; 4] = ["enabled", "flushMinutes", "keepDays", "series"];
 
-/// `monitoring.metricsHistory` (task 406): `enabled` (boolean), `flushMinutes` (5 to 1440) and
-/// `keepDays` (1 to 7). A missing key takes its default.
+/// `monitoring.metricsHistory` (task 406): `enabled` (boolean), `flushMinutes` (5 to 1440),
+/// `keepDays` (1 to 7) and `series` (1 to 96 names or prefixes, task 425). A missing key takes its default.
 pub(crate) fn check_metrics_history(
     field: &FieldDescriptor,
     value: &Value,
@@ -76,22 +87,42 @@ pub(crate) fn check_metrics_history(
             report,
         );
     }
+    if let Some(series) = entry.get("series") {
+        check_names(
+            &child(path, "series"),
+            series,
+            &NameRules {
+                max_items: MAX_METRICS_SERIES,
+                max_bytes: MAX_METRICS_SERIES_BYTES,
+                valid: is_metrics_series,
+                format: "measurement_name",
+            },
+            report,
+        );
+    }
 }
 
-fn check_prefixes(path: &str, value: &Value, report: &mut ValidationReport) {
+/// The rules of a list of names or prefixes.
+struct NameRules {
+    max_items: usize,
+    max_bytes: usize,
+    valid: fn(&str) -> bool,
+    format: &'static str,
+}
+
+fn check_names(path: &str, value: &Value, rules: &NameRules, report: &mut ValidationReport) {
     let Value::Array(items) = value else {
         report.push(wrong_type(path, "array", value));
         return;
     };
     if items.is_empty() {
-        // At least one prefix: an empty list would record nothing while claiming to be enabled.
+        // At least one entry: an empty list would record nothing while claiming to be enabled.
         report.push(ValidationIssue::error(path, code::REQUIRED));
         return;
     }
-    if items.len() > MAX_QUALITY_PREFIXES {
+    if items.len() > rules.max_items {
         report.push(
-            ValidationIssue::error(path, code::TOO_MANY_ITEMS)
-                .with("maxItems", MAX_QUALITY_PREFIXES),
+            ValidationIssue::error(path, code::TOO_MANY_ITEMS).with("maxItems", rules.max_items),
         );
         return;
     }
@@ -102,14 +133,13 @@ fn check_prefixes(path: &str, value: &Value, report: &mut ValidationReport) {
             report.push(wrong_type(&at, "string", item));
             continue;
         };
-        if text.len() > MAX_QUALITY_PREFIX_BYTES {
+        if text.len() > rules.max_bytes {
             report.push(
-                ValidationIssue::error(at, code::TOO_LONG)
-                    .with("maxLength", MAX_QUALITY_PREFIX_BYTES),
+                ValidationIssue::error(at, code::TOO_LONG).with("maxLength", rules.max_bytes),
             );
-        } else if !is_quality_prefix(text) {
+        } else if !(rules.valid)(text) {
             report.push(
-                ValidationIssue::error(at, code::INVALID_FORMAT).with("format", "printable_ascii"),
+                ValidationIssue::error(at, code::INVALID_FORMAT).with("format", rules.format),
             );
         } else if seen.contains(&text) {
             report.push(ValidationIssue::error(at, code::DUPLICATE_ENTRY));

@@ -138,10 +138,23 @@ defect of the reception path. Each has a commit; none is open.
 |---|---|
 | Run of the hosted `ubuntu-24.04-arm` CI job | Task 135 (compatibility matrix), when the repository has a remote |
 | 16 KiB page kernel run (Raspberry Pi 5) | Not tested: no board (owner, 2026-12-24) |
-| Cross build with `driver-airspy` / `driver-rtlsdr` and an ARM64 sysroot | Task 138 (ARM64 build) |
 | RTL-SDR Blog V1.4.0 library on ARM64 (CI uses it; this run used the distribution's) | Task 127 and CI |
 | Large IQ and LRIT reference sets on ARM64 | Task 134 / the owner (data not in the repository) |
 | Timing, sample-rate limits and load behaviour on the boards | Tasks 127 and 128 (Raspberry Pi 5: not tested) |
+
+## Release artifact (task 138)
+
+`scripts/build-linux.sh --arch arm64` cross builds the archive with `driver-airspy` and `driver-rtlsdr`
+and the bundled libraries ([release-artifacts.md](../development/release-artifacts.md#linux-arm64)).
+2026-12-24, build 1467 of commit `e97d4cf`, SHA-256
+`e91070eec69635f21471bdbc0c89e98fe117e0a7ca111670f27cb0aff47560ab`:
+
+| Where | Result |
+|---|---|
+| Emulation (`qemu-user`): Debian 11 and Debian 13 containers | Smoke test passed |
+| Raspberry Pi 3 Model B Plus Rev 1.3, Debian 13 (64-bit), two RTL-SDR units attached | Smoke test passed: bundled libraries, both units listed by the scan, simulated receiver streaming. No reception with a real receiver |
+| Raspberry Pi 4 | **Not run** with this artifact (the software was validated natively by task 126) |
+| Raspberry Pi 5 | Not tested: no board |
 
 ## Fuzz smoke run
 

@@ -84,7 +84,7 @@ pub enum FieldKind {
     /// Rules of automatic enhanced products (task 249): an object whose keys are rule identifiers
     /// and whose values are objects (`name`, `enabled`, `kind`, `satellites`, `regions`,
     /// `channels`, `products`, `recipe`, `overlay`, `legend`, `waitMinutes`, `animationFrames`,
-    /// `animationFrameMs`, `description`); shape and limits in `docs/modules/swr-config.md`. Edited by the enhanced products panel through
+    /// `animationFrameMs`, `neighbourMinutes`, `description`); shape and limits in `docs/modules/swr-config.md`. Edited by the enhanced products panel through
     /// its own commands.
     EnhancementRules,
     /// The reception quality history (task 226): an object with the keys `enabled`, `prefixes`

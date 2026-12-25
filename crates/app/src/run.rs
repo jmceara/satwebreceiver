@@ -864,7 +864,8 @@ fn services(
         &product_threads,
     );
     // The reception quality history (task 226): per-minute aggregates of the reception and
-    // pipeline measurements, written outside the reception path on threads of lowered priority.
+    // pipeline measurements, in memory and written to the data tree with the interval of the
+    // metrics history (task 423), outside the reception path on threads of lowered priority.
     let quality_status = Arc::new(crate::quality_history::Status::default());
     if let Err(error) = monitor.register(Box::new(
         crate::quality_history::QualityHistorySource::new(Arc::clone(&quality_status)),
@@ -874,17 +875,25 @@ fn services(
     let quality_settings: crate::quality_history::SettingsSource = {
         let configuration = Arc::clone(configuration);
         Arc::new(move || {
-            configuration
-                .snapshot()
-                .settings()
-                .monitoring
-                .quality_history
-                .clone()
+            let snapshot = configuration.snapshot();
+            let monitoring = &snapshot.settings().monitoring;
+            let metrics = &monitoring.metrics_history;
+            crate::quality_history::RecorderSettings {
+                history: monitoring.quality_history.clone(),
+                flush_interval: MetricsSettings::new(true, metrics.flush_minutes, metrics.keep_days)
+                    .flush_interval,
+            }
         })
     };
+    let quality_store = swr_monitor::QualityStore::new(paths.data_dir.join(METRICS_DIR));
+    // The rows that task 226 wrote in the database: served until they expire, never added to.
+    let old_rows = database.clone();
     let quality_history = crate::quality_history::QualityHistoryService::new(
         monitor.clone(),
-        Arc::new(crate::quality_history::DatabaseSink::new(database.clone())),
+        quality_store.clone(),
+        Box::new(move |cutoff| {
+            swr_storage::quality::delete_before_blocking(&old_rows, cutoff).unwrap_or(0)
+        }),
         quality_settings,
         quality_status,
         &product_threads,
@@ -901,12 +910,14 @@ fn services(
                 .metrics_history
                 .clone();
             MetricsSettings::new(history.enabled, history.flush_minutes, history.keep_days)
+                .with_series(history.series)
         })
     };
-    let metrics_history = MetricsHistory::new(
+    let metrics_history = MetricsHistory::with_observer(
         paths.data_dir.join(METRICS_DIR),
         metrics_settings,
         swr_monitor::system_clock(),
+        Arc::new(log_left_out),
     );
     let recording_service = RecordingService::new(
         recordings.clone(),
@@ -1109,7 +1120,7 @@ fn services(
             backups: backup_resource,
             recovery: recovery_reports,
             catalogs,
-            quality: database.clone(),
+            quality: (database.clone(), quality_store),
             metrics: metrics_history,
             alerts: (database.clone(), alert_events, alert_delivery),
             text_search: text_index.map(|index| (index, database.clone())),
@@ -1329,8 +1340,9 @@ struct ApiResources {
     chain: Arc<crate::chain::ChainService>,
     /// The product store (task 087) and the data root the storage status reports.
     storage: Option<(swr_storage::ProductStore, std::path::PathBuf)>,
-    /// The database of the reception quality history (task 226).
-    quality: swr_storage::db::Database,
+    /// The database, with the old rows of the reception quality history (task 226), and the
+    /// store of its minutes (task 423).
+    quality: (swr_storage::db::Database, swr_monitor::QualityStore),
     /// The time series of the metrics (task 406).
     metrics: MetricsHistory,
     /// The alert history and the records of the evaluation (task 315).
@@ -1508,12 +1520,12 @@ fn api_server(
         .with_alerts(alert_database, alert_events)
         .with_alert_delivery(Arc::new(alert_delivery))
         .with_receptions(reception_database, reception_events)
-        .with_alignment(resources.quality.clone())
-        .with_ui_preferences(resources.quality.clone())
+        .with_alignment(resources.quality.0.clone())
+        .with_ui_preferences(resources.quality.0.clone())
         // An outbound request (task 110): used only while
         // `antenna.orbitalData.enabled` is on, which it is not by default.
         .with_orbital(
-            resources.quality.clone(),
+            resources.quality.0.clone(),
             Some(Arc::new(crate::orbital::HttpFetcher)),
         )
         // The World Magnetic Model kept in the data directory; downloaded only when an operator
@@ -1522,7 +1534,7 @@ fn api_server(
             std::path::PathBuf::from(&configuration.startup().general.data_dir).join("magnetic"),
             Some(Arc::new(crate::orbital::HttpFetcher)),
         )
-        .with_quality(resources.quality)
+        .with_quality(resources.quality.0, resources.quality.1)
         .with_metrics(resources.metrics);
     let context = match resources.images {
         Some((index, database)) => context.with_images(index, database),
@@ -1659,6 +1671,29 @@ fn forget_removed_instances(database: &swr_storage::db::Database) -> crate::inst
             );
         }
     })
+}
+
+/// One line each time the measurements without a history change (task 425), identifiers only.
+fn log_left_out(left_out: &[swr_monitor::LeftOut]) {
+    let names = |reason| {
+        left_out
+            .iter()
+            .filter(|entry| entry.reason == reason)
+            .map(|entry| entry.name)
+            .collect::<Vec<_>>()
+    };
+    let cap = names(swr_monitor::LeftOutReason::Cap);
+    let not_selected = names(swr_monitor::LeftOutReason::NotSelected);
+    swr_logging::system!(
+        info,
+        "metrics history: {} measurements left out because it keeps at most {} [{}]; {} not \
+         selected in the configuration [{}]",
+        cap.len(),
+        swr_monitor::MAX_SERIES,
+        cap.join(", "),
+        not_selected.len(),
+        not_selected.join(", ")
+    );
 }
 
 #[cfg(test)]

@@ -22,7 +22,7 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use swr_image_proc::compose::{Recipe, same_channel};
+use swr_image_proc::compose::{Recipe, SCAN_TOLERANCE_SECONDS, same_channel};
 use swr_image_proc::composite::CompositeRecipe;
 use swr_image_proc::{Chain, Registry};
 
@@ -37,6 +37,8 @@ const DEFAULT_FRAME_MS: u64 = 500;
 /// Shortest and longest time of a frame, in milliseconds.
 const MIN_FRAME_MS: u64 = 100;
 const MAX_FRAME_MS: u64 = 2000;
+/// Most minutes between the scans a rule may combine (the configuration limit, task 446).
+pub const MAX_NEIGHBOUR_MINUTES: u64 = 15;
 
 /// What a rule makes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,6 +109,9 @@ pub struct Rule {
     pub legend: bool,
     /// How long a rule of several channels waits for the other channels of a scan.
     pub wait: Duration,
+    /// Task 446: how far in time the other channels may be when the scan itself does not have them once
+    /// the wait is over; `None`: one scan only. For a composition.
+    pub neighbour: Option<Duration>,
     /// Task 392: the animation of the last N outputs (2 to 48) made after each new output; `None`:
     /// the rule makes none.
     pub animation: Option<AnimationSpec>,
@@ -298,6 +303,11 @@ impl Rule {
             .unwrap_or(5)
             .clamp(1, MAX_WAIT_MINUTES);
         let animation = animation_of(map);
+        let neighbour = map
+            .get("neighbourMinutes")
+            .and_then(Value::as_u64)
+            .unwrap_or(0)
+            .min(MAX_NEIGHBOUR_MINUTES);
         Ok(Self {
             id: id.to_owned(),
             name: text("name")?,
@@ -311,6 +321,11 @@ impl Rule {
             overlay,
             legend: map.get("legend").and_then(Value::as_bool).unwrap_or(false),
             wait: Duration::from_secs(minutes * 60),
+            neighbour: (neighbour > 0).then(|| {
+                // The clocks of the scans are not exact: "10 minutes" is the next disk, give or take what
+                // still counts as one scan.
+                Duration::from_secs(neighbour * 60 + SCAN_TOLERANCE_SECONDS.unsigned_abs())
+            }),
             animation,
         })
     }
@@ -339,6 +354,12 @@ impl Rule {
     ///
     /// [`RuleError`] naming the member at fault.
     pub fn prepare(&self) -> Result<Prepared, RuleError> {
+        if self.neighbour.is_some() && !matches!(self.recipe, RecipeSpec::Composition(_)) {
+            return Err(RuleError::new(
+                "neighbourMinutes",
+                "only a composition can take a channel from the neighbouring scan",
+            ));
+        }
         let registry = Registry::standard();
         let finish = self.finish_steps();
         let post = if finish.is_empty() {
@@ -385,6 +406,8 @@ impl Rule {
                 id: self.id.clone(),
                 kind: self.kind.clone(),
             }),
+            // Set only for the versions that do use a neighbouring scan.
+            neighbour: None,
         };
         Ok(Prepared {
             rule: self.clone(),

@@ -18,6 +18,8 @@ use std::{env, fs};
 
 #[path = "build_support/revision.rs"]
 mod revision;
+#[path = "build_support/version_resource.rs"]
+mod version_resource;
 
 use counter::Source;
 
@@ -67,15 +69,35 @@ fn main() {
 
     let kind = if ci { "Ci" } else { "Local" };
     let tag = host_tag.map_or_else(|| "None".to_owned(), |t| format!("Some({t:?})"));
+    let revision = revision(&root);
     let code = format!(
         "pub const BUILD: swr_core::BuildInfo = swr_core::BuildInfo::new(\
          env!(\"CARGO_PKG_VERSION\"), {build}, {revision:?}, swr_core::BuildKind::{kind}, {tag});\n",
-        revision = revision(&root),
     );
-    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default()).join("build_info.rs");
+    let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
+    windows_version_resource(&out_dir, build, &revision);
+    let out = out_dir.join("build_info.rs");
     if let Err(error) = fs::write(&out, code) {
         println!("cargo:warning=cannot write the build information: {error}");
         std::process::exit(1);
+    }
+}
+
+/// File and product version of the Windows executable (task 137): the same number as `--version`.
+fn windows_version_resource(out_dir: &Path, build: u64, revision: &str) {
+    let msvc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|v| v == "msvc");
+    if !msvc {
+        return;
+    }
+    let semver = env::var("CARGO_PKG_VERSION").unwrap_or_default();
+    let info = version_resource::VersionInfo {
+        numbers: version_resource::numbers(&semver, build),
+        text: format!("{semver}.{build} ({revision})"),
+    };
+    let path = out_dir.join("version.res");
+    match fs::write(&path, version_resource::res_file(&info)) {
+        Ok(()) => println!("cargo:rustc-link-arg-bins={}", path.display()),
+        Err(error) => println!("cargo:warning=no version resource: {error}"),
     }
 }
 

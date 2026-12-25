@@ -21,14 +21,16 @@ RUN printf '%s\n' \
       "deb http://snapshot.debian.org/archive/debian-security/${SNAPSHOT} bullseye-security main" \
       "deb http://snapshot.debian.org/archive/debian/${SNAPSHOT} bullseye-updates main" \
       > /etc/apt/sources.list \
+ && dpkg --add-architecture arm64 \
  && apt-get -o Acquire::Check-Valid-Until=false -o Acquire::Retries=5 update \
  && apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
-      build-essential ca-certificates cmake curl pkg-config bzip2 xz-utils libudev-dev
+      build-essential ca-certificates cmake curl pkg-config bzip2 xz-utils libudev-dev \
+      crossbuild-essential-arm64 libudev-dev:arm64
 
 RUN curl -fsSL -o /tmp/rustup-init \
       "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/x86_64-unknown-linux-gnu/rustup-init" \
  && echo "${RUSTUP_SHA256}  /tmp/rustup-init" | sha256sum -c - \
  && chmod +x /tmp/rustup-init \
  && CARGO_HOME=/usr/local/cargo /tmp/rustup-init -y --no-modify-path --profile minimal \
-      --default-toolchain "${RUST_VERSION}" \
+      --default-toolchain "${RUST_VERSION}" --target aarch64-unknown-linux-gnu \
  && rm /tmp/rustup-init

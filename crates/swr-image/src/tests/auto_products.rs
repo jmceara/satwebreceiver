@@ -1466,6 +1466,124 @@ fn a_scan_without_a_channel_or_without_a_place_gets_no_composite_but_a_reason() 
     auto.stop();
 }
 
+// ---- the neighbouring scan (task 446) ----
+
+/// The GOES-19 full disk of `channel` taken `seconds` after the base time.
+fn disk_at(channel: &str, seconds: u64) -> StoredProduct {
+    let mut product = disk_of("GOES-19", "-75.0", channel, channel == "13");
+    let stamp = |s: u64| swr_storage::layout::utc_timestamp(UNIX_EPOCH + Duration::from_secs(s));
+    product.name = format!("disk-{channel}-{seconds}.png");
+    product.record = product
+        .record
+        .replace(&stamp(BASE_TIME), &stamp(BASE_TIME + seconds));
+    product.product_time = Some(UNIX_EPOCH + Duration::from_secs(BASE_TIME + seconds));
+    product.received = UNIX_EPOCH + Duration::from_secs(BASE_TIME + seconds + 30);
+    product
+}
+
+/// The built-in `GeoColor` of GOES alone, with a short wait.
+fn neighbouring_geocolor() -> Vec<Rule> {
+    let mut rules = geocolor_rules();
+    rules.retain(|rule| rule.id == "usrg-geocolor");
+    assert!(rules[0].neighbour.is_some());
+    rules
+}
+
+/// The originals the only version was made from (visible, infrared) and its metadata.
+fn only_version(auto: &Auto) -> (Vec<String>, BTreeMap<String, String>) {
+    let made = auto.enhanced();
+    assert_eq!(made.len(), 1);
+    let id = &made[0].entry.id;
+    let info = auto.station.index.describe_composition(id).unwrap();
+    let names = info.parents[..2]
+        .iter()
+        .map(|parent| {
+            let all = auto.station.all();
+            let original = all.iter().find(|p| p.entry.id == parent.id).unwrap();
+            original.path.rsplit('/').next().unwrap().to_owned()
+        })
+        .collect();
+    let fields = swr_storage::metadata::list_blocking(&auto.station.database, id).unwrap();
+    let fields = fields.into_iter().map(|f| (f.name, f.value)).collect();
+    (names, fields)
+}
+
+#[test]
+fn channels_of_neighbouring_disks_make_one_picture_after_the_wait_that_says_both_times() {
+    let auto = Auto::new(settings(neighbouring_geocolor()));
+    // The clock of the scans is not exact: ten minutes and a few seconds are still the next disk.
+    auto.offer(vec![disk_at("13", 0)]);
+    auto.offer(vec![disk_at("2", 604)]);
+    wait("the picture is stored", || auto.status().done == 1);
+    wait("no scan waits", || auto.status().waiting == 0);
+    auto.settle();
+    assert_eq!((auto.status().done, auto.status().given_up), (1, 0));
+    let (parents, fields) = only_version(&auto);
+    assert_eq!(parents, ["disk-2-604.png", "disk-13-0.png"]);
+    // The picture has the time of the visible channel.
+    let visible = auto.original_named("disk-2-604.png");
+    assert_eq!(auto.enhanced()[0].entry.product_time, visible.entry.product_time);
+    let time = |seconds: u64| {
+        swr_storage::layout::utc_timestamp(UNIX_EPOCH + Duration::from_secs(BASE_TIME + seconds))
+    };
+    assert_eq!(fields["enhance.scan_time.red"], time(604));
+    assert_eq!(fields["enhance.scan_time.green"], time(0));
+    assert_eq!(fields["enhance.tolerance_seconds"], "660");
+    auto.stop();
+}
+
+#[test]
+fn channels_of_one_disk_are_combined_at_once_and_never_with_the_neighbour() {
+    let auto = Auto::new(settings(neighbouring_geocolor()));
+    auto.offer(vec![disk_at("13", 0), disk_at("13", 600)]);
+    auto.offer(vec![disk_at("2", 610)]);
+    wait("the picture is stored", || auto.status().done == 1);
+    wait("no scan waits", || auto.status().waiting == 0);
+    auto.settle();
+    let (parents, fields) = only_version(&auto);
+    assert_eq!(parents, ["disk-2-610.png", "disk-13-600.png"]);
+    assert!(!fields.contains_key("enhance.scan_time.red"));
+    auto.stop();
+}
+
+#[test]
+fn a_late_channel_of_the_same_disk_replaces_the_picture_made_with_the_neighbour() {
+    let auto = Auto::new(settings(neighbouring_geocolor()));
+    auto.offer(vec![disk_at("13", 0)]);
+    auto.offer(vec![disk_at("2", 600)]);
+    wait("the first picture is stored", || auto.status().done == 1);
+    wait("no scan waits", || auto.status().waiting == 0);
+    auto.settle();
+    auto.offer(vec![disk_at("13", 605)]);
+    wait("the second picture is stored", || auto.status().done == 2);
+    auto.settle();
+    let (parents, _) = only_version(&auto);
+    assert_eq!(parents, ["disk-2-600.png", "disk-13-605.png"]);
+    auto.stop();
+}
+
+#[test]
+fn a_disk_too_far_a_channel_that_never_came_and_a_rule_without_the_setting_are_given_up() {
+    for (rules, products) in [
+        (neighbouring_geocolor(), vec![disk_at("13", 0), disk_at("2", 1200)]),
+        (neighbouring_geocolor(), vec![disk_at("2", 0), disk_at("2", 600)]),
+        (
+            neighbouring_geocolor()
+                .into_iter()
+                .map(|rule| Rule { neighbour: None, ..rule })
+                .collect(),
+            vec![disk_at("13", 0), disk_at("2", 600)],
+        ),
+    ] {
+        let auto = Auto::new(settings(rules));
+        auto.offer(products);
+        wait("both scans are given up", || auto.status().given_up == 2);
+        auto.settle();
+        assert!(auto.enhanced().is_empty());
+        auto.stop();
+    }
+}
+
 /// Resets the peak of the resident memory of this process and reads it (Linux only).
 fn reset_peak() {
     let _ = std::fs::write("/proc/self/clear_refs", "5");

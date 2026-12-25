@@ -563,6 +563,7 @@ Task 249 ([ADR-027](../architecture/decisions/ADR-027-automatic-derived-products
   | `overlay` | `null` or `{"borders", "states", "grid": bool, "colour": "white" | "black" | "gray"}` |
   | `legend` | `bool`, default `false`: the legend and caption band of task 248 |
   | `waitMinutes` | `u32`, 1 to 60, default `DEFAULT_RULE_WAIT_MINUTES` = 5: the wait of a rule of several channels |
+  | `neighbourMinutes` | `u32`, 0 to 15, default 0 (task 446), for a composition only: how far in time the other channels may be when the scan itself does not have them once the wait is over. Written only when above 0. The built-in `usrg-geocolor` carries 10; an entry saved before it reads as 0 |
   | `animationFrames` | `u32`, `0` (none) or 2 to 48 (task 392): after each new output the station makes an animated GIF of the newest outputs of the same product line; `1` is refused. Written to the file only when above 0. A saved entry without the key is read as 0 (`DEFAULT_RULE_ANIMATION_FRAMES`, nothing changes silently on a saved station); the built-in rules carry `BUILT_IN_RULE_ANIMATION_FRAMES` = 24 explicitly (task 400, every one of the 20) |
   | `animationFrameMs` | `u32`, 100 to 2000, default 500 (task 392): the time one frame of that animation is shown |
   | `description` | Optional text, at most 200 bytes |
@@ -675,6 +676,9 @@ item metadata the form edits), with the keys `enabled` (`bool`, default `true`),
 period ([app.md](app.md#quality-history)). Additive: the schema version stays 1 and no migration step is needed (a file of version 1 without the key gets the defaults). The generic form of the Configuration page
 keeps the object as it is (like the retention policies): it is changed in the file. Tests: `tests/validation.rs` (defaults, the limits and the type of each key, a partial object), `tests/loader.rs` and the unit tests of
 the module.
+
+`monitoring.metricsHistory.series` (task 425, `MetricsHistory::series`): optional, 1 to `MAX_METRICS_SERIES` (96) distinct names or prefixes that end with a point (`is_metrics_series`), absent by default and
+left out of the serialized document while absent. The other keys: [configuration.md](../operations/configuration.md).
 
 ## Alert options (task 311)
 

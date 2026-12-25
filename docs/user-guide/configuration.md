@@ -56,6 +56,12 @@ received** (1 to 100, default 100) to keep images that are nearly whole. Images 
 
 The public gallery options are part of the Images form: the page's **Save** stores them with the other options ([public-gallery.md](public-gallery.md)).
 
+**Monitoring** has the **Metrics history** panel (Advanced mode): the switch, the minutes between two writes to the disk, the days kept and **Choose
+the measurements to keep**. The station has memory for 96 measurements and measures more than that. While the choice is off it keeps the first ones that appear, and
+the panel says which have no history. Turn the choice on to tick the ones you want: the panel counts them against the limit and shows the memory they
+take. A chart of a measurement you did not tick stops at that moment; the points it already has stay until they are too old. The choice applies after **Save**,
+without a restart.
+
 **Reception** is where you set up a reception: choose the receiver, the satellite and the folder of the
 products, and the station does the rest ([goes-hrit-reception.md](goes-hrit-reception.md#2-set-up-the-reception)).
 In the Advanced mode the **SDR** and **Pipelines** sections are listed too, where every option of the

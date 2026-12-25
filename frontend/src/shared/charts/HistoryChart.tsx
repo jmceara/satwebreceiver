@@ -14,6 +14,7 @@ import { WidgetHead } from '../widgets/headSlots';
 import { ChartAreaIcon, ChartBarsIcon, ChartLineIcon, ChartTableIcon } from './chartIcons';
 import { factsOf, hasValues, type ChartModel, type ChartRow } from './chartModel';
 import { formatPlain, formatWithUnit } from './historyModel';
+import { usePlotPinch } from './usePlotPinch';
 
 export type ChartView = 'line' | 'area' | 'bars' | 'table';
 export const CHART_VIEWS: readonly ChartView[] = ['line', 'area', 'bars', 'table'];
@@ -280,6 +281,9 @@ export function HistoryChart(props: HistoryChartProps) {
     else props.onZoom([lo, hi]);
   }
 
+  const plotRef = useRef<HTMLDivElement>(null);
+  usePlotPinch(plotRef, shown, setWindow, data && view !== 'table');
+
   function zoomBy(factor: number) {
     if (shown === null) return;
     const middle = (shown[0] + shown[1]) / 2;
@@ -429,7 +433,7 @@ export function HistoryChart(props: HistoryChartProps) {
           <ChartTable title={title} model={model} zoom={zoom} />
         ) : (
           // The plot is a group that takes the arrow keys: the table view is the other way to read the same values.
-          <div className="hchart-keys" tabIndex={0} role="group" aria-label={t('charts.keysLabel', { title })} aria-describedby={`${summaryId} ${readoutId}`} aria-keyshortcuts="ArrowLeft ArrowRight Home End + -" onKeyDown={onKeyDown}>
+          <div ref={plotRef} className="hchart-keys" tabIndex={0} role="group" aria-label={t('charts.keysLabel', { title })} aria-describedby={`${summaryId} ${readoutId}`} aria-keyshortcuts="ArrowLeft ArrowRight Home End + -" onKeyDown={onKeyDown}>
             <TimeSeriesChart
               series={chartSeries}
               data={model.data}
