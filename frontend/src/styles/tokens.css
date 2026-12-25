@@ -129,7 +129,7 @@
 
   /* The Simple mode (ADR-046, task 439): the line of a control, the page behind a sheet and the shadow of the sheet, from its mockup. */
   --simple-line: #7C8698;
-  --simple-scrim: rgb(4 8 14 / .62);
+  --simple-scrim: rgb(4 8 14 / .62); --simple-over-map: rgb(11 14 20 / .85); --simple-sea: #122C4A; --simple-pin: #D8283F;
   --simple-shadow-lg: 0 20px 40px -14px rgb(30 41 59 / .3);
 
   /* The shadow of the chosen button inside a track of buttons. */

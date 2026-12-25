@@ -12,6 +12,7 @@ const DRAWINGS = {
   warning: <><path d="M12 4L2.8 20h18.4z" /><path d="M12 10v4.5M12 17.4v.1" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5M12 7.6v.1" /></>,
   close: <path d="M6 6l12 12M18 6L6 18" />,
+  back: <path d="M15 5l-7 7 7 7" />,
   images: <><rect x="3" y="4" width="18" height="16" rx="3" /><circle cx="9" cy="10" r="1.8" /><path d="M4 18l5.5-4.5L13 16l3-2.5 4.5 4" /></>,
   antenna: <><path d="M4.5 9.5a8 8 0 0 0 10 10z" /><path d="M9.5 14.5L14 10M8 18l-2 3h8" /><circle cx="14.6" cy="9.4" r="1.2" /><path d="M15 4a5 5 0 0 1 5 5" /></>,
   settings: <><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></>,

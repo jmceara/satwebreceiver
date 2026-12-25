@@ -10,7 +10,7 @@ import { SimpleNote } from '../pieces';
 import { SimpleSheet } from '../SimpleSheet';
 import { useStation } from '../useStation';
 import { lastPictures } from './pictureTime';
-import { CLEAR_HORIZON_DEG, shortName, type OfferedSatellite, type SatelliteOffer } from './satelliteOffer';
+import { shortName, type OfferedSatellite, type SatelliteOffer } from './satelliteOffer';
 import type { SatelliteChoice } from '../../modules/configuration/simpleSetup';
 import { FailureNote, useSaving } from './useSaving';
 
@@ -38,48 +38,12 @@ export function SatelliteSheet({
   readonly onSaved: () => void;
 }) {
   const { t } = useI18n();
-  const name = useId();
-  const { offered, refused, best } = offer;
+  const { offered, best } = offer;
   const [chosen, setChosen] = useState(current ?? best?.choice.view.profile.id ?? null);
   const saving = useSaving(onSaved);
   const selected = offered.find((candidate) => candidate.choice.view.profile.id === chosen) ?? null;
   const changes = selected !== null && chosen !== current;
 
-  const card = (satellite: OfferedSatellite) => {
-    const { profile } = satellite.choice.view;
-    const isBest = satellite === best;
-    const sentences = [
-      ...(isBest ? [t(offered.length > 1 ? 'simpleApp.satellite.highest' : 'simpleApp.satellite.only')] : []),
-      ...(isDescribed(profile.id) ? [t(`simpleApp.satellite.shows.${profile.id}`)] : []),
-      ...(satellite.elevationDeg !== null && satellite.elevationDeg < CLEAR_HORIZON_DEG ? [t('simpleApp.satellite.low')] : []),
-    ];
-    return (
-      <label key={profile.id} className={isBest ? 'sm-choice sm-best' : 'sm-choice'}>
-        <input
-          type="radio"
-          name={name}
-          value={profile.id}
-          checked={chosen === profile.id}
-          onChange={() => {
-            setChosen(profile.id);
-          }}
-        />
-        <div>
-          {isBest && (
-            <span className="sm-tag">
-              <SimpleIcon name="check" />
-              {t('simpleApp.satellite.best')}
-            </span>
-          )}
-          <b>{shortName(satellite.choice.view)}</b>
-          <p>{sentences.join(' ')}</p>
-        </div>
-        {isBest && <LastPicture satellite={profile.id} />}
-      </label>
-    );
-  };
-
-  const others = best === null ? offered : offered.filter((candidate) => candidate !== best);
   return (
     <SimpleSheet
       title={t('simpleApp.satellite.title')}
@@ -99,6 +63,71 @@ export function SatelliteSheet({
         </button>
       }
     >
+      <SatelliteFields offer={offer} chosen={chosen} hasPlace={hasPlace} onChoose={setChosen} onSetPlace={onSetPlace} />
+      {changes && current !== null && (
+        <SimpleNote tone="info" icon="info" title={t('simpleApp.satellite.pointAgainTitle')}>
+          {t('simpleApp.satellite.pointAgainText')}
+        </SimpleNote>
+      )}
+      <FailureNote failure={saving.failure} />
+    </SimpleSheet>
+  );
+}
+
+/** The satellites themselves, in the first run and in *Settings*. */
+export function SatelliteFields({
+  offer: { offered, refused, best },
+  chosen,
+  hasPlace,
+  onChoose,
+  onSetPlace,
+}: {
+  readonly offer: SatelliteOffer;
+  readonly chosen: string | null;
+  readonly hasPlace: boolean;
+  readonly onChoose: (id: string) => void;
+  readonly onSetPlace: () => void;
+}) {
+  const { t } = useI18n();
+  const name = useId();
+
+  const card = (satellite: OfferedSatellite) => {
+    const { profile } = satellite.choice.view;
+    const isBest = satellite === best;
+    const sentences = [
+      ...(isBest ? [t(offered.length > 1 ? 'simpleApp.satellite.highest' : 'simpleApp.satellite.only')] : []),
+      ...(isDescribed(profile.id) ? [t(`simpleApp.satellite.shows.${profile.id}`)] : []),
+      ...(satellite.needsClearHorizon ? [t('simpleApp.satellite.low')] : []),
+    ];
+    return (
+      <label key={profile.id} className={isBest ? 'sm-choice sm-best' : 'sm-choice'}>
+        <input
+          type="radio"
+          name={name}
+          value={profile.id}
+          checked={chosen === profile.id}
+          onChange={() => {
+            onChoose(profile.id);
+          }}
+        />
+        <div>
+          {isBest && (
+            <span className="sm-tag">
+              <SimpleIcon name="check" />
+              {t('simpleApp.satellite.best')}
+            </span>
+          )}
+          <b>{shortName(satellite.choice.view)}</b>
+          <p>{sentences.join(' ')}</p>
+        </div>
+        {isBest && <LastPicture satellite={profile.id} />}
+      </label>
+    );
+  };
+
+  const others = best === null ? offered : offered.filter((candidate) => candidate !== best);
+  return (
+    <>
       {!hasPlace && (
         <SimpleNote
           tone="warn"
@@ -164,13 +193,7 @@ export function SatelliteSheet({
           </ul>
         </div>
       )}
-      {changes && current !== null && (
-        <SimpleNote tone="info" icon="info" title={t('simpleApp.satellite.pointAgainTitle')}>
-          {t('simpleApp.satellite.pointAgainText')}
-        </SimpleNote>
-      )}
-      <FailureNote failure={saving.failure} />
-    </SimpleSheet>
+    </>
   );
 }
 

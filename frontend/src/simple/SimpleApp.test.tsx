@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, Navigate, RouterProvider } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ import { INTERFACE_MODE_KEY, useInterfaceMode } from '../shared/interfaceMode';
 import { accessibilityViolations } from '../test/axe';
 import { TestProviders } from '../test/providers';
 import { AIRSPY_CAPABILITIES, AIRSPY_DEVICE, AIRSPY_ID, DRIVERS, GOES_19, GOES_PLUGIN, RTL_CAPABILITIES, RTL_DEVICE, RTL_ID, satellite } from '../test/simpleSetupFixtures';
+import { FirstRunPage } from './first-run/FirstRunPage';
 import { LaterPage } from './LaterPage';
 import { SettingsPage } from './settings/SettingsPage';
 import { SimpleApp } from './SimpleApp';
@@ -89,7 +90,23 @@ function station({ devices = [RTL_DEVICE], receptions = [RECEPTION], place = { l
     getSatellites: () => Promise.resolve({ revision: 's', profiles: [GOES_19, WEST], skipped: [], ignoredOverrides: [], selections: [], suggestion: null }),
     getPlugins: () => Promise.resolve({ contract: '1.0', plugins: [{ position: 0, id: 'goes-hrit', state: 'available', reasons: [] }] }),
     getPlugin: () => Promise.resolve({ position: 0, id: 'goes-hrit', state: 'available', reasons: [], metadata: GOES_PLUGIN }),
-    getPointing: ({ satellite: id }: { satellite: string }) => Promise.resolve({ elevation: { geometricDeg: elevations[id] ?? -10 } }),
+    // The station decides from the place it has registered.
+    getSatelliteOffer: () => {
+      const located = typeof (settings['antenna']?.['station'] as { latitude?: number }).latitude === 'number';
+      return Promise.resolve({
+        located,
+        lowestElevationDeg: 5,
+        best: located ? 'goes-19' : null,
+        satellites: ['goes-19', 'goes-18'].map((id) => ({
+          id,
+          name: id,
+          elevationDeg: located ? (elevations[id] ?? null) : null,
+          receivable: true,
+          reason: null,
+          needsClearHorizon: false,
+        })),
+      });
+    },
     getSdrDevices: () => Promise.resolve({ revision: 1, lastScan: NOW, scanIntervalSeconds: 3, devices, drivers: DRIVERS }),
     rescanSdrDevices: vi.fn(() => Promise.resolve({ revision: 2, lastScan: NOW, scanIntervalSeconds: 3, devices, drivers: DRIVERS })),
     getSdrCapabilities: (id: string) => Promise.resolve({ device: id, source: 'probed', observedAt: NOW, capabilities: capabilities[id] ?? null }),
@@ -154,6 +171,7 @@ async function open(options: Options = {}, { language = 'en', granted }: { langu
         children: [
           { index: true, element: <LaterPage screen="images" /> },
           { path: 'antenna', element: <LaterPage screen="antenna" /> },
+          { path: 'setup', element: <FirstRunPage /> },
           { path: 'settings', element: <SettingsPage /> },
         ],
       },
@@ -247,7 +265,7 @@ describe('the frame of the Simple mode', () => {
 describe('the Settings of the Simple mode', () => {
   it('shows the station in plain words', async () => {
     await open();
-    expect(await row(/^Location/)).toHaveTextContent('19.43° N, 99.13° W');
+    expect(await row(/^Location/)).toHaveTextContent('Mexico City, Mexico');
     await waitFor(async () => {
       expect(await row(/^Satellite/)).toHaveTextContent('GOES-19, the best for your location');
     });
@@ -259,13 +277,11 @@ describe('the Settings of the Simple mode', () => {
   it('saves the location and reads it back, keeping the other facts of the station', async () => {
     const { settings } = await open();
     await openSheet(/^Location/);
-    fireEvent.change(inSheet().getByLabelText('Or type the latitude'), { target: { value: '95' } });
-    expect(inSheet().getByRole('button', { name: 'Use this place' })).toBeDisabled();
-    fireEvent.change(inSheet().getByLabelText('Or type the latitude'), { target: { value: '-23,55' } });
-    fireEvent.change(inSheet().getByLabelText('And the longitude'), { target: { value: '-46.63' } });
+    fireEvent.change(inSheet().getByLabelText('Or type your city'), { target: { value: 'sao paulo' } });
+    fireEvent.click(inSheet().getByRole('button', { name: 'São Paulo, Brazil' }));
     fireEvent.click(inSheet().getByRole('button', { name: 'Use this place' }));
     await waitFor(async () => {
-      expect(await row(/^Location/)).toHaveTextContent('23.55° S, 46.63° W');
+      expect(await row(/^Location/)).toHaveTextContent('São Paulo, Brazil');
     });
     expect(settings['antenna']).toEqual({ station: { name: 'Roof', latitude: -23.55, longitude: -46.63 } });
     expect(screen.getByText('Saved')).toBeInTheDocument();
@@ -291,7 +307,7 @@ describe('the Settings of the Simple mode', () => {
       answer = 'give';
       fireEvent.click(inSheet().getByRole('button', { name: 'Use the location of this device' }));
       expect(inSheet().queryByRole('alert')).toBeNull();
-      expect(inSheet().getByLabelText('Or type the latitude')).toHaveValue('10.5');
+      expect(inSheet().getByText('10.50° N, 20.25° E')).toBeInTheDocument();
     } finally {
       Reflect.deleteProperty(navigator, 'geolocation');
     }
@@ -414,13 +430,15 @@ describe('the Settings of the Simple mode', () => {
     const conflict = new ApiClientError({ kind: 'api', status: 409, errorClass: 'conflict', code: 'config.revision_conflict', message: 'x' });
     await open({ saveError: conflict });
     await openSheet(/^Location/);
+    fireEvent.change(inSheet().getByLabelText('Or type your city'), { target: { value: 'recife' } });
+    fireEvent.click(inSheet().getByRole('button', { name: 'Recife, Brazil' }));
     fireEvent.click(inSheet().getByRole('button', { name: 'Use this place' }));
     expect(await inSheet().findByRole('alert')).toHaveTextContent('Something was changed on another screen meanwhile');
   });
 
   it('shows the station and changes nothing without the permission', async () => {
     await open({}, { granted: ['config.view', 'sdr.view', 'pipelines.view', 'satellites.view', 'antenna.view', 'images.view', 'monitor.view'] });
-    expect(await screen.findByText('19.43° N, 99.13° W')).toBeInTheDocument();
+    expect(await screen.findByText('Mexico City, Mexico')).toBeInTheDocument();
     expect(screen.queryByText('Change')).toBeNull();
     expect(screen.getByRole('switch', { name: /Bias-T/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Dark' })).toBeEnabled();
@@ -475,5 +493,101 @@ describe('the words of the Simple mode', () => {
   it('has none of the technical words that ADR-046 leaves out', () => {
     const left = /\b(dB|dBm|SNR|MER|BER|HRIT|LRIT|VCDU|plugins?|pipelines?|sample rate|taxa de amostragem|frequency|frequência|gain|ganho|canal|canais|channels?|GeoColor|MHz|MS\/s|azimuth|azimute|elevation|elevação|skew)\b/i;
     for (const catalog of [en, pt]) expect(texts(catalog.simpleApp).filter((text) => left.test(text))).toEqual([]);
+  });
+});
+
+describe('the first run', () => {
+  const next = () => screen.getByRole('button', { name: 'Continue' });
+
+  it('asks the place, the satellite and the receiver, keeps each answer and creates the reception', async () => {
+    const { router, settings } = await open({ receptions: [], place: null, path: '/simple' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Where are you?' })).toHaveFocus();
+    expect(router.state.location.pathname).toBe('/simple/setup');
+    expect(screen.getByText('Step 1 of 5')).toBeInTheDocument();
+    expect(next()).toBeDisabled();
+    expect(await violations()).toEqual([]);
+
+    fireEvent.change(screen.getByLabelText('Or type your city'), { target: { value: 'nowhere' } });
+    expect(screen.getByText('We do not know this city. Tap the map, near it.')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Or type your city'), { target: { value: 'recife' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Recife, Brazil' }));
+    expect(screen.queryByRole('button', { name: 'Skip' })).toBeNull();
+    fireEvent.click(next());
+
+    expect(await screen.findByRole('radio', { name: /Best for your location/ })).toBeChecked();
+    expect(screen.getByRole('heading', { level: 1, name: 'Which satellite?' })).toHaveFocus();
+    expect(settings['antenna']).toEqual({ station: { name: 'Roof', latitude: -8.05, longitude: -34.9 } });
+    fireEvent.click(next());
+
+    expect(await screen.findByText('Found and ready')).toBeInTheDocument();
+    expect(settings['satellites']).toEqual({ selection: { default: 'goes-19' } });
+    const bias = screen.getByRole('switch', { name: /Bias-T/ });
+    await waitFor(() => {
+      expect(bias).toBeEnabled();
+    });
+    expect(bias).not.toBeChecked();
+    fireEvent.click(bias);
+    fireEvent.click(screen.getByRole('button', { name: 'I have the amplifier, turn on' }));
+    expect(bias).toBeChecked();
+    fireEvent.click(next());
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/simple/antenna');
+    });
+    const [reception] = Object.values(settings['pipelines']?.['instances'] as Record<string, unknown>);
+    expect(reception).toMatchObject({ satellite: 'goes-19', source: { device: RTL_ID } });
+    expect(settings['sdr']).toMatchObject({ devices: { [RTL_ID]: { biasTee: true } } });
+  });
+
+  it('marks the place on the map with the keyboard', async () => {
+    await open({ receptions: [], place: null, path: '/simple/setup' });
+    fireEvent.keyDown(await screen.findByRole('application'), { key: 'ArrowRight' });
+    expect(screen.getByText(/^Point marked on the map/)).toBeInTheDocument();
+    expect(next()).toBeEnabled();
+  });
+
+  it('continues where it stopped, goes back, and claims no best satellite when the place was skipped', async () => {
+    const first = await open({ receptions: [], place: null, path: '/simple/setup' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
+    expect(await screen.findByText('We do not know where you are yet')).toBeInTheDocument();
+    expect(screen.queryByText('Best for your location')).toBeNull();
+    expect(next()).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: /^GOES-18/ }));
+    fireEvent.click(next());
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your receiver' })).toBeInTheDocument();
+    expect(first.settings['satellites']).toEqual({ selection: { default: 'goes-18' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('radio', { name: /^GOES-18/ })).toBeChecked();
+    cleanup();
+
+    // Another browser: the place is known, the satellite is not.
+    await open({ receptions: [], path: '/simple' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Which satellite?' })).toBeInTheDocument();
+  });
+
+  it('stays on the receiver without one, and says so', async () => {
+    await open({ receptions: [], devices: [], place: { latitude: 0, longitude: -60 }, path: '/simple/setup' });
+    await screen.findByRole('radio', { name: /Best/ });
+    fireEvent.click(next());
+    expect(await screen.findByText('No receiver found')).toBeInTheDocument();
+    expect(next()).toBeDisabled();
+  });
+
+  it('says why an answer was not saved and stays on the question', async () => {
+    await open({ receptions: [], saveError: new Error('offline'), place: null, path: '/simple/setup' });
+    fireEvent.keyDown(await screen.findByRole('application'), { key: 'ArrowUp' });
+    fireEvent.click(next());
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Where are you?' })).toBeInTheDocument();
+  });
+
+  it('asks nothing of a station that receives, nor of a person who cannot change it', async () => {
+    const { router } = await open({ path: '/simple/setup' });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/simple');
+    });
+    cleanup();
+    const viewer = await open({ receptions: [], path: '/simple' }, { granted: ['config.view'] });
+    await screen.findAllByRole('link', { name: 'No signal' });
+    expect(viewer.router.state.location.pathname).toBe('/simple');
   });
 });

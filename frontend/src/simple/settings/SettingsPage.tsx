@@ -27,19 +27,21 @@ import { diskSpace, keptDays } from './pictureTime';
 import { PlaceSheet } from './PlaceSheet';
 import { ReceiverSheet } from './ReceiverSheet';
 import { SatelliteSheet } from './SatelliteSheet';
+import { BiasSheet } from './BiasSheet';
 import { shortName } from './satelliteOffer';
 import {
+  applyReceiver,
   biasTeeOf,
   deviceEntries,
   placeOf,
   rememberedSatellite,
   saveBiasTee,
-  saveReceiver,
   saveSatellite,
   type ReceiverRefusal,
 } from './stationDocument';
 import { useKeptTime, usePlaceText, useReceiverName } from './texts';
 import { useOffer } from './useOffer';
+import { useReceiverCapabilities } from './useReceiverCapabilities';
 import { FailureNote, useSaving } from './useSaving';
 
 type SheetName = 'place' | 'satellite' | 'receiver' | 'bias' | 'keep' | 'advanced';
@@ -121,19 +123,7 @@ function StationSections() {
   const configured = known.filter((candidate) => Object.hasOwn(entries, candidate.id));
   const receiver: SdrDevice | null = device ?? (reception === null && configured.length === 1 ? (configured[0] ?? null) : null);
   const receiverId = reception?.source ?? receiver?.id ?? null;
-  const receiverFree = receiver?.availability.state === 'free';
-  const capabilities = useRequest(
-    useCallback(
-      async (signal: AbortSignal) => {
-        if (receiverId === null) return null;
-        const answer = await api.getSdrCapabilities(receiverId, { signal });
-        // A receiver never opened is asked once; one in use, or that does not answer, stays unknown.
-        if (answer.source !== 'unknown' || !canChange || !receiverFree) return answer;
-        return api.probeSdrDevice(receiverId, { signal }).catch(() => answer);
-      },
-      [api, receiverId, canChange, receiverFree],
-    ),
-  );
+  const capabilities = useReceiverCapabilities(receiverId, receiver, canChange);
 
   const biasTurn = useSaving(() => {
     config.reload();
@@ -197,20 +187,12 @@ function StationSections() {
     if (reception !== null && isActive(reception.state.name)) await api.commandPipeline(reception.name, 'restart');
   };
 
-  const applyReceiver = async (next: SdrDevice, satelliteChoice: SatelliteChoice): Promise<ReceiverRefusal | null> => {
-    let answer = await api.getSdrCapabilities(next.id);
-    if (answer.source === 'unknown') {
-      try {
-        answer = await api.probeSdrDevice(next.id);
-      } catch {
-        return 'noAnswer';
-      }
-    }
-    const refusal = await saveReceiver(api, document, {
+  const changeReceiver = async (next: SdrDevice, satelliteChoice: SatelliteChoice): Promise<ReceiverRefusal | null> => {
+    const refusal = await applyReceiver(api, document, {
       device: next,
-      capabilities: answer.capabilities,
       choice: satelliteChoice,
       reception: reception?.name ?? null,
+      biasTee: biasTeeOf(document, next.id),
     });
     if (refusal === null) await startAgain();
     return refusal;
@@ -224,7 +206,7 @@ function StationSections() {
     }
     // Without a reception: it is created when the receiver leaves no doubt, otherwise the satellite is remembered.
     const only = known.length === 1 ? known[0] : undefined;
-    if (only?.availability.state === 'free' && (await applyReceiver(only, next)) === null) return;
+    if (only?.availability.state === 'free' && (await changeReceiver(only, next)) === null) return;
     await api.selectSatellite(DEFAULT_PIPELINE_ID, next.view.profile.id, document.revision);
   };
 
@@ -319,39 +301,12 @@ function StationSections() {
           onChooseSatellite={() => {
             setSheet('satellite');
           }}
-          onUse={(next) => (choice === null ? Promise.resolve('cannotReceive' as const) : applyReceiver(next, choice))}
+          onUse={(next) => (choice === null ? Promise.resolve('cannotReceive' as const) : changeReceiver(next, choice))}
           onClose={close}
           onSaved={saved}
         />
       )}
-      {sheet === 'bias' && (
-        <SimpleSheet
-          title={t('simpleApp.bias.confirmTitle')}
-          onClose={close}
-          footer={
-            <>
-              <button type="button" className="sm-btn sm-primary" onClick={close}>
-                {t('simpleApp.bias.leaveOff')}
-              </button>
-              <button
-                type="button"
-                className="sm-btn"
-                onClick={() => {
-                  close();
-                  void setBias(true);
-                }}
-              >
-                {t('simpleApp.bias.turnOn')}
-              </button>
-            </>
-          }
-        >
-          <SimpleNote tone="warn" icon="warning" title={t('simpleApp.bias.dangerTitle')}>
-            {t('simpleApp.bias.dangerText')}
-          </SimpleNote>
-          <p>{t('simpleApp.bias.manual')}</p>
-        </SimpleSheet>
-      )}
+      {sheet === 'bias' && <BiasSheet onClose={close} onTurnOn={() => void setBias(true)} />}
       {sheet === 'keep' && kept.data !== null && (
         <KeepSheet
           policies={kept.data.policies}

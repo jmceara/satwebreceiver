@@ -4,6 +4,7 @@ import type {
   MagneticModelState,
   PassPrediction,
   Pointing,
+  SatelliteOfferAnswer,
   PointingElements,
   OrbitalAgeState,
   OrbitalElements,
@@ -2549,6 +2550,29 @@ export function isPassPrediction(value: unknown): value is PassPrediction {
     Array.isArray(passes) &&
     passes.every(isPass) &&
     typeof value['truncated'] === 'boolean'
+  );
+}
+
+const SATELLITE_REFUSALS: readonly unknown[] = ['notTransmitting', 'testingPasses', 'belowHorizon', 'onHorizon', 'testingLargeDish', 'testing'];
+
+/** Whether a parsed body is `GET /api/v1/antenna/satellites`. */
+export function isSatelliteOfferAnswer(value: unknown): value is SatelliteOfferAnswer {
+  return (
+    isObject(value) &&
+    typeof value['located'] === 'boolean' &&
+    typeof value['lowestElevationDeg'] === 'number' &&
+    (value['best'] === null || typeof value['best'] === 'string') &&
+    Array.isArray(value['satellites']) &&
+    value['satellites'].every(
+      (item: unknown) =>
+        isObject(item) &&
+        typeof item['id'] === 'string' &&
+        typeof item['name'] === 'string' &&
+        isNumberOrNull(item['elevationDeg']) &&
+        typeof item['receivable'] === 'boolean' &&
+        (item['reason'] === null || SATELLITE_REFUSALS.includes(item['reason'])) &&
+        typeof item['needsClearHorizon'] === 'boolean',
+    )
   );
 }
 

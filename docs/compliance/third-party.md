@@ -116,6 +116,15 @@ official CDN (`https://naciscdn.org/naturalearth/50m/cultural/`, with the permis
 
 The data is 309 KB in the binary and about 3.7 MB decoded on first use, a size that fits every hardware profile; no new dependency was added (the decoder and the drawing are written for the project, [standards.md](../development/standards.md#dependencies)). The source files were not kept in the repository.
 
+## Cities and world map of the Simple mode (task 440)
+
+Both are in `frontend/src/simple/first-run/` and work without internet.
+
+| Data | Source | Author | License found | Status |
+|---|---|---|---|---|
+| `cityList.ts` (327 cities: country, name in Portuguese and English, coordinates in hundredths of a degree) | Written for the project from common knowledge. 124 of them were compared with `zone1970.tab` of the IANA time zone database (public domain), all within 40 km apart from namesakes; nothing was copied from it | The project | GPL-3.0-or-later, as the project | Used |
+| `world.webp` (105 506 octets, SHA-256 `fdd198f6e94d44393ef1d9e6c0fce515a15b41f842d1270b08af5e71b951c0d9`), the picture of the approved mockup | Blue Marble Next Generation, January (`tint_01.jpg` above), lightened, with one colour for the sea and the borders of Natural Earth | Reto Stockli, NASA Earth Observatory; the Natural Earth contributors | Public domain. NASA does not endorse this project | Modified, credited |
+
 ## Orbital data (task 110)
 
 | Item | Source | License or terms found | Status |

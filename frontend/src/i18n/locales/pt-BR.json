@@ -8170,12 +8170,22 @@
       "locate": "Usar a localização deste aparelho",
       "asking": "Procurando a localização",
       "refusedTitle": "O navegador não informou onde você está",
-      "refusedText": "Sem problema: digite as coordenadas do seu lugar.",
+      "refusedText": "Sem problema: digite a sua cidade ou toque no mapa.",
       "enough": "Não precisa ser exato: alguns quilômetros não mudam nada.",
-      "latitude": "Ou digite a latitude",
-      "longitude": "E a longitude",
-      "help": "Qualquer mapa da internet mostra esses dois números. Sul e oeste levam o sinal de menos. Exemplo: -23,55 e -46,63.",
-      "use": "Usar este lugar"
+      "use": "Usar este lugar",
+      "city": "Ou digite a sua cidade",
+      "example": "Exemplo: Recife",
+      "unknownCity": "Não conhecemos essa cidade. Toque no mapa, perto dela.",
+      "cityText": "{city}, {country}",
+      "unitedStates": "EUA",
+      "near": "Perto de {city}",
+      "marked": "Ponto marcado no mapa",
+      "markedNear": "Ponto marcado no mapa, perto de {city}",
+      "map": "Mapa do mundo. Use as setas para mover o marcador.",
+      "zoomIn": "Aproximar",
+      "zoomOut": "Afastar",
+      "tapFirst": "Ou toque no mapa, perto de você",
+      "tapAgain": "Lugar errado? Toque no lugar certo."
     },
     "satellite": {
       "title": "Satélite",
@@ -8307,6 +8317,20 @@
       "confirmText": "Aparecem todas as telas do aplicativo, com termos técnicos e muitas opções. Nada do que você configurou muda, e dá para voltar ao modo simples quando quiser.",
       "stay": "Ficar no modo simples",
       "turnOn": "Ligar o modo avançado"
+    },
+    "setup": {
+      "title": "Primeiros passos",
+      "step": "Passo {step} de {total}",
+      "back": "Voltar",
+      "continue": "Continuar",
+      "skip": "Pular",
+      "placeTitle": "Onde você está?",
+      "placeText": "Com isso o aplicativo descobre qual satélite dá para receber daí e para onde virar a antena. A localização fica só na sua estação.",
+      "satelliteTitle": "Qual satélite?",
+      "satelliteText": "Já escolhemos o melhor para você. Na dúvida, só continue.",
+      "receiverTitle": "Seu receptor",
+      "receiverText": "Conecte o receptor em uma entrada USB do computador da estação.",
+      "biasUnsure": "Não sabe? Deixe desligada. Dá para mudar depois."
     }
   }
 }

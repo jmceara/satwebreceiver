@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 
 import { api, socket } from '../api';
+import { useCan } from '../app/permissions';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { TranslationKey } from '../i18n/catalog';
 import { useI18n } from '../i18n/useI18n';
@@ -15,7 +16,7 @@ import { APPLICATION_RETENTION } from '../modules/configuration/applicationReten
 import { useInterfaceMode } from '../shared/interfaceMode';
 import { SimpleIcon, SimpleLogo, type SimpleIconName } from './icons';
 import { SimpleLayerContext, type SimpleLayer } from './layerContext';
-import { lastFullPlace, rememberSimplePlace, SIMPLE_ANTENNA, SIMPLE_HOME, SIMPLE_SETTINGS } from './place';
+import { lastFullPlace, rememberSimplePlace, SIMPLE_ANTENNA, SIMPLE_HOME, SIMPLE_SETTINGS, SIMPLE_SETUP } from './place';
 import type { SimpleSignal } from './reception';
 import { StationContext, useStationState, type SimpleServices } from './useStation';
 
@@ -111,7 +112,12 @@ function SimpleFrame({ services }: { readonly services: SimpleServices }) {
     opener.current = null;
   }, [covered]);
 
-  const title = t(SCREENS.find((screen) => screen.to === pathname)?.labelKey ?? 'simpleApp.images');
+  const asking = pathname === SIMPLE_SETUP;
+  // A station that receives nothing yet starts with its questions, for whoever can answer them.
+  const canChange = useCan('config.change');
+  const unanswered = pathname === SIMPLE_HOME && canChange && station.pipelines.status === 'ready' && station.reception === null;
+
+  const title = asking ? t('simpleApp.setup.title') : t(SCREENS.find((screen) => screen.to === pathname)?.labelKey ?? 'simpleApp.images');
   useEffect(() => {
     document.title = `${title} · ${PRODUCT_NAME}`;
   }, [title]);
@@ -130,32 +136,41 @@ function SimpleFrame({ services }: { readonly services: SimpleServices }) {
     <StationContext.Provider value={station}>
       <SimpleLayerContext.Provider value={layer}>
         <div className="sm-app" ref={setHost}>
-          <div className="sm-base" ref={base} inert={covered}>
-            <header className="sm-hd" data-signal={pathname === SIMPLE_ANTENNA ? undefined : station.signal}>
-              <div className="sm-brand">
-                <SimpleLogo />
-                <span>{PRODUCT_NAME}</span>
-              </div>
-              <ScreenTabs />
-              {pathname === SIMPLE_ANTENNA ? (
-                <span />
-              ) : (
-                <Link className="sm-sig" to={SIMPLE_ANTENNA}>
-                  <span className={`sm-sig-mark ${look.tone}`}>
-                    <SimpleIcon name={look.icon} />
-                  </span>
-                  <span>{t(`simpleApp.signal.${station.signal}`)}</span>
-                </Link>
-              )}
-            </header>
-            <main id="main-content" className="sm-scroll" tabIndex={-1} ref={main}>
+          {asking ? (
+            <div className="sm-base" ref={base} inert={covered}>
               <RateLimitNotice />
               <ErrorBoundary resetKey={pathname}>
                 <Outlet />
               </ErrorBoundary>
-            </main>
-            <ScreenTabs />
-          </div>
+            </div>
+          ) : (
+            <div className="sm-base" ref={base} inert={covered}>
+              <header className="sm-hd" data-signal={pathname === SIMPLE_ANTENNA ? undefined : station.signal}>
+                <div className="sm-brand">
+                  <SimpleLogo />
+                  <span>{PRODUCT_NAME}</span>
+                </div>
+                <ScreenTabs />
+                {pathname === SIMPLE_ANTENNA ? (
+                  <span />
+                ) : (
+                  <Link className="sm-sig" to={SIMPLE_ANTENNA}>
+                    <span className={`sm-sig-mark ${look.tone}`}>
+                      <SimpleIcon name={look.icon} />
+                    </span>
+                    <span>{t(`simpleApp.signal.${station.signal}`)}</span>
+                  </Link>
+                )}
+              </header>
+              <main id="main-content" className="sm-scroll" tabIndex={-1} ref={main}>
+                <RateLimitNotice />
+                <ErrorBoundary resetKey={pathname}>
+                  {unanswered ? <Navigate to={SIMPLE_SETUP} replace /> : <Outlet />}
+                </ErrorBoundary>
+              </main>
+              <ScreenTabs />
+            </div>
+          )}
           <div role="status" aria-live="polite">
             {notice !== null && (
               <div key={notice.id} className="sm-toast">

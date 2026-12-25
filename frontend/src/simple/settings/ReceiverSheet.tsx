@@ -44,25 +44,12 @@ export function ReceiverSheet({
   readonly onSaved: () => void;
 }) {
   const { t } = useI18n();
-  const nameOf = useReceiverName();
-  const group = useId();
-  const { devices, reception, device: current } = useStation();
+  const { device: current } = useStation();
   const [chosen, setChosen] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<ReceiverRefusal | null>(null);
 
-  const list = devices.status === 'ready' ? devices.list : null;
-  const stateOf = (device: SdrDevice): ReceiverState => {
-    const block = receiverBlock(device, list?.drivers ?? []);
-    if (block === null || (block.kind === 'inUse' && (block.pipeline === null || block.pipeline === reception?.name))) return 'ready';
-    if (block.kind === 'inUse') return 'otherReception';
-    return device.availability.reason?.code === 'sdr.device_busy' ? 'busy' : 'failed';
-  };
-  const found = (list?.devices ?? []).filter((device) => {
-    const block = receiverBlock(device, list?.drivers ?? []);
-    return device.detected && device.driver !== 'file' && block?.kind !== 'driver';
-  });
-  const usable = found.filter((device) => stateOf(device) === 'ready');
-  const selected = usable.find((device) => device.id === chosen) ?? usable.find((device) => device.id === current?.id) ?? usable[0] ?? null;
+  const receivers = useReceivers(chosen);
+  const { found, selected } = receivers;
 
   const saving = useSaving(() => {
     onSaved();
@@ -81,15 +68,6 @@ export function ReceiverSheet({
     });
   };
 
-  const again = devices.status === 'ready' && (
-    <button type="button" className="sm-btn" disabled={devices.refreshing} onClick={devices.refresh}>
-      <SimpleIcon name="find" />
-      <span>{t(devices.refreshing ? 'simpleApp.receiver.searching' : 'simpleApp.receiver.searchAgain')}</span>
-    </button>
-  );
-  const one = found.length === 1 ? found[0] : undefined;
-  const oneState = one === undefined ? null : stateOf(one);
-
   return (
     <SimpleSheet
       title={t('simpleApp.receiver.title')}
@@ -100,6 +78,75 @@ export function ReceiverSheet({
         </button>
       }
     >
+      <ReceiverFields
+        receivers={receivers}
+        onChoose={(id) => {
+          setChosen(id);
+          setRefusal(null);
+        }}
+      />
+      {needsSatellite && found.length > 0 && (
+        <SimpleNote
+          tone="info"
+          icon="satellite"
+          title={t('simpleApp.receiver.satelliteFirstTitle')}
+          action={
+            <button type="button" className="sm-btn" onClick={onChooseSatellite}>
+              {t('simpleApp.receiver.chooseSatellite')}
+            </button>
+          }
+        >
+          {t('simpleApp.receiver.satelliteFirstText')}
+        </SimpleNote>
+      )}
+      {refusal !== null ? (
+        <SimpleNote tone="bad" icon="warning" title={t(`simpleApp.receiver.refusal.${refusal}Title`)} alert>
+          {t(`simpleApp.receiver.refusal.${refusal}Text`)}
+        </SimpleNote>
+      ) : (
+        <FailureNote failure={saving.failure} />
+      )}
+    </SimpleSheet>
+  );
+}
+
+/** The receivers the station found, what can be done with each and the one that is chosen. */
+export function useReceivers(chosen: string | null) {
+  const { devices, reception, device: current } = useStation();
+  const list = devices.status === 'ready' ? devices.list : null;
+  const stateOf = (device: SdrDevice): ReceiverState => {
+    const block = receiverBlock(device, list?.drivers ?? []);
+    if (block === null || (block.kind === 'inUse' && (block.pipeline === null || block.pipeline === reception?.name))) return 'ready';
+    if (block.kind === 'inUse') return 'otherReception';
+    return device.availability.reason?.code === 'sdr.device_busy' ? 'busy' : 'failed';
+  };
+  const found = (list?.devices ?? []).filter((device) => {
+    const block = receiverBlock(device, list?.drivers ?? []);
+    return device.detected && device.driver !== 'file' && block?.kind !== 'driver';
+  });
+  const usable = found.filter((device) => stateOf(device) === 'ready');
+  const selected = usable.find((device) => device.id === chosen) ?? usable.find((device) => device.id === current?.id) ?? usable[0] ?? null;
+
+  return { devices, list, found, selected, stateOf };
+}
+
+/** The receivers themselves, in the first run and in *Settings*. */
+export function ReceiverFields({ receivers, onChoose }: { readonly receivers: ReturnType<typeof useReceivers>; readonly onChoose: (id: string) => void }) {
+  const { t } = useI18n();
+  const nameOf = useReceiverName();
+  const group = useId();
+  const { devices, list, found, selected, stateOf } = receivers;
+  const again = devices.status === 'ready' && (
+    <button type="button" className="sm-btn" disabled={devices.refreshing} onClick={devices.refresh}>
+      <SimpleIcon name="find" />
+      <span>{t(devices.refreshing ? 'simpleApp.receiver.searching' : 'simpleApp.receiver.searchAgain')}</span>
+    </button>
+  );
+  const one = found.length === 1 ? found[0] : undefined;
+  const oneState = one === undefined ? null : stateOf(one);
+
+  return (
+    <>
       {devices.status === 'loading' && <p role="status">{t('simpleApp.receiver.searching')}</p>}
       {devices.status === 'error' && (
         <SimpleNote tone="bad" icon="warning" title={t('simpleApp.failure.title')}>
@@ -154,8 +201,7 @@ export function ReceiverSheet({
                   disabled={state !== 'ready'}
                   checked={selected?.id === device.id}
                   onChange={() => {
-                    setChosen(device.id);
-                    setRefusal(null);
+                    onChoose(device.id);
                   }}
                 />
                 <div>
@@ -167,30 +213,9 @@ export function ReceiverSheet({
           })}
         </fieldset>
       )}
-      {needsSatellite && found.length > 0 && (
-        <SimpleNote
-          tone="info"
-          icon="satellite"
-          title={t('simpleApp.receiver.satelliteFirstTitle')}
-          action={
-            <button type="button" className="sm-btn" onClick={onChooseSatellite}>
-              {t('simpleApp.receiver.chooseSatellite')}
-            </button>
-          }
-        >
-          {t('simpleApp.receiver.satelliteFirstText')}
-        </SimpleNote>
-      )}
-      {refusal !== null ? (
-        <SimpleNote tone="bad" icon="warning" title={t(`simpleApp.receiver.refusal.${refusal}Title`)} alert>
-          {t(`simpleApp.receiver.refusal.${refusal}Text`)}
-        </SimpleNote>
-      ) : (
-        <FailureNote failure={saving.failure} />
-      )}
-    </SimpleSheet>
+    </>
   );
 }
 
 /** Ends the save of a receiver that cannot be used: its own note says why. */
-class RefusedReceiver extends Error {}
+export class RefusedReceiver extends Error {}

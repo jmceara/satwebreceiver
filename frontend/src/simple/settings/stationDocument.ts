@@ -50,6 +50,7 @@ export function rememberedSatellite(document: ConfigDocument): string | null {
 }
 
 type SaveApi = Pick<ApiClient, 'saveConfigSection'>;
+type ReceiverApi = Pick<ApiClient, 'saveConfigSection' | 'getSdrCapabilities' | 'probeSdrDevice'>;
 
 /** Saves sections one after the other, each on the revision the one before returned. */
 export async function saveSections(
@@ -97,7 +98,7 @@ export type ReceiverRefusal = 'cannotReceive' | 'noAnswer';
  * (`simpleSetup.ts`). With a reception, its receiver changes and the rest of it stays; without one, it is created and starts by
  * itself. Returns why the receiver cannot be used, or `null` once saved.
  */
-export async function saveReceiver(
+async function saveReceiver(
   api: SaveApi,
   document: ConfigDocument,
   {
@@ -105,11 +106,13 @@ export async function saveReceiver(
     capabilities,
     choice,
     reception,
+    biasTee,
   }: {
     readonly device: SdrDevice;
     readonly capabilities: SdrCapabilities | null;
     readonly choice: SatelliteChoice;
     readonly reception: string | null;
+    readonly biasTee: boolean;
   },
 ): Promise<ReceiverRefusal | null> {
   const instances = receptionEntries(document);
@@ -121,7 +124,7 @@ export async function saveReceiver(
     pipeline: choice.plugin.availablePipelines[0]?.id ?? '',
     instanceNames: Object.keys(instances),
     nameMaxLength: DEFAULT_NAME_LENGTH,
-    biasTee: biasTeeOf(document, device.id),
+    biasTee,
   });
   if (!derivation.ok) return derivation.refusal.kind === 'capabilitiesUnknown' ? 'noAnswer' : 'cannotReceive';
   const { value } = derivation;
@@ -134,4 +137,21 @@ export async function saveReceiver(
     ['pipelines', { ...sectionOf(document, 'pipelines'), instances: { ...instances, ...next } }],
   ]);
   return null;
+}
+
+/** Asks the receiver what it can do, when nobody did yet, and uses it for the satellite. */
+export async function applyReceiver(
+  api: ReceiverApi,
+  document: ConfigDocument,
+  use: { readonly device: SdrDevice; readonly choice: SatelliteChoice; readonly reception: string | null; readonly biasTee: boolean },
+): Promise<ReceiverRefusal | null> {
+  let answer = await api.getSdrCapabilities(use.device.id);
+  if (answer.source === 'unknown') {
+    try {
+      answer = await api.probeSdrDevice(use.device.id);
+    } catch {
+      return 'noAnswer';
+    }
+  }
+  return saveReceiver(api, document, { ...use, capabilities: answer.capabilities });
 }

@@ -8170,12 +8170,22 @@
       "locate": "Use the location of this device",
       "asking": "Looking for the location",
       "refusedTitle": "The browser did not say where you are",
-      "refusedText": "No problem: type the coordinates of your place.",
+      "refusedText": "No problem: type your city or tap the map.",
       "enough": "It does not have to be exact: a few kilometres change nothing.",
-      "latitude": "Or type the latitude",
-      "longitude": "And the longitude",
-      "help": "Any map on the internet shows these two numbers. South and west have a minus sign. Example: -23.55 and -46.63.",
-      "use": "Use this place"
+      "use": "Use this place",
+      "city": "Or type your city",
+      "example": "Example: Miami",
+      "unknownCity": "We do not know this city. Tap the map, near it.",
+      "cityText": "{city}, {country}",
+      "unitedStates": "USA",
+      "near": "Near {city}",
+      "marked": "Point marked on the map",
+      "markedNear": "Point marked on the map, near {city}",
+      "map": "World map. Use the arrow keys to move the marker.",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "tapFirst": "Or tap the map, near you",
+      "tapAgain": "Wrong place? Tap the right one."
     },
     "satellite": {
       "title": "Satellite",
@@ -8307,6 +8317,20 @@
       "confirmText": "Every screen of the application appears, with technical terms and many options. Nothing you set up changes, and you can return to the Simple mode whenever you want.",
       "stay": "Stay in Simple mode",
       "turnOn": "Turn on Advanced mode"
+    },
+    "setup": {
+      "title": "First steps",
+      "step": "Step {step} of {total}",
+      "back": "Back",
+      "continue": "Continue",
+      "skip": "Skip",
+      "placeTitle": "Where are you?",
+      "placeText": "With this the application finds which satellite you can receive and where to point the antenna. Your location stays in your station only.",
+      "satelliteTitle": "Which satellite?",
+      "satelliteText": "We already picked the best one for you. If in doubt, just continue.",
+      "receiverTitle": "Your receiver",
+      "receiverText": "Plug the receiver into a USB port of the station computer.",
+      "biasUnsure": "Not sure? Leave it off. You can change it later."
     }
   }
 }

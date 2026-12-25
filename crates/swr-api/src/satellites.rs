@@ -30,7 +30,7 @@ pub const SATELLITE_PATH: &str = "/api/v1/satellites/{id}";
 pub const SATELLITE_SELECTION_PATH: &str = "/api/v1/satellites/selection/{pipeline}";
 
 /// The services both resources need: the satellite manager and the configuration manager.
-fn services(
+pub(crate) fn services(
     context: &ApiContext,
 ) -> Result<(&SatelliteManager, &std::sync::Arc<ConfigManager>), ApiFailure> {
     let satellites = context

@@ -67,13 +67,13 @@ test.describe('the settings of the station', () => {
   test('saves the location, and shows it after a reload', async ({ page, request }) => {
     await openSettings(page);
     await row(page, /^Location/).click();
-    await sheet(page).getByLabel('Or type the latitude').fill('20.67');
-    await sheet(page).getByLabel('And the longitude').fill('-103.35');
+    await sheet(page).getByLabel('Or type your city').fill('guadalaj');
+    await sheet(page).getByRole('button', { name: 'Guadalajara, Mexico' }).click();
     await sheet(page).getByRole('button', { name: 'Use this place' }).click();
     await saved(page);
-    await expect(row(page, /^Location/)).toContainText('20.67° N, 103.35° W');
+    await expect(row(page, /^Location/)).toContainText('Guadalajara, Mexico');
     await page.reload();
-    await expect(row(page, /^Location/)).toContainText('20.67° N, 103.35° W');
+    await expect(row(page, /^Location/)).toContainText('Guadalajara, Mexico');
     expect((await settingsOf(request))['antenna']).toMatchObject({ station: { latitude: 20.67, longitude: -103.35 } });
   });
 
@@ -83,10 +83,10 @@ test.describe('the settings of the station', () => {
     await openSettings(page);
     await row(page, /^Location/).click();
     await sheet(page).getByRole('button', { name: 'Use the location of this device' }).click();
-    await expect(sheet(page).getByLabel('Or type the latitude')).toHaveValue('19.43');
+    await expect(sheet(page).getByText('Mexico City, Mexico')).toBeVisible();
     await sheet(page).getByRole('button', { name: 'Use this place' }).click();
     await saved(page);
-    await expect(row(page, /^Location/)).toContainText('19.43° N, 99.13° W');
+    await expect(row(page, /^Location/)).toContainText('Mexico City, Mexico');
   });
 
   test('offers the satellites the station sees, saves the one chosen and leads to the antenna', async ({ page, request }) => {

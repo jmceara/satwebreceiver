@@ -119,6 +119,9 @@ The map lines (`crates/swr-image-proc/data/map_lines.swrmap`) are made from **Na
 (<https://www.naturalearthdata.com/>): public domain, Tom Patterson, Nathaniel Vaughn Kelso and the Natural Earth contributors. Details:
 [docs/compliance/third-party.md](docs/compliance/third-party.md#map-data-task-246).
 
+The world map of the first run (`frontend/src/simple/first-run/world.webp`) is made from the **Blue Marble Next Generation** of **NASA** (Reto Stockli, NASA Earth
+Observatory, public domain; modified, and not endorsed by NASA) and the borders of **Natural Earth** (public domain).
+
 ### JPEG encoder (`jpeg-encoder`)
 
 The image previews and zoom tiles are encoded with the `jpeg-encoder` crate, (MIT OR Apache-2.0) AND IJG. This software

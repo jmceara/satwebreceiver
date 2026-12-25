@@ -9,6 +9,8 @@
 export const SIMPLE_HOME = '/simple';
 export const SIMPLE_ANTENNA = '/simple/antenna';
 export const SIMPLE_SETTINGS = '/simple/settings';
+/** The first run: the questions of a station that has no reception yet. */
+export const SIMPLE_SETUP = '/simple/setup';
 
 /**
  * Whether the Simple mode opens the new screens for everyone. Off until task 445, when first run, images and alignment are
