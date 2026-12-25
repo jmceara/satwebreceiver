@@ -40,8 +40,7 @@ set `network.listenAddress` to `127.0.0.1` ([configuration.md](configuration.md)
   `plugdev`) and its data directory `/var/lib/satwebreceiver` (`0750`), asks udev to read the rules
   again, and enables and starts the service. It resets no device and can run twice; a service the
   administrator disabled stays disabled.
-- **Removal:** the service stops and every file of the package goes; the account and the data stay
-  (task 142).
+- **Removal:** [uninstallation.md](uninstallation.md).
 
 ## Windows installer
 

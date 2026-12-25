@@ -103,10 +103,16 @@ for proc in /proc/[0-9]*; do
 done
 timeout 60 tail --pid="$pid" -f /dev/null || fail "the program did not stop"
 
+# Products on another disk, reached by a link in the data directory.
+mkdir -p /srv/products && echo image > /srv/products/image && ln -s /srv/products /var/lib/satwebreceiver/other-disk
+
 apt-get -qq remove -y satwebreceiver >/dev/null 2>&1 || fail "removal"
 left=$(find /usr /lib -xdev -name '*satwebreceiver*' 2>/dev/null)
 [ -z "$left" ] || fail "left after the removal: $left"
 [ -f /var/lib/satwebreceiver/satwebreceiver.sqlite ] || [ -d /var/lib/satwebreceiver/logs ] || fail "the data were removed"
 apt-get -qq purge -y satwebreceiver >/dev/null 2>&1 || fail "purge"
 [ -z "$(find /etc -name 'satwebreceiver.service*' 2>/dev/null)" ] || fail "the service is still registered"
+[ ! -e /var/lib/satwebreceiver ] || fail "the purge left the data"
+[ -f /srv/products/image ] || fail "the purge deleted files outside the data directory"
+echo "removed with the data kept; purged with the data, and nothing outside them"
 echo "PASS: $(basename "$deb")"

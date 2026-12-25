@@ -68,6 +68,12 @@ try {
     if ($account -ne 'NT SERVICE\SatWebReceiver') { Fail "the service runs as '$account'" }
     Write-Host "service: $account, $arguments"
 
+    # The data are deleted only by an explicit choice, never by a plain removal or by an update.
+    $condition = Get-Column "SELECT ``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action``='DeleteData'"
+    if ($condition -ne 'REMOVE="ALL" AND REMOVEDATA="1" AND NOT UPGRADINGPRODUCTCODE') { Fail "the data are deleted when: $condition" }
+    if (Get-Column "SELECT ``Value`` FROM ``Property`` WHERE ``Property``='REMOVEDATA'") { Fail 'the deletion of the data is on by default' }
+    Write-Host 'data: kept by a removal, deleted only with REMOVEDATA=1'
+
     $view = $database = $installer = $null
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
 
@@ -100,6 +106,10 @@ try {
         if (Get-Service SatWebReceiver -ErrorAction SilentlyContinue) { Fail 'the service is still registered' }
         if (-not (Test-Path -LiteralPath "$data\logs")) { Fail 'the data were removed' }
         Write-Host "removed: only the data is left, in $data"
+        Invoke-Msi @('/i', "`"$Package`"") "$work\again.log"
+        Invoke-Msi @('/x', "`"$Package`"", 'REMOVEDATA=1') "$work\purge.log"
+        if (Test-Path -LiteralPath $data) { Fail 'the data were asked to be removed and are still there' }
+        Write-Host 'removed with REMOVEDATA=1: nothing is left'
     }
     Write-Host "PASS: $(Split-Path -Leaf $Package)"
 } finally {

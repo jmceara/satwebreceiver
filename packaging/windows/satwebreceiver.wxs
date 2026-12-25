@@ -13,6 +13,16 @@
 
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/jmceara/satwebreceiver" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <!-- The data stay when the program is removed. `msiexec /x <package> REMOVEDATA=1` is the explicit decision to delete
+         them too; it is never set by the removal of the Windows settings, nor honoured in an update. -->
+    <Property Id="REMOVEDATA" Secure="yes" />
+    <CustomAction Id="DeleteData" Directory="CommonAppDataFolder" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]cmd.exe&quot; /d /c rmdir /s /q &quot;[CommonAppDataFolder]SatWebReceiver&quot;" />
+    <InstallExecuteSequence>
+      <Custom Action="DeleteData" After="RemoveFiles"
+              Condition="REMOVE=&quot;ALL&quot; AND REMOVEDATA=&quot;1&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="SatWebReceiver" />
     </StandardDirectory>
