@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 
 import type { ConfigDocument } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { useI18n } from '../../i18n/useI18n';
 import { DEFAULT_PIPELINE_ID } from '../../modules/satellite-manager/SatelliteManagerPage';
-import { SimpleIcon, SimpleLogo } from '../icons';
 import { SimpleNote, SimpleSwitch } from '../pieces';
-import { SIMPLE_ANTENNA, SIMPLE_HOME } from '../place';
+import { FIRST_RUN_QUERY, SIMPLE_ALIGN, SIMPLE_HOME } from '../place';
+import { QuestionFrame } from '../QuestionFrame';
+import { AdvancedSheet } from '../settings/AdvancedSheet';
 import { BiasSheet } from '../settings/BiasSheet';
 import { ReceiverFields, RefusedReceiver, useReceivers } from '../settings/ReceiverSheet';
 import { SatelliteFields } from '../settings/SatelliteSheet';
@@ -21,8 +22,7 @@ import { useStation } from '../useStation';
 import { FIRST_RUN_STEPS, FIRST_RUN_TOTAL, firstMissingStep, type FirstRunStep } from './firstRunStep';
 import { PlaceFields, type ChosenPlace } from './PlaceFields';
 
-/** Product name: a proper noun, so it is not part of the translation catalog. */
-const PRODUCT_NAME = 'SatWebReceiver';
+const stepOf = (step: FirstRunStep) => ({ number: FIRST_RUN_STEPS.indexOf(step) + 1, total: FIRST_RUN_TOTAL });
 
 /**
  * The first run (task 440): where the station is, which satellite and which receiver, one question per screen. Each answer is
@@ -125,67 +125,6 @@ function Questions({ initial }: { readonly initial: ConfigDocument }) {
   );
 }
 
-/** The frame of one question: the way back or the name, the step, the question and the answer at the bottom. */
-function StepFrame({
-  step,
-  title,
-  lead,
-  onBack,
-  footer,
-  children,
-}: {
-  readonly step: FirstRunStep;
-  readonly title: string;
-  readonly lead: string | null;
-  readonly onBack: (() => void) | null;
-  readonly footer: ReactNode;
-  readonly children: ReactNode;
-}) {
-  const { t } = useI18n();
-  const heading = useRef<HTMLHeadingElement>(null);
-  const number = FIRST_RUN_STEPS.indexOf(step) + 1;
-  // Each question starts at its title, for the keyboard and for a screen reader.
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [step]);
-  return (
-    <>
-      <header className="sm-hd">
-        <div className="sm-brand">
-          {onBack === null ? (
-            <SimpleLogo />
-          ) : (
-            <button type="button" className="sm-icon-btn" aria-label={t('simpleApp.setup.back')} onClick={onBack}>
-              <SimpleIcon name="back" />
-            </button>
-          )}
-          <span>{onBack === null ? PRODUCT_NAME : t('simpleApp.setup.back')}</span>
-        </div>
-        <span className="sm-step">{t('simpleApp.setup.step', { step: number, total: FIRST_RUN_TOTAL })}</span>
-      </header>
-      <div className="sm-progress" aria-hidden="true">
-        {Array.from({ length: FIRST_RUN_TOTAL }, (_, index) => (
-          <i key={index} className={index < number ? 'sm-on' : undefined} />
-        ))}
-      </div>
-      <main id="main-content" className="sm-scroll" tabIndex={-1}>
-        <div className="sm-question">
-          <div>
-            <h1 ref={heading} tabIndex={-1}>
-              {title}
-            </h1>
-            {lead !== null && <p className="sm-lead">{lead}</p>}
-          </div>
-          {children}
-        </div>
-      </main>
-      <div className="sm-foot">
-        <div>{footer}</div>
-      </div>
-    </>
-  );
-}
-
 function ContinueButton({ disabled, busy, onPress }: { readonly disabled: boolean; readonly busy: boolean; readonly onPress: () => void }) {
   const { t } = useI18n();
   return (
@@ -210,8 +149,8 @@ function PlaceStep({
   const place = chosen ?? (stored === null ? null : { ...stored, altitude: null });
   const saving = useSaving(() => undefined);
   return (
-    <StepFrame
-      step="place"
+    <QuestionFrame
+      step={stepOf('place')}
       title={t('simpleApp.setup.placeTitle')}
       lead={t('simpleApp.setup.placeText')}
       onBack={null}
@@ -228,7 +167,7 @@ function PlaceStep({
     >
       <PlaceFields place={place} onChange={setChosen} />
       <FailureNote failure={saving.failure} />
-    </StepFrame>
+    </QuestionFrame>
   );
 }
 
@@ -246,25 +185,40 @@ function SatelliteStep({
   const { t } = useI18n();
   const offer = useOffer(useStation().services.api, place);
   const [chosen, setChosen] = useState(stored);
+  const [leaving, setLeaving] = useState(false);
   const saving = useSaving(() => undefined);
   const { offered, best } = offer.data?.offer ?? { offered: [], best: null };
   const idOf = (candidate: (typeof offered)[number]) => candidate.choice.view.profile.id;
   // A satellite chosen for another place may not be in this sky.
   const selected = offered.some((candidate) => idOf(candidate) === chosen) ? chosen : best === null ? null : idOf(best);
   return (
-    <StepFrame
-      step="satellite"
+    <QuestionFrame
+      step={stepOf('satellite')}
       title={t('simpleApp.setup.satelliteTitle')}
       lead={best === null ? null : t('simpleApp.setup.satelliteText')}
       onBack={onSetPlace}
       footer={
-        <ContinueButton
-          disabled={selected === null}
-          busy={saving.busy}
-          onPress={() => {
-            if (selected !== null) void saving.run(() => onSave(selected));
-          }}
-        />
+        <>
+          {/* Nothing can be received here: the Advanced mode is the only way on. */}
+          {offer.status === 'success' && offered.length === 0 && (
+            <button
+              type="button"
+              className="sm-link"
+              onClick={() => {
+                setLeaving(true);
+              }}
+            >
+              {t('simpleApp.advanced.title')}
+            </button>
+          )}
+          <ContinueButton
+            disabled={selected === null}
+            busy={saving.busy}
+            onPress={() => {
+              if (selected !== null) void saving.run(() => onSave(selected));
+            }}
+          />
+        </>
       }
     >
       <RequestNote request={offer} />
@@ -272,7 +226,14 @@ function SatelliteStep({
         <SatelliteFields offer={offer.data.offer} chosen={selected} hasPlace={place !== null} onChoose={setChosen} onSetPlace={onSetPlace} />
       )}
       <FailureNote failure={saving.failure} />
-    </StepFrame>
+      {leaving && (
+        <AdvancedSheet
+          onClose={() => {
+            setLeaving(false);
+          }}
+        />
+      )}
+    </QuestionFrame>
   );
 }
 
@@ -303,7 +264,7 @@ function ReceiverStep({
   const biasOn = bias && hasBias === true;
   const saving = useSaving(() => {
     if (pipelines.status !== 'error') pipelines.reload();
-    void navigate(SIMPLE_ANTENNA, { replace: true });
+    void navigate(`${SIMPLE_ALIGN}?${FIRST_RUN_QUERY}=1`, { replace: true });
   });
   const use = () => {
     if (selected === null || choice === null) return;
@@ -315,8 +276,8 @@ function ReceiverStep({
     });
   };
   return (
-    <StepFrame
-      step="receiver"
+    <QuestionFrame
+      step={stepOf('receiver')}
       title={t('simpleApp.setup.receiverTitle')}
       lead={selected === null ? t('simpleApp.setup.receiverText') : null}
       onBack={onBack}
@@ -367,7 +328,7 @@ function ReceiverStep({
           }}
         />
       )}
-    </StepFrame>
+    </QuestionFrame>
   );
 }
 

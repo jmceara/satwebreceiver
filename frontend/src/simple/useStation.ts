@@ -11,6 +11,7 @@ import { lockAfter, NO_LOCK, type DecoderLock } from '../modules/antenna-alignme
 import { usePipelines, type PipelinesState } from '../modules/pipeline-manager/usePipelines';
 import { useSdrDevices, type SdrDevicesState } from '../modules/sdr/useSdrDevices';
 import { usePageVisible } from '../modules/spectrum/useSpectrumStream';
+import { levelOf, NO_LEVEL, type SignalLevel } from './antenna/level';
 import { mainReception, signalOf, type SimpleSignal } from './reception';
 
 /** Between two readings of the signal for the header: it is a word, not a meter. */
@@ -31,6 +32,8 @@ export interface Station {
   /** The receiver of the reception. */
   readonly device: SdrDevice | null;
   readonly signal: SimpleSignal;
+  /** The figures behind the word, from the same reading. */
+  readonly level: SignalLevel;
 }
 
 export const StationContext = createContext<Station | null>(null);
@@ -89,5 +92,7 @@ export function useStationState(services: SimpleServices): Station {
   else if (devices.status === 'loading' || pipelines.status === 'loading') signal = 'checking';
   else signal = signalOf({ reception, device, signal: reading?.signal ?? null, synchronized: reading?.lock.synchronized ?? null });
 
-  return { services, devices, pipelines, reception, device, signal };
+  const level = signal === 'good' || signal === 'weak' ? levelOf(reading?.signal ?? null, reading?.lock.synchronized ?? null) : NO_LEVEL;
+
+  return { services, devices, pipelines, reception, device, signal, level };
 }

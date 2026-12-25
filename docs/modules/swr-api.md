@@ -1005,6 +1005,9 @@ Tests: `crates/swr-api/tests/pointing.rs`.
 place or for one that passes), `receivable`, `reason` (`notTransmitting`, `testingPasses`, `belowHorizon`, `onHorizon`, `testingLargeDish`, `testing`, or `null`) and
 `needsClearHorizon` (receivable under 15 degrees). The rule is `swr_satellite::offer`, from the nominal longitudes. The place is never part of the answer.
 
+**Alignment phone** (task 441, `alignment_phone.rs`; additive). Tells the page on the computer that the phone is open. `POST /api/v1/antenna/alignment/phone` (`antenna.view`), sent every 4 s by the phone
+page, answers 204; `GET` of the same address (`antenna.view`) answers `connected`, true for 12 s after the last `POST`. Only the time of the last one is kept, in memory: nothing about the phone.
+
 **Declination.** `magneticDeclination` is the operator's (`antenna.pointing.magneticDeclinationDeg`, source `magneticDeclinationSource` or `operator input`) when configured; otherwise the declination
 of the station's position, height and `time` from the [magnetic model](#magnetic-model) valid at `time`, with the source `<model name> (model)`; otherwise `null` and no magnetic azimuth.
 

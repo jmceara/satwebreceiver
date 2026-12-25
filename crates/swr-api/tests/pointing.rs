@@ -18,7 +18,7 @@ use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
-    AccessPolicy, ApiContext, Asset, AssetSource, ConfigServices, ORBITAL_UPLOAD_PATH,
+    ALIGNMENT_PHONE_PATH, AccessPolicy, ApiContext, Asset, AssetSource, ConfigServices, ORBITAL_UPLOAD_PATH,
     POINTING_PATH, SATELLITE_OFFER_PATH, SystemStatus, router,
 };
 use swr_config::{ConfigManager, Pointing, PointingSatellite, Real, Settings, Station};
@@ -723,4 +723,16 @@ async fn the_offer_names_the_best_satellite_and_the_reason_of_the_others() {
     assert_eq!(body["located"], false);
     assert!(body["best"].is_null());
     assert!(body["satellites"][0]["elevationDeg"].is_null());
+}
+
+#[tokio::test]
+async fn the_page_on_the_computer_knows_when_the_phone_is_open() {
+    let f = fixture(|_| {});
+    let (status, body) = send(&f.app, Method::GET, ALIGNMENT_PHONE_PATH, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({ "connected": false }));
+    let (status, _) = send(&f.app, Method::POST, ALIGNMENT_PHONE_PATH, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = send(&f.app, Method::GET, ALIGNMENT_PHONE_PATH, None).await;
+    assert_eq!(body, json!({ "connected": true }));
 }

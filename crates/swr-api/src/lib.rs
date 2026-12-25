@@ -39,6 +39,7 @@ mod magnetic;
 mod middleware;
 mod metrics;
 mod monitor;
+mod alignment_phone;
 mod offer;
 mod orbital;
 mod overlay;
@@ -142,6 +143,7 @@ pub use pipelines::{
 };
 pub use platform::PlatformBody;
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
+pub use alignment_phone::ALIGNMENT_PHONE_PATH;
 pub use offer::SATELLITE_OFFER_PATH;
 pub use pointing::POINTING_PATH;
 pub use products::{

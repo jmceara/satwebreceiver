@@ -8,6 +8,11 @@
 /** The home of the Simple mode (*Images*); *Antenna* and *Settings* are below it. */
 export const SIMPLE_HOME = '/simple';
 export const SIMPLE_ANTENNA = '/simple/antenna';
+/** Pointing the antenna, and the page the phone opens at the antenna. */
+export const SIMPLE_ALIGN = '/simple/antenna/align';
+export const SIMPLE_PHONE = '/simple/antenna/phone';
+/** Present in the address when the alignment is a step of the first run. */
+export const FIRST_RUN_QUERY = 'first';
 export const SIMPLE_SETTINGS = '/simple/settings';
 /** The first run: the questions of a station that has no reception yet. */
 export const SIMPLE_SETUP = '/simple/setup';

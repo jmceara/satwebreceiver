@@ -8,6 +8,9 @@ import { SIMPLE_HOME } from './place';
 // The frame and its screens are one file of their own, loaded when an address of the Simple mode is opened.
 const SimpleApp = lazy(() => import('./screens').then((module) => ({ default: module.SimpleApp })));
 const LaterPage = lazy(() => import('./screens').then((module) => ({ default: module.LaterPage })));
+const AlignPage = lazy(() => import('./screens').then((module) => ({ default: module.AlignPage })));
+const AntennaPage = lazy(() => import('./screens').then((module) => ({ default: module.AntennaPage })));
+const PhonePage = lazy(() => import('./screens').then((module) => ({ default: module.PhonePage })));
 const FirstRunPage = lazy(() => import('./screens').then((module) => ({ default: module.FirstRunPage })));
 const SettingsPage = lazy(() => import('./screens').then((module) => ({ default: module.SettingsPage })));
 
@@ -20,8 +23,10 @@ export const simpleRoutes: RouteObject = {
     </Suspense>
   ),
   children: [
-    { index: true, element: <LaterPage screen="images" /> },
-    { path: 'antenna', element: <LaterPage screen="antenna" /> },
+    { index: true, element: <LaterPage /> },
+    { path: 'antenna', element: <AntennaPage /> },
+    { path: 'antenna/align', element: <AlignPage /> },
+    { path: 'antenna/phone', element: <PhonePage /> },
     { path: 'setup', element: <FirstRunPage /> },
     { path: 'settings', element: <SettingsPage /> },
   ],

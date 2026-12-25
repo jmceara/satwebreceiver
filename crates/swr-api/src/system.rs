@@ -180,6 +180,7 @@ struct Inner {
     ui_preferences: Option<crate::preferences::PreferencesServices>,
     orbital: Option<crate::orbital::OrbitalServices>,
     magnetic: Option<Arc<crate::magnetic::MagneticServices>>,
+    alignment_phone: crate::alignment_phone::AlignmentPhone,
     retention: Option<swr_storage::retention::Retention>,
     backups: Option<swr_storage::backup::Backups>,
     recovery: Option<crate::recovery::RecoveryServices>,
@@ -258,6 +259,7 @@ impl ApiContext {
                 ui_preferences: None,
                 orbital: None,
                 magnetic: None,
+                alignment_phone: crate::alignment_phone::AlignmentPhone::default(),
                 retention: None,
                 backups: None,
                 recovery: None,
@@ -721,6 +723,10 @@ impl ApiContext {
     ) -> Self {
         let services = Arc::new(crate::magnetic::MagneticServices::open(directory, fetcher));
         self.rebuild(|inner| inner.magnetic = Some(services))
+    }
+
+    pub(crate) fn alignment_phone(&self) -> &crate::alignment_phone::AlignmentPhone {
+        &self.inner.alignment_phone
     }
 
     pub(crate) fn magnetic(&self) -> Option<&crate::magnetic::MagneticServices> {

@@ -30,6 +30,7 @@ use crate::enhanced_products;
 use crate::error::ApiError;
 use crate::export;
 use crate::logs;
+use crate::alignment_phone;
 use crate::magnetic;
 use crate::middleware::{envelope, guard, is_api_path};
 use crate::metrics;
@@ -411,6 +412,16 @@ pub fn api_routes() -> Routes {
         )
         .get(pointing::POINTING_PATH, P::AntennaView, pointing::current)
         .get(offer::SATELLITE_OFFER_PATH, P::AntennaView, offer::list)
+        .get(
+            alignment_phone::ALIGNMENT_PHONE_PATH,
+            P::AntennaView,
+            alignment_phone::get,
+        )
+        .post(
+            alignment_phone::ALIGNMENT_PHONE_PATH,
+            P::AntennaView,
+            alignment_phone::post,
+        )
         .get(passes::PASSES_PATH, P::AntennaView, passes::list)
         .get(
             quality::QUALITY_MEASUREMENTS_PATH,

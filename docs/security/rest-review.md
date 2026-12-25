@@ -370,6 +370,8 @@ Every route of the registry, with its access and section. Path parameters are op
 | `DELETE` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/antenna/pointing` | `antenna.view` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/antenna/satellites` | `antenna.view` | — | [Antenna](#antenna) |
+| `GET` | `/api/v1/antenna/alignment/phone` | `antenna.view` | — | [Antenna](#antenna) |
+| `POST` | `/api/v1/antenna/alignment/phone` | `antenna.view` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/antenna/passes` | `antenna.view` | — | [Antenna](#antenna) |
 | `GET` | `/api/v1/quality/measurements` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |
 | `GET` | `/api/v1/quality/series` | `receptions.view` | — | [Monitoring, storage and quality](#monitoring-storage-and-quality) |

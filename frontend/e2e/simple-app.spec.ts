@@ -97,7 +97,7 @@ test.describe('the settings of the station', () => {
     await expect(sheet(page).locator('.sm-refused b')).toHaveText(['GOES-16', 'Himawari through JCSAT-2B', 'Meteor-M N2-4', 'Meteor-M N2-3']);
     await sheet(page).locator('.sm-choice', { hasText: 'Shows the Pacific' }).click();
     await sheet(page).getByRole('button', { name: 'Change and point the antenna' }).click();
-    await expect(page).toHaveURL(/\/simple\/antenna$/);
+    await expect(page).toHaveURL(/\/simple\/antenna\/align$/);
     await openSettings(page);
     await expect(row(page, /^Satellite/)).toContainText('GOES-18');
     expect((await settingsOf(request))['pipelines']).toMatchObject({ instances: { live: { satellite: 'goes-18', autostart: false } } });

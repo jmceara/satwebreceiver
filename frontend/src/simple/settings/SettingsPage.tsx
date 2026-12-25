@@ -5,6 +5,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import type { SdrDevice } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { useCan } from '../../app/permissions';
+import { useOptionalSession } from '../../app/session';
 import { currentTheme, setTheme, type Theme } from '../../app/theme';
 import { useThemeSwitch } from '../../layout/useThemeSwitch';
 import type { Language } from '../../i18n/language';
@@ -12,21 +13,20 @@ import { useI18n } from '../../i18n/useI18n';
 import { isActive } from '../../modules/pipeline-manager/parameters';
 import type { SatelliteChoice } from '../../modules/configuration/simpleSetup';
 import { DEFAULT_PIPELINE_ID } from '../../modules/satellite-manager/SatelliteManagerPage';
-import { useInterfaceMode } from '../../shared/interfaceMode';
 import { useOptionalPreferencesService } from '../../shared/preferences';
-import { useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { SimpleIcon, type SimpleIconName } from '../icons';
 import { useSimpleLayer } from '../layerContext';
 import { SimpleNote, SimplePill, SimpleSwitch } from '../pieces';
-import { SIMPLE_ANTENNA } from '../place';
+import { SIMPLE_ALIGN } from '../place';
 import { liveReceptions } from '../reception';
-import { SimpleSheet } from '../SimpleSheet';
 import { useStation } from '../useStation';
 import { KeepSheet } from './KeepSheet';
 import { diskSpace, keptDays } from './pictureTime';
 import { PlaceSheet } from './PlaceSheet';
 import { ReceiverSheet } from './ReceiverSheet';
 import { SatelliteSheet } from './SatelliteSheet';
+import { AdvancedSheet } from './AdvancedSheet';
 import { BiasSheet } from './BiasSheet';
 import { shortName } from './satelliteOffer';
 import {
@@ -53,6 +53,7 @@ export function SettingsPage() {
   return (
     <div className="sm-settings">
       <h1 tabIndex={-1}>{t('simpleApp.settings')}</h1>
+      <OpenStationNote />
       {seesStation ? (
         <StationSections />
       ) : (
@@ -62,6 +63,7 @@ export function SettingsPage() {
       )}
       <Appearance />
       <MoreSection />
+      <Account />
     </div>
   );
 }
@@ -97,18 +99,22 @@ function Row({ icon, title, value, onChange }: { readonly icon: SimpleIconName; 
   );
 }
 
+/** Another screen sent the person here to answer where the station is. */
+const asksForPlace = (state: unknown) => typeof state === 'object' && state !== null && 'ask' in state && state.ask === 'place';
+
 function StationSections() {
   const { t } = useI18n();
   const { say } = useSimpleLayer();
   const navigate = useNavigate();
   const { services, devices, pipelines, reception, device } = useStation();
   const { api, retention } = services;
+  const { state } = useLocation() as { readonly state: unknown };
   const canChange = useCan('config.change');
   const canKeep = useCan('storage.manage');
   const placeText = usePlaceText();
   const nameOf = useReceiverName();
   const keptTime = useKeptTime();
-  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const [sheet, setSheet] = useState<SheetName | null>(() => (canChange && asksForPlace(state) ? 'place' : null));
 
   const config = useRequest(useCallback((signal: AbortSignal) => api.getConfig({ signal }), [api]));
   const document = config.data;
@@ -291,7 +297,7 @@ function StationSections() {
           onSaved={() => {
             saved();
             // Each satellite is in another place of the sky.
-            if (satelliteId !== null) void navigate(SIMPLE_ANTENNA);
+            if (satelliteId !== null) void navigate(SIMPLE_ALIGN);
           }}
         />
       )}
@@ -368,9 +374,56 @@ function Appearance() {
   );
 }
 
+/** While no administrator exists, anyone who reaches the station can change it: the notice of the full interface (task 173). */
+function OpenStationNote() {
+  const { t } = useI18n();
+  if (useOptionalSession()?.setup?.open !== true) return null;
+  return (
+    <SimpleNote
+      tone="warn"
+      icon="warning"
+      title={t('simpleApp.account.openTitle')}
+      action={
+        <Link className="sm-btn" to="/administration">
+          {t('simpleApp.account.create')}
+        </Link>
+      }
+    >
+      {t('simpleApp.account.openText')}
+    </SimpleNote>
+  );
+}
+
+/** Who is signed in and the way out; nothing while the station asks nobody to sign in. */
+function Account() {
+  const { t } = useI18n();
+  const session = useOptionalSession();
+  // On success the sign-in screen takes the place of this one.
+  const leaving = useSaving(() => undefined);
+  if (session?.user == null) return null;
+  const { user, signOut } = session;
+  return (
+    <>
+      <Section title={t('simpleApp.account.section')}>
+        <button type="button" className="sm-row" disabled={leaving.busy} onClick={() => void leaving.run(signOut)}>
+          <SimpleIcon name="leave" />
+          <span className="sm-row-text">
+            <b>{t('simpleApp.account.signOut')}</b>
+            <span>{t('simpleApp.account.signedIn', { name: user.name })}</span>
+          </span>
+        </button>
+      </Section>
+      {leaving.failure !== null && (
+        <SimpleNote tone="bad" icon="warning" title={t('simpleApp.account.signOutFailed')} alert>
+          {t('simpleApp.failure.noAnswer')}
+        </SimpleNote>
+      )}
+    </>
+  );
+}
+
 function MoreSection() {
   const { t } = useI18n();
-  const { setMode } = useInterfaceMode();
   const [asking, setAsking] = useState(false);
   const close = () => {
     setAsking(false);
@@ -391,31 +444,7 @@ function MoreSection() {
           />
         </div>
       </Section>
-      {asking && (
-        <SimpleSheet
-          title={t('simpleApp.advanced.confirmTitle')}
-          onClose={close}
-          footer={
-            <>
-              <button type="button" className="sm-btn" onClick={close}>
-                {t('simpleApp.advanced.stay')}
-              </button>
-              <button
-                type="button"
-                className="sm-btn sm-primary"
-                onClick={() => {
-                  // The frame opens the full interface where it was left.
-                  setMode('advanced');
-                }}
-              >
-                {t('simpleApp.advanced.turnOn')}
-              </button>
-            </>
-          }
-        >
-          <p>{t('simpleApp.advanced.confirmText')}</p>
-        </SimpleSheet>
-      )}
+      {asking && <AdvancedSheet onClose={close} />}
     </>
   );
 }

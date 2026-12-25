@@ -16,7 +16,7 @@ import { APPLICATION_RETENTION } from '../modules/configuration/applicationReten
 import { useInterfaceMode } from '../shared/interfaceMode';
 import { SimpleIcon, SimpleLogo, type SimpleIconName } from './icons';
 import { SimpleLayerContext, type SimpleLayer } from './layerContext';
-import { lastFullPlace, rememberSimplePlace, SIMPLE_ANTENNA, SIMPLE_HOME, SIMPLE_SETTINGS, SIMPLE_SETUP } from './place';
+import { lastFullPlace, rememberSimplePlace, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_HOME, SIMPLE_PHONE, SIMPLE_SETTINGS, SIMPLE_SETUP } from './place';
 import type { SimpleSignal } from './reception';
 import { StationContext, useStationState, type SimpleServices } from './useStation';
 
@@ -62,7 +62,9 @@ function ScreenTabs() {
  */
 export function SimpleApp({ services }: { readonly services?: SimpleServices | undefined }) {
   const { mode } = useInterfaceMode();
-  return mode === 'advanced' ? <Navigate to={lastFullPlace()} replace /> : <SimpleFrame services={services ?? APPLICATION} />;
+  const { pathname } = useLocation();
+  // The phone that read the QR code came to point the antenna, whatever mode its browser keeps.
+  return mode === 'advanced' && pathname !== SIMPLE_PHONE ? <Navigate to={lastFullPlace()} replace /> : <SimpleFrame services={services ?? APPLICATION} />;
 }
 
 function SimpleFrame({ services }: { readonly services: SimpleServices }) {
@@ -112,17 +114,18 @@ function SimpleFrame({ services }: { readonly services: SimpleServices }) {
     opener.current = null;
   }, [covered]);
 
-  const asking = pathname === SIMPLE_SETUP;
+  const asking = pathname === SIMPLE_SETUP || pathname === SIMPLE_ALIGN || pathname === SIMPLE_PHONE;
   // A station that receives nothing yet starts with its questions, for whoever can answer them.
   const canChange = useCan('config.change');
   const unanswered = pathname === SIMPLE_HOME && canChange && station.pipelines.status === 'ready' && station.reception === null;
 
-  const title = asking ? t('simpleApp.setup.title') : t(SCREENS.find((screen) => screen.to === pathname)?.labelKey ?? 'simpleApp.images');
+  const title = pathname === SIMPLE_SETUP ? t('simpleApp.setup.title') : asking ? t('simpleApp.align.name') : t(SCREENS.find((screen) => screen.to === pathname)?.labelKey ?? 'simpleApp.images');
   useEffect(() => {
     document.title = `${title} · ${PRODUCT_NAME}`;
   }, [title]);
   useEffect(() => {
-    rememberSimplePlace(pathname);
+    // The phone page belongs to one visit to the antenna: it is not a place to return to.
+    if (pathname !== SIMPLE_PHONE) rememberSimplePlace(pathname);
     // Another screen starts at its top and at its title, for the keyboard and for a screen reader.
     if (firstPath.current === pathname) return;
     firstPath.current = null;
@@ -145,7 +148,7 @@ function SimpleFrame({ services }: { readonly services: SimpleServices }) {
             </div>
           ) : (
             <div className="sm-base" ref={base} inert={covered}>
-              <header className="sm-hd" data-signal={pathname === SIMPLE_ANTENNA ? undefined : station.signal}>
+              <header className="sm-hd" data-signal={station.signal}>
                 <div className="sm-brand">
                   <SimpleLogo />
                   <span>{PRODUCT_NAME}</span>

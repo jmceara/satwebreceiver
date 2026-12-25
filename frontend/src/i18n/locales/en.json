@@ -8157,9 +8157,7 @@
     "later": {
       "title": "This screen is not ready yet.",
       "images": "Until then, the pictures already received are in the gallery.",
-      "imagesLink": "Open the gallery",
-      "antenna": "Until then, the antenna is pointed on the current alignment screen.",
-      "antennaLink": "Open the alignment"
+      "imagesLink": "Open the gallery"
     },
     "failure": {
       "title": "It was not saved",
@@ -8348,6 +8346,170 @@
       "receiverTitle": "Your receiver",
       "receiverText": "Plug the receiver into a USB port of the station computer.",
       "biasUnsure": "Not sure? Leave it off. You can change it later."
+    },
+    "account": {
+      "openTitle": "Anyone on your network can change this station",
+      "openText": "There is no password yet. Create one so that only you change it.",
+      "create": "Create the password",
+      "section": "Your account",
+      "signOut": "Sign out",
+      "signedIn": "You are signed in as {name}",
+      "signOutFailed": "Could not sign out"
+    },
+    "antennaPage": {
+      "checking": "The station is being asked.",
+      "good": "All good. Pictures are arriving complete.",
+      "weak": "Some pictures may fail. A small adjustment of the antenna usually solves it.",
+      "none": "Nothing is arriving from the satellite now.",
+      "unplugged": "Plug the receiver back into the USB port. The station carries on by itself.",
+      "unreachable": "Check that the station is on and in the same network.",
+      "firstTitle": "What to look at first",
+      "rain": "Is it raining hard? Wait for it to pass.",
+      "obstacle": "Is something new in front of the antenna, such as a branch?",
+      "cable": "Is the cable tight at both ends?",
+      "moved": "Did the antenna move? Align it again.",
+      "again": "Align again",
+      "where": "Where it should point",
+      "whereText": "To the {direction}, {height}. That is where {satellite} is."
+    },
+    "align": {
+      "name": "Align the antenna",
+      "title": "Point the antenna",
+      "withPhoneTitle": "Point the antenna with the phone",
+      "withPhoneText": "The phone becomes a compass and shows the signal strength while you move the antenna.",
+      "narrowText": "The phone shows which way to turn until you find {satellite}.",
+      "phoneTitle": "Now follow the instructions on the phone",
+      "phoneText": "Take the phone to the antenna. This screen follows along.",
+      "connected": "Phone connected",
+      "connectedText": "You can leave this page open or close it.",
+      "take": "Take the phone to the antenna.",
+      "rest": "Rest the phone on the arm of the antenna, facing where it points.",
+      "follow": "Follow one instruction at a time.",
+      "start": "Start",
+      "later": "Do it later",
+      "done": "It is aligned",
+      "code": "QR code",
+      "scan": "Open the phone camera and point it at the code. The phone must be on the same Wi-Fi.",
+      "onlyHereTitle": "The phone cannot open this address",
+      "onlyHereText": "The address of this page only works on this computer. Open the page by the address of the station on your network, and the code for the phone appears here.",
+      "openTitle": "Open this address on the phone",
+      "without": "Continue without the phone",
+      "warningTitle": "Did the phone show a security warning?",
+      "warningText": "It can happen the first time, because the address belongs to your own station. Continue only if the address on the phone is the same one shown in the browser of this computer.",
+      "noAnswer": "The station did not answer",
+      "noPlaceTitle": "Your location is missing",
+      "noPlaceText": "Without it we cannot work out where to point the antenna.",
+      "setPlace": "Set the location",
+      "noSatelliteTitle": "The satellite is not chosen yet",
+      "noSatelliteText": "Without it we cannot work out where to point the antenna.",
+      "chooseSatellite": "Choose the satellite",
+      "northTitle": "The compass still needs its correction",
+      "northText": "A compass does not point exactly to the north of the map, and the difference can pass 20 degrees. The station gets the correction from a public address, www.ncei.noaa.gov, once. Your location is not sent.",
+      "northGet": "Get the correction",
+      "northBusy": "Getting it…",
+      "northFailed": "The correction did not arrive",
+      "northFailedText": "The station needs the internet for this. Check its connection and try again.",
+      "strength": "Signal strength",
+      "strengthLine": "Signal strength: {word}, {percent}%",
+      "corrections": "Viterbi corrections",
+      "correctionsHelp": "The lower, the better. Good is below 500.",
+      "goodBelow": "(good: below 500)",
+      "noFigure": "--",
+      "noReading": "no reading",
+      "below": "below 500",
+      "above": "above 500",
+      "turnTo": "Turn to the {direction}",
+      "fromMapNorth": "{degrees} degrees from map north.",
+      "onCompass": "On an ordinary compass: {degrees} degrees.",
+      "tiltUp": "Tilt {degrees} degrees up",
+      "tiltIs": "That is {height}.",
+      "slowly": "Search very slowly",
+      "slowlyText": "Move the antenna a little, wait two seconds and look at the signal strength.",
+      "restTitle": "Rest the phone on the arm of the antenna",
+      "restText": "The top of the phone points the same way as the antenna.",
+      "willAsk": "The phone will ask to use its sensors. Allow it.",
+      "seeSignal": "See the signal strength",
+      "turnRight": "Direction right",
+      "liftRight": "Height right",
+      "raise": "Raise {degrees}°",
+      "lower": "Lower {degrees}°",
+      "bring": "Bring the white tip to the green dot.",
+      "fixTurn": "Fix the antenna in this direction and continue.",
+      "onlyLift": "Change only the height, without turning the antenna.",
+      "fixLift": "Fix the antenna at this height and continue.",
+      "toLift": "Continue to the height",
+      "toSignal": "Continue to the signal",
+      "backToTurn": "Back to the direction",
+      "backToLift": "Back to the height",
+      "horizon": "horizon",
+      "topOfSky": "top of the sky",
+      "points": "NESW",
+      "best": "best so far: {percent}%",
+      "finish": "Done, it is good",
+      "finishAnyway": "Finish anyway",
+      "go": {
+        "right": "Turn right {degrees}°",
+        "left": "Turn left {degrees}°"
+      },
+      "moved": {
+        "right": "The direction moved: go back {degrees}° to the right.",
+        "left": "The direction moved: go back {degrees}° to the left."
+      },
+      "step": {
+        "turn": "Direction",
+        "lift": "Height",
+        "signal": "Signal"
+      },
+      "level": {
+        "none": "No signal",
+        "weak": "Weak",
+        "good": "Good",
+        "excellent": "Excellent"
+      },
+      "advice": {
+        "none": "Move the antenna very slowly, a little to each side.",
+        "weak": "Keep going very slowly. Stop where the percentage is highest.",
+        "good": "You can already receive. If you like, rotate the piece at the tip and see if the percentage rises.",
+        "excellent": "Perfect. Tighten the screws without moving the antenna."
+      },
+      "sensors": {
+        "denied": "The use of the sensors was not allowed",
+        "insecure": "The browser blocked the sensors",
+        "missing": "This phone has no compass",
+        "insecureText": "The compass only works at the address that starts with https.",
+        "reading": "Reading the sensors",
+        "allow": "If the phone asks, allow the motion."
+      },
+      "byHand": {
+        "turn": "Turn the antenna to the",
+        "tilt": "and tilt it",
+        "degrees": "{degrees} degrees",
+        "up": "up: {height}.",
+        "then": "Then find the right spot by the signal strength."
+      },
+      "readout": {
+        "phone": "Phone: {direction}°, height {height}°.",
+        "satellite": "{satellite}: {direction}°, height {height}°.",
+        "compass": "Compass: {direction}°, north correction {correction}°.",
+        "place": "Place: {place}."
+      },
+      "point": {
+        "north": "north",
+        "northEast": "north-east",
+        "east": "east",
+        "southEast": "south-east",
+        "south": "south",
+        "southWest": "south-west",
+        "west": "west",
+        "northWest": "north-west"
+      },
+      "height": {
+        "horizon": "very low, near the horizon",
+        "low": "low, a third of the way to the top of the sky",
+        "half": "halfway between the horizon and the top of the sky",
+        "high": "high in the sky",
+        "overhead": "almost right above your head"
+      }
     }
   }
 }

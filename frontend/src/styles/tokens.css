@@ -130,6 +130,8 @@
   /* The Simple mode (ADR-046, task 439): the line of a control, the page behind a sheet and the shadow of the sheet, from its mockup. */
   --simple-line: #7C8698;
   --simple-scrim: rgb(4 8 14 / .62); --simple-over-map: rgb(11 14 20 / .85); --simple-sea: #122C4A; --simple-pin: #D8283F;
+  /* The alignment on the phone, always dark (.sm-phone). */
+  --simple-phone: #05070B; --simple-phone-text: #B7BFD0; --simple-phone-ring: #4A5670; --simple-paper: #FFFFFF;
   --simple-shadow-lg: 0 20px 40px -14px rgb(30 41 59 / .3);
 
   /* The shadow of the chosen button inside a track of buttons. */
@@ -225,6 +227,7 @@
   --field-on-accent: #0A0D12;
 }
 
+.sm-phone,
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0B0E14;

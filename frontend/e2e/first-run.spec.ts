@@ -84,7 +84,7 @@ test.describe('the questions', () => {
     await expect(title(page)).toHaveText('Your receiver');
     await expect(page.getByRole('switch', { name: /Bias-T/ })).not.toBeChecked();
     await next(page).click();
-    await expect(page).toHaveURL(/\/simple\/antenna$/);
+    await expect(page).toHaveURL(/\/simple\/antenna\/align/);
     const { settings } = (await (await request.get('/api/v1/config')).json()) as {
       settings: { antenna: unknown; pipelines: { instances: Record<string, unknown> } };
     };
