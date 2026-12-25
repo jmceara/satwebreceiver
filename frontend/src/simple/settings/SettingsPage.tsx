@@ -12,7 +12,6 @@ import { useI18n } from '../../i18n/useI18n';
 import { isActive } from '../../modules/pipeline-manager/parameters';
 import type { SatelliteChoice } from '../../modules/configuration/simpleSetup';
 import { DEFAULT_PIPELINE_ID } from '../../modules/satellite-manager/SatelliteManagerPage';
-import { useInterfaceMode } from '../../shared/interfaceMode';
 import { useOptionalPreferencesService } from '../../shared/preferences';
 import { useNavigate } from 'react-router';
 import { SimpleIcon, type SimpleIconName } from '../icons';
@@ -20,13 +19,13 @@ import { useSimpleLayer } from '../layerContext';
 import { SimpleNote, SimplePill, SimpleSwitch } from '../pieces';
 import { SIMPLE_ANTENNA } from '../place';
 import { liveReceptions } from '../reception';
-import { SimpleSheet } from '../SimpleSheet';
 import { useStation } from '../useStation';
 import { KeepSheet } from './KeepSheet';
 import { diskSpace, keptDays } from './pictureTime';
 import { PlaceSheet } from './PlaceSheet';
 import { ReceiverSheet } from './ReceiverSheet';
 import { SatelliteSheet } from './SatelliteSheet';
+import { AdvancedSheet } from './AdvancedSheet';
 import { BiasSheet } from './BiasSheet';
 import { shortName } from './satelliteOffer';
 import {
@@ -370,7 +369,6 @@ function Appearance() {
 
 function MoreSection() {
   const { t } = useI18n();
-  const { setMode } = useInterfaceMode();
   const [asking, setAsking] = useState(false);
   const close = () => {
     setAsking(false);
@@ -391,31 +389,7 @@ function MoreSection() {
           />
         </div>
       </Section>
-      {asking && (
-        <SimpleSheet
-          title={t('simpleApp.advanced.confirmTitle')}
-          onClose={close}
-          footer={
-            <>
-              <button type="button" className="sm-btn" onClick={close}>
-                {t('simpleApp.advanced.stay')}
-              </button>
-              <button
-                type="button"
-                className="sm-btn sm-primary"
-                onClick={() => {
-                  // The frame opens the full interface where it was left.
-                  setMode('advanced');
-                }}
-              >
-                {t('simpleApp.advanced.turnOn')}
-              </button>
-            </>
-          }
-        >
-          <p>{t('simpleApp.advanced.confirmText')}</p>
-        </SimpleSheet>
-      )}
+      {asking && <AdvancedSheet onClose={close} />}
     </>
   );
 }

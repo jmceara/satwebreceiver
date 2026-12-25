@@ -45,6 +45,8 @@ the step, the way back and *Continue*; a station that has a reception leads back
   (`WorldMap.tsx`: drag, zoom, arrow keys), and what was understood: the city, or the closest one within 350 km. No request leaves the
   station. Browsers give the location of the device only by HTTPS or on the computer itself; elsewhere the step says so and the other two ways remain.
 - **Satellite** — the answer of `GET /api/v1/antenna/satellites` ([swr-api](../modules/swr-api.md)): all of them, the best one marked and chosen, and the reason of the others.
+  Where none can be received, *Continue* stays off and a link beside it leads to the Advanced mode, after the same question as in
+  *Settings* (order of the owner, 2026-12-24; not in the mockup).
 - **Receiver** — found by the station: one, several, none or in use. The Bias-T is off, and is turned on only after the confirmation.
 - The mockup counts six steps with the password, which waits for its approval (task 443): the product shows five.
 - Origin of the cities and of the map: [third-party.md](../compliance/third-party.md#cities-and-world-map-of-the-simple-mode-task-440).
@@ -71,4 +73,4 @@ and no *Change*; language, theme and mode belong to the browser and stay.
 
 `src/simple/**/*.test.ts(x)` (signal, offer, retention, every setting saved and read back, gate, focus, words that ADR-046 leaves out) and
 `e2e/simple-app.spec.ts` (the same on the real binary, keyboard, 360, 390, 820 and 1440 px, both themes and languages, accessibility). The three
-addresses are also in `phone-layout.spec.ts` and `mobile-layout.spec.ts`. The first run: `first-run/cities.test.ts`, `SimpleApp.test.tsx` and `e2e/first-run.spec.ts`.
+addresses are also in `phone-layout.spec.ts` and `mobile-layout.spec.ts`. The first run: `first-run/cities.test.ts`, `SimpleApp.test.tsx`, `e2e/first-run.spec.ts` and `e2e/first-run-no-satellite.spec.ts`.

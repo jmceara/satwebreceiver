@@ -10,6 +10,7 @@ import { DEFAULT_PIPELINE_ID } from '../../modules/satellite-manager/SatelliteMa
 import { SimpleIcon, SimpleLogo } from '../icons';
 import { SimpleNote, SimpleSwitch } from '../pieces';
 import { SIMPLE_ANTENNA, SIMPLE_HOME } from '../place';
+import { AdvancedSheet } from '../settings/AdvancedSheet';
 import { BiasSheet } from '../settings/BiasSheet';
 import { ReceiverFields, RefusedReceiver, useReceivers } from '../settings/ReceiverSheet';
 import { SatelliteFields } from '../settings/SatelliteSheet';
@@ -246,6 +247,7 @@ function SatelliteStep({
   const { t } = useI18n();
   const offer = useOffer(useStation().services.api, place);
   const [chosen, setChosen] = useState(stored);
+  const [leaving, setLeaving] = useState(false);
   const saving = useSaving(() => undefined);
   const { offered, best } = offer.data?.offer ?? { offered: [], best: null };
   const idOf = (candidate: (typeof offered)[number]) => candidate.choice.view.profile.id;
@@ -258,13 +260,27 @@ function SatelliteStep({
       lead={best === null ? null : t('simpleApp.setup.satelliteText')}
       onBack={onSetPlace}
       footer={
-        <ContinueButton
-          disabled={selected === null}
-          busy={saving.busy}
-          onPress={() => {
-            if (selected !== null) void saving.run(() => onSave(selected));
-          }}
-        />
+        <>
+          {/* Nothing can be received here: the Advanced mode is the only way on. */}
+          {offer.status === 'success' && offered.length === 0 && (
+            <button
+              type="button"
+              className="sm-link"
+              onClick={() => {
+                setLeaving(true);
+              }}
+            >
+              {t('simpleApp.advanced.title')}
+            </button>
+          )}
+          <ContinueButton
+            disabled={selected === null}
+            busy={saving.busy}
+            onPress={() => {
+              if (selected !== null) void saving.run(() => onSave(selected));
+            }}
+          />
+        </>
       }
     >
       <RequestNote request={offer} />
@@ -272,6 +288,13 @@ function SatelliteStep({
         <SatelliteFields offer={offer.data.offer} chosen={selected} hasPlace={place !== null} onChoose={setChosen} onSetPlace={onSetPlace} />
       )}
       <FailureNote failure={saving.failure} />
+      {leaving && (
+        <AdvancedSheet
+          onClose={() => {
+            setLeaving(false);
+          }}
+        />
+      )}
     </StepFrame>
   );
 }
