@@ -18,6 +18,7 @@ Planned for Phase 4:
 
 | Document | Purpose | Created in |
 |---|---|---|
+| [performance-389.md](performance-389.md) | Figures of task 389 on the Pi 3, the Pi 4, the PC and WSL |
 
 Each document records the tests with real hardware (equipment, platform, date, result);
 compatibility is declared only with that record.
