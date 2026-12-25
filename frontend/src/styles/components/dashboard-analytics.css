@@ -150,8 +150,9 @@
   .widgets-tabbar .page-range { width: 100%; }
   .widgets-tabbar .page-range .hchart-range { min-width: 0; padding: 0 var(--fit-6); }
   .widgets-tabbar .button { flex: 1; padding: 0 var(--space-2); }
-  /* As in style D, the phone has no room for the choice of style; it is in Configuration, Interface. */
-  .analytics-hint, .analytics-status .style-chooser { display: none; }
+  /* The choice of style takes a row of its own: every style keeps it. */
+  .analytics-hint { display: none; }
+  .analytics-status .style-chooser { flex: 1 1 100%; width: 100%; margin-left: 0; }
   .dashboard-analytics .widget-head { grid-template-columns: minmax(0, 1fr); padding: var(--fit-13) var(--fit-13) 0; }
   .dashboard-analytics .widget-extras { grid-column: 1; grid-row: 3; justify-self: start; }
   .dashboard-analytics .hchart-more { right: auto; left: 100%; }

@@ -167,8 +167,8 @@ a.status-cell:focus-visible { outline: none; box-shadow: inset var(--focus-ring)
   .app-content:has(> .dashboard-mission) { padding: var(--space-3) var(--space-3) var(--space-12); }
   .mission-head .mission-stamp { margin-right: auto; }
   .mission-head h1 { flex: 1 0 100%; }
-  /* As in the other styles, the phone has no room for the choice of style; it is in Configuration, Interface. */
-  .mission-head .style-chooser { display: none; }
+  /* A row of its own: every style keeps the choice. */
+  .mission-head .style-chooser { flex: 1 1 100%; width: 100%; min-height: var(--touch-target); }
   .status-strip, .status-strip[data-cells="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .status-cell, .status-cell:nth-child(n + 4) { grid-column: auto; padding: var(--fit-9) var(--fit-10); border-right: 1px solid var(--border-soft); }
   .status-cell:nth-child(even) { border-right: 0; }

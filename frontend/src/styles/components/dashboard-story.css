@@ -149,9 +149,9 @@
 }
 @media (max-width: 639px) {
   .app-content:has(> .dashboard-story) { padding: var(--space-4) var(--fit-14) var(--space-12); }
-  /* As in the mockup, the phone has no room for the choice of style; it is in Configuration, Interface. */
+  /* The choice of style has a row of its own: every style keeps it, so the person can go back. */
   .widgets-bar .station-title { flex-basis: 100%; }
-  .widgets-bar .style-chooser { display: none; }
+  .widgets-bar .style-chooser { flex: 1 1 100%; width: 100%; }
   .widgets-bar .page-range { display: flex; width: 100%; }
   .widgets-bar .page-range .hchart-range { flex: 1; min-width: 0; padding: 0; }
   .widgets-bar .widgets-pause, .widgets-bar .widgets-edit { flex: 1; }

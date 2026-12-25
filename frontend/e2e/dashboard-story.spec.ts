@@ -195,15 +195,12 @@ for (const [name, width, height, touch, deviceClass, columns] of [
     await expect(page.getByRole('group', { name: 'Time range of the dashboard' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit dashboard' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
-    // The choice of the style is in view without opening anything, but for a phone, where it is in Configuration; the styles that do not exist yet cannot be chosen.
+    // The choice of the style is in view without opening anything, on every size.
     const style = page.getByRole('combobox', { name: 'Dashboard style' });
-    if (deviceClass === 'phone') await expect(style).toHaveCount(0);
-    else {
-      await expect(style).toBeVisible();
-      await expect(style).toHaveValue('widgets-story');
-      await expect(style.locator('option')).toHaveCount(4);
-      await expect(style.locator('option:disabled')).toHaveCount(0);
-    }
+    await expect(style).toBeVisible();
+    await expect(style).toHaveValue('widgets-story');
+    await expect(style.locator('option')).toHaveCount(4);
+    await expect(style.locator('option:disabled')).toHaveCount(0);
     await expect(page.getByText(/^Live, /)).toBeVisible();
     await expect(widget(page, 'story')).toContainText('No reception set up');
     await expect(widget(page, 'card-snr')).toContainText('SNR (estimated)');
