@@ -284,3 +284,65 @@ fn create_admin_activates_authentication_and_the_password_stays_secret() {
     let store = fs::read(dir.path().join(swr_storage::db::CREDENTIAL_FILE)).unwrap();
     assert!(!String::from_utf8_lossy(&store).contains(PASSWORD));
 }
+
+#[allow(clippy::unwrap_used)] // a helper of the tests below
+fn check(data_dir: &std::path::Path, port: &str) -> (Option<i32>, String) {
+    let output = command()
+        .arg("--check")
+        .arg("--data-dir")
+        .arg(data_dir)
+        .env("SATWEBRECEIVER_NETWORK_LISTEN_ADDRESS", "127.0.0.1")
+        .env("SATWEBRECEIVER_NETWORK_PORT", port)
+        .output()
+        .unwrap();
+    (
+        output.status.code(),
+        String::from_utf8(output.stdout).unwrap(),
+    )
+}
+
+#[test]
+fn check_reports_a_clean_installation_and_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let (code, report) = check(&data, &common::free_port().to_string());
+    assert_eq!(code, Some(0), "{report}");
+    assert!(report.contains("the first start creates it"), "{report}");
+    assert!(report.contains("0 problem(s)"), "{report}");
+    assert!(!data.exists());
+}
+
+#[test]
+fn check_names_an_invalid_configuration_and_leaves_the_file_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("satwebreceiver.json");
+    fs::write(&file, "{ not json").unwrap();
+    let (code, report) = check(dir.path(), &common::free_port().to_string());
+    assert_eq!(code, Some(3), "{report}");
+    assert!(report.contains("PROBLEM"), "{report}");
+    assert_eq!(fs::read_to_string(&file).unwrap(), "{ not json");
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn check_beside_a_running_station_recognizes_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = start(dir.path(), &[]);
+    app.wait_for("[System] ready", READY_TIMEOUT);
+    let (code, report) = check(dir.path(), &app.port.to_string());
+    let still = http_get(app.port, "/api/v1/system/info").unwrap();
+    let outcome = app.terminate();
+    assert_eq!(code, Some(0), "{report}");
+    assert!(report.contains("the station is running"), "{report}");
+    assert_eq!(still.status, 200);
+    assert_eq!(outcome.status.code(), Some(0));
+}
+
+#[cfg(windows)]
+#[test]
+fn the_service_mode_started_by_hand_explains_itself() {
+    let output = command().arg("--service").output().unwrap();
+    assert_eq!(output.status.code(), Some(USAGE_EXIT));
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(error.contains("service manager"), "{error}");
+}

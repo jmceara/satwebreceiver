@@ -42,6 +42,10 @@ rustls.workspace = true
 webpki-roots.workspace = true
 base64.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# The station as a Windows service (src/service.rs, task 140).
+windows-service.workspace = true
+
 # SDR drivers, forwarded unchanged to swr-sdr-hal (docs/modules/swr-sdr-hal.md#build-features).
 # A build with none of them is valid: every driver is then reported as `Unsupported`.
 [features]

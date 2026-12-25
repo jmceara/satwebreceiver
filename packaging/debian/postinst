@@ -1,16 +1,48 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Creates the account the station runs as and applies the device rules. Safe to run again.
+# Creates the account and the data directory of the station, applies the device rules and starts
+# the service. Safe to run again.
 set -e
 
 if [ "$1" = configure ]; then
     if ! getent passwd satwebreceiver >/dev/null; then
         adduser --system --group --no-create-home --home /var/lib/satwebreceiver --quiet satwebreceiver
     fi
+    # The group of the device rules, shared with the other SDR programs of the computer.
+    adduser --quiet satwebreceiver plugdev
+    # An existing directory keeps its owner and mode: it may be a link to another disk.
+    if [ ! -e /var/lib/satwebreceiver ]; then
+        install -d -o satwebreceiver -g satwebreceiver -m 0750 /var/lib/satwebreceiver
+    fi
     # Only where udev runs (not in a container). Rules are read again; a receiver already
     # plugged in gets its new permissions, nothing is reset.
     if [ -S /run/udev/control ]; then
         udevadm control --reload-rules || true
         udevadm trigger --action=change --subsystem-match=usb || true
+        udevadm settle --timeout=10 || true
+    fi
+    # Enabled on the first installation; later the choice of the administrator is kept.
+    if command -v deb-systemd-helper >/dev/null; then
+        deb-systemd-helper unmask satwebreceiver.service >/dev/null || true
+        if deb-systemd-helper --quiet was-enabled satwebreceiver.service; then
+            deb-systemd-helper enable satwebreceiver.service >/dev/null || true
+        else
+            deb-systemd-helper update-state satwebreceiver.service >/dev/null || true
+        fi
+    fi
+    if [ -d /run/systemd/system ]; then
+        systemctl --system daemon-reload >/dev/null || true
+        # A start that fails must not leave the package half installed: the service shows why.
+        deb-systemd-invoke restart satwebreceiver.service >/dev/null || true
+    fi
+    if [ -z "$2" ]; then
+        cat <<'TEXT'
+
+SatWebReceiver is installed. Open http://<address of this computer>:8790 in a browser.
+Create the administrator there first: until it exists, anyone in the local network can use the station.
+From another computer it asks for a code:  sudo journalctl -u satwebreceiver | grep "setup code"
+Verify the installation:  sudo -u satwebreceiver satwebreceiver --check --data-dir /var/lib/satwebreceiver
+
+TEXT
     fi
 fi

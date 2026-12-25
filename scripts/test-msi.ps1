@@ -46,7 +46,7 @@ try {
     $have = Get-Tree $installed
     foreach ($name in $want.Keys) { if ($have[$name] -ne $want[$name]) { Fail "missing or different: $name" } }
     $extra = @($have.Keys | Where-Object { -not $want.ContainsKey($_) } | Sort-Object)
-    if (($extra -join '|') -ne 'Open SatWebReceiver.url|start-satwebreceiver.cmd') { Fail "unexpected files: $($extra -join ', ')" }
+    if (($extra -join '|') -ne 'Open SatWebReceiver.url') { Fail "unexpected files: $($extra -join ', ')" }
     Write-Host "contents: $($want.Count) files equal to the archive, plus $($extra -join ' and ')"
 
     $installer = New-Object -ComObject WindowsInstaller.Installer
@@ -62,15 +62,14 @@ try {
     $full = (Split-Path -Leaf $stage) -replace '^satwebreceiver-([\d.]+)-.*$', '$1'
     if ($productName -ne "SatWebReceiver $full") { Fail "the name of the package is '$productName'" }
     Write-Host "name: $productName; shortcuts: $((Get-Column 'SELECT `Name` FROM `Shortcut`') -join '; ')"
+
+    $account = Get-Column 'SELECT `StartName` FROM `ServiceInstall`'
+    $arguments = Get-Column 'SELECT `Arguments` FROM `ServiceInstall`'
+    if ($account -ne 'NT SERVICE\SatWebReceiver') { Fail "the service runs as '$account'" }
+    Write-Host "service: $account, $arguments"
+
     $view = $database = $installer = $null
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
-
-    # The start file finds the program beside it and keeps the data out of the program directory.
-    $env:LOCALAPPDATA, $saved = "$work\profile", $env:LOCALAPPDATA
-    New-Item -ItemType Directory -Path "$work\profile" | Out-Null
-    try { $shown = & "$installed\start-satwebreceiver.cmd" --version } finally { $env:LOCALAPPDATA = $saved }
-    if ("$shown" -notmatch [regex]::Escape(" $full ")) { Fail "the start file shows '$shown'" }
-    Write-Host "start file: $shown"
 
     if ($Install) {
         $target = Join-Path $env:ProgramFiles 'SatWebReceiver'
@@ -78,11 +77,29 @@ try {
         if (Test-Path -LiteralPath $target) { Fail "$target already exists: use a clean system" }
         Invoke-Msi @('/i', "`"$Package`"") "$work\install.log"
         if ("$(& "$target\satwebreceiver.exe" --version)" -notmatch [regex]::Escape(" $full ")) { Fail 'installed version' }
-        if (@(Get-ChildItem -LiteralPath $menu -Filter *.lnk).Count -ne 2) { Fail 'start menu' }
+        if (@(Get-ChildItem -LiteralPath $menu -Filter *.lnk).Count -ne 1) { Fail 'start menu' }
+        $answer = $null
+        foreach ($try in 1..60) {
+            try { $answer = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8790/; break } catch { Start-Sleep -Seconds 1 }
+        }
+        if (-not $answer -or $answer.Content -notmatch '<title>SatWebReceiver') { Fail 'the service does not answer' }
+        $service = Get-CimInstance Win32_Service -Filter "Name='SatWebReceiver'"
+        if ($service.State -ne 'Running' -or $service.StartMode -ne 'Auto' -or $service.StartName -ne 'NT SERVICE\SatWebReceiver') {
+            Fail "service: $($service.State), $($service.StartMode), $($service.StartName)"
+        }
+        $data = Join-Path $env:ProgramData 'SatWebReceiver'
+        $others = (Get-Acl -LiteralPath $data).Access | Where-Object {
+            $_.IdentityReference.Value -notin 'NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', 'NT SERVICE\SatWebReceiver' }
+        if ($others) { Fail "the data is open to $($others.IdentityReference -join ', ')" }
+        & "$target\satwebreceiver.exe" --check --data-dir $data
+        if ($LASTEXITCODE -ne 0) { Fail '--check' }
+        Restart-Service SatWebReceiver
         Write-Host "installed: $target"
         Invoke-Msi @('/x', "`"$Package`"") "$work\remove.log"
         foreach ($path in $target, $menu) { if (Test-Path -LiteralPath $path) { Fail "left after the removal: $path" } }
-        Write-Host 'removed: nothing left'
+        if (Get-Service SatWebReceiver -ErrorAction SilentlyContinue) { Fail 'the service is still registered' }
+        if (-not (Test-Path -LiteralPath "$data\logs")) { Fail 'the data were removed' }
+        Write-Host "removed: only the data is left, in $data"
     }
     Write-Host "PASS: $(Split-Path -Leaf $Package)"
 } finally {

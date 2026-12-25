@@ -7,10 +7,11 @@ Deepened in milestones M8 (tasks 122, 124) and M10 (packaging, tasks 139–140).
 ## Unprivileged execution
 
 - **Linux:** the process refuses to start with effective user id 0 and exits with an error that
-  explains how to run it (from M1). Packages create a system user `satwebreceiver` with no login
+  explains how to run it (implemented by task 140; `create-admin` refuses too, `--check` reports it). Packages create a system user `satwebreceiver` with no login
   shell and no home outside the data directory.
-- **Windows:** runs as a normal user or a dedicated service account, never as `LocalSystem`; an
-  elevated process logs a `Warning` at start-up.
+- **Windows:** runs as a normal user or, installed, as the service account
+  `NT SERVICE\SatWebReceiver`, never as `LocalSystem`. An elevated process is neither refused nor
+  reported (not implemented).
 - The application never starts external processes with operator or received data (FILE-2) and
   needs no capability beyond opening the USB device and its listen port (> 1024 by default).
 
@@ -89,8 +90,8 @@ icacls "C:\ProgramData\SatWebReceiver" /inheritance:r /grant:r "SatWebReceiver:(
 ```
 
 Files created inside inherit the access list, so the configuration, the generated TLS keys, the
-database and the backups are then closed to other users. Applying it at installation belongs to
-the packaging tasks (M10).
+database and the backups are then closed to other users. The Windows installer applies this list to
+`C:\ProgramData\SatWebReceiver`, with the account of its service (`NT SERVICE\SatWebReceiver`).
 
 ## Network exposure (task 124)
 
@@ -107,10 +108,11 @@ outside the local network: a VPN, or a reverse proxy with a certificate from a p
 
 Access is granted to the service user by a device rule, never by running as root.
 
-- **Linux:** a udev rule file installed by the package gives group `satwebreceiver` read/write
-  access to the supported devices, by USB vendor and product identifier. RTL-SDR also requires the
-  kernel DVB driver `dvb_usb_rtl28xxu` to be blacklisted. Identifiers verified on hardware in task
-  045.
+- **Linux:** a udev rule file installed by the package gives group `plugdev`, which the service
+  account joins, read/write access to the supported devices, by USB vendor and product identifier. The
+  group is the one the driver projects and the other SDR programs of Debian use: a group of the station
+  would take a shared receiver away from them. The bundled librtlsdr releases a receiver held by the
+  kernel DVB driver, so nothing is blacklisted. Identifiers verified on hardware in task 045.
 
   | Device | Identifiers | Source (udev rules of the driver project, read 2026-11-10) |
   |---|---|---|
@@ -122,10 +124,13 @@ Access is granted to the service user by a device rule, never by running as root
 
 ## Service sandbox (Linux, M10)
 
-The systemd unit runs as `satwebreceiver` with `NoNewPrivileges=yes`, `ProtectSystem=strict`,
-`ProtectHome=yes`, `PrivateTmp=yes`, `ReadWritePaths=` the data directory, `RestrictAddressFamilies=`
-`AF_INET AF_INET6 AF_UNIX AF_NETLINK`, `DeviceAllow=char-usb_device rw` and
-`SupplementaryGroups=satwebreceiver`. Each option is verified with the device in task 140.
+The unit of the Debian package (`packaging/debian/satwebreceiver.service`) runs the station as
+`satwebreceiver` without any capability. It writes only to `/var/lib/satwebreceiver`
+(`StateDirectory=`, `ProtectSystem=strict`, `ProtectHome=yes`, `PrivateTmp=yes`), reaches only the USB
+devices (`DevicePolicy=closed`, `DeviceAllow=char-usb_device rw`) and the address families
+`AF_INET AF_INET6 AF_UNIX AF_NETLINK`, and cannot gain privileges (`NoNewPrivileges=yes`). The other
+options are in the file. Another products directory needs `ReadWritePaths=`
+([installation](../operations/installation.md#data-on-another-disk)).
 
 ## Resource limits
 

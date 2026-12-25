@@ -2,6 +2,7 @@
 
 //! `SatWebReceiver` application binary.
 
+mod account;
 mod alerts;
 mod args;
 mod auth;
@@ -9,6 +10,7 @@ mod backup;
 mod bulletin_worker;
 mod bulletins;
 mod chain;
+mod check;
 mod constellation;
 mod database;
 mod datadir;
@@ -39,6 +41,8 @@ mod recovery_pipelines;
 mod remote_sources;
 mod retention;
 mod run;
+#[cfg(windows)]
+mod service;
 mod signals;
 mod smtp;
 mod snr;

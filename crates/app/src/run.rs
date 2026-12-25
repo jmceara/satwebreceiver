@@ -75,16 +75,24 @@ where
             let _ = writeln!(std::io::stdout(), "{USAGE}");
             ExitStatus::Success
         }
+        Ok(Command::Check(options)) => {
+            let (cli, env) = sources(&options);
+            crate::check::run(&cli, &env, &modules::config_validator())
+        }
+        // Files of the data directory made by root would be closed to the service account.
+        Ok(Command::Run(_) | Command::CreateAdmin { .. }) if crate::account::is_root() => {
+            let _ = writeln!(std::io::stderr(), "error: {}", crate::account::REFUSAL);
+            ExitStatus::Startup
+        }
         Ok(Command::Run(options)) => serve(&options),
+        #[cfg(windows)]
+        Ok(Command::Service(options)) => crate::service::run(options),
         Ok(Command::CreateAdmin { options, user }) => create_admin(&options, &user),
     }
 }
 
-/// `create-admin` (task 116): creates an enabled administrator in the credential store of the
-/// configured data directory, the password read from standard input. The only way to create the
-/// first administrator before the first-access flow of task 173. The account is recorded in the
-/// Security log of the data directory; the password never appears anywhere.
-fn create_admin(options: &Options, user: &str) -> ExitStatus {
+/// Where the settings come from besides the file: the command line and the environment.
+fn sources(options: &Options) -> (CommandLine, Environment) {
     let cli = CommandLine {
         data_dir: options.data_dir.clone(),
         config: options.config.clone(),
@@ -93,6 +101,15 @@ fn create_admin(options: &Options, user: &str) -> ExitStatus {
         std::env::vars_os()
             .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),
     );
+    (cli, env)
+}
+
+/// `create-admin` (task 116): creates an enabled administrator in the credential store of the
+/// configured data directory, the password read from standard input. The only way to create the
+/// first administrator before the first-access flow of task 173. The account is recorded in the
+/// Security log of the data directory; the password never appears anywhere.
+fn create_admin(options: &Options, user: &str) -> ExitStatus {
+    let (cli, env) = sources(options);
     let validator = modules::config_validator();
     let configured = match load_configuration(&cli, &env, &validator) {
         Ok(configured) => configured,
@@ -149,15 +166,8 @@ fn create_admin(options: &Options, user: &str) -> ExitStatus {
 }
 
 #[allow(clippy::too_many_lines)] // the startup sequence of the station, step after step
-fn serve(options: &Options) -> ExitStatus {
-    let cli = CommandLine {
-        data_dir: options.data_dir.clone(),
-        config: options.config.clone(),
-    };
-    let env = Environment::from_pairs(
-        std::env::vars_os()
-            .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))),
-    );
+pub(crate) fn serve(options: &Options) -> ExitStatus {
+    let (cli, env) = sources(options);
     // The validation gate of the whole run: the file at startup, then every later change.
     let validator = modules::config_validator();
     let configured = match load_configuration(&cli, &env, &validator) {

@@ -6,6 +6,7 @@ system.
 | Document | Purpose | Consult when |
 |---|---|---|
 | [packaging.md](packaging.md) | The Debian package, the Windows installer and the portable archives: what each one installs and where, the default configuration, versions, and the checks of a package | Building, checking or changing a package |
+| [installation.md](installation.md) | The installed station: the service on Linux and Windows, its account and directories, the first access, `--check`, another disk for the data | After installing a package; the service does not start |
 | [configuration.md](configuration.md) | Reference for `satwebreceiver.json`: location, sections and options, defaults, environment variables, precedence, schema versions |
 | [compatibility.md](compatibility.md) | Which satellite transmissions the station declares compatible, the test behind each (Level 2 required), and what a Meteor-M real-pass test must record | Checking whether a satellite is supported; recording a real-signal test |
 | [animation-export.md](animation-export.md) | The animation export: GIF always, MP4 through an `ffmpeg` program you install (per platform), the limits, and the reasons MP4 can be unsupported | Enabling MP4; an export that fails or is refused |
@@ -16,12 +17,6 @@ system.
 | [windows-usb-drivers.md](windows-usb-drivers.md) | WinUSB for the Airspy and RTL-SDR on Windows, installed with Zadig, and how to check it | A receiver does not appear on Windows |
 | [remote-receivers.md](remote-receivers.md) | Serving a receiver from another computer: `rtl_tcp` and SpyServer on a Raspberry Pi as a service, firewall, VPN or SSH tunnel, bandwidth, what the station does when a host is off, several sources at once and the limits | Setting up a remote receiver; a remote reception that waits |
 | [troubleshooting.md](troubleshooting.md) | Where the log is, what to look at first for each symptom, the diagnostic bundle for a support request, and reading the files when the interface cannot be reached | Something fails and you need to know why |
-
-Planned:
-
-| Document | Purpose | Created in |
-|---|---|---|
-| `installation.md` | Installation per platform | Phase 14 (L133); development version in Phase 1 |
 
 Related: requirements in [../requirements/configuration.md](../requirements/configuration.md) and
 [../requirements/backup.md](../requirements/backup.md); operator guide in

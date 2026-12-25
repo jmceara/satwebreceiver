@@ -34,18 +34,21 @@ SOURCE_DATE_EPOCH=$(date -d "$(info commit_date)" +%s)
 root=$work/root
 doc=$root/usr/share/doc/satwebreceiver
 install -d "$root/DEBIAN" "$root/usr/bin" "$root/usr/lib/satwebreceiver/lib" \
-    "$root/usr/lib/udev/rules.d" "$doc" "$root/usr/share/man/man1" "$root/usr/share/lintian/overrides"
+    "$root/usr/lib/udev/rules.d" "$root/usr/lib/systemd/system" "$doc" "$root/usr/share/man/man1" "$root/usr/share/lintian/overrides"
 install -m 755 "$from/satwebreceiver" "$root/usr/lib/satwebreceiver/satwebreceiver"
 install -m 644 "$from"/lib/* "$root/usr/lib/satwebreceiver/lib/"
 ln -s ../lib/satwebreceiver/satwebreceiver "$root/usr/bin/satwebreceiver"
 
-# The rules of the driver projects, for the group of the station instead of plugdev. uaccess gives
-# the receiver to whoever sits at the computer too; it only works in a file numbered below 73.
+# The rules of the driver projects keep their group, plugdev, which every Debian has and the other SDR
+# programs use too: a group of the station would take the receivers away from them. uaccess gives the
+# receiver to whoever sits at the computer; it only works in a file numbered below 73.
 {
     echo "# Device access of the receivers for SatWebReceiver, from the rules of airspyone_host and rtl-sdr-blog."
-    sed -e 's/GROUP="plugdev"/GROUP="satwebreceiver", TAG+="uaccess"/' -e 's/^ATTR{idVendor}/SUBSYSTEM=="usb", &/' "$from"/udev/*.rules
+    sed -e 's/GROUP="plugdev"/&, TAG+="uaccess"/' -e 's/^ATTR{idVendor}/SUBSYSTEM=="usb", &/' "$from"/udev/*.rules
 } > "$root/usr/lib/udev/rules.d/70-satwebreceiver.rules"
-! grep -q plugdev "$root/usr/lib/udev/rules.d/70-satwebreceiver.rules" || die "a device rule still names plugdev"
+grep -q 'GROUP="plugdev", TAG+="uaccess"' "$root/usr/lib/udev/rules.d/70-satwebreceiver.rules" || die "no device rule was made"
+
+install -m 644 "$packaging/satwebreceiver.service" "$root/usr/lib/systemd/system/satwebreceiver.service"
 
 cp -r "$from/licenses" "$doc/licenses"
 rm "$doc/licenses/LICENSE" # the GPL-3 text is in /usr/share/common-licenses
@@ -67,7 +70,7 @@ find "$root" -type d -exec chmod 755 {} +
 (cd "$root" && find usr -type f -printf '%P\0' | LC_ALL=C sort -z | sed -z 's|^|usr/|' | xargs -0 md5sum) > "$root/DEBIAN/md5sums"
 size=$(du -sk --apparent-size --exclude=DEBIAN "$root" | cut -f1)
 sed -e "s/@VERSION@/$version/" -e "s/@ARCH@/$arch/" -e "s/@SIZE@/$size/" "$packaging/control.in" > "$root/DEBIAN/control"
-install -m 755 "$packaging/postinst" "$packaging/postrm" "$root/DEBIAN/"
+install -m 755 "$packaging/postinst" "$packaging/prerm" "$packaging/postrm" "$root/DEBIAN/"
 
 deb=$out/satwebreceiver_${version}_$arch.deb
 find "$root" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +

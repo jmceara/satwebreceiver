@@ -27,7 +27,8 @@ port=${SWR_SMOKE_PORT:-18790}
 if [ -n "$image" ]; then
     artifact=$(readlink -f "$artifact")
     self=$(readlink -f "${BASH_SOURCE[0]}")
-    exec docker run --rm ${platform:+--platform "$platform"} \
+    # The program refuses to run as root, the default user of a container.
+    exec docker run --rm --user 1000:1000 ${platform:+--platform "$platform"} \
         -v "$artifact:/in/$(basename "$artifact"):ro" -v "$artifact.sha256:/in/$(basename "$artifact").sha256:ro" \
         -v "$self:/smoke.sh:ro" -e SWR_SMOKE_PORT="$port" "$image" bash /smoke.sh "/in/$(basename "$artifact")"
 fi

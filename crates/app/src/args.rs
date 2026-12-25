@@ -9,6 +9,7 @@ use std::path::PathBuf;
 /// Usage text printed for `--help` and after a usage error.
 pub const USAGE: &str = "\
 Usage: satwebreceiver [OPTIONS]
+       satwebreceiver --check [OPTIONS]
        satwebreceiver create-admin --user <NAME> [OPTIONS]
 
 Commands:
@@ -17,6 +18,8 @@ Commands:
                          stopped.
 
 Options:
+      --check            Verify the account, configuration, permissions, port and receivers of this
+                         installation, print a report and exit; changes nothing
       --config <PATH>    Configuration file (default: <data directory>/satwebreceiver.json)
       --data-dir <PATH>  Data directory (default: ./data)
       --user <NAME>      User name of the account to create (create-admin only)
@@ -28,6 +31,12 @@ Options:
 pub enum Command {
     /// Run the application.
     Run(Options),
+    /// Verify the installation and print a report (task 140).
+    Check(Options),
+    /// Run under the Windows service manager (task 140); not in the usage text, because only the
+    /// installer registers it.
+    #[cfg(windows)]
+    Service(Options),
     /// Create an administrator account (task 116), the password read from standard input.
     CreateAdmin {
         /// Where the configuration and the data directory are.
@@ -87,11 +96,17 @@ where
         .next_if(|arg| arg.to_string_lossy() == "create-admin")
         .is_some();
     let mut user: Option<String> = None;
+    let mut check = false;
+    #[cfg(windows)]
+    let mut service = false;
     while let Some(arg) = args.next() {
         let text = arg.to_string_lossy();
         match text.as_ref() {
             "--version" | "-V" => return Ok(Command::Version),
             "--help" | "-h" => return Ok(Command::Help),
+            "--check" if !create_admin => check = true,
+            #[cfg(windows)]
+            "--service" if !create_admin => service = true,
             "--config" => {
                 let value = args.next().ok_or(UsageError::MissingValue("--config"))?;
                 set(&mut options.config, "--config", value)?;
@@ -120,6 +135,13 @@ where
     if create_admin {
         let user = user.ok_or(UsageError::MissingValue("--user"))?;
         return Ok(Command::CreateAdmin { options, user });
+    }
+    if check {
+        return Ok(Command::Check(options));
+    }
+    #[cfg(windows)]
+    if service {
+        return Ok(Command::Service(options));
     }
     Ok(Command::Run(options))
 }
@@ -242,4 +264,18 @@ mod tests {
             Err(UsageError::Repeated("--config"))
         );
     }
+
+    #[test]
+    fn check_takes_the_options_of_a_run_and_not_the_ones_of_an_account() {
+        let words = |list: &[&str]| parse(list.iter().map(OsString::from).collect::<Vec<_>>());
+        assert_eq!(
+            words(&["--check", "--data-dir", "d"]),
+            Ok(Command::Check(Options {
+                config: None,
+                data_dir: Some(PathBuf::from("d")),
+            }))
+        );
+        assert!(words(&["create-admin", "--check", "--user", "x"]).is_err());
+    }
+
 }

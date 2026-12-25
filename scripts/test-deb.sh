@@ -58,7 +58,8 @@ done
 [ "$(id -u satwebreceiver)" -lt 1000 ] || fail "not a system account"
 getent passwd satwebreceiver | grep -q nologin || fail "the account can sign in"
 bash /var/lib/dpkg/info/satwebreceiver.postinst configure || fail "the installation script cannot run twice"
-grep -q '60a1.*GROUP="satwebreceiver"' /usr/lib/udev/rules.d/70-satwebreceiver.rules || fail "device rules"
+grep -q '60a1.*GROUP="plugdev"' /usr/lib/udev/rules.d/70-satwebreceiver.rules || fail "device rules"
+id -nG satwebreceiver | grep -qw plugdev || fail "the account is not in the group of the device rules"
 
 resolved=$(ldd /usr/lib/satwebreceiver/satwebreceiver)
 ! grep -q 'not found' <<< "$resolved" || fail "missing library: $resolved"
@@ -69,8 +70,17 @@ version=$(satwebreceiver --version)
 echo "version: $version"
 [[ $version == *" $(dpkg-query -W -f '${Version}' satwebreceiver) "* ]] || fail "the program and the package differ in version"
 
-# The program refuses root; it runs here as the account of the station, through /usr/bin.
-install -d -o satwebreceiver -g satwebreceiver -m 750 /tmp/station
+state=$(stat -c '%U:%G %a' /var/lib/satwebreceiver)
+[ "$state" = "satwebreceiver:satwebreceiver 750" ] || fail "data directory: $state"
+[ -L /etc/systemd/system/multi-user.target.wants/satwebreceiver.service ] || fail "the service does not start with the system"
+
+# The program refuses root; it runs here as the account of the station, through /usr/bin. A container has
+# no systemd: the service itself is verified on a machine.
+! satwebreceiver --data-dir /tmp/root >/tmp/root.log 2>&1 || fail "it ran as root"
+grep -q 'does not run as root' /tmp/root.log || fail "root: $(cat /tmp/root.log)"
+[ ! -e /tmp/root ] || fail "root created files"
+ln -s /var/lib/satwebreceiver /tmp/station
+su -s /bin/sh satwebreceiver -c 'satwebreceiver --check --data-dir /tmp/station' || fail "--check"
 # su, not runuser with a login: the account has no shell.
 su -s /bin/sh satwebreceiver -c 'exec satwebreceiver --data-dir /tmp/station' >/tmp/run.log 2>&1 &
 pid=$!
@@ -84,8 +94,9 @@ printf 'GET / HTTP/1.1\r\nHost: 127.0.0.1:8790\r\nConnection: close\r\n\r\n' >&3
 answer=$(tr -d '\0' <&3)
 exec 3<&-
 grep -q '^HTTP/1.1 200' <<< "$answer" || fail "the interface is not served"
-[ -n "$(find /tmp/station -type f -user satwebreceiver -print -quit)" ] || fail "nothing written by the account"
+[ -n "$(find /tmp/station/ -type f -user satwebreceiver -print -quit)" ] || fail "nothing written by the account"
 echo "interface: served, data written by the account"
+su -s /bin/sh satwebreceiver -c 'satwebreceiver --check --data-dir /tmp/station' | grep -q "the station is running" || fail "--check beside the station"
 # The program itself, not the su that started it (which has another name).
 for proc in /proc/[0-9]*; do
     [ "$(cat "$proc/comm" 2>/dev/null)" = satwebreceiver ] && kill -TERM "${proc#/proc/}"
@@ -93,8 +104,9 @@ done
 timeout 60 tail --pid="$pid" -f /dev/null || fail "the program did not stop"
 
 apt-get -qq remove -y satwebreceiver >/dev/null 2>&1 || fail "removal"
-left=$(find /usr /etc -xdev -name '*satwebreceiver*' 2>/dev/null)
+left=$(find /usr /lib -xdev -name '*satwebreceiver*' 2>/dev/null)
 [ -z "$left" ] || fail "left after the removal: $left"
-[ -d /tmp/station ] || fail "the data were removed"
+[ -f /var/lib/satwebreceiver/satwebreceiver.sqlite ] || [ -d /var/lib/satwebreceiver/logs ] || fail "the data were removed"
 apt-get -qq purge -y satwebreceiver >/dev/null 2>&1 || fail "purge"
+[ -z "$(find /etc -name 'satwebreceiver.service*' 2>/dev/null)" ] || fail "the service is still registered"
 echo "PASS: $(basename "$deb")"

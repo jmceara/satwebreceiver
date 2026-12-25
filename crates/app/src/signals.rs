@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Termination signals: interrupt and terminate on Unix; Ctrl+C, Ctrl+Break, console close,
-//! logoff and system shutdown on Windows.
+//! logoff, system shutdown and the stop of the service manager on Windows.
 
 use std::io;
 
@@ -66,6 +66,7 @@ mod platform {
                 _ = self.close.recv() => "console close",
                 _ = self.logoff.recv() => "logoff",
                 _ = self.shutdown.recv() => "system shutdown",
+                () = crate::service::stop_requested() => "service stop",
             }
         }
     }

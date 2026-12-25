@@ -1,8 +1,20 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The account is kept: removing it would leave files owned by an unknown user (task 142).
+# The account and the data stay: received files are never deleted without a decision (task 142).
 set -e
 
-if [ "$1" = remove ] && [ -S /run/udev/control ]; then
-    udevadm control --reload-rules || true
+if [ "$1" = remove ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl --system daemon-reload >/dev/null || true
+    fi
+    if command -v deb-systemd-helper >/dev/null; then
+        deb-systemd-helper mask satwebreceiver.service >/dev/null || true
+    fi
+    if [ -S /run/udev/control ]; then
+        udevadm control --reload-rules || true
+    fi
+fi
+if [ "$1" = purge ] && command -v deb-systemd-helper >/dev/null; then
+    deb-systemd-helper purge satwebreceiver.service >/dev/null || true
+    deb-systemd-helper unmask satwebreceiver.service >/dev/null || true
 fi

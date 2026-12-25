@@ -16,6 +16,9 @@
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="SatWebReceiver" />
     </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATAFOLDER" Name="SatWebReceiver" />
+    </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="MenuFolder" Name="SatWebReceiver" />
     </StandardDirectory>
@@ -23,19 +26,27 @@
     <Feature Id="Main">
       <Component Id="Program" Directory="INSTALLFOLDER">
         <File Id="ProgramFile" Source="$(StageDir)\satwebreceiver.exe" KeyPath="yes" />
+        <!-- A virtual account of Windows, made for this service: no password, no rights beyond a normal user. -->
+        <ServiceInstall Id="StationService" Name="SatWebReceiver" DisplayName="SatWebReceiver" Type="ownProcess" Start="auto"
+                        ErrorControl="normal" Vital="yes" Account="NT SERVICE\SatWebReceiver"
+                        Arguments="--service --data-dir &quot;[CommonAppDataFolder]SatWebReceiver&quot;"
+                        Description="Receives and shows the images of weather satellites; used with a browser at http://127.0.0.1:8790" />
+        <ServiceControl Id="StationControl" Name="SatWebReceiver" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
       </Component>
-      <Component Id="StartStation" Directory="INSTALLFOLDER">
-        <File Id="StartStationFile" Source="$(PackagingDir)\start-satwebreceiver.cmd" KeyPath="yes">
-          <Shortcut Id="StartShortcut" Name="Start SatWebReceiver" Directory="MenuFolder" Advertise="yes"
-                    Description="Starts the station; its data is kept in the local application data of the user" />
-        </File>
-        <RemoveFolder Id="RemoveMenuFolder" Directory="MenuFolder" On="uninstall" />
+      <!-- The data: full control for the system, the administrators and the service (the last identifier is the one Windows
+           derives from the name of the service, `sc showsid SatWebReceiver`); nothing for the other users. The folder is
+           only removed when it is empty. -->
+      <Component Id="DataFolder" Directory="DATAFOLDER" Guid="0E0B6D0A-6B0C-4A5F-8C77-0D4E5F2B7A19" KeyPath="yes">
+        <CreateFolder>
+          <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1-5-80-3188422566-455068336-2701469859-3042594417-1634606188)" />
+        </CreateFolder>
       </Component>
       <Component Id="OpenInterface" Directory="INSTALLFOLDER">
         <File Id="OpenInterfaceFile" Source="$(PackagingDir)\Open SatWebReceiver.url" KeyPath="yes">
           <Shortcut Id="OpenShortcut" Name="Open SatWebReceiver in the browser" Directory="MenuFolder" Advertise="yes"
                     Description="Opens the station of this computer in the web browser" />
         </File>
+        <RemoveFolder Id="RemoveMenuFolder" Directory="MenuFolder" On="uninstall" />
       </Component>
       <Files Directory="INSTALLFOLDER" Include="$(StageDir)\**">
         <Exclude Files="$(StageDir)\satwebreceiver.exe" />

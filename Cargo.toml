@@ -92,6 +92,8 @@ tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["registry", "std"] }
 libc = "=0.2.191"
 windows-sys = { version = "=0.61.2", features = ["Win32_System_Threading"] }
+# Windows service of the station (app, task 140): MIT OR Apache-2.0, over the same windows-sys; brings only `widestring`.
+windows-service = "=0.8.1"
 # SGP4/SDP4 propagation and TLE/OMM parsing (swr-satellite, task 110): pure Rust, MIT; `std` and `serde` only (OMM JSON).
 sgp4 = { version = "=2.4.0", default-features = false, features = ["std", "serde"] }
 # HTTPS client of the orbital data refresh (app, task 110): rustls with the ring provider and the compiled-in Mozilla roots; no gzip, no cookies, no proxy from the environment.

@@ -467,11 +467,23 @@ shutdown.
 | `--data-dir <PATH>`, `--data-dir=<PATH>` | Data directory (or `SATWEBRECEIVER_DATA_DIR`, or `general.dataDir` in the file) | `data` under the working directory |
 | `create-admin --user <NAME>` | Create an administrator, password on standard input ([Authentication](#authentication)) | |
 | `-V`, `--version` | Print name and version | |
+| `--check` | Verify the installation, print a report and exit ([below](#installed-station-task-140)) | |
 | `-h`, `--help` | Print the usage text | |
 
 Arguments are parsed by hand: with this few options no argument-parsing dependency is justified
 ([standards.md](../development/standards.md), dependencies). Paths are operator input and are never
-passed to a shell. Installed locations belong to task 140.
+passed to a shell. Installed locations: [installation.md](../operations/installation.md).
+
+## Installed station (task 140)
+
+- **`--check`** (`check.rs`): the account, the configuration, the data directory, the permissions, the port and the
+  receivers, for the account that runs it ([what each line means](../operations/installation.md#verify-the-installation)).
+  Read-only: an invalid file is reported and not recovered, a missing directory is not created. It asks who answers on the
+  port before trying it, because Windows can let a second program listen on a port in use.
+- **Root is refused** on Linux (`account.rs`) for a run and for `create-admin`; nothing is written before.
+- **Windows service** (`service.rs`): `--service`, started by the service manager only. The run is the same as on a console; the
+  stop and the shutdown of the manager reach the same sequence as a signal (`signals.rs`). The service is reported as running at once,
+  and a start that fails ends with the exit code below as its service-specific code.
 
 ## Exit codes
 
@@ -489,8 +501,8 @@ Defined once in `crates/app/src/exit.rs`; a stable contract for service managers
 ## Data directory
 
 Created with mode `0750` on Unix. On Windows it inherits the access list of its parent; restricting it
-is part of [hardening.md](../security/hardening.md) and the packaging tasks. An existing directory is
-not modified. Refusing to run as root/Administrator (OPS-1) is not implemented here.
+is done by the installer ([hardening.md](../security/hardening.md#windows-access-list)). An existing
+directory is not modified.
 
 ## Runtime
 

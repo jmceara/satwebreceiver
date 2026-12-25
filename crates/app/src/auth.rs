@@ -112,7 +112,7 @@ pub fn start(
                 if active {
                     "active: an enabled administrator exists"
                 } else {
-                    "not active: no enabled administrator exists (create one in the web interface,                      or with the create-admin command)"
+                    "not active: no enabled administrator exists (create one in the web interface, or with the create-admin command)"
                 }
             );
             log_setup_code(&auth);
@@ -133,7 +133,7 @@ fn log_setup_code(auth: &Authenticator) {
     match auth.issue_setup_code() {
         Ok(Some(code)) => swr_logging::security!(
             warn,
-            "first access: no administrator exists. From another computer, open the web interface and enter              this one-time setup code: {} (valid {} minutes, single use). On this computer no code is needed.",
+            "first access: no administrator exists. From another computer, open the web interface and enter this one-time setup code: {} (valid {} minutes, single use). On this computer no code is needed.",
             code.expose(),
             code.valid_for().as_secs() / 60
         ),

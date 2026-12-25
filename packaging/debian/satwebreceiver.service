@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Change an option in a file of /etc/systemd/system/satwebreceiver.service.d/ (sudo systemctl edit satwebreceiver).
+[Unit]
+Description=SatWebReceiver weather satellite station
+Documentation=man:satwebreceiver(1)
+Wants=network-online.target
+After=network-online.target time-sync.target
+
+[Service]
+User=satwebreceiver
+Group=satwebreceiver
+ExecStart=/usr/bin/satwebreceiver --data-dir /var/lib/satwebreceiver
+WorkingDirectory=/var/lib/satwebreceiver
+StateDirectory=satwebreceiver
+StateDirectoryMode=0750
+UMask=0027
+Restart=always
+RestartSec=5
+# A wrong option or an invalid configuration does not get better by trying again.
+RestartPreventExitStatus=2 3
+TimeoutStopSec=30
+# The acquisition threads may raise their priority; nothing else is granted.
+LimitNICE=-10
+
+# The station writes only to its data directory and reaches only the USB devices and the network.
+# Products on another disk need a ReadWritePaths= line for it.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+DevicePolicy=closed
+DeviceAllow=char-usb_device rw
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
