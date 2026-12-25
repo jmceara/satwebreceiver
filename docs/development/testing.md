@@ -294,6 +294,19 @@ What the rounds found, as rules for new tests:
 - **Focus and effects in component tests are asynchronous**: `waitFor` the focus and the subscription,
   and give a test that needs two requests its own timeout.
 
+### Weekly repetition under load
+
+A manual check (task 435), run before a release and after a change that touches timing:
+
+```
+python scripts/load-repeat.py
+```
+
+It keeps one busy process per core while it runs `cargo test` of `swr-api` and `swr-image` 10 times each and the whole
+vitest suite once, prints the failures by name, exits non-zero when a run fails and leaves no process behind. It takes
+about half an hour on an 8-thread PC and runs on Windows and Linux. It is not a CI job: the hosted runners give no
+stable load. A test that fails only here gets a task of its own.
+
 ### Alerts under load
 
 `crates/app/tests/alerts_load.rs` (task 322, simulated driver, no hardware, run with `cargo test -p satwebreceiver --test alerts_load`)
