@@ -14,11 +14,11 @@ import { isActive } from '../../modules/pipeline-manager/parameters';
 import type { SatelliteChoice } from '../../modules/configuration/simpleSetup';
 import { DEFAULT_PIPELINE_ID } from '../../modules/satellite-manager/SatelliteManagerPage';
 import { useOptionalPreferencesService } from '../../shared/preferences';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { SimpleIcon, type SimpleIconName } from '../icons';
 import { useSimpleLayer } from '../layerContext';
 import { SimpleNote, SimplePill, SimpleSwitch } from '../pieces';
-import { SIMPLE_ANTENNA } from '../place';
+import { SIMPLE_ALIGN } from '../place';
 import { liveReceptions } from '../reception';
 import { useStation } from '../useStation';
 import { KeepSheet } from './KeepSheet';
@@ -99,18 +99,22 @@ function Row({ icon, title, value, onChange }: { readonly icon: SimpleIconName; 
   );
 }
 
+/** Another screen sent the person here to answer where the station is. */
+const asksForPlace = (state: unknown) => typeof state === 'object' && state !== null && 'ask' in state && state.ask === 'place';
+
 function StationSections() {
   const { t } = useI18n();
   const { say } = useSimpleLayer();
   const navigate = useNavigate();
   const { services, devices, pipelines, reception, device } = useStation();
   const { api, retention } = services;
+  const { state } = useLocation() as { readonly state: unknown };
   const canChange = useCan('config.change');
   const canKeep = useCan('storage.manage');
   const placeText = usePlaceText();
   const nameOf = useReceiverName();
   const keptTime = useKeptTime();
-  const [sheet, setSheet] = useState<SheetName | null>(null);
+  const [sheet, setSheet] = useState<SheetName | null>(() => (canChange && asksForPlace(state) ? 'place' : null));
 
   const config = useRequest(useCallback((signal: AbortSignal) => api.getConfig({ signal }), [api]));
   const document = config.data;
@@ -293,7 +297,7 @@ function StationSections() {
           onSaved={() => {
             saved();
             // Each satellite is in another place of the sky.
-            if (satelliteId !== null) void navigate(SIMPLE_ANTENNA);
+            if (satelliteId !== null) void navigate(SIMPLE_ALIGN);
           }}
         />
       )}

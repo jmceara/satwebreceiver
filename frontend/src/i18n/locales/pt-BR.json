@@ -8157,9 +8157,7 @@
     "later": {
       "title": "Esta tela ainda não está pronta.",
       "images": "Até lá, as imagens que já chegaram estão na galeria.",
-      "imagesLink": "Abrir a galeria",
-      "antenna": "Até lá, a antena é apontada na tela de alinhamento atual.",
-      "antennaLink": "Abrir o alinhamento"
+      "imagesLink": "Abrir a galeria"
     },
     "failure": {
       "title": "Não foi salvo",
@@ -8357,6 +8355,161 @@
       "signOut": "Sair",
       "signedIn": "Você entrou como {name}",
       "signOutFailed": "Não foi possível sair"
+    },
+    "antennaPage": {
+      "checking": "Perguntando para a estação.",
+      "good": "Tudo certo. As imagens estão chegando inteiras.",
+      "weak": "Algumas imagens podem falhar. Um pequeno ajuste na antena costuma resolver.",
+      "none": "Nada chega do satélite agora.",
+      "unplugged": "Coloque o receptor de volta na entrada USB. A estação continua sozinha.",
+      "unreachable": "Confira se a estação está ligada e na mesma rede.",
+      "firstTitle": "O que olhar primeiro",
+      "rain": "Está chovendo forte? Espere passar.",
+      "obstacle": "Há algo novo na frente da antena, como um galho?",
+      "cable": "O cabo está bem preso nas duas pontas?",
+      "moved": "A antena saiu do lugar? Alinhe de novo.",
+      "again": "Alinhar de novo",
+      "where": "Para onde ela deve apontar",
+      "whereText": "Para o {direction}, {height}. É lá que fica o {satellite}."
+    },
+    "align": {
+      "name": "Alinhar a antena",
+      "title": "Apontar a antena",
+      "withPhoneTitle": "Apontar a antena com o celular",
+      "withPhoneText": "O celular vira uma bússola e mostra a força do sinal enquanto você mexe na antena.",
+      "narrowText": "O celular mostra para que lado virar até achar o {satellite}.",
+      "phoneTitle": "Agora siga as instruções no celular",
+      "phoneText": "Leve o celular até a antena. Esta tela acompanha você.",
+      "connected": "Celular conectado",
+      "connectedText": "Pode deixar esta página aberta ou fechar.",
+      "take": "Vá com o celular até a antena.",
+      "rest": "Encoste o celular no braço da antena, virado para onde ela aponta.",
+      "follow": "Siga uma instrução de cada vez.",
+      "start": "Começar",
+      "later": "Fazer depois",
+      "done": "Já alinhei",
+      "code": "Código QR",
+      "scan": "Abra a câmera do celular e aponte para o código. O celular precisa estar no mesmo Wi-Fi.",
+      "onlyHereTitle": "O celular não consegue abrir este endereço",
+      "onlyHereText": "O endereço desta página só funciona neste computador. Abra a página pelo endereço da estação na sua rede, e o código para o celular aparece aqui.",
+      "openTitle": "Abra este endereço no celular",
+      "without": "Continuar sem o celular",
+      "warningTitle": "O celular mostrou um aviso de segurança?",
+      "warningText": "Pode acontecer na primeira vez, porque o endereço é da sua própria estação. Só continue se o endereço no celular for o mesmo que aparece no navegador deste computador.",
+      "noAnswer": "A estação não respondeu",
+      "noPlaceTitle": "Falta a sua localização",
+      "noPlaceText": "Sem ela não dá para calcular para onde virar a antena.",
+      "setPlace": "Informar a localização",
+      "noSatelliteTitle": "O satélite ainda não foi escolhido",
+      "noSatelliteText": "Sem ele não dá para calcular para onde apontar a antena.",
+      "chooseSatellite": "Escolher o satélite",
+      "northTitle": "Falta a correção da bússola",
+      "northText": "A bússola não aponta exatamente para o norte do mapa, e a diferença pode passar de 20 graus. A estação busca a correção em um endereço público, www.ncei.noaa.gov, uma vez só. A sua localização não é enviada.",
+      "northGet": "Buscar a correção",
+      "northBusy": "Buscando…",
+      "northFailed": "A correção não chegou",
+      "northFailedText": "A estação precisa da internet para isso. Confira a conexão dela e tente de novo.",
+      "strength": "Força do sinal",
+      "strengthLine": "Força do sinal: {word}, {percent}%",
+      "corrections": "Correções Viterbi",
+      "correctionsHelp": "Quanto menor, melhor. O bom é abaixo de 500.",
+      "goodBelow": "(bom: abaixo de 500)",
+      "noFigure": "--",
+      "noReading": "sem leitura",
+      "below": "abaixo de 500",
+      "above": "acima de 500",
+      "turnTo": "Vire para o {direction}",
+      "fromMapNorth": "{degrees} graus a partir do norte do mapa.",
+      "onCompass": "Em uma bússola comum: {degrees} graus.",
+      "tiltUp": "Incline {degrees} graus para cima",
+      "tiltIs": "Fica {height}.",
+      "slowly": "Procure bem devagar",
+      "slowlyText": "Mova a antena um pouquinho, espere dois segundos e olhe a força do sinal.",
+      "restTitle": "Encoste o celular no braço da antena",
+      "restText": "O topo do celular aponta para o mesmo lado que a antena.",
+      "willAsk": "O celular vai pedir para usar os sensores. Permita.",
+      "seeSignal": "Ver a força do sinal",
+      "turnRight": "Direção certa",
+      "liftRight": "Altura certa",
+      "raise": "Levante {degrees}°",
+      "lower": "Abaixe {degrees}°",
+      "bring": "Leve a ponta branca até o ponto verde.",
+      "fixTurn": "Prenda a antena nesta direção e continue.",
+      "onlyLift": "Mude só a altura, sem girar a antena.",
+      "fixLift": "Prenda a antena nesta altura e continue.",
+      "toLift": "Continuar para a altura",
+      "toSignal": "Continuar para o sinal",
+      "backToTurn": "Voltar para a direção",
+      "backToLift": "Voltar para a altura",
+      "horizon": "horizonte",
+      "topOfSky": "alto do céu",
+      "points": "NLSO",
+      "best": "melhor até aqui: {percent}%",
+      "finish": "Pronto, está bom",
+      "finishAnyway": "Terminar assim mesmo",
+      "go": {
+        "right": "Vire {degrees}° para a direita",
+        "left": "Vire {degrees}° para a esquerda"
+      },
+      "moved": {
+        "right": "A direção saiu do lugar: volte {degrees}° para a direita.",
+        "left": "A direção saiu do lugar: volte {degrees}° para a esquerda."
+      },
+      "step": {
+        "turn": "Direção",
+        "lift": "Altura",
+        "signal": "Sinal"
+      },
+      "level": {
+        "none": "Nenhum sinal",
+        "weak": "Fraco",
+        "good": "Bom",
+        "excellent": "Excelente"
+      },
+      "advice": {
+        "none": "Mova a antena bem devagar, um pouquinho para cada lado.",
+        "weak": "Continue bem devagar. Pare onde a porcentagem for maior.",
+        "good": "Já dá para receber. Se quiser, gire a peça da ponta e veja se a porcentagem sobe.",
+        "excellent": "Perfeito. Aperte os parafusos sem mexer na antena."
+      },
+      "sensors": {
+        "denied": "O uso dos sensores não foi permitido",
+        "insecure": "O navegador bloqueou os sensores",
+        "missing": "Este celular não tem bússola",
+        "insecureText": "A bússola só funciona no endereço que começa com https.",
+        "reading": "Lendo os sensores",
+        "allow": "Se o celular perguntar, permita o movimento."
+      },
+      "byHand": {
+        "turn": "Vire a antena para o",
+        "tilt": "e incline",
+        "degrees": "{degrees} graus",
+        "up": "para cima: {height}.",
+        "then": "Depois ache o ponto certo pela força do sinal."
+      },
+      "readout": {
+        "phone": "Celular: {direction}°, altura {height}°.",
+        "satellite": "{satellite}: {direction}°, altura {height}°.",
+        "compass": "Bússola: {direction}°, correção do norte {correction}°.",
+        "place": "Local: {place}."
+      },
+      "point": {
+        "north": "norte",
+        "northEast": "nordeste",
+        "east": "leste",
+        "southEast": "sudeste",
+        "south": "sul",
+        "southWest": "sudoeste",
+        "west": "oeste",
+        "northWest": "noroeste"
+      },
+      "height": {
+        "horizon": "bem baixo, perto do horizonte",
+        "low": "baixo, a um terço do caminho até o alto do céu",
+        "half": "na metade do caminho entre o horizonte e o alto do céu",
+        "high": "alto no céu",
+        "overhead": "quase em cima da sua cabeça"
+      }
     }
   }
 }

@@ -13,6 +13,7 @@ import { INTERFACE_MODE_KEY, useInterfaceMode } from '../shared/interfaceMode';
 import { accessibilityViolations } from '../test/axe';
 import { TestProviders } from '../test/providers';
 import { AIRSPY_CAPABILITIES, AIRSPY_DEVICE, AIRSPY_ID, DRIVERS, GOES_19, GOES_PLUGIN, RTL_CAPABILITIES, RTL_DEVICE, RTL_ID, satellite } from '../test/simpleSetupFixtures';
+import { AntennaPage } from './antenna/AntennaPage';
 import { FirstRunPage } from './first-run/FirstRunPage';
 import { LaterPage } from './LaterPage';
 import { SettingsPage } from './settings/SettingsPage';
@@ -124,6 +125,7 @@ function station({ devices = [RTL_DEVICE], receptions = [RECEPTION], place = { l
         decoder: { state: 'available', channelErrorRatePercent: metric(1), signalLevelDbfs: metric(null), framesSynchronized: metric(null), syncLosses: metric(null) },
       });
     },
+    getPointing: () => Promise.reject(new ApiClientError({ kind: 'network', code: 'network', status: null, message: '' } as never)),
     getMonitorSnapshot: () => Promise.resolve({ measurements: [{ name: 'storage.volume0_used_percent', value: 31, thresholds: { warning: 85, error: 95 } }] }),
     getProducts: () => Promise.resolve({ items: [], total: 0, offset: 0, limit: 12, nextCursor: null }),
   };
@@ -169,8 +171,9 @@ async function open(options: Options = {}, { language = 'en', granted }: { langu
         path: 'simple',
         element: <SimpleApp services={fake.services} />,
         children: [
-          { index: true, element: <LaterPage screen="images" /> },
-          { path: 'antenna', element: <LaterPage screen="antenna" /> },
+          { index: true, element: <LaterPage /> },
+          { path: 'antenna', element: <AntennaPage /> },
+          { path: 'antenna/align', element: null },
           { path: 'setup', element: <FirstRunPage /> },
           { path: 'settings', element: <SettingsPage /> },
         ],
@@ -202,7 +205,7 @@ beforeEach(() => {
 });
 
 describe('the frame of the Simple mode', () => {
-  it('has the three screens and the signal, and says that Images and Antenna are not ready', async () => {
+  it('has the three screens and the signal, and says that Images is not ready', async () => {
     const { router } = await open();
     expect(await screen.findByRole('link', { name: 'Good signal' })).toHaveAttribute('href', '/simple/antenna');
     const tabs = screen.getAllByRole('navigation', { name: 'Main' })[0];
@@ -214,10 +217,8 @@ describe('the frame of the Simple mode', () => {
     expect(router.state.location.pathname).toBe('/simple/antenna');
     // The new screen starts at its title.
     await waitFor(() => {
-      expect(screen.getByRole('heading', { level: 1, name: 'Antenna' })).toHaveFocus();
+      expect(screen.getByRole('heading', { level: 1, name: 'Good signal' })).toHaveFocus();
     });
-    expect(screen.getByText('This screen is not ready yet.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open the alignment' })).toHaveAttribute('href', '/antenna-alignment');
     expect(screen.queryByRole('link', { name: 'Good signal' })).toBeNull();
     fireEvent.click(within(tabs).getByRole('link', { name: 'Images' }));
     expect(screen.getByRole('link', { name: 'Open the gallery' })).toHaveAttribute('href', '/image-gallery');
@@ -325,7 +326,7 @@ describe('the Settings of the Simple mode', () => {
     expect(inSheet().getByText('The antenna must be pointed again')).toBeInTheDocument();
     fireEvent.click(inSheet().getByRole('button', { name: 'Change and point the antenna' }));
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/simple/antenna');
+      expect(router.state.location.pathname).toBe('/simple/antenna/align');
     });
     expect(settings['pipelines']).toMatchObject({ instances: { 'goes-19-rtlsdr': { satellite: 'goes-18', source: { device: RTL_ID }, autostart: true } } });
     expect(command).toHaveBeenCalledWith('goes-19-rtlsdr', 'restart');
@@ -531,7 +532,7 @@ describe('the first run', () => {
     expect(bias).toBeChecked();
     fireEvent.click(next());
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/simple/antenna');
+      expect(router.state.location.pathname).toBe('/simple/antenna/align');
     });
     const [reception] = Object.values(settings['pipelines']?.['instances'] as Record<string, unknown>);
     expect(reception).toMatchObject({ satellite: 'goes-19', source: { device: RTL_ID } });

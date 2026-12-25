@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+
+import { expect, test } from './fixtures';
+import { layoutProblems } from './support/layoutAudit';
+
+/**
+ * The antenna of the Simple mode (task 441) against the real binary. The sensors of a phone are events given to the page: a
+ * computer has none. The station has no reception, so the signal is always missing, as it says.
+ */
+
+test.use({
+  serverTag: 'simple-antenna',
+  // São Paulo, with the correction of the compass typed by the operator.
+  serverConfig: {
+    schemaVersion: 1,
+    antenna: { station: { latitude: -23.55, longitude: -46.63 }, pointing: { target: 'goes-19', magneticDeclinationDeg: -22 } },
+  },
+});
+
+const title = (page: Page) => page.getByRole('heading', { level: 1 });
+
+/** Holds the phone at a bearing of its compass and at a height, until the smoothed reading settles. */
+async function hold(page: Page, compass: number, tilt: number) {
+  await page.evaluate(
+    ([bearing, height]) => {
+      // The clock of the page only goes forward, 16 seconds a time.
+      const page = window as unknown as { ahead?: number };
+      const now = Date.now;
+      page.ahead ??= 0;
+      for (let index = 0; index < 80; index += 1) {
+        page.ahead += 200;
+        const time = now() + page.ahead;
+        Date.now = () => time;
+        window.dispatchEvent(Object.assign(new Event('deviceorientationabsolute'), { alpha: (720 - bearing) % 360, beta: height, gamma: 0 }));
+      }
+      Date.now = now;
+    },
+    [compass, tilt] as const,
+  );
+}
+
+for (const [width, height, theme, language] of [
+  [360, 740, 'dark', 'pt-BR'],
+  [390, 844, 'light', 'pt-BR'],
+  [820, 1180, 'dark', 'en'],
+  [1440, 900, 'light', 'en'],
+] as const)
+  test(`every screen fits and is accessible, ${String(width)} px, ${theme}, ${language}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(
+      ([chosenTheme, chosenLanguage]) => {
+        window.localStorage.setItem('swr.theme', chosenTheme);
+        window.localStorage.setItem('swr.language', chosenLanguage);
+      },
+      [theme, language] as const,
+    );
+    const check = async (what: string) => {
+      // The great figure of the signal has a line lower than its letters, as in the mockup: the boxes of the lines meet, the letters do not.
+      const problems = (await layoutProblems(page)).filter((problem) => !problem.startsWith('drawn over each other: div.sm-percent'));
+      expect(problems, what).toEqual([]);
+      expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => `${id} ${nodes.map(({ html }) => html.slice(0, 120)).join(' | ')}`), what).toEqual([]);
+    };
+    await page.goto('/simple/antenna');
+    await expect(page.locator('.sm-direction')).toBeVisible();
+    await check('antenna');
+    await page.goto('/simple/antenna/align');
+    await page.locator('.sm-more summary').first().click();
+    await expect(page.locator('.sm-alone')).toBeVisible();
+    await check('without the phone');
+    await page.goto('/simple/antenna/phone');
+    const go = page.locator('.sm-phone-foot .sm-btn').first();
+    await expect(go).toHaveClass(/sm-primary/);
+    await check('start');
+    await go.click();
+    await expect(title(page)).toHaveText(/Reading|Lendo/);
+    await hold(page, 350, 40);
+    await expect(page.locator('.sm-dial')).toBeVisible();
+    await check('direction');
+    await go.click();
+    await expect(page.locator('.sm-tilt')).toBeVisible();
+    await check('height');
+    await go.click();
+    await expect(page.locator('.sm-percent')).toBeVisible();
+    await check('signal');
+  });
+
+test('the phone goes from the direction to the height and to the signal only by its buttons', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/simple/antenna/align');
+  await page.getByRole('link', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(title(page)).toHaveText('Reading the sensors');
+  await hold(page, 350, 40);
+  await expect(title(page)).toHaveText(/^Turn left \d+°$/);
+  // The compass reads 22 degrees more than the map: GOES-19 is at 306.
+  await hold(page, 328, 48);
+  await expect(title(page)).toHaveText('Direction right');
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/Direction/);
+  await page.getByRole('button', { name: 'Continue to the height' }).click();
+  await expect(title(page)).toHaveText('Height right');
+  await hold(page, 320, 48);
+  await expect(page.getByText(/^The direction moved: go back \d+° to the right\.$/)).toBeVisible();
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/Height/);
+  await page.getByRole('button', { name: 'Continue to the signal' }).click();
+  await expect(page.getByText('No signal', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Finish anyway' }).click();
+  await expect(page).toHaveURL(/\/simple\/antenna$/);
+});
+
+test('the computer shows the code at an address the phone can open, and follows the phone', async ({ page, server }) => {
+  // A name of the network, answered by the same station.
+  await page.route('http://station.test/**', async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    await route.fulfill({ response: await route.fetch({ url: server.url + pathname + search, headers: { ...route.request().headers(), host: new URL(server.url).host } }) });
+  });
+  await page.goto('/simple/antenna/align');
+  // A phone of the tests before counts as connected for 12 seconds.
+  await expect(page.getByText('The phone cannot open this address')).toBeVisible({ timeout: 25_000 });
+  await page.goto('http://station.test/simple/antenna/align');
+  await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible();
+  expect(await layoutProblems(page)).toEqual([]);
+  expect((await fetch(`${server.url}/api/v1/antenna/alignment/phone`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: '{}' })).status).toBe(204);
+  await expect(page.getByText('Phone connected')).toBeVisible();
+});

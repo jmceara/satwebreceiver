@@ -1,7 +1,7 @@
 # The Simple mode as an application of its own
 
 What is built of [ADR-046](../architecture/decisions/ADR-046-simple-mode-as-its-own-application.md): the frame, the way in and
-out, *Settings* (task 439) and the questions of the first run (task 440). The drawing is the approved mockup, mockups/simple-mode.html. The
+out, *Settings* (task 439), the questions of the first run (task 440) and the antenna (task 441). The drawing is the approved mockup, mockups/simple-mode.html. The
 code is in `frontend/src/simple/`, the styles in `styles/components/simple-mode.css` (prefix `sm-`, container `sm-app`), the texts
 in the section `simpleApp` of both catalogs.
 
@@ -10,9 +10,11 @@ in the section `simpleApp` of both catalogs.
 | Address | Screen | State |
 |---|---|---|
 | `/simple` | *Images*, the home | Says that it is not ready and leads to the gallery, until task 442 |
-| `/simple/antenna` | *Antenna* | Says that it is not ready and leads to the alignment, until task 441 |
+| `/simple/antenna` | *Antenna* | Available |
+| `/simple/antenna/align` | The alignment on the computer; `?first=1` is step 4 of the first run | Available |
+| `/simple/antenna/phone` | The alignment on the phone, opened by the QR code | Available |
 | `/simple/settings` | *Settings* | Available |
-| `/simple/setup` | The first run | Available: location, satellite and receiver. The antenna (task 441) and the first picture (task 442) follow |
+| `/simple/setup` | The first run | Available: location, satellite and receiver, then the alignment. The first picture (task 442) follows |
 
 - `app/routes.tsx` holds them outside `AppLayout`; `simple/screens.ts` is one file loaded when one of them is opened.
 - **Until task 445 nothing leads to them.** The Simple mode keeps the screens of ADR-026. Opening one of the addresses makes the new
@@ -51,6 +53,27 @@ the step, the way back and *Continue*; a station that has a reception leads back
 - The mockup counts six steps with the password, which waits for its approval (task 443): the product shows five.
 - Origin of the cities and of the map: [third-party.md](../compliance/third-party.md#cities-and-world-map-of-the-simple-mode-task-440).
 
+## Antenna
+
+Code: `simple/antenna/`. *Antenna* says how the signal is, the Viterbi corrections per frame and where the antenna should point, and leads to the
+alignment, which also follows the receiver question of the first run and a change of satellite.
+
+- **On the computer** (`AlignPage.tsx`) — a QR code opens the phone page at the address in use, and the page follows the phone while it is open
+  ([swr-api](../modules/swr-api.md), *Alignment phone*). *Continue without the phone* gives the direction, the height and the signal in words. The code is
+  drawn by `qrCode.ts` (byte mode, level L, versions 1 to 5), without a dependency. At an address that only the computer understands (`localhost`) the page
+  says so instead of drawing a code that cannot work.
+- **On the phone** (`PhonePage.tsx`) — direction, height, signal. **Only a button changes the step**, whatever the sensors read; a direction that moves during
+  the height is said and the step stays. It is always dark, has no tabs, and opens even in a browser that uses the Advanced mode.
+- **Sensors** — those of the [full alignment](../modules/frontend.md#antenna-alignment-module-task-107). Refused, missing, blocked without HTTPS (task 444) or not measured from north:
+  the page says which and gives the direction and the height in words. A step is right within 3 degrees and stops being right past 5 (direction) or 4 (height).
+- **North** — the compass is never used without the correction for the place. While the station has neither the value of the operator nor the magnetic
+  model, the page offers to get the model, once, when the person presses ([ADR-033](../architecture/decisions/ADR-033-world-magnetic-model.md)).
+- **Signal** (`level.ts`) — percentage, word and corrections come from one figure and always agree: `(2000 - corrections) / 19`, rounded down. Good from 79 %, which
+  is under 500 corrections; excellent from 90 %; no signal without frames.
+- **What is missing first** — without a place or without a satellite the page says which and leads to that question.
+- **Different from the mockup** — the place is the one of the station, never the one of the phone; the note about north, the missing satellite and the address that a phone cannot
+  open are not drawn there; the first run has no way back from this step, because the reception already exists.
+
 ## Settings
 
 Every setting uses the endpoints that exist. Without `config.change` (or `storage.manage` for the pictures) a row shows its value
@@ -59,7 +82,7 @@ and no *Change*; language, theme and mode belong to the browser and stay.
 | Setting | Stored in | Notes |
 |---|---|---|
 | Location | `antenna.station` | As in the first run |
-| Satellite | `pipelines.instances.<name>.satellite`; `satellites.selection` before there is a reception | The offer of the station, as in the first run. A change restarts a running reception and leads to *Antenna* |
+| Satellite | `pipelines.instances.<name>.satellite`; `satellites.selection` before there is a reception | The offer of the station, as in the first run. A change restarts a running reception and leads to the alignment |
 | Receiver | `sdr.devices`, `pipelines.instances.<name>.source` | The settings come from the derivation of the reception setup (`simpleSetup.ts`). Without a reception one is created, once satellite and receiver are known |
 | Bias-T | `sdr.devices.<id>.biasTee` | On only after a confirmation whose first button leaves it off. An open receiver changes at once |
 | Keep pictures for | policies `composite-usrg-geocolor` and `composite-usrg-geocolor-himawari9` | 2, 7 or 30 days. The size is an estimate from the stored pictures, or 49 MB each and 48 a day ([retention](../operations/retention.md)) |
@@ -74,5 +97,5 @@ and no *Change*; language, theme and mode belong to the browser and stay.
 ## Tests
 
 `src/simple/**/*.test.ts(x)` (signal, offer, retention, every setting saved and read back, gate, focus, words that ADR-046 leaves out) and
-`e2e/simple-app.spec.ts` (the same on the real binary, keyboard, 360, 390, 820 and 1440 px, both themes and languages, accessibility). The three
-addresses are also in `phone-layout.spec.ts` and `mobile-layout.spec.ts`. The first run: `first-run/cities.test.ts`, `SimpleApp.test.tsx`, `e2e/first-run.spec.ts` and `e2e/first-run-no-satellite.spec.ts`. The notice and *Sign out*: `e2e/simple-account.spec.ts`.
+`e2e/simple-app.spec.ts` (the same on the real binary, keyboard, 360, 390, 820 and 1440 px, both themes and languages, accessibility). The
+addresses are also in `phone-layout.spec.ts` and `mobile-layout.spec.ts`. The first run: `first-run/cities.test.ts`, `SimpleApp.test.tsx`, `e2e/first-run.spec.ts` and `e2e/first-run-no-satellite.spec.ts`. The notice and *Sign out*: `e2e/simple-account.spec.ts`. The antenna: `antenna/*.test.ts(x)` (no step without a press, sensors refused and missing, word and figure, QR code read back) and `e2e/simple-antenna.spec.ts`.

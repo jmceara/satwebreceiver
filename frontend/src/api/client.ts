@@ -60,6 +60,7 @@ import {
   isOrbitalRefreshReport,
   isOrbitalUploadResult,
   isPassPrediction,
+  isAlignmentPhone,
   isPointing,
   isSatelliteOfferAnswer,
   isAnimationCapabilities,
@@ -709,6 +710,10 @@ export interface ApiClient {
     at?: string,
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<OrbitalPosition>;
+  /** `GET /api/v1/antenna/alignment/phone`: whether a phone has the alignment of the Simple mode open now. */
+  getAlignmentPhone: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ readonly connected: boolean }>;
+  /** `POST /api/v1/antenna/alignment/phone` (204): this phone has it open. Repeated every few seconds. */
+  sayPhoneIsAligning: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
   /** `GET /api/v1/antenna/pointing`: the azimuth, elevation, range and skew to point the registered antenna at a satellite (task 113). */
   /** The satellites that can be received from the registered place, why not the others, and the best one. */
   getSatelliteOffer: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SatelliteOfferAnswer>;
@@ -1179,6 +1184,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         requestOptions,
       ),
     getSatelliteOffer: (requestOptions) => request('/api/v1/antenna/satellites', isSatelliteOfferAnswer, requestOptions),
+    getAlignmentPhone: (requestOptions) => request('/api/v1/antenna/alignment/phone', isAlignmentPhone, requestOptions),
+    sayPhoneIsAligning: (requestOptions) =>
+      request('/api/v1/antenna/alignment/phone', isNoContent, { ...requestOptions, method: 'POST', body: {} }),
     getPointing: (query, requestOptions) => {
       const parts: string[] = [];
       if (query?.satellite !== undefined) parts.push(`satellite=${encodeURIComponent(query.satellite)}`);

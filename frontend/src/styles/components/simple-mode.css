@@ -190,6 +190,87 @@ button.sm-row:hover { background: var(--surface-2); }
 .sm-pill button { border: 0; background: none; min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-9); font-weight: 700; color: var(--text-muted); }
 .sm-pill button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 
+/* Antenna */
+.sm-antenna { max-width: 680px; margin: auto; padding: var(--space-6) var(--space-5) var(--space-8); display: grid; gap: var(--fit-22); }
+.sm-antenna-state { text-align: center; display: grid; justify-items: center; gap: var(--space-2); }
+.sm-app .sm-antenna-state h1 { font-size: 36px; line-height: 1.1; }
+.sm-antenna-state p { font-size: 17px; max-width: 44ch; }
+.sm-antenna > .sm-btn { width: 100%; }
+.sm-wave { width: 190px; height: 140px; }
+.sm-corrections { display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; }
+.sm-app .sm-corrections h2, .sm-app .sm-direction h2 { font-size: 17px; margin-bottom: var(--space-1); }
+.sm-corrections > div:last-child { text-align: end; flex: none; }
+.sm-corrections strong { display: block; font: 600 40px/1.1 var(--font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.sm-corrections span { display: inline-flex; align-items: center; gap: var(--fit-5); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.sm-corrections .sm-ic { width: 16px; height: 16px; }
+.sm-direction { display: flex; gap: var(--space-4); align-items: center; }
+.sm-direction .sm-figure { width: 96px; height: 96px; flex: none; }
+
+/* Pointing the antenna */
+.sm-question > .sm-primary { width: 100%; }
+.sm-qr { display: flex; flex-direction: column; align-items: center; gap: var(--fit-18); text-align: center; }
+.sm-qr-code { background: var(--simple-paper); padding: var(--fit-14); border-radius: var(--radius-card); box-shadow: var(--shadow); width: 230px; height: 230px; }
+.sm-qr-code svg { width: 100%; height: 100%; display: block; }
+.sm-qr p { font-size: 17px; font-weight: 600; max-width: 36ch; }
+.sm-address { overflow-wrap: anywhere; user-select: all; }
+.sm-more { border-top: 1px solid var(--border); }
+.sm-more:last-of-type { border-bottom: 1px solid var(--border); }
+.sm-more summary { min-height: 52px; display: flex; align-items: center; gap: var(--fit-10); font-weight: 700; cursor: pointer; border-radius: var(--radius-sm); list-style: none; }
+.sm-more summary::-webkit-details-marker { display: none; }
+.sm-more summary .sm-ic { margin-left: auto; transition: transform .15s; }
+.sm-more[open] summary .sm-ic { transform: rotate(90deg); }
+.sm-more > div { padding: 0 0 var(--fit-18); }
+.sm-alone { display: grid; gap: var(--fit-14); }
+.sm-alone .sm-box { display: flex; gap: var(--space-4); align-items: center; }
+.sm-alone .sm-figure { width: 104px; height: 104px; flex: none; }
+.sm-alone b { font: 600 19px/1.25 var(--font-display); display: block; }
+.sm-alone .sm-search-slowly { display: block; }
+.sm-search-slowly > p { margin-bottom: var(--fit-14); }
+.sm-strength { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; }
+.sm-disk > i { display: block; height: 100%; background: var(--acc-info-solid); border-radius: var(--radius-9); }
+
+/* The phone at the antenna: the dark theme always (tokens.css), read at arm's length outdoors */
+.sm-phone { height: 100%; background: var(--simple-phone); color: var(--text); display: flex; flex-direction: column; }
+.sm-phone .sm-hd { display: flex; background: none; border: 0; color: var(--gallery-mark); }
+.sm-phone .sm-icon-btn { color: inherit; }
+.sm-phone .sm-note { text-align: left; max-width: 440px; }
+.sm-phone-steps { display: flex; gap: 2px; flex: 1; justify-content: center; }
+.sm-phone-steps span { font-weight: 700; font-size: 14px; color: var(--text-muted); display: flex; align-items: center; gap: var(--fit-5); padding: var(--fit-6) var(--fit-9); border-radius: var(--radius-pill); border: 1px solid transparent; white-space: nowrap; }
+.sm-phone-steps span[aria-current] { color: var(--gallery-mark); border-color: var(--simple-phone-ring); background: var(--surface-2); }
+.sm-phone-steps .sm-ic { width: 16px; height: 16px; color: var(--acc-success); }
+.sm-phone-gap { width: 48px; }
+.sm-phone-main { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; gap: var(--space-3); padding: var(--space-2) var(--space-5) var(--space-3); text-align: center; }
+.sm-phone-main:focus-visible { box-shadow: none; }
+.sm-big, .sm-app h1.sm-big { font: 600 clamp(32px, 10.4cqw, 54px)/1.1 var(--font-display); letter-spacing: -.03em; display: flex; flex-direction: column; align-items: center; gap: var(--space-2); }
+.sm-big .sm-ic { width: 54px; height: 54px; stroke-width: 2.4; }
+.sm-app .sm-big h1 { font: inherit; }
+.sm-app .sm-big h1.sm-of-big { font-size: .72em; }
+.sm-app h1.sm-big.sm-rest, .sm-app h1.sm-big.sm-small { font-size: clamp(28px, 8cqw, 40px); }
+.sm-dial { width: min(76cqw, 40cqh, 400px); aspect-ratio: 1; }
+.sm-dial svg { width: 100%; height: 100%; display: block; }
+.sm-tilt { width: min(82cqw, 44cqh, 420px); }
+.sm-tilt svg { width: 100%; display: block; }
+.sm-say { font-size: 18px; max-width: 30ch; }
+.sm-say.sm-strong { font-weight: 600; }
+.sm-say.sm-https { font-size: 16px; max-width: 32ch; }
+.sm-then { max-width: 32ch; }
+.sm-advice { font-size: 17px; font-weight: 600; max-width: 30ch; }
+.sm-readout { font-size: 13px; line-height: 1.5; color: var(--simple-phone-text); max-width: 60ch; font-variant-numeric: tabular-nums; }
+.sm-phone-foot { flex: none; padding: var(--fit-10) var(--space-5) calc(var(--space-4) + env(safe-area-inset-bottom)); display: grid; gap: var(--space-1); justify-items: center; }
+.sm-phone-foot .sm-btn { width: 100%; max-width: 440px; }
+.sm-phone-foot p { font-size: 14px; text-align: center; }
+.sm-percent { font: 600 clamp(92px, 33cqw, 168px)/.95 var(--font-display); letter-spacing: -.06em; }
+.sm-percent small { font-size: .42em; letter-spacing: 0; }
+.sm-word { font: 600 clamp(28px, 8.6cqw, 44px)/1.15 var(--font-display); display: flex; gap: var(--fit-10); align-items: center; justify-content: center; }
+.sm-word .sm-ic { width: 36px; height: 36px; }
+.sm-strength-bar { width: min(100%, 440px); position: relative; padding-bottom: var(--fit-30); }
+.sm-strength-bar > div { height: 22px; border-radius: var(--radius-pill); background: var(--surface-3); position: relative; overflow: hidden; }
+.sm-strength-bar i { position: absolute; inset: 0 auto 0 0; background: currentColor; border-radius: var(--radius-pill); }
+.sm-strength-bar u { position: absolute; top: -5px; height: 32px; width: 3px; background: var(--gallery-mark); border-radius: var(--fit-3); }
+.sm-strength-bar s { white-space: nowrap; position: absolute; bottom: 0; transform: translateX(-50%); text-decoration: none; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.sm-corrections-line { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sm-corrections-line span { font-weight: 600; color: var(--simple-phone-text); }
+
 /* A screen that is not ready: the place and the words of the state of the Antenna screen */
 .sm-later { max-width: 680px; margin: auto; padding: var(--space-6) var(--space-5) var(--space-8); display: grid; gap: var(--fit-22); }
 .sm-later-state { text-align: center; display: grid; justify-items: center; gap: var(--space-2); }
@@ -227,7 +308,7 @@ button.sm-row:hover { background: var(--surface-2); }
 @container sm-app (min-width: 640px) {
   .sm-overlay { align-items: center; }
   .sm-sheet { border-radius: var(--fit-22); max-height: 88%; }
-  .sm-settings, .sm-later { padding-left: var(--fit-28); padding-right: var(--fit-28); }
+  .sm-settings, .sm-later, .sm-antenna { padding-left: var(--fit-28); padding-right: var(--fit-28); }
   .sm-toast { bottom: 28px; }
   .sm-question { padding-top: calc(var(--space-10) + var(--space-1)); }
   .sm-app .sm-question h1 { font-size: 36px; }
@@ -244,5 +325,5 @@ button.sm-row:hover { background: var(--surface-2); }
   .sm-hd .sm-tabs a { flex-direction: row; gap: var(--space-2); min-height: 46px; padding: 0 var(--fit-18); font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sm-track, .sm-track::after { transition: none; }
+  .sm-track, .sm-track::after, .sm-more summary .sm-ic { transition: none; }
 }

@@ -297,6 +297,8 @@ Generated from `swr_api::api_routes()`; `{name}` is a path parameter.
 | `DELETE` | `/api/v1/antenna/alignment/assistant` | `antenna.manage` |
 | `GET` | `/api/v1/antenna/pointing` | `antenna.view` |
 | `GET` | `/api/v1/antenna/satellites` | `antenna.view` |
+| `GET` | `/api/v1/antenna/alignment/phone` | `antenna.view` |
+| `POST` | `/api/v1/antenna/alignment/phone` | `antenna.view` |
 | `GET` | `/api/v1/antenna/passes` | `antenna.view` |
 | `GET` | `/api/v1/quality/measurements` | `receptions.view` |
 | `GET` | `/api/v1/quality/series` | `receptions.view` |

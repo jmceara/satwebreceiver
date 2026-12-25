@@ -2555,6 +2555,11 @@ export function isPassPrediction(value: unknown): value is PassPrediction {
 
 const SATELLITE_REFUSALS: readonly unknown[] = ['notTransmitting', 'testingPasses', 'belowHorizon', 'onHorizon', 'testingLargeDish', 'testing'];
 
+/** Whether a parsed body is `GET /api/v1/antenna/alignment/phone`. */
+export function isAlignmentPhone(value: unknown): value is { connected: boolean } {
+  return isObject(value) && typeof value['connected'] === 'boolean';
+}
+
 /** Whether a parsed body is `GET /api/v1/antenna/satellites`. */
 export function isSatelliteOfferAnswer(value: unknown): value is SatelliteOfferAnswer {
   return (
