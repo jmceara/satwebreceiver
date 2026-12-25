@@ -206,6 +206,13 @@ export const FIELD_MODES: {
     animationMaxExportMib: 'advanced',
     // The master switch of the automatic enhanced products (task 249); the rules, edited by their screen (task 340).
     enhancedProducts: 'simple',
+    simpleTypeColour: 'advanced',
+    simpleTypeClouds: 'advanced',
+    simpleTypeMoisture: 'advanced',
+    simpleTypeStorms: 'advanced',
+    simpleTypeSeaTemperature: 'advanced',
+    simpleTypeGroundTemperature: 'advanced',
+    simpleTypeCloudHeight: 'advanced',
     enhancementRules: 'advanced',
     // The switches of task 252, compatibility aliases the form keeps and never shows since task 249.
     colourFalseColour: 'advanced',

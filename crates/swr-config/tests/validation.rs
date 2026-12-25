@@ -1621,6 +1621,9 @@ fn the_rendition_options_have_defaults_ranges_and_types() {
             "colourRegionM1": true, "colourRegionM2": true, "colourWaitMinutes": 5,
             "discardIncomplete": false, "minimumCompletePercent": 100,
             "enhancedProducts": false,
+            "simpleTypeColour": true, "simpleTypeClouds": true, "simpleTypeMoisture": true,
+            "simpleTypeStorms": false, "simpleTypeSeaTemperature": false,
+            "simpleTypeGroundTemperature": false, "simpleTypeCloudHeight": false,
             "publicGallery": {
                 "enabled": false, "title": "", "maxAgeDays": 7,
                 "showStationLocation": false

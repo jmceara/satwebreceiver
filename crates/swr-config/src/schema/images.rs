@@ -122,6 +122,15 @@ pub struct Images {
     /// Task 249: the master switch of the automatic enhanced products ("colour images like
     /// Goestools"). Off by default; without the key it follows the switches of the easy mode.
     pub enhanced_products: bool,
+    /// The types of picture the Simple mode shows (task 452). They hide or show only: the rules say
+    /// what the station makes.
+    pub simple_type_colour: bool,
+    pub simple_type_clouds: bool,
+    pub simple_type_moisture: bool,
+    pub simple_type_storms: bool,
+    pub simple_type_sea_temperature: bool,
+    pub simple_type_ground_temperature: bool,
+    pub simple_type_cloud_height: bool,
     /// Task 249: the rules of automatic enhanced products, by identifier
     /// (`schema::enhancement`). Without the key, the default set.
     pub enhancement_rules: BTreeMap<String, EnhancementRule>,
@@ -183,6 +192,13 @@ impl Default for Images {
             discard_incomplete: false,
             minimum_complete_percent: DEFAULT_MINIMUM_COMPLETE_PERCENT,
             enhanced_products: false,
+            simple_type_colour: true,
+            simple_type_clouds: true,
+            simple_type_moisture: true,
+            simple_type_storms: false,
+            simple_type_sea_temperature: false,
+            simple_type_ground_temperature: false,
+            simple_type_cloud_height: false,
             enhancement_rules: default_rules(),
             public_gallery: PublicGallery::default(),
             watermark: Watermark::default(),
@@ -234,6 +250,13 @@ mod tests {
                 "discardIncomplete": false,
                 "minimumCompletePercent": 100,
                 "enhancedProducts": false,
+                "simpleTypeColour": true,
+                "simpleTypeClouds": true,
+                "simpleTypeMoisture": true,
+                "simpleTypeStorms": false,
+                "simpleTypeSeaTemperature": false,
+                "simpleTypeGroundTemperature": false,
+                "simpleTypeCloudHeight": false,
                 "publicGallery": {
                     "enabled": false,
                     "title": "",

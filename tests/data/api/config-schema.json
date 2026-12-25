@@ -2512,6 +2512,132 @@
     },
     {
       "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.images.simpleTypeColour",
+      "environment": null,
+      "items": null,
+      "key": "images.simpleTypeColour",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.images.simpleTypeClouds",
+      "environment": null,
+      "items": null,
+      "key": "images.simpleTypeClouds",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": true,
+      "descriptionKey": "config.images.simpleTypeMoisture",
+      "environment": null,
+      "items": null,
+      "key": "images.simpleTypeMoisture",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": false,
+      "descriptionKey": "config.images.simpleTypeStorms",
+      "environment": null,
+      "items": null,
+      "key": "images.simpleTypeStorms",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": false,
+      "descriptionKey": "config.images.simpleTypeSeaTemperature",
+      "environment": null,
+      "items": null,
+      "key": "images.simpleTypeSeaTemperature",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": false,
+      "descriptionKey": "config.images.simpleTypeGroundTemperature",
+      "environment": null,
+      "items": null,
+      "key": "images.simpleTypeGroundTemperature",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
+      "default": false,
+      "descriptionKey": "config.images.simpleTypeCloudHeight",
+      "environment": null,
+      "items": null,
+      "key": "images.simpleTypeCloudHeight",
+      "kind": {
+        "type": "boolean"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": null,
+      "minimum": null,
+      "restartRequired": false,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": false,
       "descriptionKey": "config.images.discardIncomplete",
       "environment": null,

@@ -1335,6 +1335,62 @@ const SPECS: &[Spec] = &[
             "config.images.enhancementRules",
         )
     },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.simpleTypeColour",
+            FieldKind::Boolean,
+            "config.images.simpleTypeColour",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.simpleTypeClouds",
+            FieldKind::Boolean,
+            "config.images.simpleTypeClouds",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.simpleTypeMoisture",
+            FieldKind::Boolean,
+            "config.images.simpleTypeMoisture",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.simpleTypeStorms",
+            FieldKind::Boolean,
+            "config.images.simpleTypeStorms",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.simpleTypeSeaTemperature",
+            FieldKind::Boolean,
+            "config.images.simpleTypeSeaTemperature",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.simpleTypeGroundTemperature",
+            FieldKind::Boolean,
+            "config.images.simpleTypeGroundTemperature",
+        )
+    },
+    Spec {
+        restart_required: false,
+        ..Spec::new(
+            "images.simpleTypeCloudHeight",
+            FieldKind::Boolean,
+            "config.images.simpleTypeCloudHeight",
+        )
+    },
     // Read when a pipeline instance is built (task 256), like the kinds stored: a change applies
     // at its next start; a running reception keeps what it does.
     Spec {

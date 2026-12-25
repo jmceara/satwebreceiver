@@ -567,6 +567,27 @@ fn images_from_document(document: &Map<String, Value>) -> Option<Images> {
     if let Some(value) = lookup(document, "images.minimumCompletePercent") {
         images.minimum_complete_percent = u8::try_from(value.as_u64()?).ok()?;
     }
+    if let Some(value) = lookup(document, "images.simpleTypeColour") {
+        images.simple_type_colour = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.simpleTypeClouds") {
+        images.simple_type_clouds = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.simpleTypeMoisture") {
+        images.simple_type_moisture = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.simpleTypeStorms") {
+        images.simple_type_storms = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.simpleTypeSeaTemperature") {
+        images.simple_type_sea_temperature = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.simpleTypeGroundTemperature") {
+        images.simple_type_ground_temperature = value.as_bool()?;
+    }
+    if let Some(value) = lookup(document, "images.simpleTypeCloudHeight") {
+        images.simple_type_cloud_height = value.as_bool()?;
+    }
     if let Some(value) = lookup(document, "images.publicGallery") {
         images.public_gallery = crate::schema::public_gallery_from_value(value)?;
     }

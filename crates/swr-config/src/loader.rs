@@ -822,6 +822,27 @@ pub fn load(input: &LoadInput<'_>) -> Result<Loaded, ConfigError> {
     settings.images.minimum_complete_percent =
         floor.unwrap_or(defaults.images.minimum_complete_percent);
     origins.push(("images.minimumCompletePercent", origin(floor.is_some())));
+    let flag = image_flag("simpleTypeColour");
+    settings.images.simple_type_colour = flag.unwrap_or(defaults.images.simple_type_colour);
+    origins.push(("images.simpleTypeColour", origin(flag.is_some())));
+    let flag = image_flag("simpleTypeClouds");
+    settings.images.simple_type_clouds = flag.unwrap_or(defaults.images.simple_type_clouds);
+    origins.push(("images.simpleTypeClouds", origin(flag.is_some())));
+    let flag = image_flag("simpleTypeMoisture");
+    settings.images.simple_type_moisture = flag.unwrap_or(defaults.images.simple_type_moisture);
+    origins.push(("images.simpleTypeMoisture", origin(flag.is_some())));
+    let flag = image_flag("simpleTypeStorms");
+    settings.images.simple_type_storms = flag.unwrap_or(defaults.images.simple_type_storms);
+    origins.push(("images.simpleTypeStorms", origin(flag.is_some())));
+    let flag = image_flag("simpleTypeSeaTemperature");
+    settings.images.simple_type_sea_temperature = flag.unwrap_or(defaults.images.simple_type_sea_temperature);
+    origins.push(("images.simpleTypeSeaTemperature", origin(flag.is_some())));
+    let flag = image_flag("simpleTypeGroundTemperature");
+    settings.images.simple_type_ground_temperature = flag.unwrap_or(defaults.images.simple_type_ground_temperature);
+    origins.push(("images.simpleTypeGroundTemperature", origin(flag.is_some())));
+    let flag = image_flag("simpleTypeCloudHeight");
+    settings.images.simple_type_cloud_height = flag.unwrap_or(defaults.images.simple_type_cloud_height);
+    origins.push(("images.simpleTypeCloudHeight", origin(flag.is_some())));
     // The public gallery (task 274): an older file has no key and loads with it off. Its shape was
     // checked with the whole document.
     let gallery = images
