@@ -66,6 +66,8 @@ and no *Change*; language, theme and mode belong to the browser and stay.
 | Language, theme, mode | preferences of the viewer | As in the full interface |
 
 - *Almost full* is past the error limit of the station, or past its warning limit with less than 10 GB left; it says how many gigabytes are left.
+- By order of the owner (2026-12-24; not in the mockup): while no administrator exists, a notice at the top says that anyone on the
+  network can change the station and leads to *Administration*; for a signed-in person, *Your account* at the end has *Sign out*.
 - A station with more than one live reception changes satellite and receiver in the Advanced mode only, and says so.
 - A save on a configuration changed elsewhere is refused with a sentence, and the sheet stays open.
 
@@ -73,4 +75,4 @@ and no *Change*; language, theme and mode belong to the browser and stay.
 
 `src/simple/**/*.test.ts(x)` (signal, offer, retention, every setting saved and read back, gate, focus, words that ADR-046 leaves out) and
 `e2e/simple-app.spec.ts` (the same on the real binary, keyboard, 360, 390, 820 and 1440 px, both themes and languages, accessibility). The three
-addresses are also in `phone-layout.spec.ts` and `mobile-layout.spec.ts`. The first run: `first-run/cities.test.ts`, `SimpleApp.test.tsx`, `e2e/first-run.spec.ts` and `e2e/first-run-no-satellite.spec.ts`.
+addresses are also in `phone-layout.spec.ts` and `mobile-layout.spec.ts`. The first run: `first-run/cities.test.ts`, `SimpleApp.test.tsx`, `e2e/first-run.spec.ts` and `e2e/first-run-no-satellite.spec.ts`. The notice and *Sign out*: `e2e/simple-account.spec.ts`.

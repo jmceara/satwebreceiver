@@ -26,6 +26,7 @@ const DRAWINGS = {
   waiting: <circle cx="12" cy="12" r="9" strokeDasharray="2.5 3.5" />,
   disk: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 14h18M16.5 16.6h.1" /></>,
   language: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18" /></>,
+  leave: <><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4" /><path d="M15 8l4 4-4 4M19 12H9.5" /></>,
   advanced: <><path d="M4 6h16M4 12h16M4 18h10" /><circle cx="18" cy="18" r="1" /></>,
   signalNone: <><path d="M5 19v-2M10 19v-5M15 19V10M20 19V5" opacity=".35" /><path d="M4 4l16 16" /></>,
   signalWeak: <><path d="M5 19v-2M10 19v-5" /><path d="M15 19V10M20 19V5" opacity=".3" /></>,

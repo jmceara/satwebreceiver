@@ -8331,6 +8331,15 @@
       "receiverTitle": "Your receiver",
       "receiverText": "Plug the receiver into a USB port of the station computer.",
       "biasUnsure": "Not sure? Leave it off. You can change it later."
+    },
+    "account": {
+      "openTitle": "Anyone on your network can change this station",
+      "openText": "There is no password yet. Create one so that only you change it.",
+      "create": "Create the password",
+      "section": "Your account",
+      "signOut": "Sign out",
+      "signedIn": "You are signed in as {name}",
+      "signOutFailed": "Could not sign out"
     }
   }
 }

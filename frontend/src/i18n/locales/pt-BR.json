@@ -8331,6 +8331,15 @@
       "receiverTitle": "Seu receptor",
       "receiverText": "Conecte o receptor em uma entrada USB do computador da estação.",
       "biasUnsure": "Não sabe? Deixe desligada. Dá para mudar depois."
+    },
+    "account": {
+      "openTitle": "Qualquer pessoa na sua rede pode mudar esta estação",
+      "openText": "Ainda não existe uma senha. Crie uma para que só você mude as coisas.",
+      "create": "Criar a senha",
+      "section": "Sua conta",
+      "signOut": "Sair",
+      "signedIn": "Você entrou como {name}",
+      "signOutFailed": "Não foi possível sair"
     }
   }
 }
