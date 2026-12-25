@@ -4,6 +4,7 @@ import type { DashboardLook } from '../../shared/widgets/look';
 import type { Permission } from '../../app/permissionCatalog';
 import type { TranslationKey } from '../../i18n/catalog';
 import { labelKeyOf } from '../../shared/charts/seriesLabel';
+import { PACKET_LOSS } from './data/packetLoss';
 import { createRegistry, sizesFor } from '../../shared/widgets/registry';
 import type { OptionField, WidgetAvailability, WidgetCategory, WidgetDefinition, WidgetOptions, WidgetProps } from '../../shared/widgets/types';
 import type { ComponentType } from 'react';
@@ -93,11 +94,26 @@ const ANALYTICS_CHART_TITLES: Readonly<Record<string, TranslationKey>> = {
   corrections: 'analytics.title.corrections',
 };
 
+/** The titles of the approved mockup of style A, where they differ. */
+const MISSION_CHART_TITLES: Readonly<Record<string, TranslationKey>> = {
+  signal: 'mission.title.signal',
+  packets: 'mission.title.packets',
+  images: 'mission.title.images',
+  host: 'mission.title.host',
+  frames: 'mission.title.frames',
+};
+const CHART_TITLES_OF: Readonly<Record<DashboardLook, Readonly<Record<string, TranslationKey>>>> = { story: {}, analytics: ANALYTICS_CHART_TITLES, mission: MISSION_CHART_TITLES };
+
 /** A card and a dial are titled by their measurement; one without a translation is titled by its own name. */
 const SERIES_TITLE: Pick<Spec, 'instanceTitle' | 'instanceName'> = {
   instanceTitle: (options, look) => (look === 'analytics' && options['series'] === 'pipeline.snr_db' ? 'analytics.title.snr' : (labelKeyOf(String(options['series'])) as TranslationKey)),
   instanceName: (options) => String(options['series']),
 };
+
+/** The figures of the strip of style A, in the order of its approved mockup. */
+const KEY_FIGURES: readonly string[] = [
+  'pipeline.snr_db', 'pipeline.mer_db', 'pipeline.signal_level_dbfs', PACKET_LOSS, 'pipeline.images_received', 'cpu.usage_percent', 'memory.used_percent', 'temperature.cpu_celsius',
+];
 
 const SERIES: OptionField = { kind: 'series', key: 'series', labelKey: 'widgets.options.series', default: 'pipeline.mer_db' };
 
@@ -113,15 +129,20 @@ const SPECS: readonly Spec[] = [
       { kind: 'seriesList', key: 'series', labelKey: 'widgets.options.series', max: 8, default: [] },
       { kind: 'seriesList', key: 'hiddenSeries', labelKey: 'widgets.options.hiddenSeries', max: 8, default: [] },
     ],
-    instanceTitle: (options, look) => (look === 'analytics' ? ANALYTICS_CHART_TITLES[String(options['chart'])] : undefined) ?? CHART_TITLES[String(options['chart'])] ?? null,
+    instanceTitle: (options, look) => CHART_TITLES_OF[look][String(options['chart'])] ?? CHART_TITLES[String(options['chart'])] ?? null,
     sources: ['metrics.history', 'monitor.snapshot'], multiple: true, availability: 'available', load: () => import('./widgets/TimeSeriesWidget'),
   },
   { type: 'reception-timeline', name: 'receptionTimeline', category: 'images', permission: 'monitor.view', size: [8, 7, 4, 4], sources: ['metrics.history'], multiple: false, tabletH: 5, phoneH: 5, availability: 'available', load: () => import('./widgets/ReceptionTimelineWidget') },
   { type: 'gauge', name: 'gauge', category: 'status', permission: 'monitor.view', size: [3, 4, 2, 3], options: [{ ...SERIES, default: 'cpu.usage_percent' }], ...SERIES_TITLE, small: true, sources: ['monitor.snapshot', 'metrics.history'], multiple: true, availability: 'available', load: () => import('./widgets/GaugeWidget') },
   { type: 'computer-health', name: 'computerHealth', category: 'system', permission: 'monitor.view', size: [4, 7, 3, 4], sources: ['monitor.snapshot'], multiple: false, tabletH: 4, phoneH: 4, availability: 'available', load: () => import('./widgets/ComputerHealthWidget') },
   { type: 'health-summary', name: 'healthSummary', category: 'status', permission: 'monitor.view', size: [12, 5, 4, 4], sources: ['metrics.history', 'monitor.snapshot'], multiple: false, phoneH: 10, availability: 'available', load: () => import('./widgets/HealthSummaryWidget') },
-  { type: 'pipeline-steps', name: 'pipelineSteps', category: 'signal', permission: 'pipelines.view', size: [12, 4, 6, 3], sources: ['pipelines.state'], multiple: false },
-  { type: 'status-strip', name: 'statusStrip', category: 'status', permission: null, size: [12, 2, 6, 2], sources: ['system.status', 'pipelines.state', 'alerts.events'], multiple: false },
+  { type: 'pipeline-steps', name: 'pipelineSteps', category: 'signal', permission: 'pipelines.view', size: [12, 3, 6, 3], phoneH: 7, instanceTitle: (_options, look) => (look === 'mission' ? 'mission.title.steps' : null), tabletH: 5, sources: ['pipelines.state', 'monitor.snapshot', 'sdr.status'], multiple: false, availability: 'available', load: () => import('./widgets/PipelineStepsWidget') },
+  { type: 'status-strip', name: 'statusStrip', category: 'status', permission: null, size: [12, 2, 6, 2], sources: ['system.status', 'pipelines.state', 'products.indexed', 'alerts.events'], multiple: false, frame: 'bare', availability: 'available', load: () => import('./widgets/StatusStripWidget') },
+  {
+    type: 'key-figures', name: 'keyFigures', category: 'status', permission: 'monitor.view', size: [12, 2, 6, 2], frame: 'bare',
+    options: [{ kind: 'seriesList', key: 'series', labelKey: 'widgets.options.series', max: 10, default: KEY_FIGURES }],
+    sources: ['monitor.snapshot', 'metrics.history'], multiple: false, availability: 'available', load: () => import('./widgets/KeyFiguresWidget'),
+  },
   {
     type: 'metric-table', name: 'metricTable', category: 'system', permission: 'monitor.view', size: [6, 6, 3, 4],
     options: [choice('group', ['general', 'resources', 'receiver', 'processing', 'losses', 'disk', 'path'], 'general')],
@@ -133,7 +154,7 @@ const SPECS: readonly Spec[] = [
   { type: 'image-strip', name: 'imageStrip', category: 'images', permission: 'images.view', size: [12, 5, 4, 4], sources: ['products.index', 'products.indexed'], multiple: false, availability: 'available', load: () => import('./widgets/ImageStripWidget') },
   { type: 'notices', name: 'notices', category: 'events', permission: 'alerts.view', size: [4, 7, 3, 3], tabletH: 4, phoneH: 4, sources: ['alerts.events'], multiple: false, availability: 'available', load: () => import('./widgets/NoticesWidget') },
   {
-    type: 'event-log', name: 'eventLog', category: 'events', permission: null, size: [6, 6, 3, 4], phoneH: 5,
+    type: 'event-log', name: 'eventLog', category: 'events', permission: null, size: [6, 6, 3, 4], phoneH: 5, instanceTitle: (_options, look) => (look === 'mission' ? 'mission.title.events' : null),
     options: [choice('level', ['all', 'warning', 'error'], 'all')], sources: ['alerts.events', 'receptions.history'], multiple: false, availability: 'available', load: () => import('./widgets/EventLogWidget'),
   },
   { type: 'quick-actions', name: 'quickActions', category: 'status', permission: null, size: [4, 6, 3, 3], tabletH: 3, phoneH: 4, sources: ['pipelines.state', 'sdr.devices'], multiple: false, availability: 'available', load: () => import('./widgets/QuickActionsWidget') },

@@ -11,6 +11,7 @@ import { useRequest } from '../../api/useRequest';
 import { useEffectiveDashboardStyle } from '../../shared/widgets/useDashboardStore';
 import type { ProcessingServices } from './ProcessingBlock';
 import { AnalyticsControls, AnalyticsStatus } from './AnalyticsBar';
+import { MissionControls, MissionOverview, MissionTitle } from './MissionBar';
 import { HealthHeader } from './HealthHeader';
 import { PauseButton, StationTitle, StyleChooser, ZoomNote } from './StoryBar';
 import { APPLICATION_RECOVERY, RecoveryNotice } from './RecoveryNotice';
@@ -83,6 +84,33 @@ function AnalyticsEngine({ style }: { readonly style: DashboardStyleDefinition }
   );
 }
 
+/** Style A (task 412): the title, the status and the key figures, then the range and the zoom every chart follows. */
+function MissionEngine({ style }: { readonly style: DashboardStyleDefinition }) {
+  const { setZoom } = usePageData();
+  const lead = <MissionTitle drawn={style.id} />;
+  return (
+    <Suspense
+      fallback={
+        <>
+          <div className="mission-head">{lead}</div>
+          <LoadingIndicator />
+        </>
+      }
+    >
+      <DashboardEngine
+        style={style}
+        registry={WIDGET_REGISTRY}
+        lead={lead}
+        controls={(settings) => <MissionControls settings={settings} />}
+        note={(settings) => <MissionOverview settings={settings} />}
+        onRange={() => {
+          setZoom(null);
+        }}
+      />
+    </Suspense>
+  );
+}
+
 /**
  * The Dashboard: the recovery notice of the station (while one is open) above the widget engine, which draws the
  * layout of the person for the chosen style (ADR-044). Every widget shows real data or a standard state;
@@ -122,13 +150,14 @@ export function DashboardPage({
 
   const story = style?.chrome?.story === true;
   const analytics = style?.chrome?.analytics === true;
+  const mission = style?.chrome?.mission === true;
   const loadName = useCallback((signal: AbortSignal) => (story ? services.api.getSystemInfo({ signal }) : Promise.resolve(null)), [services, story]);
   const info = useRequest(loadName);
 
   return (
     <>
-      {analytics ? <h1 className="visually-hidden">{t('modules.dashboard')}</h1> : !story && <PageHeader title={t('modules.dashboard')} />}
-      <div className={story ? 'dashboard dashboard-story' : analytics ? 'dashboard dashboard-analytics' : 'dashboard'}>
+      {analytics ? <h1 className="visually-hidden">{t('modules.dashboard')}</h1> : !story && !mission && <PageHeader title={t('modules.dashboard')} />}
+      <div className={story ? 'dashboard dashboard-story' : analytics ? 'dashboard dashboard-analytics' : mission ? 'dashboard dashboard-mission' : 'dashboard'}>
         <RecoveryNotice services={recoveryServices} />
         {style !== undefined && (
           <WidgetServicesContext.Provider value={widgetServices}>
@@ -137,6 +166,8 @@ export function DashboardPage({
                 <StoryEngine key={style.id} style={style} name={info.data?.name ?? null} />
               ) : analytics ? (
                 <AnalyticsEngine key={style.id} style={style} />
+              ) : mission ? (
+                <MissionEngine key={style.id} style={style} />
               ) : (
                 <Suspense fallback={<LoadingIndicator />}>
                   <DashboardEngine key={style.id} style={style} registry={WIDGET_REGISTRY} />

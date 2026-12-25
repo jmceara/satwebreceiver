@@ -14,6 +14,7 @@ import { WidgetHead } from '../widgets/headSlots';
 import { ChartAreaIcon, ChartBarsIcon, ChartLineIcon, ChartTableIcon } from './chartIcons';
 import { factsOf, hasValues, stackedOf, type ChartModel, type ChartRow } from './chartModel';
 import { formatPlain, formatWithUnit } from './historyModel';
+import type { PlotPane } from './missionPanes';
 import { usePlotPinch } from './usePlotPinch';
 
 export type ChartView = 'line' | 'area' | 'bars' | 'table';
@@ -96,6 +97,17 @@ export interface HistoryChartProps {
     /** Written after the figure (`/min`). */
     readonly after?: string;
   };
+  /** Style A (task 412): what the figures are under the title, and one plot or two over the same times. */
+  readonly mission?: {
+    readonly subtitle: string;
+    readonly panes: readonly PlotPane[];
+    /** Written over a plot: its unit, or the name of its only series. */
+    readonly paneText: (pane: PlotPane, of: number) => string;
+    /** Written after the figure of a counter (`/min`). */
+    readonly after: string;
+    /** When the station started, Unix seconds. */
+    readonly started: number | null;
+  };
   /** The history is being read again (a new range). */
   readonly loading: boolean;
 }
@@ -173,8 +185,10 @@ function Legend({
   index,
   onToggle,
   analytics,
+  after = '',
   previousLabel,
 }: {
+  readonly after?: string | undefined;
   readonly rows: readonly ChartRow[];
   readonly analytics: HistoryChartProps['analytics'];
   readonly previousLabel: string;
@@ -220,7 +234,10 @@ function Legend({
             >
               <span className="hchart-swatch" data-dash={row.previous || (row.pattern === 'dashed' && analytics?.stacked !== true)} data-dots={(row.pattern === 'dotted' && analytics?.stacked !== true) || undefined} style={{ ['--swatch' as string]: `var(${row.color})` }} aria-hidden="true" />
               <span className="hchart-legend-label">{row.label}</span>
-              <span className="hchart-legend-value">{formatWithUnit(value, units ? row.unit : 'count', formatNumber)}</span>
+              <span className="hchart-legend-value">
+                {formatWithUnit(value, units ? row.unit : 'count', formatNumber)}
+                {row.counter && value !== null && after}
+              </span>
             </button>
           </li>
         );
@@ -256,6 +273,15 @@ function Tooltip({ model, index, left }: { readonly model: ChartModel; readonly 
   );
 }
 
+/** Style A: the height of a plot under its line of text; the first of two is the taller one, and the last one has the times. */
+const PANE_TEXT = 20;
+const TIMES_HEIGHT = 24;
+export function paneHeight(height: number, at: number, count: number): number {
+  const room = height - TIMES_HEIGHT - count * PANE_TEXT;
+  const share = count === 1 ? 1 : at === 0 ? 1 / (1 + 0.75 * (count - 1)) : 0.75 / (1 + 0.75 * (count - 1));
+  return Math.max(48, Math.floor(room * share)) + (at === count - 1 ? TIMES_HEIGHT : 0);
+}
+
 /**
  * The large time-series chart with its controls (task 409): type and legend in view; the range of this chart alone, the
  * comparison with the previous period and the zoom (buttons and a two-handle window that works by touch and keyboard; dragging
@@ -266,7 +292,7 @@ export function HistoryChart(props: HistoryChartProps) {
   const { t, formatNumber } = useI18n();
   const [box, boxHeight] = useBoxHeight();
   const { moreOpen } = props;
-  const [hover, setHover] = useState<{ readonly index: number; readonly left: number } | null>(null);
+  const [hover, setHover] = useState<{ readonly index: number; readonly left: number; readonly own: boolean } | null>(null);
   const [keyboard, setKeyboard] = useState<number | null>(null);
   const summaryId = useId();
   const moreId = useId();
@@ -287,7 +313,9 @@ export function HistoryChart(props: HistoryChartProps) {
   }
 
   const chartSeries = useMemo(() => model.series.map((entry) => ({ ...entry, kind: view === 'area' || view === 'bars' ? view : ('line' as const) })), [model.series, view]);
-  const { analytics } = props;
+  const { analytics, mission } = props;
+  const started = mission?.started ?? null;
+  const markers = useMemo(() => (started === null ? undefined : [started]), [started]);
   const views = analytics?.views ?? CHART_VIEWS;
   const isAnalytics = analytics !== undefined;
   const stacked = analytics?.stacked === true && (view === 'area' || view === 'bars');
@@ -361,7 +389,7 @@ export function HistoryChart(props: HistoryChartProps) {
 
   return (
     <div className="hchart">
-      {(analytics?.subtitle ?? props.unitText ?? '') !== '' && <WidgetHead place="suffix">{analytics?.subtitle ?? props.unitText}</WidgetHead>}
+      {(mission?.subtitle ?? analytics?.subtitle ?? props.unitText ?? '') !== '' && <WidgetHead place="suffix">{mission?.subtitle ?? analytics?.subtitle ?? props.unitText}</WidgetHead>}
       <WidgetHead place="extras">
         <div className="hchart-types" role="group" aria-label={t('charts.view.label')}>
           {views.map((value) => (
@@ -476,7 +504,7 @@ export function HistoryChart(props: HistoryChartProps) {
           </>
         )}
       </div>
-      {model.rows.length > 0 && data && <Legend rows={model.rows} analytics={analytics} previousLabel={t('charts.previous')} units={props.unitText === undefined || props.unitText === ''} index={view === 'table' ? null : activeIndex} onToggle={props.onToggleSeries} />}
+      {model.rows.length > 0 && data && <Legend rows={model.rows} analytics={analytics} after={mission?.after} previousLabel={t('charts.previous')} units={mission !== undefined || props.unitText === undefined || props.unitText === ''} index={view === 'table' ? null : activeIndex} onToggle={props.onToggleSeries} />}
       <div ref={box} className="hchart-plot" aria-busy={loading}>
         {!data ? (
           <p className="hchart-empty">{t('charts.noValues')}</p>
@@ -485,6 +513,40 @@ export function HistoryChart(props: HistoryChartProps) {
         ) : (
           // The plot is a group that takes the arrow keys: the table view is the other way to read the same values.
           <div ref={plotRef} className="hchart-keys" tabIndex={0} role="group" aria-label={t('charts.keysLabel', { title })} aria-describedby={`${summaryId} ${readoutId}`} aria-keyshortcuts="ArrowLeft ArrowRight Home End + -" onKeyDown={onKeyDown}>
+            {mission !== undefined ? (
+              mission.panes.length === 0 ? (
+                <p className="hchart-empty">{t('mission.allHidden')}</p>
+              ) : (
+                mission.panes.map((pane, at) => (
+                  <div key={pane.names.join()} className="hchart-pane">
+                    <p className="hchart-pane-text" aria-hidden="true">
+                      {mission.paneText(pane, mission.panes.length)}
+                    </p>
+                    <TimeSeriesChart
+                      series={pane.series}
+                      data={pane.data}
+                      fromZero={pane.fromZero}
+                      hideTimes={at < mission.panes.length - 1}
+                      height={paneHeight(height, at, mission.panes.length)}
+                      label={mission.panes.length === 1 ? title : `${title}: ${pane.series.map((entry) => entry.label).join(', ')}`}
+                      legend={false}
+                      zoom={zoom}
+                      onZoom={(window) => {
+                        setWindow(window[0], window[1]);
+                      }}
+                      onCursor={(index, left, own) => {
+                        setHover(index === null ? null : { index, left, own });
+                      }}
+                      look="mission"
+                      syncKey="mission"
+                      markers={markers}
+                      markerText={t('mission.started')}
+                      cursorIndex={keyboard}
+                    />
+                  </div>
+                ))
+              )
+            ) : (
             <TimeSeriesChart
               series={plot.series}
               data={plot.data}
@@ -498,12 +560,13 @@ export function HistoryChart(props: HistoryChartProps) {
                 setWindow(window[0], window[1]);
               }}
               onCursor={(index, left) => {
-                setHover(index === null ? null : { index, left });
+                setHover(index === null ? null : { index, left, own: true });
               }}
               look={isAnalytics ? 'clean' : 'plain'}
               cursorIndex={keyboard}
             />
-            {keyboard === null && hover !== null && <Tooltip model={model} index={hover.index} left={hover.left} />}
+            )}
+            {keyboard === null && hover?.own === true && <Tooltip model={model} index={hover.index} left={hover.left} />}
           </div>
         )}
       </div>

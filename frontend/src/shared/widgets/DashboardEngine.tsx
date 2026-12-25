@@ -91,6 +91,9 @@ const METRICS = { comfortable: { row: 42, gap: 16 }, compact: { row: 40, gap: 12
 /** The gaps of style B in its approved mockup. */
 const ANALYTICS_METRICS = { comfortable: { row: 42, gap: 14 }, phone: { row: 40, gap: 10 } } as const;
 
+/** The gaps of style A in its approved mockup, the same at the three sizes. */
+const MISSION_METRICS = { compact: { row: 46, gap: 12 }, comfortable: { row: 50, gap: 16 } } as const;
+
 const ARROWS: Readonly<Record<string, readonly [number, number]>> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -223,9 +226,9 @@ export function DashboardEngine({
   }, [shown]);
 
   const editing = session !== null;
-  const look = style.chrome?.analytics === true ? 'analytics' : 'story';
+  const look = style.chrome?.mission === true ? 'mission' : style.chrome?.analytics === true ? 'analytics' : 'story';
   const density = store.density ?? style.defaultDensity;
-  const metrics = look === 'analytics' && (deviceClass === 'phone' || density === 'comfortable') ? ANALYTICS_METRICS[deviceClass === 'phone' ? 'phone' : 'comfortable'] : deviceClass === 'phone' ? METRICS.phone : METRICS[density];
+  const metrics = look === 'mission' ? MISSION_METRICS[density] : look === 'analytics' && (deviceClass === 'phone' || density === 'comfortable') ? ANALYTICS_METRICS[deviceClass === 'phone' ? 'phone' : 'comfortable'] : deviceClass === 'phone' ? METRICS.phone : METRICS[density];
   const live = useMemo(
     () => materialize(style, registry, store.stored, store.stationPreset),
     [style, registry, store.stored, store.stationPreset],
@@ -260,6 +263,13 @@ export function DashboardEngine({
   const heldOrder = gesture?.via === 'pointer' ? gridOf(gesture.origin, deviceClass, sizeOf).map((place) => place.id) : null;
   const drawn = heldOrder === null ? placed : [...placed].sort((a, b) => heldOrder.indexOf(a.id) - heldOrder.indexOf(b.id));
   const rows = drawn.reduce((bottom, place) => Math.max(bottom, place.y + place.h), 0);
+  // The first widgets of the page, while they are of the types that stand above the bar and none stands beside them.
+  const top = editing ? [] : style.chrome?.top ?? [];
+  const isTop = (place: PairedPlace) => top.includes(instances.get(place.id)?.type ?? '');
+  const firstBelow = drawn.reduce((y, place) => (isTop(place) ? y : Math.min(y, place.y)), rows);
+  const above = drawn.filter((place) => isTop(place) && place.y + place.h <= firstBelow);
+  const below = drawn.filter((place) => !above.includes(place));
+  const skipped = above.reduce((bottom, place) => Math.max(bottom, place.y + place.h), 0);
 
   function titleOf(id: string): string {
     const type = instances.get(id)?.type ?? '';
@@ -643,6 +653,7 @@ export function DashboardEngine({
   };
 
   const analytics = look === 'analytics';
+  const mission = look === 'mission';
   const tabs = style.pages.length > 1 && (
     <Tabs
       label={t('widgets.page.tabs')}
@@ -653,6 +664,54 @@ export function DashboardEngine({
     />
   );
 
+  const editButton = !editing && (
+    <Button className="widgets-edit" onClick={startEditing} {...(analytics && deviceClass === 'phone' ? { 'aria-label': t('widgets.edit.start') } : {})}>
+      <Icon icon={EditIcon} />
+      {t(analytics && deviceClass === 'phone' ? 'widgets.edit.short' : 'widgets.edit.start')}
+    </Button>
+  );
+  const status = showsStatus && !editing && (
+    <Badge tone={store.status === 'synced' ? 'success' : store.status === 'pending' ? 'info' : 'attention'} role="status">
+      {statusText}
+    </Badge>
+  );
+
+  function drawPlace(place: PairedPlace, up: number) {
+    const instance = instances.get(place.id);
+    if (instance === undefined) return null;
+    const definition = registry.get(instance.type);
+    if (definition === undefined) return null;
+    const visibility = visibilities.get(place.id) ?? 'unknown';
+    const deviceOptions = instance.options ?? {};
+    return (
+      <WidgetFrame
+        key={place.id}
+        id={place.id}
+        type={instance.type}
+        title={titleFor(definition, instance.options)}
+        place={{ ...place, y: place.y - up, ...(paired ? { x: place.half === 2 ? 1 : 0, w: place.half === null ? 2 : 1 } : {}) }}
+        frame={definition.frame ?? 'titled'}
+        editing={editing}
+        active={gesture?.id === place.id}
+        hintId={hintId}
+        actions={editing ? actionsFor(place.id) : null}
+      >
+        <WidgetBody
+          definition={definition}
+          visibility={visibility}
+          props={{ id: place.id, options: deviceOptions as never, deviceClass: deviceClass satisfies DeviceClass, editing }}
+        />
+      </WidgetFrame>
+    );
+  }
+  const around = (children: ReactNode) => (
+    <DashboardLookContext.Provider value={look}>
+      <PageSettingsContext.Provider value={page.settings ?? NO_SETTINGS}>
+        <PageActionsContext.Provider value={editing ? null : pageActions}>{children}</PageActionsContext.Provider>
+      </PageSettingsContext.Provider>
+    </DashboardLookContext.Provider>
+  );
+
   function openWidget(targetPage: string, widgetId: string) {
     if (gestureRef.current !== null) return;
     if (style.pages.some((entry) => entry.id === targetPage)) setPageId(targetPage);
@@ -660,11 +719,24 @@ export function DashboardEngine({
   }
 
   return (
-    <div className={`widgets ${deviceClass}${editing ? ' is-editing' : ''}`} data-device={deviceClass}>
+    <div className={`widgets ${deviceClass}${editing ? ' is-editing' : ''}`} data-device={deviceClass} data-density={density}>
       {editing && inDataRouter && dirty && <NavigationGuard />}
       {header?.(openWidget)}
-      <div className={cx('widgets-toolbar', style.chrome?.story === true && 'widgets-bar', analytics && 'widgets-tabbar', editing && 'editing')}>
-        {lead}
+      {mission && (
+        <div className="mission-head">
+          {lead}
+          {status}
+          {editButton}
+        </div>
+      )}
+      {above.length > 0 &&
+        around(
+          <div className="widget-grid widget-top" style={{ ...gridStyle, gap: 0, gridAutoRows: 'auto' }}>
+            {above.map((place) => drawPlace(place, 0))}
+          </div>,
+        )}
+      <div className={cx('widgets-toolbar', style.chrome?.story === true && 'widgets-bar', analytics && 'widgets-tabbar', mission && 'mission-bar', editing && 'editing')} hidden={mission && editing}>
+        {!mission && lead}
         {analytics && tabs}
         {!editing && style.chrome?.range === true && (
           <div className="hchart-ranges page-range" role="group" aria-label={t('widgets.range.label')}>
@@ -685,18 +757,9 @@ export function DashboardEngine({
           </div>
         )}
         {!editing && (typeof controls === 'function' ? <Controls draw={controls} settings={page.settings ?? NO_SETTINGS} actions={pageActions} /> : controls)}
-        {!editing && (
-          <Button className="widgets-edit" onClick={startEditing} {...(analytics && deviceClass === 'phone' ? { 'aria-label': t('widgets.edit.start') } : {})}>
-            <Icon icon={EditIcon} />
-            {t(analytics && deviceClass === 'phone' ? 'widgets.edit.short' : 'widgets.edit.start')}
-          </Button>
-        )}
+        {!mission && editButton}
         {!editing && tail}
-        {showsStatus && !editing && (
-          <Badge tone={store.status === 'synced' ? 'success' : store.status === 'pending' ? 'info' : 'attention'} role="status">
-            {statusText}
-          </Badge>
-        )}
+        {!mission && status}
       </div>
       {session !== null && (
           <div className="widgets-editbar">
@@ -795,50 +858,19 @@ export function DashboardEngine({
         </>
       )}
       {!analytics && tabs}
-      <DashboardLookContext.Provider value={look}>
-      <PageSettingsContext.Provider value={page.settings ?? NO_SETTINGS}>
-      <PageActionsContext.Provider value={editing ? null : pageActions}>
+      {around(
       <div
         ref={gridRef}
         className="widget-grid"
         style={gridStyle}
-        data-rows={rows}
+        data-rows={rows - skipped}
         {...(style.pages.length > 1
           ? { role: 'tabpanel', id: `${pagesId}-panel-${pageId}`, 'aria-labelledby': `${pagesId}-tab-${pageId}` }
           : {})}
       >
-        {drawn.map((place) => {
-          const instance = instances.get(place.id);
-          if (instance === undefined) return null;
-          const definition = registry.get(instance.type);
-          if (definition === undefined) return null;
-          const visibility = visibilities.get(place.id) ?? 'unknown';
-          const deviceOptions = instance.options ?? {};
-          return (
-            <WidgetFrame
-              key={place.id}
-              id={place.id}
-              type={instance.type}
-              title={titleFor(definition, instance.options)}
-              place={paired ? { ...place, x: place.half === 2 ? 1 : 0, w: place.half === null ? 2 : 1 } : place}
-              frame={definition.frame ?? 'titled'}
-              editing={editing}
-              active={gesture?.id === place.id}
-              hintId={hintId}
-              actions={editing ? actionsFor(place.id) : null}
-            >
-              <WidgetBody
-                definition={definition}
-                visibility={visibility}
-                props={{ id: place.id, options: deviceOptions as never, deviceClass: deviceClass satisfies DeviceClass, editing }}
-              />
-            </WidgetFrame>
-          );
-        })}
-      </div>
-      </PageActionsContext.Provider>
-      </PageSettingsContext.Provider>
-      </DashboardLookContext.Provider>
+        {below.map((place) => drawPlace(place, skipped))}
+      </div>,
+      )}
       <div role="status" aria-live="polite" className="visually-hidden widgets-live">
         {announcement}
       </div>

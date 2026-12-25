@@ -4,9 +4,10 @@ import { createContext, useContext } from 'react';
 
 /**
  * How a widget arranges the same data: `story` is the look of style D, `analytics` the one of style B (task 411), with a
- * subtitle under each title, the figures in rows and the comparison with the previous period on each card.
+ * subtitle under each title, the figures in rows and the comparison with the previous period on each card; `mission` the one of style A
+ * (task 412): dense boxes, two plots over one axis of times, and a cursor and a zoom shared by every chart.
  */
-export type DashboardLook = 'story' | 'analytics';
+export type DashboardLook = 'story' | 'analytics' | 'mission';
 
 export const DashboardLookContext = createContext<DashboardLook>('story');
 

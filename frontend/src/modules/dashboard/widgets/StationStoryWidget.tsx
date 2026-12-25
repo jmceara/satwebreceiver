@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import { previewUrl } from '../../../api/products';
-import type { Measurement, PipelineSummary, ProductItem } from '../../../api/types';
+import type { Measurement, ProductItem } from '../../../api/types';
 import { useCan } from '../../../app/permissions';
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { Icon } from '../../../components/Icon';
@@ -22,6 +22,7 @@ import { useSystemOverview } from '../useSystemOverview';
 import { satelliteName, useImageName, useNow, useShortTime } from './imageText';
 import { useNewestImages } from './newestImages';
 import { liveValueOf } from './liveValue';
+import { receptionOf } from './receptionState';
 import { useUptimeText } from './uptimeText';
 import { useWidgetServices } from './services';
 
@@ -59,17 +60,6 @@ function Picture({ product }: { readonly product: ProductItem }) {
       }}
     />
   );
-}
-
-type Reception = 'none' | 'stopped' | 'locked' | 'searching' | 'problem';
-
-/** What the station is doing, from the state of the pipeline and the lock the demodulator reports. */
-export function receptionOf(instance: PipelineSummary | undefined, locked: number | null): Reception {
-  if (instance === undefined) return 'none';
-  const { name } = instance.state;
-  if (name === 'Error' || name === 'Warning') return locked === 1 ? 'locked' : 'problem';
-  if (name === 'Stopped' || name === 'Available') return 'stopped';
-  return locked === 1 ? 'locked' : 'searching';
 }
 
 const RECEPTION_ICONS = { none: CircleDashed, stopped: CirclePause, locked: Check, searching: CircleDashed, problem: CircleAlert } as const;

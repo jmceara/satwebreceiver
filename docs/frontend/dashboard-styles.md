@@ -15,7 +15,7 @@ mockups/ (invented data).
 | Style D, *Widgets and story* (default): header chrome (station name, state of the pipelines, page range, *Edit*), the default layouts of the three presets, `station-story`, `reception-timeline` and `notices`, the page range that every chart follows, and widgets that save their own options ([below](#style-d-widgets-and-story-task-410)) | Delivered | 410 |
 | Menu variants on the three device classes, command palette, pins, recent pages, menu labels in both languages ([below](#menu-variants)) | Delivered | 415, 416, 426 |
 | Style B, *Clean analytics*: four pages as tabs, the health header, *Compare* and *Live* for the page, the packet loss, the reception path and the lists of facts ([below](#style-b-clean-analytics-task-411)) | Delivered | 411 |
-| Styles A and C, the widgets of C | Not Implemented: the choice of style is kept and returned | 412, 414 |
+| Style C and its widgets | Not Implemented: the choice of style is kept and returned | 414 |
 
 The theme is applied now: `light`, `dark`, or `system` (the colour scheme of the device), from the person's choice, else the station default, else `light`.
 
@@ -48,8 +48,9 @@ dashboard header and in *Configuration → General*; the station defaults are in
 | `gauge` | One dial with its thresholds | `series` | 3×4 (2×3) | Simple | Snapshot; series | Yes | 409 |
 | `computer-health` | Dials of processor, memory, temperature and storage | — | 4×6 (3×4) | Simple | Snapshot | Yes | 409 |
 | `health-summary` | State of each part and the [score](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md#7-health-score), marked *estimate* | — | 12×5 (4×4) | Simple | Series, thresholds | Yes, an estimate | 409 |
-| `pipeline-steps` | The stages in a row, each with state and one figure | — | 12×4 (6×3) | Advanced | `pipelines.state`, well-known counters | Yes | 412 |
-| `status-strip` | System, satellite, lock, reception, alerts | — | 12×2 (6×2) | Simple | `system.status`, `pipelines.state`, `alerts.events` | Yes | 412 |
+| `pipeline-steps` | Receiver, demodulator, frame sync, Reed-Solomon, packets, files and images in a row, each with its state and one figure | — | 12×3 (6×3) | Advanced | `pipelines.state`, `sdr.status`, well-known counters | Yes (412) | 412 |
+| `status-strip` | Station with its running time, satellite with the frequency, carrier lock with the MER, reception with the last image, alerts | — | 12×2 (6×2) | Simple | `system.status`, `pipelines.state`, `products.indexed`, `alerts.events` | Yes (412) | 412 |
+| `key-figures` | A strip of figures, each with its change against an hour before and a line of the range | `series` (up to 10) | 12×2 (6×2) | Simple | Snapshot; series | Yes (412) | 412 |
 | `metric-table` | One group of values as a table | `group`: `general`, `resources`, `receiver`, `processing`, `losses`, `disk`, `path` (from the samples to the stored images) | 6×6 (3×4) | Simple | Snapshot, `sdr.status` | Yes | 409 |
 | `all-metrics` | Every measurement: search, sort, trend, minimum and maximum, *Pin* as a card | — | 12×8 (6×5) | Advanced | Snapshot; series | Yes | 409 |
 | `image-strip` | A row of the latest images, each opens the viewer | — | 12×5 (4×4) | Simple | Image index | Yes | 409 |
@@ -111,19 +112,26 @@ PC grid, in reading order, `type(option) columns×rows`. The tablet and phone gr
 
 `minimal` replaces the overview by four cards (SNR, packet loss, images, temperature), the packets chart and the path, and keeps the other pages.
 
-**`mission-control`** (`owner`): `status-strip` 12×2; `number-card` 3×3 of MER, signal level, packets lost, channel error rate, images received, processor, memory, temperature; `pipeline-steps` 12×4;
-`time-series(signal)` 8×6, `event-log` 4×6; `time-series(packets)`, `(images)`, `(host)`, `(frames)` 6×6 each; `all-metrics` 12×8.
+**`mission-control`**
+
+| Preset | Widgets |
+|---|---|
+| `owner` | The rows of the mockup: `status-strip` 12×2, `key-figures` 12×2 (SNR, MER, signal level, packet loss, images received, processor, memory, temperature); `pipeline-steps` 12×3; `time-series(signal)` 8×6, `event-log` 4×6; `time-series(packets)`, `(images)`, `(host)`, `(frames)` 6×6 each; `all-metrics` 12×2 (closed) |
+| `operator` | The same with the figures of the signal (channel error rate, carrier offset, synchronization losses, frames decoded) and the charts `(channel-errors)` and `(carrier)` in place of `(images)` and `(host)` |
+| `minimal` | `status-strip`, `key-figures` with four figures, `time-series(signal)` 8×6, `event-log` 4×6 |
+
+A layout never has a widget lower than two rows: the station refuses it ([ui-preferences.schema.json](schemas/ui-preferences.schema.json)).
 
 **`signal-chain`** (`owner`): `signal-chain` 12×10; `stage-detail` 12×5; `number-card` 3×3 of MER, packets lost, images received, processing ratio; `spectrum` 8×8, `constellation` 4×8;
 `time-series(signal)` 8×6, `health-summary` 4×6; `loss-log` 6×6, `metric-table(general)` 6×6; `image-strip` 12×4; `all-metrics` 12×8.
 
-For A and C, `operator` is `owner` without `image-strip` and `health-summary`, and `minimal` keeps the first four widgets of the first page. The dashboard belongs to the Advanced mode ([ADR-046](../architecture/decisions/ADR-046-simple-mode-as-its-own-application.md)):
+For C, `operator` is `owner` without `image-strip` and `health-summary`, and `minimal` keeps the first four widgets of the first page. The dashboard belongs to the Advanced mode ([ADR-046](../architecture/decisions/ADR-046-simple-mode-as-its-own-application.md)):
 no widget is left out for the mode.
 
 ## Widget engine and edit mode (task 408)
 
 The dashboard is drawn by `frontend/src/shared/widgets/`; a style is data (`DashboardStyleDefinition`: pages, presets, default density) and a widget type is a
-`WidgetDefinition` in a registry (`modules/dashboard/catalogue.ts` lists the twenty types of the catalogue above with their sizes, options, permission and mode).
+`WidgetDefinition` in a registry (`modules/dashboard/catalogue.ts` lists the twenty-one types of the catalogue above with their sizes, options, permission and mode).
 `modules/dashboard/styles.ts` holds the four style definitions and `DashboardPage` hosts the engine, under the recovery notice, which is not a widget and cannot be hidden.
 
 | Part | Where | What it does |
@@ -151,7 +159,7 @@ toolbar has *Add widget*, *Undo*, *Redo*, *Reset layout*, *Follow the computer l
 - **Saving.** *Done* stores `dashboards.<style>` of the preferences with the `If-Match` revision rule of task 407 and sends it at once; *Cancel* with changes asks first (*Discard the changes?*); leaving the page by a link or closing the tab with unsaved changes asks too. The status is shown after saving: *Saving…*, *Saved*,
   *Kept in this browser only* (nobody signed in), *Not sent yet* (offline, tried again) or *The station did not accept the layout*. Two devices that changed the same style are joined by the service of task 407; on the second refusal the dashboard shows *Changed on another device* with *Keep mine* and *Use the other*.
 - **Options.** The panel has one control for each field of the schema: a choice (select), a flag (switch), a number, a measurement (a select of the real series list of the station, grouped by the first part of the name, that keeps a saved name the station no longer lists and says so) or a list of up to *max* measurements (a checklist with a search and a counter). While the series list is not available (loading, no store, history switched off) the old text field stays, checked against the name pattern. The values are validated again when the layout is read.
-- **Interim layouts.** `widgets-story` has its own layouts since task 410. Until the tasks of the other styles deliver their chrome and their widgets (412, 414), those two draw the four blocks of the dashboard of before as widgets: `metric-table` with the groups *General*, *Receiver* and *Processing* and `computer-health`
+- **Interim layouts.** `widgets-story` has its own layouts since task 410. Until the tasks of the other styles deliver their chrome and their widgets (414 is to come), style C draws the four blocks of the dashboard of before as widgets: `metric-table` with the groups *General*, *Receiver* and *Processing* and `computer-health`
   (*System resources*). The base widgets of task 409 can be added from the picker and are saved like any other. The groups `resources`, `losses` and `disk` of `metric-table` are read from the live snapshot (a table of the measurements of the group that the station provides, with the threshold state written; `disk` takes every `storage.*` measurement and `database.size`), so every group is available. The types of tasks 410 to 414 are registered with the state `notImplemented` and show the standard state if they are drawn; the picker lists them as *Not Implemented* and does not add them. `clean-analytics` has its four pages as tabs; the other styles have one page.
   The full default layouts above replace these as each task delivers.
 - **Budget (task 409).** With the base widgets: entry 651.5 kB compressed (no growth), engine 8.2 kB, base widgets 17.6 kB, chart chunk 24.2 kB; the measurements are in [ADR-044](../architecture/decisions/ADR-044-dashboard-styles-and-menu-variants.md).
@@ -193,6 +201,21 @@ The widgets live in `modules/dashboard/widgets/`; the charts they share are in `
 - **Checks.** `frontend/e2e/dashboard-story.spec.ts` compares the rows, widths, gaps, corners and heights with the mockup within a tolerance, and that no card has a scrollbar.
 - **Pinch zoom** is not implemented.
 - **Tests.** `modules/dashboard/storyStyle.test.tsx` (the layouts per preset and device class, absent permission, the page in English and pt-BR at 1440, 820 and 390 px, the range), `widgets/story.test.tsx`, `shared/widgets/pageControls.test.tsx`, and `frontend/e2e/dashboard-story.spec.ts` (the real binary in Edge at the three sizes in both themes, range, chart type, preset, reset).
+
+## Style A, Mission control (task 412)
+
+Drawn as its approved mockup (dashboard-mockup-a.html); `e2e/dashboard-mission.spec.ts` holds its rows and proportions at the three sizes.
+
+- **Order.** Title, time (UTC), style and *Edit dashboard*; then the widgets of the types in `chrome.top` (`status-strip`, `key-figures`) while they are the first of the page; then the bar (range, *Pause*, zoom), which
+  stays in view on a computer and a tablet; then the overview line and the grid. In edit mode every widget is in one grid.
+- **One window.** The zoom belongs to the page: the buttons, a drag on the overview or on any chart, the arrows on the window of the overview, and an event of the log all set it. It is at least two minutes long, and a
+  new range forgets it. A zoomed line has at most 240 steps in the window, bars at most 36. The crosshair of the mouse stands at the same time in every chart; the one of the keyboard stays in its chart.
+- **Boxes.** Series that share an axis share a plot; a box has up to two plots over one axis of times (`shared/charts/missionPanes.ts`). A level (SNR, MER, signal level, temperature) has an axis that follows its values and is
+  drawn from its minimum to its maximum in bars and areas, which the subtitle says; anything else starts at zero.
+- **Figures.** A counter is its increase in the last hour, the packet loss is the one of the last five minutes, and anything else is the value now. Each is compared with an hour before; a colour appears only for a change
+  that matters (`data/keyFigures.ts`). Without two values it says *Nothing to compare yet*.
+- **Events.** The lock lost is read from the increases of `pipeline.sync_losses`; the others are those of `event-log`.
+- **Colours.** `--mission-1` to `--mission-3`, in both themes. **Phone:** one column with whole charts, as in the mockup.
 
 ## Style B, Clean analytics (task 411)
 

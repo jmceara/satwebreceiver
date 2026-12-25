@@ -7413,6 +7413,10 @@
       "lossLog": {
         "title": "What left the chain",
         "description": "What left the chain, and why."
+      },
+      "keyFigures": {
+        "title": "Key figures",
+        "description": "Up to ten measurements in one strip, each with its change against an hour ago"
       }
     },
     "pages": {
@@ -8736,6 +8740,113 @@
       "lock": "Locked for {share} of the hour.",
       "margin": "Mean MER {mer}; the reference is {reference} dB.",
       "sync": "Synchronization losses: {count}."
+    }
+  },
+  "mission": {
+    "allHidden": "Every series is hidden. Turn one on in the legend.",
+    "started": "Station started",
+    "stamp": "{day} {year}, {time} UTC",
+    "live": "Live",
+    "paused": "Paused",
+    "zoomLabel": "Zoom of every chart",
+    "overview": "SNR over the whole range. Drag to zoom every chart.",
+    "window": "Window of the charts",
+    "wholeRange": "The charts show the whole range.",
+    "lossMarks": "Moments when the lock was lost: {count}.",
+    "perMinute": "per minute",
+    "packetsPerMinute": "packets per minute",
+    "imagesPer": "images per {step}",
+    "imagesEach": "Images per {step}",
+    "metricsAbout": "Every figure of the station",
+    "imagesShort": "Images",
+    "octetsShort": "RS octets corrected",
+    "showAll": "Show all",
+    "hideAll": "Hide all",
+    "title": {
+      "steps": "Pipeline health",
+      "events": "Recent events",
+      "signal": "Signal quality",
+      "packets": "Packets",
+      "images": "Images received",
+      "host": "Host load",
+      "frames": "Frames and corrections"
+    },
+    "about": {
+      "signal": "SNR is an estimate, not a receiver reading",
+      "packets": "Received and lost, per minute",
+      "frames": "Decoded frames; octets repaired by Reed-Solomon, per minute",
+      "cores": "{count} cores",
+      "bars": "Level bars span minimum to maximum",
+      "bands": "Level bands show minimum to maximum"
+    },
+    "figure": {
+      "lossNow": "Packet loss, now",
+      "lastHour": "{name}, last hour",
+      "imagesHour": "Images, last hour",
+      "steady": "Steady",
+      "hourAgo": "vs 1 h ago",
+      "noChange": "Nothing to compare yet",
+      "notKept": "No history kept",
+      "none": "No figure chosen. Edit the dashboard to add one."
+    },
+    "strip": {
+      "noAnswer": "No answer",
+      "up": "up {time}",
+      "noPipeline": "No pipeline",
+      "mhz": "{value} MHz",
+      "locked": "Locked",
+      "notLocked": "Not locked",
+      "noImage": "no image yet",
+      "lastImage": "last image {time}",
+      "noAlerts": "No alerts",
+      "oneAlert": "1 alert",
+      "alerts": "{count} alerts",
+      "nothing": "Nothing needs attention",
+      "name": {
+        "station": "Station",
+        "satellite": "Satellite",
+        "carrier": "Carrier",
+        "reception": "Reception",
+        "alerts": "Alerts"
+      },
+      "reception": {
+        "none": "Not set up",
+        "stopped": "Stopped",
+        "locked": "Receiving",
+        "searching": "Searching",
+        "problem": "Problem"
+      }
+    },
+    "steps": {
+      "about": "Antenna to image",
+      "aboutPipeline": "{pipeline}, antenna to image",
+      "good": "working",
+      "bad": "warning",
+      "rate": "{rate} MS/s",
+      "samplesLost": "{count} samples lost",
+      "carrier": "Carrier offset {hz} Hz",
+      "sync": "frames, {losses} losses, {slips} slips",
+      "corrected": "frames, {count} octets fixed",
+      "lost": "{share} lost",
+      "of": "{count} of {total}",
+      "rebuilt": "rebuilt, {count} data errors",
+      "discarded": "stored, {count} incomplete discarded",
+      "failures": "stored, {count} not stored",
+      "name": {
+        "receiver": "Receiver",
+        "demodulator": "Demodulator",
+        "sync": "Frame sync",
+        "correction": "Reed-Solomon",
+        "packets": "Packets",
+        "files": "Files",
+        "images": "Images"
+      }
+    },
+    "events": {
+      "about": "Select one to show it on the charts",
+      "none": "No event of this kind in the chosen range. Choose a longer one.",
+      "lockLost": "Frame lock lost",
+      "lockLostTimes": "Frame lock lost {count} times"
     }
   }
 }

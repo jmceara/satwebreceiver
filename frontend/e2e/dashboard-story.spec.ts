@@ -202,7 +202,7 @@ for (const [name, width, height, touch, deviceClass, columns] of [
       await expect(style).toBeVisible();
       await expect(style).toHaveValue('widgets-story');
       await expect(style.locator('option')).toHaveCount(4);
-      await expect(style.locator('option:disabled')).toHaveText([/coming soon/, /coming soon/]);
+      await expect(style.locator('option:disabled')).toHaveText([/coming soon/]);
     }
     await expect(page.getByText(/^Live, /)).toBeVisible();
     await expect(widget(page, 'story')).toContainText('No reception set up');

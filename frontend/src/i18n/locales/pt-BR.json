@@ -7413,6 +7413,10 @@
       "lossLog": {
         "title": "O que saiu da cadeia",
         "description": "O que saiu da cadeia, e por quê."
+      },
+      "keyFigures": {
+        "title": "Números principais",
+        "description": "Até dez medições em uma faixa, cada uma com a mudança em relação a uma hora atrás"
       }
     },
     "pages": {
@@ -8736,6 +8740,113 @@
       "lock": "Travado em {share} da hora.",
       "margin": "MER médio de {mer}; a referência é {reference} dB.",
       "sync": "Perdas de sincronismo: {count}."
+    }
+  },
+  "mission": {
+    "allHidden": "Todas as séries estão ocultas. Ligue uma na legenda.",
+    "started": "Estação iniciada",
+    "stamp": "{day} {year}, {time} UTC",
+    "live": "Ao vivo",
+    "paused": "Pausado",
+    "zoomLabel": "Zoom de todos os gráficos",
+    "overview": "SNR em todo o período. Arraste para ampliar todos os gráficos.",
+    "window": "Janela dos gráficos",
+    "wholeRange": "Os gráficos mostram todo o período.",
+    "lossMarks": "Momentos em que o travamento foi perdido: {count}.",
+    "perMinute": "por minuto",
+    "packetsPerMinute": "pacotes por minuto",
+    "imagesPer": "imagens por {step}",
+    "imagesEach": "Imagens por {step}",
+    "metricsAbout": "Todos os números da estação",
+    "imagesShort": "Imagens",
+    "octetsShort": "Octetos RS corrigidos",
+    "showAll": "Mostrar todas",
+    "hideAll": "Ocultar todas",
+    "title": {
+      "steps": "Saúde do processamento",
+      "events": "Eventos recentes",
+      "signal": "Qualidade do sinal",
+      "packets": "Pacotes",
+      "images": "Imagens recebidas",
+      "host": "Carga do computador",
+      "frames": "Quadros e correções"
+    },
+    "about": {
+      "signal": "O SNR é uma estimativa, não uma leitura do receptor",
+      "packets": "Recebidos e perdidos, por minuto",
+      "frames": "Quadros decodificados; octetos reparados por Reed-Solomon, por minuto",
+      "cores": "{count} núcleos",
+      "bars": "As barras de nível vão do mínimo ao máximo",
+      "bands": "As faixas de nível mostram do mínimo ao máximo"
+    },
+    "figure": {
+      "lossNow": "Perda de pacotes",
+      "lastHour": "{name}, última hora",
+      "imagesHour": "Imagens em 1 h",
+      "steady": "Estável",
+      "hourAgo": "vs 1 h atrás",
+      "noChange": "Ainda sem comparação",
+      "notKept": "Sem histórico",
+      "none": "Nenhum número escolhido. Edite o painel para incluir um."
+    },
+    "strip": {
+      "noAnswer": "Sem resposta",
+      "up": "ativa há {time}",
+      "noPipeline": "Sem pipeline",
+      "mhz": "{value} MHz",
+      "locked": "Travado",
+      "notLocked": "Sem travamento",
+      "noImage": "nenhuma imagem ainda",
+      "lastImage": "última imagem {time}",
+      "noAlerts": "Sem alertas",
+      "oneAlert": "1 alerta",
+      "alerts": "{count} alertas",
+      "nothing": "Nada precisa de atenção",
+      "name": {
+        "station": "Estação",
+        "satellite": "Satélite",
+        "carrier": "Portadora",
+        "reception": "Recepção",
+        "alerts": "Alertas"
+      },
+      "reception": {
+        "none": "Não configurada",
+        "stopped": "Parada",
+        "locked": "Recebendo",
+        "searching": "Procurando",
+        "problem": "Problema"
+      }
+    },
+    "steps": {
+      "about": "Da antena à imagem",
+      "aboutPipeline": "{pipeline}, da antena à imagem",
+      "good": "funcionando",
+      "bad": "atenção",
+      "rate": "{rate} MS/s",
+      "samplesLost": "{count} amostras perdidas",
+      "carrier": "Desvio da portadora {hz} Hz",
+      "sync": "quadros, {losses} perdas, {slips} deslizes",
+      "corrected": "quadros, {count} octetos corrigidos",
+      "lost": "{share} perdidos",
+      "of": "{count} de {total}",
+      "rebuilt": "montados, {count} erros de dados",
+      "discarded": "gravadas, {count} incompletas descartadas",
+      "failures": "gravadas, {count} não gravadas",
+      "name": {
+        "receiver": "Receptor",
+        "demodulator": "Demodulador",
+        "sync": "Sincronismo",
+        "correction": "Reed-Solomon",
+        "packets": "Pacotes",
+        "files": "Arquivos",
+        "images": "Imagens"
+      }
+    },
+    "events": {
+      "about": "Selecione um para vê-lo nos gráficos",
+      "none": "Nenhum evento deste tipo no período escolhido. Escolha um maior.",
+      "lockLost": "Travamento de quadros perdido",
+      "lockLostTimes": "Travamento de quadros perdido {count} vezes"
     }
   }
 }

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Check, ChevronRight, Plus, Search } from 'lucide-react';
+import { Check, ChevronRight, List, Plus, Search } from 'lucide-react';
 import { useId, useMemo, useRef, useState } from 'react';
 
+import { Button } from '../../../components/Button';
 import { Icon } from '../../../components/Icon';
 import { Input } from '../../../components/Input';
 import { useI18n } from '../../../i18n/useI18n';
@@ -22,7 +23,9 @@ import { useReceiver } from './useReceiver';
  */
 export default function AllMetricsWidget() {
   const { t } = useI18n();
-  const analytics = useDashboardLook() === 'analytics';
+  const look = useDashboardLook();
+  const analytics = look === 'analytics';
+  const mission = look === 'mission';
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const panelId = useId();
@@ -55,7 +58,7 @@ export default function AllMetricsWidget() {
     <Input
       type="search"
       aria-label={t('allMetrics.search')}
-      placeholder={t(analytics ? 'analytics.searchMetrics' : 'allMetrics.placeholder')}
+      placeholder={t(analytics || mission ? 'analytics.searchMetrics' : 'allMetrics.placeholder')}
       value={search}
       spellCheck={false}
       autoCapitalize="none"
@@ -67,8 +70,37 @@ export default function AllMetricsWidget() {
     />
   );
 
+  const countText =
+    needle !== '' && open
+      ? t('allMetrics.shown', { shown: count, total })
+      : measurements === null
+        ? ''
+        : t('allMetrics.figures', { count: total, groups: FIGURE_GROUPS.filter((group) => (groups.get(group)?.length ?? 0) > 0).length });
   return (
     <div className="metrics-fold" ref={root}>
+      {mission ? (
+        <>
+          <h3>{t('widgets.types.allMetrics.title')}</h3>
+          <p className="metrics-about">{t('mission.metricsAbout')}</p>
+          <div className="metrics-row">
+            <div className="metrics-search">
+              <Icon icon={Search} />
+              {searchBox}
+            </div>
+            <Button
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={() => {
+                setOpen(!open);
+              }}
+            >
+              <Icon icon={List} />
+              {t(open ? 'mission.hideAll' : 'mission.showAll')}
+            </Button>
+            <span className="metrics-fold-count">{countText}</span>
+          </div>
+        </>
+      ) : (
       <h3>
         <button
           type="button"
@@ -80,15 +112,10 @@ export default function AllMetricsWidget() {
         >
           <Icon icon={ChevronRight} />
           <span className="metrics-fold-title">{t('widgets.types.allMetrics.title')}</span>
-          <span className="metrics-fold-count">
-            {needle !== '' && open
-              ? t('allMetrics.shown', { shown: count, total })
-              : measurements === null
-                ? ''
-                : t('allMetrics.figures', { count: total, groups: FIGURE_GROUPS.filter((group) => (groups.get(group)?.length ?? 0) > 0).length })}
-          </span>
+          <span className="metrics-fold-count">{countText}</span>
         </button>
       </h3>
+      )}
       {analytics && (
         <div className="metrics-search">
           <Icon icon={Search} />
@@ -98,7 +125,7 @@ export default function AllMetricsWidget() {
       <div id={panelId} className="metrics-fold-panel" hidden={!open}>
         {open && (
           <>
-            {!analytics && searchBox}
+            {!analytics && !mission && searchBox}
             <p className="visually-hidden" role="status">
               {needle === '' ? '' : t('allMetrics.shown', { shown: count, total })}
             </p>

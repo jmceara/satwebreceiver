@@ -40,6 +40,17 @@ what was received, how the station is doing.
 - **Reception path** follows the data from the samples to the stored images, and shows where they were lost.
 - Drag across a chart to zoom in all of them; *Reset zoom* is in the line under the pages.
 
+## Mission control
+
+*Mission control*, in the **dashboard style** drop-down, shows everything at once on one dense page.
+
+- **On top**, the state of the station, the satellite, the carrier, the reception and the alerts; each opens its page. Under it, the main figures, each compared with an hour ago. Choose which ones in *Edit dashboard* → *Options*.
+- **The bar** has the time range, *Pause* and the zoom. Drag across the thin line below it, or across any chart, and every chart shows that window; drag the window to move it. *Reset zoom* shows the whole range again.
+  The small triangles are the moments when the lock was lost.
+- **Pipeline health** follows the signal from the receiver to the stored images, with a warning at the step that loses data.
+- **Recent events**: choose one and the charts go to its time.
+- **Each chart** can be lines, areas, bars or a table. In areas and bars, a level such as the SNR goes from its minimum to its maximum.
+
 Each style keeps its own layout: when you go back to *Widgets and story*, it is as you left it.
 
 ## General information

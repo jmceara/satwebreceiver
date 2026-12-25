@@ -180,14 +180,14 @@ describe('the default dashboard page', () => {
     expect(chooser).toHaveValue('widgets-story');
     const options = within(chooser).getAllByRole('option');
     expect(options).toHaveLength(4);
-    expect(options.filter((option) => !(option as HTMLOptionElement).disabled).map((option) => (option as HTMLOptionElement).value)).toEqual(['widgets-story', 'clean-analytics']);
+    expect(options.filter((option) => !(option as HTMLOptionElement).disabled).map((option) => (option as HTMLOptionElement).value)).toEqual(['widgets-story', 'clean-analytics', 'mission-control']);
     expect(options.filter((option) => (option as HTMLOptionElement).disabled).every((option) => /\(coming soon\)$/.test(option.textContent))).toBe(true);
     fireEvent.change(chooser, { target: { value: 'widgets-story' } });
     expect(service.getSnapshot().document?.dashboardStyle ?? 'widgets-story').toBe('widgets-story');
   });
 
   it('draws the default style, and says so in the chooser, for a person who had chosen one that does not exist yet', async () => {
-    const service = new PreferencesService({ client: fakeClient({ ...DEFAULTS, dashboardStyle: 'mission-control' }) });
+    const service = new PreferencesService({ client: fakeClient({ ...DEFAULTS, dashboardStyle: 'signal-chain' }) });
     await service.attach('ana');
     await openPage({ service });
     expect(screen.getByRole('combobox', { name: 'Dashboard style' })).toHaveValue('widgets-story');

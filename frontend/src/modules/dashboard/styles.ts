@@ -7,7 +7,7 @@ import type { DashboardStyleDefinition, PageLayout, WidgetInstance } from '../..
 /**
  * The four dashboard styles as data (ADR-044 decision 1). Their default layouts are, for now, the four blocks of the
  * dashboard of before the ADR drawn by the first widgets (`metric-table` and `computer-health`); the full layouts of
- * docs/frontend/dashboard-styles.md#default-layouts arrive with the tasks of each style (412, 414), which
+ * docs/frontend/dashboard-styles.md#default-layouts arrive with the tasks of each style (414), which
  * replace the pages and presets below. Instance identifiers of shipped layouts are fixed.
  */
 
@@ -182,6 +182,59 @@ const ANALYTICS_PAGES: Record<string, PageLayout> = {
   ),
 };
 
+/**
+ * `mission-control` from the rows of its approved mockup (docs/frontend/dashboard-styles.md#default-layouts). On the tablet the narrow
+ * charts stand in pairs and everything else takes the full width; the phone is one column.
+ */
+function missionPage(...rows: readonly (readonly [WidgetInstance, number, number, number, number])[]): PageLayout {
+  let y = 0;
+  let right = false;
+  const tablet = rows.map(([instance, , , w, h]) => {
+    const half = w === 6 && instance.type === 'time-series';
+    const place = { id: instance.id, x: half && right ? 3 : 0, y, w: half ? 3 : 6, h };
+    right = half && !right;
+    if (!right) y += h;
+    return place;
+  });
+  const base = page(...rows);
+  return { ...base, grids: { ...base.grids, tablet } };
+}
+const STRIP_A: WidgetInstance = { id: 'status', type: 'status-strip', version: 1, options: {} };
+const STEPS: WidgetInstance = { id: 'steps', type: 'pipeline-steps', version: 1, options: {} };
+function figures(...series: readonly string[]): WidgetInstance {
+  return { id: 'figures', type: 'key-figures', version: 1, options: { series } };
+}
+const MISSION_OWNER = missionPage(
+  [STRIP_A, 0, 0, 12, 2],
+  [figures('pipeline.snr_db', 'pipeline.mer_db', 'pipeline.signal_level_dbfs', PACKET_LOSS, 'pipeline.images_received', 'cpu.usage_percent', 'memory.used_percent', 'temperature.cpu_celsius'), 0, 2, 12, 2],
+  [STEPS, 0, 4, 12, 3],
+  [drawn('chart-signal', 'signal', 'line'), 0, 7, 8, 6],
+  [EVENTS, 8, 7, 4, 6],
+  [drawn('chart-packets', 'packets', 'line'), 0, 13, 6, 6],
+  [drawn('chart-images', 'images', 'bars'), 6, 13, 6, 6],
+  [drawn('chart-host', 'host', 'line'), 0, 19, 6, 6],
+  [drawn('chart-frames', 'frames', 'line'), 6, 19, 6, 6],
+  [METRICS, 0, 25, 12, 2],
+);
+const MISSION_OPERATOR = missionPage(
+  [STRIP_A, 0, 0, 12, 2],
+  [figures('pipeline.snr_db', 'pipeline.mer_db', 'pipeline.signal_level_dbfs', PACKET_LOSS, 'pipeline.channel_error_rate_percent', 'pipeline.carrier_offset_hz', 'pipeline.sync_losses', 'pipeline.frames_decoded'), 0, 2, 12, 2],
+  [STEPS, 0, 4, 12, 3],
+  [drawn('chart-signal', 'signal', 'line'), 0, 7, 8, 6],
+  [EVENTS, 8, 7, 4, 6],
+  [drawn('chart-packets', 'packets', 'line'), 0, 13, 6, 6],
+  [drawn('chart-frames', 'frames', 'line'), 6, 13, 6, 6],
+  [drawn('chart-channel-errors', 'channel-errors', 'line'), 0, 19, 6, 6],
+  [drawn('chart-carrier', 'carrier', 'line'), 6, 19, 6, 6],
+  [METRICS, 0, 25, 12, 2],
+);
+const MISSION_MINIMAL = missionPage(
+  [STRIP_A, 0, 0, 12, 2],
+  [figures('pipeline.snr_db', PACKET_LOSS, 'pipeline.images_received', 'temperature.cpu_celsius'), 0, 2, 12, 2],
+  [drawn('chart-signal', 'signal', 'line'), 0, 4, 8, 6],
+  [EVENTS, 8, 4, 4, 6],
+);
+
 export const DASHBOARD_STYLES_DATA: Readonly<Record<string, DashboardStyleDefinition>> = {
   'widgets-story': {
     id: 'widgets-story',
@@ -209,7 +262,8 @@ export const DASHBOARD_STYLES_DATA: Readonly<Record<string, DashboardStyleDefini
     titleKey: 'preferences.dashboardStyle.value.mission-control',
     pages: [{ id: 'main', titleKey: 'widgets.pages.main' }],
     defaultDensity: 'compact',
-    presets: SINGLE_PAGE_PRESETS,
+    chrome: { mission: true, range: true, top: ['status-strip', 'key-figures'] },
+    presets: { owner: { main: MISSION_OWNER }, operator: { main: MISSION_OPERATOR }, minimal: { main: MISSION_MINIMAL } },
   },
   'signal-chain': {
     id: 'signal-chain',

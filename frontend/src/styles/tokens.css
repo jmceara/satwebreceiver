@@ -144,6 +144,10 @@
   --analytics-1: #1D6EA2;
   --analytics-2: #C2541B;
   --analytics-3: #AE3A83;
+  /* The lines of style A (mission control), from its approved mockup. */
+  --mission-1: #1D74B8;
+  --mission-2: #C9531A;
+  --mission-3: #0B8F76;
   --series-1: #258CCD;
   --series-2: #A9720A;
 
@@ -268,6 +272,9 @@
   --analytics-1: #4F9BD6;
   --analytics-2: #D9692F;
   --analytics-3: #D14F9E;
+  --mission-1: #4298E0;
+  --mission-2: #E07A2E;
+  --mission-3: #12AC8C;
   --series-1: #4A93CC;
   --series-2: #B8861B;
   --missing-fill: #2C3548;

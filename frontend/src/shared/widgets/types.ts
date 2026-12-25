@@ -176,6 +176,10 @@ export interface DashboardStyleDefinition {
     readonly story?: boolean;
     /** The health of the station above every page, and the pages, the range and the controls in one row under it (task 411). */
     readonly analytics?: boolean;
+    /** The title above everything, the widgets of `top` under it, and then a bar with the range and the zoom of the page (task 412). */
+    readonly mission?: boolean;
+    /** Types drawn above that bar, in edit mode part of the grid as any other. */
+    readonly top?: readonly string[];
     /** A range control in the toolbar that every chart and card of the page follows. */
     readonly range?: boolean;
   };

@@ -15,7 +15,8 @@ import { counterIncreases } from '../../../shared/charts/historyModel';
 import { expectAccessibleInBothThemesOf, measurement, point, renderWidget, snapshot, transport, type FakePlot } from './historyTesting';
 import NoticesWidget from './NoticesWidget';
 import ReceptionTimelineWidget, { HOURS, hourlyIncreases, intactPercent } from './ReceptionTimelineWidget';
-import StationStoryWidget, { receptionOf } from './StationStoryWidget';
+import { receptionOf } from './receptionState';
+import StationStoryWidget from './StationStoryWidget';
 import TimeSeriesWidget from './TimeSeriesWidget';
 import type { WidgetServices } from './services';
 

@@ -164,7 +164,7 @@ test('creates the administrator', async ({ page }) => {
 test('style B is chosen on the dashboard, and the styles that do not exist yet are not', async ({ browser }) => {
   const { context, page } = await device(browser, 1440, 900, false);
   await settled(page);
-  await expect(page.getByRole('combobox', { name: 'Dashboard style' }).locator('option:disabled')).toHaveText([/coming soon/, /coming soon/]);
+  await expect(page.getByRole('combobox', { name: 'Dashboard style' }).locator('option:disabled')).toHaveText([/coming soon/]);
   await chooseStyle(page, 'Clean analytics');
   await expect(page.getByRole('region', { name: 'Station health' })).toBeVisible();
   await context.close();
