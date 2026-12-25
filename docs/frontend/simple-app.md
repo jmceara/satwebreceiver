@@ -116,6 +116,10 @@ and no *Change*; language, theme and mode belong to the browser and stay.
 - A station with more than one live reception changes satellite and receiver in the Advanced mode only, and says so.
 - A save on a configuration changed elsewhere is refused with a sentence, and the sheet stays open.
 
+## Types of picture and watermark
+
+*Settings → Pictures* (task 452). **Types of picture** is one switch for each of the seven types (`src/simple/pictureTypes.ts` names their rules), with the newest picture of the type as its example (an empty disc while there is none) and the space they take for the time kept, from the sizes measured on a station. At least one stays on. **Pictures** shows a button for each type when more than one is on; the newest, the earlier ones, the video, the download and the sharing follow it. **Watermark** (`src/simple/watermark.ts`) writes a name and `{time}` in one of four corners and three sizes; the preview lays the text over the newest picture and is not the final rendering. A mark it cannot write is only turned on and off. Both sheets need the permission to change the configuration.
+
 ## Tests
 
 `src/simple/**/*.test.ts(x)` (signal, offer, retention, every setting saved and read back, gate, focus, words that ADR-046 leaves out) and

@@ -8229,7 +8229,7 @@
       "title": "Tipos de imagem",
       "intro": "Escolha o que a sua estação mostra em Imagens.",
       "last": "Pelo menos um tipo fica ligado.",
-      "space": "Ocupam cerca de {size} GB em {days} dias.",
+      "space": "Ocupam cerca de {size} GB em {days} dias. Um tipo que você liga aparece com as próximas imagens; desligar não apaga as que já chegaram.",
       "name": {
         "colour": "A Terra em cores",
         "clouds": "Nuvens",

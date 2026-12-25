@@ -251,9 +251,9 @@ for (const [width, height] of [
             await check(path);
           }
           const rows = page.locator('button.sm-row');
-          await expect(rows).toHaveCount(4);
+          await expect(rows).toHaveCount(6);
           await expect(rows.nth(1)).toContainText('GOES-1');
-          for (let index = 0; index < 4; index += 1) {
+          for (let index = 0; index < 6; index += 1) {
             await rows.nth(index).click();
             await expect(sheet(page)).toBeVisible();
             await check(`question ${String(index + 1)}`);

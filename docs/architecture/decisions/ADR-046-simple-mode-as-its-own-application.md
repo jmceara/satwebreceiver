@@ -39,3 +39,12 @@ that it is still too much for a beginner, who only wants to point an antenna and
 
 - **Hiding more entries of the full interface.** Refused: the frame, the words and the first run would still be those of an expert tool.
 - **A second frontend.** Refused: two builds, two sets of components and translations for one API.
+
+## Amendment: types of picture and watermark (task 452, 2026-12-25)
+
+Order of the owner, drawing approved the same day. Decision 6 changes:
+
+- The Simple mode shows seven types of picture, three of them on in a new station (the Earth in colour, clouds, moisture). At least one stays on. The choice is kept in `images.simpleType*`.
+- Turning a type off only hides it there. Its enhancement rule keeps running, because the public gallery and the Advanced mode may use it; turning a type on turns its rule and the automatic enhanced products on.
+- The time chosen to keep pictures covers every type shown.
+- The watermark is turned on and off there, with a name, the date and time, one of four corners and one of three sizes. A mark with a logo, repetition or a free position is only turned on and off.

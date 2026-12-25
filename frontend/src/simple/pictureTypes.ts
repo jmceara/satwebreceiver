@@ -42,6 +42,8 @@ export function imagesWith(images: Record<string, unknown>, chosen: ReadonlySet<
   }
   return {
     ...images,
+    // Without the master switch no rule runs and the type would never appear.
+    enhancedProducts: true,
     ...Object.fromEntries(PICTURE_TYPES.map((type) => [type.option, chosen.has(type.id)])),
     ...(images['enhancementRules'] === undefined ? {} : { enhancementRules: rules }),
   };

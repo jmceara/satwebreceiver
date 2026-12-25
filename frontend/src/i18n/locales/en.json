@@ -8229,7 +8229,7 @@
       "title": "Types of picture",
       "intro": "Choose what your station shows in Pictures.",
       "last": "At least one type stays on.",
-      "space": "They take about {size} GB for {days} days.",
+      "space": "They take about {size} GB for {days} days. A type you turn on appears with the next pictures; turning one off does not delete those that arrived.",
       "name": {
         "colour": "The Earth in colour",
         "clouds": "Clouds",

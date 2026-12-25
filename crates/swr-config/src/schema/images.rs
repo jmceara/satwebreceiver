@@ -125,11 +125,17 @@ pub struct Images {
     /// The types of picture the Simple mode shows (task 452). They hide or show only: the rules say
     /// what the station makes.
     pub simple_type_colour: bool,
+    /// Shows clouds there.
     pub simple_type_clouds: bool,
+    /// Shows moisture in the air there.
     pub simple_type_moisture: bool,
+    /// Shows storms there.
     pub simple_type_storms: bool,
+    /// Shows sea temperature there.
     pub simple_type_sea_temperature: bool,
+    /// Shows ground temperature there.
     pub simple_type_ground_temperature: bool,
+    /// Shows cloud height there.
     pub simple_type_cloud_height: bool,
     /// Task 249: the rules of automatic enhanced products, by identifier
     /// (`schema::enhancement`). Without the key, the default set.
