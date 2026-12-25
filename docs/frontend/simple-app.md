@@ -9,12 +9,13 @@ in the section `simpleApp` of both catalogs.
 
 | Address | Screen | State |
 |---|---|---|
-| `/simple` | *Images*, the home | Says that it is not ready and leads to the gallery, until task 442 |
+| `/simple` | *Images*, the home | Built; task 442 is open: not compared with the mockup yet |
+| `/simple/first-picture` | The last step of the first run; `?later=1` when the antenna was left for later | Built, as *Images* |
 | `/simple/antenna` | *Antenna* | Available |
 | `/simple/antenna/align` | The alignment on the computer; `?first=1` is step 4 of the first run | Available |
 | `/simple/antenna/phone` | The alignment on the phone, opened by the QR code | Available |
 | `/simple/settings` | *Settings* | Available |
-| `/simple/setup` | The first run | Available: location, satellite and receiver, then the alignment. The first picture (task 442) follows |
+| `/simple/setup` | The first run | Available: location, satellite and receiver, then the alignment and the wait for the first picture |
 
 - `app/routes.tsx` holds them outside `AppLayout`; `simple/screens.ts` is one file loaded when one of them is opened.
 - **Until task 445 nothing leads to them.** The Simple mode keeps the screens of ADR-026. Opening one of the addresses makes the new
@@ -73,6 +74,21 @@ alignment, which also follows the receiver question of the first run and a chang
 - **What is missing first** — without a place or without a satellite the page says which and leads to that question.
 - **Different from the mockup** — the place is the one of the station, never the one of the phone; the note about north, the missing satellite and the address that a phone cannot
   open are not drawn there; the first run has no way back from this step, because the reception already exists.
+
+## Images
+
+Code: `simple/images/`. The colour pictures of the whole Earth (rules of `pictureTime.ts`, region `Full Disk`), from the products of the station.
+
+- **Newest** — the last picture; "now" only with a signal and less than 100 minutes old, otherwise the hour and that it is the last one. At night it says why the
+  colours are gone. Night is the hour of the sun under the satellite.
+- **Earlier** — today or yesterday by the clock of the viewer, 12 at first and all when asked. Where pictures did not arrive, a line says how many and between which hours.
+- **Day in motion** — the pictures of today, stopped at first for whoever asks for less motion. The video is an export of the station (MP4, or GIF where it has no encoder).
+- **Share** — the menu of the device, or a copy, where the browser has them (HTTPS); elsewhere the download. The picture is drawn again first, so only its pixels are sent.
+- **Before the first picture** — looking for the signal, receiving, making the picture (both parts of one scan are complete). The place of the picture stays empty: the
+  mockup draws a half-made Earth there, which would be a demonstration.
+- **Colour pictures** — `images.enhancedProducts` is off on a new installation, and without it there is never a picture here. The first reception made in the Simple mode
+  turns it on; a station that has it off says so, with a button.
+- **Notices** — receiver unplugged, signal lost (with the hour only when this page saw it go), disk almost full with an estimate of the days left.
 
 ## Settings
 
