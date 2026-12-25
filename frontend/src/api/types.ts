@@ -2359,6 +2359,24 @@ export type PointingSkewState = 'available' | 'notApplicable' | 'unavailable';
 /** The polarization a satellite is stated to transmit with. */
 export type PointingPolarization = 'vertical' | 'horizontal' | 'rightHandCircular' | 'leftHandCircular';
 
+/** Why a satellite cannot be chosen from the place of the station. */
+export type SatelliteRefusal = 'notTransmitting' | 'testingPasses' | 'belowHorizon' | 'onHorizon' | 'testingLargeDish' | 'testing';
+
+/** `GET /api/v1/antenna/satellites`: the satellites from the registered place, the ones that can be received first. */
+export interface SatelliteOfferAnswer {
+  located: boolean;
+  lowestElevationDeg: number;
+  best: string | null;
+  satellites: {
+    id: string;
+    name: string;
+    elevationDeg: number | null;
+    receivable: boolean;
+    reason: SatelliteRefusal | null;
+    needsClearHorizon: boolean;
+  }[];
+}
+
 /** The orbital elements a pointing was calculated from. */
 export interface PointingElements {
   noradId: number;

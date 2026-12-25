@@ -14,6 +14,7 @@ mod catalog;
 mod error;
 mod magnetic;
 mod manager;
+mod offer;
 mod orbit;
 mod overrides;
 mod pointing;
@@ -27,6 +28,10 @@ pub use magnetic::{
     decimal_year, extract_cof,
 };
 pub use manager::{Overview, ProfileView, SatelliteManager, Selected};
+pub use offer::{
+    CLEAR_HORIZON_ELEVATION_DEG, LOWEST_RECEIVABLE_ELEVATION_DEG, OfferRefusal, OfferedSatellite, best,
+    offer,
+};
 pub use orbit::{
     AgeState, ElementsFormat, FetchError, FetchLimits, Fetcher, Geodetic, InputError,
     MAX_ELEMENTS_PER_INPUT, MAX_INPUT_BYTES, OrbitalElements, ParseReport, ParsedEntry,

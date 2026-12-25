@@ -42,6 +42,7 @@ use crate::preferences;
 use crate::pipelines;
 use crate::platform;
 use crate::plugins;
+use crate::offer;
 use crate::pointing;
 use crate::processing;
 use crate::products;
@@ -409,6 +410,7 @@ pub fn api_routes() -> Routes {
             preferences::put,
         )
         .get(pointing::POINTING_PATH, P::AntennaView, pointing::current)
+        .get(offer::SATELLITE_OFFER_PATH, P::AntennaView, offer::list)
         .get(passes::PASSES_PATH, P::AntennaView, passes::list)
         .get(
             quality::QUALITY_MEASUREMENTS_PATH,

@@ -35,6 +35,9 @@ const EXCEPTIONS: readonly { readonly selector: string; readonly reason: string 
   },
 ];
 
+/** The Simple mode in its own frame (task 439). */
+const SIMPLE_SCREENS = ['/simple', '/simple/antenna', '/simple/settings'];
+
 const THEMES = ['light', 'dark'] as const;
 
 async function auditTargets(page: Page): Promise<string[]> {
@@ -76,9 +79,9 @@ for (const theme of THEMES) {
       }, theme);
     });
 
-    for (const module of MODULES) {
-      test(`${module.path} fits 360 px with touch-sized targets`, async ({ page }) => {
-        await page.goto(module.path);
+    for (const path of [...MODULES.map((module) => module.path), ...SIMPLE_SCREENS]) {
+      test(`${path} fits 360 px with touch-sized targets`, async ({ page }) => {
+        await page.goto(path);
         await expect(page.locator('main#main-content')).toBeVisible();
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         // Let loading states settle: the page shows a result (or an error) and no spinner.

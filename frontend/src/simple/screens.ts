@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/** What `routes.tsx` loads on demand: the frame, its styles and its screens. */
+export { SimpleApp } from './SimpleApp';
+export { FirstRunPage } from './first-run/FirstRunPage';
+export { LaterPage } from './LaterPage';
+export { SettingsPage } from './settings/SettingsPage';

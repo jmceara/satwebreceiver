@@ -39,6 +39,7 @@ mod magnetic;
 mod middleware;
 mod metrics;
 mod monitor;
+mod offer;
 mod orbital;
 mod overlay;
 mod passes;
@@ -141,6 +142,7 @@ pub use pipelines::{
 };
 pub use platform::PlatformBody;
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
+pub use offer::SATELLITE_OFFER_PATH;
 pub use pointing::POINTING_PATH;
 pub use products::{
     PRODUCT_PATH, PRODUCT_THUMBNAIL_PATH, PRODUCTS_FACETS_PATH, PRODUCTS_LATEST_PATH,

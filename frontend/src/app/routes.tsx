@@ -35,6 +35,7 @@ import { SatelliteManagerPage } from '../modules/satellite-manager/SatelliteMana
 import { SdrManagerPage } from '../modules/sdr-manager/SdrManagerPage';
 import { SpectrumPage } from '../modules/spectrum/SpectrumPage';
 import { ModeGate, useInterfaceMode } from '../shared/interfaceMode';
+import { simpleRoutes } from '../simple/routes';
 import { MODULES, type ModuleEntry } from './modules';
 import { NotFoundPage } from './NotFoundPage';
 
@@ -178,4 +179,6 @@ export const routes: RouteObject[] = [
       { path: 'account', element: <AccountPage />, handle: accountHandle },
       { path: '*', element: <NotFoundPage />, handle: notFoundHandle }],
   },
+  // The Simple mode in its own frame (ADR-046): opened by its address until task 445 makes it what the mode shows.
+  simpleRoutes,
 ];

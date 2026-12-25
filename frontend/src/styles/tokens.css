@@ -127,6 +127,11 @@
   /* The page behind the menu, the search and the sheet of the phone. */
   --menu-scrim: rgb(8 12 22 / .5);
 
+  /* The Simple mode (ADR-046, task 439): the line of a control, the page behind a sheet and the shadow of the sheet, from its mockup. */
+  --simple-line: #7C8698;
+  --simple-scrim: rgb(4 8 14 / .62); --simple-over-map: rgb(11 14 20 / .85); --simple-sea: #122C4A; --simple-pin: #D8283F;
+  --simple-shadow-lg: 0 20px 40px -14px rgb(30 41 59 / .3);
+
   /* The shadow of the chosen button inside a track of buttons. */
   --track-shadow: rgb(0 0 0 / .14);
 
@@ -248,6 +253,8 @@
   --overlay: rgb(0 0 0 / .6);
   --shadow: 0 8px 24px -8px rgb(0 0 0 / .55), 0 2px 6px -2px rgb(0 0 0 / .4);
   --shadow-lg: 0 20px 48px -12px rgb(0 0 0 / .6), 0 8px 20px -6px rgb(0 0 0 / .45);
+  --simple-line: #6D7890;
+  --simple-shadow-lg: 0 20px 48px -12px rgb(0 0 0 / .7);
   --series-1: #4A93CC;
   --series-2: #B8861B;
   --missing-fill: #2C3548;

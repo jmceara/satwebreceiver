@@ -1000,6 +1000,11 @@ Since task 112 the answer also has `elevation` (`geometricDeg`; `apparentDeg` an
 `pointing.elements_old` when the elements are older than `antenna.orbitalData.warnAfterDays` at `time`. The location of the station is **never part of the answer**. `501 api.not_implemented` without the configuration.
 Tests: `crates/swr-api/tests/pointing.rs`.
 
+**Satellites for the place** (task 440, `offer.rs`; `antenna.view`, additive). `GET /api/v1/antenna/satellites` takes no parameter and answers `located`, `lowestElevationDeg` (5),
+`best` (an identifier, or `null` without a place or when none can be received) and `satellites`, the ones that can be received first: `id`, `name`, `elevationDeg` (`null` without a
+place or for one that passes), `receivable`, `reason` (`notTransmitting`, `testingPasses`, `belowHorizon`, `onHorizon`, `testingLargeDish`, `testing`, or `null`) and
+`needsClearHorizon` (receivable under 15 degrees). The rule is `swr_satellite::offer`, from the nominal longitudes. The place is never part of the answer.
+
 **Declination.** `magneticDeclination` is the operator's (`antenna.pointing.magneticDeclinationDeg`, source `magneticDeclinationSource` or `operator input`) when configured; otherwise the declination
 of the station's position, height and `time` from the [magnetic model](#magnetic-model) valid at `time`, with the source `<model name> (model)`; otherwise `null` and no magnetic azimuth.
 

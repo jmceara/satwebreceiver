@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { useEffect, useRef } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Navigate, Outlet, useLocation } from 'react-router';
 
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useI18n } from '../i18n/useI18n';
@@ -20,6 +20,7 @@ import { SetupBanner } from '../layout/SetupBanner';
 import { Shell } from '../layout/Shell';
 import { ThemeButton } from '../layout/ThemeButton';
 import { DRAWER_QUERY, useMediaQuery } from '../layout/useMediaQuery';
+import { useSimpleRedirect } from '../simple/useSimpleRedirect';
 
 /** Product name: a proper noun, so it is not part of the translation catalog. */
 const PRODUCT_NAME = 'SatWebReceiver';
@@ -41,6 +42,9 @@ export function AppLayout() {
   const menu = useMenuState(variant);
   const frame = useMenuFrame(menu, meta?.crumbs ?? [], variant !== 'classic');
 
+  // The Simple mode with its own screens (ADR-046): its home takes the place of the dashboard.
+  const simple = useSimpleRedirect();
+
   const title = meta === undefined ? PRODUCT_NAME : `${t(meta.titleKey)} · ${PRODUCT_NAME}`;
   useEffect(() => {
     document.title = title;
@@ -59,6 +63,7 @@ export function AppLayout() {
     mainRef.current?.focus();
   }, [pathname]);
 
+  if (simple !== null) return <Navigate to={simple} replace />;
   return (
     <MenuContext.Provider value={menu}>
       <AlertWatch active={frame !== undefined}>

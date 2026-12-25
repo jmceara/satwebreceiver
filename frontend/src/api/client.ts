@@ -61,6 +61,7 @@ import {
   isOrbitalUploadResult,
   isPassPrediction,
   isPointing,
+  isSatelliteOfferAnswer,
   isAnimationCapabilities,
   isAnimationExportCancelled,
   isAnimationExportJob,
@@ -135,6 +136,7 @@ import type {
   PassPrediction,
   PassQuery,
   Pointing,
+  SatelliteOfferAnswer,
   PointingQuery,
   AnimationCapabilities,
   AnimationCompositionRequest,
@@ -708,6 +710,8 @@ export interface ApiClient {
     options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>,
   ) => Promise<OrbitalPosition>;
   /** `GET /api/v1/antenna/pointing`: the azimuth, elevation, range and skew to point the registered antenna at a satellite (task 113). */
+  /** The satellites that can be received from the registered place, why not the others, and the best one. */
+  getSatelliteOffer: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<SatelliteOfferAnswer>;
   getPointing: (query?: PointingQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<Pointing>;
   /** `GET /api/v1/antenna/passes`: the predicted passes of the tracked satellites over the registered station (task 208). */
   getPasses: (query?: PassQuery, options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<PassPrediction>;
@@ -1174,6 +1178,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         isOrbitalPosition,
         requestOptions,
       ),
+    getSatelliteOffer: (requestOptions) => request('/api/v1/antenna/satellites', isSatelliteOfferAnswer, requestOptions),
     getPointing: (query, requestOptions) => {
       const parts: string[] = [];
       if (query?.satellite !== undefined) parts.push(`satellite=${encodeURIComponent(query.satellite)}`);

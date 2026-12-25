@@ -19,7 +19,7 @@ use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
 use swr_api::{
     AccessPolicy, ApiContext, Asset, AssetSource, ConfigServices, ORBITAL_UPLOAD_PATH,
-    POINTING_PATH, SystemStatus, router,
+    POINTING_PATH, SATELLITE_OFFER_PATH, SystemStatus, router,
 };
 use swr_config::{ConfigManager, Pointing, PointingSatellite, Real, Settings, Station};
 use swr_core::{
@@ -697,4 +697,30 @@ async fn the_skew_is_not_applicable_to_another_orbit_and_unavailable_at_the_zeni
     assert_eq!(status, StatusCode::OK, "{leo}");
     assert_eq!(leo["skew"]["state"], "notApplicable");
     assert_eq!(leo["skew"]["reason"], "notGeostationary");
+}
+
+#[tokio::test]
+async fn the_offer_names_the_best_satellite_and_the_reason_of_the_others() {
+    let f = fixture(|s| s.antenna.station = station(-23.55, -46.63));
+    let (status, body) = send(&f.app, Method::GET, SATELLITE_OFFER_PATH, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["located"], true);
+    assert_eq!(body["best"], "goes-19");
+    let first = &body["satellites"][0];
+    assert_eq!(first["id"], "goes-19");
+    assert_eq!(first["receivable"], true);
+    assert!(first["reason"].is_null());
+    assert_eq!(first["needsClearHorizon"], false);
+    let elevation = first["elevationDeg"].as_f64().unwrap();
+    assert!((47.0..49.0).contains(&elevation), "{elevation}");
+    assert_eq!(body["satellites"][1]["reason"], "belowHorizon");
+    // The place of the station is never part of the answer.
+    assert!(!body.to_string().contains("46.63"), "{body}");
+
+    let f = fixture(|_| {});
+    let (status, body) = send(&f.app, Method::GET, SATELLITE_OFFER_PATH, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["located"], false);
+    assert!(body["best"].is_null());
+    assert!(body["satellites"][0]["elevationDeg"].is_null());
 }

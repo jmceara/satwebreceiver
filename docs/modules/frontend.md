@@ -151,7 +151,8 @@ the registry or an entry has none. The route of each module is in
   build time as `__APP_VERSION__` from `package.json` (`vite.config.ts` `define`).
 - **Interface mode** (task 254): `visibleModules` also takes the mode and leaves out the advanced modules in the Simple
   mode; every route is wrapped in `ModeGate`, which shows the *Advanced screen* banner above an advanced module opened
-  in the Simple mode ([../frontend/components.md](../frontend/components.md#interface-mode)).
+  in the Simple mode ([../frontend/components.md](../frontend/components.md#interface-mode)). The routes under `/simple` are outside
+  `AppLayout`, in the frame of ADR-046 ([../frontend/simple-app.md](../frontend/simple-app.md)).
 - **Permissions**: `visibleModules(modules, granted, mode)` filters by `permission` and `inMenu`; the granted set
   comes from `PermissionsProvider` (`src/app/permissions.tsx`), empty by default: nobody is signed in and
   no entry requires a permission yet. Task 117 fills the provider.
