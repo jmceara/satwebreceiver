@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::auth::SecureTransport;
 use crate::error::ApiError;
 use crate::response::{ApiFailure, json_response};
+use crate::route::RequestRoute;
 use crate::system::ApiContext;
 use crate::tls::CertificateInfo;
 
@@ -46,12 +47,16 @@ struct CertificateBody {
     certificate: Option<CertificateInfo>,
     /// The authority certificate can be downloaded.
     authority_download: bool,
+    /// The port of the HTTPS address for a phone on the same host (ADR-047); `null` without one, and
+    /// to a request that a reverse proxy passed on: that port is not at the address of the proxy.
+    phone_port: Option<u16>,
 }
 
 /// `GET /api/v1/system/certificate`.
 pub(crate) async fn info(
     State(context): State<ApiContext>,
     transport: Option<Extension<SecureTransport>>,
+    route: Option<Extension<RequestRoute>>,
 ) -> Response {
     let tls = context.certificate();
     let body = CertificateBody {
@@ -62,6 +67,9 @@ pub(crate) async fn info(
         secure: transport.is_some(),
         certificate: tls.map(|tls| tls.info().clone()),
         authority_download: tls.is_some_and(|tls| tls.authority_pem().is_some()),
+        phone_port: context
+            .phone_port()
+            .filter(|_| !route.is_some_and(|Extension(route)| route.passed_on())),
     };
     json_response(StatusCode::OK, &body)
 }

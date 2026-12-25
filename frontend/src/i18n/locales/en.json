@@ -1581,6 +1581,7 @@
       "certificateFile": "Certificate file",
       "privateKeyFile": "Private key file",
       "httpRedirectPort": "Redirect port (plain HTTP to HTTPS)",
+      "phoneHttpsPort": "HTTPS port for a phone",
       "trustedProxies": "Trusted reverse proxies"
     },
     "security": {
@@ -1707,6 +1708,7 @@
       "certificateFile": "Absolute path of the certificate chain (PEM) used when HTTPS is files.",
       "privateKeyFile": "Absolute path of the private key (PEM) used when HTTPS is files. Keep the file readable only by the account that runs the station.",
       "httpRedirectPort": "A port on which plain HTTP requests are sent to HTTPS; 0 turns it off. Needs HTTPS and a port other than the one above.",
+      "phoneHttpsPort": "A second address, by HTTPS, for a phone: its browser gives the compass and the tilt only there. The station makes the certificate, so the phone shows a warning the first time. 0 turns it off. Not used while HTTPS is on.",
       "trustedProxies": "Addresses or networks (for example 127.0.0.1 or 10.0.0.0/24) of the reverse proxies whose forwarding headers (client address, scheme, host) are believed. Anything else is ignored. Leave empty when no reverse proxy is used."
     },
     "security": {
@@ -5663,6 +5665,8 @@
         "stop": "Stop sensors",
         "unavailableTitle": "The sensors are not available",
         "statusInsecure": "The browser gives its sensors only on a secure page (HTTPS). Open this page over HTTPS to use them; the target angles above still work.",
+        "openSecure": "Open this page by HTTPS",
+        "openSecureText": "The phone may show a warning first, because the station made its own certificate.",
         "statusUnsupported": "This browser has no orientation sensor. The target angles above still work.",
         "statusIdle": "The sensors are off. Press Start sensors.",
         "statusIdlePermission": "The sensors are off. Press Start sensors; the phone will ask for permission.",
@@ -8597,6 +8601,8 @@
         "insecure": "The browser blocked the sensors",
         "missing": "This phone has no compass",
         "insecureText": "The compass only works at the address that starts with https.",
+        "useCompass": "Use the compass",
+        "useCompassText": "The phone opens the secure address of the station and may show a warning first. Continue only if it is your station.",
         "reading": "Reading the sensors",
         "allow": "If the phone asks, allow the motion."
       },

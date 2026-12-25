@@ -229,7 +229,7 @@ the application), is not the file system root and is not the directory of the ex
 the composition root in `ValidationContext`, which keeps the validation free of I/O). The listening
 address has no cross-field rule (the rule of ADR-016 that required `network.allowUnauthenticatedRemote`
 for an address that is not a loopback address was removed with the option by task 116). The
-`network` options of task 124 have three: `network.https` = `files` needs `network.certificateFile` and
+`network` options of task 124 have three (`network.phoneHttpsPort`, task 444, has none: where it does not apply it is ignored): `network.https` = `files` needs `network.certificateFile` and
 `network.privateKeyFile`, both absolute with no `..` (`config.required`, `config.path_not_absolute`,
 `config.path_traversal`); `network.httpRedirectPort` other than 0 needs HTTPS and a port different from
 `network.port` (`config.not_allowed_value`, reason `requires_https` or `same_as_port`); no

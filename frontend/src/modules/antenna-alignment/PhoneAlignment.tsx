@@ -20,6 +20,7 @@ import { StateBadge } from '../../components/StateBadge';
 import { TiltGauge } from '../../components/TiltGauge';
 import type { TranslationKey } from '../../i18n/catalog';
 import { useI18n } from '../../i18n/useI18n';
+import { usePhoneAddress } from '../../shared/phoneAddress';
 import { PhoneCalibrationCard, type MagneticApi } from './PhoneCalibrationCard';
 import { PhoneLocation } from './PhoneLocation';
 import { PhoneOrbit } from './PhoneOrbit';
@@ -46,7 +47,7 @@ import { readPointing } from './satelliteModel';
 import { useOrientation, type SensorStatus } from './useOrientation';
 import { browserWakeRequest, useWakeLock, type WakeRequest } from './useWakeLock';
 
-export type PhoneApi = PointingApi & MagneticApi & Pick<ApiClient, 'saveConfigSection' | 'refreshOrbital'>;
+export type PhoneApi = PointingApi & MagneticApi & Pick<ApiClient, 'saveConfigSection' | 'refreshOrbital' | 'getStationCertificate'>;
 
 /** The browser features of the page; tests give their own. */
 export interface PhoneDevice {
@@ -126,6 +127,7 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
   const [viewing, setViewing] = useState(target ?? '');
   const [calibration, setCalibration] = useState<PhoneCalibration>(() => loadCalibration(features.store));
   const sensors = useOrientation(features.orientation, calibration.edge);
+  const address = usePhoneAddress(api);
   const wake = useWakeLock(features.wake);
 
   const load = useCallback((signal: AbortSignal) => api.getPointing(pointingQuery(viewing, undefined), { signal }), [api, viewing]);
@@ -347,6 +349,12 @@ function PhoneView({ api, features, section, revision, overview, profiles, reloa
           </p>
 
           <SensorStatusView status={sensors.status} needsPermission={features.orientation?.needsPermission ?? false} />
+          {sensors.status === 'insecure' && address.elsewhere && (
+            <p>
+              <a href={address.origin + window.location.pathname + window.location.search}>{t('antennaAlignment.phone.sensors.openSecure')}</a>
+              {` ${t('antennaAlignment.phone.sensors.openSecureText')}`}
+            </p>
+          )}
           {reading !== null && !reading.absolute && (
             <Alert tone="attention">
               <span data-testid="phone-relative">{t('antennaAlignment.phone.sensors.relative')}</span>

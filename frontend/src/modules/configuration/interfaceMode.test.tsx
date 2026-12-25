@@ -60,7 +60,7 @@ function document(): ConfigDocument {
     restartPending: [],
     settings: {
       general: { dataDir: 'data', logLevel: 'information' },
-      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, trustedProxies: [] },
+      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, phoneHttpsPort: 8791, trustedProxies: [] },
       interface: { language: 'en' },
       plugins: { goesHritStoreLritFiles: false },
       // Every option of the section at its default, so that the page's Save reaches the server's check.
@@ -351,7 +351,7 @@ describe('the Configuration page in the Simple mode', () => {
     // The TLS tuning stays in the Advanced mode.
     expect(screen.queryByRole('textbox', { name: /Certificate file/ })).toBeNull();
     expect(screen.queryByRole('textbox', { name: /Private key file/ })).toBeNull();
-    expect(screen.getByText('4 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
+    expect(screen.getByText('5 more options of this section are shown in the Advanced mode (Configuration, General).')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: /^Port/ }), { target: { value: '8800' } });
     await go('Save');
     await settle();
@@ -366,6 +366,7 @@ describe('the Configuration page in the Simple mode', () => {
       certificateFile: '',
       privateKeyFile: '',
       httpRedirectPort: 0,
+      phoneHttpsPort: 8791,
       trustedProxies: [],
     });
   });

@@ -47,6 +47,9 @@ services, so it stops first.
   answers `307` to the `https` address of an allowed `Host` and `421` to any other. The
   composition root prepares the plan before the services (`listen_plan` in `run.rs`): a failure exits
   with the startup code (4). Details: [network-security](../security/network-security.md#native-https).
+- **Address for a phone** (task 444). `ListenPlan::prepare_phone_tls` prepares the generated certificate and `ApiServer` serves a second
+  router over `TlsListener` on `network.phoneHttpsPort`, its context differing only in certificate and transport rules
+  ([network-security](../security/network-security.md#https-address-for-a-phone)).
 - **Request route** (task 124, `src/route.rs`). `RequestRoute::resolve` reads the TCP peer and the
   forwarding headers against `network.trustedProxies` (`TrustedProxies`), once per request, in the
   outermost layer: client address (right to left over `X-Forwarded-For` or `Forwarded`, skipping
@@ -57,7 +60,7 @@ services, so it stops first.
   ([network-security](../security/network-security.md#reverse-proxy)).
 - **Certificate resources** (task 124, `src/certificate.rs`, public): `GET /api/v1/system/certificate`
   (`https` `off`/`files`/`generated`, `secure` for this connection, `certificate` with `source`,
-  `fingerprintSha256`, `authorityFingerprintSha256`, `names`, `notAfter`, and `authorityDownload`) and
+  `fingerprintSha256`, `authorityFingerprintSha256`, `names`, `notAfter`, `authorityDownload`, and `phonePort`, task 444, additive) and
   `GET /api/v1/system/certificate/authority` (the PEM of the authority as `satwebreceiver-authority.crt`,
   `404 api.not_found` when the certificate is not a generated one). Neither reads a private key.
 - **Start failures.** A port already in use, an address not available on the computer or a port the

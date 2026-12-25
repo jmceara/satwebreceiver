@@ -57,14 +57,16 @@ the step, the way back and *Continue*; a station that has a reception leads back
 Code: `simple/antenna/`. *Antenna* says how the signal is, the Viterbi corrections per frame and where the antenna should point, and leads to the
 alignment, which also follows the receiver question of the first run and a change of satellite.
 
-- **On the computer** (`AlignPage.tsx`) — a QR code opens the phone page at the address in use, and the page follows the phone while it is open
+- **On the computer** (`AlignPage.tsx`) — a QR code opens the phone page at the HTTPS address for a phone (`shared/phoneAddress.ts`), or at the address in use without one, and the page follows the phone while it is open
   ([swr-api](../modules/swr-api.md), *Alignment phone*). *Continue without the phone* gives the direction, the height and the signal in words. The code is
   drawn by `qrCode.ts` (byte mode, level L, versions 1 to 5), without a dependency. At an address that only the computer understands (`localhost`) the page
   says so instead of drawing a code that cannot work.
 - **On the phone** (`PhonePage.tsx`) — direction, height, signal. **Only a button changes the step**, whatever the sensors read; a direction that moves during
   the height is said and the step stays. It is always dark, has no tabs, and opens even in a browser that uses the Advanced mode.
-- **Before the code** — with the certificate of the station (`GET /api/v1/system/certificate` says `generated`) the page says which warning the phone will show and what to touch;
-  by plain HTTP, that the phone works there without the compass ([ADR-047](../architecture/decisions/ADR-047-phone-access-by-https.md)). Otherwise only the closed question of the mockup.
+- **Before the code** — when the phone will not know the certificate the page says which warning it will show and what to touch; by plain HTTP
+  without that address, that the phone works there without the compass. Otherwise only the closed question of the mockup. A phone that opened
+  the plain address is offered *Use the compass*, which leads to the HTTPS one; the Advanced phone page has the same link
+  ([ADR-047](../architecture/decisions/ADR-047-phone-access-by-https.md)).
 - **Sensors** — those of the [full alignment](../modules/frontend.md#antenna-alignment-module-task-107). Refused, missing, blocked without HTTPS or not measured from north:
   the page says which and gives the direction and the height in words. A step is right within 3 degrees and stops being right past 5 (direction) or 4 (height).
 - **North** — the compass is never used without the correction for the place. While the station has neither the value of the operator nor the magnetic

@@ -729,6 +729,15 @@ const SPECS: &[Spec] = &[
         )
     },
     Spec {
+        minimum: Some(0),
+        maximum: Some(65535),
+        ..Spec::new(
+            "network.phoneHttpsPort",
+            FieldKind::Integer,
+            "config.network.phoneHttpsPort",
+        )
+    },
+    Spec {
         max_items: Some(MAX_LIST_ENTRIES),
         items: Some(list(ItemDescriptor {
             max_length: Some(MAX_CIDR_BYTES),
@@ -1762,6 +1771,7 @@ mod tests {
                             | "network.certificateFile"
                             | "network.privateKeyFile"
                             | "network.httpRedirectPort"
+                            | "network.phoneHttpsPort"
                             | "network.trustedProxies"
                     )
             );
@@ -1799,6 +1809,10 @@ mod tests {
         assert_eq!(
             field("network.httpRedirectPort").unwrap().default,
             Value::from(0)
+        );
+        assert_eq!(
+            field("network.phoneHttpsPort").unwrap().default,
+            Value::from(8791)
         );
         assert_eq!(
             field("network.certificateFile").unwrap().default,

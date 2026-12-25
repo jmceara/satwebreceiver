@@ -596,6 +596,24 @@
     },
     {
       "affectsReception": false,
+      "default": 8791,
+      "descriptionKey": "config.network.phoneHttpsPort",
+      "environment": null,
+      "items": null,
+      "key": "network.phoneHttpsPort",
+      "kind": {
+        "type": "integer"
+      },
+      "maxItems": null,
+      "maxLength": null,
+      "maximum": 65535,
+      "minimum": 0,
+      "restartRequired": true,
+      "secret": false,
+      "unit": null
+    },
+    {
+      "affectsReception": false,
       "default": [],
       "descriptionKey": "config.network.trustedProxies",
       "environment": null,

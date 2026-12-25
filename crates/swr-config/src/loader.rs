@@ -1228,6 +1228,11 @@ fn load_network(
         .and_then(|port| u16::try_from(port).ok());
     mark("network.httpRedirectPort", redirect.is_some());
     network.http_redirect_port = redirect.unwrap_or(defaults.http_redirect_port);
+    let phone = get("phoneHttpsPort")
+        .and_then(Value::as_u64)
+        .and_then(|port| u16::try_from(port).ok());
+    mark("network.phoneHttpsPort", phone.is_some());
+    network.phone_https_port = phone.unwrap_or(defaults.phone_https_port);
     let proxies = get("trustedProxies")
         .and_then(Value::as_array)
         .map(|items| {

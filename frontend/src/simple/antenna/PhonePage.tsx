@@ -8,8 +8,9 @@ import { browserOrientationSource } from '../../modules/antenna-alignment/phoneS
 import { useOrientation } from '../../modules/antenna-alignment/useOrientation';
 import { browserWakeRequest, useWakeLock } from '../../modules/antenna-alignment/useWakeLock';
 import { usePageVisible } from '../../modules/spectrum/useSpectrumStream';
+import { usePhoneAddress } from '../../shared/phoneAddress';
 import { SimpleIcon, type SimpleIconName } from '../icons';
-import { FIRST_RUN_QUERY, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_FIRST_PICTURE } from '../place';
+import { FIRST_RUN_QUERY, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_FIRST_PICTURE, SIMPLE_PHONE } from '../place';
 import { usePlaceText } from '../settings/texts';
 import { useStation } from '../useStation';
 import { aimOf, bearing, compassPoint, heightWord, isRight, type PhoneReading, type Target } from './aim';
@@ -59,6 +60,7 @@ export function PhonePage() {
   const [blocked, setBlocked] = useState(false);
   useWakeLock(wake);
   useSayHere();
+  const address = usePhoneAddress(useStation().services.api);
 
   const frame = {
     step,
@@ -119,18 +121,27 @@ export function PhonePage() {
   const without = blocked || status === 'denied' || status === 'noData' || (status === 'live' && reading?.absolute === false);
   if (without) {
     const why = blocked && source?.secureContext === false ? 'insecure' : status === 'denied' ? 'denied' : 'missing';
+    const compassAt = why === 'insecure' && address.elsewhere ? `${address.origin}${SIMPLE_PHONE}${first ? `?${FIRST_RUN_QUERY}=1` : ''}` : null;
     return (
       <PhoneFrame
         {...frame}
         view="without"
         footer={
-          <button type="button" className="sm-btn sm-primary" onClick={toSignal}>
-            {t('simpleApp.align.seeSignal')}
-          </button>
+          <>
+            {compassAt !== null && (
+              <a className="sm-btn sm-primary" href={compassAt}>
+                {t('simpleApp.align.sensors.useCompass')}
+              </a>
+            )}
+            <button type="button" className={`sm-btn${compassAt === null ? ' sm-primary' : ''}`} onClick={toSignal}>
+              {t('simpleApp.align.seeSignal')}
+            </button>
+          </>
         }
       >
         <Warning icon="warning" title={t(`simpleApp.align.sensors.${why}`)} />
         {why === 'insecure' && <p className="sm-say sm-https">{t('simpleApp.align.sensors.insecureText')}</p>}
+        {compassAt !== null && <p className="sm-say">{t('simpleApp.align.sensors.useCompassText')}</p>}
         <p className="sm-say">
           {`${t('simpleApp.align.byHand.turn')} `}
           <b>{t(`simpleApp.align.point.${compassPoint(target.azimuth)}`)}</b>

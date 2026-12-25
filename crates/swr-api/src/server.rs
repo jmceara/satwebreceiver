@@ -17,7 +17,7 @@ use crate::access::ListenPlan;
 use crate::redirect;
 use crate::router;
 use crate::system::ApiContext;
-use crate::tls::TlsListener;
+use crate::tls::{Tls, TlsListener};
 
 /// The Web API as a service.
 ///
@@ -39,6 +39,7 @@ struct Running {
     shutdown: ShutdownSignal,
     local_addr: SocketAddr,
     redirect_addr: Option<SocketAddr>,
+    phone_addr: Option<SocketAddr>,
 }
 
 impl ApiServer {
@@ -75,12 +76,49 @@ impl ApiServer {
             .and_then(|running| running.redirect_addr)
     }
 
-    fn router(&self) -> Router {
+    /// The HTTPS address for a phone, when there is one.
+    #[must_use]
+    pub fn phone_addr(&self) -> Option<SocketAddr> {
+        self.running.as_ref().and_then(|running| running.phone_addr)
+    }
+
+    /// Opens the HTTPS address for a phone. Without it the station works as before: a port that is
+    /// taken is said in the log and does not stop the start.
+    fn bind_phone(&self, runtime: &Handle) -> Option<(TcpListener, SocketAddr, Tls)> {
+        let tls = self.plan.phone_tls()?.clone();
+        let address = SocketAddr::new(self.plan.address().ip(), self.plan.phone_port()?);
+        let _enter = runtime.enter();
+        let opened = bind(address).and_then(|listener| {
+            let failed = |e| ServiceError::new(format!("cannot listen on {address}: {e}"));
+            let bound = listener.local_addr().map_err(failed)?;
+            Ok((TcpListener::from_std(listener).map_err(failed)?, bound))
+        });
+        match opened {
+            Ok((listener, bound)) => Some((listener, bound, tls)),
+            Err(error) => {
+                swr_logging::network!(
+                    warn,
+                    %error,
+                    "no HTTPS address for a phone: the compass of a phone does not work"
+                );
+                None
+            }
+        }
+    }
+
+    fn router(&self, for_phone: Option<Tls>) -> Router {
         #[cfg(test)]
         let extra = (self.extra)();
         #[cfg(not(test))]
         let extra = crate::authorization::Routes::new();
-        router::build(self.context.clone(), extra)
+        let context = self.context.clone();
+        router::build(
+            match for_phone {
+                Some(tls) => context.for_phone(tls),
+                None => context,
+            },
+            extra,
+        )
     }
 }
 
@@ -127,7 +165,11 @@ impl Service for ApiServer {
         };
         let waiter = shutdown.clone();
         // The client address reaches the handlers (security log of the sign-in, task 116).
-        let router = self.router();
+        let phone = self.bind_phone(&runtime);
+        if let Some((_, address, _)) = &phone {
+            self.context = self.context.clone().with_phone_port(address.port());
+        }
+        let router = self.router(None);
         let limits = crate::connections::ConnectionLimits::from(self.context.limits());
         let task = if let Some(tls) = &tls {
             let listener = TlsListener::start(tcp, tls, shutdown.clone(), &runtime)
@@ -154,6 +196,25 @@ impl Service for ApiServer {
                 crate::connections::serve(redirect_listener, router, limits, waiter, "redirect")
                     .await;
             }));
+        }
+        // The HTTPS address for a phone: the same interface and API, another transport.
+        let mut phone_addr = None;
+        if let Some((listener, address, tls)) = phone {
+            let router = self.router(Some(tls.clone()));
+            let waiter = shutdown.clone();
+            match TlsListener::start(listener, &tls, shutdown.clone(), &runtime) {
+                Ok(listener) => {
+                    phone_addr = Some(address);
+                    background.push(runtime.spawn(async move {
+                        crate::connections::serve(listener, router, limits, waiter, "phone").await;
+                    }));
+                }
+                Err(error) => swr_logging::network!(
+                    warn,
+                    %error,
+                    "no HTTPS address for a phone: the compass of a phone does not work"
+                ),
+            }
         }
         background.extend(self.context.hub().start(&runtime, &shutdown));
         // The connections whose session ends are closed (task 120).
@@ -243,6 +304,14 @@ impl Service for ApiServer {
         if let Some(address) = redirect_addr {
             swr_logging::network!(info, %address, "redirecting plain HTTP to HTTPS");
         }
+        if let Some((address, tls)) = phone_addr.zip(self.plan.phone_tls()) {
+            swr_logging::network!(
+                info,
+                %address,
+                certificate = tls.info().fingerprint_sha256.as_str(),
+                "HTTPS address for a phone"
+            );
+        }
         self.running = Some(Running {
             runtime,
             task,
@@ -250,6 +319,7 @@ impl Service for ApiServer {
             shutdown,
             local_addr,
             redirect_addr,
+            phone_addr,
         });
         Ok(())
     }

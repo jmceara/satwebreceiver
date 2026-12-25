@@ -694,6 +694,9 @@ pub(crate) fn settings_from_document(document: &Map<String, Value>) -> Option<Se
     if let Some(value) = lookup(document, "network.httpRedirectPort") {
         network.http_redirect_port = u16::try_from(value.as_u64()?).ok()?;
     }
+    if let Some(value) = lookup(document, "network.phoneHttpsPort") {
+        network.phone_https_port = u16::try_from(value.as_u64()?).ok()?;
+    }
     if let Some(value) = lookup(document, "network.trustedProxies") {
         network.trusted_proxies = value
             .as_array()?

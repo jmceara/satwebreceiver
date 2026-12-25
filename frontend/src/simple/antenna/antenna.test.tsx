@@ -31,9 +31,10 @@ interface Options {
   readonly signal?: SimpleSignal;
   readonly level?: SignalLevel;
   readonly language?: 'en' | 'pt-BR';
+  readonly phonePort?: number;
 }
 
-function open({ path, declination = DECLINATION, place = true, satellite = true, corrections = 404, connected = false, signal = 'good', level = NO_LEVEL, language = 'en' }: Options) {
+function open({ path, declination = DECLINATION, place = true, satellite = true, corrections = 404, connected = false, signal = 'good', level = NO_LEVEL, language = 'en', phonePort }: Options) {
   const known = { declination, corrections };
   const api = {
     getConfig: () => Promise.resolve({ revision: 'r', restartPending: [], settings: { antenna: { station: place ? { latitude: -23.55, longitude: -46.63 } : {} } } }),
@@ -58,6 +59,7 @@ function open({ path, declination = DECLINATION, place = true, satellite = true,
         },
         spectrum: { state: 'noDevice' },
       }),
+    getStationCertificate: () => Promise.resolve({ https: 'off' as const, phonePort: phonePort ?? null }),
     getAlignmentPhone: () => Promise.resolve({ connected }),
     sayPhoneIsAligning: vi.fn(() => Promise.resolve(null)),
     updateMagneticModel: vi.fn(() => {
@@ -212,6 +214,15 @@ describe('the phone at the antenna', () => {
     await screen.findByText('The top of the phone points the same way as the antenna.');
     press('Start');
     expect(title()).toHaveTextContent('The browser blocked the sensors');
+  });
+
+  it('offers the address where the compass works, keeping the first run', async () => {
+    vi.stubGlobal('isSecureContext', false);
+    open({ path: '/simple/antenna/phone?first=1', phonePort: 8791 });
+    await screen.findByText('The top of the phone points the same way as the antenna.');
+    press('Start');
+    expect(await screen.findByRole('link', { name: 'Use the compass' })).toHaveAttribute('href', `https://${window.location.hostname}:8791/simple/antenna/phone?first=1`);
+    expect(screen.getByRole('button', { name: 'See the signal strength' })).not.toHaveClass('sm-primary');
   });
 
   it('says when the sensors were not allowed', async () => {

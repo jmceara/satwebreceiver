@@ -109,6 +109,7 @@ interface Setup {
 function harness(setup: Setup = {}) {
   const orientation = setup.orientation === undefined ? fakeOrientation().source : setup.orientation;
   const api: PhoneApi = {
+    getStationCertificate: () => Promise.resolve({ https: 'off' }),
     getConfig: vi.fn(() => Promise.resolve(CONFIG)),
     saveConfigSection: vi.fn(() => Promise.resolve({ revision: 'r2', changedSections: ['antenna'], restartPending: [], warnings: [] })),
     getOrbital: vi.fn(() => Promise.resolve(OVERVIEW)),

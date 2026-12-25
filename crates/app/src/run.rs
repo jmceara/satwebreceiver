@@ -615,6 +615,16 @@ fn listen_plan(
         &paths.data_dir.join("tls"),
         swr_api::default_names(network.listen_address, &network.allowed_hosts),
     )?;
+    if let Err(error) = plan.prepare_phone_tls(
+        &paths.data_dir.join("tls"),
+        swr_api::default_names(network.listen_address, &network.allowed_hosts),
+    ) {
+        swr_logging::network!(
+            warn,
+            %error,
+            "no HTTPS address for a phone: its certificate was not prepared"
+        );
+    }
     Ok(plan)
 }
 

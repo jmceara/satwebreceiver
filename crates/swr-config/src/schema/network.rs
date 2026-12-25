@@ -11,6 +11,9 @@ use serde::{Serialize, Serializer};
 /// taken by other local services. The operator changes it with `network.port`.
 pub const DEFAULT_PORT: u16 = 8790;
 
+/// Default port of the HTTPS address for a phone.
+pub const DEFAULT_PHONE_HTTPS_PORT: u16 = 8791;
+
 /// Longest certificate or key path accepted, in bytes.
 pub const MAX_TLS_PATH_BYTES: usize = 4096;
 
@@ -80,6 +83,11 @@ pub struct Network {
     pub private_key_file: String,
     /// Port of a plain HTTP listener that redirects to HTTPS; 0 turns it off. Needs HTTPS.
     pub http_redirect_port: u16,
+    /// Port of a second address, by HTTPS with the certificate the station generates, for a phone:
+    /// a browser gives its compass and its tilt only by HTTPS (ADR-047). 0 turns it off. It is opened
+    /// only while `https` is `off`, the listening address is not a loopback one and the port is not
+    /// `port`; it never stops the station from starting.
+    pub phone_https_port: u16,
     /// Addresses or networks (CIDR) of the reverse proxies whose forwarding headers are honored.
     pub trusted_proxies: Vec<String>,
 }
@@ -94,6 +102,7 @@ impl Default for Network {
             certificate_file: String::new(),
             private_key_file: String::new(),
             http_redirect_port: 0,
+            phone_https_port: DEFAULT_PHONE_HTTPS_PORT,
             trusted_proxies: Vec::new(),
         }
     }
@@ -117,6 +126,7 @@ mod tests {
         let network = Network::default();
         assert_eq!(network.https, HttpsMode::Off);
         assert_eq!(network.http_redirect_port, 0);
+        assert_eq!(network.phone_https_port, 8791);
         assert_eq!(network.trusted_proxies, Vec::<String>::new());
         assert_eq!(network.certificate_file, "");
     }

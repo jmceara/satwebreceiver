@@ -103,6 +103,7 @@ export const FIELD_MODES: {
     certificateFile: 'advanced',
     privateKeyFile: 'advanced',
     httpRedirectPort: 'advanced',
+    phoneHttpsPort: 'advanced',
   },
   interface: {
     language: 'simple',

@@ -141,7 +141,7 @@ function configDocument(settings: Record<string, unknown> = {}): ConfigDocument 
     revision: '00ab-1',
     restartPending: [],
     settings: {
-      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, trustedProxies: [] },
+      network: { listenAddress: '127.0.0.1', port: 8790, allowedHosts: [], https: 'off', certificateFile: '', privateKeyFile: '', httpRedirectPort: 0, phoneHttpsPort: 8791, trustedProxies: [] },
       processing: { profileOverrides: { fftMaxSize: 4096 } },
       satellites: { selection: { default: 'example-geo-1' }, frequencyOverrides: { 'example-geo-1/main': 1_694_100_000 } },
       ...settings,
@@ -406,6 +406,7 @@ describe('the network lists', () => {
       certificateFile: '',
       privateKeyFile: '',
       httpRedirectPort: 0,
+      phoneHttpsPort: 8791,
       trustedProxies: [],
     });
   });

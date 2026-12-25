@@ -92,6 +92,7 @@ struct Running {
     server: Option<ApiServer>,
     addr: SocketAddr,
     redirect: Option<SocketAddr>,
+    phone: Option<SocketAddr>,
     authority_pem: Option<String>,
     shutdown: ShutdownSignal,
     dir: tempfile::TempDir,
@@ -115,8 +116,14 @@ impl Running {
             default_names(network.listen_address, &network.allowed_hosts),
         )
         .map_err(|e| e.to_string())?;
+        plan.prepare_phone_tls(
+            &dir.path().join("tls"),
+            default_names(network.listen_address, &network.allowed_hosts),
+        )
+        .map_err(|e| e.to_string())?;
         let authority_pem = plan
             .tls()
+            .or(plan.phone_tls())
             .and_then(|tls| tls.authority_pem().map(str::to_owned));
         let mut context = context(plan.access().clone()).with_limits(limits);
         if let Some(tls) = plan.tls() {
@@ -128,6 +135,7 @@ impl Running {
         Ok(Self {
             addr: server.local_addr().unwrap(),
             redirect: server.redirect_addr(),
+            phone: server.phone_addr(),
             server: Some(server),
             authority_pem,
             shutdown,
@@ -620,6 +628,66 @@ async fn a_redirect_port_that_is_taken_fails_the_whole_start() {
     .err()
     .unwrap();
     assert!(error.contains("already in use"), "{error}");
+}
+
+// ---- The HTTPS address for a phone (ADR-047) ---------------------------------------------------------
+
+fn with_phone(port: u16) -> Running {
+    Running::start(|network, _| {
+        network.listen_address = "0.0.0.0".parse().unwrap();
+        network.phone_https_port = port;
+    })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_phone_has_an_https_address_beside_the_plain_one_with_its_own_rules() {
+    let running = with_phone(free_port());
+    let phone = SocketAddr::from(([127, 0, 0, 1], running.phone.unwrap().port()));
+    let plain = SocketAddr::from(([127, 0, 0, 1], running.addr.port()));
+    let pem = running.authority_pem.clone().unwrap();
+    let ask = async |text: String| {
+        let mut stream = tls_stream(phone, &pem, &[&TLS13, &TLS12], "localhost").await;
+        stream.write_all(text.as_bytes()).await.unwrap();
+        parse(&read_all(&mut stream).await)
+    };
+    // The plain address stays plain and tells where the phone goes.
+    let here = http(plain, &request_text("GET", CERTIFICATE_PATH, "localhost", &[])).await;
+    assert_eq!(here.json()["https"], "off");
+    assert_eq!(here.json()["secure"], false);
+    assert_eq!(here.json()["phonePort"], phone.port());
+    // Behind a reverse proxy the port is not at the address the browser has.
+    let proxied = request_text("GET", CERTIFICATE_PATH, "localhost", &[("X-Forwarded-For", "10.0.0.9")]);
+    assert_eq!(http(plain, &proxied).await.json()["phonePort"], Value::Null);
+    // The phone is on a secure connection, with the certificate of the station and no HSTS: HSTS
+    // would close the plain address of the same host in that browser.
+    let there = ask(request_text("GET", CERTIFICATE_PATH, "localhost", &[])).await;
+    assert_eq!(there.json()["https"], "generated");
+    assert_eq!(there.json()["secure"], true);
+    assert_eq!(there.json()["authorityDownload"], true);
+    assert_eq!(there.header("strict-transport-security"), None);
+    // Each address accepts the origin of its own transport only, and the same hosts.
+    let open = |origin: &str| {
+        request_text("POST", "/api/v1/antenna/alignment/phone", "localhost", &[("Origin", origin)])
+    };
+    assert_eq!(ask(open("http://localhost")).await.status, 403);
+    assert_ne!(ask(open("https://localhost")).await.status, 403);
+    assert_eq!(http(plain, &open("https://localhost")).await.status, 403);
+    let foreign = ask(request_text("GET", CERTIFICATE_PATH, "evil.example", &[])).await;
+    assert_eq!(foreign.status, 421);
+    running.stop().await;
+}
+
+#[tokio::test]
+async fn a_phone_port_that_is_taken_does_not_stop_the_station() {
+    let taken = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+    let running = with_phone(taken.local_addr().unwrap().port());
+    assert_eq!(running.phone, None);
+    let plain = SocketAddr::from(([127, 0, 0, 1], running.addr.port()));
+    let here = http(plain, &request_text("GET", CERTIFICATE_PATH, "localhost", &[])).await;
+    assert_eq!(here.status, 200);
+    assert_eq!(here.json()["phonePort"], Value::Null);
+    running.stop().await;
 }
 
 // ---- Trusted reverse proxies, through the router ------------------------------------------------------

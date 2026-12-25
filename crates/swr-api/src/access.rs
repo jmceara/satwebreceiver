@@ -12,7 +12,7 @@
 //! `Origin` scheme rule that follows from them (`docs/security/network-security.md`).
 
 use std::net::{IpAddr, SocketAddr};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use swr_config::HttpsMode;
 
@@ -29,6 +29,8 @@ pub struct ListenPlan {
     private_key_file: String,
     redirect_port: Option<u16>,
     tls: Option<Tls>,
+    phone_port: Option<u16>,
+    phone_tls: Option<Tls>,
 }
 
 /// Decides the listen address and the access rules from the configuration.
@@ -65,6 +67,12 @@ pub fn plan(network: &swr_config::Network) -> ListenPlan {
         redirect_port: (network.https != HttpsMode::Off && network.http_redirect_port != 0)
             .then_some(network.http_redirect_port),
         tls: None,
+        phone_port: (network.https == HttpsMode::Off
+            && !ip.is_loopback()
+            && network.phone_https_port != 0
+            && network.phone_https_port != network.port)
+            .then_some(network.phone_https_port),
+        phone_tls: None,
     }
 }
 
@@ -116,6 +124,40 @@ impl ListenPlan {
         Ok(())
     }
 
+    /// The port of the HTTPS address for a phone (`network.phoneHttpsPort`, ADR-047), when there is
+    /// to be one: the server itself speaks plain HTTP and other computers reach it.
+    #[must_use]
+    pub fn phone_port(&self) -> Option<u16> {
+        self.phone_port
+    }
+
+    /// Loads or creates the generated certificate of the address for a phone, the same one that
+    /// `network.https` `generated` uses. Does nothing without that address. A failure leaves the
+    /// station without it, and is for the caller to log: it is not a reason to stop the reception.
+    pub fn prepare_phone_tls(
+        &mut self,
+        directory: &Path,
+        names: Vec<String>,
+    ) -> Result<(), TlsError> {
+        if self.phone_port.is_none() {
+            return Ok(());
+        }
+        self.phone_tls = Some(Tls::prepare(&TlsRequest {
+            mode: HttpsMode::Generated,
+            certificate_file: PathBuf::new(),
+            private_key_file: PathBuf::new(),
+            directory: directory.to_path_buf(),
+            names,
+        })?);
+        Ok(())
+    }
+
+    /// The certificate of the address for a phone, once [`ListenPlan::prepare_phone_tls`] ran.
+    #[must_use]
+    pub fn phone_tls(&self) -> Option<&Tls> {
+        self.phone_tls.as_ref()
+    }
+
     /// The prepared HTTPS material, once [`ListenPlan::prepare_tls`] ran.
     #[must_use]
     pub fn tls(&self) -> Option<&Tls> {
@@ -159,6 +201,17 @@ impl AccessPolicy {
     pub fn with_trusted_proxies(mut self, proxies: TrustedProxies) -> Self {
         self.proxies = proxies;
         self
+    }
+
+    /// The rules of the HTTPS address for a phone: the same hosts, the `https` origin, no HSTS (it
+    /// would make the browser refuse the plain address of the same host) and no proxy in front.
+    #[must_use]
+    pub(crate) fn for_phone(&self) -> Self {
+        Self {
+            proxies: TrustedProxies::default(),
+            native_tls: Some(NativeTls { hsts: false }),
+            ..self.clone()
+        }
     }
 
     /// The reverse proxies whose forwarding headers are honored.
@@ -312,6 +365,21 @@ mod tests {
             assert_eq!(plan.address().ip().to_string(), address);
             assert_eq!(plan.address().port(), configured.port);
         }
+    }
+
+    #[test]
+    fn the_address_for_a_phone_exists_only_where_it_is_needed() {
+        let port = |configure: &dyn Fn(&mut swr_config::Network)| {
+            plan(&network(|n| configure(n))).phone_port()
+        };
+        assert_eq!(port(&|_| ()), Some(8791));
+        assert_eq!(port(&|n| n.phone_https_port = 0), None);
+        assert_eq!(port(&|n| n.port = 8791), None);
+        assert_eq!(port(&|n| n.https = HttpsMode::Generated), None);
+        assert_eq!(
+            port(&|n| n.listen_address = "127.0.0.1".parse().unwrap()),
+            None
+        );
     }
 
     #[test]

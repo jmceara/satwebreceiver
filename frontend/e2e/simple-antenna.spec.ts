@@ -16,6 +16,8 @@ test.use({
   // São Paulo, with the correction of the compass typed by the operator.
   serverConfig: {
     schemaVersion: 1,
+    // The test station listens on the network: without this it opens the HTTPS port of the phone, which one test fakes.
+    network: { phoneHttpsPort: 0 },
     antenna: { station: { latitude: -23.55, longitude: -46.63 }, pointing: { target: 'goes-19', magneticDeclinationDeg: -22 } },
   },
 });
@@ -126,6 +128,23 @@ test('the computer shows the code at an address the phone can open, and follows 
   expect(await layoutProblems(page)).toEqual([]);
   expect((await fetch(`${server.url}/api/v1/antenna/alignment/phone`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: '{}' })).status).toBe(204);
   await expect(page.getByText('Phone connected')).toBeVisible();
+});
+
+test('by plain HTTP the code leads the phone to the HTTPS port of the station, with the warning explained', async ({ page, server }) => {
+  await page.route('http://station.test/**', async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname === '/api/v1/system/certificate') {
+      await route.fulfill({ json: { https: 'off', secure: false, certificate: null, authorityDownload: false, phonePort: 8791 } });
+      return;
+    }
+    await route.fulfill({ response: await route.fetch({ url: server.url + pathname + search, headers: { ...route.request().headers(), host: new URL(server.url).host } }) });
+  });
+  await page.goto('http://station.test/simple/antenna/align');
+  await expect(page.locator('.sm-note', { hasText: 'The phone will show a warning first' }).locator('.sm-address')).toHaveText('station.test:8791');
+  await expect(page.getByRole('img', { name: 'QR code' })).toBeVisible();
+  await expect(page.getByText('At this address the phone works without the compass')).toHaveCount(0);
+  expect(await layoutProblems(page)).toEqual([]);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
 /** The station at a name of the network by HTTPS, with the certificate it says it has. The browser never sees the certificate. */

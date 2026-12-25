@@ -54,3 +54,5 @@ when a forwarding header is present.
   platforms when it is not a CA.
 - Trusting forwarding headers from every loopback peer: a same-host proxy that is not meant to be trusted (or a local
   process) could then make any client look local or secure.
+
+**Added by [ADR-047](ADR-047-phone-access-by-https.md) (task 444):** a second port, only HTTPS, for a phone, while the station speaks plain HTTP.

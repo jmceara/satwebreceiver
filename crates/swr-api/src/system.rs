@@ -192,6 +192,7 @@ struct Inner {
     auth: Option<swr_auth::Authenticator>,
     accounts_unavailable: bool,
     certificate: Option<crate::tls::Tls>,
+    phone_port: Option<u16>,
     logs: Option<crate::logs::LogServices>,
     events: Arc<crate::external::EventStream>,
 }
@@ -272,6 +273,7 @@ impl ApiContext {
                 auth: None,
                 accounts_unavailable: false,
                 certificate: None,
+                phone_port: None,
                 logs: None,
                 events: Arc::new(crate::external::EventStream::new(streams)),
             }),
@@ -378,6 +380,24 @@ impl ApiContext {
     #[must_use]
     pub fn with_certificate(self, tls: crate::tls::Tls) -> Self {
         self.rebuild(|inner| inner.certificate = Some(tls))
+    }
+
+    /// The same context that announces the HTTPS address for a phone (ADR-047).
+    pub(crate) fn with_phone_port(self, port: u16) -> Self {
+        self.rebuild(|inner| inner.phone_port = Some(port))
+    }
+
+    /// The context of the requests that arrive at the HTTPS address for a phone: everything is
+    /// shared but the certificate and the rules of the transport.
+    pub(crate) fn for_phone(self, tls: crate::tls::Tls) -> Self {
+        self.rebuild(|inner| {
+            inner.access = inner.access.for_phone();
+            inner.certificate = Some(tls);
+        })
+    }
+
+    pub(crate) fn phone_port(&self) -> Option<u16> {
+        self.inner.phone_port
     }
 
     pub(crate) fn certificate(&self) -> Option<&crate::tls::Tls> {

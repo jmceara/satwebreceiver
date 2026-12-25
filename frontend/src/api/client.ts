@@ -714,7 +714,7 @@ export interface ApiClient {
   /** `GET /api/v1/antenna/alignment/phone`: whether a phone has the alignment of the Simple mode open now. */
   getAlignmentPhone: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ readonly connected: boolean }>;
   /** `GET /api/v1/system/certificate`: how the station itself speaks HTTPS; `off` also behind a proxy that does it. */
-  getStationCertificate: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ readonly https: 'off' | 'files' | 'generated' }>;
+  getStationCertificate: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<{ readonly https: 'off' | 'files' | 'generated'; readonly phonePort?: number | null }>;
   /** `POST /api/v1/antenna/alignment/phone` (204): this phone has it open. Repeated every few seconds. */
   sayPhoneIsAligning: (options?: Pick<RequestOptions, 'signal' | 'timeoutMs'>) => Promise<null>;
   /** `GET /api/v1/antenna/pointing`: the azimuth, elevation, range and skew to point the registered antenna at a satellite (task 113). */

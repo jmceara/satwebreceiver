@@ -1,6 +1,6 @@
 # ADR-047 — How the phone reaches the station by HTTPS
 
-- **Status:** Accepted, option 1 (2026-12-25, after the test on the owner's phone); the second port is being built in task 444.
+- **Status:** Accepted, option 1 (2026-12-25, after the test on the owner's phone); the second port was built in task 444.
 - **Date:** 2026-12-25
 - **Related:** [ADR-032](ADR-032-native-https-and-trusted-proxies.md) (HTTPS, generated certificates, proxies),
   [ADR-046](ADR-046-simple-mode-as-its-own-application.md) (Simple mode), [network-security.md](../../security/network-security.md),
@@ -49,10 +49,10 @@ Edge on a computer has the engine of Chrome on Android, not its screens. **On th
 1. The Simple mode says, before the code is read, what the phone will show and what to touch, with the address to compare. **Built in task 444**; it is
    worth having under every option, and appears only when the station made its own certificate.
 2. By plain HTTP the same place says that the phone works there without the compass. **Built in task 444.**
-3. To be built: a **second port, only for HTTPS, for the phone**. The computer goes on at the plain address, with no
+3. A **second port, only for HTTPS, for the phone** (`network.phoneHttpsPort`, default `8791`). The computer goes on at the plain address, with no
    warning, and the code leads the phone to the HTTPS one, with the generated certificate. Switching the only port to HTTPS instead would
-   bring the warning to the computer too and break the addresses already saved. The port, whether it is on by default and the rules of
-   `Origin` and of the session between the two addresses are part of that work.
+   bring the warning to the computer too and break the addresses already saved. It is on by default;
+   its rules are in [network-security.md](../../security/network-security.md#https-address-for-a-phone).
 4. A station already reached by HTTPS through a proxy keeps the address of the page in the code; nothing is announced.
 
 ## Consequences

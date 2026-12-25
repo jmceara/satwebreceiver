@@ -39,6 +39,12 @@ ssh -L 8790:127.0.0.1:8790 user@station
 then open `http://localhost:8790`. Nothing but SSH is exposed. `localhost` is a secure context, so the
 sensors work too.
 
+## The compass of a phone
+
+A station reached by plain HTTP from the network also answers by HTTPS on port `8791` (`network.phoneHttpsPort`, `0` turns it off). The code
+of the antenna alignment leads the phone there. The phone shows a warning the first time, because the station made its own certificate:
+continue only if the address is the one of your station. Open that port in the firewall of the station's computer if it has one.
+
 ## HTTPS from the station itself
 
 Set `network.https` in the configuration file (or in the Configuration page, Network section; it applies

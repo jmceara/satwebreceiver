@@ -1581,6 +1581,7 @@
       "certificateFile": "Arquivo do certificado",
       "privateKeyFile": "Arquivo da chave privada",
       "httpRedirectPort": "Porta de redirecionamento (HTTP simples para HTTPS)",
+      "phoneHttpsPort": "Porta HTTPS para o celular",
       "trustedProxies": "Proxies reversos confiáveis"
     },
     "security": {
@@ -1707,6 +1708,7 @@
       "certificateFile": "Caminho absoluto da cadeia de certificados (PEM) usada quando o HTTPS é files.",
       "privateKeyFile": "Caminho absoluto da chave privada (PEM) usada quando o HTTPS é files. Deixe o arquivo legível apenas pela conta que executa a estação.",
       "httpRedirectPort": "Uma porta em que requisições HTTP simples são enviadas ao HTTPS; 0 desliga. Exige HTTPS e uma porta diferente da acima.",
+      "phoneHttpsPort": "Um segundo endereço, por HTTPS, para o celular: o navegador dele só entrega a bússola e a inclinação ali. O certificado é feito pela própria estação, por isso o celular mostra um aviso na primeira vez. 0 desliga. Não é usada com o HTTPS ligado.",
       "trustedProxies": "Endereços ou redes (por exemplo 127.0.0.1 ou 10.0.0.0/24) dos proxies reversos cujos cabeçalhos de encaminhamento (endereço do cliente, esquema, host) são aceitos. Qualquer outro é ignorado. Deixe vazio quando não houver proxy reverso."
     },
     "security": {
@@ -5663,6 +5665,8 @@
         "stop": "Parar sensores",
         "unavailableTitle": "Os sensores não estão disponíveis",
         "statusInsecure": "O navegador só fornece os sensores em página segura (HTTPS). Abra esta página por HTTPS para usá-los; os ângulos-alvo acima continuam funcionando.",
+        "openSecure": "Abrir esta página por HTTPS",
+        "openSecureText": "O celular pode mostrar um aviso antes, porque o certificado foi feito pela própria estação.",
         "statusUnsupported": "Este navegador não tem sensor de orientação. Os ângulos-alvo acima continuam funcionando.",
         "statusIdle": "Os sensores estão desligados. Toque em Iniciar sensores.",
         "statusIdlePermission": "Os sensores estão desligados. Toque em Iniciar sensores; o celular pedirá permissão.",
@@ -8597,6 +8601,8 @@
         "insecure": "O navegador bloqueou os sensores",
         "missing": "Este celular não tem bússola",
         "insecureText": "A bússola só funciona no endereço que começa com https.",
+        "useCompass": "Usar a bússola",
+        "useCompassText": "O celular abre o endereço seguro da estação e pode mostrar um aviso antes. Só continue se for a sua estação.",
         "reading": "Lendo os sensores",
         "allow": "Se o celular perguntar, permita o movimento."
       },

@@ -470,11 +470,12 @@ fn https_and_trusted_proxies_default_to_off_and_come_only_from_the_file() {
     let network = &loaded.settings.network;
     assert_eq!(network.https, HttpsMode::Off);
     assert_eq!(network.http_redirect_port, 0);
+    assert_eq!(network.phone_https_port, 8791);
     assert!(network.trusted_proxies.is_empty());
     assert_eq!(loaded.origin("network.https"), Some(Origin::Default));
     let loaded = from_file(
         r#"{"network": {"https": "files", "certificateFile": "/etc/swr/cert.pem",
-            "privateKeyFile": "/etc/swr/key.pem", "httpRedirectPort": 8080,
+            "privateKeyFile": "/etc/swr/key.pem", "httpRedirectPort": 8080, "phoneHttpsPort": 0,
             "trustedProxies": ["127.0.0.1", "10.0.0.0/24"]}}"#,
     )
     .unwrap();
@@ -483,6 +484,7 @@ fn https_and_trusted_proxies_default_to_off_and_come_only_from_the_file() {
     assert_eq!(network.certificate_file, "/etc/swr/cert.pem");
     assert_eq!(network.private_key_file, "/etc/swr/key.pem");
     assert_eq!(network.http_redirect_port, 8080);
+    assert_eq!(network.phone_https_port, 0);
     assert_eq!(network.trusted_proxies, ["127.0.0.1", "10.0.0.0/24"]);
     assert_eq!(loaded.origin("network.trustedProxies"), Some(Origin::File));
 }

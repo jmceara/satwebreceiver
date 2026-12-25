@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n/useI18n';
 import { useMediaQuery } from '../../layout/useMediaQuery';
 import { usePageVisible } from '../../modules/spectrum/useSpectrumStream';
 import { FIRST_RUN_STEPS, FIRST_RUN_TOTAL } from '../first-run/firstRunStep';
+import { usePhoneAddress, type PhoneAddress } from '../../shared/phoneAddress';
 import { SimpleIcon } from '../icons';
 import { SimpleNote } from '../pieces';
 import { FIRST_RUN_QUERY, LATER_QUERY, SIMPLE_ANTENNA, SIMPLE_FIRST_PICTURE, SIMPLE_PHONE } from '../place';
@@ -56,32 +57,6 @@ function usePhoneConnected(): boolean {
 /** An address that only this computer understands is of no use to a phone. */
 const onlyHere = (host: string) => host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127\./.test(host);
 
-/**
- * What the phone will meet at the address of this page, said before it is there. `compassless`: the sensors of a phone need
- * HTTPS. `warning`: the station made its own certificate, which no phone knows. `null`: nothing to announce, or not known.
- */
-type Announced = 'compassless' | 'warning' | null;
-
-function useAnnounced(): Announced {
-  const { api } = useStation().services;
-  const plain = window.location.protocol === 'http:';
-  const [generated, setGenerated] = useState(false);
-  useEffect(() => {
-    if (plain) return undefined;
-    const controller = new AbortController();
-    api.getStationCertificate({ signal: controller.signal }).then(
-      ({ https }) => {
-        if (!controller.signal.aborted) setGenerated(https === 'generated');
-      },
-      () => undefined,
-    );
-    return () => {
-      controller.abort();
-    };
-  }, [api, plain]);
-  return plain ? 'compassless' : generated ? 'warning' : null;
-}
-
 /** Pointing the antenna, on the screen where the person is: with the phone, by its QR code, or without it. */
 export function AlignPage() {
   const { t } = useI18n();
@@ -91,7 +66,7 @@ export function AlignPage() {
   const narrow = useMediaQuery('(max-width: 639.98px)');
   const request = useTarget();
   const connected = usePhoneConnected();
-  const announced = useAnnounced();
+  const address = usePhoneAddress(useStation().services.api);
   const [alone, setAlone] = useState(false);
 
   const back = () => void navigate(SIMPLE_ANTENNA);
@@ -184,13 +159,21 @@ export function AlignPage() {
               <li>{t('simpleApp.align.follow')}</li>
             </ol>
           </div>
-          <Link className="sm-btn sm-primary" to={phone}>
-            <SimpleIcon name="phone" />
-            <span>{t('simpleApp.align.start')}</span>
-          </Link>
+          {address.elsewhere && <ExpectWarning address={address} />}
+          {address.elsewhere ? (
+            <a className="sm-btn sm-primary" href={address.origin + phone}>
+              <SimpleIcon name="phone" />
+              <span>{t('simpleApp.align.start')}</span>
+            </a>
+          ) : (
+            <Link className="sm-btn sm-primary" to={phone}>
+              <SimpleIcon name="phone" />
+              <span>{t('simpleApp.align.start')}</span>
+            </Link>
+          )}
         </>
       ) : (
-        <PhoneCode announced={announced} />
+        <PhoneCode phone={address} />
       )}
       <div>
         <details
@@ -206,7 +189,7 @@ export function AlignPage() {
           </summary>
           <div>{alone && <WithoutPhone data={data} />}</div>
         </details>
-        {!narrow && announced === null && (
+        {!narrow && address.known && address.secure && !address.warns && (
           <details className="sm-more">
             <summary>
               {t('simpleApp.align.warningTitle')}
@@ -224,36 +207,49 @@ function LiveStrength() {
   return <StrengthMeter level={useLevel()} />;
 }
 
-/** The code that opens the alignment on the phone, at the address this page has. */
-function PhoneCode({ announced }: { readonly announced: Announced }) {
+/** The warning of a phone that does not know the certificate of the station, explained before it appears. */
+function ExpectWarning({ address }: { readonly address: PhoneAddress }) {
   const { t } = useI18n();
-  const { origin, host, hostname } = window.location;
-  const address = origin + SIMPLE_PHONE;
+  return (
+    <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.expect.title')}>
+      <p>{t('simpleApp.align.expect.why')}</p>
+      <ul className="sm-expect">
+        <li>{t('simpleApp.align.expect.android')}</li>
+        <li>{t('simpleApp.align.expect.iphone')}</li>
+      </ul>
+      <p>
+        {`${t('simpleApp.align.expect.only')} `}
+        <b className="sm-address">{new URL(address.origin).host}</b>
+      </p>
+    </SimpleNote>
+  );
+}
+
+/** The code that opens the alignment on the phone, at the address where the phone gives its compass when there is one. */
+function PhoneCode({ phone }: { readonly phone: PhoneAddress }) {
+  const { t } = useI18n();
+  const address = phone.origin + SIMPLE_PHONE;
   const code = useMemo(() => qrModules(address), [address]);
-  if (onlyHere(hostname))
+  if (onlyHere(window.location.hostname))
     return (
       <SimpleNote tone="warn" icon="phone" title={t('simpleApp.align.onlyHereTitle')}>
         {t('simpleApp.align.onlyHereText')}
       </SimpleNote>
     );
-  const notice =
-    announced === 'warning' ? (
-      <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.expect.title')}>
-        <p>{t('simpleApp.align.expect.why')}</p>
-        <ul className="sm-expect">
-          <li>{t('simpleApp.align.expect.android')}</li>
-          <li>{t('simpleApp.align.expect.iphone')}</li>
-        </ul>
-        <p>
-          {`${t('simpleApp.align.expect.only')} `}
-          <b className="sm-address">{host}</b>
-        </p>
-      </SimpleNote>
-    ) : announced === 'compassless' ? (
-      <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.compassless.title')}>
-        {t('simpleApp.align.compassless.text')}
-      </SimpleNote>
-    ) : null;
+  // The code never changes under the camera of the phone: it waits for the address.
+  if (!phone.known)
+    return (
+      <p role="status" aria-busy="true">
+        {t('simpleApp.loading')}
+      </p>
+    );
+  const notice = phone.warns ? (
+    <ExpectWarning address={phone} />
+  ) : phone.secure ? null : (
+    <SimpleNote tone="info" icon="phone" title={t('simpleApp.align.compassless.title')}>
+      {t('simpleApp.align.compassless.text')}
+    </SimpleNote>
+  );
   if (code === null)
     return (
       <>

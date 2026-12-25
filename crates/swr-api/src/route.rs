@@ -151,6 +151,13 @@ impl RequestRoute {
         self.secure
     }
 
+    /// Whether something in front of the server passed the request on: a trusted proxy, or any other
+    /// that says so in a forwarding header. The other ports of the station are not at that address.
+    #[must_use]
+    pub fn passed_on(&self) -> bool {
+        self.trusted_proxy || self.forwarding_headers
+    }
+
     /// The host a trusted proxy forwarded (`X-Forwarded-Host`), if any.
     #[must_use]
     pub fn forwarded_host(&self) -> Option<&str> {

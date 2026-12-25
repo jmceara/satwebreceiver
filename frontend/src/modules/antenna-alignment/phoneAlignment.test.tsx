@@ -108,6 +108,7 @@ interface Setup {
   readonly store?: CalibrationStore | null;
   readonly language?: 'pt-BR';
   readonly model?: MagneticModelState;
+  readonly phonePort?: number;
 }
 
 const NO_MODEL: MagneticModelState = {
@@ -146,7 +147,8 @@ function harness(setup: Setup = {}) {
   const getPointing = vi.fn<PhoneApi['getPointing']>(() => (pointing instanceof Error ? Promise.reject(pointing) : Promise.resolve(pointing)));
   const getMagneticModel = vi.fn<PhoneApi['getMagneticModel']>(() => Promise.resolve(setup.model ?? NO_MODEL));
   const updateMagneticModel = vi.fn<PhoneApi['updateMagneticModel']>(() => Promise.resolve(WMM));
-  const api: PhoneApi = { getConfig, saveConfigSection, getOrbital, refreshOrbital, getSatellites, getPointing, getMagneticModel, updateMagneticModel };
+  const getStationCertificate = vi.fn<PhoneApi['getStationCertificate']>(() => Promise.resolve({ https: 'off', phonePort: setup.phonePort ?? null }));
+  const api: PhoneApi = { getStationCertificate, getConfig, saveConfigSection, getOrbital, refreshOrbital, getSatellites, getPointing, getMagneticModel, updateMagneticModel };
   const release = vi.fn(() => Promise.resolve());
   const wake = vi.fn(() => Promise.resolve({ release }));
   const store = setup.store === undefined ? memoryStore() : setup.store;
@@ -392,6 +394,12 @@ describe('the sensors', () => {
     expect(text('phone-sensor-status')).toBe(en(`${P}sensors.statusInsecure`));
     expect(within(panel()).getByRole<HTMLButtonElement>('button', { name: en(`${P}sensors.start`) }).disabled).toBe(true);
     expect(text('phone-target-magnetic')).toBe('247°');
+  });
+
+  it('links to the HTTPS address of the station when it has one for a phone', async () => {
+    const insecure = fakeOrientation({ secureContext: false });
+    await open(harness({ orientation: insecure.source, phonePort: 8791 }));
+    expect(within(panel()).getByRole('link', { name: en(`${P}sensors.openSecure`) })).toHaveAttribute('href', `https://${window.location.hostname}:8791${window.location.pathname}`);
   });
 
   it('says so when the browser has no orientation sensor', async () => {

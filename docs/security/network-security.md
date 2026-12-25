@@ -41,7 +41,7 @@ How the operator reaches the station, from the safest to the least (details and 
 `network.https` is `off` (default), `files` or `generated`. It is read once, at start-up. A station
 that is asked for HTTPS and cannot serve it (file missing, key that does not fit the certificate, port
 taken) **does not start**: it never falls back to plain HTTP. HTTPS uses the same port plain HTTP would
-use; there is no second port unless `network.httpRedirectPort` is set.
+use; with it there is no second port unless `network.httpRedirectPort` is set.
 
 | Mode | Certificate | HSTS |
 |---|---|---|
@@ -84,6 +84,16 @@ use; there is no second port unless `network.httpRedirectPort` is set.
 - **Handshakes** are bounded: a connection that has not finished the TLS handshake in 10 seconds is
   closed, at most 128 handshakes run at once, and a client that speaks plain HTTP to the HTTPS port is
   dropped. A slow handshake never holds up the other clients.
+
+## HTTPS address for a phone
+
+A browser gives a page the compass and the tilt only by HTTPS ([ADR-047](../architecture/decisions/ADR-047-phone-access-by-https.md)).
+`network.phoneHttpsPort` (default `8791`, `0` turns it off) opens a second address with the same API and interface, by HTTPS with the
+generated certificate of `<dataDir>/tls/` (created on first use). It exists only with `network.https` `off`, a listening address that is
+not a loopback one and a port other than `network.port`. The `Host` rule, sessions and permissions are those of the plain address; the
+`Origin` scheme is `https`, no HSTS is sent and no proxy is trusted there. A port that is taken or a certificate that cannot be prepared is
+a warning in the log and never stops the station. `GET /api/v1/system/certificate` answers `phonePort` (`null` without the address, and to
+a request a proxy passed on). The plain address stays open to whoever reaches it: the second port protects the phone's connection only.
 
 ## Reverse proxy
 
