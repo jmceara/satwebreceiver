@@ -21,7 +21,9 @@ import { SimpleNote, SimplePill, SimpleSwitch } from '../pieces';
 import { SIMPLE_ALIGN } from '../place';
 import { liveReceptions } from '../reception';
 import { useStation } from '../useStation';
+import { shownTypes } from '../pictureTypes';
 import { KeepSheet } from './KeepSheet';
+import { TypesSheet } from './TypesSheet';
 import { diskSpace, keptDays } from './pictureTime';
 import { PlaceSheet } from './PlaceSheet';
 import { ReceiverSheet } from './ReceiverSheet';
@@ -44,7 +46,7 @@ import { useOffer } from './useOffer';
 import { useReceiverCapabilities } from './useReceiverCapabilities';
 import { FailureNote, useSaving } from './useSaving';
 
-type SheetName = 'place' | 'satellite' | 'receiver' | 'bias' | 'keep' | 'advanced';
+type SheetName = 'place' | 'satellite' | 'receiver' | 'bias' | 'keep' | 'types' | 'advanced';
 
 /** Settings of the Simple mode: the station, the space, the appearance and the way to the Advanced mode. */
 export function SettingsPage() {
@@ -259,6 +261,15 @@ function StationSections() {
       )}
       {sheet !== 'bias' && <FailureNote failure={biasTurn.failure} />}
 
+      <Section title={t('simpleApp.picturesSection')}>
+        <Row
+          icon="images"
+          title={t('simpleApp.types.title')}
+          value={shownTypes(document).map((type) => t(`simpleApp.types.name.${type.id}`)).join(', ')}
+          onChange={canChange ? () => { setSheet('types'); } : null}
+        />
+      </Section>
+
       <Section title={t('simpleApp.space.title')}>
         <div className="sm-row">
           <SimpleIcon name="disk" />
@@ -284,6 +295,7 @@ function StationSections() {
         />
       </Section>
 
+      {sheet === 'types' && <TypesSheet document={document} policies={kept.data?.policies ?? []} canChange={canChange && canKeep} onClose={close} onSaved={saved} />}
       {sheet === 'place' && <PlaceSheet document={document} onClose={close} onSaved={saved} />}
       {sheet === 'satellite' && offer.data !== null && (
         <SatelliteSheet
@@ -317,6 +329,7 @@ function StationSections() {
       {sheet === 'keep' && canKeep && kept.data !== null && (
         <KeepSheet
           policies={kept.data.policies}
+          rules={shownTypes(document).flatMap((type) => type.rules)}
           onClose={close}
           onSaved={() => {
             kept.reload();

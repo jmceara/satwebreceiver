@@ -451,6 +451,29 @@ describe('the Settings of the Simple mode', () => {
   });
 });
 
+describe('the types of picture', () => {
+  it('shows three types on a new station and keeps at least one on', async () => {
+    const { settings, retention, container } = await open();
+    await openSheet(/^Types of picture/);
+    const on = () => inSheet().getAllByRole('switch', { checked: true });
+    expect(inSheet().getAllByRole('switch')).toHaveLength(7);
+    expect(on()).toHaveLength(3);
+    expect(inSheet().getByText(/about 4.8 GB for 2 days/)).toBeInTheDocument();
+    expect(await violations()).toEqual([]);
+    fireEvent.click(inSheet().getByRole('switch', { name: /^Clouds/ }));
+    fireEvent.click(inSheet().getByRole('switch', { name: /^Moisture/ }));
+    expect(inSheet().getByRole('switch', { name: /^The Earth in colour/ })).toBeDisabled();
+    fireEvent.click(inSheet().getByRole('switch', { name: /^Storms/ }));
+    fireEvent.click(inSheet().getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(settings['images']).toMatchObject({ simpleTypeColour: true, simpleTypeClouds: false, simpleTypeMoisture: false, simpleTypeStorms: true });
+    expect(retention.saveRetentionPolicy).toHaveBeenCalled();
+    expect(container).toBeInTheDocument();
+  });
+});
+
 describe('the keyboard and the screen reader', () => {
   it('keeps the focus inside the question and returns it to what opened it', async () => {
     const { container } = await open();

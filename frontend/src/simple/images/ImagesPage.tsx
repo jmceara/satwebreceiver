@@ -10,6 +10,7 @@ import { useCan } from '../../app/permissions';
 import { thumbnailUrl } from '../../components/ThumbnailCard';
 import { useI18n } from '../../i18n/useI18n';
 import { SimpleIcon } from '../icons';
+import { PICTURE_TYPES, shownTypes, type PictureType, type PictureTypeId } from '../pictureTypes';
 import { SimpleNote } from '../pieces';
 import { SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_SETTINGS } from '../place';
 import { bytesPerDay, diskSpace, lastPictures } from '../settings/pictureTime';
@@ -33,7 +34,13 @@ export function ImagesPage() {
   const [playing, setPlaying] = useState<readonly ProductItem[] | null>(null);
   const [viewed, setViewed] = useState<ProductItem | null>(null);
   const [sharing, setSharing] = useState<ProductItem | null>(null);
-  const { data, status, now, reload } = usePictures(day);
+  const { services } = useStation();
+  const { api } = services;
+  const config = useRequest(useCallback((signal: AbortSignal) => api.getConfig({ signal }), [api]));
+  const types = shownTypes(config.data);
+  const [picked, setPicked] = useState<PictureTypeId>('colour');
+  const type: PictureType = types.find((candidate) => candidate.id === picked) ?? types[0] ?? PICTURE_TYPES[0];
+  const { data, status, now, reload } = usePictures(day, type.rules);
   const longitude = useLongitude(data?.newest?.satellite ?? null);
 
   if (data === null)
@@ -61,7 +68,39 @@ export function ImagesPage() {
       </div>
     );
   const { newest, today, chosen } = data;
-  if (newest === null) return <BeforeTheFirst look={now} />;
+  const kinds = types.length > 1 && (
+    <div className="sm-kinds" role="group" aria-label={t('simpleApp.types.group')}>
+      {types.map((candidate) => (
+        <button
+          key={candidate.id}
+          type="button"
+          aria-pressed={candidate.id === type.id}
+          onClick={() => {
+            setPicked(candidate.id);
+            setPlaying(null);
+            setViewed(null);
+          }}
+        >
+          {t(`simpleApp.types.short.${candidate.id}`)}
+        </button>
+      ))}
+    </div>
+  );
+  if (newest === null)
+    return type.id === 'colour' ? (
+      <>
+        {kinds}
+        <BeforeTheFirst look={now} />
+      </>
+    ) : (
+      <>
+        {kinds}
+        <div className="sm-pictures">
+          <h1 tabIndex={-1}>{t(`simpleApp.types.name.${type.id}`)}</h1>
+          <p>{t('simpleApp.types.none')}</p>
+        </div>
+      </>
+    );
 
   const range = dayRange(now, day);
   const inDay = (picture: ProductItem, which: Day) => {
@@ -74,10 +113,12 @@ export function ImagesPage() {
   const earlier = data.day === day ? [...chosen].reverse().filter(({ id }) => id !== newest.id) : null;
   return (
     <>
+      {kinds}
       <Banner now={now} />
       {playing === null ? (
         <Newest
           picture={newest}
+          type={type}
           now={now}
           night={longitude !== null && isNight(newest.time, longitude)}
           canPlay={today.length > 1}
@@ -169,6 +210,7 @@ function Hero({ picture, title, text, children }: { readonly picture: ReactNode;
 
 function Newest({
   picture,
+  type,
   now,
   night,
   canPlay,
@@ -177,6 +219,7 @@ function Newest({
   onShare,
 }: {
   readonly picture: ProductItem;
+  readonly type: PictureType;
   readonly now: number;
   readonly night: boolean;
   readonly canPlay: boolean;
@@ -195,15 +238,16 @@ function Newest({
     ? hours >= 24
       ? t('simpleApp.pictures.lastDays', { count: Math.floor(hours / 24) })
       : t('simpleApp.pictures.last')
-    : night
+    : night && type.id === 'colour'
       ? t('simpleApp.pictures.night', { time })
       : minutes < 1
         ? t('simpleApp.pictures.arrivedNow', { time })
         : t('simpleApp.pictures.arrived', { time, count: minutes });
+  const told = type.id === 'colour' || old ? text : `${text} ${t(`simpleApp.types.help.${type.id}`)}`;
   return (
     <Hero
-      title={old ? t('simpleApp.pictures.earthAt', { time }) : t('simpleApp.pictures.earthNow')}
-      text={text}
+      title={type.id !== 'colour' ? t(`simpleApp.types.now.${type.id}`) : old ? t('simpleApp.pictures.earthAt', { time }) : t('simpleApp.pictures.earthNow')}
+      text={told}
       picture={
         <button type="button" className="sm-hero-picture" aria-label={t('simpleApp.pictures.openFull')} onClick={onView}>
           <Earth src={imageUrl(picture.id, 1024)} />

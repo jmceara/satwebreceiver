@@ -8179,6 +8179,50 @@
     }
   },
   "simpleApp": {
+    "picturesSection": "Imagens",
+    "types": {
+      "group": "Tipo de imagem",
+      "none": "Nenhuma imagem deste tipo chegou ainda.",
+      "short": {
+              "colour": "Cores",
+              "clouds": "Nuvens",
+              "moisture": "Umidade",
+              "storms": "Tempestades",
+              "seaTemperature": "Mar",
+              "groundTemperature": "Solo",
+              "cloudHeight": "Altura"
+            },
+      "now": {
+              "clouds": "As nuvens agora",
+              "moisture": "A umidade do ar agora",
+              "storms": "As tempestades agora",
+              "seaTemperature": "A temperatura do mar agora",
+              "groundTemperature": "A temperatura do solo agora",
+              "cloudHeight": "A altura das nuvens"
+            },
+      "title": "Tipos de imagem",
+      "intro": "Escolha o que a sua estação mostra em Imagens.",
+      "last": "Pelo menos um tipo fica ligado.",
+      "space": "Ocupam cerca de {size} GB em {days} dias.",
+      "name": {
+        "colour": "A Terra em cores",
+        "clouds": "Nuvens",
+        "moisture": "Umidade do ar",
+        "storms": "Tempestades",
+        "seaTemperature": "Temperatura do mar",
+        "groundTemperature": "Temperatura do solo",
+        "cloudHeight": "Altura das nuvens"
+      },
+      "help": {
+        "colour": "Cores naturais de dia e nuvens azuladas à noite.",
+        "clouds": "Quanto mais colorida a nuvem, mais alta e fria ela é. Funciona de dia e de noite.",
+        "moisture": "Azul e branco é ar úmido, amarelo é ar seco. Mostra o caminho dos ventos.",
+        "storms": "A Terra em cores com as nuvens de tempestade destacadas.",
+        "seaTemperature": "O calor da superfície do mar, onde não há nuvens.",
+        "groundTemperature": "O calor do solo, onde não há nuvens.",
+        "cloudHeight": "Do roxo, mais baixas, ao verde e amarelo, mais altas."
+      }
+    },
     "main": "Principal",
     "images": "Imagens",
     "antenna": "Antena",

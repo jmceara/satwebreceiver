@@ -6,7 +6,7 @@ import { isProductsChanged } from '../../api/guards';
 import { PRODUCTS_CHANNEL, type ProductItem } from '../../api/types';
 import { useRequest } from '../../api/useRequest';
 import { usePageVisible } from '../../modules/spectrum/useSpectrumStream';
-import { PICTURE_RULES } from '../settings/pictureTime';
+import { PICTURE_TYPES } from '../pictureTypes';
 import { useStation } from '../useStation';
 import { dayRange, FULL_DISK, longitudeOf, type Day } from './pictures';
 
@@ -17,7 +17,7 @@ const SETTLE_MS = 1_500;
 const DAY_LIMIT = 100;
 
 /** The animation that the same rule makes of the day is not one of its pictures. */
-const COLOUR = { rule: [...PICTURE_RULES], type: ['enhanced'], region: [...FULL_DISK], media: 'image', sort: 'time', order: 'desc' } as const;
+const PICTURE = { type: ['enhanced'], region: [...FULL_DISK], media: 'image', sort: 'time', order: 'desc' } as const;
 
 /** The time now, renewed every minute and when a picture arrives. */
 function useLook() {
@@ -55,21 +55,23 @@ export interface Pictures {
   readonly day: Day;
 }
 
-/** The colour pictures of the whole Earth that the station has. */
-export function usePictures(day: Day) {
+/** The pictures of the whole Earth that the station has of the type made by `rules`. */
+export function usePictures(day: Day, rules: readonly string[] = PICTURE_TYPES[0].rules) {
   const { services, reception } = useStation();
   const { api } = services;
   const now = useLook();
   const satellite = reception?.satellite ?? null;
+  const made = rules.join(',');
   const request = useRequest(
     useCallback(
       async (signal: AbortSignal): Promise<Pictures> => {
-        const last = async (of: { satellite?: string[] }) => (await api.getProducts({ ...COLOUR, ...of, limit: 1, offset: 0 }, { signal })).items[0] ?? null;
+        const of_ = { ...PICTURE, rule: made.split(',') };
+        const last = async (of: { satellite?: string[] }) => (await api.getProducts({ ...of_, ...of, limit: 1, offset: 0 }, { signal })).items[0] ?? null;
         // A satellite also relays pictures of its neighbours: the ones of the satellite chosen come first.
         const newest = (satellite === null ? null : await last({ satellite: [satellite] })) ?? (await last({}));
         if (newest === null) return { newest, today: [], chosen: [], day };
         const of = async (which: Day) => {
-          const list = await api.getProducts({ ...COLOUR, ...dayRange(now, which), limit: DAY_LIMIT, offset: 0 }, { signal });
+          const list = await api.getProducts({ ...of_, ...dayRange(now, which), limit: DAY_LIMIT, offset: 0 }, { signal });
           const own = list.items.filter((item) => item.satellite === newest.satellite);
           // A scan coloured twice, by itself and again when older pictures were asked for, is one picture.
           return own.filter((item, index) => item.time !== own[index - 1]?.time).reverse();
@@ -77,7 +79,7 @@ export function usePictures(day: Day) {
         const today = await of('today');
         return { newest, today, chosen: day === 'today' ? today : await of(day), day };
       },
-      [api, day, now, satellite],
+      [api, day, made, now, satellite],
     ),
   );
   return { ...request, now };

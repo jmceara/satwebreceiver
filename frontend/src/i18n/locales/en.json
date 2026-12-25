@@ -8179,6 +8179,50 @@
     }
   },
   "simpleApp": {
+    "picturesSection": "Pictures",
+    "types": {
+      "group": "Type of picture",
+      "none": "No picture of this type has arrived yet.",
+      "short": {
+              "colour": "Colour",
+              "clouds": "Clouds",
+              "moisture": "Moisture",
+              "storms": "Storms",
+              "seaTemperature": "Sea",
+              "groundTemperature": "Ground",
+              "cloudHeight": "Height"
+            },
+      "now": {
+              "clouds": "The clouds now",
+              "moisture": "The moisture in the air now",
+              "storms": "The storms now",
+              "seaTemperature": "The sea temperature now",
+              "groundTemperature": "The ground temperature now",
+              "cloudHeight": "The cloud height"
+            },
+      "title": "Types of picture",
+      "intro": "Choose what your station shows in Pictures.",
+      "last": "At least one type stays on.",
+      "space": "They take about {size} GB for {days} days.",
+      "name": {
+        "colour": "The Earth in colour",
+        "clouds": "Clouds",
+        "moisture": "Moisture in the air",
+        "storms": "Storms",
+        "seaTemperature": "Sea temperature",
+        "groundTemperature": "Ground temperature",
+        "cloudHeight": "Cloud height"
+      },
+      "help": {
+        "colour": "Natural colours by day and bluish clouds at night.",
+        "clouds": "The more colourful the cloud, the higher and colder it is. Works day and night.",
+        "moisture": "Blue and white is moist air, yellow is dry air. It shows the path of the winds.",
+        "storms": "The Earth in colour with the storm clouds highlighted.",
+        "seaTemperature": "The warmth of the sea surface, where there are no clouds.",
+        "groundTemperature": "The warmth of the ground, where there are no clouds.",
+        "cloudHeight": "From purple, lower, to green and yellow, higher."
+      }
+    },
     "main": "Main",
     "images": "Images",
     "antenna": "Antenna",

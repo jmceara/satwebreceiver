@@ -14,10 +14,13 @@ import { FailureNote, useSaving } from './useSaving';
 /** How long the pictures stay: three choices, each with the space it takes, about. */
 export function KeepSheet({
   policies,
+  rules,
   onClose,
   onSaved,
 }: {
   readonly policies: readonly RetentionPolicy[];
+  /** The rules of every type of picture shown: all of them are kept for the time chosen. */
+  readonly rules: readonly string[];
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }) {
@@ -42,7 +45,7 @@ export function KeepSheet({
           className="sm-btn sm-primary"
           disabled={days === undefined || saving.busy}
           onClick={() => {
-            if (days !== undefined) void saving.run(() => keepPictures(services.retention, policies, days));
+            if (days !== undefined) void saving.run(() => keepPictures(services.retention, policies, days, rules));
           }}
         >
           {t('common.save')}

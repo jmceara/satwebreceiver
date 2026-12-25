@@ -423,3 +423,17 @@ button.sm-hero-picture { cursor: zoom-in; }
   .sm-stage-now .sm-ic { animation: none; }
   .sm-track, .sm-track::after, .sm-more summary .sm-ic { transition: none; }
 }
+
+/* Types of picture (task 452) */
+.sm-type { display: flex; gap: 14px; align-items: center; width: 100%; min-height: 88px; padding: 12px; border: 1px solid var(--sm-line, var(--border)); border-radius: 16px; background: var(--surface); color: inherit; text-align: left; cursor: pointer; }
+.sm-type img, .sm-type-none { flex: none; width: 64px; height: 64px; border-radius: 50%; background: #000; }
+.sm-type > span:not(.sm-track):not(.sm-type-none) { flex: 1; min-width: 0; }
+.sm-type b, .sm-type .sm-muted { display: block; }
+.sm-type[aria-checked="true"] { border-color: var(--acc-info-fg); }
+.sm-type:disabled { cursor: default; }
+.sm-type:disabled .sm-track { opacity: .5; }
+.sm-type[aria-checked="true"] .sm-track { background: var(--acc-success-fg); }
+.sm-type[aria-checked="true"] .sm-track::after { transform: translateX(22px); background: var(--on-accent); }
+.sm-kinds { display: flex; gap: 8px; overflow-x: auto; padding: 12px 16px; background: #000; scrollbar-width: none; }
+.sm-kinds button { min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid #56627c; background: #141b29; color: #e8ebf1; font-weight: 700; white-space: nowrap; }
+.sm-kinds button[aria-pressed="true"] { background: #e8ebf1; border-color: #e8ebf1; color: #0b0e14; }

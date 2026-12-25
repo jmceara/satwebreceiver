@@ -53,8 +53,8 @@ export function gigabytes(days: number, perDay: number): number {
  * Keeps the pictures for `days`. The station enables a policy only with the digest of its preview, so each one is saved,
  * previewed and enabled; nothing is deleted here, the station does it on its own time.
  */
-export async function keepPictures(retention: RetentionApi, policies: readonly RetentionPolicy[], days: number): Promise<void> {
-  for (const rule of PICTURE_RULES) {
+export async function keepPictures(retention: RetentionApi, policies: readonly RetentionPolicy[], days: number, rules: readonly string[] = PICTURE_RULES): Promise<void> {
+  for (const rule of rules) {
     const id = pictureKeepPolicy(rule);
     const stored = policies.find((policy) => policy.id === id);
     await retention.saveRetentionPolicy(id, {
