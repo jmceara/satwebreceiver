@@ -16,7 +16,6 @@ ROOT="$(pwd)"
 NODE_MIN="24.15"                       # engines.node of the frontend
 RUST_MIN="$(sed -n 's/^rust-version *= *"\([0-9.]*\)".*/\1/p' Cargo.toml | head -n 1)"
 RUST_MIN="${RUST_MIN:-1.95}"
-APT_BUILD_PACKAGES="build-essential pkg-config git curl"   # C toolchain, pkg-config
 NVM_VERSION="v0.40.3"                  # nvm release used to install Node.js
 AUTO_INSTALL=0                         # 1 after the user chose to install everything automatically
 # SDR libraries, needed only when the matching driver feature is enabled (--features).

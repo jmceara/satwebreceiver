@@ -372,6 +372,14 @@ fn derivation_tools_named_by_the_manifests_exist() {
         {
             let tool = tool.as_str().unwrap();
             let protocol = dir.parent().unwrap();
+            // The capture scripts of the station are not part of the public copy of the repository,
+            // which is told apart by the development rules it does not carry either.
+            let public = !Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../AGENTS.md")
+                .is_file();
+            if public && tool.ends_with("capture-goes19.sh") {
+                continue;
+            }
             assert!(protocol.join(tool).is_file(), "{id}: {tool} is absent");
         }
     }

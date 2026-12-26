@@ -102,7 +102,7 @@ function Write-Info {
     Write-Output $Message
 }
 
-function Stop-WithError {
+function Exit-WithError {
     param([string]$Message)
     [Console]::Error.WriteLine("error: $Message")
     exit 1
@@ -147,7 +147,7 @@ function Get-VisualStudioCpp {
     return $null
 }
 
-function Get-WslDistributions {
+function Get-WslDistribution {
     if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return @() }
     $raw = & wsl.exe --list --quiet 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $raw) { return @() }
@@ -163,7 +163,7 @@ $FeaturesGiven = $PSBoundParameters.ContainsKey('Features')
 # so a receiver plugged into the computer is detected (task 230); a missing library is offered for
 # installation (explicit yes), and a declined one leaves its driver out. -Features (even '') keeps the
 # choice explicit.
-function Select-DefaultDrivers {
+function Select-DefaultDriver {
     if ($FeaturesGiven -or $Target) { return }
     $included = @()
     foreach ($feature in $DefaultDrivers) {
@@ -229,7 +229,7 @@ function Install-NativeLibrary {
             Write-Info "  $($library.Name) not installed: the build goes on without $Feature"
             return $false
         }
-        Stop-WithError "$($library.Name) was not installed"
+        Exit-WithError "$($library.Name) was not installed"
     }
     $work = Join-Path ([IO.Path]::GetTempPath()) ("swr-native-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $work | Out-Null
@@ -238,7 +238,7 @@ function Install-NativeLibrary {
         Invoke-WebRequest -Uri $library.Url -OutFile $archive -UseBasicParsing
         $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
         if ($hash -ne $library.Sha256) {
-            Stop-WithError "$($library.Name): the download does not match the expected SHA-256 ($hash); nothing was installed"
+            Exit-WithError "$($library.Name): the download does not match the expected SHA-256 ($hash); nothing was installed"
         }
         $unpacked = Join-Path $work 'unpacked'
         Expand-Archive -LiteralPath $archive -DestinationPath $unpacked
@@ -264,14 +264,14 @@ function Enable-NativeLibraryPath {
     }
 }
 
-function Test-Dependencies {
+function Test-Dependency {
     $script:MissingRequired.Clear()
     $script:ToInstall.Clear()
     $script:NativeToInstall.Clear()
     Write-Info "Dependency check (Windows x86_64)"
 
     if ([Environment]::Is64BitOperatingSystem -eq $false) {
-        Stop-WithError '32-bit Windows is not supported'
+        Exit-WithError '32-bit Windows is not supported'
     }
 
     if (Get-Command git -ErrorAction SilentlyContinue) {
@@ -320,7 +320,7 @@ function Test-Dependencies {
 }
 
 function Test-WslToolchain {
-    $distros = Get-WslDistributions
+    $distros = Get-WslDistribution
     if ($distros.Count -eq 0) {
         Add-Missing 'WSL with a Linux distribution (install: wsl --install -d Ubuntu; needs administrator rights and a restart)'
         return
@@ -341,13 +341,13 @@ function Install-Missing {
     Write-Info 'Missing required items:'
     $script:MissingRequired | ForEach-Object { Write-Output "  - $_" }
     if ($script:ToInstall.Count -eq 0 -and $script:NativeToInstall.Count -eq 0) {
-        Stop-WithError 'install the items above and run again'
+        Exit-WithError 'install the items above and run again'
     }
     if (-not (Test-Interactive)) {
-        Stop-WithError 'no terminal: nothing was installed. Install the items above and run again'
+        Exit-WithError 'no terminal: nothing was installed. Install the items above and run again'
     }
     if ($script:ToInstall.Count -gt 0 -and -not (Get-Command winget -ErrorAction SilentlyContinue)) {
-        Stop-WithError 'winget is not available: install the items above manually and run again'
+        Exit-WithError 'winget is not available: install the items above manually and run again'
     }
     foreach ($feature in @($script:NativeToInstall)) { [void](Install-NativeLibrary $feature) }
     foreach ($key in $script:ToInstall) {
@@ -358,10 +358,10 @@ function Install-Missing {
         Write-Info "  winget $($arguments -join ' ')"
         if ($package.Admin) { Write-Info '  (this installer asks for administrator rights)' }
         if (-not (Request-Confirmation 'Run this command?')) {
-            Stop-WithError "$($package.Label) was not installed"
+            Exit-WithError "$($package.Label) was not installed"
         }
         & winget @arguments
-        if ($LASTEXITCODE -ne 0) { Stop-WithError "winget failed for $($package.Id) (exit code $LASTEXITCODE)" }
+        if ($LASTEXITCODE -ne 0) { Exit-WithError "winget failed for $($package.Id) (exit code $LASTEXITCODE)" }
     }
     # Refresh the path of this session so the new tools are found without restarting the terminal.
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -369,19 +369,19 @@ function Install-Missing {
     $env:Path = "$machine;$user"
     Write-Info ''
     Write-Info 'Checking again after the installation'
-    Test-Dependencies
+    Test-Dependency
     if ($script:MissingRequired.Count -gt 0) {
-        Stop-WithError 'required items are still missing (a new terminal may be needed)'
+        Exit-WithError 'required items are still missing (a new terminal may be needed)'
     }
 }
 
-function Confirm-Dependencies {
-    Test-Dependencies
+function Confirm-Dependency {
+    Test-Dependency
     Install-Missing
     Enable-NativeLibraryPath
 }
 
-function Get-CargoArguments {
+function Get-CargoArgument {
     $cargoArguments = @('--locked')
     if ($Release) { $cargoArguments += '--release' }
     if ($Features) { $cargoArguments += @('--features', $Features) }
@@ -391,7 +391,7 @@ function Get-CargoArguments {
 function Invoke-Checked {
     param([string]$Program, [string[]]$Arguments)
     & $Program @Arguments
-    if ($LASTEXITCODE -ne 0) { Stop-WithError "$Program failed (exit code $LASTEXITCODE)" }
+    if ($LASTEXITCODE -ne 0) { Exit-WithError "$Program failed (exit code $LASTEXITCODE)" }
 }
 
 function Build-Frontend {
@@ -428,13 +428,13 @@ function Get-BinaryPath {
 function Build-Native {
     Build-Frontend
     Write-Info 'Building the backend'
-    Invoke-Checked 'cargo' (@('build', '--workspace') + (Get-CargoArguments))
+    Invoke-Checked 'cargo' (@('build', '--workspace') + (Get-CargoArgument))
 }
 
 function Build-ThroughWsl {
-    $distros = Get-WslDistributions
+    $distros = Get-WslDistribution
     if ($distros.Count -eq 0) {
-        Stop-WithError 'WSL has no Linux distribution: run "wsl --install -d Ubuntu" and try again'
+        Exit-WithError 'WSL has no Linux distribution: run "wsl --install -d Ubuntu" and try again'
     }
     $distro = $distros[0]
     Write-Info "Cross-compiling $Target inside WSL ($distro)"
@@ -443,18 +443,18 @@ function Build-ThroughWsl {
     if ($Features) { $linuxArguments += @('--features', $Features) }
     & wsl.exe -d $distro --cd $Root -- bash @linuxArguments
     if ($LASTEXITCODE -ne 0) {
-        Stop-WithError "the build inside WSL failed or items are missing (exit code $LASTEXITCODE); see the list above"
+        Exit-WithError "the build inside WSL failed or items are missing (exit code $LASTEXITCODE); see the list above"
     }
     Write-Info "Artifact: dist/$Target/satwebreceiver"
 }
 
 function Show-Version {
     $binary = Get-BinaryPath
-    if (-not (Test-Path -LiteralPath $binary)) { Stop-WithError 'the application is not built yet (run .\run.ps1 build)' }
+    if (-not (Test-Path -LiteralPath $binary)) { Exit-WithError 'the application is not built yet (run .\run.ps1 build)' }
     & $binary --version
 }
 
-function Invoke-Tests {
+function Invoke-Test {
     Invoke-Checked 'cargo' @('fmt', '--all', '--check')
     Invoke-Checked 'cargo' @('clippy', '--workspace', '--all-targets', '--locked', '--', '-D', 'warnings')
     Invoke-Checked 'cargo' @('test', '--workspace', '--locked')
@@ -481,7 +481,7 @@ function Clear-Build {
 }
 
 if ($Target -and $Command -ne 'build' -and $Command -ne 'check') {
-    Stop-WithError '-Target applies to the build and check commands only'
+    Exit-WithError '-Target applies to the build and check commands only'
 }
 
 function Show-Help {
@@ -532,7 +532,7 @@ if ($Command -in @('--help', '-h', '-?', '/?') -or
     exit 0
 }
 if ($Command -notin @('run', 'build', 'test', 'check', 'clean', 'version', 'help')) {
-    Stop-WithError "unknown command '$Command' (try .\run.ps1 --help)"
+    Exit-WithError "unknown command '$Command' (try .\run.ps1 --help)"
 }
 
 switch ($Command) {
@@ -540,7 +540,7 @@ switch ($Command) {
         Show-Help
     }
     'check' {
-        Test-Dependencies
+        Test-Dependency
         if ($script:MissingRequired.Count -gt 0) {
             Write-Info ''
             Write-Info "Missing required items: $($script:MissingRequired.Count). Nothing was installed."
@@ -550,13 +550,13 @@ switch ($Command) {
     'version' { Show-Version }
     'clean' { Clear-Build }
     'test' {
-        Select-DefaultDrivers
-        Confirm-Dependencies
-        Invoke-Tests
+        Select-DefaultDriver
+        Confirm-Dependency
+        Invoke-Test
     }
     'build' {
-        Select-DefaultDrivers
-        Confirm-Dependencies
+        Select-DefaultDriver
+        Confirm-Dependency
         if ($Target) {
             Build-ThroughWsl
         } else {
@@ -565,8 +565,8 @@ switch ($Command) {
         }
     }
     'run' {
-        Select-DefaultDrivers
-        Confirm-Dependencies
+        Select-DefaultDriver
+        Confirm-Dependency
         Build-Native
         Show-Version
         # The dev profile is unoptimized: its demodulator cannot keep up with a live receiver.

@@ -5,6 +5,7 @@
 
 #![cfg(target_os = "linux")]
 #![allow(unsafe_code, reason = "the umask is set with one libc call")]
+#![allow(clippy::unwrap_used)]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

@@ -459,7 +459,8 @@ describe('the Image Enhancement screen', () => {
     await waitFor(() => {
       expect(screen.queryByText('This image cannot be enhanced.')).not.toBeInTheDocument();
     });
-    expect(screen.getByText(/Preview 1,024 × 1,024 px/)).toBeInTheDocument();
+    // The error leaves as soon as the preview is asked again; the picture comes after it.
+    expect(await screen.findByText(/Preview 1,024 × 1,024 px/)).toBeInTheDocument();
   });
 
   it('puts the problems of the server next to the step and the parameter they name', async () => {

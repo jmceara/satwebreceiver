@@ -63,7 +63,11 @@ fn run(input: &[Cf32], snapshot: Option<&Arc<SymbolSnapshot>>, ask: bool) -> Dur
 }
 
 fn main() {
-    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a positive constant")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a positive constant"
+    )]
     let rate = RATE as usize;
     let input = noise(SECONDS * rate);
     let signal = Duration::from_secs(SECONDS as u64);
