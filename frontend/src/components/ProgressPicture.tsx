@@ -5,9 +5,9 @@ import { useEffect, useRef, useState, type ImgHTMLAttributes, type ReactNode } f
 import { useI18n } from '../i18n/useI18n';
 import { cx } from './cx';
 
-/** A picture the station is still making is asked for again: soon at first, then every 8 s, for about ten minutes. */
-const TRIES = 80;
-const delayOf = (times: number) => Math.min(8_000, 1_000 * 2 ** times);
+/** A picture the station is still making is asked for again: soon at first, then every 4 s, for about ten minutes. */
+const TRIES = 150;
+const delayOf = (times: number) => Math.min(4_000, 1_000 * 2 ** times);
 
 interface State {
   readonly src: string;
@@ -50,7 +50,8 @@ export function ProgressPicture({ src, lazy = false, placeholder, noteClassName,
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) setNear(true);
       },
-      { rootMargin: '200px' },
+      // `scrollMargin` is what reaches into a page that scrolls inside a box; a browser without it loads on scrolling.
+      { rootMargin: '1200px', scrollMargin: '1200px' },
     );
     observer.observe(note.current);
     return () => {

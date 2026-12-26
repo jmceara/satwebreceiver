@@ -11,13 +11,13 @@ import { FramePreloader } from '../../modules/image-animation/framePreloader';
 import { isActive, useAnimationExport } from '../../modules/image-animation/useAnimationExport';
 import { SimpleIcon } from '../icons';
 import { useStation } from '../useStation';
-import { clockOf } from './pictures';
+import { clockOf, type Span } from './pictures';
 
 const FRAME_MS = 190;
 const VIDEO_FPS = 5;
 const VIDEO_SIDE = 1024;
 /** Two days of pictures would be too much for a phone. */
-const MOST_FRAMES = 60;
+export const MOST_FRAMES = 60;
 
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -63,14 +63,16 @@ export function MotionPicture({ motion }: { readonly motion: Motion }) {
 }
 
 /** The time, the bar, play and pause, and the video. */
-export function MotionControls({ frames, motion, onEnd }: { readonly frames: readonly ProductItem[]; readonly motion: Motion; readonly onEnd: () => void }) {
-  const { t } = useI18n();
+export function MotionControls({ frames, motion, span = 'today', onEnd }: { readonly frames: readonly ProductItem[]; readonly motion: Motion; readonly span?: Span; readonly onEnd: () => void }) {
+  const { t, language } = useI18n();
   const { index, setIndex, playing, setPlaying, ready, progress, shown } = motion;
   const toggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     toggle.current?.focus({ preventScroll: true });
   }, []);
-  const time = shown === null ? '' : clockOf(shown.time);
+  // Beyond today the hour alone does not say which picture it is.
+  const date = shown === null || span === 'today' ? '' : `${new Intl.DateTimeFormat(language, { day: '2-digit', month: '2-digit' }).format(new Date(shown.time))} `;
+  const time = shown === null ? '' : `${date}${clockOf(shown.time)}`;
   return (
     <div className="sm-play">
       <div className="sm-play-row">

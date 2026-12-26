@@ -8,13 +8,15 @@ import { useRequest } from '../../api/useRequest';
 import { usePageVisible } from '../../modules/spectrum/useSpectrumStream';
 import { PICTURE_TYPES } from '../pictureTypes';
 import { useStation } from '../useStation';
-import { dayRange, FULL_DISK, longitudeOf, type Day } from './pictures';
+import { dayRange, FULL_DISK, longitudeOf, type Day, type Span } from './pictures';
 
 /** The page looks again by itself, for the minutes it shows and for a message it did not get. */
 const LOOK_AGAIN_MS = 60_000;
 /** Several files arrive together: one look after the last of them. */
 const SETTLE_MS = 1_500;
 const DAY_LIMIT = 100;
+/** Pages of `DAY_LIMIT` asked for an animation of everything: about three weeks of one picture every half hour. */
+const ALL_PAGES = 10;
 
 /** The animation that the same rule makes of the day is not one of its pictures. */
 const PICTURE = { type: ['enhanced'], region: [...FULL_DISK], media: 'image', sort: 'time', order: 'desc' } as const;
@@ -85,6 +87,36 @@ export function usePictures(day: Day, rules: readonly string[] = PICTURE_TYPES[0
     ),
   );
   return { ...request, now };
+}
+
+/**
+ * The pictures of `span`, oldest first, for an animation opened at `at`: fixed while it plays, so a new picture does
+ * not start it again. `null` while they are asked for.
+ */
+export function useSpanFrames(span: Span, rules: readonly string[], satellite: string | null, at: number) {
+  const { services } = useStation();
+  const { api } = services;
+  const made = rules.join(',');
+  const of = `${span}|${made}`;
+  const request = useRequest(
+    useCallback(
+      async (signal: AbortSignal) => {
+        const range = span === 'all' ? {} : dayRange(at, span);
+        const query = { ...PICTURE, rule: made.split(','), ...(satellite === null ? {} : { satellite: [satellite] }), ...range };
+        const items: ProductItem[] = [];
+        for (let page = 0; page < (span === 'all' ? ALL_PAGES : 1); page += 1) {
+          const list = await api.getProducts({ ...query, limit: DAY_LIMIT, offset: page * DAY_LIMIT }, { signal });
+          items.push(...list.items);
+          if (list.items.length < DAY_LIMIT) break;
+        }
+        // A scan coloured twice is one picture.
+        const frames = items.filter((item, index) => item.time !== items[index - 1]?.time).reverse();
+        return { of: `${span}|${made}`, frames };
+      },
+      [api, at, made, satellite, span],
+    ),
+  );
+  return { ...request, frames: request.data?.of === of ? request.data.frames : null };
 }
 
 /** The longitude of the satellite of a picture. */

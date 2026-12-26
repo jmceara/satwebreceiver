@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { cardUrl } from '../../api/products';
@@ -15,15 +15,15 @@ import { SimpleNote } from '../pieces';
 import { SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_SETTINGS } from '../place';
 import { bytesPerDay, diskSpace, lastPictures } from '../settings/pictureTime';
 import { useStation } from '../useStation';
-import { MotionControls, MotionPicture, useMotion } from './DayInMotion';
+import { MOST_FRAMES, MotionControls, MotionPicture, useMotion } from './DayInMotion';
 import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
 import { Earth, StageList, WaitingEarth } from './Earth';
 import { PictureClock } from './PictureClock';
 import { ColourNote, useStage } from './firstPicture';
-import { clockOf, dayRange, daysLeft, hoursSince, isNight, isOld, minutesSince, missingBetween, type Day } from './pictures';
+import { clockOf, dayRange, daysLeft, evenly, hoursSince, isNight, isOld, minutesSince, missingBetween, type Day, type Span } from './pictures';
 import { PictureViewer } from './PictureViewer';
 import { ShareSheet } from './ShareSheet';
-import { useLongitude, usePictures } from './usePictures';
+import { useLongitude, usePictures, useSpanFrames } from './usePictures';
 
 /** Two rows on a wide screen, four on a phone, as the mockup draws; the rest of the day is one press away. */
 const FIRST_SHOWN = 12;
@@ -32,7 +32,8 @@ const FIRST_SHOWN = 12;
 export function ImagesPage() {
   const { t } = useI18n();
   const [day, setDay] = useState<Day>('today');
-  const [playing, setPlaying] = useState<readonly ProductItem[] | null>(null);
+  // The animation open: its period, and when it was opened.
+  const [playing, setPlaying] = useState<{ readonly span: Span; readonly at: number } | null>(null);
   const [viewed, setViewed] = useState<ProductItem | null>(null);
   const [sharing, setSharing] = useState<ProductItem | null>(null);
   const { services } = useStation();
@@ -78,7 +79,6 @@ export function ImagesPage() {
           aria-pressed={candidate.id === type.id}
           onClick={() => {
             setPicked(candidate.id);
-            setPlaying(null);
             setViewed(null);
           }}
         >
@@ -136,9 +136,8 @@ export function ImagesPage() {
           type={type}
           now={now}
           night={longitude !== null && isNight(newest.time, longitude)}
-          canPlay={today.length > 1}
           onPlay={() => {
-            setPlaying(today);
+            setPlaying({ span: 'today', at: now });
           }}
           onView={() => {
             setViewed(newest);
@@ -149,7 +148,14 @@ export function ImagesPage() {
         />
       ) : (
         <InMotion
-          frames={playing}
+          key={`${playing.span}|${type.id}`}
+          span={playing.span}
+          at={playing.at}
+          rules={type.rules}
+          satellite={newest.satellite}
+          onSpan={(span) => {
+            setPlaying({ span, at: now });
+          }}
           onEnd={() => {
             setPlaying(null);
           }}
@@ -229,7 +235,6 @@ function Newest({
   type,
   now,
   night,
-  canPlay,
   onPlay,
   onView,
   onShare,
@@ -238,7 +243,6 @@ function Newest({
   readonly type: PictureType;
   readonly now: number;
   readonly night: boolean;
-  readonly canPlay: boolean;
   readonly onPlay: () => void;
   readonly onView: () => void;
   readonly onShare: () => void;
@@ -274,7 +278,7 @@ function Newest({
       }
     >
       <div className="sm-actions">
-        <button type="button" className="sm-btn sm-primary" disabled={!canPlay} onClick={onPlay}>
+        <button type="button" className="sm-btn sm-primary" onClick={onPlay}>
           <SimpleIcon name="play" />
           <span>{t('simpleApp.pictures.watch')}</span>
         </button>
@@ -296,21 +300,71 @@ function Newest({
   );
 }
 
-function InMotion({ frames, onEnd }: { readonly frames: readonly ProductItem[]; readonly onEnd: () => void }) {
+interface InMotionProps {
+  readonly span: Span;
+  readonly at: number;
+  readonly rules: readonly string[];
+  readonly satellite: string | null;
+  readonly onSpan: (span: Span) => void;
+  readonly onEnd: () => void;
+}
+
+/** The pictures of a period one after the other, of the type chosen above. */
+function InMotion({ span, at, rules, satellite, onSpan, onEnd }: InMotionProps) {
+  const { t } = useI18n();
+  const { frames, status, reload } = useSpanFrames(span, rules, satellite, at);
+  const shown = useMemo(() => (frames === null ? null : evenly(frames, MOST_FRAMES)), [frames]);
+  const periods = (
+    <div className="sm-pill" role="group" aria-label={t('simpleApp.pictures.period')}>
+      {(['today', 'yesterday', 'all'] as const).map((which) => (
+        <button
+          key={which}
+          type="button"
+          aria-pressed={span === which}
+          onClick={() => {
+            onSpan(which);
+          }}
+        >
+          {t(`simpleApp.pictures.${which}`)}
+        </button>
+      ))}
+    </div>
+  );
+  if (shown !== null && shown.length > 1) return <Playing frames={shown} span={span} periods={periods} onEnd={onEnd} />;
+  return (
+    <Hero title={t(`simpleApp.pictures.motionTitle.${span}`)} text="" picture={<WaitingEarth />}>
+      {periods}
+      <p role="status">{status === 'error' ? t('simpleApp.pictures.failed') : shown === null ? t('simpleApp.loading') : t('simpleApp.pictures.motionTooFew')}</p>
+      {status === 'error' && (
+        <button type="button" className="sm-btn" onClick={reload}>
+          {t('simpleApp.tryAgain')}
+        </button>
+      )}
+      <button type="button" className="sm-link" onClick={onEnd}>
+        {t('simpleApp.pictures.backToNewest')}
+      </button>
+    </Hero>
+  );
+}
+
+function Playing({ frames, span, periods, onEnd }: { readonly frames: readonly ProductItem[]; readonly span: Span; readonly periods: ReactNode; readonly onEnd: () => void }) {
   const { t } = useI18n();
   const motion = useMotion(frames);
-  const missing = frames.reduce((sum, frame, index) => sum + (index === 0 ? 0 : missingBetween(frames[index - 1]?.time ?? frame.time, frame.time)), 0);
+  // Gaps are told of a single day; over everything the pictures are a sample.
+  const missing = span === 'all' ? 0 : frames.reduce((sum, frame, index) => sum + (index === 0 ? 0 : missingBetween(frames[index - 1]?.time ?? frame.time, frame.time)), 0);
+  const about = t(span === 'all' ? 'simpleApp.pictures.motionAll' : 'simpleApp.pictures.motionText');
   return (
     <Hero
-      title={t('simpleApp.pictures.motionTitle')}
-      text={`${t('simpleApp.pictures.motionText')}${missing === 0 ? '' : ` ${t('simpleApp.pictures.motionMissing', { count: missing })}`}`}
+      title={t(`simpleApp.pictures.motionTitle.${span}`)}
+      text={`${about}${missing === 0 ? '' : ` ${t('simpleApp.pictures.motionMissing', { count: missing })}`}`}
       picture={
         <div className="sm-hero-picture">
           <MotionPicture motion={motion} />
         </div>
       }
     >
-      <MotionControls frames={frames} motion={motion} onEnd={onEnd} />
+      {periods}
+      <MotionControls frames={frames} motion={motion} span={span} onEnd={onEnd} />
     </Hero>
   );
 }

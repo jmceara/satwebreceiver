@@ -13,6 +13,15 @@ const HOUR_MS = 3_600_000;
 
 export type Day = 'today' | 'yesterday';
 
+/** What an animation goes through: a day, or everything the station keeps. */
+export type Span = Day | 'all';
+
+/** At most `most` items spread evenly over `items`, the first and the last always among them. */
+export function evenly<T>(items: readonly T[], most: number): readonly T[] {
+  if (items.length <= most) return items;
+  return Array.from({ length: most }, (_, index) => items[Math.round((index * (items.length - 1)) / (most - 1))] as T);
+}
+
 /** The day of the viewer, from midnight to midnight, in RFC 3339 UTC. */
 export function dayRange(now: number, day: Day): { readonly from: string; readonly to: string } {
   const start = new Date(now);

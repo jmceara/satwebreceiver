@@ -8212,22 +8212,22 @@
       "group": "Type of picture",
       "none": "No picture of this type has arrived yet.",
       "short": {
-              "colour": "Colour",
-              "clouds": "Clouds",
-              "moisture": "Moisture",
-              "storms": "Storms",
-              "seaTemperature": "Sea",
-              "groundTemperature": "Ground",
-              "cloudHeight": "Height"
-            },
+        "colour": "Colour",
+        "clouds": "Clouds",
+        "moisture": "Moisture",
+        "storms": "Storms",
+        "seaTemperature": "Sea",
+        "groundTemperature": "Ground",
+        "cloudHeight": "Height"
+      },
       "now": {
-              "clouds": "The clouds now",
-              "moisture": "The moisture in the air now",
-              "storms": "The storms now",
-              "seaTemperature": "The sea temperature now",
-              "groundTemperature": "The ground temperature now",
-              "cloudHeight": "The cloud height"
-            },
+        "clouds": "The clouds now",
+        "moisture": "The moisture in the air now",
+        "storms": "The storms now",
+        "seaTemperature": "The sea temperature now",
+        "groundTemperature": "The ground temperature now",
+        "cloudHeight": "The cloud height"
+      },
       "title": "Types of picture",
       "intro": "Choose what your station shows in Pictures.",
       "last": "At least one type stays on.",
@@ -8308,13 +8308,17 @@
       "lastDays_other": "This is the last picture that arrived, {count} days ago.",
       "night": "Picture from {time}. At night the clouds appear in light blue; colour returns with the sun.",
       "openFull": "Open full screen",
-      "watch": "Watch the day in motion",
+      "watch": "Watch in motion",
       "download": "Download",
       "share": "Share",
       "full": "Full screen",
       "smaller": "Smaller picture, {size} MB.",
       "original": "Download the original, {size} MB",
-      "motionTitle": "Today so far",
+      "motionTitle": {
+        "today": "Today so far",
+        "yesterday": "Yesterday",
+        "all": "Everything stored"
+      },
       "motionText": "One picture every 30 minutes.",
       "motionMissing_one": "{count} did not arrive.",
       "motionMissing_other": "{count} did not arrive.",
@@ -8359,7 +8363,11 @@
       "diskLess": "There is room for less than one more day of pictures.",
       "diskAfter": "After that, new pictures will not be kept.",
       "freeSpace": "Free up space",
-      "failed": "The pictures could not be read"
+      "failed": "The pictures could not be read",
+      "motionAll": "From the oldest picture kept to the newest.",
+      "motionTooFew": "There are not enough pictures of this period to animate.",
+      "period": "Period of the animation",
+      "all": "Everything stored"
     },
     "failure": {
       "title": "It was not saved",

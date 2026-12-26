@@ -55,3 +55,6 @@
 .picture-loading.sm-disc { height: auto; }
 .pg-thumb .picture-loading, .pg-anim-open .picture-loading, .pg-hero-image .picture-loading { position: absolute; inset: 0; }
 .pg-hero-image { min-height: 12rem; }
+.picture-loading { min-width: 0; }
+.picture-loading-text { max-width: 100%; overflow-wrap: anywhere; }
+.sm-thumb .picture-loading-text { padding: 0 2px; font-size: 11px; }

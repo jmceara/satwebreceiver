@@ -8212,22 +8212,22 @@
       "group": "Tipo de imagem",
       "none": "Nenhuma imagem deste tipo chegou ainda.",
       "short": {
-              "colour": "Cores",
-              "clouds": "Nuvens",
-              "moisture": "Umidade",
-              "storms": "Tempestades",
-              "seaTemperature": "Mar",
-              "groundTemperature": "Solo",
-              "cloudHeight": "Altura"
-            },
+        "colour": "Cores",
+        "clouds": "Nuvens",
+        "moisture": "Umidade",
+        "storms": "Tempestades",
+        "seaTemperature": "Mar",
+        "groundTemperature": "Solo",
+        "cloudHeight": "Altura"
+      },
       "now": {
-              "clouds": "As nuvens agora",
-              "moisture": "A umidade do ar agora",
-              "storms": "As tempestades agora",
-              "seaTemperature": "A temperatura do mar agora",
-              "groundTemperature": "A temperatura do solo agora",
-              "cloudHeight": "A altura das nuvens"
-            },
+        "clouds": "As nuvens agora",
+        "moisture": "A umidade do ar agora",
+        "storms": "As tempestades agora",
+        "seaTemperature": "A temperatura do mar agora",
+        "groundTemperature": "A temperatura do solo agora",
+        "cloudHeight": "A altura das nuvens"
+      },
       "title": "Tipos de imagem",
       "intro": "Escolha o que a sua estação mostra em Imagens.",
       "last": "Pelo menos um tipo fica ligado.",
@@ -8308,13 +8308,17 @@
       "lastDays_other": "Esta é a última imagem que chegou, há {count} dias.",
       "night": "Imagem das {time}. À noite as nuvens aparecem em azul-claro; as cores voltam com o sol.",
       "openFull": "Abrir em tela cheia",
-      "watch": "Ver o dia em movimento",
+      "watch": "Ver em movimento",
       "download": "Baixar",
       "share": "Compartilhar",
       "full": "Tela cheia",
       "smaller": "Imagem menor, {size} MB.",
       "original": "Baixar a original, {size} MB",
-      "motionTitle": "O dia de hoje",
+      "motionTitle": {
+        "today": "Hoje até agora",
+        "yesterday": "Ontem",
+        "all": "Tudo o que está guardado"
+      },
       "motionText": "Uma imagem a cada 30 minutos.",
       "motionMissing_one": "{count} não chegou.",
       "motionMissing_other": "{count} não chegaram.",
@@ -8359,7 +8363,11 @@
       "diskLess": "Cabe menos de um dia de imagens.",
       "diskAfter": "Depois disso, imagens novas não serão guardadas.",
       "freeSpace": "Liberar espaço",
-      "failed": "Não deu para ler as imagens"
+      "failed": "Não deu para ler as imagens",
+      "motionAll": "Da imagem mais antiga guardada até a mais nova.",
+      "motionTooFew": "Não há imagens suficientes deste período para animar.",
+      "period": "Período da animação",
+      "all": "Tudo"
     },
     "failure": {
       "title": "Não foi salvo",

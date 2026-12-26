@@ -197,8 +197,8 @@ describe('Images', () => {
     open({ pictures: [picture(at(9)), picture(at(9.5)), picture(at(11.5)), picture(at(14))] });
     expect(await screen.findByText('3 pictures did not arrive between 09:30 and 11:30.')).toBeInTheDocument();
     expect(screen.getByText('4 pictures did not arrive between 11:30 and 14:00.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Watch the day in motion' }));
-    expect(screen.getByText('One picture every 30 minutes. 7 did not arrive.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Watch in motion' }));
+    expect(await screen.findByText('One picture every 30 minutes. 7 did not arrive.')).toBeInTheDocument();
   });
 
   it('shows yesterday, and says when a day has none', async () => {
@@ -383,9 +383,10 @@ describe('sharing', () => {
 describe('the day in motion', () => {
   it('plays, stops at the hour chosen and goes back', async () => {
     const { api } = open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Watch the day in motion' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Watch in motion' }));
+    await screen.findByRole('slider');
     expect(await title('Today so far')).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('slider', { name: 'Time of the picture' }), { target: { value: '4' } });
+    fireEvent.change(await screen.findByRole('slider', { name: 'Time of the picture' }), { target: { value: '4' } });
     expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', '08:00');
     expect(screen.getByRole('button', { name: 'Play' })).toBeInTheDocument();
     const video = screen.getByRole('button', { name: 'Download video' });
@@ -405,13 +406,27 @@ describe('the day in motion', () => {
 
   it('says when the video could not be made', async () => {
     open({ jobs: false });
-    fireEvent.click(await screen.findByRole('button', { name: 'Watch the day in motion' }));
-    const video = screen.getByRole('button', { name: 'Download video' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Watch in motion' }));
+    const video = await screen.findByRole('button', { name: 'Download video' });
     await waitFor(() => {
       expect(video).toBeEnabled();
     });
     fireEvent.click(video);
     expect(await screen.findByText('The video could not be made. Try again in a while.')).toBeInTheDocument();
+  });
+});
+
+describe('the period of the animation', () => {
+  it('goes from today to everything stored, naming the day of each picture', async () => {
+    const { api } = open({ pictures: [picture(at(9, 23)), picture(at(10, 23)), picture(at(13.5)), picture(at(14))] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Watch in motion' }));
+    expect(await screen.findByRole('slider')).toHaveAttribute('max', '1');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Period of the animation' })).getByRole('button', { name: 'Everything stored' }));
+    await waitFor(() => {
+      expect(screen.getByRole('slider')).toHaveAttribute('max', '3');
+    });
+    expect(screen.getByRole('slider').getAttribute('aria-valuetext')).toMatch(/^\d\d\/\d\d \d\d:\d\d$/);
+    expect(api.getProducts.mock.calls.some(([query]) => query.from === undefined && query.limit === 100)).toBe(true);
   });
 });
 

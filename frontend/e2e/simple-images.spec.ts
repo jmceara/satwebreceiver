@@ -97,7 +97,9 @@ test('shows the pictures of the station, the gap between them and the day before
   await expect(page.getByText('No signal now')).toBeVisible();
   await loaded(hero(page));
   expect(await colouredSamples(hero(page))).toBeGreaterThan(1_000);
-  await expect(page.locator('.sm-thumb')).toHaveText(['13:30', '12:30', '12:00']);
+  await expect(page.locator('.sm-thumb > span:not(.picture-loading)')).toHaveText(['13:30', '12:30', '12:00']);
+  // Each one says it is loading until the station has made it.
+  await expect(page.locator('.sm-thumb img')).toHaveCount(3, { timeout: 60_000 });
   await expect(page.locator('.sm-thumb svg:not(.sm-disc)')).toHaveCount(3);
   await expect(page.locator('.sm-gap')).toHaveText('1 picture did not arrive between 12:30 and 13:30.');
   for (const thumb of await page.locator('.sm-thumb img').all()) {
@@ -126,7 +128,7 @@ test('goes through the day in full screen with the keyboard', async ({ page }) =
 
 test('plays the day and downloads its video', async ({ page }) => {
   await page.goto('/simple');
-  await page.getByRole('button', { name: 'Watch the day in motion' }).click();
+  await page.getByRole('button', { name: 'Watch in motion' }).click();
   await expect(page.getByText('One picture every 30 minutes. 1 did not arrive.')).toBeVisible();
   const slider = page.getByRole('slider');
   // It moves by itself, and the picture is drawn.
