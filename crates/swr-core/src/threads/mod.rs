@@ -481,7 +481,11 @@ impl ThreadManager {
     {
         let priority = match spec.role.priority() {
             PriorityLevel::Normal => Applied::NotRequested,
-            PriorityLevel::Lowered if cfg!(feature = "test-support") => Applied::Applied,
+            // The suites of other crates keep every thread at normal priority (task 456); the unit
+            // tests of this one see the request, which goes to their fake system.
+            PriorityLevel::Lowered if cfg!(all(feature = "test-support", not(test))) => {
+                Applied::Applied
+            }
             level => match self.inner.os.set_priority(level) {
                 Ok(()) => Applied::Applied,
                 Err(reason) => Applied::Denied(reason),

@@ -465,9 +465,12 @@ fn main() {
 }
 "#;
 
-    fn built() -> &'static [u8] {
-        static EXE: OnceLock<Vec<u8>> = OnceLock::new();
-        EXE.get_or_init(|| {
+    /// The compiled stand-in, written only by `rustc`. This process never opens it for writing: a
+    /// program that a test thread has just written can be refused as busy (`ETXTBSY`) while another
+    /// thread starts a process of its own.
+    fn built() -> &'static Path {
+        static EXE: OnceLock<(tempfile::TempDir, PathBuf)> = OnceLock::new();
+        &EXE.get_or_init(|| {
             let dir = tempfile::tempdir().unwrap();
             let source = dir.path().join("fake_ffmpeg.rs");
             std::fs::write(&source, SOURCE).unwrap();
@@ -483,8 +486,9 @@ fn main() {
             .status()
             .expect("rustc is needed to build the stand-in encoder of the tests");
             assert!(status.success());
-            std::fs::read(&exe).unwrap()
+            (dir, exe)
         })
+        .1
     }
 
     /// A stand-in program in a folder of its own.
@@ -501,12 +505,7 @@ fn main() {
             } else {
                 "ffmpeg"
             });
-            std::fs::write(&program, built()).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
+            std::fs::hard_link(built(), &program).unwrap();
             let fake = Self { dir, program };
             fake.mode(mode);
             fake
