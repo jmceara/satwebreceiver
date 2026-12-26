@@ -104,7 +104,7 @@ webpki-roots = "=1.0.12"
 base64 = { version = "=0.23.1", default-features = false, features = ["alloc"] }
 time = { version = "=0.3.55", default-features = false, features = ["std", "formatting"] }
 # UTC offset of the time zone of the station, daylight saving included (app, task 313): pure Rust, MIT or Unlicense; the rules come from `jiff-tzdb` (the IANA database compiled in), so no platform needs its own.
-jiff = { version = "=1.0.1", default-features = false, features = ["std"] }
+jiff = { version = "=1.0.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 jiff-tzdb = "=0.1.8"
 # Password hashing (swr-auth, task 116): RustCrypto Argon2id, PHC string format, salts from the OS random source.
 argon2 = "=0.6.0"

@@ -62,6 +62,8 @@ export interface SystemInfo {
   };
   architecture: string;
   hardwareModel: string | null;
+  /** IANA name of the time zone of the server; absent or `null` when unknown. */
+  timeZone?: string | null;
 }
 
 /** Validation problem of one input field. */

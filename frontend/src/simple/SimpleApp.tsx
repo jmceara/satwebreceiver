@@ -7,10 +7,12 @@ import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
 
 import { api, socket } from '../api';
 import { useCan } from '../app/permissions';
+import { useOptionalSession } from '../app/session';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { TranslationKey } from '../i18n/catalog';
 import { useI18n } from '../i18n/useI18n';
 import { useServerLanguage } from '../i18n/useServerLanguage';
+import { useServerTimeZone } from '../i18n/useServerTimeZone';
 import { RateLimitNotice } from '../layout/RateLimitNotice';
 import { APPLICATION_RETENTION } from '../modules/configuration/applicationRetention';
 import { useInterfaceMode } from '../shared/interfaceMode';
@@ -18,6 +20,7 @@ import { SimpleIcon, SimpleLogo, type SimpleIconName } from './icons';
 import { SimpleLayerContext, type SimpleLayer } from './layerContext';
 import { lastFullPlace, rememberSimplePlace, SIMPLE_ALIGN, SIMPLE_ANTENNA, SIMPLE_FIRST_PICTURE, SIMPLE_HOME, SIMPLE_PHONE, SIMPLE_SETTINGS, SIMPLE_SETUP } from './place';
 import type { SimpleSignal } from './reception';
+import { useSaving } from './settings/useSaving';
 import { StationContext, useStationState, type SimpleServices } from './useStation';
 
 /** Product name: a proper noun, so it is not part of the translation catalog. */
@@ -56,6 +59,21 @@ function ScreenTabs() {
   );
 }
 
+/** The way out, at hand on every screen; nothing while the station asks nobody to sign in. */
+function HeaderSignOut() {
+  const { t } = useI18n();
+  const session = useOptionalSession();
+  // On success the sign-in screen takes the place of this one.
+  const leaving = useSaving(() => undefined);
+  if (session?.user == null) return null;
+  const label = t('simpleApp.account.signOut');
+  return (
+    <button type="button" className="sm-icon-btn sm-leave" aria-label={label} title={label} disabled={leaving.busy} onClick={() => void leaving.run(session.signOut)}>
+      <SimpleIcon name="leave" />
+    </button>
+  );
+}
+
 /**
  * The Simple mode as an application of its own (ADR-046): the name, the signal and three screens. In the Advanced mode these
  * addresses lead to the full interface, where it was left.
@@ -70,6 +88,7 @@ export function SimpleApp({ services }: { readonly services?: SimpleServices | u
 function SimpleFrame({ services }: { readonly services: SimpleServices }) {
   const { t } = useI18n();
   useServerLanguage();
+  useServerTimeZone();
   const { pathname } = useLocation();
   const station = useStationState(services);
   const main = useRef<HTMLElement>(null);
@@ -154,6 +173,7 @@ function SimpleFrame({ services }: { readonly services: SimpleServices }) {
                   <span>{PRODUCT_NAME}</span>
                 </div>
                 <ScreenTabs />
+                <div className="sm-hd-end">
                 {pathname === SIMPLE_ANTENNA ? (
                   <span />
                 ) : (
@@ -164,6 +184,8 @@ function SimpleFrame({ services }: { readonly services: SimpleServices }) {
                     <span>{t(`simpleApp.signal.${station.signal}`)}</span>
                   </Link>
                 )}
+                  <HeaderSignOut />
+                </div>
               </header>
               <main id="main-content" className="sm-scroll" tabIndex={-1} ref={main}>
                 <RateLimitNotice />

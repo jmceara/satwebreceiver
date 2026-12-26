@@ -11,6 +11,7 @@ import { SimpleIcon } from '../icons';
 import { useSimpleLayer } from '../layerContext';
 import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
 import { LoadingPicture } from './LoadingPicture';
+import { PictureClock } from './PictureClock';
 import { clockOf, type Day } from './pictures';
 
 const FOCUSABLE = 'button:not([disabled]), a[href]';
@@ -104,6 +105,7 @@ export function PictureViewer({
           <SimpleIcon name="close" />
         </button>
       </div>
+      <PictureClock className="sm-clock sm-clock-viewer" time={shown.time} />
       <div ref={frame} className={`sm-viewer-picture${zoom ? ' sm-zoomed' : ''}`}>
         <button
           type="button"

@@ -1529,7 +1529,8 @@ fn api_server(
         plan.access().clone(),
         EventBus::new(),
     )
-    .with_security_limits(&configuration.startup().security);
+    .with_security_limits(&configuration.startup().security)
+    .with_time_zone(jiff::tz::TimeZone::system().iana_name().map(str::to_owned));
     // The counters of the request rate limiter in Monitoring (task 121).
     if let Err(error) = monitor.register(Box::new(context.rate_limit_source())) {
         swr_logging::system!(error, %error, "cannot register the rate limit counters");

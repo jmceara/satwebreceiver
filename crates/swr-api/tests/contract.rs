@@ -221,7 +221,7 @@ async fn system_info_has_the_documented_fields_and_types() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(keys.len(), 9, "{keys:?}");
+    assert_eq!(keys.len(), 10, "{keys:?}");
     assert!(keys.iter().all(|k| !k.contains('_')));
 }
 

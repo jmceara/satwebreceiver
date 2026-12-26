@@ -6,6 +6,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useI18n } from '../i18n/useI18n';
 import { useServerLanguage } from '../i18n/useServerLanguage';
+import { useServerTimeZone } from '../i18n/useServerTimeZone';
 import { AlertIndicator } from '../layout/AlertIndicator';
 import { ConnectionIndicator } from '../layout/ConnectionIndicator';
 import { AlertWatch } from '../layout/menu/AlertWatch';
@@ -29,6 +30,7 @@ const PRODUCT_NAME = 'SatWebReceiver';
 export function AppLayout() {
   const { t } = useI18n();
   useServerLanguage();
+  useServerTimeZone();
   const meta = usePageMeta();
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);

@@ -7,12 +7,12 @@ import { SimpleIcon } from '../icons';
 import type { Stage } from './pictures';
 
 /** A picture that the station is still preparing answers later. */
-/** Asked again soon at first, then every 16 s: about five minutes in all. */
-const TRIES = 20;
-const delayOf = (times: number) => Math.min(16_000, 1_000 * 2 ** times);
+/** Asked again soon at first, then every 4 s: about five minutes in all. */
+const TRIES = 75;
+const delayOf = (times: number) => Math.min(4_000, 1_000 * 2 ** times);
 
 /** The Earth of one picture. While the picture is not there, only its place is drawn. */
-export function Earth({ src, alt = '', lazy = false }: { readonly src: string; readonly alt?: string; readonly lazy?: boolean }) {
+export function Earth({ src, alt = '', lazy = false, onShown }: { readonly src: string; readonly alt?: string; readonly lazy?: boolean; readonly onShown?: () => void }) {
   const [failed, setFailed] = useState<{ readonly src: string; readonly times: number; readonly waiting: boolean }>({ src, times: 0, waiting: false });
   const { times, waiting } = failed.src === src ? failed : { times: 0, waiting: false };
   useEffect(() => {
@@ -31,10 +31,34 @@ export function Earth({ src, alt = '', lazy = false }: { readonly src: string; r
       src={times === 0 ? src : `${src}${src.includes('?') ? '&' : '?'}retry=${String(times)}`}
       alt={alt}
       loading={lazy ? 'lazy' : undefined}
+      onLoad={onShown}
       onError={() => {
         setFailed({ src, times: times + 1, waiting: true });
       }}
     />
+  );
+}
+
+/** A picture that says it is loading until it is on the screen: never the one shown before it. */
+export function ArrivingEarth({ src }: { readonly src: string }) {
+  const { t } = useI18n();
+  const [shown, setShown] = useState<string | null>(null);
+  return (
+    <span className={`sm-arriving${shown === src ? '' : ' sm-arriving-now'}`}>
+      <Earth
+        key={src}
+        src={src}
+        onShown={() => {
+          setShown(src);
+        }}
+      />
+      {shown !== src && (
+        <span className="sm-arriving-note" role="status">
+          <WaitingEarth />
+          <span>{t('simpleApp.loading')}</span>
+        </span>
+      )}
+    </span>
   );
 }
 

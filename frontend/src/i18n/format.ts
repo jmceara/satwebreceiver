@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { Language } from './language';
+import { serverClock } from './serverClock';
 
 /** Which clock a date or time is shown in. It is always shown next to the value. */
 export type TimeReference = 'utc' | 'local';
@@ -20,7 +21,7 @@ export function formatDateTime(
   reference: TimeReference,
   timeZone?: string,
 ): string {
-  return new Intl.DateTimeFormat(language, {
+  const text = new Intl.DateTimeFormat(language, {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -31,6 +32,8 @@ export function formatDateTime(
     timeZone: reference === 'utc' ? 'UTC' : timeZone,
     timeZoneName: 'short',
   }).format(value);
+  const server = reference === 'utc' ? serverClock(language, value) : null;
+  return server === null ? text : `${text} · ${server}`;
 }
 
 /** Date only, with the time reference. */

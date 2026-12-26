@@ -3390,7 +3390,7 @@
     "ruleOn": "On",
     "ruleOff": "Off",
     "ruleCounts": "{done} made, {failed} failed, {givenUp} given up since the start.",
-    "lastMade": "Last made {time} UTC.",
+    "lastMade": "Last made {time}.",
     "lastError": "Last problem: {reason}",
     "duplicate": "Duplicate",
     "copyName": "{name} (copy)",

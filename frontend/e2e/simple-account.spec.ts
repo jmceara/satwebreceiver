@@ -22,7 +22,7 @@ test('says that the station is open, and signs out once it has an administrator'
     expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   };
   const notice = page.getByText('Anyone on your network can change this station');
-  const signOut = page.getByRole('button', { name: /^Sign out/ });
+  const signOut = page.getByRole('main').getByRole('button', { name: /^Sign out/ });
 
   await page.goto('/simple/settings');
   await expect(notice).toBeVisible();

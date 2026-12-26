@@ -147,6 +147,8 @@ pub struct ApiContext {
 
 #[derive(Clone)]
 struct Inner {
+    /// IANA name of the time zone of the server.
+    time_zone: Option<String>,
     build: BuildInfo,
     platform: Arc<Platform>,
     status: SystemStatus,
@@ -251,6 +253,7 @@ impl ApiContext {
                 sdr: None,
                 storage: None,
                 images: None,
+                time_zone: None,
                 receptions: None,
                 text_search: None,
                 alerts: None,
@@ -585,6 +588,12 @@ impl ApiContext {
         self.rebuild(|inner| {
             inner.storage = Some(crate::storage::StorageServices { store, data_dir });
         })
+    }
+
+    /// The time zone of the server, as the system names it.
+    #[must_use]
+    pub fn with_time_zone(self, time_zone: Option<String>) -> Self {
+        self.rebuild(|inner| inner.time_zone = time_zone)
     }
 
     /// The same with the image index (task 088): the product resources and the `products.indexed`
@@ -958,6 +967,8 @@ pub struct SystemInfo {
     os: OsBody,
     architecture: &'static str,
     hardware_model: Option<String>,
+    /// IANA name of the time zone of the server; `null` when the system does not tell.
+    time_zone: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1053,6 +1064,7 @@ impl ApiContext {
             },
             architecture: platform.architecture(),
             hardware_model: platform.hardware_model().map(str::to_owned),
+            time_zone: inner.time_zone.clone(),
         }
     }
 }

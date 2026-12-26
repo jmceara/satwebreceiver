@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { ProductItem } from '../../../api/types';
 import { useUntitledName } from '../../../components/productType';
+import { serverClock } from '../../../i18n/serverClock';
 import { useI18n } from '../../../i18n/useI18n';
 
 /** The name of an image as the dashboard writes it: the satellite and the channel, else the product title. */
@@ -55,5 +56,9 @@ export function useDayText(): (time: string | number) => string {
 /** `07:53 UTC`, with the day when it is not today. */
 export function useShortTime(): (time: string, now: number) => string {
   const day = useDayText();
-  return (time, now) => `${sameDay(time, now) ? '' : `${day(time)}, `}${clockOf(time)} UTC`;
+  const { language } = useI18n();
+  return (time, now) => {
+    const server = serverClock(language, time);
+    return `${sameDay(time, now) ? '' : `${day(time)}, `}${clockOf(time)} UTC${server === null ? '' : ` · ${server}`}`;
+  };
 }

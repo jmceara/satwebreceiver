@@ -3390,7 +3390,7 @@
     "ruleOn": "Ligada",
     "ruleOff": "Desligada",
     "ruleCounts": "{done} feitos, {failed} com falha, {givenUp} abandonados desde o início.",
-    "lastMade": "Último feito em {time} UTC.",
+    "lastMade": "Último feito em {time}.",
     "lastError": "Último problema: {reason}",
     "duplicate": "Duplicar",
     "copyName": "{name} (cópia)",

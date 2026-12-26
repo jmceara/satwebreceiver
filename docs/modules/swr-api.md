@@ -269,6 +269,7 @@ System information; read-only, from real data. Public. Response `200`:
 | `os` | object | `name` and `version`, each text or `null` |
 | `architecture` | text | Architecture of the binary (`x86_64`, `aarch64`) |
 | `hardwareModel` | text or `null` | Model as the platform reports it |
+| `timeZone` | text or `null` | IANA name of the time zone of the server; the interface writes its clock beside the times in UTC |
 
 A value the platform does not report is `null`; nothing is inferred (a Raspberry Pi is not assumed
 from `aarch64`). Samples shared with the frontend tests: `tests/data/api/system-info.json` and

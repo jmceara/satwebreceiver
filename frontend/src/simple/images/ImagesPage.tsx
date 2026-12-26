@@ -17,7 +17,8 @@ import { bytesPerDay, diskSpace, lastPictures } from '../settings/pictureTime';
 import { useStation } from '../useStation';
 import { MotionControls, MotionPicture, useMotion } from './DayInMotion';
 import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
-import { Earth, StageList, WaitingEarth } from './Earth';
+import { ArrivingEarth, Earth, StageList, WaitingEarth } from './Earth';
+import { PictureClock } from './PictureClock';
 import { ColourNote, useStage } from './firstPicture';
 import { clockOf, dayRange, daysLeft, hoursSince, isNight, isOld, minutesSince, missingBetween, type Day } from './pictures';
 import { PictureViewer } from './PictureViewer';
@@ -86,6 +87,20 @@ export function ImagesPage() {
       ))}
     </div>
   );
+  // The answer is still the one of the type chosen before: nothing of it is shown under the new name.
+  if (data.made !== type.rules.join(','))
+    return (
+      <>
+        {kinds}
+        <div className="sm-pictures">
+          <h1 tabIndex={-1}>{t(`simpleApp.types.name.${type.id}`)}</h1>
+          <p role="status" aria-busy="true">
+            {t('simpleApp.loading')}
+          </p>
+          <WaitingEarth />
+        </div>
+      </>
+    );
   if (newest === null)
     return type.id === 'colour' ? (
       <>
@@ -193,7 +208,7 @@ export function ImagesPage() {
   );
 }
 
-function Hero({ picture, title, text, children }: { readonly picture: ReactNode; readonly title: string; readonly text: string; readonly children: ReactNode }) {
+function Hero({ picture, title, text, children, time }: { readonly picture: ReactNode; readonly title: string; readonly text: string; readonly children: ReactNode; /** When the picture shown was taken. */ readonly time?: string }) {
   return (
     <section className="sm-hero">
       {picture}
@@ -201,6 +216,7 @@ function Hero({ picture, title, text, children }: { readonly picture: ReactNode;
         <div>
           <h1 tabIndex={-1}>{title}</h1>
           <p className="sm-hero-sub">{text}</p>
+          {time !== undefined && <PictureClock className="sm-clock" time={time} />}
         </div>
         {children}
       </div>
@@ -226,6 +242,8 @@ function Newest({
   readonly onPlay: () => void;
   readonly onView: () => void;
   readonly onShare: () => void;
+  /** When the picture shown was taken. */
+  readonly time?: string;
 }) {
   const { t } = useI18n();
   const { signal } = useStation();
@@ -248,9 +266,10 @@ function Newest({
     <Hero
       title={type.id !== 'colour' ? t(`simpleApp.types.now.${type.id}`) : old ? t('simpleApp.pictures.earthAt', { time }) : t('simpleApp.pictures.earthNow')}
       text={told}
+      time={picture.time}
       picture={
         <button type="button" className="sm-hero-picture" aria-label={t('simpleApp.pictures.openFull')} onClick={onView}>
-          <Earth src={cardUrl(picture.id)} />
+          <ArrivingEarth src={cardUrl(picture.id)} />
         </button>
       }
     >

@@ -20,6 +20,7 @@
     "since": "2026-11-10T14:03:07.120Z",
     "state": "Warning"
   },
+  "timeZone": null,
   "uptimeSeconds": 3725,
   "version": "0.1.0"
 }

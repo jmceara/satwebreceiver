@@ -53,6 +53,8 @@ export interface Pictures {
   readonly today: readonly ProductItem[];
   readonly chosen: readonly ProductItem[];
   readonly day: Day;
+  /** The rules they were asked for: after a change of type the previous answer stays until the next. */
+  readonly made: string;
 }
 
 /** The pictures of the whole Earth that the station has of the type made by `rules`. */
@@ -69,7 +71,7 @@ export function usePictures(day: Day, rules: readonly string[] = PICTURE_TYPES[0
         const last = async (of: { satellite?: string[] }) => (await api.getProducts({ ...of_, ...of, limit: 1, offset: 0 }, { signal })).items[0] ?? null;
         // A satellite also relays pictures of its neighbours: the ones of the satellite chosen come first.
         const newest = (satellite === null ? null : await last({ satellite: [satellite] })) ?? (await last({}));
-        if (newest === null) return { newest, today: [], chosen: [], day };
+        if (newest === null) return { newest, today: [], chosen: [], day, made };
         const of = async (which: Day) => {
           const list = await api.getProducts({ ...of_, ...dayRange(now, which), limit: DAY_LIMIT, offset: 0 }, { signal });
           const own = list.items.filter((item) => item.satellite === newest.satellite);
@@ -77,7 +79,7 @@ export function usePictures(day: Day, rules: readonly string[] = PICTURE_TYPES[0
           return own.filter((item, index) => item.time !== own[index - 1]?.time).reverse();
         };
         const today = await of('today');
-        return { newest, today, chosen: day === 'today' ? today : await of(day), day };
+        return { newest, today, chosen: day === 'today' ? today : await of(day), day, made };
       },
       [api, day, made, now, satellite],
     ),

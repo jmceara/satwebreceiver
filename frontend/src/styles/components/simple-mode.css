@@ -57,6 +57,7 @@
 }
 .sm-tabs a[aria-current] { color: var(--acc-info-fg); background: color-mix(in srgb, var(--acc-info) 14%, transparent); }
 .sm-hd .sm-tabs { display: none; }
+.sm-hd-end { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 
 /* Notes, boxes, choices */
 .sm-note {
@@ -414,6 +415,7 @@ button.sm-hero-picture { cursor: zoom-in; }
   .sm-grid { grid-template-columns: repeat(6, 1fr); }
   .sm-hd { padding: var(--fit-10) var(--fit-28); background: var(--surface); border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr auto 1fr; }
   .sm-hd .sm-sig { justify-self: end; }
+  .sm-hd .sm-hd-end { justify-self: end; grid-column: 3; }
   .sm-hd .sm-step { justify-self: end; grid-column: 3; }
   .sm-progress { max-width: 720px; margin: var(--fit-22) auto 0; width: 100%; }
   .sm-hd .sm-tabs { display: flex; border: 0; padding: 0; gap: var(--space-1); background: none; }
@@ -454,3 +456,15 @@ button.sm-hero-picture { cursor: zoom-in; }
 .sm-loading-bar { display: grid; justify-items: center; gap: var(--space-2); color: var(--simple-paper); font-weight: 700; font-size: 15px; }
 .sm-loading-bar progress { width: min(260px, 70vw); height: 10px; }
 .sm-viewer-picture.sm-zoomed .sm-loading-bar { position: fixed; left: 50%; top: 50%; translate: -50% -50%; padding: var(--space-3); border-radius: var(--radius); background: color-mix(in srgb, var(--simple-space) 80%, transparent); }
+
+/* A picture while it arrives: the place of the Earth and a word, never the picture before it */
+.sm-arriving { display: grid; position: relative; width: 100%; }
+.sm-arriving > * { grid-area: 1 / 1; }
+.sm-arriving-now > img { visibility: hidden; }
+.sm-arriving-note { display: grid; place-items: center; }
+.sm-arriving-note > * { grid-area: 1 / 1; }
+.sm-arriving-note > span { color: var(--simple-space-text); font-weight: 700; }
+
+/* The moment of a picture in UTC and in the clock of the station */
+.sm-clock { margin: 0; font-size: 13px; opacity: .75; }
+.sm-clock-viewer { padding: 0 var(--space-4); }
