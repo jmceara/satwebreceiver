@@ -57,21 +57,7 @@ export function SimpleIcon({ name, className }: { readonly name: SimpleIconName;
   );
 }
 
-/** The mark of the program, as the header of the mockup draws it (the drawing of `public/icons`). */
+/** The logo of the program, the same file as every other screen (`branding/README.md`). */
 export function SimpleLogo() {
-  return (
-    <svg className="sm-logo" viewBox="0 0 512 512" aria-hidden="true">
-      <rect width="512" height="512" fill="#0B0E14" />
-      <g transform="rotate(-35 236 290)">
-        <path d="M136 290A100 100 0 0 0 336 290Z" fill="#63A7DA" />
-        <path d="M236 290V224" stroke="#9CCBEE" strokeWidth="12" />
-        <circle cx="236" cy="212" r="15" fill="#3ECF8E" />
-      </g>
-      <path d="M236 372V418M188 418H284" stroke="#63A7DA" strokeWidth="18" strokeLinecap="round" />
-      <g stroke="#3ECF8E" strokeWidth="16" strokeLinecap="round" fill="none">
-        <path d="M318 142A58 58 0 0 1 372 196" />
-        <path d="M326 98A104 104 0 0 1 416 188" />
-      </g>
-    </svg>
-  );
+  return <img className="sm-logo" src="/icons/icon.svg" alt="" width={36} height={36} />;
 }

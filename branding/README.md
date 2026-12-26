@@ -8,7 +8,7 @@ The mark is a weather satellite looking down at the Earth, on deep purple; the f
 
 | Place | From this folder | To |
 |---|---|---|
-| Browser tab, side menu, sign-in and password screens, public gallery (all at 40 px or less) | `svg/icon-small.svg` | `frontend/public/icons/icon.svg` |
+| Browser tab, side menu, header of the simple mode, sign-in and password screens, public gallery (all at 40 px or less) | `svg/icon-small.svg` | `frontend/public/icons/icon.svg` |
 | Installed web app | `web/icon-192.png`, `web/icon-512.png`, `web/icon-maskable-512.png`, `web/apple-touch-icon.png` | `frontend/public/icons/` (the last one as `apple-touch-icon-180.png`) |
 | Icon of the Windows executable | `app/app.ico` | read by `crates/app/build.rs`, no copy |
 | Installed programs list and Start menu shortcut of Windows | `app/app.ico` | read by `packaging/windows/satwebreceiver.wxs`, no copy |

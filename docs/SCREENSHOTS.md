@@ -4,6 +4,8 @@ Every screen of SatWebReceiver, on a desktop computer and on a phone. Back to th
 
 Taken on 2026-12-25 from a real station: a Raspberry Pi 4 with an Airspy Mini and a 0.7 m dish receiving GOES-19.
 The first-run screen comes from an empty station. Location and network details are masked.
+On 2026-12-26 the program got a new logo: it was drawn over the previous one in these pictures, at the same place
+and size. Nothing else in them changed.
 
 ## Simple mode
 
