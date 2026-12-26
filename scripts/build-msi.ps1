@@ -49,7 +49,8 @@ try {
     $msi = Join-Path $OutDir "$($stage.Name).msi"
     & dotnet $wix build (Join-Path $packaging 'satwebreceiver.wxs') -arch x64 -o $msi -pdbtype none `
         -intermediatefolder "$work\obj" -d "FullVersion=$full" -d "MsiVersion=$($Matches[1]).$($Matches[2]).$($Matches[4])" `
-        -d "StageDir=$($stage.FullName)" -d "PackagingDir=$packaging"
+        -d "StageDir=$($stage.FullName)" -d "PackagingDir=$packaging" `
+        -d "BrandingDir=$(Join-Path $repo 'branding\app')"
     if ($LASTEXITCODE -ne 0) { throw "build-msi.ps1: wix build failed with exit code $LASTEXITCODE" }
     # The consistency rules of Windows Installer (the lint of an MSI).
     & dotnet $wix msi validate $msi -intermediatefolder "$work\validate"

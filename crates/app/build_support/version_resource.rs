@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Windows version resource (`VS_VERSIONINFO`) as a compiled `.res` file, which the MSVC linker
-//! accepts directly. Written here so that no resource compiler or extra dependency is needed. The
+//! The Windows version resource (`VS_VERSIONINFO`) and the icon of the program as a compiled `.res`
+//! file, which the MSVC linker accepts directly. Written here so that no resource compiler or extra dependency is needed. The
 //! layout is the documented one: a list of resource headers, each followed by its data, where every
 //! version block is `length, value length, type, key, value, children`, aligned to 32 bits.
 
@@ -24,7 +24,47 @@ pub fn numbers(semver: &str, build: u64) -> [u16; 4] {
     [clamp(next()), clamp(next()), clamp(next()), clamp(build)]
 }
 
-/// The whole `.res` file for one version resource.
+/// The pictures of an `.ico` file, each with its 12 descriptive bytes; `None` when the file is damaged.
+fn pictures(ico: &[u8]) -> Option<Vec<(&[u8], &[u8])>> {
+    if ico.get(..4)? != [0, 0, 1, 0] {
+        return None;
+    }
+    let count = usize::from(u16::from_le_bytes(ico.get(4..6)?.try_into().ok()?));
+    (0..count)
+        .map(|index| {
+            let entry = ico.get(6 + index * 16..22 + index * 16)?;
+            let number = |at: usize| {
+                let bytes = entry.get(at..at + 4)?.try_into().ok()?;
+                usize::try_from(u32::from_le_bytes(bytes)).ok()
+            };
+            let (size, start) = (number(8)?, number(12)?);
+            Some((&entry[..12], ico.get(start..start.checked_add(size)?)?))
+        })
+        .collect()
+}
+
+/// The resources of the icon: one entry per picture and the group that lists them. Windows shows the
+/// first group of the executable. Empty when the file is not a valid icon.
+pub fn icon_entries(ico: &[u8]) -> Vec<u8> {
+    let Some(pictures) = pictures(ico).filter(|found| !found.is_empty()) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut group = ico[..6].to_vec();
+    for (name, (description, picture)) in (1_u16..).zip(pictures) {
+        out.extend(header(picture.len(), 3, name, 0x0409));
+        out.extend_from_slice(picture);
+        pad(&mut out);
+        group.extend_from_slice(description);
+        group.extend(name.to_le_bytes());
+    }
+    out.extend(header(group.len(), 14, 1, 0x0409));
+    out.extend(group);
+    pad(&mut out);
+    out
+}
+
+/// The whole `.res` file for one version resource; [`icon_entries`] can follow it.
 pub fn res_file(info: &VersionInfo) -> Vec<u8> {
     let data = version_block(info);
     // Every .res file starts with an empty entry.
@@ -170,5 +210,36 @@ mod tests {
         assert_eq!(data[40..44], 0xFEEF_04BD_u32.to_le_bytes());
         assert_eq!(data[48..52], 0x0000_0001_u32.to_le_bytes()); // major 0, minor 1
         assert_eq!(data[52..56], 7_u32.to_le_bytes()); // patch 0, build 7
+    }
+
+    #[test]
+    fn the_icon_of_the_program_becomes_one_entry_per_picture_and_a_group() {
+        let ico = include_bytes!("../../../branding/app/app.ico");
+        let count = usize::from(word(ico, 4));
+        assert!(count >= 5, "only {count} sizes");
+        let entries = icon_entries(ico);
+        assert_eq!(entries.len() % 4, 0);
+        let (mut at, mut kinds) = (0, Vec::new());
+        while at < entries.len() {
+            let size = u32::from_le_bytes(entries[at..at + 4].try_into().unwrap()) as usize;
+            kinds.push((word(&entries, at + 10), word(&entries, at + 14)));
+            if word(&entries, at + 10) == 14 {
+                assert_eq!(size, 6 + 14 * count);
+            }
+            at += 32 + size.next_multiple_of(4);
+        }
+        assert_eq!(kinds.len(), count + 1);
+        assert_eq!(kinds.first(), Some(&(3, 1)));
+        assert_eq!(kinds.last(), Some(&(14, 1)));
+    }
+
+    #[test]
+    fn a_damaged_icon_gives_no_entry() {
+        assert!(icon_entries(b"").is_empty());
+        assert!(icon_entries(b"not an icon").is_empty());
+        assert!(icon_entries(&[0, 0, 1, 0, 1, 0]).is_empty());
+        let mut beyond = vec![0, 0, 1, 0, 1, 0];
+        beyond.extend([0xFF; 16]);
+        assert!(icon_entries(&beyond).is_empty());
     }
 }

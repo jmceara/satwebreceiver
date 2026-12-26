@@ -75,7 +75,7 @@ fn main() {
          env!(\"CARGO_PKG_VERSION\"), {build}, {revision:?}, swr_core::BuildKind::{kind}, {tag});\n",
     );
     let out_dir = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
-    windows_version_resource(&out_dir, build, &revision);
+    windows_resources(&root, &out_dir, build, &revision);
     let out = out_dir.join("build_info.rs");
     if let Err(error) = fs::write(&out, code) {
         println!("cargo:warning=cannot write the build information: {error}");
@@ -83,8 +83,9 @@ fn main() {
     }
 }
 
-/// File and product version of the Windows executable (task 137): the same number as `--version`.
-fn windows_version_resource(out_dir: &Path, build: u64, revision: &str) {
+/// File and product version of the Windows executable (task 137), the same number as `--version`, and
+/// its icon (task 459).
+fn windows_resources(root: &Path, out_dir: &Path, build: u64, revision: &str) {
     let msvc = env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|v| v == "msvc");
     if !msvc {
         return;
@@ -95,7 +96,16 @@ fn windows_version_resource(out_dir: &Path, build: u64, revision: &str) {
         text: format!("{semver}.{build} ({revision})"),
     };
     let path = out_dir.join("version.res");
-    match fs::write(&path, version_resource::res_file(&info)) {
+    let mut resources = version_resource::res_file(&info);
+    let icon = fs::read(root.join("branding/app/app.ico")).unwrap_or_default();
+    let entries = version_resource::icon_entries(&icon);
+    if entries.is_empty() {
+        println!(
+            "cargo:warning=no icon in the executable: branding/app/app.ico is missing or damaged"
+        );
+    }
+    resources.extend(entries);
+    match fs::write(&path, resources) {
         Ok(()) => println!("cargo:rustc-link-arg-bins={}", path.display()),
         Err(error) => println!("cargo:warning=no version resource: {error}"),
     }

@@ -13,6 +13,8 @@
 
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/jmceara/satwebreceiver" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="Program.ico" SourceFile="$(BrandingDir)\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Program.ico" />
     <!-- The data stay when the program is removed. `msiexec /x <package> REMOVEDATA=1` is the explicit decision to delete
          them too; it is never set by the removal of the Windows settings, nor honoured in an update. -->
     <Property Id="REMOVEDATA" Secure="yes" />
@@ -53,7 +55,7 @@
       </Component>
       <Component Id="OpenInterface" Directory="INSTALLFOLDER">
         <File Id="OpenInterfaceFile" Source="$(PackagingDir)\Open SatWebReceiver.url" KeyPath="yes">
-          <Shortcut Id="OpenShortcut" Name="Open SatWebReceiver in the browser" Directory="MenuFolder" Advertise="yes"
+          <Shortcut Id="OpenShortcut" Name="Open SatWebReceiver in the browser" Directory="MenuFolder" Advertise="yes" Icon="Program.ico"
                     Description="Opens the station of this computer in the web browser" />
         </File>
         <RemoveFolder Id="RemoveMenuFolder" Directory="MenuFolder" On="uninstall" />

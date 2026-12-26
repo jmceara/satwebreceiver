@@ -19,5 +19,5 @@
     "emitDeclarationOnly": true,
     "outDir": "node_modules/.tmp/tsconfig-e2e"
   },
-  "include": ["e2e", "scripts", "playwright.config.ts", "src/app/modules.ts", "src/app/permissionCatalog.ts", "src/shared/interfaceMode/interfaceMode.ts", "src/shared/interfaceMode/registry.ts", "src/shared/preferences/model.ts", "src/i18n/catalog.ts", "src/i18n/language.ts", "src/i18n/locales/*.json"]
+  "include": ["e2e", "playwright.config.ts", "src/app/modules.ts", "src/app/permissionCatalog.ts", "src/shared/interfaceMode/interfaceMode.ts", "src/shared/interfaceMode/registry.ts", "src/shared/preferences/model.ts", "src/i18n/catalog.ts", "src/i18n/language.ts", "src/i18n/locales/*.json"]
 }

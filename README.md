@@ -1,6 +1,11 @@
 <div align="center">
 
-# 🛰️ SatWebReceiver
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="branding/svg/logo-on-dark.svg">
+  <img src="branding/svg/logo-on-light.svg" width="260" alt="SatWebReceiver">
+</picture>
+
+# SatWebReceiver
 
 ### Your own weather-satellite ground station, run entirely from a web browser.
 

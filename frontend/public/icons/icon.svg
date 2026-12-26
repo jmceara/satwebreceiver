@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-  <!-- Dish and signal glyph in the dark theme colours of src/styles/tokens.css; no text. The glyph stays inside the central 80 % (the maskable safe zone). -->
-  <rect width="512" height="512" fill="#0B0E14"/>
-  <g transform="rotate(-35 236 290)">
-    <path d="M136 290 A100 100 0 0 0 336 290 Z" fill="#63A7DA"/>
-    <path d="M236 290 V224" stroke="#9CCBEE" stroke-width="12" stroke-linecap="round" fill="none"/>
-    <circle cx="236" cy="212" r="15" fill="#3ECF8E"/>
-  </g>
-  <path d="M236 372 V418 M188 418 H284" stroke="#63A7DA" stroke-width="18" stroke-linecap="round" fill="none"/>
-  <g stroke="#3ECF8E" stroke-width="16" stroke-linecap="round" fill="none">
-    <path d="M318 142 A58 58 0 0 1 372 196"/>
-    <path d="M326 98 A104 104 0 0 1 416 188"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img"><title>SatWebReceiver</title><clipPath id="satwebreceiver-icone-pequeno-cp"><rect width="512" height="512" rx="116" /></clipPath><g clip-path="url(#satwebreceiver-icone-pequeno-cp)"><radialGradient id="satwebreceiver-icone-pequeno-ep" cx=".5" cy="1" r="1"><stop offset="0" stop-color="#5b4bd0"/><stop offset="1" stop-color="#0c0a2a"/></radialGradient><rect width="512" height="512" fill="url(#satwebreceiver-icone-pequeno-ep)"/><circle cx="256" cy="610" r="300" fill="#3f9bea"/><path d="M20 446q90-60 180-20t150-30t170 34v90H20Z" fill="#fff" opacity=".92"/><g transform="translate(262 186) rotate(-26)" ><rect x="-216" y="-52" width="130" height="104" rx="8" fill="#5fb2ff"/><rect x="86" y="-52" width="130" height="104" rx="8" fill="#5fb2ff"/><rect x="-90" y="-12" width="180" height="24" fill="#fff"/><rect x="-60" y="-70" width="120" height="140" rx="16" fill="#ffc861"/></g><circle cx="306" cy="288" r="34" fill="#ff9433"/></g></svg>

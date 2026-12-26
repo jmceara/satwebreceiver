@@ -157,11 +157,10 @@ in its own window with the icon and name of the application.
   `apple-touch-icon`): name `SatWebReceiver`, short name `SatWeb`, `start_url` and `scope` `/`, display
   `standalone`, theme and background color of the dark theme (`--bg`), and the icons below. The server
   answers it as `application/manifest+json` (test in `crates/swr-api/src/assets.rs`).
-- **Icons** `frontend/public/icons/`: `icon.svg` (a dish and signal glyph in the dark theme colors, no
-  text) and the PNGs `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon-180.png`,
-  rendered from the SVG by `npm run icons` (`frontend/scripts/render-icons.ts`, Playwright). The PNGs are
-  committed; run the script again only when the SVG changes. The glyph stays inside the central 80 % of
-  the square, so the same artwork is also the maskable icon.
+- **Icons** `frontend/public/icons/`: `icon.svg` (browser tab, side menu, sign-in and public gallery) and the PNGs
+  `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` and `apple-touch-icon-180.png`. They are copies of files of
+  [branding/](../../branding/README.md), which says which picture goes where; `crates/app/tests/brand_files.rs` fails
+  when a copy differs. Never edit them here: replace the source and copy it again.
 - **No service worker.** Nothing is cached for offline use: the screens show live station data, which
   must never be shown stale. The installed application needs the server to be reachable, exactly like the
   browser tab. Offline mode, push notifications and background sync are not provided.

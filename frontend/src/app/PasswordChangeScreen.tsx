@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { LogOut, SatelliteDish } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
 import { presentApiError } from '../api/present';
@@ -36,9 +36,7 @@ export function PasswordChangeScreen() {
     <main className="session-screen">
       <div className="session-panel">
         <div className="session-brand">
-          <span className="nav-icon accent-info">
-            <Icon icon={SatelliteDish} />
-          </span>
+          <img className="brand-mark" src="/icons/icon.svg" alt="" width={36} height={36} />
           <span className="brand-text">
             <span className="brand-name">{PRODUCT_NAME}</span>
             <span className="brand-subtitle">{t('layout.subtitle')}</span>

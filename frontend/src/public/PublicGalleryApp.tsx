@@ -104,9 +104,7 @@ function TopBar({ title, updated }: { readonly title: string; readonly updated: 
     <header className="pg-topbar">
       <div className="pg-wrap pg-topbar-in">
         <div className="pg-brand">
-          <span className="pg-brand-mark">
-            <OrbitMark satellite />
-          </span>
+          <img className="pg-brand-mark" src="/icons/icon.svg" alt="" width={38} height={38} />
           <span className="pg-brand-text">
             <strong>{title}</strong>
             <small>{t('publicGallery.subtitle')}</small>

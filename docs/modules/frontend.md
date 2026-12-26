@@ -47,7 +47,6 @@ No CSS framework, no component library, no CDN, no remote font, script or analyt
 | `npm run typecheck` | `tsc --build` | Strict type check without output |
 | `npm test` | `vitest run` | Unit and component tests |
 | `npm run e2e` | `playwright test` | End-to-end tests against the real binary (see [End-to-end tests](#end-to-end-tests)) |
-| `npm run icons` | `node scripts/render-icons.ts` | Renders the PNG icons of the installable web app from `public/icons/icon.svg` with Playwright (task 225); run on demand, the PNGs are committed |
 
 ## Design system
 

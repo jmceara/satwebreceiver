@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { LogIn, SatelliteDish } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type SyntheticEvent } from 'react';
 
 import { isApiClientError } from '../api/errors';
@@ -152,9 +152,7 @@ export function SignInScreen({ now = Date.now }: { readonly now?: () => number }
     <main className="session-screen">
       <div className="session-panel">
         <div className="session-brand">
-          <span className="nav-icon accent-info">
-            <Icon icon={SatelliteDish} />
-          </span>
+          <img className="brand-mark" src="/icons/icon.svg" alt="" width={36} height={36} />
           <span className="brand-text">
             <span className="brand-name">{PRODUCT_NAME}</span>
             <span className="brand-subtitle">{t('layout.subtitle')}</span>
