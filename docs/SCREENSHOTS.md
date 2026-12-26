@@ -6,6 +6,8 @@ Taken on 2026-12-25 from a real station: a Raspberry Pi 4 with an Airspy Mini an
 The first-run screen comes from an empty station. Location and network details are masked.
 On 2026-12-26 the program got a new logo: it was drawn over the previous one in these pictures, at the same place
 and size. Nothing else in them changed.
+The station, pointing and phone screens of the antenna tools show a made-up station in Miami: the angles of a real
+one would tell where it is.
 The Simple mode screens were taken again the same day, with the version that is released.
 
 ## Simple mode
