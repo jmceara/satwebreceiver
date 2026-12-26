@@ -6,6 +6,7 @@ Taken on 2026-12-25 from a real station: a Raspberry Pi 4 with an Airspy Mini an
 The first-run screen comes from an empty station. Location and network details are masked.
 On 2026-12-26 the program got a new logo: it was drawn over the previous one in these pictures, at the same place
 and size. Nothing else in them changed.
+The Simple mode screens were taken again the same day, with the version that is released.
 
 ## Simple mode
 
@@ -28,6 +29,20 @@ and size. Nothing else in them changed.
 <p>
 <a href="images/screenshots/desktop/simple-home-dark.jpg"><img src="images/screenshots/desktop/simple-home-dark.jpg" width="640" alt="The Earth now, dark theme, desktop"></a>
 <a href="images/screenshots/mobile/simple-home-dark.jpg"><img src="images/screenshots/mobile/simple-home-dark.jpg" width="200" alt="The Earth now, dark theme, phone"></a>
+</p>
+
+### Choosing the kind of picture: storms
+
+<p>
+<a href="images/screenshots/desktop/simple-storms.jpg"><img src="images/screenshots/desktop/simple-storms.jpg" width="640" alt="Choosing the kind of picture: storms, desktop"></a>
+<a href="images/screenshots/mobile/simple-storms.jpg"><img src="images/screenshots/mobile/simple-storms.jpg" width="200" alt="Choosing the kind of picture: storms, phone"></a>
+</p>
+
+### The day in motion
+
+<p>
+<a href="images/screenshots/desktop/simple-animation.jpg"><img src="images/screenshots/desktop/simple-animation.jpg" width="640" alt="The day in motion, desktop"></a>
+<a href="images/screenshots/mobile/simple-animation.jpg"><img src="images/screenshots/mobile/simple-animation.jpg" width="200" alt="The day in motion, phone"></a>
 </p>
 
 ### Antenna and signal

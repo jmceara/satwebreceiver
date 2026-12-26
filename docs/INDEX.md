@@ -16,6 +16,8 @@ Writing rules: [development/documentation.md](development/documentation.md).
 | [modules/](modules/INDEX.md) | Specific documentation of each implemented module | When changing an existing module |
 | [operations/](operations/INDEX.md) | Installation, configuration, backup, diagnostics | When changing installation or operation |
 | [user-guide/](user-guide/INDEX.md) | Instructions for the operator, no programming | When changing something visible to the operator |
+| [releases/](releases/INDEX.md) | Release notes of each published version | Before making or installing a version |
+| [SCREENSHOTS.md](SCREENSHOTS.md) | Screenshots of every screen, desktop and phone | When presenting the project |
 
 Related: `requirements/` says **what**; `architecture/` says **how it is organized**; `modules/` says
 **how each part was built**; `user-guide/` says **how it is used**.

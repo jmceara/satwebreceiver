@@ -13,14 +13,14 @@ Plug in an SDR, point a dish, and watch the Earth arrive — from a PC, a Raspbe
 
 **One application** · **Rust + React** · **Linux ARM64 / x86_64 and Windows** · **GPL-3.0-or-later**
 
-[Screenshots](docs/SCREENSHOTS.md) · [Quick start](#quick-start) · [User guide](docs/user-guide/INDEX.md) · [Credits](#thanks-and-credits)
+[**Download**](https://github.com/jmceara/satwebreceiver/releases) · [Screenshots](docs/SCREENSHOTS.md) · [Quick start](#quick-start) · [User guide](docs/user-guide/INDEX.md) · [Credits](#thanks-and-credits)
 
 <img src="docs/images/screenshots/desktop/simple-home.jpg" width="860" alt="Full-disk colour picture of the Earth received by the station">
 
 </div>
 
-> **Status: pre-release (0.1).** GOES-R HRIT works end to end. No installer is published yet and the project
-> has not reached version 1.0. See the [roadmap](#roadmap).
+> **Status: pre-release (0.1).** GOES-R HRIT works end to end. The project has not reached version 1.0: see
+> the [release notes](docs/releases/0.1.0.md) for the known limitations and the [roadmap](#roadmap).
 >
 > The screenshots come from a real station — a Raspberry Pi 4 with an Airspy Mini and a 0.7 m dish receiving
 > GOES-19. Location and network details are masked.
@@ -87,9 +87,15 @@ Details: [antenna alignment guide](docs/user-guide/antenna-alignment.md).
 <p align="center">
 <img src="docs/images/screenshots/mobile/first-run.jpg" width="200" alt="First run">
 <img src="docs/images/screenshots/mobile/simple-home.jpg" width="200" alt="Latest picture">
+<img src="docs/images/screenshots/mobile/simple-storms.jpg" width="200" alt="Storm clouds">
+<img src="docs/images/screenshots/mobile/simple-animation.jpg" width="200" alt="The day in motion">
 <img src="docs/images/screenshots/mobile/simple-antenna.jpg" width="200" alt="Signal quality">
 <img src="docs/images/screenshots/mobile/simple-settings.jpg" width="200" alt="Settings">
 </p>
+
+In the Simple mode one tap chooses the kind of picture (colour, clouds, moisture, storms, ground
+temperature, cloud height) and another plays it in motion over today, yesterday or everything stored, with
+the time written on each frame of an exported animation.
 
 📷 **[See the full screenshot gallery →](docs/SCREENSHOTS.md)** (desktop and phone, Simple and Advanced modes)
 
@@ -103,7 +109,23 @@ Details: [antenna alignment guide](docs/user-guide/antenna-alignment.md).
 
 Compatibility is declared only for what was tested: see [compatibility](docs/operations/compatibility.md).
 
+## Download
+
+Packages of each version are on the [releases page](https://github.com/jmceara/satwebreceiver/releases).
+
+| Your computer | File |
+|---|---|
+| Raspberry Pi 3 or 4, 64-bit Raspberry Pi OS | `satwebreceiver_<version>_arm64.deb` |
+| Linux x86_64 (Debian 11+, Ubuntu 22.04+) | `satwebreceiver_<version>_amd64.deb` |
+| Windows 10 or 11, 64-bit | `satwebreceiver-<version>-windows-x86_64.msi` |
+
+Portable archives and `SHA256SUMS` are there too; check your download with it. The files are not signed yet,
+so Windows may warn about an unknown publisher. See [installation](docs/operations/installation.md).
+
 ## Quick start
+
+To build from the source instead:
+
 
 | Tool | Version |
 |---|---|
@@ -148,13 +170,13 @@ expected to run the same build but is not tested). Validation on every platform 
 ## Documentation
 
 [All documentation](docs/INDEX.md) · [User guide](docs/user-guide/INDEX.md) ·
-[Architecture](docs/architecture/INDEX.md) · [Hardware tested](docs/hardware/INDEX.md) ·
+[Releases](docs/releases/INDEX.md) · [Architecture](docs/architecture/INDEX.md) · [Hardware tested](docs/hardware/INDEX.md) ·
 [Protocols](docs/protocols/INDEX.md) · [Security](docs/security/baseline.md)
 
 ## Roadmap
 
 Planned for 1.0: more security hardening, long-duration tests, validation and performance tuning on every
-supported platform, published installers, real-phone validation of the alignment tools.
+supported platform, signed installers, real-phone validation of the alignment tools.
 
 After 1.0: more satellites and protocols (NOAA APT and HRPT, GOES GRB and GVAR, GK-2A and others), rotator
 control and automatic tracking, map reprojection, a public API and multi-station management. The full plan is
