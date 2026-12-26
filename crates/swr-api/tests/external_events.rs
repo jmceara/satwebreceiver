@@ -47,7 +47,7 @@ const FAST: HashParams = HashParams {
 const GRADIENT: &[u8] = include_bytes!("../../../tests/data/api/gradient-64x48-16bit.png");
 const EVENTS: &str = "/api/external/v1/events";
 const DAY: Duration = Duration::from_hours(24);
-const TIMEOUT: Duration = Duration::from_secs(20);
+const TIMEOUT: Duration = Duration::from_secs(240);
 
 struct NoAssets;
 
@@ -1168,7 +1168,7 @@ async fn the_stream_outlives_the_request_limit_survives_a_slow_reader_and_ends_a
         server
     });
     let mut rest = String::new();
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let mut buffer = [0_u8; 4096];
     loop {
         assert!(

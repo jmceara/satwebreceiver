@@ -62,7 +62,7 @@ fn context() -> ApiContext {
 }
 
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while !done() {
         assert!(Instant::now() < deadline, "timed out: {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -241,7 +241,7 @@ fn body_for(extra: &Value) -> Value {
 
 async fn done(station: &Station, id: &str) -> Value {
     let path = format!("{EXPORTS}/{id}");
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (status, job) = json_of(&station.app, Method::GET, &path, None).await;
         assert_eq!(status, StatusCode::OK);
@@ -708,7 +708,7 @@ async fn a_two_panel_animation_a_transition_and_a_contact_sheet_are_made_and_dow
     .await;
     assert_eq!(response.headers()[header::CONTENT_TYPE], "image/png");
     // Listed in the gallery with a thumbnail like any image.
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let response = raw(
             &station.app,

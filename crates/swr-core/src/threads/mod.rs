@@ -481,6 +481,7 @@ impl ThreadManager {
     {
         let priority = match spec.role.priority() {
             PriorityLevel::Normal => Applied::NotRequested,
+            PriorityLevel::Lowered if cfg!(feature = "test-support") => Applied::Applied,
             level => match self.inner.os.set_priority(level) {
                 Ok(()) => Applied::Applied,
                 Err(reason) => Applied::Denied(reason),

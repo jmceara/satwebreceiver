@@ -82,7 +82,7 @@ fn gallery(enabled: bool, products: &[&str]) -> Settings {
 }
 
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while !done() {
         assert!(Instant::now() < deadline, "timed out: {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -264,7 +264,7 @@ async fn get(app: &Router, path: &str) -> (StatusCode, Value, axum::http::Header
 
 /// `path` once its rendition is made.
 async fn when_ready(app: &Router, path: &str) -> (StatusCode, Value, axum::http::HeaderMap) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let answer = get(app, path).await;
         if answer.0 != StatusCode::SERVICE_UNAVAILABLE {

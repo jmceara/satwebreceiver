@@ -429,7 +429,7 @@ async fn a_connected_source_reports_the_bytes_it_receives() {
     assert_eq!(status, StatusCode::OK, "{body}");
     rig.connections.start_stream(&id("shedacsrtb")).unwrap();
     // The throughput is measured between two status snapshots, which follow the manager's clock.
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let mut bytes = Value::Null;
     // The first reading can be 0.0 (a snapshot taken before the first block arrived); wait for a
     // positive one and show the last value if the deadline passes.

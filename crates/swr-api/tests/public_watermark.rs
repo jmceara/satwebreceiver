@@ -97,7 +97,7 @@ fn manager(settings: Settings) -> Arc<ConfigManager> {
 }
 
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while !done() {
         assert!(Instant::now() < deadline, "timed out: {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -351,7 +351,7 @@ async fn get(app: &Router, path: &str) -> Answer {
 
 /// `path` once its rendition is made.
 async fn ready(app: &Router, path: &str) -> Answer {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let answer = get(app, path).await;
         if answer.status != StatusCode::SERVICE_UNAVAILABLE {
@@ -359,6 +359,16 @@ async fn ready(app: &Router, path: &str) -> Answer {
         }
         assert!(Instant::now() < deadline, "{path} never came");
         tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Removes the cache. A worker of the station may be writing in it, and the removal of a folder
+/// that gains a file meanwhile fails: it is tried again until it holds.
+fn remove_cache(cache: &std::path::Path) {
+    let deadline = Instant::now() + Duration::from_secs(240);
+    while let Err(error) = std::fs::remove_dir_all(cache) {
+        assert!(Instant::now() < deadline, "the cache stays: {error}");
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -560,7 +570,7 @@ fn deleting_the_cache_empties_the_gallery_and_never_serves_the_original() {
         let id = station.id("fc");
         let before = ready(&app, &public(id, "/image")).await;
         assert_eq!(before.status, StatusCode::OK);
-        std::fs::remove_dir_all(station.cache()).unwrap();
+        remove_cache(&station.cache());
         for (tail, _) in PIXEL_ROUTES {
             let answer = get(&app, &public(id, tail)).await;
             assert_eq!(
@@ -642,7 +652,7 @@ fn nothing_unmarked_is_served_while_the_thread_makes_the_files() {
             ));
         }
         let mut served = [false; 3];
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + Duration::from_secs(240);
         while !served.iter().all(|done| *done) {
             assert!(
                 Instant::now() < deadline,
@@ -675,7 +685,7 @@ fn nothing_unmarked_is_served_while_the_thread_makes_the_files() {
         }
         // The animation of the test is not a GIF: it cannot be marked, and is counted so.
         let mut status = station.index.marking_status();
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + Duration::from_secs(240);
         while status.state != MarkingState::Idle {
             assert!(Instant::now() < deadline, "{status:?}");
             tokio::time::sleep(Duration::from_millis(50)).await;

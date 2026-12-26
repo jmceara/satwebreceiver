@@ -37,6 +37,12 @@ def run(name: str, command: list[str], cwd: str) -> bool:
     print(f"{name}: {'passed' if passed else 'FAILED'} in {time.monotonic() - started:.0f} s", flush=True)
     for test in failures(output):
         print(f"  {test}", flush=True)
+    if not passed:
+        # The whole output of a failed run is kept: the names alone do not say why.
+        kept = os.path.join(ROOT, "target", "load-failures")
+        os.makedirs(kept, exist_ok=True)
+        with open(os.path.join(kept, f"{name.replace(' ', '-')}.log"), "w", encoding="utf-8") as file:
+            file.write(output)
     if not passed and not failures(output):
         print(output[-2000:], flush=True)
     return passed

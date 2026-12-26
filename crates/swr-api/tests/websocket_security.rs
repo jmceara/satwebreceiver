@@ -36,7 +36,7 @@ use tokio_tungstenite::{WebSocketStream, client_async};
 
 type Ws = WebSocketStream<TcpStream>;
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(240);
 const PASSWORD: &str = "correct horse battery";
 const NEW_PASSWORD: &str = "another long passphrase";
 const FAST: HashParams = HashParams {

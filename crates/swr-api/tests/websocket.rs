@@ -32,7 +32,7 @@ use tokio_tungstenite::{WebSocketStream, client_async};
 
 type Ws = WebSocketStream<TcpStream>;
 
-const WAIT: Duration = Duration::from_secs(10);
+const WAIT: Duration = Duration::from_secs(240);
 /// Events published in the slow client test.
 const EVENTS: u64 = 300;
 

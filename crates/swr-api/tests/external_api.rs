@@ -437,7 +437,7 @@ fn at(second: u64) -> SystemTime {
 }
 
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while !done() {
         assert!(Instant::now() < deadline, "timed out: {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -921,7 +921,7 @@ async fn the_images_and_the_file_have_validators_ranges_and_their_own_scope() {
 
     for (kind, content_type) in [("thumbnail", "image/png"), ("preview", "image/jpeg")] {
         let path = format!("{base}/{kind}");
-        let deadline = Instant::now() + Duration::from_secs(30);
+        let deadline = Instant::now() + Duration::from_secs(240);
         let mut reply = station.get(&token, &path).await;
         while reply.status == StatusCode::SERVICE_UNAVAILABLE {
             assert!(reply.headers.contains_key(header::RETRY_AFTER));

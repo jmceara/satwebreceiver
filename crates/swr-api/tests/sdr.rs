@@ -567,7 +567,7 @@ async fn a_rescan_during_reception_loses_no_samples() {
     };
     rig.connections.start_stream(&id).unwrap();
     let blocks_so_far = || rig.connections.acquisition(&id).unwrap().stream.blocks;
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while blocks_so_far() < 5 {
         assert!(Instant::now() < deadline, "the stream did not start");
         tokio::time::sleep(Duration::from_millis(5)).await;
@@ -582,7 +582,7 @@ async fn a_rescan_during_reception_loses_no_samples() {
         assert_eq!(entry["availability"]["lifecycle"], "streaming");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while blocks_so_far() < before + 5 {
         assert!(
             Instant::now() < deadline,

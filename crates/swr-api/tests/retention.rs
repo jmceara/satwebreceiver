@@ -380,7 +380,7 @@ async fn a_policy_is_saved_disabled_previewed_enabled_with_its_digest_and_run() 
         )
         .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let runs = loop {
         let (_, runs) = station
             .send(Method::GET, "/api/v1/storage/retention/runs", None)
@@ -537,7 +537,7 @@ async fn a_compaction_policy_is_validated_previewed_with_an_estimate_and_run() {
         )
         .await;
     assert_eq!(status, StatusCode::ACCEPTED);
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let runs = loop {
         let (_, runs) = station
             .send(Method::GET, "/api/v1/storage/retention/runs", None)

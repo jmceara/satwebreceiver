@@ -144,12 +144,13 @@ impl Auto {
         *self.settings.lock().unwrap() = settings;
     }
 
-    /// Offers the products and waits until all of them are indexed and announced by the index, so
-    /// that a later [`Auto::settle`] covers them.
+    /// Offers the products and waits until all of them are indexed, announced and taken by the
+    /// runner. No wait of a rule expires meanwhile: what is offered together arrives together.
     fn offer(&self, products: Vec<StoredProduct>) {
         let before = self.station.all().len();
         let announced = self.station.index.events().published();
         let count = products.len();
+        self.runner.hold_expiry(true);
         for product in products {
             self.station.offer(product);
         }
@@ -160,6 +161,10 @@ impl Auto {
         wait("the index announced the products", || {
             self.station.index.events().published() >= announced + count as u64
         });
+        wait("the runner took the products", || {
+            self.runner.events_taken() >= announced + count as u64
+        });
+        self.runner.hold_expiry(false);
     }
 
     fn enhanced(&self) -> Vec<IndexedProduct> {
@@ -1512,8 +1517,7 @@ fn only_version(auto: &Auto) -> (Vec<String>, BTreeMap<String, String>) {
 fn channels_of_neighbouring_disks_make_one_picture_after_the_wait_that_says_both_times() {
     let auto = Auto::new(settings(neighbouring_geocolor()));
     // The clock of the scans is not exact: ten minutes and a few seconds are still the next disk.
-    auto.offer(vec![disk_at("13", 0)]);
-    auto.offer(vec![disk_at("2", 604)]);
+    auto.offer(vec![disk_at("13", 0), disk_at("2", 604)]);
     wait("the picture is stored", || auto.status().done == 1);
     wait("no scan waits", || auto.status().waiting == 0);
     auto.settle();
@@ -1535,8 +1539,7 @@ fn channels_of_neighbouring_disks_make_one_picture_after_the_wait_that_says_both
 #[test]
 fn channels_of_one_disk_are_combined_at_once_and_never_with_the_neighbour() {
     let auto = Auto::new(settings(neighbouring_geocolor()));
-    auto.offer(vec![disk_at("13", 0), disk_at("13", 600)]);
-    auto.offer(vec![disk_at("2", 610)]);
+    auto.offer(vec![disk_at("13", 0), disk_at("13", 600), disk_at("2", 610)]);
     wait("the picture is stored", || auto.status().done == 1);
     wait("no scan waits", || auto.status().waiting == 0);
     auto.settle();
@@ -1549,8 +1552,7 @@ fn channels_of_one_disk_are_combined_at_once_and_never_with_the_neighbour() {
 #[test]
 fn a_late_channel_of_the_same_disk_replaces_the_picture_made_with_the_neighbour() {
     let auto = Auto::new(settings(neighbouring_geocolor()));
-    auto.offer(vec![disk_at("13", 0)]);
-    auto.offer(vec![disk_at("2", 600)]);
+    auto.offer(vec![disk_at("13", 0), disk_at("2", 600)]);
     wait("the first picture is stored", || auto.status().done == 1);
     wait("no scan waits", || auto.status().waiting == 0);
     auto.settle();

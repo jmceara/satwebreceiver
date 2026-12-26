@@ -91,7 +91,7 @@ async fn get(app: &Router, path: &str) -> (StatusCode, Value) {
 }
 
 fn wait(what: &str, mut done: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while !done() {
         assert!(Instant::now() < deadline, "timed out: {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -642,7 +642,7 @@ status=complete
     // The real one: first not ready or ready (it was queued on arrival), then a PNG.
     let path = format!("{PRODUCTS_PATH}/{real_id}/thumbnail");
     let mut response = raw_get(&station.app, &path, None).await;
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while response.status() == StatusCode::SERVICE_UNAVAILABLE {
         assert!(response.headers().contains_key(header::RETRY_AFTER));
         let body = axum::body::to_bytes(response.into_body(), 1 << 16)
@@ -738,7 +738,7 @@ status=complete
 /// documented one (503, `Retry-After`, `image.rendition_not_ready`). Returns the answer and how
 /// many times it was not ready.
 async fn when_ready(app: &Router, path: &str) -> (axum::response::Response, u32) {
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let mut waited = 0;
     loop {
         let response = raw_get(app, path, None).await;

@@ -1573,7 +1573,7 @@ async fn the_export_is_audited_needs_the_export_permission_and_refuses_what_it_s
     assert_eq!(reply.status, StatusCode::OK);
     // The audit entry names the user, the source and the format, never the text.
     let logs = logging();
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let entries = format!("{:?}", logs.handle.buffer().latest(500));
         if entries.contains("a text search export started")

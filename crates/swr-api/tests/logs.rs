@@ -42,7 +42,7 @@ use tower::ServiceExt;
 /// The live tests share one log: a burst of one would overflow the stream of the others.
 static LIVE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-const WAIT: Duration = Duration::from_secs(20);
+const WAIT: Duration = Duration::from_secs(240);
 const PASSWORD: &str = "a long enough password";
 
 struct NoAssets;

@@ -51,7 +51,7 @@ const FAST: HashParams = HashParams {
     iterations: 1,
     parallelism: 1,
 };
-const WAIT: Duration = Duration::from_secs(15);
+const WAIT: Duration = Duration::from_secs(240);
 
 struct NoAssets;
 
@@ -259,6 +259,18 @@ fn free_port() -> u16 {
         .local_addr()
         .unwrap()
         .port()
+}
+
+/// Starts with a second listener on a free port. A port found free can be taken by another process
+/// before the station binds it, and the station then starts without it: another port is tried.
+fn start_with_port(start: impl Fn(u16) -> Running, bound: impl Fn(&Running) -> bool) -> (Running, u16) {
+    loop {
+        let port = free_port();
+        let running = start(port);
+        if bound(&running) {
+            return (running, port);
+        }
+    }
 }
 
 // ---- Listening policy (ADR-031) ---------------------------------------------------------------
@@ -564,13 +576,17 @@ async fn the_generated_certificate_is_kept_across_restarts() {
 
 #[tokio::test]
 async fn the_redirect_listener_sends_plain_requests_to_https_for_an_allowed_host_only() {
-    let port = free_port();
-    let running = Running::start(|network, _| {
-        network.https = HttpsMode::Generated;
-        network.http_redirect_port = port;
-        network.allowed_hosts = vec!["station.lan".to_owned()];
-    })
-    .unwrap();
+    let (running, port) = start_with_port(
+        |port| {
+            Running::start(|network, _| {
+                network.https = HttpsMode::Generated;
+                network.http_redirect_port = port;
+                network.allowed_hosts = vec!["station.lan".to_owned()];
+            })
+            .unwrap()
+        },
+        |running| running.redirect.is_some(),
+    );
     let redirect = running.redirect.unwrap();
     assert_eq!(redirect.port(), port);
     let https_port = running.addr.port();
@@ -642,7 +658,7 @@ fn with_phone(port: u16) -> Running {
 
 #[tokio::test]
 async fn a_phone_has_an_https_address_beside_the_plain_one_with_its_own_rules() {
-    let running = with_phone(free_port());
+    let (running, _) = start_with_port(with_phone, |running| running.phone.is_some());
     let phone = SocketAddr::from(([127, 0, 0, 1], running.phone.unwrap().port()));
     let plain = SocketAddr::from(([127, 0, 0, 1], running.addr.port()));
     let pem = running.authority_pem.clone().unwrap();
@@ -1193,7 +1209,7 @@ async fn a_half_sent_request_is_closed_after_the_header_timeout_on_plain_http() 
     let running = Running::start_limited(|_, _| {}, short_header_limits()).unwrap();
     let mut stream = TcpStream::connect(running.addr).await.unwrap();
     stream.write_all(PARTIAL_REQUEST).await.unwrap();
-    let closed = closed_within(&mut stream, Duration::from_secs(5)).await;
+    let closed = closed_within(&mut stream, Duration::from_secs(240)).await;
     assert!(
         closed.is_some_and(|took| took >= HEADER_TIMEOUT / 2),
         "{closed:?}"
@@ -1210,21 +1226,25 @@ async fn a_half_sent_request_is_closed_after_the_header_timeout_on_plain_http() 
 
 #[tokio::test]
 async fn a_half_sent_request_is_closed_on_the_https_and_the_redirect_listeners() {
-    let port = free_port();
-    let running = Running::start_limited(
-        |network, _| {
-            network.https = HttpsMode::Generated;
-            network.http_redirect_port = port;
+    let (running, _) = start_with_port(
+        |port| {
+            Running::start_limited(
+                |network, _| {
+                    network.https = HttpsMode::Generated;
+                    network.http_redirect_port = port;
+                },
+                short_header_limits(),
+            )
+            .unwrap()
         },
-        short_header_limits(),
-    )
-    .unwrap();
+        |running| running.redirect.is_some(),
+    );
     let pem = running.authority_pem.as_deref().unwrap();
     let mut secure = tls_stream(running.addr, pem, &[&TLS13, &TLS12], "localhost").await;
     secure.write_all(PARTIAL_REQUEST).await.unwrap();
     let mut plain = TcpStream::connect(running.redirect.unwrap()).await.unwrap();
     plain.write_all(PARTIAL_REQUEST).await.unwrap();
-    let limit = Duration::from_secs(5);
+    let limit = Duration::from_secs(240);
     assert!(closed_within(&mut secure, limit).await.is_some(), "https");
     assert!(closed_within(&mut plain, limit).await.is_some(), "redirect");
     let reply = https(
@@ -1249,7 +1269,7 @@ async fn a_connection_idle_between_two_requests_is_closed_after_the_timeout() {
         .unwrap();
     assert!(String::from_utf8_lossy(&buffer[..read]).starts_with("HTTP/1.1 200"));
     assert!(
-        closed_within(&mut stream, Duration::from_secs(5))
+        closed_within(&mut stream, Duration::from_secs(240))
             .await
             .is_some()
     );

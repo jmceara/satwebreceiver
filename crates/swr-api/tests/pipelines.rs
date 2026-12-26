@@ -245,7 +245,7 @@ fn check_sample(name: &str, actual: &Value) {
 }
 
 async fn wait_state(app: &Router, name: &str, accepted: &[&str]) -> Value {
-    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let deadline = std::time::Instant::now() + Duration::from_secs(240);
     loop {
         let (_, body) = get(app, &format!("/api/v1/pipelines/{name}")).await;
         if accepted.contains(&body["state"]["name"].as_str().unwrap_or("")) {

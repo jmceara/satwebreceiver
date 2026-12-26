@@ -265,6 +265,9 @@ struct State {
     request: Mutex<Option<(Prepared, SystemTime, SystemTime, u64)>>,
     cancel: AtomicBool,
     stopped: AtomicBool,
+    /// No wait expires while a test offers the channels of a scan, however long that takes.
+    #[cfg(test)]
+    hold_expiry: AtomicBool,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -380,6 +383,11 @@ impl AutoProducts {
     #[must_use]
     pub fn events_taken(&self) -> u64 {
         self.state.counters.taken.load(Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hold_expiry(&self, held: bool) {
+        self.state.hold_expiry.store(held, Ordering::Release);
     }
 
     /// What each rule did, by identifier.
@@ -728,6 +736,10 @@ impl Runner {
 
     /// Gives up the scans whose wait is over; a scan whose rule is no longer enabled is forgotten.
     fn expire(&mut self) {
+        #[cfg(test)]
+        if self.state.hold_expiry.load(Ordering::Acquire) {
+            return;
+        }
         if self.waiting.is_empty() {
             return;
         }

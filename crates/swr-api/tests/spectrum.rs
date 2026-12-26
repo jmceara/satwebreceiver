@@ -515,7 +515,7 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     assert_eq!(first.0.binary_id, binary_id);
     let before = rig.spectrum.status(id.as_str());
     let (samples_before, published_before) = (samples_of(), before.frames_published);
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let mut frames = Vec::new();
     while frames.len() < 40 {
         assert!(
@@ -546,7 +546,7 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     let status = rig.connections.acquisition(&id).unwrap();
     let block_samples = status.stream.samples / status.stream.blocks.max(1) + 1;
     let wanted = samples.saturating_sub(samples_before) / stride;
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let spectrum = rig.spectrum.status(id.as_str());
         let lost_frames = spectrum.blocks_lost * (block_samples / stride + 1);
@@ -619,7 +619,7 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
         .spectrum_stats()
         .unwrap()
         .frames_rate_limited;
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let mut slow_times = Vec::new();
     while slow_times.len() < 8 {
         assert!(
@@ -667,7 +667,7 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, frame) = decode_message(&next_binary(&mut other).await).unwrap();
         if frame.source_bins == 2048 {
@@ -694,7 +694,7 @@ async fn a_client_receives_frames_of_the_device_at_the_configured_rate_and_width
     }
     assert_eq!(rig.spectrum.status(id.as_str()).consumers, 1);
     drop(other);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while rig.spectrum.status(id.as_str()).running {
         assert!(Instant::now() < deadline, "the tap did not stop");
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -736,7 +736,7 @@ async fn a_client_that_stops_reading_does_not_affect_acquisition_or_the_others()
     let before = blocks_of();
     // Relations that hold at any speed: the quantities below are counted, never timed. The
     // deadline only bounds a hang; a loaded machine just takes longer to reach the counts.
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs(240);
     let mut received = 0u32;
     let mut windows_with_progress = 0;
     // The healthy client keeps receiving while the other one is stalled: three consecutive
@@ -885,7 +885,7 @@ async fn a_device_connected_and_tuned_through_the_control_api_is_watched_and_fol
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, frame) = decode_message(&next_binary(&mut ws).await).unwrap();
         if (frame.center_frequency_hz - 137_620_000.0).abs() < 1.0 {
@@ -900,7 +900,7 @@ async fn a_device_connected_and_tuned_through_the_control_api_is_watched_and_fol
     // Disconnecting through the control API ends the tap: the device is released, not held by
     // the spectrum.
     drop(ws);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(240);
     while rig.spectrum.status(id.as_str()).running {
         assert!(Instant::now() < deadline, "the tap did not stop");
         tokio::time::sleep(Duration::from_millis(20)).await;

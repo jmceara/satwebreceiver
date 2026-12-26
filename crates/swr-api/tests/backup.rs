@@ -173,7 +173,7 @@ impl Station {
 
     /// Waits for the job asked for to end; the list with its report.
     async fn settled(&self) -> Value {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(240);
         loop {
             let (status, body) = self.send(Method::GET, "/api/v1/backups", None).await;
             assert_eq!(status, StatusCode::OK);
@@ -186,7 +186,8 @@ impl Station {
                 && new
             {
                 *self.seen.lock().unwrap() = state["last"].clone();
-                return body;
+                // Asked again: the list of the answer above may be older than its report.
+                return self.send(Method::GET, "/api/v1/backups", None).await.1;
             }
             assert!(Instant::now() < deadline, "the job did not end: {body}");
             tokio::time::sleep(Duration::from_millis(20)).await;

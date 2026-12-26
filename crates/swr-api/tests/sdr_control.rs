@@ -450,7 +450,7 @@ async fn a_device_that_does_not_open_in_time_is_reported_as_not_responding() {
         started.elapsed()
     );
     // The late open completes: the device is where its worker really is.
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, detail) = get(&rig, &id, "").await;
         if detail["status"]["state"]["lifecycle"] == "connected" {
@@ -750,7 +750,7 @@ async fn while_streaming_only_what_the_unit_allows_changes_and_the_stream_is_mar
     let (_, body) = get(&rig, &id, "").await;
     assert_eq!(body["status"]["state"]["lifecycle"], "streaming");
     // Wait for the first block, so that the change below is a retune of a stream that runs.
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, status) = get(&rig, &id, "/status").await;
         if status["stream"]["samples"].as_u64().unwrap_or(0) > 0 {
@@ -775,7 +775,7 @@ async fn while_streaming_only_what_the_unit_allows_changes_and_the_stream_is_mar
     assert_eq!(status["settings"]["frequencyHz"], 137_900_000);
 
     // The status counts what the stream did, with the retune of the frequency change.
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, status) = get(&rig, &id, "/status").await;
         if status["stream"]["samples"].as_u64().unwrap_or(0) > 0
@@ -807,7 +807,7 @@ async fn a_unit_without_a_sensor_says_so_and_loss_the_driver_counts_is_reported(
         .unwrap();
     unit.faults().lose_samples(5_000);
 
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, status) = get(&rig, &id, "/status").await;
         let lost = status["stream"]["samplesLost"].as_u64().unwrap_or(0);
@@ -967,7 +967,7 @@ async fn a_device_a_running_pipeline_reads_keeps_its_tuning_and_the_refusal_name
     tokio::task::spawn_blocking(move || started.start("main").unwrap())
         .await
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, detail) = get(&rig, &id, "").await;
         if detail["device"]["availability"]["owner"]["pipeline"] == "main" {
@@ -1064,7 +1064,7 @@ async fn receiving_rig(
     tokio::task::spawn_blocking(move || started.start("main").unwrap())
         .await
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, detail) = get(&rig, &id, "").await;
         let running = matches!(
@@ -1159,7 +1159,7 @@ async fn under_a_receiving_pipeline_the_gain_the_agc_and_the_bias_tee_change_liv
 
     // The tuning did not change, the stream kept running with nothing lost, and the instance
     // was neither stopped nor restarted.
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let (_, status) = get(&rig, &id, "/status").await;
         if status["stream"]["blocks"].as_u64().unwrap() > blocks_before + 10 {

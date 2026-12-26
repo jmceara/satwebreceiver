@@ -43,6 +43,7 @@ sha2.workspace = true
 base64.workspace = true
 
 [dev-dependencies]
+swr-core = { workspace = true, features = ["test-support"] }
 # The test-only plugin of the conformance kit (task 164); never in the binary.
 swr-plugin = { workspace = true, features = ["test-support"] }
 # The simulated driver of the SDR resources' integration tests (task 204).
