@@ -1,135 +1,117 @@
-# SatWebReceiver
+<div align="center">
 
-A weather-satellite ground station you operate entirely from a web browser. Plug in an SDR receiver,
-point a dish, and SatWebReceiver receives, decodes, stores and displays the images and data — and,
-unusually, helps you **aim the antenna using your phone's sensors and the live signal**.
+# 🛰️ SatWebReceiver
 
-> **Status: pre-release (0.1).** The first complete pipeline (GOES-R HRIT) works end to end, but no
-> installer is published yet and the project has not reached version 1.0. See the
-> [roadmap](#roadmap).
+### Your own weather-satellite ground station, run entirely from a web browser.
 
-## Support the project
+Plug in an SDR, point a dish, and watch the Earth arrive — from a PC, a Raspberry Pi or your phone.
 
-SatWebReceiver is free software developed in spare time. If it is useful to you and you would like to
-help keep it going, please consider a donation.
+**One application** · **Rust + React** · **Linux ARM64 / x86_64 and Windows** · **GPL-3.0-or-later**
 
-<!-- TODO(owner): replace the line below with the donation links (GitHub Sponsors, Ko-fi, PIX, ...), e.g.
-     - [GitHub Sponsors](https://github.com/sponsors/jmceara)
-     - [Ko-fi](https://ko-fi.com/...) -->
-*Donation options will be listed here soon.*
+[Screenshots](docs/SCREENSHOTS.md) · [Quick start](#quick-start) · [User guide](docs/user-guide/INDEX.md) · [Credits](#thanks-and-credits)
 
-## Disclaimer — AI-developed software, use at your own risk
+<img src="docs/images/screenshots/desktop/simple-home.jpg" width="860" alt="Full-disk colour picture of the Earth received by the station">
 
-**This software was designed and written with the help of artificial intelligence (AI) coding
-assistants, under the direction of its author.** It has been tested, but it has not been audited by
-independent engineers or security professionals, and it has only been exercised on a limited set of
-hardware and platforms.
+</div>
 
-- It is provided **"as is", without warranty of any kind**, express or implied, including merchantability,
-  fitness for a particular purpose and non-infringement (see the GPL-3.0 sections 15 and 16 in
-  [LICENSE](LICENSE)).
-- **You use it entirely at your own risk.** The author and contributors accept **no responsibility or
-  liability** for any damage, data loss, hardware damage, interference, injury or any other consequence
-  of building, installing or operating it.
-- **Hardware safety is yours to verify.** Some receivers can power an antenna amplifier through the cable
-  (*Bias-T*); enabling it on a cable or device that cannot take DC power can damage equipment. Climbing,
-  mounting and aiming a dish also carry physical risks.
-- **Do not expose a station to the internet without understanding the security implications**, and
-  follow the guidance in the [remote access guide](docs/user-guide/remote-access.md).
-- Not for safety-critical, life-critical or operational forecasting use. Received images are
-  informational; follow your national meteorological service for official warnings.
-- You are responsible for complying with the radio-reception, data-use and licensing rules that apply in
-  your country and to each data source.
+> **Status: pre-release (0.1).** GOES-R HRIT works end to end. No installer is published yet and the project
+> has not reached version 1.0. See the [roadmap](#roadmap).
+>
+> The screenshots come from a real station — a Raspberry Pi 4 with an Airspy Mini and a 0.7 m dish receiving
+> GOES-19. Location and network details are masked.
 
-## Screenshots
+## Why SatWebReceiver
 
-<!-- TODO(owner): save the images in docs/images/ and replace the line below with a table such as:
-     | <img src="docs/images/dashboard.png" width="400"><br>**Dashboard** | <img src="docs/images/spectrum-waterfall.png" width="400"><br>**Spectrum and waterfall** |
-     Suggested files: dashboard, spectrum-waterfall, alignment-phone, alignment-field-mode, gallery,
-     false-colour (.png). -->
-*Screenshots will be added here.*
+**📡 One application, start to finish.** Demodulation, error correction, file reassembly, image products,
+colour composites, gallery, animations, text search and monitoring. No chain of separate programs and no
+configuration files to edit by hand.
 
-## Highlights
+**🧭 It helps you aim the antenna.** Your phone's compass, tilt sensors and GPS do the coarse aim; the live
+signal does the fine adjustment.
 
-### Antenna alignment and pointing — with your phone as the aiming instrument
+**🙂 Two interfaces in one.** A **Simple** mode with three screens for someone who just wants the pictures,
+and an **Advanced** mode with everything.
 
-Pointing a dish at a geostationary satellite is the hardest part of a station, so the interface has a
-whole **Antenna Alignment** area built around it:
+**📱 Made for the phone too.** Every screen adapts to a small display.
 
-- **Station and antenna registration.** Enter or detect your location (decimal degrees or DMS, altitude,
-  time zone) and describe the dish (type, size, feed, polarization, front end). The beamwidth is
-  estimated and labelled as an estimate.
-- **Pointing angles.** True azimuth, **magnetic azimuth** (using the NOAA World Magnetic Model for your
-  location and date, or a declination you enter), elevation, distance, visibility, feed **skew**, an
-  elevation mask and optional atmospheric refraction, shown on a compass and an elevation gauge.
-- **Orbital data and passes.** TLE/OMM elements with an age warning (fetching from the network is off by
-  default; you can upload a file instead), SGP4 position, and **pass prediction** with sky plots, a
-  horizon mask for trees and buildings, and expected Doppler shift for non-geostationary satellites.
-- **Phone coarse alignment.** Open the page on your phone and rest it on the dish: it uses the phone's
-  **GPS, compass (magnetometer) and tilt sensors** to show *Turn right 12°*, *Raise*, *ON TARGET*, with
-  a tolerance based on your dish's beamwidth, plus compass calibration and a mounting guide.
-- **Signal-based fine alignment.** The **Signal** page and a one-handed **Field mode** for the phone
-  show a live signal-quality score, SNR trend and best value, the decoder's Viterbi-per-frame figure
-  (the number Goestools users know), optional **tone and vibration feedback**, and **live gain, AGC and
-  Bias-T control** while you turn the dish.
-- **Alignment assistant and log.** An eight-step guided workflow (satellite → location → angles →
-  signal → record positions → compare → best alignment) that resumes on another device, and a log that
-  records azimuth, elevation, skew and the readings of each attempt so you can compare positions.
+**🔒 Safe to leave running.** Accounts, roles, sessions, rate limits, optional HTTPS, backups and retention
+policies. Reception never waits for the interface or the disk.
 
-Phone sensors require the page to be served over **HTTPS** (a browser rule); the station can generate a
-certificate for you. Details: [Antenna Alignment guide](docs/user-guide/antenna-alignment.md) and
-[Remote access](docs/user-guide/remote-access.md). The metal of a dish disturbs a phone's magnetometer, so
-the compass is an aid for the first coarse aim and the signal gives the fine adjustment.
+## A dashboard in four styles
 
-### Reception
+Choose the one that suits you, light or dark, and edit its widgets.
 
-- **GOES-R HRIT** (GOES-16/18/19) — demodulation, error correction, LRIT/HRIT reconstruction, images and
-  EMWIN text products, comparable to the `goesrecv` / `goeslrit` / `goesproc` chain of
-  [goestools](https://github.com/pietern/goestools), in a single application.
-- **Receivers:** Airspy family, RTL-SDR (RTL-SDR Blog V3 tested), optional SoapySDR, and **remote
-  receivers** over `rtl_tcp` and Airspy SpyServer. Bias-T management with safety confirmations. Hardware
-  test records: [docs/hardware](docs/hardware/INDEX.md).
-- **Spectrum analyzer and waterfall** in the browser, with IQ recording and playback.
-- Designed so reception is never disturbed by the interface, storage or downstream processing.
+| Widgets and story | Clean analytics |
+|:---:|:---:|
+| <img src="docs/images/screenshots/desktop/dashboard-story.jpg" width="420" alt="Widgets and story dashboard"> | <img src="docs/images/screenshots/desktop/dashboard-analytics.jpg" width="420" alt="Clean analytics dashboard"> |
+| **Mission control** | **Signal chain** |
+| <img src="docs/images/screenshots/desktop/dashboard-mission-dark.jpg" width="420" alt="Mission control dashboard"> | <img src="docs/images/screenshots/desktop/dashboard-chain-dark.jpg" width="420" alt="Signal chain dashboard"> |
 
-### Images and products
+## From radio signal to picture
 
-- Image gallery, viewer with zoom, product catalog, latest-images overview, animations and export.
-- **Image enhancement**: adjustments, CLAHE, LUTs, RGB composites and **automatic false-colour products**
-  in the style of goestools, with geostationary navigation, map overlays and pixel-level physical values.
-- **Public gallery**: optionally share chosen images on a page visitors open without an account.
-- Retention policies, reception history and reception-quality charts.
+| Live spectrum and waterfall | Image viewer |
+|:---:|:---:|
+| <img src="docs/images/screenshots/desktop/spectrum-waterfall.jpg" width="420" alt="Spectrum analyzer and waterfall"> | <img src="docs/images/screenshots/desktop/image-viewer.jpg" width="420" alt="Image viewer"> |
+| **False colour** | **Side-by-side comparison** |
+| <img src="docs/images/screenshots/desktop/image-viewer-false-colour.jpg" width="420" alt="False colour full disk"> | <img src="docs/images/screenshots/desktop/image-comparison.jpg" width="420" alt="Image comparison"> |
 
-### Operation
+- **GOES-R HRIT/EMWIN** (GOES-16/18/19): images, NWS charts, EMWIN bulletins and DCS messages, including the
+  Himawari-9 full disks relayed by GOES-18.
+- **Automatic enhanced products**: false colour, GeoColor-style composites, infrared and water-vapour tables,
+  Level 2 products and map overlays, made as the images arrive.
+- **Latest images, gallery, zoom viewer, comparison, animations and export**, plus an optional **public
+  gallery** for visitors without an account, with your watermark.
+- **Search the received text** with composite filters and export the results.
+- **Receivers:** Airspy family, RTL-SDR (Blog V3 tested), optional SoapySDR, and remote receivers over
+  `rtl_tcp` and Airspy SpyServer, with guarded Bias-T control and IQ recording and playback.
 
-- Browser-only management: dashboard, SDR manager, pipelines, plugins, satellites, logs, system
-  monitor, configuration editors (a *simple* and an *advanced* mode), backup and administration.
-- Authentication, roles, sessions, rate limiting, optional HTTPS, and a documented
-  [security baseline](docs/security/baseline.md).
-- English interface with Brazilian Portuguese available.
-- Platforms (64-bit only): Windows x86_64 (the main development platform), Linux x86_64 and Linux ARM64
-  (Raspberry Pi 3/4/5; the Raspberry Pi 5 is expected to run the same 64-bit ARM build but is not tested). Full validation on every platform is still pending (see the roadmap).
+## Point the dish with your phone
 
-## Building and running
+| Where to point | On the dish |
+|:---:|:---:|
+| <img src="docs/images/screenshots/desktop/antenna-pointing.jpg" width="560" alt="Azimuth, elevation and skew"> | <img src="docs/images/screenshots/mobile/simple-antenna-phone.jpg" width="200" alt="Phone resting on the antenna arm"> |
 
-### Requirements
+True and magnetic azimuth, elevation and feed skew for your location; pass prediction for orbiting
+satellites; phone-sensor coarse aim; a live signal page with a one-handed field mode, tone and vibration; a
+guided assistant and an alignment log. Phone sensors need HTTPS, and the station can make its own
+certificate. A metal dish disturbs a phone's compass, so treat it as an aid for the first aim.
+Details: [antenna alignment guide](docs/user-guide/antenna-alignment.md).
+
+## Simple on a phone
+
+<p align="center">
+<img src="docs/images/screenshots/mobile/first-run.jpg" width="200" alt="First run">
+<img src="docs/images/screenshots/mobile/simple-home.jpg" width="200" alt="Latest picture">
+<img src="docs/images/screenshots/mobile/simple-antenna.jpg" width="200" alt="Signal quality">
+<img src="docs/images/screenshots/mobile/simple-settings.jpg" width="200" alt="Settings">
+</p>
+
+📷 **[See the full screenshot gallery →](docs/SCREENSHOTS.md)** (desktop and phone, Simple and Advanced modes)
+
+## Satellites
+
+| Reception | State |
+|---|---|
+| GOES-R HRIT / EMWIN | Working, received on real hardware |
+| Meteor-M LRPT | Experimental: tested on a recording only, no live pass received ([guide](docs/user-guide/meteor-lrpt.md)) |
+| HimawariCast | Experimental: never received from the real signal ([guide](docs/user-guide/himawaricast.md)) |
+
+Compatibility is declared only for what was tested: see [compatibility](docs/operations/compatibility.md).
+
+## Quick start
 
 | Tool | Version |
 |---|---|
-| Rust (via [rustup](https://rustup.rs)) | stable, **1.95 or newer** (`rust-toolchain.toml` pins the channel) |
-| Node.js | **24.15 or newer** (npm included) — builds the web interface |
+| Rust (via [rustup](https://rustup.rs)) | stable, **1.95 or newer** |
+| Node.js | **24.15 or newer** |
 | C toolchain | Linux: `build-essential pkg-config`; Windows: Visual Studio 2022 Build Tools with *Desktop development with C++* |
-| SDR libraries *(optional, only for the matching driver)* | `libairspy`, `librtlsdr` (RTL-SDR Blog build recommended), `SoapySDR` |
+| SDR libraries *(only for the matching driver)* | `libairspy`, `librtlsdr` (RTL-SDR Blog build recommended), `SoapySDR` |
 
-You do not have to install these by hand: the run scripts check every dependency, **ask before installing
-anything that is missing**, build, and start the station.
-
-### Quick start
+The run scripts check every dependency, **ask before installing anything**, build, and start the station.
 
 ```bash
 git clone https://github.com/jmceara/satwebreceiver.git
 cd satwebreceiver
-
 ./run.sh            # Linux x86_64 / ARM64 (Raspberry Pi OS 64-bit, Debian, Ubuntu)
 ```
 
@@ -137,96 +119,98 @@ cd satwebreceiver
 .\run.ps1           # Windows x86_64
 ```
 
-Then open **http://127.0.0.1:8790** in a browser. On first start, create the first administrator from the
-station itself (or with the setup code printed in the log). To reach the station from another computer or a
-phone, see [Remote access](docs/user-guide/remote-access.md).
+Then open **http://127.0.0.1:8790**. To reach the station from another computer or a phone, see
+[remote access](docs/user-guide/remote-access.md). `check`, `build --release`, `test` and `help` work on both
+scripts.
 
-Useful commands (same on both scripts):
-
-```bash
-./run.sh check            # verify dependencies only; installs nothing
-./run.sh build --release  # optimized build
-./run.sh test             # the same checks as CI
-./run.sh help
-```
-
-### Manual build
+Manual build:
 
 ```bash
-cd frontend && npm ci && npm run build && cd ..   # the web interface
-cargo build --release                             # the station (binary: satwebreceiver)
-cargo build --release --features driver-airspy,driver-rtlsdr   # with hardware drivers
+cd frontend && npm ci && npm run build && cd ..
+cargo build --release --features driver-airspy,driver-rtlsdr
 ```
 
-The Raspberry Pi 3 is slow and memory-limited for compiling; build on a faster machine or cross-build
-(see [setup](docs/development/setup.md)). More: [Getting started](docs/user-guide/getting-started.md),
-[GOES HRIT reception](docs/user-guide/goes-hrit-reception.md),
-[SDR configuration](docs/user-guide/sdr-configuration.md).
+A Raspberry Pi 3 is slow and short of memory for compiling; build on a faster machine or cross-build (see
+[setup](docs/development/setup.md)).
 
-### What you need to receive GOES HRIT
+**Platforms** (64-bit only): Windows x86_64, Linux x86_64 and Linux ARM64 (Raspberry Pi 3 and 4; the Pi 5 is
+expected to run the same build but is not tested). Validation on every platform is still in progress.
 
-An SDR (Airspy Mini/R2 or RTL-SDR Blog V3), a dish that works at 1694.1 MHz with a
-suitable feed, a low-noise amplifier and filter, and a clear view of the geostationary satellite for your
-region. The Antenna Alignment tools above are there to make the aiming step easy.
+**To receive GOES HRIT** you need an Airspy Mini/R2 or an RTL-SDR Blog V3, a dish with a feed for
+1694.1 MHz, a low-noise amplifier and filter, and a clear view of the satellite. Start with
+[getting started](docs/user-guide/getting-started.md).
 
 ## Documentation
 
-- [docs/INDEX.md](docs/INDEX.md) — all documentation.
-- [User guide](docs/user-guide/INDEX.md) — for station operators.
-- [Architecture](docs/architecture/INDEX.md) and [decisions](docs/architecture/decisions/INDEX.md).
-- [Hardware tested](docs/hardware/INDEX.md) · [Protocols](docs/protocols/INDEX.md) ·
-  [Security](docs/security/baseline.md).
-- [Development: standards, build, testing](docs/development/standards.md).
+[All documentation](docs/INDEX.md) · [User guide](docs/user-guide/INDEX.md) ·
+[Architecture](docs/architecture/INDEX.md) · [Hardware tested](docs/hardware/INDEX.md) ·
+[Protocols](docs/protocols/INDEX.md) · [Security](docs/security/baseline.md)
 
 ## Roadmap
 
-The project is organised in milestones; the full plan is in
-[docs/development/roadmap.md](docs/development/roadmap.md).
+Planned for 1.0: more security hardening, long-duration tests, validation and performance tuning on every
+supported platform, published installers, real-phone validation of the alignment tools.
 
-**Working today (0.1 → 0.7 scope):** GOES-R HRIT reception, SDR drivers and remote receivers, spectrum and
-waterfall, image gallery/viewer/animation, image enhancement and false-colour products, public gallery,
-authentication and remote operation, and the antenna alignment tools.
+After 1.0: more satellites and protocols (NOAA APT and HRPT, GOES GRB and GVAR, GK-2A and others), rotator
+control and automatic tracking, map reprojection, a public API and multi-station management. The full plan is
+in the [roadmap](docs/development/roadmap.md). Plans change; nothing here is a promise or a date.
 
-**Planned for 1.0:**
+## Thanks and credits
 
-- Remaining security hardening (file protection, broader audit) and long-duration/stress tests.
-- Validation on every supported platform (Linux ARM64, Raspberry Pi 3/4, Linux x86_64, Windows; the Raspberry Pi 5 is not tested) and
-  performance tuning.
-- Publication of the installers ([they are built](docs/operations/packaging.md)); release automation.
-- Real-phone validation of the alignment tools and a consolidated user guide.
+SatWebReceiver stands on the work of people who opened the way. Thank you.
 
-**After 1.0 — more satellites and protocols** (each is scheduled separately):
+- **[goestools](https://github.com/pietern/goestools)** by **Pieter Noordhuis** — our main reference for how
+  to receive and process GOES HRIT, and the source of colour gradients and lookup behaviour (BSD-2-Clause).
+- **[USRadioGuy](https://usradioguy.com)** (**Carl Reinemann**) — a great deal of the knowledge and data used
+  here, **including colour palettes**: false-colour tables and curves, enhancement gradients, sample
+  configurations and the [USRadioguy edition of goestools](https://github.com/creinemann/goestools).
+- **Harry Dove-Robinson** — the [wx-star.com false-colour tables](https://github.com/hdoverobinson/wx-star_false-color).
+- **Taylor Bates** and Carl Reinemann — the Level 2 product gradients.
+- The **[SatDump](https://github.com/SatDump/SatDump)** contributors and the authors of the
+  **matplotlib** colour maps.
+- The SDR and weather-satellite community, and the Rust, Tokio, Axum, SQLite, React and Vite projects.
 
-- **Meteor-M LRPT** (QPSK, polar orbit) — the first one planned.
-- **NOAA APT** (137 MHz) and **NOAA HRPT**.
-- **GOES GRB** and **GOES GVAR**; **HimawariCast**; **GK-2A LRIT/HRIT**; other LRIT/HRIT systems.
+Exact sources, authors and licences of every third-party item are in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-**After 1.0 — more station features:**
+**SatWebReceiver is an independent project.** It is not affiliated with, sponsored by or endorsed by
+goestools, USRadioGuy, wx-star.com, SatDump, NOAA, JMA, EUMETSAT, the makers of any receiver, or any other
+project or organization named here. Their names belong to their owners, and mistakes in this software are
+ours, not theirs.
 
-- Antenna **rotator integration** and **automatic satellite tracking**; pass scheduler with automatic reception.
-- Configurable alerts; weather-bulletin classification, watch areas and bulletin alerts.
-- Georeferencing and map reprojection; temporal animations and comparison; derived meteorological
-  products.
-- Data export and a public API for third-party applications; multi-station management; external plugins.
+## Support the project
 
-Plans change; items are not promises or dates.
+SatWebReceiver is free software developed in spare time. If it is useful to you, please consider a donation.
 
-## Contributing
+<!-- TODO(owner): add the donation links (GitHub Sponsors, Ko-fi, PIX, ...). -->
+*Donation options will be listed here soon.*
 
-Issues and pull requests are welcome at <https://github.com/jmceara/satwebreceiver>. Please run `./run.sh test` (or `.\run.ps1 test`) before sending a
-change, add tests with new features and read the [development standards](docs/development/standards.md).
-Be aware that anything you contribute is licensed under the GPL-3.0-or-later.
+## Disclaimer — AI-developed software, use at your own risk
 
-## License
+**This software was designed and written with the help of artificial intelligence (AI) coding assistants,
+under the direction of its author.** It has been tested, but it has not been audited by independent engineers
+or security professionals, and it has only been exercised on a limited set of hardware and platforms.
 
-SatWebReceiver is free software, licensed under the GNU General Public License, version 3 or (at your
-option) any later version (`GPL-3.0-or-later`). Full text: [LICENSE](LICENSE).
+- It is provided **"as is", without warranty of any kind**, express or implied (GPL-3.0 sections 15 and 16,
+  [LICENSE](LICENSE)).
+- **You use it entirely at your own risk.** The author and contributors accept **no responsibility or
+  liability** for any damage, data loss, hardware damage, interference, injury or other consequence of
+  building, installing or operating it.
+- **Hardware safety is yours to verify.** A receiver's *Bias-T* puts DC on the cable and can damage equipment
+  that cannot take it. Mounting and aiming a dish carry physical risks.
+- **Do not expose a station to the internet without understanding the implications**
+  ([remote access](docs/user-guide/remote-access.md)).
+- Not for safety-critical or operational forecasting use; follow your national meteorological service for
+  warnings.
+- You are responsible for the radio-reception, data-use and licensing rules of your country and of each data
+  source.
 
-Third-party components and their notices: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Weather data
-and imagery you receive belong to their respective operators (NOAA, EUMETSAT, JMA, ...); check their usage
-terms before redistributing.
+## Contributing and license
 
-## Acknowledgements
+Issues and pull requests are welcome at <https://github.com/jmceara/satwebreceiver>. Run `./run.sh test` (or
+`.\run.ps1 test`) before sending a change, add tests with new features and read the
+[development standards](docs/development/standards.md).
 
-Inspired by and compatible in intent with [goestools](https://github.com/pietern/goestools) by Pieter
-Noordhuis, and by the SDR weather-satellite community. Built with Rust, Tokio, Axum, SQLite, React and Vite.
+SatWebReceiver is free software under the **GNU GPL, version 3 or later** ([LICENSE](LICENSE)); contributions
+are accepted under the same license. Weather data and imagery belong to their respective operators (NOAA,
+JMA, EUMETSAT, ...); check their terms before redistributing.
