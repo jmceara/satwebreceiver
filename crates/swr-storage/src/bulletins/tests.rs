@@ -509,7 +509,12 @@ mod text_index {
             field: "id".into(),
             descending: false,
         }];
-        index.query(&q).unwrap().into_iter().map(|r| r.values).collect()
+        index
+            .query(&q)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.values)
+            .collect()
     }
 
     #[test]
@@ -528,20 +533,48 @@ mod text_index {
             q.filter = Some(filter);
             index.query(&q).unwrap().len()
         };
-        assert_eq!(by(Filter::condition("text", Operator::Match("storm".into()))), 1);
-        assert_eq!(by(Filter::condition("wmo_header", Operator::Eq(FieldValue::Text("SAUS70".into())))), 1);
-        assert_eq!(by(Filter::condition("station", Operator::Eq(FieldValue::Text("KAAA".into())))), 1);
-        assert_eq!(by(Filter::condition("text", Operator::Match("KXXX".into()))), 2, "the office is in the heading");
+        assert_eq!(
+            by(Filter::condition("text", Operator::Match("storm".into()))),
+            1
+        );
+        assert_eq!(
+            by(Filter::condition(
+                "wmo_header",
+                Operator::Eq(FieldValue::Text("SAUS70".into()))
+            )),
+            1
+        );
+        assert_eq!(
+            by(Filter::condition(
+                "station",
+                Operator::Eq(FieldValue::Text("KAAA".into()))
+            )),
+            1
+        );
+        assert_eq!(
+            by(Filter::condition("text", Operator::Match("KXXX".into()))),
+            2,
+            "the office is in the heading"
+        );
         let issued = i64::try_from(
-            at(3).duration_since(SystemTime::UNIX_EPOCH).unwrap().as_millis(),
+            at(3)
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap()
+                .as_millis(),
         )
         .unwrap();
         assert_eq!(
-            by(Filter::condition("received_at", Operator::Ge(FieldValue::Integer(issued)))),
+            by(Filter::condition(
+                "received_at",
+                Operator::Ge(FieldValue::Integer(issued))
+            )),
             1
         );
         // Both are in the file storage too: the index is a copy for queries.
-        assert_eq!(f.store.read_text(&hex(&Sha256::digest(&a.bytes))).unwrap(), a.bytes);
+        assert_eq!(
+            f.store.read_text(&hex(&Sha256::digest(&a.bytes))).unwrap(),
+            a.bytes
+        );
         let r = rows(&index, &["tier", "class", "file_id", "name"]);
         assert_eq!(r[0][0], FieldValue::Text("C".into()));
         assert_eq!(r[0][3], FieldValue::Text("A.TXT".into()));
@@ -562,11 +595,21 @@ mod text_index {
             ..bulletin("C.TXT", "only counted", "station:KCCC", 1)
         };
         let (mut f, index) = with_index(BulletinPolicy::default(), IndexConfig::default());
-        assert_eq!(f.store.process(&counted(), at(2)).unwrap(), Outcome::Counted);
+        assert_eq!(
+            f.store.process(&counted(), at(2)).unwrap(),
+            Outcome::Counted
+        );
         let r = rows(&index, &["tier", "file_id"]);
-        assert_eq!(r, vec![vec![FieldValue::Text("D".into()), FieldValue::Null]], "searchable, with no file");
+        assert_eq!(
+            r,
+            vec![vec![FieldValue::Text("D".into()), FieldValue::Null]],
+            "searchable, with no file"
+        );
         // A replay is a duplicate and is not recorded again.
-        assert_eq!(f.store.process(&counted(), at(2)).unwrap(), Outcome::Duplicate);
+        assert_eq!(
+            f.store.process(&counted(), at(2)).unwrap(),
+            Outcome::Duplicate
+        );
         assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 1);
 
         let config = IndexConfig {
@@ -574,8 +617,15 @@ mod text_index {
             ..IndexConfig::default()
         };
         let (mut f, index) = with_index(BulletinPolicy::default(), config);
-        assert_eq!(f.store.process(&counted(), at(2)).unwrap(), Outcome::Counted);
-        assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 0, "the tiers keep nothing of it");
+        assert_eq!(
+            f.store.process(&counted(), at(2)).unwrap(),
+            Outcome::Counted
+        );
+        assert_eq!(
+            index.count(TextSource::Bulletins, None).unwrap(),
+            0,
+            "the tiers keep nothing of it"
+        );
     }
 
     #[test]
@@ -607,10 +657,21 @@ mod text_index {
         let after = f.store.stats().clone();
         assert_eq!(after.indexed_only, 1);
         assert_eq!(
-            BulletinStats { indexed_only: 0, ..after.clone() },
+            BulletinStats {
+                indexed_only: 0,
+                ..after.clone()
+            },
             before
         );
-        assert_eq!(f.store.inventory().unwrap().iter().map(|i| i.items).sum::<u64>(), 0);
+        assert_eq!(
+            f.store
+                .inventory()
+                .unwrap()
+                .iter()
+                .map(|i| i.items)
+                .sum::<u64>(),
+            0
+        );
         assert!(f.store.read_text(&hex(&Sha256::digest(&a.bytes))).is_err());
         let stored = bulletin("A.TXT", "FLOOD WARNING river", "station:KAAA", 1);
         assert!(matches!(
@@ -632,7 +693,13 @@ mod text_index {
         };
         let (mut small, small_index) = with_index(policy, IndexConfig::default());
         assert_eq!(
-            small.store.process(&index_only("L.TXT", &"x".repeat(5000), "station:KLLL"), at(2)).unwrap(),
+            small
+                .store
+                .process(
+                    &index_only("L.TXT", &"x".repeat(5000), "station:KLLL"),
+                    at(2)
+                )
+                .unwrap(),
             Outcome::TooLarge
         );
         assert_eq!(small_index.count(TextSource::Bulletins, None).unwrap(), 0);
@@ -649,7 +716,10 @@ mod text_index {
             index_only: true,
             ..bulletin("A.TXT", "no file to follow", "station:KAAA", 1)
         };
-        assert!(matches!(f.store.process(&b, at(2)).unwrap(), Outcome::IndexedOnly { .. }));
+        assert!(matches!(
+            f.store.process(&b, at(2)).unwrap(),
+            Outcome::IndexedOnly { .. }
+        ));
         assert_eq!(index.count(TextSource::Bulletins, None).unwrap(), 0);
     }
 
@@ -663,7 +733,11 @@ mod text_index {
         f.store.process(&new, at(6)).unwrap(); // replaces `old` (tier C)
         index.flush_now(); // applies the release of the file that is gone
         let r = rows(&index, &["text", "file_id"]);
-        assert_eq!(r.len(), 2, "the text of the replaced bulletin stays searchable");
+        assert_eq!(
+            r.len(),
+            2,
+            "the text of the replaced bulletin stays searchable"
+        );
         assert_eq!(r[0][0], FieldValue::Text("old text".into()));
         assert_eq!(r[0][1], FieldValue::Null, "its file is gone");
         assert_eq!(r[1][1], FieldValue::Text(hex(&Sha256::digest(&new.bytes))));

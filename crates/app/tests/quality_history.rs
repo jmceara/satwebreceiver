@@ -145,7 +145,8 @@ fn three_minutes_fold_into_exact_aggregates() {
         "one finished minute at each boundary and the one flushed"
     );
 
-    let m = |rows: &[QualityMinute], name: &str| rows.iter().find(|r| r.name == name).map(|r| r.point);
+    let m =
+        |rows: &[QualityMinute], name: &str| rows.iter().find(|r| r.name == name).map(|r| r.point);
     // Minute 0.
     let level = m(&finished[0], "pipeline.level").unwrap();
     assert_eq!(level.minute, minute_of(at(0)));
@@ -315,7 +316,9 @@ fn the_minutes_stay_in_memory_until_the_interval_and_a_restart_reads_them_back()
     // The interval passes: one write with everything that waits.
     *interval.lock().unwrap() = Duration::ZERO;
     wait_until("the write", || store.pending_minutes() == 0);
-    wait_until("the count", || status.rows_written.load(Ordering::Relaxed) == 8);
+    wait_until("the count", || {
+        status.rows_written.load(Ordering::Relaxed) == 8
+    });
     *interval.lock().unwrap() = Duration::from_hours(1);
     // An orderly stop writes the minute in progress.
     recorder.finish();
@@ -343,7 +346,12 @@ fn the_minutes_stay_in_memory_until_the_interval_and_a_restart_reads_them_back()
         assert_eq!(point.minute, from + i64::try_from(index).unwrap());
         assert_eq!(
             (point.min, point.mean, point.max, point.last),
-            (Some(base), Some(base + 2.5), Some(base + 5.0), Some(base + 5.0))
+            (
+                Some(base),
+                Some(base + 2.5),
+                Some(base + 5.0),
+                Some(base + 5.0)
+            )
         );
         assert_eq!((point.samples, point.unavailable), (6, 0));
     }
@@ -450,7 +458,10 @@ impl MeasurementSource for Level {
     }
 
     fn sample(&mut self) -> Result<Vec<Reading>, SourceFailure> {
-        Ok(vec![Reading::measured("pipeline.level", MonitorValue::Number(6.0))])
+        Ok(vec![Reading::measured(
+            "pipeline.level",
+            MonitorValue::Number(6.0),
+        )])
     }
 }
 

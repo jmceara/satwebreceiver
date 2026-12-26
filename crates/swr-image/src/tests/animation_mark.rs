@@ -105,10 +105,17 @@ fn noise(name: &str, minute: u64, shift: usize) -> StoredProduct {
         BIG_HEIGHT,
         3,
         |x, y| {
-            let mut v = ((y * BIG_WIDTH as usize + x) as u64 + shift as u64 * 7919).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            let mut v = ((y * BIG_WIDTH as usize + x) as u64 + shift as u64 * 7919)
+                .wrapping_mul(0x9E37_79B9_7F4A_7C15);
             v ^= v >> 29;
             v = v.wrapping_mul(0xBF58_476D_1CE4_E5B9);
-            [0_u32, 16, 32].map(|shift| ((v >> (8 + shift)) & 0xff) as u8).into_iter().chain([255]).collect::<Vec<u8>>().try_into().unwrap()
+            [0_u32, 16, 32]
+                .map(|shift| ((v >> (8 + shift)) & 0xff) as u8)
+                .into_iter()
+                .chain([255])
+                .collect::<Vec<u8>>()
+                .try_into()
+                .unwrap()
         },
         |_| 0,
     );
@@ -155,6 +162,7 @@ fn request(frames: &[IndexedProduct], format: Format) -> Request {
         frames: frames.iter().map(|p| p.entry.id.clone()).collect(),
         output: output(format),
         automatic: false,
+        stamp: None,
     }
 }
 
@@ -403,7 +411,11 @@ fn palette_case(
                 without_mark += distance(&plain_table, plain[n].1[at], expected);
                 baseline += distance(&plain_table, plain[n].1[at], &unmarked[at * 3..at * 3 + 3]);
                 pixels += 1;
-                if expected.iter().zip([0xff, 0x30, 0x00]).all(|(a, b)| a.abs_diff(b) <= 3) {
+                if expected
+                    .iter()
+                    .zip([0xff, 0x30, 0x00])
+                    .all(|(a, b)| a.abs_diff(b) <= 3)
+                {
                     glyph_error += distance(&table, marked[n].1[at], expected);
                     glyph_pixels += 1;
                 }
@@ -535,7 +547,11 @@ fn a_small_mark_on_an_exported_gif_keeps_its_exact_colour_in_the_new_palette() {
             for x in left as usize..(left + w) as usize {
                 let at = y * usize::from(frame_w) + x;
                 let expected = &shown[at * 3..at * 3 + 3];
-                if expected.iter().zip([0xff, 0x30, 0x00]).all(|(a, b)| a.abs_diff(b) <= 3) {
+                if expected
+                    .iter()
+                    .zip([0xff, 0x30, 0x00])
+                    .all(|(a, b)| a.abs_diff(b) <= 3)
+                {
                     error += distance(&table, marked[n].1[at], expected);
                     pixels += 1;
                 }

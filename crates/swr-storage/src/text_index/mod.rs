@@ -28,13 +28,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 pub use buffer::{
-    real_clock, Clock, EventSink, FlushReport, IndexEvent, IndexStatus, PushOutcome, TextIndex,
+    Clock, EventSink, FlushReport, IndexEvent, IndexStatus, PushOutcome, TextIndex, real_clock,
 };
 pub use fields::{
-    clean_text, BulletinRecord, DcsRecord, FieldDef, FieldKind, FieldValue, TextContent,
-    TextRecord, TextSource,
+    BulletinRecord, DcsRecord, FieldDef, FieldKind, FieldValue, TextContent, TextRecord,
+    TextSource, clean_text,
 };
-pub use filter::{tokens, Condition, Filter, FtsQuery, FtsTerm, Operator};
+pub use filter::{Condition, Filter, FtsQuery, FtsTerm, Operator, tokens};
 
 /// Limits of the configuration (the settings are clamped to them).
 pub mod limits {

@@ -37,7 +37,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 use swr_image_proc::compose::{
     ComposeError, Mismatch, MismatchReason, ROLES, Recipe, RecipeError, Role,
-    SCAN_TOLERANCE_SECONDS, SourceFacts, Stage, compose_with_tables, match_recipe, match_recipe_within, same_channel,
+    SCAN_TOLERANCE_SECONDS, SourceFacts, Stage, compose_with_tables, match_recipe,
+    match_recipe_within, same_channel,
 };
 use swr_image_proc::false_colour;
 use swr_image_proc::{Image, OperationError, Registry};

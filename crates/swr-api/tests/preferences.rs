@@ -242,7 +242,8 @@ async fn a_user_reads_and_writes_only_their_own_document_against_its_revision() 
     assert_eq!(first.body["preferences"], Value::Null);
     assert_eq!(first.headers[header::ETAG], "\"0\"");
 
-    let document = json!({"schemaVersion": 1, "dashboardStyle": "mission-control", "theme": "dark"});
+    let document =
+        json!({"schemaVersion": 1, "dashboardStyle": "mission-control", "theme": "dark"});
     let saved = write(&f, &ana, Some("\"0\""), &document).await;
     assert_eq!(saved.status, StatusCode::OK, "{:?}", saved.body);
     assert_eq!(saved.body["revision"], 1);
@@ -273,11 +274,18 @@ async fn a_stale_revision_is_a_conflict_that_carries_the_current_document() {
     let ana = sign_in(&f, "ana").await;
     let phone = json!({"schemaVersion": 1, "theme": "dark"});
     let pc = json!({"schemaVersion": 1, "density": "compact"});
-    assert_eq!(write(&f, &ana, Some("0"), &phone).await.status, StatusCode::OK);
+    assert_eq!(
+        write(&f, &ana, Some("0"), &phone).await.status,
+        StatusCode::OK
+    );
     let stale = write(&f, &ana, Some("0"), &pc).await;
     assert_eq!(stale.status, StatusCode::CONFLICT);
     assert_eq!(stale.body["error"]["code"], "preferences.stale_revision");
-    assert!(stale.body["error"]["requestId"].as_str().is_some_and(|id| !id.is_empty()));
+    assert!(
+        stale.body["error"]["requestId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty())
+    );
     assert_eq!(stale.body["revision"], 1);
     assert_eq!(stale.body["preferences"], phone);
     // Sending again from the current revision works.
@@ -317,7 +325,10 @@ async fn an_invalid_or_oversized_document_is_rejected_with_one_field_for_each_pr
         {"widgets": widgets, "grids": {}}}}}});
     let reply = write(&f, &ana, Some("0"), &big).await;
     assert!(
-        matches!(reply.status, StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE),
+        matches!(
+            reply.status,
+            StatusCode::BAD_REQUEST | StatusCode::PAYLOAD_TOO_LARGE
+        ),
         "{:?}",
         reply.status
     );
@@ -347,7 +358,13 @@ async fn a_document_of_a_newer_schema_is_not_returned_and_the_removed_user_leave
     assert_eq!(newer.body["revision"], 1);
     assert_eq!(newer.body["preferences"], Value::Null);
     // The user saves a choice from that revision; it replaces the unknown document.
-    let saved = write(&f, &ana, Some("1"), &json!({"schemaVersion": 1, "theme": "light"})).await;
+    let saved = write(
+        &f,
+        &ana,
+        Some("1"),
+        &json!({"schemaVersion": 1, "theme": "light"}),
+    )
+    .await;
     assert_eq!(saved.body["revision"], 2);
     // Removing the user removes the row.
     let removed = send(

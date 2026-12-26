@@ -49,3 +49,14 @@ export function serverClock(language: string, value: Date | number | string): st
   if (/\b(UTC|GMT)$/.test(clock)) return null;
   return dayIn(zone) === dayIn('UTC') ? clock : `${dayIn(zone)}, ${clock}`;
 }
+
+/** Minutes east of UTC of the clock of the server at `value`; `null` while the zone is unknown. */
+export function serverOffsetMinutes(value: Date | number | string): number | null {
+  if (zone === null) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(date);
+  const of = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
+  const local = Date.UTC(of('year'), of('month') - 1, of('day'), of('hour'), of('minute'));
+  return Math.round((local - date.getTime()) / 60_000);
+}

@@ -130,6 +130,9 @@ pub struct Request {
     /// listed under the rule (`rule`), which is how the public gallery tells it from an export a
     /// person asked for. Only an automatic animation has a rule on its row.
     pub automatic: bool,
+    /// Writes the time of each picture on its frame; `Some` carries the minutes east of UTC of the
+    /// local time written beside it (0 writes UTC only).
+    pub stamp: Option<i16>,
 }
 
 /// What identifies a product line: the criteria of a series without the range (task 250).

@@ -479,9 +479,8 @@ impl Service for MetricsHistoryService {
         if self.running.is_some() {
             return Err(ServiceError::new("the metrics history is already started"));
         }
-        let runtime = Handle::try_current().map_err(|_| {
-            ServiceError::new("the metrics history must start inside the runtime")
-        })?;
+        let runtime = Handle::try_current()
+            .map_err(|_| ServiceError::new("the metrics history must start inside the runtime"))?;
         let task = runtime.spawn(run(
             self.history.clone(),
             self.monitor.clone(),
@@ -557,11 +556,11 @@ async fn run(
 #[allow(clippy::cast_precision_loss, clippy::duration_suboptimal_units)]
 mod tests {
     use super::*;
+    use crate::MonitorSettings;
+    use crate::series::MetricsStore;
     use crate::source::{
         IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
     };
-    use crate::series::MetricsStore;
-    use crate::MonitorSettings;
     use std::sync::atomic::{AtomicU64, Ordering};
     use swr_core::{OsFamily, Platform, PlatformDescription, PlatformInfo, ProfileOverrides};
 
@@ -634,21 +633,40 @@ mod tests {
         assert!(out.iter().any(|l| l.name == "many.m059" && l.unit == "u"));
 
         // A choice at run time: one that was out, by name, and a prefix.
-        *lock(&choice) = Some(vec!["many.m059".into(), "test.".into(), "later.name".into()]);
+        *lock(&choice) = Some(vec![
+            "many.m059".into(),
+            "test.".into(),
+            "later.name".into(),
+        ]);
         history.tick(&monitor, START + 30);
         history.tick(&monitor, START + 35);
         assert_eq!(lock(&told).len(), 2);
         let out = history.left_out();
         assert_eq!(out.len(), 122 - 3);
         assert!(out.iter().all(|l| l.reason == LeftOutReason::NotSelected));
-        assert!(out.iter().all(|l| l.name != "many.m059" && !l.name.starts_with("test.")));
+        assert!(
+            out.iter()
+                .all(|l| l.name != "many.m059" && !l.name.starts_with("test."))
+        );
         // What is no longer chosen keeps its points; the memory never grows.
         let names: Vec<String> = history.series().into_iter().map(|s| s.name).collect();
         assert!(names.contains(&"many.m119".to_owned()));
-        assert_eq!(history.ring_bytes(), MAX_SERIES * crate::series::SERIES_BYTES);
+        assert_eq!(
+            history.ring_bytes(),
+            MAX_SERIES * crate::series::SERIES_BYTES
+        );
         let latest = |name: &str| {
-            history.query(&Query { names: &[name], from: START, to: START + 60, max_points: 720, compare: false })
-                .series[0].latest.map(|l| l.time)
+            history
+                .query(&Query {
+                    names: &[name],
+                    from: START,
+                    to: START + 60,
+                    max_points: 720,
+                    compare: false,
+                })
+                .series[0]
+                .latest
+                .map(|l| l.time)
         };
         assert_eq!(latest("many.m119"), Some(START + 20));
         assert_eq!(latest("many.m059"), Some(START + 35));
@@ -657,16 +675,38 @@ mod tests {
         *lock(&choice) = Some(vec!["many.".into()]);
         history.tick(&monitor, START + 40);
         let out = history.left_out();
-        assert_eq!(out.iter().filter(|l| l.reason == LeftOutReason::Cap).count(), 120 - MAX_SERIES);
-        assert_eq!(out.iter().filter(|l| l.reason == LeftOutReason::NotSelected).count(), 2);
-        assert_eq!(history.ring_bytes(), MAX_SERIES * crate::series::SERIES_BYTES);
+        assert_eq!(
+            out.iter()
+                .filter(|l| l.reason == LeftOutReason::Cap)
+                .count(),
+            120 - MAX_SERIES
+        );
+        assert_eq!(
+            out.iter()
+                .filter(|l| l.reason == LeftOutReason::NotSelected)
+                .count(),
+            2
+        );
+        assert_eq!(
+            history.ring_bytes(),
+            MAX_SERIES * crate::series::SERIES_BYTES
+        );
         // Without a choice again the station decides, as before.
         *lock(&choice) = None;
         history.tick(&monitor, START + 45);
-        assert!(history.left_out().iter().all(|l| l.reason == LeftOutReason::Cap));
+        assert!(
+            history
+                .left_out()
+                .iter()
+                .all(|l| l.reason == LeftOutReason::Cap)
+        );
     }
 
-    fn history(dir: &std::path::Path, settings: MetricsSettings, clock: Arc<AtomicU64>) -> MetricsHistory {
+    fn history(
+        dir: &std::path::Path,
+        settings: MetricsSettings,
+        clock: Arc<AtomicU64>,
+    ) -> MetricsHistory {
         MetricsHistory::new(
             dir.to_path_buf(),
             Arc::new(move || settings.clone()),
@@ -682,11 +722,19 @@ mod tests {
     fn only_quantities_become_series_and_not_the_per_core_ones() {
         let dir = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicU64::new(START));
-        let history = history(&dir.path().join("metrics"), MetricsSettings::default(), clock);
+        let history = history(
+            &dir.path().join("metrics"),
+            MetricsSettings::default(),
+            clock,
+        );
         history.tick(&monitor(), START);
         let names: Vec<_> = history.series().into_iter().map(|s| s.name).collect();
         assert_eq!(names, ["test.level", "test.count"]);
-        let kinds: Vec<_> = history.series().into_iter().map(|s| s.meta.kind.name()).collect();
+        let kinds: Vec<_> = history
+            .series()
+            .into_iter()
+            .map(|s| s.meta.kind.name())
+            .collect();
         assert_eq!(kinds, ["gauge", "counter"]);
     }
 
@@ -722,7 +770,11 @@ mod tests {
     fn when_more_measurements_exist_than_fit_the_ones_with_a_history_are_kept_first() {
         let dir = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicU64::new(START));
-        let history = history(&dir.path().join("metrics"), MetricsSettings::default(), clock);
+        let history = history(
+            &dir.path().join("metrics"),
+            MetricsSettings::default(),
+            clock,
+        );
         let monitor = monitor();
         monitor.register(Box::new(Many)).unwrap();
         monitor.sample_group(IntervalGroup::Fast);
@@ -743,7 +795,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let metrics = dir.path().join("metrics");
         let clock = Arc::new(AtomicU64::new(START));
-        let history = history(&metrics, MetricsSettings::new(true, 10, 7), Arc::clone(&clock));
+        let history = history(
+            &metrics,
+            MetricsSettings::new(true, 10, 7),
+            Arc::clone(&clock),
+        );
         let monitor = monitor();
         // 9 minutes 55 seconds of ticks every 5 seconds: the SD card is untouched.
         let mut now = START;
@@ -760,16 +816,22 @@ mod tests {
         assert_eq!(info.flush.flushes, 1);
         assert!(info.flush.last_bytes > 0);
         // And not again before the next interval.
-        let before = std::fs::metadata(metrics.join(first_name(&metrics))).unwrap().len();
+        let before = std::fs::metadata(metrics.join(first_name(&metrics)))
+            .unwrap()
+            .len();
         let mut now = START + 605;
         while now < START + 1_195 {
             history.tick(&monitor, now);
             now += 5;
         }
-        let after = std::fs::metadata(metrics.join(first_name(&metrics))).unwrap().len();
+        let after = std::fs::metadata(metrics.join(first_name(&metrics)))
+            .unwrap()
+            .len();
         assert_eq!(before, after);
         history.tick(&monitor, START + 1_200);
-        let grown = std::fs::metadata(metrics.join(first_name(&metrics))).unwrap().len();
+        let grown = std::fs::metadata(metrics.join(first_name(&metrics)))
+            .unwrap()
+            .len();
         assert!(grown > after);
         assert_eq!(history.info().flush.flushes, 2);
     }
@@ -814,10 +876,19 @@ mod tests {
             max_points: 720,
             compare: false,
         });
-        let present = asked.series[0].points.iter().filter(|p| p.stats.is_some()).count();
+        let present = asked.series[0]
+            .points
+            .iter()
+            .filter(|p| p.stats.is_some())
+            .count();
         assert!(present >= 3, "{present}");
         // The time off is a gap, not zeros.
-        assert!(asked.series[0].points.iter().all(|p| p.stats.is_none_or(|s| s.mean > 0.0)));
+        assert!(
+            asked.series[0]
+                .points
+                .iter()
+                .all(|p| p.stats.is_none_or(|s| s.mean > 0.0))
+        );
     }
 
     #[test]
@@ -882,8 +953,8 @@ mod tests {
             .enable_all()
             .build()
             .unwrap();
-        let mut service =
-            MetricsHistoryService::new(history.clone(), monitor()).with_pace(Duration::from_millis(2));
+        let mut service = MetricsHistoryService::new(history.clone(), monitor())
+            .with_pace(Duration::from_millis(2));
         let shutdown = ShutdownSignal::new();
         {
             let _enter = runtime.enter();
@@ -892,7 +963,10 @@ mod tests {
         // Run until enough moments passed for a few closed minutes, not for a fixed time.
         let deadline = std::time::Instant::now() + Duration::from_secs(60);
         while seconds.load(Ordering::SeqCst) < START + 400 {
-            assert!(std::time::Instant::now() < deadline, "the service never ran");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the service never ran"
+            );
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(files(&metrics), 0, "memory first: nothing before the stop");
@@ -903,7 +977,11 @@ mod tests {
         let mut restored = MetricsStore::new(START + 10_000);
         let report = crate::segment::restore(&mut restored, &metrics, START + 10_000, 7);
         assert_eq!(report.frames, 1);
-        assert!(!restored.cells(crate::series::Tier::Minute, START / 60, START / 60 + 6).is_empty());
+        assert!(
+            !restored
+                .cells(crate::series::Tier::Minute, START / 60, START / 60 + 6)
+                .is_empty()
+        );
     }
 
     #[test]
@@ -916,7 +994,10 @@ mod tests {
             Duration::from_secs(86_400)
         );
         assert_eq!(MetricsSettings::new(true, 5, 0).keep_days, 1);
-        assert_eq!(MetricsSettings::default().flush_interval, Duration::from_secs(600));
+        assert_eq!(
+            MetricsSettings::default().flush_interval,
+            Duration::from_secs(600)
+        );
     }
 
     #[cfg(unix)]

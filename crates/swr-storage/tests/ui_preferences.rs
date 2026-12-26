@@ -38,8 +38,8 @@ fn at(seconds: u64) -> std::time::SystemTime {
 #[test]
 fn the_migration_of_version_24_adds_the_table_and_keeps_a_verified_backup() {
     let dir = tempfile::tempdir().unwrap();
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/db/sqlite/v0024.sqlite");
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/db/sqlite/v0024.sqlite");
     let file = swr_config::Database::default().resolved_sqlite_file(dir.path());
     std::fs::copy(fixture, &file).unwrap();
     let threads = ThreadManager::new();
@@ -48,7 +48,8 @@ fn the_migration_of_version_24_adds_the_table_and_keeps_a_verified_backup() {
     let rt = runtime();
     let json = r#"{"schemaVersion":1,"theme":"dark"}"#.to_owned();
     assert!(matches!(
-        rt.block_on(ui_preferences::put(&database, 1, at(10), 0, json, at(20))).unwrap(),
+        rt.block_on(ui_preferences::put(&database, 1, at(10), 0, json, at(20)))
+            .unwrap(),
         PutOutcome::Stored { revision: 1, .. }
     ));
     drop(database);
@@ -69,29 +70,61 @@ fn a_write_needs_the_current_revision_and_a_stale_one_returns_the_current_docume
     let database = open_at(dir.path(), &threads);
     let rt = runtime();
     assert_eq!(
-        rt.block_on(ui_preferences::get(&database, 1, at(10))).unwrap(),
+        rt.block_on(ui_preferences::get(&database, 1, at(10)))
+            .unwrap(),
         None
     );
     // A write based on revision 1 where there is none is stale.
     assert_eq!(
-        rt.block_on(ui_preferences::put(&database, 1, at(10), 1, "{}".into(), at(11)))
-            .unwrap(),
+        rt.block_on(ui_preferences::put(
+            &database,
+            1,
+            at(10),
+            1,
+            "{}".into(),
+            at(11)
+        ))
+        .unwrap(),
         PutOutcome::Stale(None)
     );
     let first = rt
-        .block_on(ui_preferences::put(&database, 1, at(10), 0, r#"{"a":1}"#.into(), at(12)))
+        .block_on(ui_preferences::put(
+            &database,
+            1,
+            at(10),
+            0,
+            r#"{"a":1}"#.into(),
+            at(12),
+        ))
         .unwrap();
     assert_eq!(
         first,
-        PutOutcome::Stored { revision: 1, updated_at: at(12) }
+        PutOutcome::Stored {
+            revision: 1,
+            updated_at: at(12)
+        }
     );
     let second = rt
-        .block_on(ui_preferences::put(&database, 1, at(10), 1, r#"{"a":2}"#.into(), at(13)))
+        .block_on(ui_preferences::put(
+            &database,
+            1,
+            at(10),
+            1,
+            r#"{"a":2}"#.into(),
+            at(13),
+        ))
         .unwrap();
     assert!(matches!(second, PutOutcome::Stored { revision: 2, .. }));
     // Another device still based on revision 1 is refused with the current value.
     let PutOutcome::Stale(Some(current)) = rt
-        .block_on(ui_preferences::put(&database, 1, at(10), 1, r#"{"a":3}"#.into(), at(14)))
+        .block_on(ui_preferences::put(
+            &database,
+            1,
+            at(10),
+            1,
+            r#"{"a":3}"#.into(),
+            at(14),
+        ))
         .unwrap()
     else {
         panic!("expected a stale answer with the current document");
@@ -99,7 +132,8 @@ fn a_write_needs_the_current_revision_and_a_stale_one_returns_the_current_docume
     assert_eq!((current.revision, current.json.as_str()), (2, r#"{"a":2}"#));
     // Users never see each other's document.
     assert_eq!(
-        rt.block_on(ui_preferences::get(&database, 2, at(10))).unwrap(),
+        rt.block_on(ui_preferences::get(&database, 2, at(10)))
+            .unwrap(),
         None
     );
     drop(database);
@@ -111,15 +145,30 @@ fn the_row_of_a_deleted_user_is_ignored_replaced_and_swept() {
     let threads = ThreadManager::new();
     let database = open_at(dir.path(), &threads);
     let rt = runtime();
-    rt.block_on(ui_preferences::put(&database, 7, at(10), 0, r#"{"old":true}"#.into(), at(11)))
-        .unwrap();
+    rt.block_on(ui_preferences::put(
+        &database,
+        7,
+        at(10),
+        0,
+        r#"{"old":true}"#.into(),
+        at(11),
+    ))
+    .unwrap();
     // The database gave identifier 7 to a new user: the old row is not theirs.
     assert_eq!(
-        rt.block_on(ui_preferences::get(&database, 7, at(500))).unwrap(),
+        rt.block_on(ui_preferences::get(&database, 7, at(500)))
+            .unwrap(),
         None
     );
     let outcome = rt
-        .block_on(ui_preferences::put(&database, 7, at(500), 0, r#"{"new":true}"#.into(), at(501)))
+        .block_on(ui_preferences::put(
+            &database,
+            7,
+            at(500),
+            0,
+            r#"{"new":true}"#.into(),
+            at(501),
+        ))
         .unwrap();
     assert!(matches!(outcome, PutOutcome::Stored { revision: 1, .. }));
     let own = rt
@@ -128,15 +177,32 @@ fn the_row_of_a_deleted_user_is_ignored_replaced_and_swept() {
         .unwrap();
     assert_eq!(own.json, r#"{"new":true}"#);
     // Sweep: user 7 (new) stays, the row of user 8 has no user.
-    rt.block_on(ui_preferences::put(&database, 8, at(20), 0, "{}".into(), at(21)))
-        .unwrap();
+    rt.block_on(ui_preferences::put(
+        &database,
+        8,
+        at(20),
+        0,
+        "{}".into(),
+        at(21),
+    ))
+    .unwrap();
     let removed = rt
         .block_on(ui_preferences::sweep(&database, vec![(7, at(500))]))
         .unwrap();
     assert_eq!(removed, 1);
-    assert!(rt.block_on(ui_preferences::get(&database, 7, at(500))).unwrap().is_some());
-    assert!(rt.block_on(ui_preferences::delete_user(&database, 7)).unwrap());
-    assert!(!rt.block_on(ui_preferences::delete_user(&database, 7)).unwrap());
+    assert!(
+        rt.block_on(ui_preferences::get(&database, 7, at(500)))
+            .unwrap()
+            .is_some()
+    );
+    assert!(
+        rt.block_on(ui_preferences::delete_user(&database, 7))
+            .unwrap()
+    );
+    assert!(
+        !rt.block_on(ui_preferences::delete_user(&database, 7))
+            .unwrap()
+    );
     drop(database);
 }
 
@@ -147,13 +213,15 @@ fn a_document_above_the_limit_is_refused() {
     let database = open_at(dir.path(), &threads);
     let rt = runtime();
     let big = "x".repeat(MAX_JSON_BYTES + 1);
-    assert!(rt
-        .block_on(ui_preferences::put(&database, 1, at(1), 0, big, at(2)))
-        .is_err());
+    assert!(
+        rt.block_on(ui_preferences::put(&database, 1, at(1), 0, big, at(2)))
+            .is_err()
+    );
     let exact = format!(r#"{{"k":"{}"}}"#, "x".repeat(MAX_JSON_BYTES - 8));
     assert_eq!(exact.len(), MAX_JSON_BYTES);
-    assert!(rt
-        .block_on(ui_preferences::put(&database, 1, at(1), 0, exact, at(2)))
-        .is_ok());
+    assert!(
+        rt.block_on(ui_preferences::put(&database, 1, at(1), 0, exact, at(2)))
+            .is_ok()
+    );
     drop(database);
 }

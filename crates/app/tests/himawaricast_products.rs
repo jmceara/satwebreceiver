@@ -102,7 +102,11 @@ fn a_thumbnail_is_made_of_the_sixteen_bit_image() {
 #[test]
 fn the_catalog_describes_every_product_type_and_band() {
     let catalog = swr_image::Catalog::parse(PRODUCT_CATALOG).unwrap();
-    let kinds: Vec<_> = catalog.product_kinds.iter().map(|k| k.id.as_str()).collect();
+    let kinds: Vec<_> = catalog
+        .product_kinds
+        .iter()
+        .map(|k| k.id.as_str())
+        .collect();
     assert_eq!(kinds, swr_plugin_himawaricast::images::PRODUCT_TYPES);
     assert_eq!(
         catalog.channels.len(),

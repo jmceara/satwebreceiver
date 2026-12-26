@@ -16,8 +16,8 @@ use axum::response::Response;
 use serde::Serialize;
 use swr_core::ErrorClass;
 use swr_monitor::{
-    HistoryAnswer, MAX_QUERY_NAMES, MAX_QUERY_POINTS, MAX_SERIES, SERIES_BYTES, MIN_QUERY_POINTS, MetricsHistory, Period,
-    Point, Query, SeriesHistory, SeriesInfo, Summary,
+    HistoryAnswer, MAX_QUERY_NAMES, MAX_QUERY_POINTS, MAX_SERIES, MIN_QUERY_POINTS, MetricsHistory,
+    Period, Point, Query, SERIES_BYTES, SeriesHistory, SeriesInfo, Summary,
 };
 use swr_storage::layout::parse_utc_timestamp;
 
@@ -331,7 +331,13 @@ struct PointBody(u64, Option<f64>, Option<f64>, Option<f64>, Option<f64>);
 impl From<&Point> for PointBody {
     fn from(point: &Point) -> Self {
         match point.stats {
-            Some(s) => Self(point.time, Some(s.min), Some(s.mean), Some(s.max), Some(s.last)),
+            Some(s) => Self(
+                point.time,
+                Some(s.min),
+                Some(s.mean),
+                Some(s.max),
+                Some(s.last),
+            ),
             None => Self(point.time, None, None, None, None),
         }
     }
@@ -468,7 +474,12 @@ mod tests {
         assert!(!request.compare);
         let default = parse("names=a").unwrap();
         assert_eq!(default.to - default.from, 6 * 3_600);
-        for (text, seconds) in [("15m", 900), ("6h", 21_600), ("24h", 86_400), ("7d", 604_800)] {
+        for (text, seconds) in [
+            ("15m", 900),
+            ("6h", 21_600),
+            ("24h", 86_400),
+            ("7d", 604_800),
+        ] {
             let request = parse(&format!("names=a&range={text}")).unwrap();
             assert_eq!(request.to - request.from, seconds, "{text}");
         }
@@ -498,8 +509,14 @@ mod tests {
             ("names=a&range=1h&from=2027-01-15T08:00:00Z", "range"),
             ("names=a&to=2027-01-15T08:00:00Z", "from"),
             ("names=a&from=yesterday", "from"),
-            ("names=a&from=2027-01-15T09:00:00Z&to=2027-01-15T08:00:00Z", "to"),
-            ("names=a&from=2027-01-01T00:00:00Z&to=2027-01-20T00:00:00Z", "from"),
+            (
+                "names=a&from=2027-01-15T09:00:00Z&to=2027-01-15T08:00:00Z",
+                "to",
+            ),
+            (
+                "names=a&from=2027-01-01T00:00:00Z&to=2027-01-20T00:00:00Z",
+                "from",
+            ),
             ("names=a&maxPoints=5", "maxPoints"),
             ("names=a&maxPoints=2001", "maxPoints"),
             ("names=a&maxPoints=x", "maxPoints"),

@@ -78,7 +78,14 @@ pub(crate) struct CreateRequest {
     format: Option<String>,
     #[serde(default)]
     dwell_last_ms: Option<u32>,
+    #[serde(default)]
+    write_times: Option<bool>,
+    #[serde(default)]
+    utc_offset_minutes: Option<i16>,
 }
+
+/// The farthest a local time is from UTC, in minutes (14 hours).
+const MAX_OFFSET_MINUTES: u16 = 14 * 60;
 
 #[derive(Debug, Serialize)]
 struct ErrorBody {
@@ -257,6 +264,14 @@ pub(crate) async fn create(
     let services = services(&context)?;
     let series = series_of(&request.series)?;
     let output = output_of(&request)?;
+    let offset = request.utc_offset_minutes.unwrap_or(0);
+    if offset.unsigned_abs() > MAX_OFFSET_MINUTES {
+        return Err(invalid_export(
+            "utcOffsetMinutes",
+            "The offset from UTC is from -840 to 840 minutes.",
+        ));
+    }
+    let stamp = (request.write_times == Some(true)).then_some(offset);
     let settings = services.index.animation_settings();
     output
         .validate(settings.preview_max_side)
@@ -306,6 +321,7 @@ pub(crate) async fn create(
             frames,
             output,
             automatic: false,
+            stamp,
         })
     })
     .await
@@ -613,7 +629,10 @@ mod tests {
         let mut copy = view(JobState::Done, None);
         copy.marked = swr_image::animation::Marked::Failed("too large".to_owned());
         let copy = serde_json::to_value(JobBody::from(&copy)).unwrap();
-        assert_eq!((copy["marked"].as_str(), copy["markedError"].as_str()), (Some("failed"), Some("too large")));
+        assert_eq!(
+            (copy["marked"].as_str(), copy["markedError"].as_str()),
+            (Some("failed"), Some("too large"))
+        );
     }
 
     #[tokio::test]
@@ -711,6 +730,8 @@ mod tests {
             max_side: None,
             format: format.map(str::to_owned),
             dwell_last_ms: None,
+            write_times: None,
+            utc_offset_minutes: None,
         };
         let output = output_of(&request(None)).unwrap();
         assert_eq!(

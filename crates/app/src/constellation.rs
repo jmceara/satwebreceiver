@@ -13,16 +13,16 @@ use std::time::{Duration, Instant, SystemTime};
 
 use swr_api::{ConstellationFrame, ConstellationSource};
 use swr_core::Cf32;
+use swr_core::SymbolSnapshot;
 use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
-use swr_core::SymbolSnapshot;
 use swr_pipeline::{InstanceManager, Pipelines};
 use swr_plugin_goes_hrit::PIPELINE_ID;
+use swr_plugin_goes_hrit::demod::{DemodulatorEstimates, Telemetry};
 use swr_plugin_meteor_lrpt::demod::DemodEstimates as MeteorEstimates;
 use swr_plugin_meteor_lrpt::report::Report;
 use swr_plugin_meteor_lrpt::{PIPELINE_ID as METEOR_PIPELINE_ID, Reports as MeteorReports};
-use swr_plugin_goes_hrit::demod::{DemodulatorEstimates, Telemetry};
 
 /// **Calculated**: modulation error ratio of the last constellation frame, dB.
 pub const MER: &str = "pipeline.mer_db";
@@ -82,11 +82,13 @@ pub fn amplitude_of(modulation: Modulation, points: &[Cf32]) -> Option<f64> {
     }
     let sum: f64 = match modulation {
         Modulation::Bpsk => points.iter().map(|p| f64::from(p.re.abs())).sum(),
-        Modulation::Qpsk => points
-            .iter()
-            .map(|p| f64::from(p.re.abs()) + f64::from(p.im.abs()))
-            .sum::<f64>()
-            / 2.0,
+        Modulation::Qpsk => {
+            points
+                .iter()
+                .map(|p| f64::from(p.re.abs()) + f64::from(p.im.abs()))
+                .sum::<f64>()
+                / 2.0
+        }
     };
     #[allow(clippy::cast_precision_loss)]
     let a = sum / points.len() as f64;
@@ -476,11 +478,17 @@ mod tests {
                     .map(|p| f64::from(p.re.abs()) + f64::from(p.im.abs()))
                     .sum::<f64>()
                     / 2048.0;
-                assert!((mean - 1.0).abs() < 1e-3, "each component normalized by A: {mean}");
+                assert!(
+                    (mean - 1.0).abs() < 1e-3,
+                    "each component normalized by A: {mean}"
+                );
             }
         }
         // The BPSK reading of the same points is wrong, which is why the modulation travels.
-        assert_eq!(frame("i".to_owned(), SystemTime::UNIX_EPOCH, None, &[]).modulation, "bpsk");
+        assert_eq!(
+            frame("i".to_owned(), SystemTime::UNIX_EPOCH, None, &[]).modulation,
+            "bpsk"
+        );
     }
 
     #[test]

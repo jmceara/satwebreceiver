@@ -778,13 +778,15 @@ impl TextIndex {
         Ok(page
             .iter()
             .filter_map(|id| match buffered.get(id) {
-                Some(record) => Some(plan.project(
-                    &plan
-                        .select
-                        .iter()
-                        .map(|d| record.value(d.name))
-                        .collect::<Vec<_>>(),
-                )),
+                Some(record) => Some(
+                    plan.project(
+                        &plan
+                            .select
+                            .iter()
+                            .map(|d| record.value(d.name))
+                            .collect::<Vec<_>>(),
+                    ),
+                ),
                 None => fetched.get(id).map(|row| plan.project(row)),
             })
             .collect())
@@ -823,7 +825,11 @@ impl TextIndex {
             .filter(|r| r.source() == source)
             .filter(|r| filter.is_none_or(|f| f.matches(r)))
             .count() as u64;
-        Ok(self.shared.store.count(source, filter, boundary, deadline)? + buffered)
+        Ok(self
+            .shared
+            .store
+            .count(source, filter, boundary, deadline)?
+            + buffered)
     }
 
     /// The state for the monitoring status.

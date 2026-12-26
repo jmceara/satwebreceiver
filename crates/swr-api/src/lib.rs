@@ -13,6 +13,7 @@ mod access;
 mod alert_channels;
 mod alerts;
 mod alignment;
+mod alignment_phone;
 mod animations;
 mod assets;
 mod auth;
@@ -20,6 +21,7 @@ mod authorization;
 mod backup;
 mod catalog;
 mod certificate;
+mod chain;
 mod compose;
 mod composite;
 mod compositions;
@@ -36,20 +38,18 @@ mod json;
 mod limits;
 mod logs;
 mod magnetic;
-mod middleware;
 mod metrics;
+mod middleware;
 mod monitor;
-mod alignment_phone;
 mod offer;
 mod orbital;
 mod overlay;
 mod passes;
-mod chain;
 mod pipelines;
 mod platform;
 mod plugins;
-mod preferences;
 mod pointing;
+mod preferences;
 mod processing;
 mod products;
 mod public_gallery;
@@ -87,6 +87,7 @@ pub use alerts::{
 pub use alignment::{
     ALIGNMENT_ASSISTANT_PATH, ALIGNMENT_LOG_ENTRY_PATH, ALIGNMENT_LOG_PATH, ALIGNMENT_SIGNAL_PATH,
 };
+pub use alignment_phone::ALIGNMENT_PHONE_PATH;
 pub use animations::{ANIMATION_CAPABILITIES_PATH, ANIMATION_EXPORT_PATH, ANIMATION_EXPORTS_PATH};
 pub use assets::{Asset, AssetSource, EmbeddedAssets};
 pub use auth::{
@@ -99,6 +100,7 @@ pub use authorization::{
 };
 pub use catalog::CATALOG_PATH;
 pub use certificate::{CERTIFICATE_AUTHORITY_PATH, CERTIFICATE_PATH};
+pub use chain::{CHAIN_INTERVAL, ChainSource, InstanceChain, PIPELINE_CHAIN_PATH, encode_chains};
 pub use compositions::ANIMATION_COMPOSITIONS_PATH;
 pub use config::{
     CONFIG_PATH, CONFIG_SCHEMA_PATH, CONFIG_SECTION_PATH, CONFIG_VALIDATE_PATH, ConfigServices,
@@ -127,11 +129,8 @@ pub use magnetic::{
     MAGNETIC_MODEL_FILE, MAGNETIC_MODEL_PATH, MAGNETIC_MODEL_UPDATE_PATH, MagneticServices,
 };
 pub use metrics::{METRICS_HISTORY_PATH, METRICS_SERIES_PATH};
-pub use chain::{
-    CHAIN_INTERVAL, ChainSource, InstanceChain, PIPELINE_CHAIN_PATH, encode_chains,
-};
 pub use monitor::SnapshotBody;
-pub use preferences::{PREFERENCES_UI_PATH, PREFERENCES_UI_PUBLIC};
+pub use offer::SATELLITE_OFFER_PATH;
 pub use orbital::{
     MAX_REQUESTS as ORBITAL_MAX_REQUESTS, ORBITAL_ELEMENTS_PATH, ORBITAL_PATH,
     ORBITAL_POSITION_PATH, ORBITAL_REFRESH_PATH, ORBITAL_UPLOAD_PATH,
@@ -143,9 +142,8 @@ pub use pipelines::{
 };
 pub use platform::PlatformBody;
 pub use plugins::{PLUGIN_PATH, PLUGINS_PATH};
-pub use alignment_phone::ALIGNMENT_PHONE_PATH;
-pub use offer::SATELLITE_OFFER_PATH;
 pub use pointing::POINTING_PATH;
+pub use preferences::{PREFERENCES_UI_PATH, PREFERENCES_UI_PUBLIC};
 pub use products::{
     PRODUCT_PATH, PRODUCT_THUMBNAIL_PATH, PRODUCTS_FACETS_PATH, PRODUCTS_LATEST_PATH,
     PRODUCTS_PATH, PRODUCTS_REINDEX_CANCEL_PATH, PRODUCTS_REINDEX_PATH, PRODUCTS_SERIES_PATH,
@@ -155,8 +153,8 @@ pub use public_gallery::{
     PUBLIC_GALLERY_ANIMATION_PATH, PUBLIC_GALLERY_DOWNLOAD_PATH, PUBLIC_GALLERY_IMAGE_PATH,
     PUBLIC_GALLERY_LATEST_PATH, PUBLIC_GALLERY_PATH, PUBLIC_GALLERY_PREVIEW_PATH,
     PUBLIC_GALLERY_PRODUCT_PATH, PUBLIC_GALLERY_PRODUCTS_PATH, PUBLIC_GALLERY_SEARCH_PATH,
-    PUBLIC_GALLERY_THUMBNAIL_PATH,
-    PUBLIC_GALLERY_TILE_PATH, PUBLIC_GALLERY_TILES_PATH, marking_source,
+    PUBLIC_GALLERY_THUMBNAIL_PATH, PUBLIC_GALLERY_TILE_PATH, PUBLIC_GALLERY_TILES_PATH,
+    marking_source,
 };
 pub use quality::{
     DEFAULT_POINTS as QUALITY_DEFAULT_POINTS, MAX_NAMES as QUALITY_MAX_NAMES,
@@ -203,10 +201,6 @@ pub use sdr::{
 };
 pub use server::ApiServer;
 pub use storage::STORAGE_STATUS_PATH;
-pub use watermark::{
-    WATERMARK_CANCEL_PATH, WATERMARK_LOGO_PATH, WATERMARK_LOGO_UPLOAD_PATH, WATERMARK_PREVIEW_PATH,
-    WATERMARK_REGENERATE_PATH, WATERMARK_STATUS_PATH,
-};
 pub use system::{
     ApiContext, Clock, ProductTypeInfo, SystemClock, SystemInfo, SystemStatus, SystemStatusData,
     format_time,
@@ -225,10 +219,14 @@ pub use users::{
 pub use validation_report::{
     RECEPTION_VALIDATION_REPORT_PATH, REPORT_VERSION as VALIDATION_REPORT_VERSION,
 };
+pub use watermark::{
+    WATERMARK_CANCEL_PATH, WATERMARK_LOGO_PATH, WATERMARK_LOGO_UPLOAD_PATH, WATERMARK_PREVIEW_PATH,
+    WATERMARK_REGENERATE_PATH, WATERMARK_STATUS_PATH,
+};
 pub use ws::{
     ALERTS_CHANNEL, ANIMATION_EXPORT_CHANNEL, BINARY_FORMAT_VERSION, BINARY_FORMAT_VERSION_1,
-    BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN, BinaryHeader, CLOSE_SESSION_ENDED,
-    CHAIN_CHANNEL, CLOSE_SESSION_RENEWED, CONSTELLATION_CHANNEL, CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL,
+    BINARY_FORMAT_VERSION_2, BINARY_HEADER_LEN, BinaryHeader, CHAIN_CHANNEL, CLOSE_SESSION_ENDED,
+    CLOSE_SESSION_RENEWED, CONSTELLATION_CHANNEL, CONSTELLATION_FULL_SCALE, CONSTELLATION_INTERVAL,
     CONSTELLATION_MAX_MESSAGE_BYTES, CONSTELLATION_MAX_POINTS, ChannelRegistry, ChannelSpec,
     ClientMessage, ConstellationFrame, ConstellationSource, DEFAULT_WIDTH, DecodedSpectrum,
     DropPolicy, FLAG_DISCONTINUITY, FLAG_QUALITY, FieldProblem, FrameError, Hub, LOGS_CHANNEL,

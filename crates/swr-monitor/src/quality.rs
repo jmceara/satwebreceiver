@@ -402,7 +402,13 @@ impl QualityStore {
     /// The minutes `[from, to)` of each name, joined in buckets of `bucket` minutes counted from
     /// `from`, oldest first; an empty list for a name without any. Blocks on the file system.
     #[must_use]
-    pub fn query(&self, names: &[String], from: i64, to: i64, bucket: u32) -> Vec<Vec<QualityPoint>> {
+    pub fn query(
+        &self,
+        names: &[String],
+        from: i64,
+        to: i64,
+        bucket: u32,
+    ) -> Vec<Vec<QualityPoint>> {
         // RAM first: a minute written meanwhile is then found on the disk, never in neither.
         let mut waiting: Vec<(usize, QualityPoint)> = Vec::new();
         for row in self.state().pending.iter().flatten() {

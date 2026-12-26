@@ -2858,6 +2858,7 @@
     "animateProduct": "Animate {name} over today",
     "animateThis": "Animate this product over today",
     "export": {
+      "writeTimes": "Write the time of each picture on its frame",
       "group": "Export and compare",
       "open": "Export animation",
       "title": "Export animation",

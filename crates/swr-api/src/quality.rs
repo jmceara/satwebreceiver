@@ -491,7 +491,10 @@ mod tests {
         let old = vec![point(0, 1.0, 10), point(10, 2.0, 30)];
         let new = vec![point(10, 6.0, 10), point(20, 9.0, 10)];
         let joined = join_points(old, new.clone());
-        assert_eq!(joined.iter().map(|p| p.minute).collect::<Vec<_>>(), [0, 10, 20]);
+        assert_eq!(
+            joined.iter().map(|p| p.minute).collect::<Vec<_>>(),
+            [0, 10, 20]
+        );
         assert_eq!((joined[1].min, joined[1].max), (Some(2.0), Some(6.0)));
         assert_eq!((joined[1].mean, joined[1].last), (Some(3.0), Some(6.0)));
         assert_eq!((joined[1].samples, joined[1].unavailable), (40, 2));

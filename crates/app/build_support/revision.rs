@@ -21,10 +21,7 @@ pub fn parse_commit(value: &str) -> Option<String> {
 /// `env_value` is `SWR_BUILD_COMMIT`; a valid value wins over Git so that a reproducible build is
 /// possible. An invalid value is ignored and yields a warning. `git` is the result of the Git query
 /// (`hash`, `dirty`) or `None` without a checkout. With neither source the text is `unknown`.
-pub fn resolve(
-    env_value: Option<&str>,
-    git: Option<(String, bool)>,
-) -> (String, Option<String>) {
+pub fn resolve(env_value: Option<&str>, git: Option<(String, bool)>) -> (String, Option<String>) {
     let mut warning = None;
     if let Some(raw) = env_value.filter(|v| !v.trim().is_empty()) {
         match parse_commit(raw) {
@@ -69,7 +66,10 @@ mod tests {
     fn git_is_used_without_the_variable() {
         assert_eq!(resolve(None, git(false)).0, "abc1234");
         assert_eq!(resolve(None, git(true)).0, "abc1234-dirty");
-        assert_eq!(resolve(Some("  "), git(false)), ("abc1234".to_owned(), None));
+        assert_eq!(
+            resolve(Some("  "), git(false)),
+            ("abc1234".to_owned(), None)
+        );
     }
 
     #[test]

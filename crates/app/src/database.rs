@@ -353,8 +353,14 @@ mod tests {
         let set = migration_backup_settings(Some(" 5 "), Some("OFF"));
         assert_eq!(set.migration_backups_kept, 5);
         assert!(!set.migration_backup);
-        assert_eq!(migration_backup_settings(Some("0"), None).migration_backups_kept, 1);
-        assert_eq!(migration_backup_settings(Some("x"), Some("on")).migration_backups_kept, 3);
+        assert_eq!(
+            migration_backup_settings(Some("0"), None).migration_backups_kept,
+            1
+        );
+        assert_eq!(
+            migration_backup_settings(Some("x"), Some("on")).migration_backups_kept,
+            3
+        );
         assert!(migration_backup_settings(None, Some("on")).migration_backup);
     }
 
@@ -399,7 +405,9 @@ mod tests {
         let warnings: Vec<bool> = events.iter().map(|e| describe(e).0).collect();
         assert_eq!(
             warnings,
-            [false, false, false, true, true, true, true, true, true, false, false]
+            [
+                false, false, false, true, true, true, true, true, true, false, false
+            ]
         );
         for event in &events {
             assert!(describe(event).1.starts_with("database: "));

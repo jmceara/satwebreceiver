@@ -2858,6 +2858,7 @@
     "animateProduct": "Animar {name} ao longo de hoje",
     "animateThis": "Animar este produto ao longo de hoje",
     "export": {
+      "writeTimes": "Escrever a hora de cada imagem no seu quadro",
       "group": "Exportar e comparar",
       "open": "Exportar animação",
       "title": "Exportar animação",

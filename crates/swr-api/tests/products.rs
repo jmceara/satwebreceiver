@@ -848,7 +848,10 @@ async fn the_preview_and_the_tiles_are_jpeg_with_validators_and_never_an_invente
     let (response, _) = when_ready(&station.app, &card_path).await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
-    let etag = response.headers()[header::ETAG].to_str().unwrap().to_owned();
+    let etag = response.headers()[header::ETAG]
+        .to_str()
+        .unwrap()
+        .to_owned();
     assert!(etag.contains("-preview-"), "{etag}");
     let other = raw_get(&station.app, &format!("{path}?size=huge"), None).await;
     assert_eq!(other.status(), StatusCode::BAD_REQUEST);

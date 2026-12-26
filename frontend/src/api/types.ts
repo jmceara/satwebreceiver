@@ -1453,6 +1453,10 @@ export interface AnimationExportRequest {
   readonly maxSide?: number | undefined;
   readonly format?: AnimationExportFormat | undefined;
   readonly dwellLastMs?: number | undefined;
+  /** Writes the time of each picture on its frame. */
+  readonly writeTimes?: boolean | undefined;
+  /** Minutes east of UTC of the local time written beside it; absent: UTC only. */
+  readonly utcOffsetMinutes?: number | undefined;
 }
 
 /** One product line of a composition: the product type, channel and region (and the rule of automatic enhanced products) of a series. */

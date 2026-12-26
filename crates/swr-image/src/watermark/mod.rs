@@ -32,19 +32,20 @@ use swr_storage::files::checksum_of;
 use swr_storage::index::{IndexEntry, IndexedProduct, Media};
 use swr_storage::{Area, cache};
 
-pub use logo::{
-    LOGO_DIRECTORY, LogoError, MAX_LOGO_BYTES, MAX_STORED_LOGOS, decode_logo, prune_logos, store_logo,
-};
 pub use download::DownloadError;
+pub use logo::{
+    LOGO_DIRECTORY, LogoError, MAX_LOGO_BYTES, MAX_STORED_LOGOS, decode_logo, prune_logos,
+    store_logo,
+};
 pub use mark_cache::MarkCache;
 pub(crate) use marker::Marking;
 pub use marker::{
     DEFAULT_PER_MINUTE, MarkingPlan, MarkingSource, MarkingState, MarkingStatus, PublishedTest,
     Swept, Wanted, sweep,
 };
-pub(crate) use views::{Views, resolve};
-pub use views::view_id;
 pub use preview::{MAX_PREVIEW_SIDE, MIN_PREVIEW_SIDE, Preview, SampleShape, render_preview};
+pub use views::view_id;
+pub(crate) use views::{Views, resolve};
 
 use crate::compaction::is_webp;
 use crate::coverage::RowMask;
@@ -502,7 +503,9 @@ impl crate::ImageIndex {
             mark,
             jpeg_quality,
         )?;
-        self.shared.marking.note_ready(mark.hash(), &product.entry.id);
+        self.shared
+            .marking
+            .note_ready(mark.hash(), &product.entry.id);
         Ok(path)
     }
 }

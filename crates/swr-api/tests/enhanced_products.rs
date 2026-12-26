@@ -528,12 +528,20 @@ async fn add_missing_gives_the_animation_to_added_rules_and_to_unedited_old_ones
     let mut edited = rules_now(&station)["ch13-enhanced"].to_value();
     edited["name"] = json!("My channel 13");
     station
-        .json(Method::PUT, &format!("{STATE}/rules/ch13-enhanced"), Some(edited))
+        .json(
+            Method::PUT,
+            &format!("{STATE}/rules/ch13-enhanced"),
+            Some(edited),
+        )
         .await;
     let mut own = rules_now(&station)["ch14-enhanced"].to_value();
     own["animationFrames"] = json!(6);
     station
-        .json(Method::PUT, &format!("{STATE}/rules/ch14-enhanced"), Some(own))
+        .json(
+            Method::PUT,
+            &format!("{STATE}/rules/ch14-enhanced"),
+            Some(own),
+        )
         .await;
     // One built-in deleted: it comes back with the animation whatever the choice.
     let (status, _) = station
@@ -569,7 +577,13 @@ async fn add_missing_gives_the_animation_to_added_rules_and_to_unedited_old_ones
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["added"].as_array().unwrap().len(), 0);
     assert_eq!(body["animated"].as_array().unwrap().len(), 21);
-    assert_eq!(body["state"]["animationUpgradable"].as_array().unwrap().len(), 0);
+    assert_eq!(
+        body["state"]["animationUpgradable"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
     let after = rules_now(&station);
     assert_eq!(after["ch07-enhanced"].animation_frames, 24);
     assert_eq!(after["ch07-enhanced"].animation_frame_ms, 500);

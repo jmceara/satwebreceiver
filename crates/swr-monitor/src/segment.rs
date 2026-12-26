@@ -13,9 +13,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use crate::series::{
-    Cell, FIVE_POINTS, FIVE_STEP, MINUTE_POINTS, MINUTE_STEP, MetricsStore, Tier,
-};
+use crate::series::{Cell, FIVE_POINTS, FIVE_STEP, MINUTE_POINTS, MINUTE_STEP, MetricsStore, Tier};
 
 /// Version of the frame format.
 pub const FORMAT_VERSION: u8 = 1;
@@ -87,7 +85,11 @@ pub(crate) struct Walk {
 
 /// Gives the data of each frame of `bytes` to `accept`, until the first frame that is cut, fails
 /// its CRC, has another version or is refused.
-pub(crate) fn walk_frames(bytes: &[u8], version: u8, mut accept: impl FnMut(&[u8]) -> bool) -> Walk {
+pub(crate) fn walk_frames(
+    bytes: &[u8],
+    version: u8,
+    mut accept: impl FnMut(&[u8]) -> bool,
+) -> Walk {
     let mut walk = Walk::default();
     while let Some(header) = bytes.get(walk.valid..walk.valid + HEADER_BYTES) {
         let length = u32::from_le_bytes([header[0], header[1], header[2], header[3]]) as usize;
@@ -214,8 +216,8 @@ impl MetricsStore {
         days.dedup();
         let mut frames = Vec::new();
         for day in days {
-            let day_minutes = (day * SECONDS_PER_DAY / MINUTE_STEP)
-                ..((day + 1) * SECONDS_PER_DAY / MINUTE_STEP);
+            let day_minutes =
+                (day * SECONDS_PER_DAY / MINUTE_STEP)..((day + 1) * SECONDS_PER_DAY / MINUTE_STEP);
             let day_fives =
                 (day * SECONDS_PER_DAY / FIVE_STEP)..((day + 1) * SECONDS_PER_DAY / FIVE_STEP);
             let minutes = range_in(minute_from, minute_through, &day_minutes, has_minutes);
@@ -249,7 +251,11 @@ impl MetricsStore {
         let (minute_from, minute_count) = minutes.map_or((0, 0), |(a, b)| (a, b - a + 1));
         let (five_from, five_count) = fives.map_or((0, 0), |(a, b)| (a, b - a + 1));
         let mut names: Vec<&str> = Vec::new();
-        for (name, _) in minute_cells.iter().flatten().chain(five_cells.iter().flatten()) {
+        for (name, _) in minute_cells
+            .iter()
+            .flatten()
+            .chain(five_cells.iter().flatten())
+        {
             if !names.contains(name) {
                 names.push(*name);
             }
@@ -344,19 +350,13 @@ fn range_in(
 /// The cells of one series in a range, by name.
 type NamedCells<'a> = (&'a str, Vec<Option<Cell>>);
 
-fn push_cells(
-    data: &mut Vec<u8>,
-    cells: Option<&[NamedCells<'_>]>,
-    name: &str,
-    count: u64,
-) {
+fn push_cells(data: &mut Vec<u8>, cells: Option<&[NamedCells<'_>]>, name: &str, count: u64) {
     let found = cells.and_then(|all| all.iter().find(|(n, _)| *n == name));
     for offset in 0..usize::try_from(count).unwrap_or(0) {
         let cell = found.and_then(|(_, cells)| cells.get(offset).copied().flatten());
-        let (min, mean, max, last) =
-            cell.map_or((f32::NAN, f32::NAN, f32::NAN, f64::NAN), |c| {
-                (c.min, c.mean, c.max, c.last)
-            });
+        let (min, mean, max, last) = cell.map_or((f32::NAN, f32::NAN, f32::NAN, f64::NAN), |c| {
+            (c.min, c.mean, c.max, c.last)
+        });
         data.extend_from_slice(&min.to_le_bytes());
         data.extend_from_slice(&mean.to_le_bytes());
         data.extend_from_slice(&max.to_le_bytes());
@@ -420,7 +420,8 @@ impl<'a> Reader<'a> {
         let mut cells = Vec::with_capacity(count);
         for _ in 0..count {
             let raw = self.take(CELL_BYTES)?;
-            let f32_at = |i: usize| f32::from_le_bytes([raw[i], raw[i + 1], raw[i + 2], raw[i + 3]]);
+            let f32_at =
+                |i: usize| f32::from_le_bytes([raw[i], raw[i + 1], raw[i + 2], raw[i + 3]]);
             let mut last = [0_u8; 8];
             last.copy_from_slice(&raw[12..20]);
             cells.push(Cell {
@@ -489,7 +490,12 @@ fn civil_from_days(days: u64) -> (i64, u32, u32) {
     let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
     let shifted = (5 * day_of_year + 2) / 153;
     let day = u32::try_from(day_of_year - (153 * shifted + 2) / 5 + 1).unwrap_or(1);
-    let month = u32::try_from(if shifted < 10 { shifted + 3 } else { shifted - 9 }).unwrap_or(1);
+    let month = u32::try_from(if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    })
+    .unwrap_or(1);
     (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
@@ -504,7 +510,10 @@ pub fn ensure_dir(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        fs::DirBuilder::new().recursive(true).mode(0o750).create(dir)
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o750)
+            .create(dir)
     }
     #[cfg(not(unix))]
     {
@@ -656,7 +665,13 @@ mod tests {
             segment_path(Path::new("m"), 0).file_name().unwrap(),
             "19700101.swm"
         );
-        for bad in ["x.swm", "20250101.txt", "2025010.swm", "20251301.swm", "20250132.swm"] {
+        for bad in [
+            "x.swm",
+            "20250101.txt",
+            "2025010.swm",
+            "20251301.swm",
+            "20250132.swm",
+        ] {
             assert_eq!(day_of_file_name(bad), None, "{bad}");
         }
     }
@@ -667,8 +682,7 @@ mod tests {
         let mut store = MetricsStore::new(START);
         fill(&mut store, START, START + 1_800);
         let now = START + 1_800;
-        let batch = plan(&mut store, now)
-            .expect("something to write");
+        let batch = plan(&mut store, now).expect("something to write");
         assert_eq!(batch.frames.len(), 1);
         write_batch(dir.path(), &batch).unwrap();
         store.commit_flush(&batch);
@@ -680,9 +694,11 @@ mod tests {
         assert_eq!(report.damaged_files, 0);
         let first = START / 60;
         for step in first..first + 29 {
-            for (a, b) in store.cells(Tier::Minute, step, step).into_iter().zip(
-                restored.cells(Tier::Minute, step, step),
-            ) {
+            for (a, b) in store
+                .cells(Tier::Minute, step, step)
+                .into_iter()
+                .zip(restored.cells(Tier::Minute, step, step))
+            {
                 assert_eq!(a, b);
             }
         }
@@ -705,7 +721,9 @@ mod tests {
         store.commit_flush(&second);
         let bytes = fs::read(segment_path(dir.path(), DAY)).unwrap();
         let mut scratch = MetricsStore::new(START);
-        let walk = walk_frames(&bytes, FORMAT_VERSION, |data| scratch.apply_frame(data, START + 2_400, 0));
+        let walk = walk_frames(&bytes, FORMAT_VERSION, |data| {
+            scratch.apply_frame(data, START + 2_400, 0)
+        });
         let (frames, clean) = (walk.frames, walk.valid == bytes.len());
         assert!(clean);
         assert_eq!(frames, 2);
@@ -761,13 +779,20 @@ mod tests {
         // A power cut in the middle of the second write.
         let path = segment_path(dir.path(), DAY);
         let whole = fs::read(&path).unwrap();
-        for tail in [whole[..whole.len() / 2].to_vec(), vec![0; 4_096], vec![0; 5]] {
+        for tail in [
+            whole[..whole.len() / 2].to_vec(),
+            vec![0; 4_096],
+            vec![0; 5],
+        ] {
             let mut bytes = whole.clone();
             bytes.extend_from_slice(&tail);
             fs::write(&path, &bytes).unwrap();
 
             let mut second = MetricsStore::new(START + 1_000);
-            assert_eq!(restore(&mut second, dir.path(), START + 1_000, 7).damaged_files, 1);
+            assert_eq!(
+                restore(&mut second, dir.path(), START + 1_000, 7).damaged_files,
+                1
+            );
             fill(&mut second, START + 1_020, START + 1_900);
             let batch = plan(&mut second, START + 1_900).unwrap();
             write_batch(dir.path(), &batch).unwrap();
@@ -809,7 +834,11 @@ mod tests {
         let mut restored = MetricsStore::new(START + 900);
         let report = restore(&mut restored, dir.path(), START + 900, 7);
         assert_eq!((report.frames, report.damaged_files), (0, 1));
-        assert!(restored.cells(Tier::Minute, START / 60, START / 60 + 10).is_empty());
+        assert!(
+            restored
+                .cells(Tier::Minute, START / 60, START / 60 + 10)
+                .is_empty()
+        );
     }
 
     #[test]
@@ -897,6 +926,10 @@ mod tests {
         }
         let batch = plan(&mut store, START + 600).unwrap();
         // 10 minutes and 2 five-minute steps of 96 series: 96 * (14 + 12 * 20) = about 24 kB.
-        assert!((20_000..30_000).contains(&batch.bytes()), "{}", batch.bytes());
+        assert!(
+            (20_000..30_000).contains(&batch.bytes()),
+            "{}",
+            batch.bytes()
+        );
     }
 }

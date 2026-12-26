@@ -12,9 +12,7 @@ use std::time::UNIX_EPOCH;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use serde_json::{Value, json};
-use swr_api::{
-    AccessPolicy, ApiContext, Asset, AssetSource, SystemStatus, api_routes, router,
-};
+use swr_api::{AccessPolicy, ApiContext, Asset, AssetSource, SystemStatus, api_routes, router};
 use swr_auth::Permission;
 use swr_core::{
     BuildInfo, BuildKind, EventBus, OsFamily, Platform, PlatformDescription, PlatformInfo,
@@ -57,7 +55,8 @@ impl MeasurementSource for Source {
     }
     fn specs(&self) -> Vec<MeasurementSpec> {
         vec![
-            MeasurementSpec::new("memory.used_percent", "percent", true).with_thresholds(80.0, 92.0),
+            MeasurementSpec::new("memory.used_percent", "percent", true)
+                .with_thresholds(80.0, 92.0),
             MeasurementSpec::new("pipeline.packets_lost", "packets", true).counter(),
             MeasurementSpec::new("general.os", "text", false),
         ]
@@ -149,7 +148,10 @@ async fn the_series_list_has_unit_kind_provenance_and_thresholds_and_no_texts() 
     assert_eq!(list[0]["unit"], "percent");
     assert_eq!(list[0]["kind"], "gauge");
     assert_eq!(list[0]["provenance"], "calculated");
-    assert_eq!(list[0]["thresholds"], json!({ "warning": 80.0, "error": 92.0 }));
+    assert_eq!(
+        list[0]["thresholds"],
+        json!({ "warning": 80.0, "error": 92.0 })
+    );
     assert_eq!(list[1]["kind"], "counter");
     assert!(list[1]["thresholds"].is_null());
     assert_eq!(body["capacity"], 96);
@@ -194,9 +196,20 @@ async fn the_series_list_says_what_is_left_out_and_why() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|entry| (entry["name"].as_str().unwrap(), entry["kept"].as_bool().unwrap()))
+        .map(|entry| {
+            (
+                entry["name"].as_str().unwrap(),
+                entry["kept"].as_bool().unwrap(),
+            )
+        })
         .collect();
-    assert_eq!(kept, [("memory.used_percent", true), ("pipeline.packets_lost", false)]);
+    assert_eq!(
+        kept,
+        [
+            ("memory.used_percent", true),
+            ("pipeline.packets_lost", false)
+        ]
+    );
 }
 
 #[tokio::test]
@@ -240,7 +253,12 @@ async fn the_history_has_the_documented_shape() {
     assert_eq!(series[2]["points"], json!([]));
     // Every series of an answer has the same times.
     let times = |s: &Value| -> Vec<Value> {
-        s["points"].as_array().unwrap().iter().map(|p| p[0].clone()).collect()
+        s["points"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p[0].clone())
+            .collect()
     };
     assert_eq!(times(&series[0]), times(&series[1]));
 }
@@ -265,7 +283,9 @@ async fn max_points_joins_whole_steps_and_compare_adds_the_previous_period() {
     let to = chrono_free_time(START + 600);
     let (status, body) = get(
         &app,
-        &format!("/api/v1/metrics/history?names=memory.used_percent&from={from}&to={to}&compare=previous"),
+        &format!(
+            "/api/v1/metrics/history?names=memory.used_percent&from={from}&to={to}&compare=previous"
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -310,8 +330,16 @@ fn the_routes_need_the_monitor_permission() {
     assert_eq!(
         found,
         [
-            ("GET", "/api/v1/metrics/series", Permission::MonitorView.name()),
-            ("GET", "/api/v1/metrics/history", Permission::MonitorView.name()),
+            (
+                "GET",
+                "/api/v1/metrics/series",
+                Permission::MonitorView.name()
+            ),
+            (
+                "GET",
+                "/api/v1/metrics/history",
+                Permission::MonitorView.name()
+            ),
         ]
     );
 }

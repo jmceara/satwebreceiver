@@ -7,11 +7,11 @@ use std::time::Instant;
 
 use swr_core::{ThreadRole, ThreadSpec};
 use swr_plugin_goes_hrit::emwin::BulletinTap;
-use swr_storage::bulletins::{queue, BulletinPolicy, BulletinStore};
-use swr_storage::text_index::{real_clock, Filter, Operator, TextQuery, TextSource};
+use swr_storage::bulletins::{BulletinPolicy, BulletinStore, queue};
+use swr_storage::text_index::{Filter, Operator, TextQuery, TextSource, real_clock};
 
 use super::*;
-use crate::bulletin_worker::{run, sink, Status};
+use crate::bulletin_worker::{Status, run, sink};
 
 const OBSERVATION: &[u8] = b"SAUS31 KWBC 141650\nMETAR KSEA 141650Z 18005KT 10SM CLR 10/05 A3000\n";
 
@@ -40,9 +40,11 @@ fn the_readings_are_unavailable_when_the_index_is_off_and_match_the_declared_nam
     let values = readings(&on, SystemTime::now());
     let names: Vec<&str> = values.iter().map(|r| r.name).collect();
     assert_eq!(names, NAMES);
-    assert!(values
-        .iter()
-        .any(|r| r.name == DROPPED_RECORDS && matches!(r.value, Some(Value::Integer(7)))));
+    assert!(
+        values
+            .iter()
+            .any(|r| r.name == DROPPED_RECORDS && matches!(r.value, Some(Value::Integer(7))))
+    );
     // The name is the one of the contract of the monitor: lowercase letters, digits, `_` and `.`.
     for name in NAMES {
         assert!(
@@ -149,7 +151,13 @@ fn files(dir: &std::path::Path) -> usize {
     std::fs::read_dir(dir).map_or(0, |entries| {
         entries
             .flatten()
-            .map(|e| if e.path().is_dir() { files(&e.path()) } else { 1 })
+            .map(|e| {
+                if e.path().is_dir() {
+                    files(&e.path())
+                } else {
+                    1
+                }
+            })
             .sum()
     })
 }
@@ -212,7 +220,10 @@ fn a_bulletin_decoded_for_the_index_only_is_searchable_and_files_nothing() {
         if !rows.is_empty() {
             break rows;
         }
-        assert!(Instant::now() < deadline, "the bulletin never reached the index");
+        assert!(
+            Instant::now() < deadline,
+            "the bulletin never reached the index"
+        );
         std::thread::sleep(Duration::from_millis(20));
     };
     assert_eq!(
@@ -231,7 +242,7 @@ fn a_bulletin_decoded_for_the_index_only_is_searchable_and_files_nothing() {
 }
 
 mod dcs {
-    use swr_plugin_goes_hrit::dcs::testing::{dcp_block, file, Spec};
+    use swr_plugin_goes_hrit::dcs::testing::{Spec, dcp_block, file};
     use swr_storage::text_index::FieldValue;
 
     use super::*;
@@ -285,9 +296,19 @@ mod dcs {
         assert_eq!((status.kept, status.skipped_by_filter), (1, 1));
 
         let mut query = TextQuery::newest(TextSource::Dcs, 10);
-        query.columns = ["address", "signal_dbm", "modulation", "data_rate", "channel", "spacecraft", "parity_errors", "crc_ok", "text"]
-            .map(String::from)
-            .to_vec();
+        query.columns = [
+            "address",
+            "signal_dbm",
+            "modulation",
+            "data_rate",
+            "channel",
+            "spacecraft",
+            "parity_errors",
+            "crc_ok",
+            "text",
+        ]
+        .map(String::from)
+        .to_vec();
         let rows = index.query(&query).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(
@@ -354,7 +375,12 @@ mod dcs {
     #[test]
     fn without_an_index_the_messages_are_decoded_and_counted() {
         let hub = DcsHub::new();
-        connect_dcs(&hub, None, &manager(swr_config::Storage::default()), std::path::Path::new("."));
+        connect_dcs(
+            &hub,
+            None,
+            &manager(swr_config::Storage::default()),
+            std::path::Path::new("."),
+        );
         hub.process(&file("pH-2", &[dcp_block(1, &Spec::new(7, "x"))]));
         assert_eq!(hub.status().kept, 1);
     }

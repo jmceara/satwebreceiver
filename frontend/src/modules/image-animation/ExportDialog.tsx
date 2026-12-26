@@ -190,6 +190,8 @@ function ExportForm({ id, caps, fps, dwellMs, busy, fieldErrors, onSubmit }: Exp
   const [speed, setSpeed] = useState(String(clampTo(fps, limits.fps)));
   const [pause, setPause] = useState(String(clampTo(dwellMs, limits.dwellLastMs) / 1000));
 
+  const [writeTimes, setWriteTimes] = useState(false);
+
   const maxSide = parseWhole(side, limits.maxSide);
   const speedValue = parseWhole(speed, limits.fps);
   const dwellLastMs = parseSeconds(pause, limits.dwellLastMs);
@@ -198,7 +200,7 @@ function ExportForm({ id, caps, fps, dwellMs, busy, fieldErrors, onSubmit }: Exp
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
     if (busy || maxSide === null || speedValue === null || dwellLastMs === null) return;
-    onSubmit({ format, maxSide, fps: speedValue, dwellLastMs });
+    onSubmit({ format, maxSide, fps: speedValue, dwellLastMs, writeTimes });
   };
 
   const formatHelp = mp4Help(t, mp4);
@@ -316,6 +318,16 @@ function ExportForm({ id, caps, fps, dwellMs, busy, fieldErrors, onSubmit }: Exp
             )}
           </Field>
         </div>
+        <label className="export-check">
+          <input
+            type="checkbox"
+            checked={writeTimes}
+            onChange={(event) => {
+              setWriteTimes(event.target.checked);
+            }}
+          />
+          <span>{t('imageAnimation.export.writeTimes')}</span>
+        </label>
       </fieldset>
     </form>
   );

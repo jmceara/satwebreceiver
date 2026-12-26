@@ -47,9 +47,18 @@ fn nothing(minute: i64) -> QualityPoint {
 fn rows(minute: i64) -> Vec<QualityMinute> {
     let value = (minute - START) as f64;
     vec![
-        QualityMinute { name: "pipeline.level", point: point(minute, value) },
-        QualityMinute { name: "pipeline.locked", point: constant(minute, 1.0) },
-        QualityMinute { name: "reception.loss", point: nothing(minute) },
+        QualityMinute {
+            name: "pipeline.level",
+            point: point(minute, value),
+        },
+        QualityMinute {
+            name: "pipeline.locked",
+            point: constant(minute, 1.0),
+        },
+        QualityMinute {
+            name: "reception.loss",
+            point: nothing(minute),
+        },
     ]
 }
 
@@ -70,7 +79,12 @@ fn minutes_are_served_from_ram_then_from_the_file_with_the_same_values() {
         assert_eq!(store.push(rows(minute)), 0);
     }
     assert!(!metrics.exists(), "memory first");
-    let wanted = names(&["reception.loss", "pipeline.level", "pipeline.locked", "none"]);
+    let wanted = names(&[
+        "reception.loss",
+        "pipeline.level",
+        "pipeline.locked",
+        "none",
+    ]);
     let ram = store.query(&wanted, START, START + 5, 1);
     assert_eq!(ram[0], (START..START + 5).map(nothing).collect::<Vec<_>>());
     assert_eq!(ram[1][3], point(START + 3, 3.0));
@@ -101,25 +115,43 @@ fn a_minute_written_again_after_a_restart_replaces_the_earlier_one() {
     let dir = tempfile::tempdir().unwrap();
     let store = QualityStore::new(dir.path().to_path_buf());
     for value in [1.0, 2.0] {
-        store.push(vec![QualityMinute { name: "a", point: point(START, value) }]);
+        store.push(vec![QualityMinute {
+            name: "a",
+            point: point(START, value),
+        }]);
         store.flush().unwrap();
     }
-    assert_eq!(store.query(&names(&["a"]), START, START + 1, 1), [[point(START, 2.0)]]);
+    assert_eq!(
+        store.query(&names(&["a"]), START, START + 1, 1),
+        [[point(START, 2.0)]]
+    );
 }
 
 #[test]
 fn buckets_weigh_the_mean_and_keep_the_extremes_the_last_and_the_counts() {
     let dir = tempfile::tempdir().unwrap();
     let store = QualityStore::new(dir.path().to_path_buf());
-    let heavy = QualityPoint { samples: 30, ..point(START, 10.0) };
-    let light = QualityPoint { samples: 10, ..point(START + 1, 2.0) };
+    let heavy = QualityPoint {
+        samples: 30,
+        ..point(START, 10.0)
+    };
+    let light = QualityPoint {
+        samples: 10,
+        ..point(START + 1, 2.0)
+    };
     for p in [heavy, light, nothing(START + 2), point(START + 3, 5.0)] {
-        store.push(vec![QualityMinute { name: "a", point: p }]);
+        store.push(vec![QualityMinute {
+            name: "a",
+            point: p,
+        }]);
     }
     let found = store.query(&names(&["a"]), START, START + 4, 3);
     assert_eq!(found[0].len(), 2);
     let first = found[0][0];
-    assert_eq!((first.minute, first.min, first.max), (START, Some(1.0), Some(11.0)));
+    assert_eq!(
+        (first.minute, first.min, first.max),
+        (START, Some(1.0), Some(11.0))
+    );
     assert_eq!((first.mean, first.last), (Some(8.0), None));
     assert_eq!((first.samples, first.unavailable), (40, 7));
     assert_eq!(found[0][1], point(START + 3, 5.0));
@@ -135,12 +167,24 @@ fn a_range_across_midnight_uses_one_file_for_each_day_and_the_retention_deletes_
             store.push(rows(START + day * MINUTES_PER_DAY + minute));
         }
     }
-    store.push(vec![QualityMinute { name: "old", point: point(START - 40, 1.0) }]);
+    store.push(vec![QualityMinute {
+        name: "old",
+        point: point(START - 40, 1.0),
+    }]);
     store.flush().unwrap();
     assert_eq!(files(dir.path()), 4);
-    let all = store.query(&names(&["pipeline.level"]), START - 60, START + 3 * MINUTES_PER_DAY, 1);
+    let all = store.query(
+        &names(&["pipeline.level"]),
+        START - 60,
+        START + 3 * MINUTES_PER_DAY,
+        1,
+    );
     assert_eq!(all[0].len(), 180);
-    assert!(all[0].windows(2).all(|pair| pair[0].minute < pair[1].minute));
+    assert!(
+        all[0]
+            .windows(2)
+            .all(|pair| pair[0].minute < pair[1].minute)
+    );
 
     assert_eq!(store.prune(START + 10), 1);
     assert_eq!(files(dir.path()), 3);
@@ -165,7 +209,10 @@ fn a_cut_end_is_trimmed_at_the_start_and_what_is_written_later_is_read() {
     assert_eq!(fs::read(&path).unwrap(), whole);
     second.push(rows(START + 1));
     second.flush().unwrap();
-    assert_eq!(second.query(&names(&["pipeline.level"]), START, START + 9, 1)[0].len(), 2);
+    assert_eq!(
+        second.query(&names(&["pipeline.level"]), START, START + 9, 1)[0].len(),
+        2
+    );
 }
 
 #[test]
@@ -180,7 +227,10 @@ fn a_disk_that_refuses_keeps_the_minutes_in_ram_up_to_the_bound() {
         dropped += store.push(rows(minute));
     }
     assert!(store.flush().is_err());
-    assert_eq!((dropped, store.pending_minutes()), (25, MAX_PENDING_MINUTES));
+    assert_eq!(
+        (dropped, store.pending_minutes()),
+        (25, MAX_PENDING_MINUTES)
+    );
     // Usable again: everything that waited is written, in frames of an hour.
     fs::remove_file(&blocked).unwrap();
     assert_eq!(store.flush().unwrap(), 3 * MAX_PENDING_MINUTES as u64);
@@ -223,7 +273,14 @@ fn measure_a_month_of_thirty_six_series() {
     let end = START + 30 * MINUTES_PER_DAY;
     for minute in START..end {
         let value = (minute - START) as f64;
-        store.push(list.iter().map(|name| QualityMinute { name, point: point(minute, value) }).collect());
+        store.push(
+            list.iter()
+                .map(|name| QualityMinute {
+                    name,
+                    point: point(minute, value),
+                })
+                .collect(),
+        );
         if minute % 10 == 9 {
             store.flush().unwrap();
         }
@@ -237,6 +294,9 @@ fn measure_a_month_of_thirty_six_series() {
     let query = started.elapsed();
     let started = std::time::Instant::now();
     QualityStore::new(dir.path().to_path_buf()).open(SECONDS);
-    println!("{bytes} bytes in 30 days, query {query:?}, open {:?}", started.elapsed());
+    println!(
+        "{bytes} bytes in 30 days, query {query:?}, open {:?}",
+        started.elapsed()
+    );
     assert_eq!(found[0].len(), 720);
 }

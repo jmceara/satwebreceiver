@@ -71,10 +71,13 @@ struct Defaults {
 }
 
 fn defaults_of(context: &ApiContext) -> Defaults {
-    let interface = context.config().manager.as_ref().map_or_else(
-        swr_config::Interface::default,
-        |manager| manager.snapshot().settings().interface.clone(),
-    );
+    let interface = context
+        .config()
+        .manager
+        .as_ref()
+        .map_or_else(swr_config::Interface::default, |manager| {
+            manager.snapshot().settings().interface.clone()
+        });
     Defaults {
         dashboard_style: interface.dashboard_style,
         dashboard_preset: interface.dashboard_preset,
@@ -101,7 +104,8 @@ struct SavedBody {
 }
 
 fn etag(revision: i64) -> HeaderValue {
-    HeaderValue::from_str(&format!("\"{revision}\"")).unwrap_or_else(|_| HeaderValue::from_static("\"0\""))
+    HeaderValue::from_str(&format!("\"{revision}\""))
+        .unwrap_or_else(|_| HeaderValue::from_static("\"0\""))
 }
 
 /// The user of the request and the creation time of the user, when signed in.

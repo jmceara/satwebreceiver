@@ -500,9 +500,12 @@ fn watched(chain: &Chain) -> Arc<TextSeen> {
         s.filed.fetch_add(1, Ordering::Relaxed);
     }));
     let s = Arc::clone(&seen);
-    chain.reports.bulletins.set_index_only(Arc::new(move |_, _| {
-        s.indexed.fetch_add(1, Ordering::Relaxed);
-    }));
+    chain
+        .reports
+        .bulletins
+        .set_index_only(Arc::new(move |_, _| {
+            s.indexed.fetch_add(1, Ordering::Relaxed);
+        }));
     seen
 }
 
@@ -535,11 +538,17 @@ fn with_the_defaults_the_text_reaches_the_index_sinks_and_the_raw_files_are_stil
     assert_eq!(done.files.decoded_only[ProductKind::Dcs.index()], 14);
     assert_eq!(done.files.not_stored[ProductKind::Dcs.index()], 14);
     // The bulletins and the DCS messages reached the search database sinks, never the retention.
-    assert!(seen.indexed.load(Ordering::Relaxed) > 0, "no bulletin reached the index");
+    assert!(
+        seen.indexed.load(Ordering::Relaxed) > 0,
+        "no bulletin reached the index"
+    );
     assert_eq!(seen.filed.load(Ordering::Relaxed), 0);
     let status = hub.status();
     assert_eq!(status.files, 14);
-    assert!(status.messages > 0, "the repository's DCS files hold messages");
+    assert!(
+        status.messages > 0,
+        "the repository's DCS files hold messages"
+    );
     assert_eq!(seen.dcs.load(Ordering::Relaxed), status.kept);
     assert_eq!(status.kept, status.messages);
     // The raw files are dropped exactly as before: nothing reached the sink, the store or disk.
@@ -557,12 +566,13 @@ fn a_platform_outside_the_filter_is_counted_and_never_reaches_the_index() {
     let (store, _) = counted_store(dir.path(), &threads, None, true);
     let mut chain = Chain::new(default_selection(), store);
     let seen = watched(&chain);
-    chain.reports.dcs.set_settings(Arc::new(|| {
-        swr_plugin_goes_hrit::dcs_hub::DcsSettings {
+    chain
+        .reports
+        .dcs
+        .set_settings(Arc::new(|| swr_plugin_goes_hrit::dcs_hub::DcsSettings {
             all_platforms: false,
             filter_file: None,
-        }
-    }));
+        }));
     chain.vcdus(&raw);
     let hub = Arc::clone(&chain.reports.dcs);
     let done = chain.finish();
@@ -616,11 +626,17 @@ fn with_every_kind_stored_the_text_is_delivered_as_before_and_the_index_only_pat
         chain.vcdus(&raw);
         let done = chain.finish();
         assert!(done.store.shutdown(PATIENCE));
-        (stored(&dir.path().join("products")), seen, done.files.decoded_only)
+        (
+            stored(&dir.path().join("products")),
+            seen,
+            done.files.decoded_only,
+        )
     };
     let (plain, plain_seen, _) = run(Selection::EVERYTHING);
-    let (decoding, decoding_seen, decoded_only) =
-        run(goes_hrit::selection_with_text_index(Selection::EVERYTHING, true));
+    let (decoding, decoding_seen, decoded_only) = run(goes_hrit::selection_with_text_index(
+        Selection::EVERYTHING,
+        true,
+    ));
     assert_eq!(plain.len(), 44);
     assert_eq!(plain, decoding, "what is stored does not change");
     assert_eq!(decoded_only, [0; 5]);

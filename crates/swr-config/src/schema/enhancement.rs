@@ -699,13 +699,19 @@ mod tests {
     fn every_built_in_rule_makes_the_animation_within_the_limits_of_task_392() {
         let rules = default_rules();
         for (id, rule) in &rules {
-            assert_eq!(rule.animation_frames, BUILT_IN_RULE_ANIMATION_FRAMES, "{id}");
+            assert_eq!(
+                rule.animation_frames, BUILT_IN_RULE_ANIMATION_FRAMES,
+                "{id}"
+            );
             assert!(
                 (MIN_RULE_ANIMATION_FRAMES..=MAX_RULE_ANIMATION_FRAMES)
                     .contains(&rule.animation_frames),
                 "{id}"
             );
-            assert_eq!(rule.animation_frame_ms, DEFAULT_RULE_ANIMATION_FRAME_MS, "{id}");
+            assert_eq!(
+                rule.animation_frame_ms, DEFAULT_RULE_ANIMATION_FRAME_MS,
+                "{id}"
+            );
             let value = rule.to_value();
             assert_eq!(value["animationFrames"], 24, "{id}");
             assert_eq!(value["animationFrameMs"], 500, "{id}");
@@ -772,7 +778,13 @@ mod tests {
         saved.insert("own-rule".to_owned(), own);
         let offered = animation_upgradable_rules(&saved);
         assert_eq!(offered.len(), 20);
-        for id in ["fc", "ch13-enhanced", "ch14-enhanced", "ch15-enhanced", "own-rule"] {
+        for id in [
+            "fc",
+            "ch13-enhanced",
+            "ch14-enhanced",
+            "ch15-enhanced",
+            "own-rule",
+        ] {
             assert!(!offered.contains(&id.to_owned()), "{id}");
         }
         assert_eq!(built_in_animation_keys("fc"), Some((24, 500)));

@@ -219,7 +219,9 @@ impl BulletinService {
     /// when its store did not open.
     #[must_use]
     pub fn text_index(&self) -> Option<swr_storage::text_index::TextIndex> {
-        self.text_index.as_ref().map(|runtime| runtime.index().clone())
+        self.text_index
+            .as_ref()
+            .map(|runtime| runtime.index().clone())
     }
 }
 

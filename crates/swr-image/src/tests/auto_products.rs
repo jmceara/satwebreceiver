@@ -223,23 +223,26 @@ impl Auto {
 
     fn settle_with(&self, jobs: bool) {
         let index = &self.station.index;
-        wait("the runner is caught up and the animation jobs ended", || {
-            // Notices first, then the jobs: a job that ended has published its product.
-            let published = index.events().published();
-            let caught_up = self.runner.events_taken() >= published;
-            let jobs_ended = !jobs
-                || (1_u64..)
-                    .map_while(|n| index.animation_job(&n.to_string()))
-                    .all(|job| {
-                        matches!(
-                            job.state,
-                            crate::animation::State::Done
-                                | crate::animation::State::Failed
-                                | crate::animation::State::Cancelled
-                        ) && job.marked != crate::animation::Marked::Encoding
-                    });
-            caught_up && jobs_ended && index.events().published() == published
-        });
+        wait(
+            "the runner is caught up and the animation jobs ended",
+            || {
+                // Notices first, then the jobs: a job that ended has published its product.
+                let published = index.events().published();
+                let caught_up = self.runner.events_taken() >= published;
+                let jobs_ended = !jobs
+                    || (1_u64..)
+                        .map_while(|n| index.animation_job(&n.to_string()))
+                        .all(|job| {
+                            matches!(
+                                job.state,
+                                crate::animation::State::Done
+                                    | crate::animation::State::Failed
+                                    | crate::animation::State::Cancelled
+                            ) && job.marked != crate::animation::Marked::Encoding
+                        });
+                caught_up && jobs_ended && index.events().published() == published
+            },
+        );
     }
 
     fn stop(self) {
@@ -964,7 +967,9 @@ fn built_in_ch13() -> Rule {
 #[test]
 fn a_built_in_rule_makes_its_animation_by_default_inside_the_bounds_of_task_392() {
     let rule = built_in_ch13();
-    let spec = rule.animation.expect("the built-in rule asks for an animation");
+    let spec = rule
+        .animation
+        .expect("the built-in rule asks for an animation");
     assert_eq!(spec.frames, 24);
     assert_eq!(spec.frame_ms, 500);
     let auto = Auto::new(settings(vec![rule]));
@@ -1056,6 +1061,7 @@ fn a_full_animation_queue_skips_the_animation_and_reception_never_waits() {
             dwell_last_ms: 500,
         },
         automatic: false,
+        stamp: None,
     };
     // One job runs (the encoder hangs), the queue behind it is filled, the next one is refused.
     let running = auto.station.index.animation_submit(asked.clone()).unwrap();
@@ -1066,7 +1072,10 @@ fn a_full_animation_queue_skips_the_animation_and_reception_never_waits() {
         .map(|_| auto.station.index.animation_submit(asked.clone()).unwrap())
         .collect();
     assert_eq!(
-        auto.station.index.animation_submit(asked.clone()).unwrap_err(),
+        auto.station
+            .index
+            .animation_submit(asked.clone())
+            .unwrap_err(),
         SubmitError::Busy
     );
 
@@ -1526,7 +1535,10 @@ fn channels_of_neighbouring_disks_make_one_picture_after_the_wait_that_says_both
     assert_eq!(parents, ["disk-2-604.png", "disk-13-0.png"]);
     // The picture has the time of the visible channel.
     let visible = auto.original_named("disk-2-604.png");
-    assert_eq!(auto.enhanced()[0].entry.product_time, visible.entry.product_time);
+    assert_eq!(
+        auto.enhanced()[0].entry.product_time,
+        visible.entry.product_time
+    );
     let time = |seconds: u64| {
         swr_storage::layout::utc_timestamp(UNIX_EPOCH + Duration::from_secs(BASE_TIME + seconds))
     };
@@ -1539,7 +1551,11 @@ fn channels_of_neighbouring_disks_make_one_picture_after_the_wait_that_says_both
 #[test]
 fn channels_of_one_disk_are_combined_at_once_and_never_with_the_neighbour() {
     let auto = Auto::new(settings(neighbouring_geocolor()));
-    auto.offer(vec![disk_at("13", 0), disk_at("13", 600), disk_at("2", 610)]);
+    auto.offer(vec![
+        disk_at("13", 0),
+        disk_at("13", 600),
+        disk_at("2", 610),
+    ]);
     wait("the picture is stored", || auto.status().done == 1);
     wait("no scan waits", || auto.status().waiting == 0);
     auto.settle();
@@ -1567,12 +1583,21 @@ fn a_late_channel_of_the_same_disk_replaces_the_picture_made_with_the_neighbour(
 #[test]
 fn a_disk_too_far_a_channel_that_never_came_and_a_rule_without_the_setting_are_given_up() {
     for (rules, products) in [
-        (neighbouring_geocolor(), vec![disk_at("13", 0), disk_at("2", 1200)]),
-        (neighbouring_geocolor(), vec![disk_at("2", 0), disk_at("2", 600)]),
+        (
+            neighbouring_geocolor(),
+            vec![disk_at("13", 0), disk_at("2", 1200)],
+        ),
+        (
+            neighbouring_geocolor(),
+            vec![disk_at("2", 0), disk_at("2", 600)],
+        ),
         (
             neighbouring_geocolor()
                 .into_iter()
-                .map(|rule| Rule { neighbour: None, ..rule })
+                .map(|rule| Rule {
+                    neighbour: None,
+                    ..rule
+                })
                 .collect(),
             vec![disk_at("13", 0), disk_at("2", 600)],
         ),

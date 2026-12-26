@@ -22,7 +22,10 @@ pub fn spawn(runtime: &tokio::runtime::Handle, auth: Authenticator, database: Da
                 return;
             }
         };
-        let users = users.iter().map(|user| (user.id, user.created_at)).collect();
+        let users = users
+            .iter()
+            .map(|user| (user.id, user.created_at))
+            .collect();
         match swr_storage::ui_preferences::sweep(&database, users).await {
             Ok(0) => {}
             Ok(removed) => swr_logging::system!(

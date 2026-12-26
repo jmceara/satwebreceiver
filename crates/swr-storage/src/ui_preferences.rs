@@ -111,7 +111,8 @@ pub async fn put(
                     &[DbValue::Integer(user_id)],
                 )?;
                 let row = rows.rows.first();
-                let owned = row.is_some_and(|r| r.get(3).and_then(DbValue::as_i64) == Some(created));
+                let owned =
+                    row.is_some_and(|r| r.get(3).and_then(DbValue::as_i64) == Some(created));
                 let current = if owned {
                     row.and_then(|r| stored_of(r))
                 } else {
@@ -168,10 +169,7 @@ pub async fn delete_user(database: &Database, user_id: i64) -> Result<bool, DbEr
 /// # Errors
 ///
 /// The database error.
-pub async fn sweep(
-    database: &Database,
-    users: Vec<(i64, SystemTime)>,
-) -> Result<usize, DbError> {
+pub async fn sweep(database: &Database, users: Vec<(i64, SystemTime)>) -> Result<usize, DbError> {
     database
         .write(move |session| {
             transaction(session, |session| {

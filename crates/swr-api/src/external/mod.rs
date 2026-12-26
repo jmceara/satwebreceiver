@@ -26,8 +26,8 @@ use crate::rate_limit::RateClass;
 
 pub use deprecation::Deprecation;
 pub use feed::publish as publish_events;
-pub use stream::StreamLimits;
 pub(crate) use stream::EventStream;
+pub use stream::StreamLimits;
 
 /// The base of every route of the first version.
 pub const EXTERNAL_V1: &str = "/api/external/v1";

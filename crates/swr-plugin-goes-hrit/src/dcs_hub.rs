@@ -25,8 +25,8 @@ use swr_plugin::Output;
 use crate::dcs::{DcsFile, DcsMessage, NotDcs, parse};
 use crate::file_reconstruction::HandlerBuilder;
 use crate::lrit::{ProductHandler, ProductKind, ReconstructedFile};
-use crate::unhandled::{UnhandledHandler, UnhandledReport};
 use crate::selection::{Selection, StoredKind};
+use crate::unhandled::{UnhandledHandler, UnhandledReport};
 
 /// The largest filter file read, in octets.
 pub const MAX_FILTER_BYTES: u64 = 1 << 20;

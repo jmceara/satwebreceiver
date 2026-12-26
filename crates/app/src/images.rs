@@ -66,7 +66,13 @@ pub fn product_settings(configuration: &ConfigManager) -> ProductSettings {
 /// not kept: the next job tries again (the logo may have been uploaded since).
 #[derive(Default)]
 pub struct AnimationMarks {
-    last: Mutex<Option<(swr_config::Watermark, String, Arc<swr_image::watermark::Mark>)>>,
+    last: Mutex<
+        Option<(
+            swr_config::Watermark,
+            String,
+            Arc<swr_image::watermark::Mark>,
+        )>,
+    >,
 }
 
 impl AnimationMarks {
@@ -433,9 +439,7 @@ pub fn describe(event: &IndexEvent) -> Option<(bool, String)> {
         )),
         IndexEvent::MarkingDropped { count } => Some((
             true,
-            format!(
-                "{count} products were not queued for marking; the next pass finds them"
-            ),
+            format!("{count} products were not queued for marking; the next pass finds them"),
         )),
         IndexEvent::MarkingPass {
             made,
@@ -549,7 +553,10 @@ mod tests {
             swr_config::WatermarkScope::All,
         ] {
             settings.scope = scope;
-            assert!(matches!(marks.of(&settings, "S", logos), Watermarking::On(_)));
+            assert!(matches!(
+                marks.of(&settings, "S", logos),
+                Watermarking::On(_)
+            ));
         }
         // A logo that is not there: no mark, and the reason, tried again at the next job.
         settings.mode = swr_config::WatermarkMode::Logo;

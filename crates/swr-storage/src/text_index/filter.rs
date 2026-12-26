@@ -8,8 +8,8 @@
 //! Comparisons with a missing value are false (as in SQL), except `IsEmpty`; a group negated by
 //! `Not` is true when the inner one is false.
 
-use super::fields::{resolve, FieldKind, FieldValue, TextRecord, TextSource};
 use super::TextError;
+use super::fields::{FieldKind, FieldValue, TextRecord, TextSource, resolve};
 
 /// The deepest tree accepted (a guard for recursion; the API of task 378 sets a lower limit).
 pub const MAX_DEPTH: usize = 16;

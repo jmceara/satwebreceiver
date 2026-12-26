@@ -45,7 +45,9 @@ use std::time::{Duration, Instant, SystemTime};
 use swr_core::{
     EventBus, StopToken, Subscription, ThreadHandle, ThreadManager, ThreadRole, ThreadSpec,
 };
-use swr_image_proc::compose::{MismatchReason, ROLES, Recipe, Role, SCAN_TOLERANCE_SECONDS, same_channel};
+use swr_image_proc::compose::{
+    MismatchReason, ROLES, Recipe, Role, SCAN_TOLERANCE_SECONDS, same_channel,
+};
 use swr_storage::index::{self, IndexedProduct, Media, ReceptionStatus, SeriesKey};
 
 use crate::enhance::Output;
@@ -1133,6 +1135,7 @@ impl Runner {
             frames,
             output,
             automatic: true,
+            stamp: None,
         };
         if self.index.animation_submit(request).is_ok() {
             self.animated.insert(name, now);

@@ -28,9 +28,14 @@ pub use general::{
 };
 pub use history::{History, HistoryPoint};
 pub use history_service::{
-    Clock, DEFAULT_FLUSH_MINUTES, FlushStatus, LeftOut, LeftOutObserver, LeftOutReason, MAX_FLUSH_MINUTES, MAX_KEEP_DAYS,
-    MIN_FLUSH_MINUTES, MetricsHistory, MetricsHistoryService, MetricsInfo, MetricsSettings,
-    SettingsSource, system_clock,
+    Clock, DEFAULT_FLUSH_MINUTES, FlushStatus, LeftOut, LeftOutObserver, LeftOutReason,
+    MAX_FLUSH_MINUTES, MAX_KEEP_DAYS, MIN_FLUSH_MINUTES, MetricsHistory, MetricsHistoryService,
+    MetricsInfo, MetricsSettings, SettingsSource, system_clock,
+};
+pub use monitor::{
+    CPU_LOAD_MEASUREMENT, HISTORY_WINDOW, HistorySeries, MAX_HISTORY_POINTS, MAX_MEASUREMENTS,
+    MEMORY_LOAD_MEASUREMENT, MIN_HISTORY_POINTS, MeasurementSnapshot, Monitor, MonitorSettings,
+    Snapshot, SourceStatus,
 };
 pub use quality::{
     MAX_PENDING_MINUTES, QUALITY_EXTENSION, QualityMinute, QualityName, QualityPoint, QualityStore,
@@ -40,19 +45,14 @@ pub use segment::{
 };
 pub use series::{
     Cell, FINE_POINTS, FINE_STEP, FIVE_POINTS, FIVE_STEP, HistoryAnswer, Latest, MAX_QUERY_NAMES,
-    MAX_QUERY_POINTS, MAX_SERIES, MINUTE_POINTS, MINUTE_STEP, MIN_QUERY_POINTS, MetricsStore,
-    Period, Point, Query, SERIES_BYTES, Sample, SampleMeta, SeriesHistory, SeriesInfo,
-    SeriesMeta, Stats, StoreStats, Summary, Tier,
-};
-pub use monitor::{
-    CPU_LOAD_MEASUREMENT, HISTORY_WINDOW, HistorySeries, MAX_HISTORY_POINTS, MAX_MEASUREMENTS,
-    MEMORY_LOAD_MEASUREMENT, MIN_HISTORY_POINTS, MeasurementSnapshot, Monitor, MonitorSettings,
-    Snapshot, SourceStatus,
+    MAX_QUERY_POINTS, MAX_SERIES, MIN_QUERY_POINTS, MINUTE_POINTS, MINUTE_STEP, MetricsStore,
+    Period, Point, Query, SERIES_BYTES, Sample, SampleMeta, SeriesHistory, SeriesInfo, SeriesMeta,
+    Stats, StoreStats, Summary, Tier,
 };
 pub use service::MonitorService;
 pub use source::{
-    IntervalGroup, MeasurementKind, MeasurementSource, MeasurementSpec, Provenance, Reading, SourceFailure,
-    Thresholds, Value, is_valid_name,
+    IntervalGroup, MeasurementKind, MeasurementSource, MeasurementSpec, Provenance, Reading,
+    SourceFailure, Thresholds, Value, is_valid_name,
 };
 pub use sources::{
     CPU_PROCESS, CPU_USAGE, Category, CpuReader, CpuSource, CpuUsage, LinuxThermal, MAX_CORES,

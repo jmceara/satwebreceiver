@@ -2561,7 +2561,9 @@ fn the_public_gallery_is_checked_and_read() {
         code_at(&report, "images.publicGallery.products[3]"),
         issue_code::INVALID_TYPE
     );
-    let many: Vec<String> = (0..=swr_config::MAX_PUBLIC_GALLERY_PRODUCTS).map(|n| format!("channel:C{n}")).collect();
+    let many: Vec<String> = (0..=swr_config::MAX_PUBLIC_GALLERY_PRODUCTS)
+        .map(|n| format!("channel:C{n}"))
+        .collect();
     let report = report_of(&json!({ "images": { "publicGallery": { "products": many } } }));
     assert_eq!(
         code_at(&report, "images.publicGallery.products"),
@@ -2666,7 +2668,10 @@ fn the_text_index_options_have_defaults_and_ranges() {
     let storage = &set.settings.storage;
     assert!(!storage.text_index_enabled);
     assert_eq!(storage.text_index_flush_seconds, 5);
-    assert_eq!(storage.text_index_bulletin_days, 0, "0 follows the bulletin tiers");
+    assert_eq!(
+        storage.text_index_bulletin_days, 0,
+        "0 follows the bulletin tiers"
+    );
     for (key, value) in [
         ("textIndexFlushSeconds", json!(0)),
         ("textIndexFlushSeconds", json!(4)),
@@ -2705,7 +2710,10 @@ fn the_dcs_filter_options_have_defaults_and_limits() {
         } }))
         .unwrap();
     assert!(!set.settings.storage.text_index_dcs_all_platforms);
-    assert_eq!(set.settings.storage.text_index_dcs_filter_file, "dcs/platforms.txt");
+    assert_eq!(
+        set.settings.storage.text_index_dcs_filter_file,
+        "dcs/platforms.txt"
+    );
     for (key, value) in [
         ("textIndexDcsAllPlatforms", json!("no")),
         ("textIndexDcsFilterFile", json!(7)),
@@ -3269,19 +3277,52 @@ fn the_metrics_history_options_have_defaults_limits_and_types() {
     assert!(history.enabled);
     assert_eq!((history.flush_minutes, history.keep_days), (5, 7));
     for (value, path) in [
-        (json!({ "flushMinutes": 4 }), "monitoring.metricsHistory.flushMinutes"),
-        (json!({ "flushMinutes": 1441 }), "monitoring.metricsHistory.flushMinutes"),
-        (json!({ "flushMinutes": "10" }), "monitoring.metricsHistory.flushMinutes"),
-        (json!({ "keepDays": 0 }), "monitoring.metricsHistory.keepDays"),
-        (json!({ "keepDays": 8 }), "monitoring.metricsHistory.keepDays"),
+        (
+            json!({ "flushMinutes": 4 }),
+            "monitoring.metricsHistory.flushMinutes",
+        ),
+        (
+            json!({ "flushMinutes": 1441 }),
+            "monitoring.metricsHistory.flushMinutes",
+        ),
+        (
+            json!({ "flushMinutes": "10" }),
+            "monitoring.metricsHistory.flushMinutes",
+        ),
+        (
+            json!({ "keepDays": 0 }),
+            "monitoring.metricsHistory.keepDays",
+        ),
+        (
+            json!({ "keepDays": 8 }),
+            "monitoring.metricsHistory.keepDays",
+        ),
         (json!({ "enabled": 1 }), "monitoring.metricsHistory.enabled"),
-        (json!({ "interval": 5 }), "monitoring.metricsHistory.interval"),
+        (
+            json!({ "interval": 5 }),
+            "monitoring.metricsHistory.interval",
+        ),
         (json!({ "series": [] }), "monitoring.metricsHistory.series"),
-        (json!({ "series": "cpu." }), "monitoring.metricsHistory.series"),
-        (json!({ "series": ["a", "a"] }), "monitoring.metricsHistory.series[1]"),
-        (json!({ "series": ["CPU"] }), "monitoring.metricsHistory.series[0]"),
-        (json!({ "series": ["."] }), "monitoring.metricsHistory.series[0]"),
-        (json!({ "series": ["a".repeat(65)] }), "monitoring.metricsHistory.series[0]"),
+        (
+            json!({ "series": "cpu." }),
+            "monitoring.metricsHistory.series",
+        ),
+        (
+            json!({ "series": ["a", "a"] }),
+            "monitoring.metricsHistory.series[1]",
+        ),
+        (
+            json!({ "series": ["CPU"] }),
+            "monitoring.metricsHistory.series[0]",
+        ),
+        (
+            json!({ "series": ["."] }),
+            "monitoring.metricsHistory.series[0]",
+        ),
+        (
+            json!({ "series": ["a".repeat(65)] }),
+            "monitoring.metricsHistory.series[0]",
+        ),
         (
             json!({ "series": (0..97).map(|n| format!("m{n}")).collect::<Vec<_>>() }),
             "monitoring.metricsHistory.series",
@@ -3297,7 +3338,10 @@ fn the_metrics_history_options_have_defaults_limits_and_types() {
     let chosen = validator()
         .validate(&json!({ "monitoring": { "metricsHistory": { "series": names } } }))
         .unwrap();
-    assert_eq!(chosen.settings.monitoring.metrics_history.series, Some(names));
+    assert_eq!(
+        chosen.settings.monitoring.metrics_history.series,
+        Some(names)
+    );
     let report = report_of(&json!({ "monitoring": { "metricsHistory": [] } }));
     let _ = code_at(&report, "monitoring.metricsHistory");
 }

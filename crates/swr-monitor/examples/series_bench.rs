@@ -159,7 +159,11 @@ fn main() {
     let platform = Platform::from_description(
         PlatformDescription::from_identification(
             PlatformInfo::new(None, None, std::env::consts::ARCH, None),
-            if cfg!(windows) { OsFamily::Windows } else { OsFamily::Linux },
+            if cfg!(windows) {
+                OsFamily::Windows
+            } else {
+                OsFamily::Linux
+            },
         ),
         &ProfileOverrides::new(),
     );
@@ -212,9 +216,15 @@ fn main() {
     flush_micros.sort_by(f64::total_cmp);
     let mean_tick = tick_micros.iter().sum::<f64>() / tick_micros.len().max(1) as f64;
     let flush_mean = flush_micros.iter().sum::<f64>() / flush_micros.len().max(1) as f64;
-    println!("series in the file: {}; kept: {}", names.len(), history.series().len());
+    println!(
+        "series in the file: {}; kept: {}",
+        names.len(),
+        history.series().len()
+    );
     println!("dropped (store full): {:?}", history.dropped_names());
-    println!("simulated: {days} days, {ticks} ticks, flush every {flush_minutes} min, wall {simulated:.1?}");
+    println!(
+        "simulated: {days} days, {ticks} ticks, flush every {flush_minutes} min, wall {simulated:.1?}"
+    );
     println!(
         "tick (no write): mean {mean_tick:.1} us, p50 {:.1}, p99 {:.1}, max {:.1}; at one tick every 5 s = {:.4} % of one core",
         percentile(&tick_micros, 0.5),
@@ -266,7 +276,13 @@ fn main() {
     // The API reads: seven series, every range, with and without the comparison.
     let seven: Vec<&str> = names.iter().take(7).map(|(n, ..)| *n).collect();
     let now = start + ticks * 5;
-    for (label, seconds) in [("15m", 900_u64), ("1h", 3_600), ("6h", 21_600), ("24h", 86_400), ("7d", 604_800)] {
+    for (label, seconds) in [
+        ("15m", 900_u64),
+        ("1h", 3_600),
+        ("6h", 21_600),
+        ("24h", 86_400),
+        ("7d", 604_800),
+    ] {
         for compare in [false, true] {
             let mut took: Vec<f64> = (0..30)
                 .map(|_| {
@@ -309,7 +325,10 @@ fn main() {
         resident_bytes().saturating_sub(before_restore) / 1024
     );
     if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
-        for line in status.lines().filter(|l| l.starts_with("VmHWM") || l.starts_with("VmRSS")) {
+        for line in status
+            .lines()
+            .filter(|l| l.starts_with("VmHWM") || l.starts_with("VmRSS"))
+        {
             println!("process {line}");
         }
     }

@@ -829,7 +829,13 @@ pub(super) fn run_sheet(
         ],
         thumbnails: sheet.format == Format::Png,
     };
-    let copy = marked::prepare_sheet(&context, &canvas.pixels, (g.width, g.height), channels, &described);
+    let copy = marked::prepare_sheet(
+        &context,
+        &canvas.pixels,
+        (g.width, g.height),
+        channels,
+        &described,
+    );
     let product = store_product(index, &described, &partial)?;
     marked::finish(index, id, &product, copy);
     context.progress(sheet.panels.len(), skipped as usize);

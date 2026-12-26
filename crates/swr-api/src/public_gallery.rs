@@ -322,11 +322,7 @@ fn published_as<'a>(
     entry: &IndexEntry,
     now: SystemTime,
 ) -> Option<&'a PublicSelector> {
-    selected(
-        &published.selectors,
-        published.window_start(now),
-        entry,
-    )
+    selected(&published.selectors, published.window_start(now), entry)
 }
 
 /// The selector `entry` matches among `selectors`, when it is an image, is not still being received
@@ -1226,7 +1222,15 @@ pub(crate) async fn animation(
     if !is_animation(&found.product.entry) {
         return Err(not_found());
     }
-    animation_file(context, &found.pixels, &found.product, method, headers, false).await
+    animation_file(
+        context,
+        &found.pixels,
+        &found.product,
+        method,
+        headers,
+        false,
+    )
+    .await
 }
 
 /// `GET /api/v1/public/gallery/products/{id}/download`: the image of `…/image` (the stored file

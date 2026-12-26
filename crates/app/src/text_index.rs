@@ -16,14 +16,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use swr_config::ConfigManager;
 use swr_core::{EventBus, StandardState, ThreadHandle, ThreadManager};
-use swr_plugin_goes_hrit::dcs::DcsMessage;
-use swr_plugin_goes_hrit::dcs_hub::{DcsHub, DcsSettings};
 use swr_monitor::{
     IntervalGroup, MeasurementSource, MeasurementSpec, Reading, SourceFailure, Value,
 };
+use swr_plugin_goes_hrit::dcs::DcsMessage;
+use swr_plugin_goes_hrit::dcs_hub::{DcsHub, DcsSettings};
 use swr_storage::db::{Database, DatabaseOptions};
 use swr_storage::text_index::{
-    real_clock, DcsRecord, EventSink, IndexConfig, IndexEvent, IndexStatus, TextIndex,
+    DcsRecord, EventSink, IndexConfig, IndexEvent, IndexStatus, TextIndex, real_clock,
 };
 
 /// The time given to the writer to flush and stop, and to the database to close.

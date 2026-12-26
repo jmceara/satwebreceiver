@@ -4,6 +4,7 @@
  * What the export of an animation sends (task 222): the series that is shown, the frames of it that
  * are shown and the settings of the file. Pure functions; the dialog and the tests share them.
  */
+import { serverOffsetMinutes } from '../../i18n/serverClock';
 import type {
   AnimationExportFormat,
   AnimationExportRequest,
@@ -22,6 +23,8 @@ export interface ExportSettings {
   readonly fps: number;
   /** How long the last frame is held, in milliseconds. */
   readonly dwellLastMs: number;
+  /** Writes the time of each picture on its frame. */
+  readonly writeTimes?: boolean | undefined;
 }
 
 /** The nearest value inside the range. */
@@ -80,6 +83,11 @@ export function windowOf(
  * hours) may have left its first frame behind by the time the person asks, so the window of the
  * series is widened to hold every frame sent, whole seconds, the end excluded.
  */
+function offsetOf(time: string | undefined) {
+  const offset = time === undefined ? null : serverOffsetMinutes(time);
+  return offset === null ? {} : { utcOffsetMinutes: offset };
+}
+
 export function buildExportRequest(
   series: AnimationExportSeries,
   frames: readonly SeriesFrame[],
@@ -92,6 +100,7 @@ export function buildExportRequest(
     maxSide: settings.maxSide,
     format: settings.format,
     dwellLastMs: settings.dwellLastMs,
+    ...(settings.writeTimes === true ? { writeTimes: true, ...offsetOf(frames[0]?.time) } : {}),
   };
 }
 

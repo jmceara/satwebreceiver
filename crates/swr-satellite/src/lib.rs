@@ -29,8 +29,8 @@ pub use magnetic::{
 };
 pub use manager::{Overview, ProfileView, SatelliteManager, Selected};
 pub use offer::{
-    CLEAR_HORIZON_ELEVATION_DEG, LOWEST_RECEIVABLE_ELEVATION_DEG, OfferRefusal, OfferedSatellite, best,
-    offer,
+    CLEAR_HORIZON_ELEVATION_DEG, LOWEST_RECEIVABLE_ELEVATION_DEG, OfferRefusal, OfferedSatellite,
+    best, offer,
 };
 pub use orbit::{
     AgeState, ElementsFormat, FetchError, FetchLimits, Fetcher, Geodetic, InputError,

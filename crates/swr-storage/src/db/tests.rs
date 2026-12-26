@@ -506,7 +506,10 @@ fn a_migration_keeps_a_verified_backup_that_the_older_code_opens() {
     store.close();
     let kept = backups(dir.path());
     assert_eq!(kept.len(), 1, "{kept:?}");
-    assert!(kept[0].starts_with("metadata.sqlite.before-v25-to-v26-"), "{kept:?}");
+    assert!(
+        kept[0].starts_with("metadata.sqlite.before-v25-to-v26-"),
+        "{kept:?}"
+    );
     assert!(events.iter().any(|e| matches!(
         e,
         DatabaseEvent::MigrationBackup { from: 25, to: 26, bytes, .. } if *bytes > 0
@@ -579,10 +582,23 @@ fn only_the_newest_backups_are_kept() {
     let path = dir.path().join("metadata.sqlite");
     let folder = dir.path().join("backups");
     fs::create_dir_all(&folder).unwrap();
-    for stamp in ["20260101T000000Z", "20260102T000000Z", "20260103T000000Z", "20260104T000000Z"] {
-        fs::write(folder.join(format!("metadata.sqlite.before-v1-to-v2-{stamp}")), b"x").unwrap();
+    for stamp in [
+        "20260101T000000Z",
+        "20260102T000000Z",
+        "20260103T000000Z",
+        "20260104T000000Z",
+    ] {
+        fs::write(
+            folder.join(format!("metadata.sqlite.before-v1-to-v2-{stamp}")),
+            b"x",
+        )
+        .unwrap();
     }
-    fs::write(folder.join("other.sqlite.before-v1-to-v2-20250101T000000Z"), b"x").unwrap();
+    fs::write(
+        folder.join("other.sqlite.before-v1-to-v2-20250101T000000Z"),
+        b"x",
+    )
+    .unwrap();
     SqliteBackend::new(&path).prune_pre_migration_copies(2);
     let kept = backups(dir.path());
     assert_eq!(

@@ -72,7 +72,10 @@ fn the_heading_and_the_station_reach_the_record_for_the_text_index() {
     assert_eq!(b.station, "KSEA");
     // Text with no heading has neither.
     let plain = input_from("x.txt", b"free text", utc(2026, 11, 14, 16, 55));
-    assert_eq!((plain.wmo_header.as_str(), plain.station.as_str()), ("", ""));
+    assert_eq!(
+        (plain.wmo_header.as_str(), plain.station.as_str()),
+        ("", "")
+    );
 }
 
 #[test]

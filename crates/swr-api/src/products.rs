@@ -2414,7 +2414,13 @@ fn preview_response(
         preview.quality
     );
     let content_type = preview.content_type();
-    validated(headers, &etag, RENDITION_MAX_AGE, content_type, preview.jpeg)
+    validated(
+        headers,
+        &etag,
+        RENDITION_MAX_AGE,
+        content_type,
+        preview.jpeg,
+    )
 }
 
 /// The `maxSide` of an image content request: absent, or one of [`DISPLAY_SIDES`]. Nothing else is a

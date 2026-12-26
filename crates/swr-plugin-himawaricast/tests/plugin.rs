@@ -4,11 +4,7 @@
 //! contract; the conformance kit on each stage; the chain from samples to products against the files
 //! that were sent; a break in the reception.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::cast_possible_truncation
-)]
+#![allow(clippy::unwrap_used, clippy::panic, clippy::cast_possible_truncation)]
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -16,8 +12,8 @@ use std::sync::Arc;
 use swr_core::{ComplexUnit, PacketUnit, PerformanceProfile, ProfileId, SelectionReason, Unit};
 use swr_plugin::testing::{check_stage, drive};
 use swr_plugin::{
-    BuildContext, DataKind, Endpoint, KnownCounters, NoActivity, PlatformTarget,
-    PluginState, RegistryBuilder, Stage, StageStatus, WellKnown, resolve,
+    BuildContext, DataKind, Endpoint, KnownCounters, NoActivity, PlatformTarget, PluginState,
+    RegistryBuilder, Stage, StageStatus, WellKnown, resolve,
 };
 use swr_plugin_himawaricast::images::{HRIT_IMAGE, OTHER_FILE, PRODUCT_TYPES};
 use swr_plugin_himawaricast::plugin::{CAPABILITIES, PROTOCOL, hardware_requirements, pipeline};

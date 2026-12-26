@@ -11,8 +11,8 @@
 //! fact. Documentation: `docs/modules/swr-pipeline.md`.
 
 mod build;
-mod chain;
 pub mod catalog;
+mod chain;
 mod error;
 mod graph;
 mod ident;

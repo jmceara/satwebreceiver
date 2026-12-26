@@ -177,7 +177,13 @@ impl TableWriter {
     /// A writer of `spec` in `format`. `preamble` is used by JSON only.
     #[must_use]
     pub fn new(spec: TableSpec, format: TableFormat, preamble: Preamble) -> Self {
-        Self::with_columns(spec.format, spec.version, spec.columns.to_vec(), format, preamble)
+        Self::with_columns(
+            spec.format,
+            spec.version,
+            spec.columns.to_vec(),
+            format,
+            preamble,
+        )
     }
 
     /// A writer of the table `format_name` at `version` with the columns the caller chose (a table
@@ -450,7 +456,10 @@ mod tests {
             .expect("row");
         assert!(matches!(
             writer.row(&[Cell::Empty], &mut out),
-            Err(TableError::Width { expected: 2, found: 1 })
+            Err(TableError::Width {
+                expected: 2,
+                found: 1
+            })
         ));
         assert_eq!(String::from_utf8(out).unwrap(), "b,a\r\n2,'=x\r\n");
         let mut json = TableWriter::with_columns(

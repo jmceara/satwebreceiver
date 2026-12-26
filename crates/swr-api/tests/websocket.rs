@@ -1160,7 +1160,10 @@ async fn the_chain_channel_is_silent_without_subscribers_and_sends_changes_at_mo
     assert_eq!(first["channel"], swr_api::CHAIN_CHANNEL);
     let stage = &first["data"]["instances"][0]["stages"][0];
     assert_eq!(first["data"]["instances"][0]["instance"], "goes-east");
-    assert_eq!((stage["in"].as_u64(), stage["out"].as_u64()), (Some(11), Some(10)));
+    assert_eq!(
+        (stage["in"].as_u64(), stage["out"].as_u64()),
+        (Some(11), Some(10))
+    );
     assert_eq!(stage["lost"][0]["reason"], "sequence_gap");
     assert_eq!(stage["dropped"], Value::Null);
 

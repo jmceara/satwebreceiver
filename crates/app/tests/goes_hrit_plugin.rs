@@ -18,9 +18,9 @@
     dead_code
 )]
 
-mod common;
 #[path = "../src/chain.rs"]
 mod chain;
+mod common;
 #[path = "../src/constellation.rs"]
 mod constellation;
 #[path = "../src/goes_hrit.rs"]

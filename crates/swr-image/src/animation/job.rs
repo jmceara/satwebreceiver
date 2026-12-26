@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Value, json};
+use swr_image_proc::animation::layout::Plane;
 use swr_image_proc::animation::{AnimationError, Format, GifWriter, Histogram, Output, Palette};
 use swr_storage::Area;
 use swr_storage::derived::{self, DerivedError, NewDerivedFile};
@@ -300,6 +301,39 @@ struct SeriesFrames<'a> {
     context: &'a Context<'a>,
     products: Vec<IndexedProduct>,
     plan: Plan,
+    /// The offset of [`Request::stamp`](super::Request::stamp).
+    stamp: Option<i16>,
+}
+
+/// `2026-12-26 14:00 UTC`, followed by the local time (with its day when that is another one).
+fn stamp_text(time: SystemTime, offset_minutes: i16) -> String {
+    let utc = layout::utc_timestamp(time);
+    let text = format!("{} {} UTC", &utc[..10], &utc[11..16]);
+    if offset_minutes == 0 {
+        return text;
+    }
+    let shift = Duration::from_secs(u64::from(offset_minutes.unsigned_abs()) * 60);
+    let local = layout::utc_timestamp(if offset_minutes < 0 {
+        time.checked_sub(shift).unwrap_or(time)
+    } else {
+        time.checked_add(shift).unwrap_or(time)
+    });
+    let (hours, minutes) = (
+        offset_minutes.unsigned_abs() / 60,
+        offset_minutes.unsigned_abs() % 60,
+    );
+    let day = if local[..10] == utc[..10] {
+        String::new()
+    } else {
+        format!("{} ", &local[5..10])
+    };
+    let sign = if offset_minutes < 0 { '-' } else { '+' };
+    let part = if minutes == 0 {
+        String::new()
+    } else {
+        format!(":{minutes:02}")
+    };
+    format!("{text}  {day}{} GMT{sign}{hours}{part}", &local[11..16])
 }
 
 impl Frames for SeriesFrames<'_> {
@@ -308,7 +342,24 @@ impl Frames for SeriesFrames<'_> {
     }
 
     fn get(&mut self, index: usize) -> Result<Image, Read> {
-        self.context.frame(&self.products[index], self.plan)
+        let product = &self.products[index];
+        let image = self.context.frame(product, self.plan)?;
+        let Some(offset) = self.stamp else {
+            return Ok(image);
+        };
+        let mut plane = Plane {
+            width: image.width,
+            height: image.height,
+            channels: image.channels,
+            pixels: image.pixels,
+        };
+        plane.stamp(&stamp_text(product.entry.product_time, offset));
+        Ok(Image {
+            width: plane.width,
+            height: plane.height,
+            channels: plane.channels,
+            pixels: plane.pixels,
+        })
     }
 
     fn id(&self, index: usize) -> String {
@@ -351,6 +402,7 @@ fn execute_series(
         context: &context,
         products,
         plan,
+        stamp: request.stamp,
     };
     let (partial, mut written) = make_file(&context, &mut source, plan)?;
     written.missing = missing;
@@ -377,6 +429,7 @@ fn execute_series(
         "fps": output.fps,
         "maxSide": output.max_side,
         "dwellLastMs": output.dwell_last_ms,
+        "timeWritten": request.stamp.is_some(),
         "width": plan.size.0,
         "height": plan.size.1,
         "encoder": written.encoder,
@@ -926,4 +979,24 @@ pub(super) fn store_product(
             .append(&stored.id, now, "derived_created", &own);
     }
     Ok(stored.id)
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    use super::*;
+
+    #[test]
+    fn a_stamp_names_utc_and_the_local_time_with_its_day_when_it_differs() {
+        // 2026-11-14 01:00:00 UTC
+        let time = SystemTime::UNIX_EPOCH + Duration::from_hours(498_505);
+        assert_eq!(stamp_text(time, 0), "2026-11-14 01:00 UTC");
+        assert_eq!(
+            stamp_text(time, -180),
+            "2026-11-14 01:00 UTC  11-13 22:00 GMT-3"
+        );
+        assert_eq!(
+            stamp_text(time, 330),
+            "2026-11-14 01:00 UTC  06:30 GMT+5:30"
+        );
+    }
 }

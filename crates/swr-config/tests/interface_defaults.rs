@@ -56,6 +56,9 @@ fn a_known_name_is_accepted_and_an_unknown_one_is_refused_with_its_path() {
         ("menuVariant", "story2"),
     ] {
         let report = validator.dry_run(&json!({"interface": { key: bad }}));
-        assert!(report.at(&format!("interface.{key}")).is_some(), "{key}: {report:?}");
+        assert!(
+            report.at(&format!("interface.{key}")).is_some(),
+            "{key}: {report:?}"
+        );
     }
 }

@@ -277,5 +277,4 @@ mod tests {
         );
         assert!(words(&["create-admin", "--check", "--user", "x"]).is_err());
     }
-
 }

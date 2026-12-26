@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use swr_core::{EventBus, ThreadManager};
 
-use super::sqlite::{select_statement, SqliteTextStore};
+use super::sqlite::{SqliteTextStore, select_statement};
 use super::*;
 use crate::db::contract::query;
 use crate::db::{Database, DatabaseOptions};
@@ -579,11 +579,13 @@ fn the_defaults_are_the_documented_ones_and_a_flush_interval_of_zero_is_refused(
         5
     );
     assert!(IndexConfig::default().records_unfiled_bulletins());
-    assert!(!IndexConfig {
-        bulletin_days: 0,
-        ..IndexConfig::default()
-    }
-    .records_unfiled_bulletins());
+    assert!(
+        !IndexConfig {
+            bulletin_days: 0,
+            ..IndexConfig::default()
+        }
+        .records_unfiled_bulletins()
+    );
 }
 
 #[test]
@@ -1408,7 +1410,11 @@ fn identifiers_continue_after_a_restart() {
 fn a_query_past_its_deadline_is_cancelled_and_the_reader_serves_the_next_one() {
     let r = real(config());
     for i in 0..1_500 {
-        push(&r.index, i, "a long enough line of weather text for the scan to take a while");
+        push(
+            &r.index,
+            i,
+            "a long enough line of weather text for the scan to take a while",
+        );
     }
     r.index.flush_now();
     let slow = Some(Filter::condition(
@@ -1424,7 +1430,8 @@ fn a_query_past_its_deadline_is_cancelled_and_the_reader_serves_the_next_one() {
         Err(TextError::Timeout)
     ));
     assert!(matches!(
-        r.index.count_until(TextSource::Bulletins, slow.as_ref(), Some(past)),
+        r.index
+            .count_until(TextSource::Bulletins, slow.as_ref(), Some(past)),
         Err(TextError::Timeout)
     ));
     // The limit does not stay on the connection: the same statement runs to the end without one,

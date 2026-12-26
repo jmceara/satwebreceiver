@@ -96,7 +96,11 @@ fn scene(u: f32, v: f32) -> [f32; 3] {
     mix(ground, [0.96, 0.97, 1.0], cloud)
 }
 
-#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)] // pixel indices are below 2^11; a channel is clamped to 0..=255 first
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)] // pixel indices are below 2^11; a channel is clamped to 0..=255 first
 fn pixel(shape: SampleShape, x: u32, y: u32, width: u32, height: u32) -> [u16; 3] {
     let (u, v) = (x as f32 / width as f32, y as f32 / height as f32);
     let rgb = if shape == SampleShape::Disc {

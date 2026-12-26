@@ -69,6 +69,7 @@ fn request(frames: &[IndexedProduct], output: Output) -> Request {
         frames: frames.iter().map(|p| p.entry.id.clone()).collect(),
         output,
         automatic: false,
+        stamp: None,
     }
 }
 
@@ -257,6 +258,27 @@ fn the_same_request_gives_the_same_product() {
         .filter(|p| p.entry.product_type == "animation")
         .collect();
     assert_eq!(animations.len(), 1);
+    station.stop();
+}
+
+#[test]
+fn an_asked_time_is_written_on_every_frame() {
+    let station = station();
+    let products = gray_frames(&station, 2);
+    let frames_of = |stamp| {
+        let mut asked = request(&products, output(Format::Gif));
+        asked.stamp = stamp;
+        let view = run(&station, asked);
+        assert_eq!(view.state, State::Done, "{view:?}");
+        let (_, bytes) = stored_file(&station, view.product_id.as_ref().unwrap());
+        decoded(&bytes).1
+    };
+    let plain = frames_of(None);
+    let written = frames_of(Some(-180));
+    assert_eq!(written.len(), plain.len());
+    for (with, without) in written.iter().zip(&plain) {
+        assert_ne!(with.1, without.1);
+    }
     station.stop();
 }
 
@@ -686,7 +708,11 @@ fn measure_the_default_animation_under_a_busy_receiver() {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let levels: Vec<usize> = std::env::var("SWR_MEASURE_BUSY").map_or_else(
         |_| vec![0, cores.saturating_sub(1), cores],
-        |text| text.split(',').filter_map(|v| v.trim().parse().ok()).collect(),
+        |text| {
+            text.split(',')
+                .filter_map(|v| v.trim().parse().ok())
+                .collect()
+        },
     );
     let station = station();
     let frames: Vec<IndexedProduct> = (0..24)
@@ -733,10 +759,12 @@ fn measure_the_default_animation_under_a_busy_receiver() {
             .map(|_| {
                 let (stop, work) = (Arc::clone(&stop), Arc::clone(&work));
                 std::thread::spawn(move || {
-                    let taps: Vec<(f32, f32)> =
-                        (0..64).map(|k| (k as f32 * 0.01, 1.0 - k as f32 * 0.01)).collect();
-                    let input: Vec<(f32, f32)> =
-                        (0..4096).map(|k| ((k % 17) as f32, (k % 5) as f32)).collect();
+                    let taps: Vec<(f32, f32)> = (0..64)
+                        .map(|k| (k as f32 * 0.01, 1.0 - k as f32 * 0.01))
+                        .collect();
+                    let input: Vec<(f32, f32)> = (0..4096)
+                        .map(|k| ((k % 17) as f32, (k % 5) as f32))
+                        .collect();
                     let mut sink = 0.0_f32;
                     while !stop.load(Ordering::Relaxed) {
                         let mut acc = (0.0_f32, 0.0_f32);

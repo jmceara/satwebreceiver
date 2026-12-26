@@ -859,9 +859,9 @@ fn services(
         pipelines.clone(),
         instances.clone(),
     ));
-    if let Err(error) = monitor.register(Box::new(crate::chain::ChainMeasurements::new(Arc::clone(
-        &chain,
-    )))) {
+    if let Err(error) = monitor.register(Box::new(crate::chain::ChainMeasurements::new(
+        Arc::clone(&chain),
+    ))) {
         swr_logging::system!(warn, "the signal chain is not monitored: {error}");
     }
     // The pass gate (task 303): starts and stops the gated instances with the predicted passes;
@@ -921,8 +921,12 @@ fn services(
             let metrics = &monitoring.metrics_history;
             crate::quality_history::RecorderSettings {
                 history: monitoring.quality_history.clone(),
-                flush_interval: MetricsSettings::new(true, metrics.flush_minutes, metrics.keep_days)
-                    .flush_interval,
+                flush_interval: MetricsSettings::new(
+                    true,
+                    metrics.flush_minutes,
+                    metrics.keep_days,
+                )
+                .flush_interval,
             }
         })
     };

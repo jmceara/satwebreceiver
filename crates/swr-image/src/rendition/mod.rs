@@ -362,7 +362,12 @@ impl crate::ImageIndex {
                 quality: CARD_QUALITY,
             });
         }
-        if self.shared.thumbnails.failure_of(id, Kind::CardPreview).is_none() {
+        if self
+            .shared
+            .thumbnails
+            .failure_of(id, Kind::CardPreview)
+            .is_none()
+        {
             self.shared.thumbnails.demand(id, Kind::CardPreview);
         }
         self.preview(product)
@@ -568,7 +573,13 @@ const CARD_QUALITY: u8 = 70;
 /// (never enlarged), as a JPEG.
 pub(crate) fn make_preview(shared: &Shared, id: &str) {
     let settings = shared.renditions.settings();
-    make_reduced(shared, id, Kind::Preview, settings.preview_max_side, settings.jpeg_quality);
+    make_reduced(
+        shared,
+        id,
+        Kind::Preview,
+        settings.preview_max_side,
+        settings.jpeg_quality,
+    );
 }
 
 /// Makes the small preview of product `id`.

@@ -213,7 +213,10 @@ mod tests {
         );
         assert!((MIN_METRICS_KEEP_DAYS..=MAX_METRICS_KEEP_DAYS).contains(&defaults.keep_days));
         let read = metrics_history_from_value(&serde_json::json!({ "flushMinutes": 30 })).unwrap();
-        assert_eq!((read.enabled, read.flush_minutes, read.keep_days), (true, 30, 7));
+        assert_eq!(
+            (read.enabled, read.flush_minutes, read.keep_days),
+            (true, 30, 7)
+        );
         assert!(metrics_history_from_value(&serde_json::json!({ "keepDays": "7" })).is_none());
     }
 

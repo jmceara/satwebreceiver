@@ -263,7 +263,9 @@ async fn every_state_changing_route_refuses_a_foreign_content_type_and_an_oversi
         // `tests/backup.rs` (task 030, the documented exception to API-6).
         // The watermark logo upload takes a picture of up to 2 MiB, never JSON: its limit is tested in
         // `tests/watermark.rs` (task 396).
-        if decl.path.starts_with("/api/v1/backups/upload/") || decl.path == "/api/v1/images/watermark/logo" {
+        if decl.path.starts_with("/api/v1/backups/upload/")
+            || decl.path == "/api/v1/images/watermark/logo"
+        {
             continue;
         }
         let reply = send(

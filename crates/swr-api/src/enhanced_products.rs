@@ -548,8 +548,8 @@ pub(crate) async fn add_missing(
         if enable_animation {
             animated = upgradable_of(rules);
             for rule in &animated {
-                let (frames, frame_ms) = swr_config::built_in_animation_keys(&rule.id)
-                    .ok_or_else(rule_not_found)?;
+                let (frames, frame_ms) =
+                    swr_config::built_in_animation_keys(&rule.id).ok_or_else(rule_not_found)?;
                 if let Some(entry) = rules.get_mut(&rule.id).and_then(Value::as_object_mut) {
                     entry.insert("animationFrames".to_owned(), Value::from(frames));
                     entry.insert("animationFrameMs".to_owned(), Value::from(frame_ms));
@@ -732,7 +732,10 @@ fn composition_preview(
         }
     }
     let mut output = swr_image::Output::default();
-    let sources = match (<[IndexedProduct; 3]>::try_from(found), prepared.rule.neighbour) {
+    let sources = match (
+        <[IndexedProduct; 3]>::try_from(found),
+        prepared.rule.neighbour,
+    ) {
         (Ok([red, green, blue]), _) => Sources { red, green, blue },
         (Err(_), Some(tolerance)) => {
             output.neighbour = Some(tolerance);

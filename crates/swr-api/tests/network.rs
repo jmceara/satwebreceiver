@@ -263,7 +263,10 @@ fn free_port() -> u16 {
 
 /// Starts with a second listener on a free port. A port found free can be taken by another process
 /// before the station binds it, and the station then starts without it: another port is tried.
-fn start_with_port(start: impl Fn(u16) -> Running, bound: impl Fn(&Running) -> bool) -> (Running, u16) {
+fn start_with_port(
+    start: impl Fn(u16) -> Running,
+    bound: impl Fn(&Running) -> bool,
+) -> (Running, u16) {
     loop {
         let port = free_port();
         let running = start(port);
@@ -668,12 +671,21 @@ async fn a_phone_has_an_https_address_beside_the_plain_one_with_its_own_rules() 
         parse(&read_all(&mut stream).await)
     };
     // The plain address stays plain and tells where the phone goes.
-    let here = http(plain, &request_text("GET", CERTIFICATE_PATH, "localhost", &[])).await;
+    let here = http(
+        plain,
+        &request_text("GET", CERTIFICATE_PATH, "localhost", &[]),
+    )
+    .await;
     assert_eq!(here.json()["https"], "off");
     assert_eq!(here.json()["secure"], false);
     assert_eq!(here.json()["phonePort"], phone.port());
     // Behind a reverse proxy the port is not at the address the browser has.
-    let proxied = request_text("GET", CERTIFICATE_PATH, "localhost", &[("X-Forwarded-For", "10.0.0.9")]);
+    let proxied = request_text(
+        "GET",
+        CERTIFICATE_PATH,
+        "localhost",
+        &[("X-Forwarded-For", "10.0.0.9")],
+    );
     assert_eq!(http(plain, &proxied).await.json()["phonePort"], Value::Null);
     // The phone is on a secure connection, with the certificate of the station and no HSTS: HSTS
     // would close the plain address of the same host in that browser.
@@ -684,7 +696,12 @@ async fn a_phone_has_an_https_address_beside_the_plain_one_with_its_own_rules() 
     assert_eq!(there.header("strict-transport-security"), None);
     // Each address accepts the origin of its own transport only, and the same hosts.
     let open = |origin: &str| {
-        request_text("POST", "/api/v1/antenna/alignment/phone", "localhost", &[("Origin", origin)])
+        request_text(
+            "POST",
+            "/api/v1/antenna/alignment/phone",
+            "localhost",
+            &[("Origin", origin)],
+        )
     };
     assert_eq!(ask(open("http://localhost")).await.status, 403);
     assert_ne!(ask(open("https://localhost")).await.status, 403);
@@ -700,7 +717,11 @@ async fn a_phone_port_that_is_taken_does_not_stop_the_station() {
     let running = with_phone(taken.local_addr().unwrap().port());
     assert_eq!(running.phone, None);
     let plain = SocketAddr::from(([127, 0, 0, 1], running.addr.port()));
-    let here = http(plain, &request_text("GET", CERTIFICATE_PATH, "localhost", &[])).await;
+    let here = http(
+        plain,
+        &request_text("GET", CERTIFICATE_PATH, "localhost", &[]),
+    )
+    .await;
     assert_eq!(here.status, 200);
     assert_eq!(here.json()["phonePort"], Value::Null);
     running.stop().await;

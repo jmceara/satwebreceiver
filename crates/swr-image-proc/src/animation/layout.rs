@@ -359,6 +359,31 @@ impl Plane {
         let _ = ROWS;
     }
 
+    /// Writes `text` in white on a black strip in the bottom-left corner, as wide as the text and in
+    /// a size that follows the width of the picture: the time of a frame of an animation.
+    pub fn stamp(&mut self, text: &str) {
+        let columns = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
+        let units = columns
+            .saturating_mul(ADVANCE.unsigned_abs())
+            .saturating_add(4);
+        let scale = (self.width / 400)
+            .clamp(1, 4)
+            .min(self.width / units.max(1))
+            .max(1);
+        let width = units.saturating_mul(scale).min(self.width);
+        let strip = label_height(scale);
+        let top = self.height.saturating_sub(strip);
+        self.label(0, top, width, scale, text);
+        if self.channels == 4 {
+            for row in top..self.height {
+                for column in 0..width {
+                    let at = (row as usize * self.width as usize + column as usize) * 4;
+                    self.pixels[at + 3] = 255;
+                }
+            }
+        }
+    }
+
     fn square(&mut self, x: i64, y: i64, side: i64) {
         for dy in 0..side {
             for dx in 0..side {
@@ -405,6 +430,18 @@ mod tests {
 
     fn at(seconds: u64) -> SystemTime {
         SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000 + seconds)
+    }
+
+    #[test]
+    fn a_stamp_writes_on_the_bottom_left_corner_only() {
+        let mut plane = Plane::filled(400, 200, 1, [128, 0, 0]);
+        plane.stamp("2026-12-26 14:00 UTC");
+        let pixel = |x: u32, y: u32| plane.pixels[(y * 400 + x) as usize];
+        let top = 200 - label_height(1);
+        assert_eq!(pixel(0, 199), 0);
+        assert_eq!(pixel(399, 199), 128);
+        assert_eq!(pixel(0, top - 1), 128);
+        assert!((0..124).any(|x| (top..200).any(|y| pixel(x, y) == 255)));
     }
 
     #[test]

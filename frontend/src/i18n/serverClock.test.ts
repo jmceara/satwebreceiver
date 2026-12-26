@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { formatDateTime } from './format';
-import { serverClock, setServerTimeZone } from './serverClock';
+import { serverClock, serverOffsetMinutes, setServerTimeZone } from './serverClock';
 
 const INSTANT = new Date('2026-11-11T14:05:09Z');
 
@@ -23,4 +23,14 @@ it('adds nothing for a zone that is UTC or that the browser does not know', () =
   expect(serverClock('en', INSTANT)).toBeNull();
   setServerTimeZone('Mars/Olympus');
   expect(serverClock('en', INSTANT)).toBeNull();
+});
+
+describe('serverOffsetMinutes', () => {
+  it('counts the minutes east of UTC, and is unknown without the zone', () => {
+    setServerTimeZone(null);
+    expect(serverOffsetMinutes('2026-11-14T01:00:00Z')).toBeNull();
+    setServerTimeZone('America/Sao_Paulo');
+    expect(serverOffsetMinutes('2026-11-14T01:00:00Z')).toBe(-180);
+    setServerTimeZone(null);
+  });
 });

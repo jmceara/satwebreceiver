@@ -935,8 +935,7 @@ async fn post_with(
 }
 
 async fn search(app: &Router, body: &Value) -> (StatusCode, Value) {
-    let (status, body, _) =
-        post_with(app, "application/json", body.to_string().into_bytes()).await;
+    let (status, body, _) = post_with(app, "application/json", body.to_string().into_bytes()).await;
     (status, body)
 }
 
@@ -995,7 +994,10 @@ fn a_search_combines_conditions_and_never_leaves_the_published_set() {
 
         // Kinds, products and nested groups.
         let kind = |k: &str| json!({"filter": {"field": "kind", "operator": "eq", "value": k}});
-        assert_eq!(ids(&search(&app, &kind("animation")).await.1), [station.id("auto")]);
+        assert_eq!(
+            ids(&search(&app, &kind("animation")).await.1),
+            [station.id("auto")]
+        );
         assert_eq!(
             ids(&search(&app, &kind("image")).await.1),
             [station.id("fc"), station.id("c13")]
@@ -1078,10 +1080,22 @@ fn a_bad_search_is_one_generic_400_and_the_gallery_off_hides_the_endpoint() {
         let deep = json!({"op": "and", "children": [{"op": "or", "children": [
             {"op": "and", "children": [{"op": "or", "children": []}]}]}]});
         for (body, path) in [
-            (json!({"filter": deep}), "filter.children[0].children[0].children[0]"),
-            (json!({"filter": {"field": "path", "operator": "eq", "value": "x"}}), "filter.field"),
-            (json!({"filter": {"field": "title", "operator": "contains", "value": "a"}}), "filter.value"),
-            (json!({"filter": {"field": "channel", "operator": "in", "value": []}}), "filter.value"),
+            (
+                json!({"filter": deep}),
+                "filter.children[0].children[0].children[0]",
+            ),
+            (
+                json!({"filter": {"field": "path", "operator": "eq", "value": "x"}}),
+                "filter.field",
+            ),
+            (
+                json!({"filter": {"field": "title", "operator": "contains", "value": "a"}}),
+                "filter.value",
+            ),
+            (
+                json!({"filter": {"field": "channel", "operator": "in", "value": []}}),
+                "filter.value",
+            ),
             (json!({"pageSize": 61}), "pageSize"),
             (json!({"sort": "relevance"}), "sort"),
         ] {
@@ -1136,8 +1150,7 @@ fn the_search_is_rate_limited_per_client_with_a_wait() {
         );
         assert_eq!(search(&app, &json!({})).await.0, StatusCode::OK);
         assert_eq!(search(&app, &json!({})).await.0, StatusCode::OK);
-        let (status, body, headers) =
-            post_with(&app, "application/json", b"{}".to_vec()).await;
+        let (status, body, headers) = post_with(&app, "application/json", b"{}".to_vec()).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
         assert_eq!(body["error"]["code"], "api.rate_limited");
         assert!(headers.contains_key(header::RETRY_AFTER));

@@ -176,18 +176,35 @@ mod tests {
         assert_eq!(default["products"], serde_json::json!(expected));
         assert!(expected.len() <= MAX_PUBLIC_GALLERY_PRODUCTS);
         // Every rule with its animation, and every channel of two imagers, can be chosen together (task 447).
-        const { assert!(2 * crate::schema::MAX_ENHANCEMENT_RULES + 2 * 16 <= MAX_PUBLIC_GALLERY_PRODUCTS) };
+        const {
+            assert!(
+                2 * crate::schema::MAX_ENHANCEMENT_RULES + 2 * 16 <= MAX_PUBLIC_GALLERY_PRODUCTS
+            )
+        };
         assert_eq!(PublicGallery::default().selectors().len(), expected.len());
     }
 
     #[test]
     fn a_saved_section_is_read_as_saved_and_never_gets_the_default_selection() {
         let no_products = serde_json::json!({"enabled": true});
-        assert!(public_gallery_from_value(&no_products).unwrap().products.is_empty());
+        assert!(
+            public_gallery_from_value(&no_products)
+                .unwrap()
+                .products
+                .is_empty()
+        );
         let chosen = serde_json::json!({"enabled": true, "products": ["rule:fc"]});
-        assert_eq!(public_gallery_from_value(&chosen).unwrap().products, ["rule:fc"]);
+        assert_eq!(
+            public_gallery_from_value(&chosen).unwrap().products,
+            ["rule:fc"]
+        );
         let emptied = serde_json::json!({"products": []});
-        assert!(public_gallery_from_value(&emptied).unwrap().products.is_empty());
+        assert!(
+            public_gallery_from_value(&emptied)
+                .unwrap()
+                .products
+                .is_empty()
+        );
     }
 
     #[test]

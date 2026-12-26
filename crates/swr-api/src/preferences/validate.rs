@@ -454,19 +454,46 @@ mod tests {
         type Change = Box<dyn Fn(&mut Value)>;
         let changes: Vec<(&str, Change)> = vec![
             ("unknown key", Box::new(|d| d["color"] = json!("red"))),
-            ("other schema version", Box::new(|d| d["schemaVersion"] = json!(2))),
-            ("unknown style", Box::new(|d| d["dashboardStyle"] = json!("d"))),
-            ("unknown menu variant", Box::new(|d| d["menuVariant"] = json!("old"))),
-            ("repeated pin", Box::new(|d| d["menu"]["pins"] = json!(["logs", "logs"]))),
+            (
+                "other schema version",
+                Box::new(|d| d["schemaVersion"] = json!(2)),
+            ),
+            (
+                "unknown style",
+                Box::new(|d| d["dashboardStyle"] = json!("d")),
+            ),
+            (
+                "unknown menu variant",
+                Box::new(|d| d["menuVariant"] = json!("old")),
+            ),
+            (
+                "repeated pin",
+                Box::new(|d| d["menu"]["pins"] = json!(["logs", "logs"])),
+            ),
             (
                 "nested option",
                 Box::new(|d| page(d)["widgets"][0]["options"] = json!({"a": {"b": 1}})),
             ),
-            ("markup in a type", Box::new(|d| page(d)["widgets"][0]["type"] = json!("<b>"))),
-            ("height below the minimum", Box::new(|d| page(d)["grids"]["pc"][0]["h"] = json!(1))),
-            ("wider than the grid", Box::new(|d| page(d)["grids"]["pc"][1]["x"] = json!(9))),
-            ("overlap", Box::new(|d| page(d)["grids"]["pc"][1]["x"] = json!(7))),
-            ("place without a widget", Box::new(|d| page(d)["grids"]["pc"][0]["id"] = json!("ghost"))),
+            (
+                "markup in a type",
+                Box::new(|d| page(d)["widgets"][0]["type"] = json!("<b>")),
+            ),
+            (
+                "height below the minimum",
+                Box::new(|d| page(d)["grids"]["pc"][0]["h"] = json!(1)),
+            ),
+            (
+                "wider than the grid",
+                Box::new(|d| page(d)["grids"]["pc"][1]["x"] = json!(9)),
+            ),
+            (
+                "overlap",
+                Box::new(|d| page(d)["grids"]["pc"][1]["x"] = json!(7)),
+            ),
+            (
+                "place without a widget",
+                Box::new(|d| page(d)["grids"]["pc"][0]["id"] = json!("ghost")),
+            ),
             (
                 "repeated widget",
                 Box::new(|d| {
@@ -510,7 +537,10 @@ mod tests {
         let bad = json!({"schemaVersion": 1, "theme": 3});
         assert_eq!(
             check(&bad),
-            vec![Problem { path: "$.theme".into(), code: "wrong_type" }]
+            vec![Problem {
+                path: "$.theme".into(),
+                code: "wrong_type"
+            }]
         );
         assert_eq!(check(&json!([])).len(), 1);
     }

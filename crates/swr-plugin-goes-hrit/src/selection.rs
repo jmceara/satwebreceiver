@@ -225,7 +225,10 @@ impl Selection {
             .filter(|k| DECODABLE.contains(k))
             .fold(self.decode_only, |b, k| b | k.bit())
             & !self.bits;
-        Self { decode_only, ..self }
+        Self {
+            decode_only,
+            ..self
+        }
     }
 
     /// Whether `kind` is decoded: stored, or decode-only.
@@ -493,12 +496,18 @@ mod tests {
         // Without decode-only kinds the selection equals the plain one.
         assert_eq!(plain.decoding([]), plain);
         // Kinds that are not decodable, or are already stored, are ignored.
-        assert_eq!(plain.decoding([StoredKind::TextMessages, StoredKind::Other]), plain);
+        assert_eq!(
+            plain.decoding([StoredKind::TextMessages, StoredKind::Other]),
+            plain
+        );
         let stored = Selection::of([StoredKind::Dcs]).decoding([StoredKind::Dcs]);
         assert!(stored.keeps(StoredKind::Dcs) && !stored.decodes_only(StoredKind::Dcs));
         assert!(stored.stores_class(ProductKind::Dcs));
         // Everything keeps its meaning.
-        assert_eq!(Selection::EVERYTHING.decoding([StoredKind::Dcs]), Selection::EVERYTHING);
+        assert_eq!(
+            Selection::EVERYTHING.decoding([StoredKind::Dcs]),
+            Selection::EVERYTHING
+        );
     }
 
     #[test]

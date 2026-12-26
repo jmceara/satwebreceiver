@@ -68,7 +68,6 @@ impl Tier {
             Self::Five => FIVE_STEP,
         }
     }
-
 }
 
 /// One value of a series at one step: the three statistics of the step and its last value. A gap
@@ -353,8 +352,12 @@ impl Series {
             self.close_five();
         }
         self.five_acc.step = Some(five_step);
-        self.five_acc
-            .add(f64::from(cell.min), f64::from(cell.mean), f64::from(cell.max), cell.last);
+        self.five_acc.add(
+            f64::from(cell.min),
+            f64::from(cell.mean),
+            f64::from(cell.max),
+            cell.last,
+        );
     }
 
     fn advance(&mut self, now: u64) {
@@ -703,10 +706,7 @@ impl MetricsStore {
         let range = to.saturating_sub(from).max(1);
         let fine_span = FINE_POINTS as u64 * FINE_STEP;
         let minute_span = MINUTE_POINTS as u64 * MINUTE_STEP;
-        let tier = if range <= fine_span
-            && from + fine_span >= now
-            && self.started_at <= from
-        {
+        let tier = if range <= fine_span && from + fine_span >= now && self.started_at <= from {
             Tier::Fine
         } else if from + minute_span >= now {
             Tier::Minute
@@ -751,14 +751,18 @@ impl MetricsStore {
                 let previous = query
                     .compare
                     .then(|| {
-                        let before = collect(series, tier, step, from.saturating_sub(length), from, horizon);
-                        before
-                            .iter()
-                            .any(|p| p.stats.is_some())
-                            .then(|| Period {
-                                summary: summarize(&before, meta.kind),
-                                points: before,
-                            })
+                        let before = collect(
+                            series,
+                            tier,
+                            step,
+                            from.saturating_sub(length),
+                            from,
+                            horizon,
+                        );
+                        before.iter().any(|p| p.stats.is_some()).then(|| Period {
+                            summary: summarize(&before, meta.kind),
+                            points: before,
+                        })
                     })
                     .flatten();
                 SeriesHistory {
@@ -819,14 +823,16 @@ fn update_meta(series: &mut Series, sample: &Sample<'_>) {
 
 fn latest(series: &Series) -> Option<Latest> {
     let head = series.fine_head?;
-    (0..FINE_POINTS as u64).take_while(|back| *back <= head).find_map(|back| {
-        let step = head - back;
-        let value = series.fine[Series::fine_slot(step)];
-        (!value.is_nan()).then_some(Latest {
-            time: step * FINE_STEP,
-            value,
+    (0..FINE_POINTS as u64)
+        .take_while(|back| *back <= head)
+        .find_map(|back| {
+            let step = head - back;
+            let value = series.fine[Series::fine_slot(step)];
+            (!value.is_nan()).then_some(Latest {
+                time: step * FINE_STEP,
+                value,
+            })
         })
-    })
 }
 
 /// The points of `[from, to)` joined in steps of `step` seconds (a multiple of the tier step).
@@ -937,7 +943,13 @@ mod tests {
         }
     }
 
-    fn feed(store: &mut MetricsStore, now: u64, name: &str, value: Option<f64>, kind: MeasurementKind) {
+    fn feed(
+        store: &mut MetricsStore,
+        now: u64,
+        name: &str,
+        value: Option<f64>,
+        kind: MeasurementKind,
+    ) {
         store.record(
             now,
             [Sample {
@@ -948,7 +960,14 @@ mod tests {
         );
     }
 
-    fn ask(store: &MetricsStore, now: u64, name: &'static str, from: u64, to: u64, compare: bool) -> HistoryAnswer {
+    fn ask(
+        store: &MetricsStore,
+        now: u64,
+        name: &'static str,
+        from: u64,
+        to: u64,
+        compare: bool,
+    ) -> HistoryAnswer {
         store.query(
             now,
             7,
@@ -972,11 +991,23 @@ mod tests {
     fn a_minute_closes_with_min_mean_max_and_last() {
         let mut store = MetricsStore::new(START);
         for (i, value) in [10.0, 20.0, 30.0].into_iter().enumerate() {
-            feed(&mut store, START + 5 * i as u64, "cpu", Some(value), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                START + 5 * i as u64,
+                "cpu",
+                Some(value),
+                MeasurementKind::Gauge,
+            );
         }
         // Still open: nothing in the minute tier.
         assert!(store.series[0].minute.get(START / 60).is_none());
-        feed(&mut store, START + 60, "cpu", Some(99.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START + 60,
+            "cpu",
+            Some(99.0),
+            MeasurementKind::Gauge,
+        );
         let cell = store.series[0].minute.get(START / 60).unwrap();
         assert!((cell.min - 10.0).abs() < f32::EPSILON);
         assert!((cell.mean - 20.0).abs() < f32::EPSILON);
@@ -988,11 +1019,23 @@ mod tests {
     fn five_minutes_are_built_from_whole_minutes() {
         let mut store = MetricsStore::new(START);
         for minute in 0..6_u64 {
-            feed(&mut store, START + minute * 60, "cpu", Some(minute as f64), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                START + minute * 60,
+                "cpu",
+                Some(minute as f64),
+                MeasurementKind::Gauge,
+            );
         }
         // Minutes 0 to 4 are one five-minute step; it closes when minute 5 arrives... after the
         // minute 4 is closed by minute 5, and the five by the tick that crosses the boundary.
-        feed(&mut store, START + 6 * 60, "cpu", Some(6.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START + 6 * 60,
+            "cpu",
+            Some(6.0),
+            MeasurementKind::Gauge,
+        );
         let five = store.series[0].five.get(START / 300).unwrap();
         assert!((five.min - 0.0).abs() < f32::EPSILON);
         assert!((five.max - 4.0).abs() < f32::EPSILON);
@@ -1005,7 +1048,13 @@ mod tests {
         let mut store = MetricsStore::new(START);
         feed(&mut store, START, "cpu", Some(5.0), MeasurementKind::Gauge);
         feed(&mut store, START + 5, "cpu", None, MeasurementKind::Gauge);
-        feed(&mut store, START + 10, "cpu", Some(7.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START + 10,
+            "cpu",
+            Some(7.0),
+            MeasurementKind::Gauge,
+        );
         let history = ask(&store, START + 10, "cpu", START, START + 15, false);
         assert_eq!(history.tier, Tier::Fine);
         let points = &history.series[0].points;
@@ -1019,7 +1068,13 @@ mod tests {
     fn a_long_silence_leaves_a_gap_in_the_minute_tier() {
         let mut store = MetricsStore::new(START);
         feed(&mut store, START, "cpu", Some(1.0), MeasurementKind::Gauge);
-        feed(&mut store, START + 600, "cpu", Some(2.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START + 600,
+            "cpu",
+            Some(2.0),
+            MeasurementKind::Gauge,
+        );
         let ring = &store.series[0].minute;
         assert!(ring.get(START / 60).is_some());
         for gap in 1..10 {
@@ -1033,7 +1088,13 @@ mod tests {
         let days = 9 * SECONDS_PER_DAY;
         let mut now = START;
         while now < START + days {
-            feed(&mut store, now, "cpu", Some((now % 100) as f64), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                now,
+                "cpu",
+                Some((now % 100) as f64),
+                MeasurementKind::Gauge,
+            );
             now += 60;
         }
         let series = &store.series[0];
@@ -1088,7 +1149,13 @@ mod tests {
         assert_eq!(store.series.len(), MAX_SERIES);
         assert!(store.index.contains_key(last), "a wanted one stays");
         assert_eq!(store.dropped_names(), [format!("m.s{}", MAX_SERIES - 2)]);
-        feed(&mut store, START, "new.a", Some(2.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START,
+            "new.a",
+            Some(2.0),
+            MeasurementKind::Gauge,
+        );
         let position = store.index["new.a"];
         assert!((latest(&store.series[position]).unwrap().value - 2.0).abs() < f64::EPSILON);
         // With every place wanted nothing is taken away.
@@ -1103,8 +1170,20 @@ mod tests {
     #[test]
     fn a_clock_that_goes_back_is_ignored() {
         let mut store = MetricsStore::new(START);
-        feed(&mut store, START + 100, "cpu", Some(1.0), MeasurementKind::Gauge);
-        feed(&mut store, START + 50, "cpu", Some(2.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START + 100,
+            "cpu",
+            Some(1.0),
+            MeasurementKind::Gauge,
+        );
+        feed(
+            &mut store,
+            START + 50,
+            "cpu",
+            Some(2.0),
+            MeasurementKind::Gauge,
+        );
         assert_eq!(store.stats().clock_regressions, 1);
         assert!((latest(&store.series[0]).unwrap().value - 1.0).abs() < f64::EPSILON);
     }
@@ -1122,8 +1201,14 @@ mod tests {
         assert_eq!(young.plan(now, now - 900, now, 720).0, Tier::Fine);
         assert_eq!(young.plan(now, now - 3_600, now, 720), (Tier::Fine, 5));
         assert_eq!(young.plan(now, now - 6 * 3_600, now, 720).0, Tier::Minute);
-        assert_eq!(young.plan(now, now - 24 * 3_600, now, 720), (Tier::Minute, 120));
-        assert_eq!(young.plan(now, now - 7 * SECONDS_PER_DAY, now, 720), (Tier::Five, 900));
+        assert_eq!(
+            young.plan(now, now - 24 * 3_600, now, 720),
+            (Tier::Minute, 120)
+        );
+        assert_eq!(
+            young.plan(now, now - 7 * SECONDS_PER_DAY, now, 720),
+            (Tier::Five, 900)
+        );
         assert_eq!(young.plan(now, now - 3_600, now, 2_000).1, 5);
     }
 
@@ -1131,7 +1216,13 @@ mod tests {
     fn joined_steps_are_whole_steps_aligned_in_time() {
         let mut store = MetricsStore::new(START - 10_000);
         for i in 0..(2 * 3600 / 5) {
-            feed(&mut store, START + i * 5, "cpu", Some(i as f64), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                START + i * 5,
+                "cpu",
+                Some(i as f64),
+                MeasurementKind::Gauge,
+            );
         }
         let now = START + 7_195;
         let history = store.query(
@@ -1158,7 +1249,13 @@ mod tests {
     fn counters_sum_their_increases_and_a_drop_is_a_reset() {
         let mut store = MetricsStore::new(START - 10_000);
         for (i, value) in [10.0, 15.0, 20.0, 3.0, 8.0].into_iter().enumerate() {
-            feed(&mut store, START + 5 * i as u64, "pkts", Some(value), MeasurementKind::Counter);
+            feed(
+                &mut store,
+                START + 5 * i as u64,
+                "pkts",
+                Some(value),
+                MeasurementKind::Counter,
+            );
         }
         let history = ask(&store, START + 20, "pkts", START, START + 25, false);
         let summary = history.series[0].summary;
@@ -1172,7 +1269,13 @@ mod tests {
     fn a_gauge_changes_by_last_minus_first() {
         let mut store = MetricsStore::new(START - 10_000);
         for (i, value) in [50.0, 70.0, 40.0].into_iter().enumerate() {
-            feed(&mut store, START + 5 * i as u64, "cpu", Some(value), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                START + 5 * i as u64,
+                "cpu",
+                Some(value),
+                MeasurementKind::Gauge,
+            );
         }
         let history = ask(&store, START + 10, "cpu", START, START + 15, false);
         assert_eq!(history.series[0].summary.change, Some(-10.0));
@@ -1184,7 +1287,13 @@ mod tests {
     fn the_previous_period_has_its_own_times_and_is_null_when_empty() {
         let mut store = MetricsStore::new(START - 10_000);
         for i in 0..40_u64 {
-            feed(&mut store, START + 5 * i, "cpu", Some(i as f64), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                START + 5 * i,
+                "cpu",
+                Some(i as f64),
+                MeasurementKind::Gauge,
+            );
         }
         let now = START + 195;
         let with = ask(&store, now, "cpu", START + 100, START + 200, true);
@@ -1202,7 +1311,13 @@ mod tests {
     fn an_answer_never_has_more_points_than_asked_even_when_the_range_is_not_aligned() {
         let mut store = MetricsStore::new(START - 10_000);
         for i in 0..800_u64 {
-            feed(&mut store, START + 5 * i, "cpu", Some(1.0), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                START + 5 * i,
+                "cpu",
+                Some(1.0),
+                MeasurementKind::Gauge,
+            );
         }
         let now = START + 3_999;
         for max_points in [10, 100, 720] {
@@ -1220,7 +1335,12 @@ mod tests {
             let series = &history.series[0];
             assert!(series.points.len() <= max_points, "{max_points}");
             assert_eq!(history.step_seconds % 5, 0);
-            assert!(series.points.iter().all(|p| p.time % history.step_seconds == 0));
+            assert!(
+                series
+                    .points
+                    .iter()
+                    .all(|p| p.time % history.step_seconds == 0)
+            );
             if let Some(previous) = &series.previous {
                 assert_eq!(previous.points.len(), series.points.len());
             }
@@ -1241,7 +1361,13 @@ mod tests {
     fn data_older_than_the_retention_is_not_served() {
         let mut store = MetricsStore::new(START - 10_000);
         for minute in 0..30_u64 {
-            feed(&mut store, START + minute * 60, "cpu", Some(1.0), MeasurementKind::Gauge);
+            feed(
+                &mut store,
+                START + minute * 60,
+                "cpu",
+                Some(1.0),
+                MeasurementKind::Gauge,
+            );
         }
         // The same data seen 2 days later with a retention of one day: hidden.
         let later = START + 2 * SECONDS_PER_DAY + 3_600;
@@ -1264,7 +1390,13 @@ mod tests {
     fn finishing_the_open_steps_keeps_the_partial_minute() {
         let mut store = MetricsStore::new(START);
         feed(&mut store, START, "cpu", Some(4.0), MeasurementKind::Gauge);
-        feed(&mut store, START + 5, "cpu", Some(6.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START + 5,
+            "cpu",
+            Some(6.0),
+            MeasurementKind::Gauge,
+        );
         store.finish_open_steps();
         let cell = store.series[0].minute.get(START / 60).unwrap();
         assert!((cell.mean - 5.0).abs() < f32::EPSILON);
@@ -1275,7 +1407,13 @@ mod tests {
     fn the_listing_has_the_oldest_point_and_the_description() {
         let mut store = MetricsStore::new(START);
         feed(&mut store, START, "cpu", Some(1.0), MeasurementKind::Gauge);
-        feed(&mut store, START + 60, "cpu", Some(2.0), MeasurementKind::Gauge);
+        feed(
+            &mut store,
+            START + 60,
+            "cpu",
+            Some(2.0),
+            MeasurementKind::Gauge,
+        );
         let list = store.list();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].meta.unit, "percent");

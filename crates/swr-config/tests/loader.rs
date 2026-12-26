@@ -831,10 +831,8 @@ fn the_products_directory_defaults_to_products_and_comes_from_the_file_only() {
     let policies = &defaults.settings.storage.retention_policies;
     assert_eq!(policies.len(), 4);
     assert!(policies.values().all(|p| p.enabled && p.rule.is_some()));
-    assert!(
-        policies.values().all(|p| p.criterion
-            == swr_config::RetentionCriterion::days(swr_config::COMPOSITE_RETENTION_DAYS))
-    );
+    assert!(policies.values().all(|p| p.criterion
+        == swr_config::RetentionCriterion::days(swr_config::COMPOSITE_RETENTION_DAYS)));
     // A key, even an empty one, replaces them: the administrator can remove the policy.
     assert!(
         from_file(r#"{ "storage": { "retentionPolicies": {} } }"#)

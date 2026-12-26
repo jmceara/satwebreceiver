@@ -484,14 +484,20 @@ mod tests {
     fn the_discard_message_notes_an_unknown_count_only_when_it_is_unknown() {
         let known = discarded_image_message(Some(12), Some(16));
         assert!(known.ends_with("12 of 16 segments received"), "{known}");
-        assert!(!known.contains("unknown") && !known.contains("0 of 0"), "{known}");
+        assert!(
+            !known.contains("unknown") && !known.contains("0 of 0"),
+            "{known}"
+        );
         let unknown = discarded_image_message(Some(3), None);
         assert!(
             unknown.ends_with("3 of unknown segments received (the segment count is unknown)"),
             "{unknown}"
         );
         let none = discarded_image_message(None, None);
-        assert!(none.contains("unknown of unknown") && !none.contains("0 of 0"), "{none}");
+        assert!(
+            none.contains("unknown of unknown") && !none.contains("0 of 0"),
+            "{none}"
+        );
     }
 
     #[test]
@@ -568,7 +574,9 @@ mod tests {
             default,
             Selection::IMAGES_ONLY.decoding([StoredKind::EmwinText, StoredKind::Dcs])
         );
-        assert!(default.decodes_only(StoredKind::EmwinText) && default.decodes_only(StoredKind::Dcs));
+        assert!(
+            default.decodes_only(StoredKind::EmwinText) && default.decodes_only(StoredKind::Dcs)
+        );
         // The search database off: exactly the plain selection (task 386).
         let mut settings = manager.snapshot().settings().clone();
         settings.storage.text_index_enabled = false;
@@ -595,7 +603,9 @@ mod tests {
             .unwrap();
         let dcs_only = source();
         assert!(dcs_only.keeps(StoredKind::Dcs) && !dcs_only.keeps(StoredKind::EmwinText));
-        assert!(dcs_only.decodes_only(StoredKind::EmwinText) && !dcs_only.decodes_only(StoredKind::Dcs));
+        assert!(
+            dcs_only.decodes_only(StoredKind::EmwinText) && !dcs_only.decodes_only(StoredKind::Dcs)
+        );
     }
 
     #[test]
@@ -731,7 +741,9 @@ mod dcs_tests {
         assert_eq!(get(DCS_KEPT), Some(Value::Integer(2)));
         assert_eq!(get(DCS_SKIPPED_BY_FILTER), Some(Value::Integer(0)));
         assert_eq!(get(DCS_PLATFORMS_48H), Some(Value::Integer(2)));
-        assert!(matches!(get(DCS_RECENT_PLATFORMS), Some(Value::Text(t)) if t.contains("000000AB")));
+        assert!(
+            matches!(get(DCS_RECENT_PLATFORMS), Some(Value::Text(t)) if t.contains("000000AB"))
+        );
         assert!(get(DCS_LAST_FILE_AGE).is_some());
         // The names of the source are the declared ones.
         for (name, _) in &after {
