@@ -41,6 +41,12 @@ const SQL: &[&str] = &[
     "PRAGMA ",
 ];
 
+/// The one exception outside `swr-storage`, in tests only: the process test of `--check` writes a
+/// schema row of a newer version into a real store (task 141), which the product code cannot do.
+const TEST_CRATE: &str = "satwebreceiver";
+const TEST_DRIVER: &str = "rusqlite";
+const TEST_FILE: &str = "process.rs";
+
 fn workspace() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -101,7 +107,8 @@ fn only_swr_storage_links_a_database_driver() {
         let name = package["name"].as_str().unwrap();
         for dependency in package["dependencies"].as_array().unwrap() {
             let dep = dependency["name"].as_str().unwrap();
-            if DRIVERS.contains(&dep) && name != "swr-storage" {
+            let test_only = name == TEST_CRATE && dep == TEST_DRIVER && dependency["kind"] == "dev";
+            if DRIVERS.contains(&dep) && name != "swr-storage" && !test_only {
                 problems.push(format!("crate `{name}` depends on `{dep}`"));
             }
         }
@@ -127,7 +134,9 @@ fn no_sql_and_no_engine_name_outside_the_storage_crate() {
         }
         for file in files {
             // This file names what it looks for.
-            if file.ends_with("database_boundary.rs") {
+            if file.ends_with("database_boundary.rs")
+                || (krate == "app" && file.ends_with(Path::new("tests").join(TEST_FILE)))
+            {
                 continue;
             }
             let text = fs::read_to_string(&file).unwrap();

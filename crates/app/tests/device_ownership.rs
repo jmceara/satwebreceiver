@@ -14,6 +14,10 @@ const OWNERS: &[&str] = &["swr-sdr-hal", "swr-device"];
 /// Calls that hand out a driver entry point or open a device.
 const FORBIDDEN: &[&str] = &["entry_point(", ".connect(&"];
 
+/// `--check` lists what each driver finds (task 140): it runs instead of the application, so no
+/// device manager exists to ask. It takes the entry points to discover and never connects.
+const CHECK_COMMAND: (&str, &str) = ("app/src/check.rs", "entry_point(");
+
 fn rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -43,7 +47,11 @@ fn offenders(crates: &Path) -> Vec<String> {
         rust_files(&entry.path().join("src"), &mut files);
         for file in files {
             let text = fs::read_to_string(&file).unwrap_or_default();
+            let shown = file.to_string_lossy().replace('\\', "/");
             for call in FORBIDDEN.iter().filter(|call| text.contains(*call)) {
+                if shown.ends_with(CHECK_COMMAND.0) && *call == CHECK_COMMAND.1 {
+                    continue;
+                }
                 found.push(format!("{}: {call}", file.display()));
             }
         }

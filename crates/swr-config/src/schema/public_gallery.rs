@@ -179,7 +179,7 @@ mod tests {
         const {
             assert!(
                 2 * crate::schema::MAX_ENHANCEMENT_RULES + 2 * 16 <= MAX_PUBLIC_GALLERY_PRODUCTS
-            )
+            );
         };
         assert_eq!(PublicGallery::default().selectors().len(), expected.len());
     }
