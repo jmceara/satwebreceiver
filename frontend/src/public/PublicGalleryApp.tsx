@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { Check, ArrowDownToLine, ImageOff, Moon, Satellite, Search, Sun, ZoomIn } from 'lucide-react';
+import { Check, ArrowDownToLine, ImageOff, LogIn, Moon, Satellite, Search, Sun, ZoomIn } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ApiClient } from '../api/client';
@@ -17,9 +17,11 @@ import {
   type PublicSearchRequest,
 } from '../api/publicGallery';
 import { useRequest } from '../api/useRequest';
+import { SIGN_IN_ADDRESS } from '../app/publicEntry';
 import { currentTheme, setTheme, type Theme } from '../app/theme';
 import { Button } from '../components/Button';
 import { Icon } from '../components/Icon';
+import { ProgressPicture } from '../components/ProgressPicture';
 import { cx } from '../components/cx';
 import { useI18n } from '../i18n/useI18n';
 import { LANGUAGES, type Language } from '../i18n/language';
@@ -42,9 +44,6 @@ export const PAGE_SIZE = 48;
 const REFRESH_MS = 5 * 60_000;
 /** How often the ages are updated, in milliseconds. */
 const TICK_MS = 60_000;
-/** Times a rendition that is not ready yet is asked for, and the wait between tries. */
-const IMAGE_ATTEMPTS = 5;
-const IMAGE_RETRY_MS = 2_000;
 
 /** The short names of the languages on the switch: not words, the same in every language. */
 const LANGUAGE_CODES: Readonly<Record<Language, string>> = { en: 'EN', 'pt-BR': 'PT' };
@@ -57,39 +56,28 @@ interface PublicGalleryAppProps {
   readonly now?: (() => number) | undefined;
 }
 
-/**
- * A picture of the gallery that may not be made yet: a rendition answers `503` until the station makes it, so the
- * picture is asked for again a few times before a neutral placeholder is shown. Never an invented image.
- */
-function RetryImage({ src, alt, className }: { readonly src: string; readonly alt: string; readonly className?: string }) {
-  const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => {
-    window.clearTimeout(timer.current);
-  }, []);
-  if (attempt >= IMAGE_ATTEMPTS) {
+/** A picture of the gallery: how much has arrived while it loads, a neutral placeholder when it will not come. */
+function GalleryImage({ src, alt }: { readonly src: string; readonly alt: string }) {
+  const [state, setState] = useState<'loading' | 'loaded' | 'missing'>('loading');
+  if (state === 'missing') {
     return (
-      <span className={cx('pg-missing', className)} role="img" aria-label={alt}>
+      <span className="pg-missing" {...(alt === '' ? { 'aria-hidden': true } : { role: 'img', 'aria-label': alt })}>
         <Icon icon={ImageOff} />
       </span>
     );
   }
   return (
-    <img
-      key={attempt}
-      className={cx(className, loaded && 'is-loaded')}
+    <ProgressPicture
+      className={cx(state === 'loaded' && 'is-loaded')}
       src={src}
       alt={alt}
-      loading="lazy"
+      lazy
       decoding="async"
       onLoad={() => {
-        setLoaded(true);
+        setState('loaded');
       }}
       onError={() => {
-        timer.current = window.setTimeout(() => {
-          setAttempt((n) => n + 1);
-        }, IMAGE_RETRY_MS);
+        setState('missing');
       }}
     />
   );
@@ -158,6 +146,9 @@ function TopBar({ title, updated }: { readonly title: string; readonly updated: 
           >
             <Icon icon={theme === 'dark' ? Sun : Moon} />
           </button>
+          <a className="pg-icon-button" href={SIGN_IN_ADDRESS} aria-label={t('publicGallery.signIn')} title={t('publicGallery.signIn')}>
+            <Icon icon={LogIn} />
+          </a>
         </div>
       </div>
     </header>
@@ -509,7 +500,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                     open([hero], 0, event.currentTarget);
                   }}
                 >
-                  <RetryImage src={publicPreviewUrl(hero.id)} alt="" />
+                  <GalleryImage src={publicPreviewUrl(hero.id)} alt="" />
                   <span className="pg-hero-hint" aria-hidden="true">
                     <Icon icon={Search} />
                     {t('publicGallery.clickToZoom')}
@@ -535,7 +526,7 @@ export function PublicGalleryApp({ api, fetcher, now = Date.now }: PublicGallery
                 >
                   <span className="pg-sr">{`${t('publicGallery.openImage', { product: name(item), time: utcClock(item.time, language) })}. `}</span>
                   <span className={cx('pg-thumb', isFullDisk(item.region) && 'is-disk')}>
-                    <RetryImage src={publicThumbnailUrl(item.id)} alt="" />
+                    <GalleryImage src={publicThumbnailUrl(item.id)} alt="" />
                   </span>
                   <span className="pg-card-body">
                     <span className="pg-card-name">
@@ -807,7 +798,7 @@ function Grid({
       >
         <span className="pg-sr">{`${t('publicGallery.openImage', { product: name(item), time: clock })}. `}</span>
         <span className={cx('pg-thumb', isFullDisk(item.region) && 'is-disk')}>
-          <RetryImage src={publicThumbnailUrl(item.id)} alt="" />
+          <GalleryImage src={publicThumbnailUrl(item.id)} alt="" />
         </span>
         <span className="pg-badge">
           <ProductRamp look={lookOf(item.product)} className="pg-ramp-dot" />

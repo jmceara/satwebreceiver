@@ -1,4 +1,5 @@
 {
+  "pictureLoading": "Carregando {percent}%",
   "common": {
     "cancel": "Cancelar",
     "close": "Fechar",
@@ -6212,6 +6213,7 @@
   },
   "publicGallery": {
     "defaultTitle": "Imagens de satélite",
+    "signIn": "Entrar como administrador",
     "subtitle": "Galeria pública de imagens",
     "updated": "Atualizado {ago}",
     "eyebrow": "Mais recente · {satellite} · {region}",

@@ -9,6 +9,7 @@ import { ErrorBlock } from '../components/ErrorBlock';
 import { LoadingIndicator } from '../components/LoadingIndicator';
 import { PasswordChangeScreen } from './PasswordChangeScreen';
 import { PermissionsProvider } from './permissions';
+import { enterPublicPage } from './publicEntry';
 import { SessionContext, type Session, type SessionClient } from './session';
 import { SignInScreen } from './SignInScreen';
 
@@ -37,6 +38,8 @@ interface SessionProviderProps {
   readonly children: ReactNode;
   /** The API client; the shared one by default. Tests pass a simulated one. */
   readonly client?: SessionClient | undefined;
+  /** Sends a visitor to the public page; tests pass a simulated one. */
+  readonly publicEntry?: typeof enterPublicPage | undefined;
 }
 
 /**
@@ -52,15 +55,20 @@ interface SessionProviderProps {
  * the same user shows it as it was, at the same address; another user gets a fresh page, so nothing
  * of the previous user leaks. A sign-out chosen by the user ends the page as before.
  */
-export function SessionProvider({ children, client = api }: SessionProviderProps) {
+export function SessionProvider({ children, client = api, publicEntry = enterPublicPage }: SessionProviderProps) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    // Asked anew each time: the page may be left while a request is answered.
+    const gone = () => controller.signal.aborted;
     client.getSession({ signal: controller.signal }).then(
-      (session) => {
+      async (session) => {
         if (controller.signal.aborted) return;
+        // A visitor at the address of the station sees its public page first, when there is one.
+        if (session.authenticationActive && session.user === null && (await publicEntry(controller.signal))) return;
+        if (gone()) return;
         setState({
           status: 'ready',
           authenticationActive: session.authenticationActive,
@@ -79,7 +87,7 @@ export function SessionProvider({ children, client = api }: SessionProviderProps
     return () => {
       controller.abort();
     };
-  }, [client, attempt]);
+  }, [client, attempt, publicEntry]);
 
   useEffect(
     () =>

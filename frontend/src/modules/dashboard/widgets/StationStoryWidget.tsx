@@ -10,6 +10,7 @@ import { useCan } from '../../../app/permissions';
 import { ErrorBlock } from '../../../components/ErrorBlock';
 import { Icon } from '../../../components/Icon';
 import { LoadingIndicator } from '../../../components/LoadingIndicator';
+import { ProgressPicture } from '../../../components/ProgressPicture';
 import { useMediaQuery } from '../../../layout/useMediaQuery';
 import { contentUrl } from '../../../components/ThumbnailCard';
 import { Value } from '../../../components/Value';
@@ -52,8 +53,9 @@ function Picture({ product }: { readonly product: ProductItem }) {
   const source = phone ? cardUrl(product.id) : previewUrl(product.id);
   const preview = `${source}${attempt === 0 ? '' : `${source.includes('?') ? '&' : '?'}retry=${String(attempt)}`}`;
   return (
-    <img
+    <ProgressPicture
       className="story-picture"
+      noteClassName="story-picture"
       src={state === 'original' ? contentUrl(product.id) : preview}
       alt=""
       decoding="async"

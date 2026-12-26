@@ -33,6 +33,7 @@ exist yet. Implemented components live in `frontend/src/components/` ([frontend.
 | Connection indicator | `connection` | Top bar: connected, reconnecting, disconnected | Implemented (task 026): `ConnectionIndicator` |
 | Alert indicator | `alert-indicator` | Top bar, before the connection indicator: how many active alerts wait for an acknowledgment and the highest severity among them, a link to Alerts; live over `alerts.events`; absent without `alerts.view` | Implemented (task 316): `AlertIndicator` |
 | Sign-in screen | `session-screen`, `session-panel`, `session-form` | Shown instead of the shell while authentication is active and nobody is signed in | Implemented (task 116): `SignInScreen`, built from `Field`, `Input`, `Button` and `Alert` ([navigation.md](navigation.md#sign-in-gate)) |
+| Loading picture | `picture-loading`, `picture-loading-text` | In the place of a picture until it arrives: *Loading N%*; asked again while the station makes it, never another picture meanwhile | `ProgressPicture` (gallery, latest images, station story, Simple mode, public gallery) |
 | Account item | `account`, `account-row`, `sign-out` | Rail footer: signed-in user, role, sign out | Implemented (task 116): `AccountItem`, in `RailFooter` |
 | Icon | Stroke SVG, 24×24, `stroke: currentColor` | Menu and buttons | Implemented (task 020): `Icon` (with `lucide-react`) |
 

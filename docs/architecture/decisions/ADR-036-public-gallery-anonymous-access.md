@@ -19,7 +19,9 @@ often reached through a reverse proxy that terminates HTTPS and may be reachable
 1. **Separate routes.** Anonymous access uses only routes under `/api/v1/public/gallery`, declared
    `public` with a documented reason. They are read-only (`GET`), and no private route changes its
    access. The page is the client route `/public`, rendered outside the session, the WebSocket and
-   the menu; it links to no private page.
+   the menu. Its only link out of the public routes is a discreet *Administrator sign-in* (`/?signin`).
+   A visitor who is not signed in and opens the address of the station (`/`) is sent to the public
+   page while it is on; while it is off, and at every other address, the sign-in screen is shown.
 2. **Off by default, explicit opt-in.** `images.publicGallery.enabled` is `false`. While it is off,
    every public gallery route answers `404 public.not_found`, the answer of a hidden product, so
    nothing is served and nothing is revealed but the version of the software. The setting applies at once (read at each request), no restart.

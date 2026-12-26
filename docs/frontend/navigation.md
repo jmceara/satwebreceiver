@@ -88,7 +88,9 @@ Task 116. Before the shell renders, the interface asks the server whether authen
   WebSocket connection until sign-in succeeds. It has the product name, a *Sign in* heading, the user
   name and password fields (visible labels, `autocomplete` `username` and `current-password`) and one
   primary button; Enter submits. A failure shows one message that does not say which value was wrong,
-  and the password is cleared.
+  and the password is cleared. At the address of the station (`/`), with the public gallery on, a
+  visitor gets the public page instead; its *Administrator sign-in* (`/?signin`) opens this screen
+  ([ADR-036](../architecture/decisions/ADR-036-public-gallery-anonymous-access.md)).
 - **Signed in**: the shell opens on the requested address. The rail footer shows the account item
   first: the user name, the role in words, *Sign out* in the error color and *Sign out everywhere*
   (task 118: ends every session of the user on every device). Both return to the sign-in screen.

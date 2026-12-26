@@ -37,6 +37,8 @@ function backend(session: AuthSession, rest: (url: string) => Promise<Response> 
     if (url === '/api/v1/auth/session') return Promise.resolve(json(200, session));
     if (url === '/api/v1/auth/sign-in') return Promise.resolve(json(200, { user: { name: 'ana', role: 'operator' }, permissions: ['dashboard.view'] }));
     if (url === '/api/v1/auth/sign-out') return Promise.resolve(new Response(null, { status: 204 }));
+    // No public page: the address of the station shows the sign-in screen.
+    if (url === '/api/v1/public/gallery') return Promise.resolve(json(404, { error: { code: 'public.not_found', message: 'x' } }));
     if (url === '/api/v1/auth/sign-out-everywhere') return Promise.resolve(new Response(null, { status: 204 }));
     return rest(url);
   });
@@ -100,7 +102,7 @@ describe('the session gate', () => {
     expect(screen.queryByRole('navigation', { name: 'Main menu' })).toBeNull();
     // Nothing but the session and the public station defaults of the interface (the theme of this screen) were asked,
     // and the WebSocket was not opened.
-    expect(requestedPaths(fetchMock).sort()).toEqual(['/api/v1/auth/session', '/api/v1/preferences/ui']);
+    expect(requestedPaths(fetchMock).sort()).toEqual(['/api/v1/auth/session', '/api/v1/preferences/ui', '/api/v1/public/gallery']);
     expect(connect).not.toHaveBeenCalled();
   });
 

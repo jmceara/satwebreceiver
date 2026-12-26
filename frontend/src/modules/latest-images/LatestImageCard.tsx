@@ -10,6 +10,7 @@ import { Badge, type Tone } from '../../components/Badge';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
 import { useUntitledName } from '../../components/productType';
+import { ProgressPicture } from '../../components/ProgressPicture';
 import { useI18n } from '../../i18n/useI18n';
 import { ANIMATION_PATH, animationSearch } from '../image-animation/series';
 import { type DescribedChannel, localized } from '../product-catalog/catalogSearch';
@@ -74,13 +75,13 @@ function Preview({ product }: { readonly product: LatestProduct }) {
           <span className="visually-hidden">{t('latestImages.noPreview')}</span>
         </div>
       ) : (
-        <img
+        <ProgressPicture
           key={attempt}
           className="latest-image"
           src={attempt === 0 ? cardUrl(product.id) : `${cardUrl(product.id)}&retry=1`}
           alt=""
           {...(known ? { width, height } : {})}
-          loading="lazy"
+          lazy
           decoding="async"
           onLoad={() => {
             setLoaded(true);

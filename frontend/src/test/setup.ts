@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { vi } from 'vitest';
+import { createElement } from 'react';
 import '@testing-library/jest-dom/vitest';
 
 import { cleanup, configure } from '@testing-library/react';
@@ -17,3 +19,12 @@ configure({ asyncUtilTimeout: 30_000 });
 afterEach(() => {
   cleanup();
 });
+
+// jsdom fetches no picture: the suites see the plain image at its address. The loading itself has its own suite
+// (components/ProgressPicture.test.tsx), which takes this replacement off.
+vi.mock('../components/ProgressPicture', () => ({
+  ProgressPicture: (props: Record<string, unknown>) => {
+    const image = Object.fromEntries(Object.entries(props).filter(([name]) => !['lazy', 'placeholder', 'noteClassName'].includes(name)));
+    return createElement('img', { ...image, loading: props.lazy === true ? 'lazy' : undefined });
+  },
+}));

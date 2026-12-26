@@ -17,7 +17,7 @@ import { bytesPerDay, diskSpace, lastPictures } from '../settings/pictureTime';
 import { useStation } from '../useStation';
 import { MotionControls, MotionPicture, useMotion } from './DayInMotion';
 import { DownloadLink, OriginalNote, useDownload } from './DownloadPicture';
-import { ArrivingEarth, Earth, StageList, WaitingEarth } from './Earth';
+import { Earth, StageList, WaitingEarth } from './Earth';
 import { PictureClock } from './PictureClock';
 import { ColourNote, useStage } from './firstPicture';
 import { clockOf, dayRange, daysLeft, hoursSince, isNight, isOld, minutesSince, missingBetween, type Day } from './pictures';
@@ -269,7 +269,7 @@ function Newest({
       time={picture.time}
       picture={
         <button type="button" className="sm-hero-picture" aria-label={t('simpleApp.pictures.openFull')} onClick={onView}>
-          <ArrivingEarth src={cardUrl(picture.id)} />
+          <Earth key={picture.id} src={cardUrl(picture.id)} />
         </button>
       }
     >

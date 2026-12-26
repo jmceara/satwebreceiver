@@ -458,12 +458,6 @@ button.sm-hero-picture { cursor: zoom-in; }
 .sm-viewer-picture.sm-zoomed .sm-loading-bar { position: fixed; left: 50%; top: 50%; translate: -50% -50%; padding: var(--space-3); border-radius: var(--radius); background: color-mix(in srgb, var(--simple-space) 80%, transparent); }
 
 /* A picture while it arrives: the place of the Earth and a word, never the picture before it */
-.sm-arriving { display: grid; position: relative; width: 100%; }
-.sm-arriving > * { grid-area: 1 / 1; }
-.sm-arriving-now > img { visibility: hidden; }
-.sm-arriving-note { display: grid; place-items: center; }
-.sm-arriving-note > * { grid-area: 1 / 1; }
-.sm-arriving-note > span { color: var(--simple-space-text); font-weight: 700; }
 
 /* The moment of a picture in UTC and in the clock of the station */
 .sm-clock { margin: 0; font-size: 13px; opacity: .75; }

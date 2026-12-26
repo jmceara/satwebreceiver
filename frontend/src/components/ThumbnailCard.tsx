@@ -10,6 +10,7 @@ import { Badge, type Tone } from './Badge';
 import { completenessText } from './completeness';
 import { ExportMenu, type ExportApi } from './ExportMenu';
 import { Icon } from './Icon';
+import { ProgressPicture } from './ProgressPicture';
 import { useProductTypeLabel, useUntitledName } from './productType';
 
 /** Times a thumbnail that is not ready yet is asked for again, before the placeholder stays. */
@@ -82,7 +83,7 @@ export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
           <span className="visually-hidden">{t('gallery.noPreview')}</span>
         </div>
       ) : (
-        <img
+        <ProgressPicture
           key={original ? 'original' : attempt}
           className="thumb-image"
           data-source={original ? 'original' : 'thumbnail'}
@@ -90,7 +91,7 @@ export function ThumbnailImage({ product }: { readonly product: ProductItem }) {
           // The text of the card next to it says what the image is: an empty alternative avoids
           // reading it twice (the name of the link is its visible text).
           alt=""
-          loading="lazy"
+          lazy
           decoding="async"
           onLoad={() => {
             setLoaded(true);

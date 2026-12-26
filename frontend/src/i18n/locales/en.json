@@ -1,4 +1,5 @@
 {
+  "pictureLoading": "Loading {percent}%",
   "common": {
     "cancel": "Cancel",
     "close": "Close",
@@ -6212,6 +6213,7 @@
   },
   "publicGallery": {
     "defaultTitle": "Satellite images",
+    "signIn": "Administrator sign-in",
     "subtitle": "Public image gallery",
     "updated": "Updated {ago}",
     "eyebrow": "Latest · {satellite} · {region}",

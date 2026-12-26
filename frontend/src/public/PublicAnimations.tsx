@@ -13,6 +13,7 @@ import {
 } from '../api/publicGallery';
 import { useRequest } from '../api/useRequest';
 import { Icon } from '../components/Icon';
+import { ProgressPicture } from '../components/ProgressPicture';
 import { useI18n } from '../i18n/useI18n';
 import { ago, utcClock, lookOf } from './naming';
 import { ProductRamp } from './ProductRamp';
@@ -66,7 +67,7 @@ export function AnimationCard({
       <div className="pg-anim-stage">
         {!opened && (
           <button type="button" className="pg-anim-open" aria-label={t('publicGallery.playAnimation', { product: label, time: clock })} onClick={open}>
-            <img src={publicThumbnailUrl(item.id)} alt="" loading="lazy" decoding="async" />
+            <ProgressPicture src={publicThumbnailUrl(item.id)} alt="" lazy decoding="async" />
             <span className="pg-anim-play" aria-hidden="true">
               <Icon icon={Play} />
             </span>
@@ -96,7 +97,7 @@ export function AnimationCard({
               setPlaying(true);
             }}
           >
-            <img src={publicThumbnailUrl(item.id)} alt="" decoding="async" />
+            <ProgressPicture src={publicThumbnailUrl(item.id)} alt="" decoding="async" />
             <span className="pg-anim-play" aria-hidden="true">
               <Icon icon={Play} />
             </span>

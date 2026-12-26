@@ -77,7 +77,7 @@ function renderPage(api: PublicGalleryClient) {
 }
 
 describe('the public gallery page', () => {
-  it('renders without a session the latest image, the products and the grid, and links to no private page', async () => {
+  it('renders without a session the latest image, the products and the grid, and links to nothing private but the sign-in screen', async () => {
     const api = client();
     const { container } = renderPage(api);
     expect(await screen.findByRole('heading', { level: 1, name: 'False colour (FC)' })).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('the public gallery page', () => {
     expect(screen.getByText("The station's location is not published.")).toBeInTheDocument();
     for (const link of container.querySelectorAll('a[href]')) {
       const href = link.getAttribute('href') ?? '';
-      expect(href.startsWith('/api/v1/public/gallery/') || href === '#main-content', href).toBe(true);
+      expect(href.startsWith('/api/v1/public/gallery/') || href === '#main-content' || href === '/?signin', href).toBe(true);
     }
     expect(await accessibilityViolations(container)).toEqual([]);
   });
