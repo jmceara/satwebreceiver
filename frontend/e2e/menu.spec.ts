@@ -121,12 +121,15 @@ test.describe('in the Advanced mode', () => {
     // The end of the page is only its end once the page has finished arriving.
     await expect(page.locator('main#main-content')).toBeVisible();
     await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
-    await page.evaluate(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
-    });
-    const last = await page.locator('.app-content').evaluate((element) => element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom));
-    const tabs = await page.locator('.menu-tabs').boundingBox();
-    expect(last).toBeLessThanOrEqual(tabs?.y ?? 0);
+    // The page may still grow, and it scrolls smoothly: scroll to its end and measure until both have settled.
+    await expect(async () => {
+      await page.evaluate(() => {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+      });
+      const last = await page.locator('.app-content').evaluate((element) => element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom));
+      const tabs = await page.locator('.menu-tabs').boundingBox();
+      expect(last).toBeLessThanOrEqual(tabs?.y ?? 0);
+    }).toPass({ timeout: 15_000 });
     expect(await sideways(page)).toBe(0);
   });
 });
