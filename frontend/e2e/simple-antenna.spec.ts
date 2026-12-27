@@ -12,6 +12,8 @@ import { layoutProblems } from './support/layoutAudit';
  */
 
 test.use({
+  // Newer browsers ask before they give the sensors of a phone; the person of these tests says yes.
+  permissions: ['accelerometer', 'gyroscope', 'magnetometer'],
   serverTag: 'simple-antenna',
   // São Paulo, with the correction of the compass typed by the operator.
   serverConfig: {

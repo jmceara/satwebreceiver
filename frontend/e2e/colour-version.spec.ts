@@ -121,10 +121,8 @@ test.describe('Colour versions served by the real binary', () => {
     const thumbnail = card.locator('img').first();
     await loaded(thumbnail);
     expect(await colouredSamples(thumbnail), 'the thumbnail of a colour version is not gray').toBeGreaterThan(50);
-    // The thumbnail resource itself, fetched, is a picture.
-    const src = await thumbnail.getAttribute('src');
-    expect(src).not.toBeNull();
-    const response = await request.get(src ?? '');
+    // The thumbnail resource itself, fetched, is a picture: the image on the screen holds a copy of it (`blob:`).
+    const response = await request.get(`/api/v1/products/${colour.id}/thumbnail`);
     expect(response.status()).toBe(200);
 
     await card.getByRole('link').first().click();

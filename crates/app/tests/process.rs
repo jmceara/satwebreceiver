@@ -361,6 +361,11 @@ fn damaged_accounts_keep_the_station_closed_until_an_administrator_is_created_on
         vec![0x5a; 8192],
     )
     .unwrap();
+    // A journal left beside it would give the old store back: the damage takes it too.
+    for companion in ["-wal", "-shm"] {
+        let name = format!("{}{companion}", swr_storage::db::CREDENTIAL_FILE);
+        let _ = fs::remove_file(dir.path().join(name));
+    }
     // The second start finds a healthy empty store: it must stay closed as well.
     for _ in 0..2 {
         let mut app = start(dir.path(), &[]);

@@ -22,7 +22,8 @@ export async function layoutProblems(page: Page): Promise<string[]> {
     /** The box of `element` cut by every box around it that clips or scrolls. */
     const clipped = (element: Element, box: { left: number; right: number; top: number; bottom: number }) => {
       let { left, right, top, bottom } = box;
-      for (let parent = element.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
+      // The element itself counts: a line cut with an ellipsis ends where its own box ends.
+      for (let parent: Element | null = element; parent !== null && parent !== document.body; parent = parent.parentElement) {
         const style = getComputedStyle(parent);
         if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
         const around = parent.getBoundingClientRect();

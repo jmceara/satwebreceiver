@@ -19,6 +19,8 @@ test.use({
     sdr: { simulatedDevicesEnabled: true },
     images: { enhancedProducts: true },
     antenna: { station: { latitude: -23.55, longitude: -46.63 }, pointing: { target: 'goes-19' } },
+    // One station serves every screen of this file, a new browser each: far more files than a person asks for in a minute.
+    security: { rateLimitReadPerMinute: 12_000 },
   },
 });
 test.use({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });

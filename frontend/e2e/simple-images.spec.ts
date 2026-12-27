@@ -174,6 +174,10 @@ test('hands only the picture to the menu of the device', async ({ page }) => {
 });
 
 test('the notice of the disk opens the question of how long to keep the pictures', async ({ page }) => {
+  // A station just started has not measured its disk yet.
+  await expect
+    .poll(async () => await (await page.request.get('/api/v1/monitor/snapshot')).text(), { timeout: 30_000 })
+    .toMatch(/storage\.volume\d+_used_percent/);
   // Only the disk is changed: the computer that runs the tests has its own.
   await page.route('**/api/v1/monitor/snapshot', async (route) => {
     const snapshot = (await (await route.fetch()).json()) as { measurements: { name: string; value: unknown }[] };

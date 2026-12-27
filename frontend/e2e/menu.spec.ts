@@ -118,6 +118,9 @@ test.describe('in the Advanced mode', () => {
     for (const button of await page.getByRole('dialog').locator('a, button').all()) expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(38);
     await page.getByRole('dialog').getByRole('link', { name: 'Settings' }).click();
     await expect(page).toHaveURL(/\/configuration/);
+    // The end of the page is only its end once the page has finished arriving.
+    await expect(page.locator('main#main-content')).toBeVisible();
+    await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
     await page.evaluate(() => {
       window.scrollTo(0, document.documentElement.scrollHeight);
     });

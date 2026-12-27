@@ -10,7 +10,10 @@ test.use({ fullInterface: true });
  */
 test('the foot of the menu shows the build number of the running binary', async ({ page, request }) => {
   const info = (await (await request.get('/api/v1/system/info')).json()) as { version: string; build: { number: number } };
-  expect(info.build.number).toBeGreaterThan(1000);
+  // A local build takes the next number of this computer, far past 1000; the workflow gives the number of its run.
+  const given = process.env['SWR_BUILD_NUMBER'];
+  if (given === undefined || given === '') expect(info.build.number).toBeGreaterThan(1000);
+  else expect(info.build.number).toBe(Number(given));
   await page.goto('/');
   await expect(page.locator('.menu-user')).toContainText(`Version ${info.version}.${String(info.build.number)}`);
 });

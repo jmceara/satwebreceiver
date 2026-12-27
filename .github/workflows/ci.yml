@@ -170,6 +170,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install
+      # run.sh and run.ps1 check the tools of the computer: give them the Node.js they ask for.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
       - name: ShellCheck (run.sh)
         if: runner.os == 'Linux'
         run: shellcheck run.sh
@@ -268,6 +272,10 @@ jobs:
         working-directory: frontend
       - run: npx playwright test
         working-directory: frontend
+      # What each failed test saw, in the log itself, so that it can be read without downloading the report.
+      - if: failure()
+        working-directory: frontend
+        run: find test-results -name error-context.md -exec sh -c 'echo "=== $1"; head -c 6000 "$1"' _ {} \;
       - uses: actions/upload-artifact@v5
         if: failure()
         with:
@@ -316,6 +324,12 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
+      # The fuzz targets are release builds, which refuse to be made without the interface inside.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci && npm run build
+        working-directory: frontend
       - name: Short fuzz runs
         working-directory: fuzz
         run: |
