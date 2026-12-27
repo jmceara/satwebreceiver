@@ -136,6 +136,12 @@ Details: [swr-sdr-hal.md](../modules/swr-sdr-hal.md#test-server).
 Components are queried by role and label, not by CSS class. Snapshot tests of whole screens are
 not used.
 
+## End-to-end tests
+
+On a build server a failed end-to-end test is run once more (`retries` in `frontend/playwright.config.ts`); on a
+developer's computer it is not. A test that passed only on the second run is listed as flaky in the run's log: it is a
+timing defect and is fixed like any other.
+
 ## Hardware: two levels
 
 **Level 1 — automated, no hardware (always runs in CI):** mocks, simulators, IQ files, reference
