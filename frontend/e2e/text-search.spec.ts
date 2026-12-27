@@ -156,6 +156,8 @@ for (const language of ['en', 'pt-BR'] as const) {
         await page.evaluate((value) => {
           document.documentElement.dataset['theme'] = value;
         }, theme);
+        // The colours change over a short time: the contrast is read once they have arrived.
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished.catch(() => null))));
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${String(width)} ${theme}: sideways scroll`).toBeLessThanOrEqual(0);
         const { violations } = await new AxeBuilder({ page }).analyze();
         expect(violations.map((violation) => `${String(width)} ${theme} ${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).slice(0, 3).join(', ')}`)).toEqual([]);

@@ -32,15 +32,22 @@ const title = (page: Page) => page.getByRole('heading', { level: 1 });
  */
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
+    // The heading says it is reading before the program listens: `hold` waits for the listener.
+    const add = window.addEventListener.bind(window);
     for (const type of ['deviceorientation', 'deviceorientationabsolute'])
-      window.addEventListener(type, (event) => {
+      add(type, (event) => {
         if (event.isTrusted) event.stopImmediatePropagation();
       });
+    window.addEventListener = (type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
+      if (type === 'deviceorientationabsolute') Object.assign(window, { listening: true });
+      add(type, listener, options);
+    };
   });
 });
 
 /** Holds the phone at a bearing of its compass and at a height, until the smoothed reading settles. */
 async function hold(page: Page, compass: number, tilt: number) {
+  await page.waitForFunction(() => (window as unknown as { listening?: boolean }).listening === true);
   await page.evaluate(
     ([bearing, height]) => {
       // The clock of the page only goes forward, 16 seconds a time.

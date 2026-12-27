@@ -222,6 +222,13 @@ test('the notice of the disk opens the question of how long to keep the pictures
     };
     await route.fulfill({ json: answer });
   });
+  // The station also pushes the real state of the reception, which would undo the one given above.
+  await page.routeWebSocket(/\/api\/v1\/ws/, (socket) => {
+    const station = socket.connectToServer();
+    station.onMessage((message) => {
+      if (!String(message).includes('pipelines.state')) socket.send(message);
+    });
+  });
   await page.goto('/simple');
   await expect(page.getByText('The disk is almost full')).toBeVisible();
   await check(page, 'the notice of the disk');

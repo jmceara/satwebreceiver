@@ -1326,6 +1326,12 @@ fn an_unreachable_server_is_retried_with_back_off_never_replaced_and_never_block
         ),
         Err(DbError::Unavailable)
     );
+    // The refusal is answered before the writer has noted the loss: wait for the state.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while store.database.info().connection != ConnectionState::Reconnecting {
+        assert!(Instant::now() < deadline, "the loss was not noted");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     assert!(matches!(store.database.state(), StandardState::Warning(_)));
     assert_eq!(
         store.database.info().connection,
