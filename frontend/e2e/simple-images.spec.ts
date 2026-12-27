@@ -208,9 +208,18 @@ test('the notice of the disk opens the question of how long to keep the pictures
       },
     }),
   );
+  let frames = 0;
   await page.route(/\/api\/v1\/[a-z/-]*signal(\?|$)/, async (route) => {
     const answer = (await (await route.fetch()).json()) as { decoder: Record<string, unknown> };
-    answer.decoder = { ...answer.decoder, state: 'available', channelErrorRatePercent: { value: 2, provenance: null, sampledAt: now } };
+    // Frames that keep arriving: a count that stands still is read as a lost signal from the second reading on.
+    frames += 100;
+    const read = new Date().toISOString();
+    answer.decoder = {
+      ...answer.decoder,
+      state: 'available',
+      channelErrorRatePercent: { value: 2, provenance: null, sampledAt: read },
+      framesSynchronized: { value: frames, provenance: null, sampledAt: read },
+    };
     await route.fulfill({ json: answer });
   });
   await page.goto('/simple');

@@ -26,6 +26,19 @@ test.use({
 
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
 
+/**
+ * The sensors of these tests are events given to the page. A browser whose computer has no sensor sends an empty event of
+ * its own once they are allowed, which would be read as a phone without a compass: the page does not hear it.
+ */
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    for (const type of ['deviceorientation', 'deviceorientationabsolute'])
+      window.addEventListener(type, (event) => {
+        if (event.isTrusted) event.stopImmediatePropagation();
+      });
+  });
+});
+
 /** Holds the phone at a bearing of its compass and at a height, until the smoothed reading settles. */
 async function hold(page: Page, compass: number, tilt: number) {
   await page.evaluate(
