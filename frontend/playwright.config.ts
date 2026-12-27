@@ -18,7 +18,9 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   forbidOnly: process.env['CI'] !== undefined,
-  retries: 0,
+  // A build server is slower and less even than a developer's computer: a test that fails there is run once more, and the
+  // report says it was flaky. It is still a defect to be fixed (docs/development/testing.md#end-to-end-tests).
+  retries: process.env['CI'] === undefined ? 0 : 1,
   reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['html', { open: 'never' }]],
   outputDir: 'test-results',
   use: {

@@ -268,13 +268,16 @@ test('two fingers zoom a chart and one finger scrolls the page (task 433)', asyn
   await chart.locator('.hchart-types button[aria-pressed="true"]').tap();
   const plot = chart.locator('.u-over');
   // The chart is drawn again when its type is chosen: the one of before may go away in the middle.
+  let box = null as Awaited<ReturnType<typeof plot.boundingBox>>;
   await expect(async () => {
     await plot.scrollIntoViewIfNeeded({ timeout: 1_000 });
+    box = await plot.boundingBox();
+    expect(box).not.toBeNull();
   }).toPass();
-  const box = await plot.boundingBox();
   if (box === null) throw new Error('the plot has no box');
-  const y = box.y + box.height / 2;
-  const at = (share: number) => ({ x: box.x + box.width * share, y });
+  const { x, width, height, y: plotTop } = box;
+  const y = plotTop + height / 2;
+  const at = (share: number) => ({ x: x + width * share, y });
   const session = await context.newCDPSession(page);
   const gesture = async (from: readonly number[], to: readonly number[], dy = 0) => {
     const points = (step: number) => from.map((share, id) => ({ ...at(share + (((to[id] ?? share) - share) * step) / 8), y: y + (dy * step) / 8, id }));
